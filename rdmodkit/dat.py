@@ -1,5 +1,8 @@
 """Eugen Systems 'edat' (v1/v2) container reader.
 
+Based on the format implementation in the MIT-licensed ModdingSuite project
+(Copyright (c) 2021 Ian Staples; see THIRD_PARTY_NOTICES.md).
+
 Format reconstructed from moddingSuite (Model/Edata/EdataHeader.cs +
 BL/EdataManager.cs, itself based on Giovanni Condello's WargameEE DAT unpacker).
 

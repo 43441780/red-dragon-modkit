@@ -1,4 +1,5 @@
-"""Compiled NDF ("CNDF") reader, ported from moddingSuite's NdfbinReader.
+"""Compiled NDF ("CNDF") reader, ported from moddingSuite's NdfbinReader
+(MIT, Copyright (c) 2021 Ian Staples; see THIRD_PARTY_NOTICES.md).
 
 Layout
 ------

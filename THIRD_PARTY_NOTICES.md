@@ -1,21 +1,42 @@
 # Third-party notices and attribution
 
-This project is an independent, clean-room style reimplementation of readers for
-Eugen Systems' Wargame data formats.  It contains **no game code and no game
-assets**.  Format knowledge was obtained by reverse engineering the game's data
-files and was cross-checked against the following open-source project:
+## 本项目与 ModdingSuite 的关系（重要）
+
+**本项目基于 / 移植自开源项目
+[ModdingSuite](https://github.com/is-consulting/moddingSuite)（MIT，
+Copyright (c) 2021 Ian Staples）的 NDF/edat 格式实现与格式描述。**
+
+具体来说，以下模块的格式知识与实现思路来自 ModdingSuite：
+
+- `rdmodkit/ndf.py`、`rdmodkit/ndf_container.py`：编译版 NDF（CNDF）容器、
+  `CLAS/PROP/STRG/TRAN/TOPO/IMPR/EXPR/CHNK/OBJE` 段、对象与值类型解析
+  —— 对应 ModdingSuite 的 `NdfbinReader`
+- `rdmodkit/dat.py`、`rdmodkit/dat_write.py`：edat (v1/v2) 容器格式
+  —— 对应 ModdingSuite 的 `Model/Edata/EdataHeader.cs` + `BL/EdataManager.cs`
+  及其上游 Giovanni Condello 的 WargameEE DAT unpacker
+
+SPK 网格包、VBUF/SUBP/LZ+ 顶点流、OBJ 导出等部分是在 ModdingSuite 之外
+独立逆向并实现的。
+
+本项目是**非官方**的 Python 重实现，与 ModdingSuite 作者无隶属关系，也未获其
+背书。按 MIT 许可要求，原项目的版权声明与完整许可文本在下方予以保留。
 
 ## ModdingSuite (MIT)
+
+This project is an independent reimplementation for interoperability.  It
+contains **no game code and no game assets**.  Format knowledge was obtained by
+reverse engineering the game's data files and was cross-checked against the
+following open-source project:
 
 - Repository: <https://github.com/is-consulting/moddingSuite>
 - License: MIT
 - Copyright: Copyright (c) 2021 Ian Staples
 - What we use: the NDF ("CNDF") binary format description and the overall
   container layout (sections `CLAS/PROP/STRG/TRAN/TOPO/IMPR/EXPR/CHNK/OBJE`,
-  object/value encoding).  `rdmodkit/ndf.py`, `rdmodkit/ndf_container.py` are
-  independent Python implementations written from that format description; the
-  original C# code was not copied.  The MIT notice is reproduced below because
-  the format description and API design are derived from that project.
+  object/value encoding) and the edat container format.  The original C# code
+  was not copied; the Python modules are rewrites based on the format
+  description.  The MIT notice is reproduced below because the format
+  description and API design are derived from that project.
 
 ```
 MIT License

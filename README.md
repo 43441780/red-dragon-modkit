@@ -19,6 +19,22 @@
 > ⚠️ 本项目不包含任何游戏代码或游戏素材。使用前请自备合法购买的游戏副本；
 > 导出/修改的游戏资源仅供个人学习和模组制作，请勿再分发。
 
+## 来源与致谢：基于 ModdingSuite
+
+**本项目基于/移植自开源项目
+[ModdingSuite](https://github.com/is-consulting/moddingSuite)（MIT，
+Copyright (c) 2021 Ian Staples）的 NDF/edat 格式实现与格式描述**。
+ModdingSuite 是 Wargame 系列（含红龙）的 .NET 模组工具，本项目把其中的
+NDF（CNDF）对象解析、edat 容器格式等用 Python 重写，并扩展到
+SPK 网格包、VBUF 顶点流解码与 OBJ 导出。
+
+- 原项目代码版权归 ModdingSuite 作者所有（MIT 许可）；本项目是**非官方**的
+  Python 重实现，与 ModdingSuite 作者无隶属关系，也未获其背书；
+- 按 MIT 许可要求，原项目的完整 MIT 许可文本与版权声明已保留在
+  [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md)；
+- 早期社区工作（如 Giovanni Condello 的 WargameEE DAT unpacker 等）
+  一并致谢，详见 `THIRD_PARTY_NOTICES.md`。
+
 ## 功能状态
 
 | 功能 | 状态 |
@@ -109,6 +125,9 @@ A small, dependency-light Python toolkit that reads Wargame: Red Dragon data
 containers (edat `.dat`), compiled NDF (`.ndfbin`) files, and `.spk` mesh packs,
 and exports game models to Wavefront OBJ.  The LZ+/SUBP vertex decoder reuses
 the local game executable inside a Unicorn emulator; no game code or assets are
-included.  Licensed MIT; format knowledge derived from the MIT-licensed
-ModdingSuite project (see THIRD_PARTY_NOTICES.md).  Not affiliated with or
+included.  Licensed MIT.  **Based on the MIT-licensed ModdingSuite project**
+(<https://github.com/is-consulting/moddingSuite>, Copyright (c) 2021 Ian
+Staples) for the NDF/edat format research; this is an unofficial Python
+reimplementation and is not endorsed by the original authors.
+See THIRD_PARTY_NOTICES.md.  Not affiliated with or
 endorsed by Eugen Systems.

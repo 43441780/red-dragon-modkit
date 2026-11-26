@@ -1,7 +1,9 @@
 """Eugen 'edat' container writer.
 
 Rewrites a container with one file replaced, keeping everything else byte
-identical.  Header/dictionary layout follows tools/edat.py.
+identical.  edat format based on the MIT-licensed ModdingSuite project
+(https://github.com/is-consulting/moddingSuite, Copyright (c) 2021 Ian Staples);
+see THIRD_PARTY_NOTICES.md.
 
     python tools\\edat_write.py roundtrip <in.dat> <out.dat>
     python tools\\edat_write.py replace <in.dat> <out.dat> <inner-path> <newfile>

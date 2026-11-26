@@ -1,5 +1,9 @@
 """Read / patch / rewrite a compiled NDF ("CNDF") container without re-serialising it.
 
+Format based on the MIT-licensed ModdingSuite project
+(https://github.com/is-consulting/moddingSuite, Copyright (c) 2021 Ian Staples);
+see THIRD_PARTY_NOTICES.md.
+
 Layout
     +0   'EUG0'
     +4   u32 zero
