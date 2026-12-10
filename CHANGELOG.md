@@ -1,8 +1,93 @@
 # Changelog
 
+## [3.0.0] - 2026-12-10
+
+### Model pipeline
+
+- Added Blender rig JSON exporter (`blender_rig_export.py`).
+- Added rigged model importer (`rig_import.py`) with multi-subpart,
+  SkinningRemapping, BlIdx/BlW, UV/normal preservation.
+- Added blockout UV fill (`rig_uv_fill.py`).
+- Added example user-made T-34 tank (Blender/GLB/rig JSON).
+- Added model audit and material reader.
+- Added T-80U -> T-80X new-path verification.
+- Added T-34 custom model on T-80X / T-80UK card.
+- Added TGV/PPK texture pipeline; red-blue pixel camo visible in game.
+- Documented T-34 original-card new-path crash (`TMeshLifeOwner`).
+
+
+
 本文件记录 red-dragon-modkit 的可见变更。版本号按仓库发布版本记录；本次
 `2.0.0` 是模型/骨骼工具链的第二代工具包，仅覆盖模型导入导出、SPK 网格包、
 skeleton、新路径和 dat 安装/恢复，不包含编辑器前端、地图编辑器或完整单位编辑器。
+
+## [Unreleased] - 2026-12-04
+
+### Changed
+
+- 项目重组：活跃范围收缩到 **数据读取 + 模型导入导出 + 骨骼**；
+- 编辑器、地图、单位/组件、Big Mek 网页端、旧实验工具和文档移动到
+  `shelved/`，标记为搁置；
+- 新增活跃入口文档：`README.md`、`PROJECT_STATUS.md`、
+  `SHELVED_PROJECTS.md`、`tools/README.md`、`docs/README.md`；
+- 新增 `tools/model_audit.py` 和 `exported/model_inventory.json`：
+  - 统计 LOD/子部件/骨骼路径；
+  - 发现 T-34 rig 声明 `skeleton_index=1718`，实际路径为 `1941`（46 骨）；
+- 新增 `docs/MODEL_ASSET_AUDIT.md`：模型资产审核、T-34 rig 盲区、路线图；
+- 修正 T-34 rig/model 的 `skeleton_index`：1718（37 骨）→ 1941（46 骨，与路径和骨骼名顺序一致）；
+  原文件备份在 `shelved/model3d_backups/`；
+- 新增 `tools/rig_import.py`：
+  - 从 rig JSON 写回多 subpart；
+  - 按材质 SkinningRemapping 写 BlIdx/BlW；
+  - 保留 UV/法线；
+  - T-34 high LOD 离线验证通过（7510 顶点 / 6124 面 / 2 subparts）；
+- 新增 `tools/mesh_materials.py`、`tools/ndf.py`、`tools/edat_write.py`；
+- T-34 rig 游戏内验证：安装 `_t34_rig_high.dat` 后兵工厂 T-34 卡片正常显示；
+  截图 `exported/ui_t34_rig_card.png`，测试后恢复 pristine；
+- 自定义几何测试：在 T-34 turret bone 上追加 8 顶点/12 三角方块，游戏卡面
+  `exported/ui_t34_custom_card.png` 正常显示，证明新几何确实写入；
+- 履带几何测试：追加 384 顶点/768 三角，权重绑到 `chenille_droite/gauche_01`，
+  游戏卡面 `exported/ui_t34_tracks_card.png` 显示两条履带；
+- 自定义炮塔块测试：追加 8 顶点/12 三角，权重绑到 `tourelle_01`，
+  游戏卡面 `exported/ui_t34_armor_card.png` 显示自定义炮塔壳；
+- 新增 `tools/blender_rig_export.py`：把用户 `.blend` 的网格/权重/骨骼导出 rig JSON；
+- 用户坦克资产导出：608 顶点 / 1120 三角 / 47 骨；离线导入 T-34 单 subpart 测试包
+  `exported/_user_tank_single.dat` 验证通过；
+- 用户坦克游戏内验证：兵工厂 T-34/85 卡片显示 Blender 自建车体/轮组/履带/炮塔，
+  截图 `exported/ui_user_tank_final.png`，测试后恢复 pristine；
+- 新增 `tools/rig_uv_fill.py`：按目标骨骼均值 UV 为 blockout 模型临时填 UV；
+  `exported/_user_tank_uv.dat` 可显示，但颜色仍偏暗，正式 UV 需 Blender 展开；
+- 新增 `tools/tgv.py`、`tools/texture_flower_test.py`：生成 2048 花纹 TGV，
+  DXT5_SRGB + 10 mips + ZIPO；已可编码/解码/原地写入并恢复；
+- 花纹贴图游戏内未显示（材质/贴图绑定或缓存问题），四份 TGV 已按 MD5 恢复；
+- T-34 新路径试验：新增节点/原地改名、mesh+skeleton+NDF+texobject 同步；
+  军械库可进，但选 T-34 仍崩在 `TMeshLifeOwner`（WarGame3+0x146dbe2）；
+  崩溃弹窗数据已解析并记录在 `docs/NEWPATH_T34_ANALYSIS.md`；
+- 2026-12-09 用历史成功的 T-80U→T-80X 配方做对照，选卡同样崩在
+  `WarGame3+0x146dbe2`，确认当前 Epic 更新后的游戏版本整体新路径机制失效；
+- T-80X 新路径承载 T-34 自制模型：T-80UK 卡面正常显示用户模型，
+  截图 `exported/ui_t80x_custom_card.png`；T-34 原卡新路径仍不可用；
+- 新增文档 `docs/T80X_CUSTOM_MODEL.md`；
+- T-80UK 红蓝像素迷彩：TGV + textureproxy PPK 同步后游戏内可见，
+  截图 `exported/ui_t80x_redblue_card_clean2.png`；
+- 新增/刷新根目录 `CHANGELOG.md` 的本节。
+
+### Removed / cleaned
+
+- 深度清理 D 盘可重建生成物：
+  - `exported/bigmek/packages*`、`variant_*`、旧包缓存；
+  - `exported/*.dat` 测试构建、`exported/model3d/*.dat/*.spk`；
+  - `exported/_newpath_build/`、`_e2e/`、`launch/`、`crashreports/`；
+  - `extract/` 提取缓存；
+  - 重复的 Blender 压缩包。
+- 清理前 D 盘剩余约 18.6 GB，清理后约 73.7 GB。
+
+### Kept
+
+- `exported/*.orig` 游戏原文件备份；
+- `exported/_base_mesh.spk`、`_skeleton_all.spk`、`_skeleton_us.spk`；
+- 模型源文件、发布包、活跃工具依赖闭包；
+- Blender 解压后的工具目录。
 
 ## [2.0.0] - 2026-12-02
 
