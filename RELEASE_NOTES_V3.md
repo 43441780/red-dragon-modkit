@@ -1,85 +1,51 @@
-# v3.0.0 — 模型工具线
+﻿# v3.0.0 鈥?妯″瀷宸ュ叿绾?
+鍙戝竷鏃ユ湡锛?026-12-10
 
-发布日期：2026-12-10
+## 閲嶇偣
 
-## 重点
-
-v3 开始，项目主线从“数据格式读取”转向**模型导入/导出与游戏内落地**。
-
-演示视频：
-
+v3 寮€濮嬶紝椤圭洰涓荤嚎浠庘€滄暟鎹牸寮忚鍙栤€濊浆鍚?*妯″瀷瀵煎叆/瀵煎嚭涓庢父鎴忓唴钀藉湴**銆?
+婕旂ず瑙嗛锛?
 <https://www.bilibili.com/video/BV1UGCjznEGA/>
 
-## 新增
+## 鏂板
 
-### Blender → 游戏模型
+### Blender 鈫?娓告垙妯″瀷
 
 - `model_tools/blender_rig_export.py`
-  - `.blend` 网格/UV/法线/骨骼/Vertex Group 权重导出为 rig JSON。
-- `model_tools/rig_import.py`
-  - rig JSON → 游戏 SPK；
-  - 多 subpart、材质 `SkinningRemapping`、`BlIdx/BlW`、UV/法线；
-  - 离线一致性校验。
-- `model_tools/rig_uv_fill.py`
-  - blockout 模型按目标骨骼均值 UV 临时填色。
+  - `.blend` 缃戞牸/UV/娉曠嚎/楠ㄩ/Vertex Group 鏉冮噸瀵煎嚭涓?rig JSON銆?- `model_tools/rig_import.py`
+  - rig JSON 鈫?娓告垙 SPK锛?  - 澶?subpart銆佹潗璐?`SkinningRemapping`銆乣BlIdx/BlW`銆乁V/娉曠嚎锛?  - 绂荤嚎涓€鑷存€ф牎楠屻€?- `model_tools/rig_uv_fill.py`
+  - blockout 妯″瀷鎸夌洰鏍囬楠煎潎鍊?UV 涓存椂濉壊銆?
+### 鑷埗绀轰緥鍧﹀厠
 
-### 自制示例坦克
+- 绀轰緥妯″瀷锛歚examples/t34_custom/`
+  - 608 椤剁偣 / 1120 涓夎 / 47 楠紱
+  - 22 涓礋閲嶈疆銆? 鏉″饱甯︺€佽溅浣?鐐/鐐锛?  - Blender 婧愭枃浠躲€丟LB銆乺ig JSON銆佹埅鍥俱€?- 娓告垙鍐咃細閫氳繃 T-80X 鏂拌矾寰勫湪 T-80UK 鍗￠潰鏄剧ず銆?
+### 鏂拌矾寰?
+- 楠岃瘉 `newpath_install.py` 瀹屾暣閰嶆柟锛?  - mesh 鏂拌妭鐐癸紱
+  - skeleton 鍚岄暱搴?leaf 鏀瑰悕锛?  - 11 灞?NDF ASCII + UTF-16锛?  - texobject 鍚屾銆?- 鎴愬姛妗堜緥锛歍-80U 鈫?T-80X銆?- 鏂板澶辫触鍒嗘瀽锛歚docs/model/NEWPATH_T34_ANALYSIS.md`
+  锛圱-34 鍘熷崱鐗囨柊璺緞宕╂簝浜?`WarGame3+0x146dbe2 / TMeshLifeOwner`锛夈€?
+### 璐村浘
 
-- 示例模型：`examples/t34_custom/`
-  - 608 顶点 / 1120 三角 / 47 骨；
-  - 22 个负重轮、2 条履带、车体/炮塔/炮管；
-  - Blender 源文件、GLB、rig JSON、截图。
-- 游戏内：通过 T-80X 新路径在 T-80UK 卡面显示。
-
-### 新路径
-
-- 验证 `newpath_install.py` 完整配方：
-  - mesh 新节点；
-  - skeleton 同长度 leaf 改名；
-  - 11 层 NDF ASCII + UTF-16；
-  - texobject 同步。
-- 成功案例：T-80U → T-80X。
-- 新增失败分析：`docs/model/NEWPATH_T34_ANALYSIS.md`
-  （T-34 原卡片新路径崩溃于 `WarGame3+0x146dbe2 / TMeshLifeOwner`）。
-
-### 贴图
-
-- `model_tools/tgv.py`：TGV → DDS 解码。
-- `model_tools/texture_flower_test.py`：花纹 TGV 生成/写入/恢复。
-- 关键结论：
-  - 只改 TGV 不显示；
-  - 必须同步 `mesh_all.ppk` textureproxy 条目；
-  - TGV + PPK 一起改后红蓝像素迷彩可见。
-
-### 审计
+- `model_tools/tgv.py`锛歍GV 鈫?DDS 瑙ｇ爜銆?- `model_tools/texture_flower_test.py`锛氳姳绾?TGV 鐢熸垚/鍐欏叆/鎭㈠銆?- 鍏抽敭缁撹锛?  - 鍙敼 TGV 涓嶆樉绀猴紱
+  - 蹇呴』鍚屾 `mesh_all.ppk` textureproxy 鏉＄洰锛?  - TGV + PPK 涓€璧锋敼鍚庣孩钃濆儚绱犺糠褰╁彲瑙併€?
+### 瀹¤
 
 - `model_tools/model_audit.py`
 - `model_tools/mesh_materials.py`
 - `model_tools/ndf.py`
 - `model_tools/edat_write.py`
-- `model_tools/p3_new_path.py` 等新路径依赖。
+- `model_tools/p3_new_path.py` 绛夋柊璺緞渚濊禆銆?
+## 绀轰緥缁撴灉
 
-## 示例结果
+![T-80UK 鏄剧ず鑷埗 T-34 妯″瀷涓庣孩钃濊糠褰(docs/model/images/t80uk_redblue.png)
 
-![T-80UK 显示自制 T-34 模型与红蓝迷彩](docs/model/images/t80uk_redblue.png)
+## 宸茬煡闄愬埗
 
-## 已知限制
-
-- T-34/85 原卡片不能直接指向新路径；T-34 有共享 skeleton leaf、
-  2-subpart 高模与 LOD/texobject 组合，会在 `TMeshLifeOwner` 崩溃。
-- 当前交付使用 T-80UK 卡面承载自制 T-34 模型。
-- 红蓝迷彩已验证可见；复杂 UV/材质绑定仍未完全解决。
-- 履带/负重轮只验证静态显示，战斗内运动未验证。
-- 工具中的 `ROOT`/`GAME` 常量可能仍指向开发机路径，跨机器使用需修改。
-- 发布包不包含游戏资产；需要自备正版游戏。
-
-## 发布包
-
-`BigMek_ModelToolchain_v3.0.0.zip` 包含：
-
-- `model_tools/`：模型主线工具；
-- `docs/model/`：模型技术档案；
-- `examples/t34_custom/`：示例坦克模型；
-- `README.md`、`CHANGELOG.md`、`LICENSE`、`THIRD_PARTY_NOTICES.md`。
-
-不包含游戏 `.dat` / `.spk` / 纹理 / 存档。
+- T-34/85 鍘熷崱鐗囦笉鑳界洿鎺ユ寚鍚戞柊璺緞锛汿-34 鏈夊叡浜?skeleton leaf銆?  2-subpart 楂樻ā涓?LOD/texobject 缁勫悎锛屼細鍦?`TMeshLifeOwner` 宕╂簝銆?- 褰撳墠浜や粯浣跨敤 T-80UK 鍗￠潰鎵胯浇鑷埗 T-34 妯″瀷銆?- 绾㈣摑杩峰僵宸查獙璇佸彲瑙侊紱澶嶆潅 UV/鏉愯川缁戝畾浠嶆湭瀹屽叏瑙ｅ喅銆?- 灞ュ甫/璐熼噸杞彧楠岃瘉闈欐€佹樉绀猴紝鎴樻枟鍐呰繍鍔ㄦ湭楠岃瘉銆?- 宸ュ叿涓殑 `ROOT`/`GAME` 甯搁噺鍙兘浠嶆寚鍚戝紑鍙戞満璺緞锛岃法鏈哄櫒浣跨敤闇€淇敼銆?- 鍙戝竷鍖呬笉鍖呭惈娓告垙璧勪骇锛涢渶瑕佽嚜澶囨鐗堟父鎴忋€?
+## 鍙戝竷鍖?
+`BigMek_ModelToolchain_v3.0.0.zip` 鍖呭惈锛?
+- `model_tools/`锛氭ā鍨嬩富绾垮伐鍏凤紱
+- `docs/model/`锛氭ā鍨嬫妧鏈。妗堬紱
+- `examples/t34_custom/`锛氱ず渚嬪潶鍏嬫ā鍨嬶紱
+- `README.md`銆乣CHANGELOG.md`銆乣LICENSE`銆乣THIRD_PARTY_NOTICES.md`銆?
+涓嶅寘鍚父鎴?`.dat` / `.spk` / 绾圭悊 / 瀛樻。銆?
