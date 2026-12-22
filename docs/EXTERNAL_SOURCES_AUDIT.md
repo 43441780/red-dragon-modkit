@@ -1,6 +1,6 @@
 # 外部来源与许可审计（2026-12-22）
 
-> 自动生成：`core/audit_external_sources.py` · 2026-12-22 19:30:48。数据：`data/reports/compliance_sources.json`（[全库来源索引](modules/DEEP_SOURCES_INDEX.md)）。
+> 自动生成：`core/audit_external_sources.py` · 2026-12-22 20:01:01。数据：`data/reports/compliance_sources.json`（[全库来源索引](modules/DEEP_SOURCES_INDEX.md)）。
 > **这是来源/许可的分类账，不是法律意见。** GitHub 许可字段来自 2026-12-22 API；`NOASSERTION` / 未检测到许可**不等于**可以复用。
 
 ## 总览
@@ -133,8 +133,38 @@
   - `TWargameStrategicLogicIATo3D.md` L5，573 字符：`> **口径**：'data/ndf/everything.ndfbin'（1,578,004 B；SHA-256 '6b829a65c485346a03117f9074b1772198acc…`
   - `TModuleSelector.md` L47，561 字符：`> 33 种 ControllerName 的 selector 数（按对象数，不是引用次数）：TypeUnit 2,227；CompanyUnit 2,227；Label 2,195；Wea…`
   - `TMacroActionDescriptor_AirStrike.md` L7，545 字符：`> 上游/平行深档：[TSequenceGeneratorDescriptor_Wargame](TSequenceGeneratorDescriptor_Wargame.md)（Genera…`
-- 含“引自/摘自/原文”等标记词的 MD 文件：13 个（只是提示，不代表都在引用外部原文）。需后续逐条阅读确认。
-- **本轮未做**：对所有 223 URL 的在线可达性/HTTP 状态检查；对所有 153 个标记文件逐条判读引用长度。下一轮优先抽查可能的外部大段引用，必要时应改写为“自己的摘要 + 链接”。
+- 含“引自/摘自/原文”等标记词的 MD 文件：12 个（只是提示，不代表都在引用外部原文）。截至 2026-12-22 第 4/5 轮：11 处“原文：”+2 处 SD44 手册 AI 节的英文摘要已改写为按语义重述；余下多为内部 JSON 摘要或 web_search 索引标记。此后需继续例行抽查。
+- **未做**：对所有 223 URL 的在线可达性/HTTP 状态逐条验证；仅做了下方 19 条样本，`000`/`403` 可能只是超时或站点限制。
+
+## URL 可达性抽样（2026-12-22，非全量）
+
+- 方法：`curl -I -L --max-time 12, 8 concurrent; sample = top 10 by class_count + first URL of top 10 domains`；共 19 条。
+- 状态分布：000×8、200×8、403×2、404×1。
+- **404 样本**：`https://eugensystems.com/wp-content/uploads/2017/05/Modding_Manual_SteelDivisionNormandy44.pdf`（官方 SD44 手册；本轮 HEAD 与 GET 都返回 404；它在多个深档中被引用）。仅凭本轮不能断定历史上不曾存在或永久下线；需要替代链接/存档或标注“2026-12-22 抽样失效”。
+- **403 / 000（超时）不是永久死链的证明**；本轮网络本身多次连不上 github.com。
+
+| 状态 | URL |
+|---|---|
+| 200 | <https://github-wiki-see.page/m/TK3600/Wargame-Red-Dragon-modding-wiki/wiki/TK3600's-cheat-sheets> |
+| 404 | <https://eugensystems.com/wp-content/uploads/2017/05/Modding_Manual_SteelDivisionNormandy44.pdf> |
+| 200 | <https://github.com/ResidentMario/wargame-data> |
+| 200 | <https://github.com/dreamfarer/WARNO-DATA/wiki/Data-Dictionary> |
+| 000 | <https://raw.githubusercontent.com/ResidentMario/wargame/master/Wargame_Internal_Values_Manual.tex> |
+| 200 | <https://github.com/ev1313/wgrd-cons-tools> |
+| 200 | <https://github.com/is-consulting/moddingSuite> |
+| 000 | <https://steamcommunity.com/sharedfiles/filedetails/?id=247884292> |
+| 000 | <https://wargame.fandom.com/wiki/Damage> |
+| 000 | <https://steamcommunity.com/app/251060/discussions/0/558752450924292432/> |
+| 200 | <https://github.com/TK3600/Wargame-Red-Dragon-modding-wiki/wiki/TK3600's-cheat-sheets> |
+| 000 | <https://steamcommunity.com/app/251060/discussions/0/4379130600473271996/> |
+| 000 | <https://github-wiki-see.page/m/dreamfarer/WARNO-DATA/wiki/Data-Dictionary> |
+| 000 | <https://wargame.fandom.com/wiki/Zones> |
+| 200 | <https://raw.githubusercontent.com/ResidentMario/wargame/master/Wargame_Values_Manual.tex> |
+| 403 | <https://www.wargame-rd.com/en/rd-gameplay-damage.html> |
+| 000 | <https://docs.google.com/document/d/1l2vut_I3q-TI-VGy777rl_Fw9RP6Ook9hjOF8qIyZXM/mobilebasic> |
+| 200 | <https://blacktearemos.github.io/WGRD-Mod-Toolkit/parameters/effects/> |
+| 403 | <https://steamsolo.com/guide/text-format-script-how-i-learned-to-stop-wargaming-and-love-the-tag-everything-you-need-flags-colours-symbols-and-more-wargame-red-dragon/> |
+
 
 ## 结论 / 下一步
 

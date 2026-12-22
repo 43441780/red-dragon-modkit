@@ -51,3 +51,10 @@
 - 改写后再次扫描：`原文：/原文:/引用原文/quote:` **0**；剩 13 个文件含 `摘录`/`摘自`（多为 web_search 摘要标记，2 个“摘自 JSON open_questions”是内部引用），下一步再逐条看是否还有外部原文片段。
 - 重新生成 `docs/EXTERNAL_SOURCES_AUDIT.md` / `data/reports/external_sources_audit.json`：blockquote 2,223 → **2,219** 行（删掉 2 处英文 blockquote 共 4 行）；blockquote 含 URL 仍 0、>400 字符 58 行；标记文件 **13** 个。
 - URL 可达性抽样（`curl -I -L --max-time 12`，8 并发；19 条 = 类引用最多的前 10 URL + 前 10 域名的首个 URL；结果 `data/reports/external_url_reachability_sample.json`）：**200×8、403×2、404×1、000/超时×8**。404 是 `eugensystems.com/.../Modding_Manual_SteelDivisionNormandy44.pdf`（官方站旧 SD44 手册 PDF）；403/000 可能受站点限制或本机网络（当天 `git push` 也多次 `github.com:443` 连接失败），**不能**据此判永久失效。下一轮：为 404/失效来源找替代链接或标注“已失效（2026-12-22 抽样）”，并复核 13 个剩余摘录文件。
+
+## 2026-12-22 20:00 · 第 5 轮：剩余摘录复核、SD44 手册引用改写、404 链接标注/报告整合
+
+- 逐个检查剩余 13 个 `摘录/摘自` 文件上下文：多数是内部 JSON 摘录（如 `open_questions`）或 web_search 索引提示，不构成外部原文复制；其中 `TSequenceCondition_CmdInDeck.md` L381、`TSequenceGeneratorDescriptor_Wargame.md` L349 仍有 SD44 Modding Manual 的英文概括句（从搜索索引来），已改写为中文“按语义重述”并保留来源说明。`原文：/原文:/引用原文/quote:` 在 375 MD 中仍为 0；仅剩 12 个文件含 `摘录/摘自`（内部/索引提示）。
+- 对 404 的 Eugen SD44 manual PDF 做 HEAD 与 GET 复查：均 404（GET 返回体 303 B）。未找到可直接验证的替代官方链接；保持为历史引用并标注“2026-12-22 抽样 404”。没有删除该引用（避免丢失来源线索）。
+- `core/audit_external_sources.py` 现在读取 `data/reports/external_url_reachability_sample.json`，把抽样方法/状态分布/全部 19 条 URL/404 提示放进自动生成 `docs/EXTERNAL_SOURCES_AUDIT.md` 与 `data/reports/external_sources_audit.json`（以后重跑不会丢）。重新生成后：blockquotes 2,219 行（含 URL 0、>400 字符 58）、quote-marker files 13 → **12**。
+- 本机 `git push` 仍可能受网络限制，继续用 GitHub Git Data API 发布（待下条记录远程 hash）。

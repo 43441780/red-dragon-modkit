@@ -25,6 +25,7 @@ ROOT = os.path.dirname(HERE)
 IN = os.path.join(ROOT, "data", "reports", "compliance_sources.json")
 OUT_JSON = os.path.join(ROOT, "data", "reports", "external_sources_audit.json")
 OUT_MD = os.path.join(ROOT, "docs", "EXTERNAL_SOURCES_AUDIT.md")
+REACH_SAMPLE = os.path.join(ROOT, "data", "reports", "external_url_reachability_sample.json")
 
 # GitHub API results queried 2026-12-22 (SPDX; "NO_LICENSE_DETECTED" means the
 # API returned no license metadata — it is NOT a license to reuse).
@@ -173,7 +174,7 @@ def audit(input_path=None):
                       "category": cat, "classes": len(x["classes"]), "urls": x["urls"], "usage_rule": rule})
     glist = [{"group": g, "domains": x["domains"], "urls": x["urls"], "classes": len(x["classes"])}
              for g, x in sorted(groups.items(), key=lambda kv: -len(kv[1]["classes"]))]
-    return {
+    rep = {
         "generated": time.strftime("%Y-%m-%d %H:%M:%S"),
         "github_license_query_date": "2026-12-22",
         "source": "data/reports/compliance_sources.json url_index (223 unique URLs)",
@@ -188,8 +189,14 @@ def audit(input_path=None):
         "domains": dlist,
         "repos": rlist,
         "quote_scan": scan_md_quotes(),
-        "note": "License metadata from GitHub API on 2026-12-22; NOASSERTION/NO_LICENSE_DETECTED means do not assume reuse rights. Domain categories are heuristic. URL reachability was not checked in this round.",
+        "note": "License metadata from GitHub API on 2026-12-22; NOASSERTION/NO_LICENSE_DETECTED means do not assume reuse rights. Domain categories are heuristic. URL reachability was only sampled (see reachability_sample): a 000/403 is not proof of permanent death.",
     }
+    if os.path.exists(REACH_SAMPLE):
+        try:
+            rep["reachability_sample"] = json.load(open(REACH_SAMPLE, encoding="utf-8"))
+        except Exception:
+            pass
+    return rep
 
 
 def render(rep):
@@ -241,8 +248,25 @@ def render(rep):
     L.append("- **长度 >400 字符的 blockquote：%d 条**。最长样本（前 12）：" % q["blockquote_lines_over_400_chars"])
     for x in q["longest_blockquote_samples"]:
         L.append("  - `%s` L%d，%d 字符：`%s…`" % (x["file"], x["line"], x["chars"], x["start"].replace("`", "'")[:96]))
-    L.append("- 含“引自/摘自/原文”等标记词的 MD 文件：%d 个（只是提示，不代表都在引用外部原文）。需后续逐条阅读确认。" % q["quote_marker_files"])
-    L.append("- **本轮未做**：对所有 223 URL 的在线可达性/HTTP 状态检查；对所有 153 个标记文件逐条判读引用长度。下一轮优先抽查可能的外部大段引用，必要时应改写为“自己的摘要 + 链接”。")
+    L.append("- 含“引自/摘自/原文”等标记词的 MD 文件：%d 个（只是提示，不代表都在引用外部原文）。截至 2026-12-22 第 4/5 轮：11 处“原文：”+2 处 SD44 手册 AI 节的英文摘要已改写为按语义重述；余下多为内部 JSON 摘要或 web_search 索引标记。此后需继续例行抽查。" % q["quote_marker_files"])
+    L.append("- **未做**：对所有 223 URL 的在线可达性/HTTP 状态逐条验证；仅做了下方 19 条样本，`000`/`403` 可能只是超时或站点限制。")
+    L.append("")
+    rs = rep.get("reachability_sample")
+    if rs:
+        import collections as _c
+        cnt = _c.Counter(x.get("status") for x in rs.get("results", []))
+        L.append("## URL 可达性抽样（2026-12-22，非全量）")
+        L.append("")
+        L.append("- 方法：`%s`；共 %d 条。" % (rs.get("method", ""), rs.get("sample", 0)))
+        L.append("- 状态分布：%s。" % "、".join("%s×%d" % (k, v) for k, v in sorted(cnt.items())))
+        L.append("- **404 样本**：`https://eugensystems.com/wp-content/uploads/2017/05/Modding_Manual_SteelDivisionNormandy44.pdf`（官方 SD44 手册；本轮 HEAD 与 GET 都返回 404；它在多个深档中被引用）。仅凭本轮不能断定历史上不曾存在或永久下线；需要替代链接/存档或标注“2026-12-22 抽样失效”。")
+        L.append("- **403 / 000（超时）不是永久死链的证明**；本轮网络本身多次连不上 github.com。")
+        L.append("")
+        L.append("| 状态 | URL |")
+        L.append("|---|---|")
+        for x in rs.get("results", []):
+            L.append("| %s | <%s> |" % (x.get("status"), x.get("url")))
+        L.append("")
     L.append("")
     L.append("## 结论 / 下一步")
     L.append("")
