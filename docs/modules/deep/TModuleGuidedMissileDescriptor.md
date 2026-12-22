@@ -197,3 +197,11 @@ Unit_2K12_Kub #18634  (TUniteAuSolDescriptor)
 - **社区/参考**：WGRD Mod Toolkit `parameters/missiles.md` L28–34（Guidance 选雷达/反辐射；F&F；correction interval 未确认）与 `weapon-editor.md` L19–26（GUIDANCE 编辑器）；rd_mod `WEAPON_TARGET_SYSTEM.md` L12–26/L85–124/L219–231、`weapon_target_probe.py` L134–155/L192–228、`DATA_MODEL.md` L101/L217、`missile.md` L111/L182/L215–226/L233；`re_rtti.txt` L8801–8804。
 - **本机只读**：`WarGame3.exe` SHA `fe70e785…` 只读字符串扫描（`TModuleGuidedMissileDescriptor` 0x15c7b34；`TModuleGuidedMissileInstance` 0x1af45e0；`GuidedMissileController` 0x15a5a68；`ArmingDistance` 0x15c7b54）。
 - **查不到/未用**：Web 检索（`"TModuleGuidedMissileDescriptor"`, `"GuidedMissileController" Wargame`, Wargame Red Dragon Guidance GuidedMissile modding）没有本类专页；只看到 CSDN《红龙修改数据文档v2.81》摘要（Guidance 1=雷达 2=SEAD；属性号 1227 与当前 1229/1378 不同，未作主证据）。完整 sources 列表在 JSON。
+
+---
+
+## 审计补录 · JSON 外部来源 URL（2026-12-22）
+
+以下来源原文已在 JSON 的 `sources` 中，为同步完整来源列表补入：
+
+- Web 检索 2026-12-22（queries: "TModuleGuidedMissileDescriptor", "GuidedMissileController" Wargame, Wargame Red Dragon Guidance GuidedMissile modding）：没有找到本类的专页；只看到 CSDN《红龙修改数据文档v2.81》摘要（Guidance 1=雷达 2=SEAD，属性号 1227 与当前构建的 1229/1378 不同，未作为主证据）https://download.csdn.net/download/weixin_35747785/86353713

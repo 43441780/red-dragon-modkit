@@ -281,3 +281,11 @@ TUniteAuSolDescriptor.Modules["MissileCarriage"]        489 个宿主（每单�
 - **旧说**：`archive/shelved/docs/archive/BIGMEK_PLAN_rounds1-24.md` L256–258 的“Count 决定还剩几发”按 EXP-02 降级为未验证；`schema_reference.json` 的 `MountingType “2=内置”` 无独立证据（本轮标未定）。
 
 **口径**：除 EXP-02（passed）外，其余实验均为 not_run；任何“会/不会影响开火/耗尽”的句子都是推测，未实测。所有计数以 `data/ndf/everything.ndfbin` 为准；`schema_reference` 的 used/total 只作对照。
+
+---
+
+## 审计补录 · JSON 外部来源 URL（2026-12-22）
+
+以下来源原文已在 JSON 的 `sources` 中，为同步完整来源列表补入：
+
+- 社区 TK3600 Wargame-Red-Dragon-modding-wiki → TK3600's cheat sheets https://github.com/TK3600/Wargame-Red-Dragon-modding-wiki/wiki/TK3600's-cheat-sheets （raw 已抓取：'---missile stuff / mounting type 2 = inner'）

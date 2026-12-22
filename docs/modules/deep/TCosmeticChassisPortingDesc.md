@@ -279,3 +279,11 @@ Unit_T34_85M #19914 (TUniteAuSolDescriptor)
 - **EXE 静态（只读）**：`D:/Program Files/Epic Games/WargameRedDragon/WarGame3.exe`（30,103,040 B）的 RTTI/vtable/名称块扫描，见 §4.4；`%TEMP%` 脚本只读分析（未写入仓库）。**本轮未启动游戏、未改 NDF。**
 - **web_search 2026-12-22**：`TGfxDescriptorChassis`、`TCosmeticChassisPortingDesc`、`SpringDamperMultiplier NoiseGridSize`、`Wargame Red Dragon modding Chassis SpringX` — 没有公开 schema 或字段数值语义；只返回泛化的 mod 页面。Google Docs《Modding guide wargame red dragon》抓取超时，未引用其内容；TK3600 cheat sheet 只涉及一般外观链。
 - **可复算**：全量扫描 + 入边/出边 + 模板→carrier→module→unit 映射 + 字符串与 DisabledOperators 统计 + LOD descriptor 共享 + EXE RTTI/vtable。关键数：4 对象 / 2 属性 4/4 / 入边 1,260 / 模板 1,260 / 单位 1,260（1259 地面 + 1 船） / descriptor 4 / _Operator 4（入度 4/6/1/1） / 下标 128+681+423+27+1 / 'Chassis' 10,701 次 / DisabledOperators 9,139。
+
+---
+
+## 审计补录 · JSON 外部来源 URL（2026-12-22）
+
+以下来源原文已在 JSON 的 `sources` 中，为同步完整来源列表补入：
+
+- web_search 2026-12-22：'TGfxDescriptorChassis' / 'TCosmeticChassisPortingDesc' / 'SpringDamperMultiplier NoiseGridSize' / 'Wargame Red Dragon modding Chassis SpringX' → 无公开 schema 或字段数值语义；只返回泛泛 mod 页面。Google Docs《Modding guide wargame red dragon》(https://docs.google.com/document/u/0/d/1l2vut_I3q-TI-VGy777rl_Fw9RP6Ook9hjOF8qIyZXM/mobilebasic) 抓取超时，未引用内容；TK3600 cheat sheet 仅一般性外观链。

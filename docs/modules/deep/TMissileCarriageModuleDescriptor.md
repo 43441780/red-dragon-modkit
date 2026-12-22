@@ -270,3 +270,12 @@ TUniteAuSolDescriptor.Modules["MissileCarriage"]        （489 个不同单位�
 - **前轮浅层**：`docs/modules/01-weapons.md` L199–237、`docs/modules/00-overview.md` L70——本轮复核其 489/1:1/711/7 共享/T–34 无等结论均成立；把 `MeshDescriptor` 叫“导弹网格”、把 Count 仅称推测等已在本档案校正/补充。
 
 **本轮口径**：本档案所有计数以 `data/ndf/everything.ndfbin` 为准；`schema_reference` 的 used/total 只作对照。任何“会/不会影响开火”的句子都明确分成结构推断（未测）与已经 EXP-02 实测的部分。
+
+---
+
+## 审计补录 · JSON 外部来源 URL（2026-12-22）
+
+以下来源原文已在 JSON 的 `sources` 中，为同步完整来源列表补入：
+
+- https://steamcommunity.com/app/251060/discussions/0/558752450924292432/ （Steam 社区 ‘help for modding’：Modules > MissileCarriage > … > WeaponInfos；WeaponIndex↔TagIndex；MissileType A2A=1/A2G=2；Count=Number of weapon 需等于总 ammo；MountingType=null/1 Rocket Pods/2 Air to Ground；共享引用要克隆）
+- https://github-wiki-see.page/m/TK3600/Wargame-Red-Dragon-modding-wiki/wiki/TK3600's-cheat-sheets （TK3600 速查：'missile stuff mounting type 2 = inner'）

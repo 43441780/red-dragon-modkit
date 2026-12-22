@@ -254,3 +254,9 @@ m.save("data/editor/project.json")
 
 ---
 *作者 deep-fuel · 2026-12-21 · 机器可读版见 [data/modules/deep/TFuelModuleDescriptor.json](../../../data/modules/deep/TFuelModuleDescriptor.json)*
+
+---
+
+## 审计补录 · 数据依据（2026-12-22）
+
+- 数据依据（本地从正版游戏提取的 data/ndf/everything.ndfbin，SHA-256 6b829a65…9dc2c8；2026-12-22 来源审计补录）：回库 everything.ndfbin（Build 131544）：TFuelModuleDescriptor 对象 281 个；类声明仅 3 个属性（ControllerName、FuelCapacity、FuelMoveDuration）；三者均 281/281 写满，无其它属性、无缺失；281 个对象只含这 3 个字段。

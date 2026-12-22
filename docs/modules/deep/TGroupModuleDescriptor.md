@@ -253,3 +253,11 @@ for x in n.objects:
 
 - 数据口径：`126,019 对象 / 375 类 / 1,996 属性 / 30,362 STRG / 16,219 TRAN / 30,258 top / 15,874 EXPR 导出`；文件 SHA-256 `6b829a65c485346a03117f9074b1772198acc3fc28195abe923513b8799dc2c8`。
 - EXE 侧：`data/orig/WarGame3.exe.orig`（30,103,040 B，SHA-256 `FE70E785B8961A4F579F49111D3F319863ACE0170395471C984591B50482ECDE`，imagebase 0x400000），只读 `pefile` + `capstone` + 字符串/xref；未启动游戏、未改 NDF、未改 EXE。
+
+---
+
+## 审计补录 · JSON 外部来源 URL（2026-12-22）
+
+以下来源原文已在 JSON 的 `sources` 中，为同步完整来源列表补入：
+
+- https://github-wiki-see.page/m/TK3600/Wargame-Red-Dragon-modding-wiki/wiki/TK3600's-cheat-sheets（已抓取；无 GroupModule/TGroupModuleDescriptor 资料）

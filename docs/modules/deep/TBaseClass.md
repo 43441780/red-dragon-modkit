@@ -463,3 +463,11 @@ EXPR 树（`(u32 token, u32 oid, u32 child_count)` + child_count × u32 relative
 ---
 
 *本档只读分析；机器可读版本见 `data/modules/deep/TBaseClass.json`。若 lead 要复用，最值得关注的是“全包 1,294 实例”与“唯一 4 条 Key 入边”两项；`deep_state` 的 count=1 请按 everything 单层口径引用。*
+
+---
+
+## 审计补录 · JSON 外部来源 URL（2026-12-22）
+
+以下来源原文已在 JSON 的 `sources` 中，为同步完整来源列表补入：
+
+- 社区检索（查过但无直接资料）：archive/research/{WGRD-Mod-Toolkit-src,rd_mod-src,WGRD-Mod-Manager-src,WRG-Patcher-src} 检索 TBaseClass / LocalisationConstantes / GameSpecificMapConstantes / ShaderForLevelBuild_CaseInfoKey → 0 命中；web_search='Wargame Red Dragon TBaseClass NDF'、'Eugen NDF TBaseClass LocalisationConstantes'、'Wargame Red Dragon modding MapInstance NDF EXPR' → 无 TBaseClass 资料；仅 WARNO 讨论提到 LocalisationConstantes.ndf（不同作品，https://steamcommunity.com/app/1611600/discussions/1/4361243264666828529）

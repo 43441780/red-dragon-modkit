@@ -313,3 +313,11 @@ python core\unit_editor.py check
 - `archive/shelved/reverse_engineering/re_rtti.txt:8565-8567,9774-9775,9797-9798,14041`；`archive/research/WRG-Patcher-src/.../GraphEquivalence.h:81,91`
 - 社区：Intrepid Toad《Logistics》 https://intrepidtoad.com/pijove/articles/Logistics.html （2021-05-17；黄圈=可接受补给的范围；web_fetch 成功）
 - 查过但无 Halo 字段级内容：`WGRD-Mod-Toolkit-src/Mod-SDK-Public/src/content/docs/parameters/visuals.md`（41 行）与 `effects.md`（61 行）；TK3600 cheat sheet（已抓正文）；web_search 的 TCosmeticHaloDesc / HaloController / HaloModuleDescriptor / haloSelect / haloHighlight / haloSupply 查询；Steam「help for modding」帖本次 web_fetch 超时。
+
+---
+
+## 审计补录 · JSON 外部来源 URL（2026-12-22）
+
+以下来源原文已在 JSON 的 `sources` 中，为同步完整来源列表补入：
+
+- https://github-wiki-see.page/m/TK3600/Wargame-Red-Dragon-modding-wiki/wiki/TK3600's-cheat-sheets（本次 web_fetch 成功；无 Halo 条目）

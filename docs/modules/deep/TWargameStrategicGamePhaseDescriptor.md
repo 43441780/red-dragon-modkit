@@ -297,3 +297,11 @@ RTTI 名单见 `archive/shelved/reverse_engineering/re_rtti.txt`：6991–6996�
 
 - 本类是本轮 `batch28` 的 `deep-375` 分配；只写本档 JSON + MD。未改任何其它文件；未启动游戏。
 - 同族的 `TDeploiementGamePhaseDescriptor`（#18573）、`TWargameGamePhaseDescriptor`（#18572）、`TGamePhaseManagerDescriptor`（#18571/#18628）尚无独立深档；本档只覆盖 `TWargameStrategicGamePhaseDescriptor` 这一支。
+
+---
+
+## 审计补录 · JSON 外部来源 URL（2026-12-22）
+
+以下来源原文已在 JSON 的 `sources` 中，为同步完整来源列表补入：
+
+- Army General 名称旁证（WARNO 论坛称与 Wargame Red Dragon / Steel Division 2 同系统）：https://forum.quartertothree.com/t/warno-the-rts-formerly-known-as-wargame-4/154403/90 ；本作 EXE 无 “Army General” 字符串（只有 Campaign），Army General 是社区通称。

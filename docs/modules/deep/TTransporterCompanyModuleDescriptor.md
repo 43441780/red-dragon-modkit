@@ -338,3 +338,10 @@ Unit_AMX_10_P #18666 → Company_AMX_10_P #47528, Unit_BMD1P_URSS #18745 → Com
 
 Unit_LCM_8 #20269 → Company_LCM_8 #55384, Unit_Type_068_Yuqing #20290 → Company_Type_068_Yuqing #55562
 
+---
+
+## 审计补录 · JSON 外部来源 URL（2026-12-22）
+
+以下来源原文已在 JSON 的 `sources` 中，为同步完整来源列表补入：
+
+- https://github-wiki-see.page/m/TK3600/Wargame-Red-Dragon-modding-wiki/wiki/TK3600's-cheat-sheets（历史 cheat sheet：'CompanyUnit > CompanyDescriptor > Modules create TransporterCompany' + 'Label > IsTransporter = True'；它的数字 ID 已过期：53756 现为 TTurretTwoAxisDescriptor）

@@ -304,3 +304,13 @@ TModuleSelector.Selection[]
 - **社区检索**：WGRD-Mod-Toolkit parameters 未覆盖；rd_mod `WEAPON_TARGET_SYSTEM.md:77-79` 承认 P11 未解释、`tank_model_creation.md:168` 说 F-16 的 MissileCarriage 用场景选择器（1/2）、`build_data.py:228` 注释 spawned context=1；GitHub Wiki（TK3600 cheat sheets）只写到 `tmoduleselector > TModernWarfareDamageModuleDescriptor` 与「all selectorconditions 是顶层对象」，未解释 ParamId。web_search 也找不到 ParamId=11/23 的公开定义。
 
 **完整来源**见 JSON 的 `sources`（docs / schema_reference / 旧档 / WSD / RTTI / 社区 URL）。
+
+---
+
+## 审计补录 · JSON 外部来源 URL（2026-12-22）
+
+以下来源原文已在 JSON 的 `sources` 中，为同步完整来源列表补入：
+
+- https://github.com/TK3600/Wargame-Red-Dragon-modding-wiki/wiki/TK3600's-cheat-sheets（社区：tmoduleselector → TModernWarfareDamageModuleDescriptor；'all selectorconditions' 顶层对象；未提 ParamId 含义）
+- https://jump2.bdimg.com/p/7218891474?pn=2（百度贴吧《战争游戏mod制作基础教程》：Modules→TModuleSelector→双击 Default）
+- https://steamcommunity.com/app/919640/discussions/0/3338785229798860570/（同引擎 Steel Division 2 旁证：TModuleSelector(Default, Selection) 写法；非本作）

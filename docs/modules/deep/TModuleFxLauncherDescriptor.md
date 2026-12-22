@@ -311,3 +311,11 @@ push 0x38 ; push 0 ; push 0x19ac6bc ("Apparence") ; call 0xb05ad0   → Apparenc
 - 旧资料：`archive/shelved/bigmek_data/schema/class_schema.json:801–810`（旧快照：2 unique objects、同 5 字段）
 - Web（2026-12-22）：`TModuleFxLauncherDescriptor` / `FireModuleFxLauncherDescriptor` / FxModule TFxHandler modding 无本类说明；仅通用工具（[wgrd-cons-tools](https://github.com/ev1313/wgrd-cons-tools)、[moddingSuite](https://github.com/is-consulting/moddingSuite)）与百科
 - 自检脚本（`%TEMP%`，只读）：`fxlauncher_analyze.py` → `fxlauncher_analysis.json`（`core/ndf.py` 全量遍历）；另用只读 pefile/capstone 复核 EXE 注册块。**未改 NDF、未启动游戏。**
+
+---
+
+## 审计补录 · JSON 外部来源 URL（2026-12-22）
+
+以下来源原文已在 JSON 的 `sources` 中，为同步完整来源列表补入：
+
+- web_search（2026-12-22）："TModuleFxLauncherDescriptor" Wargame Red Dragon、"FireModuleFxLauncherDescriptor"、"FxModule TFxHandler modding" — 没有本类说明；仅通百科/工具（https://github.com/ev1313/wgrd-cons-tools 、https://github.com/is-consulting/moddingSuite 、https://www.pcgamingwiki.com/wiki/Wargame:_Red_Dragon），与字段语义无关

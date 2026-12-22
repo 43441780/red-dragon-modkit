@@ -434,3 +434,11 @@ python core\unit_editor.py set g_cd TestMoralRollRule '@g_moral'
 | `PhysicalDamagesEffects` | `[59021,59022,59023]`×152 |
 | `BlindageProperties` | 144 个目标（138×1 + 6 个共享）；见 §4.7 |
 | `TestMoralRollRule` | 7 个在用 + 缺 2；见附录 C |
+
+---
+
+## 审计补录 · JSON 外部来源 URL（2026-12-22）
+
+以下来源原文已在 JSON 的 `sources` 中，为同步完整来源列表补入：
+
+- https://github.com/dreamfarer/WARNO-DATA/wiki/In-Depth-Guide（WARNO 同名字段的旁证：OutOfRange=恢复开始前等待秒数；不同作品，只用于对照、不作 WGRD 证据）

@@ -496,3 +496,11 @@ python core\ndf_explore.py object 125806 --depth 1   # TEnumUnitTypeForPool.Valu
 ```
 
 复核要点：`TIAStratModuleDescriptor` 78 个对象；5 个属性；`#21184.Default=#34723`；`#34410→#47305→#47302/#47303`；`ModuleSelector.Default` 入边 78 = 描述符数；`Modules['IAStratModule']` 入边 4,454 = 2,204 + 2,250。完整统计脚本在 JSON `data_snapshot` 里给出基准哈希，可重算。
+
+---
+
+## 审计补录 · JSON 外部来源 URL（2026-12-22）
+
+以下来源原文已在 JSON 的 `sources` 中，为同步完整来源列表补入：
+
+- https://grep.app 与 Google Docs（TK3600 指向的 deciphered AI code guide）尝试取原文均超时/被拦，未取得（2026-12-21）

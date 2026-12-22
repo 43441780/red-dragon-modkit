@@ -359,3 +359,9 @@ python core\unit_editor.py tree Unit_T34_85M
 3. 递归展开所有对象的 `ObjectReference`（含 LIST/MAP/MAPLIST 内的）得到入边；指向 TArmorDescriptor 的入边全部来自 TBlindageProperties 的 4 个字段（576 条）。
 4. 正向可达：从全部 `TUniteAuSolDescriptor` + `TUniteDescriptor` 的 `Modules["Damage"]` 出发，**只走固定类链** `TModuleSelector → TModernWarfareDamageModuleDescriptor → TModernWarfareCommonDamageDescriptor → TBlindageProperties → TArmorDescriptor`。不要走通用对象图的全部引用：`TransportListAvailableForSpawn` 等旁路会把“可运输载具”误算成装甲使用者（例如 #81198 若按通用可达会虚增到 1,394 单位，按固定链是 555）。
 5. 完整 35 行结果已写入本文件附录 A 与 JSON 的 evidence；T-34 的链路可用 `core/nest_graph.py Unit_T34_85M` 或 `unit_editor.py tree Unit_T34_85M` 复核。
+
+---
+
+## 审计补录 · 数据依据（2026-12-22）
+
+- 数据依据（本地从正版游戏提取的 data/ndf/everything.ndfbin，SHA-256 6b829a65…9dc2c8；2026-12-22 来源审计补录）：数据（2026-12-21 用 core/ndf.py 对 data/ndf/everything.ndfbin 全量重算）：TArmorDescriptor 35 个实例；类声明恰 2 个属性：Name（pid 1209，LocalisationHash）与 BaseBlindage（pid 1210，UInt32）。34 个实例写 2 属性、1 个只写 Name（#94080）；无其它属性、无 ObjectReference。

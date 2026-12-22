@@ -280,3 +280,9 @@ Unit_T34_85M #19914（KPz T-34/85M，东德 RDA）
 - WARNO Modding Steam 讨论（改同轴 MG 的例子：同名 `TTurretTwoAxisDescriptor`，`AngleRotationMax=0.0174532925`、`VitesseRotation=0.6*1.5707963`；仅搜索片段，整页抓取超时）— <https://steamcommunity.com/app/1611600/discussions/1/3415432483395492555/>
 - 百度贴吧《战争游戏 mod 制作基础教程》（称 `TTurretTwoAxisDescriptor` 为"双轴炮塔描述器"、按下属武器判断炮塔；页面 403，仅搜索摘要）— <https://jump2.bdimg.com/p/7218891474?pn=2>
 - 搜过但未找到 WGRD 官方 schema 文档：关键词 `TTurretTwoAxisDescriptor` / `AngleRotationMax` / `AngleRotationMinPitch` / `VitesseRotation` / `NbFX` / `TagIndex` / `UnitIdleManagerDescriptor` / `wrappedBearingFromBase` / `turret traverse`
+
+---
+
+## 审计补录 · 数据依据（2026-12-22）
+
+- 数据依据（本地从正版游戏提取的 data/ndf/everything.ndfbin，SHA-256 6b829a65…9dc2c8；2026-12-22 来源审计补录）：数据总览（2026-12-21 用 core/ndf.py 重算 data/ndf/everything.ndfbin）：TTurretTwoAxisDescriptor 1874 个实例，id 47329–57746；13 个声明属性（prop id 762–773、886）；实例上实际出现的属性恰为这 13 个（无未声明、无声明未用）。

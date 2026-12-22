@@ -337,3 +337,11 @@ TUniteAuSolDescriptor.Modules["MissileCarriage"]        （489 个宿主，每�
 - **EXP-02**：`docs/modules/EXPERIMENT_LOG.md` L37–52（只改 A-10 `#77150.Count` 6→5 → 预览少一枚、面板 x6 不变；6→2 预览崩两次）。未测本类、未开火。
 
 **口径**：本档所有数字以 `data/ndf/everything.ndfbin` 为准，`schema_reference` 只作对照。任何“会/不会影响开火”的判断都分成结构推断（未测）与已实测（仅 EXP-02，且不直接测本类）。未启动游戏、未改 NDF。
+
+---
+
+## 审计补录 · JSON 外部来源 URL（2026-12-22）
+
+以下来源原文已在 JSON 的 `sources` 中，为同步完整来源列表补入：
+
+- https://github-wiki-see.page/m/TK3600/Wargame-Red-Dragon-modding-wiki/wiki/TK3600's-cheat-sheets （TK3600 速查：仅 ‘missile stuff mounting type 2 = inner’，未提 Connoisseur；与前轮一致）

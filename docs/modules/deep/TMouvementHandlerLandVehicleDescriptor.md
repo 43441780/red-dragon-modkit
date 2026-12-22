@@ -373,3 +373,9 @@ project 里**没有 TModuleSelector 对象**；T-34 的链接形状是：
 - [SPEED_MODEL.md](../../../archive/research/rd_mod-src/modern%20data/SPEED_MODEL.md)（原版公路 772×110 / 482×150；acceleration ×131 是该 mod 的自定义公式）
 - [ResidentMario/wargame-data 02 clean-it-up notebook](https://github.com/ResidentMario/wargame-data/blob/master/notebooks/02%20clean-it-up.ipynb)（社区数据笔记本对 `TerrainsToIgnoreMask` 写 "Undecided question / What does this mean?"）
 - [Wargame Red Dragon 新手指南（steamsolo）](https://steamsolo.com/guide/wargame-red-dragon-wargame-red-dragon/)（社区指南：单位显示速度是越野速度；公路 fast move）
+
+---
+
+## 审计补录 · 数据依据（2026-12-22）
+
+- 数据依据（本地从正版游戏提取的 data/ndf/everything.ndfbin，SHA-256 6b829a65…9dc2c8；2026-12-22 来源审计补录）：data/ndf/everything.ndfbin 重算：375 类 / 126,019 对象；本类 211 个对象。声明 10 个属性：7 个必填×211；SpeedBonusOnRoad 176/211、VehicleSubType 148/211、TerrainsToIgnoreMask 26/211。对象没有 _ShortDatabaseName、没有 ClassNameForDebug。

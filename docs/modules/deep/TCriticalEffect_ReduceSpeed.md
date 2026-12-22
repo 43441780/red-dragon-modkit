@@ -393,3 +393,11 @@ python core\unit_editor.py check    # 原项目 0 errors / 2 warnings
 - `archive/shelved/reverse_engineering/re_rtti.txt:8453–8454`
 - `data/ndf/everything.ndfbin`、`data/reports/schema_reference.json`、`data/editor/project.json`、游戏 en 字典（`core/game_data.py` + `core/schema_audit.load_dic_index`）
 - 搜索关键词（未找到专门页面）：`TCriticalEffect_ReduceSpeed`、`ReduceSpeed wargame Multiplier`、`WGRD critical Roll 1-10`、`Gearbox hit speed`、`Track / transaxial hit TimeOut`、`WGRD Critical Hits`（Google Docs 链接受阻）
+
+---
+
+## 审计补录 · JSON 外部来源 URL（2026-12-22）
+
+以下来源原文已在 JSON 的 `sources` 中，为同步完整来源列表补入：
+
+- Reddit r/wargamebootcamp「Boot Camp guide: 2.1 - Basic combat mechanics」：https://www.reddit.com/r/wargamebootcamp/comments/4xiyik/ （搜索摘要：Engine Stall = vehicle cannot move for the duration；镜像 fetch 超时）

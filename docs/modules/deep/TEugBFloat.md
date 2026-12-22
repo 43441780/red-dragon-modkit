@@ -292,3 +292,11 @@ pid = 776
 objs = [o for o in n.objects if any(p == pid for p, _ in o.props)]  # 152
 # Counter(...) -> 145 default [(1.0,0.2),(10.0,0.5),(30.0,1.0),(40.0,2.0),(50.0,3.0)] + 7 variants
 ```
+
+---
+
+## 审计补录 · JSON 外部来源 URL（2026-12-22）
+
+以下来源原文已在 JSON 的 `sources` 中，为同步完整来源列表补入：
+
+- 社区检索（2026-12-22）：ev1313/wgrd-cons-tools 与 ev1313/wgrd-cons-parsers 的 README 仅描述通用 WGRD 文件解析工具，未提 EugB/TEugBFloat（https://github.com/ev1313/wgrd-cons-tools 、 https://github.com/ev1313/wgrd-cons-parsers ）；本地 archive/research 的 WGRD-Mod-Toolkit-src、rd_mod-src、WRG-Patcher-src、WGRD-Mod-Manager-src 对 TEugBFloat/EugBFloat/InfanterieTransitionTime 均 0 命中；web_search 以 "InfanterieTransitionTime"、"TEugBFloat"、"WGRD EugB" 等查询无相关命中（grep.app 429、GitHub code search API 401，未做代码全文检索）

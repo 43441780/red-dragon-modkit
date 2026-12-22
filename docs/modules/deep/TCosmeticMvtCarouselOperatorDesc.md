@@ -334,3 +334,11 @@ Unit_AMX_30_ROLAND #18678
 - 本机 `WarGame3.exe`（只读静态）与 `data/ndf/everything.ndfbin`（只读）
 - web_search（多组关键词：`TCosmeticMvtCarouselOperatorDesc`、`MvtCarousel Wargame`、`WGRD MvtCarousel radar operator`、`CoveragePercentage WaitTimeInSeconds radar Wargame`、`WGRD radar dish rotates animation modding`）——**无相关命中**；只返回泛泛的红龙资料、ModdingSuite 与一个通用 Modding guide（`docs.google.com/document/d/1l2vut_I3q-TI-VGy777rl_Fw9RP6Ook9hjOF8qIyZXM/...`，讲 NDF 路径，无本类）。
 - 本档所有地址为 VA，imagebase 0x400000；EXE `D:\Program Files\Epic Games\WargameRedDragon\WarGame3.exe`，30,103,040 B。
+
+---
+
+## 审计补录 · JSON 外部来源 URL（2026-12-22）
+
+以下来源原文已在 JSON 的 `sources` 中，为同步完整来源列表补入：
+
+- web_search 关键词（多组）：'TCosmeticMvtCarouselOperatorDesc'、'MvtCarousel Wargame'、'WGRD MvtCarousel radar operator'、'CoveragePercentage WaitTimeInSeconds radar Wargame'、'WGRD radar dish rotates animation modding' —— 无相关命中；只返回泛泛的红龙资料/ModdingSuite 与一个通用 Modding guide（https://docs.google.com/document/d/1l2vut_I3q-TI-VGy777rl_Fw9RP6Ook9hjOF8qIyZXM/mobilebasic，讲 NDF 路径，无本类）。

@@ -256,3 +256,9 @@ Building_FOB_ANZ #20835
 - web_search 关键词 `"GameplayBBoxBoneName"`、`"PickableObject" "ApparenceModel"`、`"TApparenceModelModuleDescriptor"`、`"HeliApparenceController"`、`"MultiRenderTypeMaterialPack"`：**无游戏字段级权威说明**；结果多为无关或仅泛述 Depiction 路线。
 
 > 备注：完整机器可读档案（含全部 key_fields、18 条 evidence、14 条 pitfalls、7 条 open_questions、11 条 tests）在 `data/modules/deep/TApparenceModelModuleDescriptor.json`；本文与之一致。
+
+---
+
+## 审计补录 · 数据依据（2026-12-22）
+
+- 数据依据（本地从正版游戏提取的 data/ndf/everything.ndfbin，SHA-256 6b829a65…9dc2c8；2026-12-22 来源审计补录）：解析 data/ndf/everything.ndfbin（126,019 对象 / 375 类）：TApparenceModelModuleDescriptor 2,263 个实例、7 个声明属性（ControllerName, Depiction, PickableObject, GameplayBBoxBoneName, DefaultMultiRenderTypeMaterialPack, GfxDescriptor, DefaultVisibility），与 data/reports/schema_reference.json 条目完全一致。

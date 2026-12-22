@@ -391,3 +391,11 @@ python core\unit_editor.py check
 - `data/ndf/everything.ndfbin` + `core/ndf.py` / `core/ndf_explore.py` / `core/schema_reference.py` + `game_data.GameData` / `schema_audit.load_dic_index`（本轮只读脚本全库重算；en 字典 11,992 条解 Token）、`data/reports/schema_reference.json`、`data/editor/project.json`
 - `archive/shelved/bigmek_data/schema/Unit_T80_full.json`、`Unit_Shilka_full.json`、`Unit_M1_Abrams_Tuto_full.json`（#47344 旧快照一致）
 - 搜索关键词（未找到专门说明）：LimitVision、TCriticalEffect_LimitVision、MaxRange 6000 critical、Radar operator killed、Radar antenna crippled、Smoke on bridge、Spotter crew stunned、WGRD Critical Hits；本地 WGRD-Mod-Toolkit / rd_mod 全部 md 0 命中 LimitVision
+
+---
+
+## 审计补录 · JSON 外部来源 URL（2026-12-22）
+
+以下来源原文已在 JSON 的 `sources` 中，为同步完整来源列表补入：
+
+- Eugen 官方 Damage 系统页：https://www.wargame-rd.com/en/rd-gameplay-damage.html （critical 列表、Faulty optics: firing impossible；无数字/无 LimitVision；本次已 fetch）

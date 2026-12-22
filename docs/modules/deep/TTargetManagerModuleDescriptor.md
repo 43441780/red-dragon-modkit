@@ -239,3 +239,12 @@ TModuleSelector{ ControllerName='TargetManagerController',
 - `archive/research/rd_mod-src/development/docs/WEAPON_TARGET_SYSTEM.md:98`；`DATA_MODEL.md:94`；`FPV.md:42`；`fpv.md:109,166`；`tools/runtime/fpv/live.h:171–179`；`mod/model_sources/ztz99a_chi/source/units/XJU9_ZTZ_99A_CHI.unit.wsd:1245–1255`。
 - `archive/shelved/reverse_engineering/re_rtti.txt:9102–9107`；`re_xrefs.pkl`；本机只读 `WarGame3.exe`（30,103,040 B，SHA-256 `fe70e785…ecde`）+ 10 个 `Data\PC` 构建的只读字符串计数（未运行游戏）。
 - Web 检索（TTargetManagerModuleDescriptor / TargetManagerController / TargetManagerModule / TargetManager + Wargame Red Dragon mod / TargetManager + TargetCoordinator 等）：未找到字段级/行为级公开说明；只找到同名无关软件、3DM moddingSuite 帖（摘要只提 `TargetCoordinatorModule : constant among all unit instances.`）等。检索过的关键词与结果记在 JSON 的 sources。
+
+---
+
+## 审计补录 · JSON 外部来源 URL（2026-12-22）
+
+以下来源原文已在 JSON 的 `sources` 中，为同步完整来源列表补入：
+
+- https://bbs.3dmgame.com/thread-4176597-12-1.html —— 3DM《战争游戏：空地一体战 - mod修改工具moddingSuite(简单介绍和使用)》：搜索摘要仅提 TargetCoordinatorModule，未提 TargetManager（正文抓取空）
+- https://download.csdn.net/download/weixin_35747785/86353713 —— 《红龙修改数据文档v2.81》搜索摘要（未找到 TargetManager 字段说明）

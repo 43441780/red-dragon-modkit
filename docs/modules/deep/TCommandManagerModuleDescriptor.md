@@ -236,3 +236,9 @@ Unit_Fremantle #20264 (ship；0 基第 18 条)
 6. ControllerName 配错/改名后的行为；没有原版非 `CommandManagerController` 样本。
 7. 两个实例没有调试名，编辑器/导出链是否依赖对象名；id 的版本稳定性。
 8. RTTI 只有 `TCommandManagerModule` 名字，无方法/消费者证据；需要动态调试或 CMD-T1..T8 实测才能钉死运行时。
+
+---
+
+## 审计补录 · 数据依据（2026-12-22）
+
+- 数据依据（本地从正版游戏提取的 data/ndf/everything.ndfbin，SHA-256 6b829a65…9dc2c8；2026-12-22 来源审计补录）：数据基准：`data/ndf/everything.ndfbin`，1,578,004 B，SHA-256 6B829A65C485346A03117F9074B1772198ACC3FC28195ABE923513B8799DC2C8；core/ndf.py 重载：126,019 对象 / 375 类 / 1,996 属性 / 30,362 字符串 / 16,219 翻译。只读扫描在 %TEMP% 脚本完成，未写回 NDF。

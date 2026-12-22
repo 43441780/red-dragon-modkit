@@ -320,3 +320,11 @@ check
 - `archive/shelved/reverse_engineering/re_rtti.txt:2507-2510, 2789-2792, 2840, 2854-2856, 2908-2909, 3593`
 - `WarGame3.exe`（SHA-256 `FE70E785…ECDE`）只读串扫描：0x157B050 法语报错串；0x157B150 `RenderLayerName/RenderLayerArrayName/RenderLayerIndex`；0x156A17C / 0x15EA000 / 0x15D06E0 的其它 `ViewVariantDescriptor*` 字段
 - 社区搜索：web_search `TViewVariantDescriptor`、`RenderLayerName`、`Calque_SelectionCircles`、`Calque_Chemins`、`Calque_Fleche_GD`、`Calque_Opaque`、`Wargame Red Dragon render layer`、`红龙 渲染层` 等均未找到针对本类的说明；[cr173《战争游戏空地一体战 mod 修改工具》](https://www.cr173.com/soft/83311.html) 仅在截图表格里出现 `TViewVariantDescriptor` 一行，无解释；Steam「help for modding」帖只有 NDF 打开步骤。
+
+---
+
+## 审计补录 · JSON 外部来源 URL（2026-12-22）
+
+以下来源原文已在 JSON 的 `sources` 中，为同步完整来源列表补入：
+
+- web_search 关键词：TViewVariantDescriptor、RenderLayerName、Calque_SelectionCircles、Calque_Chemins、Calque_Fleche_GD、Calque_Opaque、Wargame Red Dragon render layer ViewVariantDescriptor、RenderLayerArray Eugen NDF、红龙 渲染层 等 —— 未找到针对本类的社区说明/教程/官方文档。唯一相关命中是 cr173 的《战争游戏空地一体战 mod 修改工具》页面（https://www.cr173.com/soft/83311.html）：正文乱码、仅截图表格里出现 TViewVariantDescriptor 一行，无解释；Steam help for modding 帖（https://steamcommunity.com/app/251060/discussions/0/558752450924292432）的搜索摘要只有 NDF 打开步骤。

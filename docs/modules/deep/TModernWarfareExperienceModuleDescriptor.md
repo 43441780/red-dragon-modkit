@@ -295,3 +295,11 @@ python core\unit_editor.py check
 - **23 个 `Building_FOB_*`**：`Building_FOB_ANZ` (#20835) … `Building_FOB_YUG` (#20857)；有 ProductionPrice / MaxDeployableAmount。
 
 （这两组不逐一列名；用 `Modules["Experience"]` → selector `#21274` 即可复得。全库 `#21274` 入边 = 456 条。）
+
+---
+
+## 审计补录 · JSON 外部来源 URL（2026-12-22）
+
+以下来源原文已在 JSON 的 `sources` 中，为同步完整来源列表补入：
+
+- https://github.com/ResidentMario/wargame （Wargame Values Manual 仓库；2026-12-21 读取 .tex 原文）

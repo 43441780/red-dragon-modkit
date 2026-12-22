@@ -204,3 +204,11 @@ TUniteAuSolDescriptor (262 个直升机)
 - **社区**：rd_mod `DATA_MODEL.md:106`、`fpv.md:75/141/409`、`build_data.py:235/346`、`verify_data.py:121`（删除后恢复 #30805 供原生旋翼控制器；游戏内旋转仍待验收）。
 - **查过但没有**：Mod-SDK `visuals.md/units.md/weapons.md` grep `HeliApparence`/`Rotor` 无字段说明；web_search 多关键词无游戏相关权威结果；WARNO Steam guide 摘要只提 Aerial depictions，未提 HeliApparence。`archive/shelved/reverse_engineering/re_rtti.txt:8568-8569`、`9799-9800` 是 RTTI 来源。
 - 完整来源清单、证据全文与 7 条实验规格见配套 JSON 的 `evidence`、`sources`、`tests`、`open_questions`。
+
+---
+
+## 审计补录 · JSON 外部来源 URL（2026-12-22）
+
+以下来源原文已在 JSON 的 `sources` 中，为同步完整来源列表补入：
+
+- web_search（2026-12-21）："HeliApparence" Wargame Red Dragon / "HeliApparenceController" / "THeliApparenceModuleDescriptor" / "TCosmeticRotorPortingDesc" / WARNO "HeliApparence" OR "HelicopterApparence" — 无游戏相关权威结果；WARNO Steam modding guide https://steamcommunity.com/sharedfiles/filedetails/?id=3354349933 的摘要只提 Aerial depictions，未提 HeliApparence（整页 fetch 超时）

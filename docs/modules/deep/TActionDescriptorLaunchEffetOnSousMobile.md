@@ -483,3 +483,12 @@ GfxWeaponModels TWeaponModelHolder #51751 → GfxSecondaryWeaponModel #67365 →
   - [re_rtti.txt](../../../archive/shelved/reverse_engineering/re_rtti.txt) L9263–9264（描述符/实例 RTTI 名）。
   - 外网检索（2026-12-21）：`"SousMobile" "Wargame" Red Dragon`、`"TActionDescriptorLaunchEffetOnSousMobile"`、
     `"EffetToLaunch" wargame ndf`、`Wargame Red Dragon modding SousMobile effect attach node` 均无相关结果。
+
+---
+
+## 审计补录 · JSON 外部来源 URL（2026-12-22）
+
+以下来源原文已在 JSON 的 `sources` 中，为同步完整来源列表补入：
+
+- archive/research/WGRD-Mod-Toolkit-src/Mod-SDK-Public/src/content/docs/parameters/visuals.md — 模型/材质参数；查过，无 SousMobile/LaunchEffetOnSousMobile；发布页 https://blacktearemos.github.io/WGRD-Mod-Toolkit/parameters/visuals/
+- archive/research/rd_mod-src/development/docs/DATA_MODEL.md、WEAPON_TARGET_SYSTEM.md；WGRD Mod Toolkit 社区：https://blacktearemos.github.io/WGRD-Mod-Toolkit/ （在本工作区归档内；未检索到专门解释 SousMobile 的公开页面）

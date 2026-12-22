@@ -579,3 +579,11 @@ T-34 的 `UnitTypeTokens` 与主件 `Filters[3]` 4 个完全相同（无 Naval�
 - `TApparenceModelModuleDescriptor` 的 ControllerName 为 `MainApparenceController`（直挂模块自带）；T-34 的 #28611 仅此单位引用。
 - `TSelectionModuleDescriptor #34432`：IsSelectable/IsHighlightable 均 True（全库唯一）。
 - 本轮没有修改任何 NDF/游戏文件；脚本只读 `data/ndf/everything.ndfbin`、`data/reports/schema_reference.json`、`data/schema/units.json` 与本目录文档。
+
+---
+
+## 审计补录 · JSON 外部来源 URL（2026-12-22）
+
+以下来源原文已在 JSON 的 `sources` 中，为同步完整来源列表补入：
+
+- Web：https://github-wiki-see.page/m/TK3600/Wargame-Red-Dragon-modding-wiki/wiki/TK3600's-cheat-sheets（ShowInMenu=True 让隐藏单位出现；UnitTypeTokens 7 hash）

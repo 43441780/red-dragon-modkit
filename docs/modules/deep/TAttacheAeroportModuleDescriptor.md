@@ -211,3 +211,12 @@ Unit_A10_Thunderbolt_II #20557   (Factory 7, UnitMovingType 6, 27 modules)
 `Unit_A5_Nanchang_NK` #20565、`Unit_A6F_Intruder` #20566、`Unit_CF18_ASW` #20579、`Unit_F104_Starfighter` #20608、`Unit_F111G_ANZ` #20611、`Unit_F14_Tomcat` #20614、`Unit_FA18E_Super_Hornet_US` #20666、`Unit_JH7_Xian_CHI` #20694、`Unit_Mig29K_Fulcrum` #20747、`Unit_Q5_Marine_CHI` #20778、`Unit_Su27K_Flanker` #20805、`Unit_Super_Etendard_SEM` #20816、`Unit_Tornado_GR1B` #20822、`Unit_nor_F16_Block15` #20831、`Unit_rfa_Tornado_Marine` #20834
 
 合计 **279** 架（Factory7 264 + Factory12 15）。
+
+---
+
+## 审计补录 · JSON 外部来源 URL（2026-12-22）
+
+以下来源原文已在 JSON 的 `sources` 中，为同步完整来源列表补入：
+
+- 社区检索：https://steamcommunity.com/app/251060/discussions/0/1291817837630000324 （Steam ‘No Access to Aircraft’：需占领带 Air corridor 的区域才能购买飞机）与 https://wargame.fandom.com/wiki/Zones （Fandom Zones：Air Corridors 为飞机进场通道；web_fetch 超时，仅搜索摘要）
+- 社区检索：https://steamcommunity.com/sharedfiles/filedetails/?id=247884292 （Steam 200-Page Guide to Wargame: Red Dragon；搜索摘要提到飞机在 Airport Panel 显示状态/补给时长）

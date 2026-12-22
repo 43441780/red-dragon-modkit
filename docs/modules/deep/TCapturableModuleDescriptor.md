@@ -279,3 +279,9 @@ TUniteDescriptor "VictoryPoint" #114261   (WorldIndex 9；top-level；_ShortData
 12. **其它 capture 概念**：`TMacroActionDescriptor_Capture`（50 个对象；CaptureType 38×1 / 9×2）与 EXE `CanCapturePawn`/`IsCapturablePawn`/`TimeNeededToCapture`、动态事件 “Capture Pawn” #122360 属 macro action / 动态战役概念（疑似战略层）；会否复用本类规则无数据边。
 13. **P11 1/2 语义**：`#34410` 的 OR(P11=1, P11=2) 共用 3,741 个 selector；Capturable 是否只在某个场景阶段生效、是否有只对某一 P11 生效的变体无样本。
 14. **WorldIndex=9 的语义**与 `#114261.DescriptorId` 末 4 字节 `01000000` 是否用于胜利点寻址未知。
+
+---
+
+## 审计补录 · 数据依据（2026-12-22）
+
+- 数据依据（本地从正版游戏提取的 data/ndf/everything.ndfbin，SHA-256 6b829a65…9dc2c8；2026-12-22 来源审计补录）：data/ndf/everything.ndfbin：1,578,004 B，SHA-256 6B829A65C485346A03117F9074B1772198ACC3FC28195ABE923513B8799DC2C8；126,019 对象 / 375 类 / 1,996 属性。TCapturableModuleDescriptor class_id=119，2 个对象：#34816、#114269。

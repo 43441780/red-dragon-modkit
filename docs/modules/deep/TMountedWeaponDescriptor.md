@@ -270,3 +270,9 @@ TUniteAuSolDescriptor #19914 (Unit_T34_85M)
 ### 未采用的“证据”
 
 - 没有任何本类的实机测试或 EXE 消费点；`tests` 全部是 `not_run` 的规格。文中标“预期”的均为待验证，不是已确认行为。
+
+---
+
+## 审计补录 · 数据依据（2026-12-22）
+
+- 数据依据（本地从正版游戏提取的 data/ndf/everything.ndfbin，SHA-256 6b829a65…9dc2c8；2026-12-22 来源审计补录）：数据（全库）：data/ndf/everything.ndfbin 126,019 对象 / 375 类；TMountedWeaponDescriptor 4,986 个实例、7 个声明属性（Ammunition, EffectTag, SalvoStockIndex, SalvoStockIndex_ForInterface, TirEnMouvement, TirContinu, AnimateOnlyOneSoldier）；对象内无未声明属性；字段数分布 2:692、3:1,476、4:883、5:444、6:807、7:684。

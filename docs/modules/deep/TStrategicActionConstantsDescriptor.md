@@ -506,3 +506,11 @@ for pid, v in objs[0].props:
 ---
 
 **状态**：`needs_test`（静态到指令级；未实机）。**为什么不能仅仅静态结案**：时长的实际作用（效果持续 vs 调度）、惩罚在战斗群上的可见结果、颜色/动画在界面上的位置、以及本地化数值与 NDF 冲突的取舍，都需要 Army General 实机或调试器确认。
+
+---
+
+## 审计补录 · JSON 外部来源 URL（2026-12-22）
+
+以下来源原文已在 JSON 的 `sources` 中，为同步完整来源列表补入：
+
+- 社区/网络（2026-12-22，web_search）：无 TStrategicActionConstantsDescriptor / ReconnaissanceAerienne / DureeEffetRenseignement 的字段级资料；只有系列背景资料——Wargame: AirLand Battle 手册（战略层 Intelligence 攻击即时、Tactical 攻击有持续时长）https://cdn.focus-home.com/Manual/WALB/WALB_Manual_Spanish.pdf ，以及 Wargame: Red Dragon 战役页 https://en.namu.wiki/w/…（说明 Red Dragon 某些战役取消了空中侦察，与 Army General 的数值无关）。WGRD-Mod-Toolkit 的 parameters/*.md、rd_mod docs、archive/research 全 grep `StrategicAction*` / `ReconnaissanceAerienne` / `DureeEffetRenseignement` / `TStrategicAction` → 0 命中；以上结论均来自 NDF + EXE 静态与本地化，不采信外部断言。

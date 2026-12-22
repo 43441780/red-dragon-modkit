@@ -441,3 +441,13 @@ TIAGeneralStrategy (41 个；40 个有 TransitionList)
 
 - 本次只写了 `data/modules/deep/TSequenceCondition_Not.json` 与 `docs/modules/deep/TSequenceCondition_Not.md` 两个文件；未启动游戏、未改 NDF、未改其它仓库文件。
 - 2026-12-22 自检：JSON 解析通过；14 个必填键齐全；`key_fields` = `["Condition"]` = schema 声明属性（缺 0 多 0）；6 条 tests 全 `not_run`；15 条 open_questions；22 条 evidence；21 条 sources。
+
+---
+
+## 审计补录 · JSON 外部来源 URL（2026-12-22）
+
+以下来源原文已在 JSON 的 `sources` 中，为同步完整来源列表补入：
+
+- Eugen Systems《Modding Manual — Steel Division: Normandy 44》AI 节（搜索索引摘要，2026-12-22；PDF 直连 https://eugensystems.com/wp-content/uploads/2017/05/Modding_Manual_SteelDivisionNormandy44.pdf 返回 HTTP 404）：『The AI navigates from one TSequenceGeneratorDescriptor to another depending on TIAGeneralStrategyTransition.』——SD44 非 WGRD，只有结构旁证，没有 Not/字段级说明
+- TK3600《Wargame-Red-Dragon-modding-wiki · TK3600's cheat sheets》（https://github-wiki-see.page/m/TK3600/Wargame-Red-Dragon-modding-wiki/wiki/TK3600's-cheat-sheets，2026-12-22 抓取 200）：AI 节仅写 fuite_IAstrat / IA comportement 与 “see the deciphered AI code guide”；链接的 Google Doc（https://docs.google.com/document/d/1rRjeQjR8mwfssOEpy56_waRjL2MT1GtsP-Mh1uhnhqI/edit）2026-12-22 web_fetch 连接超时，未取到内容
+- 2026-12-22 web_search：‘TSequenceCondition_Not’ / ‘TSequenceConditionInstance_Not’ / ‘TIAGeneralStrategyTransition’ / ‘Wargame Red Dragon AI general strategy TSequenceCondition’ 等：无本类专页；只命中上面 SD44 文档片段、Steam 『Modding AI and game speed』(https://steamcommunity.com/app/251060/discussions/0/4379130600473271996/) 的单位级 IAStrat 讨论，以及无关的同名 NOR 术语；grep.app API 再次返回 429（Vercel checkpoint）

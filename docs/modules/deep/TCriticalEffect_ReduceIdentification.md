@@ -342,3 +342,11 @@ python core\unit_editor.py check
 - WGRD Critical Hits（Google Docs，本次 fetch 超时，仅经 wiki 转引）；[Wargame Fandom「Damage」](https://wargame.fandom.com/wiki/Damage?oldid=34247)（fetch 超时，仅搜索摘要）；[Boot Camp guide 2.1](https://redlib.catsarch.com/r/wargamebootcamp/comments/4xiyik/boot_camp_guide_21_basic_combat_mechanics/)（fetch 超时，仅搜索摘要）；[Eugen 官方 Damage 系统页](http://www.wargame-rd.com/en/rd-gameplay-damage.html)（本次已 fetch）
 - `data/ndf/everything.ndfbin` + `core/ndf.py` / `core/game_data.py` / `core/schema_audit.py`（本轮 %TEMP% 只读脚本全库重算）；`data/reports/schema_reference.json`；`data/editor/project.json`
 - 搜索关键词（没找到专门讲本类的社区文）：`TCriticalEffect_ReduceIdentification`、`ReduceIdentification Wargame`、`Optical failure identification`、`Radar malfunctioning Wargame`、`CriticalEffect ReduceIdentification`、`Optical Failure Wargame 120 identify`
+
+---
+
+## 审计补录 · JSON 外部来源 URL（2026-12-22）
+
+以下来源原文已在 JSON 的 `sources` 中，为同步完整来源列表补入：
+
+- WGRD Critical Hits（Google Docs）：https://docs.google.com/document/d/1cUyJFaJAiMl4WnQMEmGw_D955oEgDUjGwFMnxboZewQ/ （本次 fetch 超时；仅经 wiki 转引，未独立核对原文）
