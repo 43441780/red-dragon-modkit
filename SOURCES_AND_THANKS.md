@@ -64,6 +64,7 @@
 - 编辑器写回首版的范围/限制见 `docs/table_editor/GAME_EXPORT.md`；它仍在试用阶段，请先备份并反馈坏用例。
 - 代码来源/许可审计（2026-12-22）：`docs/CODE_PROVENANCE_AUDIT.md`、`data/reports/code_provenance.json`、脚本 `core/audit_code_provenance.py`。`core/` 有 19 个文件与归档的旧 MIT 工具链高相似（18 个 ≥0.90、1 个 0.89），其余为新写/低相似；详见报告。外部项目许可（MIT/AGPL/Apache/GPL/未声明）也在报告中列出，引用它们不等于复制其代码。
 - 外部来源/许可分类（2026-12-22）：`docs/EXTERNAL_SOURCES_AUDIT.md`、`data/reports/external_sources_audit.json`、脚本 `core/audit_external_sources.py`。223 个唯一 URL / 63 域名的来源类型、14 个 GitHub 仓库的许可证状态、blockquote 长行与引文标记提示都在里面；copyleft/无许可项目只作为引用来源，不复制代码或长段原文。
+- 内容清单/统计数据来源（2026-12-22）：`docs/CONTENT_INVENTORY.md`、`data/reports/content_inventory.json`、`core/audit_content_inventory.py`。远程快照含 1,054 个文件 / 57.35 MB；游戏原始 `.ndfbin/.dat/.dic/.spk/.orig` 与 `data/ndf/`/`localisation_tc.json`/`vfs_index.json` 命中 0。统计导出（units.json/csv 等）按用户裁定保留；`data/editor/project.json` 等为派生工具状态，不是原始游戏文件。
 
 ## 5. 感谢名单（Thank you）
 

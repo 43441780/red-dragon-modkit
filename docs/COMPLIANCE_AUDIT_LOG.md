@@ -58,3 +58,12 @@
 - 对 404 的 Eugen SD44 manual PDF 做 HEAD 与 GET 复查：均 404（GET 返回体 303 B）。未找到可直接验证的替代官方链接；保持为历史引用并标注“2026-12-22 抽样 404”。没有删除该引用（避免丢失来源线索）。
 - `core/audit_external_sources.py` 现在读取 `data/reports/external_url_reachability_sample.json`，把抽样方法/状态分布/全部 19 条 URL/404 提示放进自动生成 `docs/EXTERNAL_SOURCES_AUDIT.md` 与 `data/reports/external_sources_audit.json`（以后重跑不会丢）。重新生成后：blockquotes 2,219 行（含 URL 0、>400 字符 58）、quote-marker files 13 → **12**。
 - 本机 `git push` 仍可能受网络限制，继续用 GitHub Git Data API 发布（待下条记录远程 hash）。
+
+## 2026-12-22 20:30 · 第 6 轮：内容清单 / 统计数据来源审计
+
+- 用 GitHub tree API（main `5ad59ac6` 快照）生成 `data/reports/content_inventory.json`、`docs/CONTENT_INVENTORY.md`、脚本 `core/audit_content_inventory.py`。快照：**1,054 个 blob / 57.35 MB**；`truncated=false`。
+- 扩展名：`.json` 395（26.39 MB）、`.md` 483（16.34 MB）、`.png` 8（5.80 MB）、`.blend` 1（5.53 MB）、`.csv` 1、`.py` 150、`.html` 7、`.glb` 1、`.js` 1 等。
+- 分组：深档 JSON 375 / 20.90 MB、深档 MD 375 / 14.79 MB、旧仓库归档 128 / 11.56 MB、units 统计导出 2 / 4.57 MB、报告 9 / 1.27 MB、其他文档 78 / 1.57 MB、编辑器前端 13 / 0.95 MB、编辑器状态 5 / 0.69 MB、当前 core 61 / 0.64 MB、深档状态 2 / 0.39 MB、根文件 6 / 0.03 MB。
+- **按路径/扩展名扫描：`.ndfbin/.dat/.dic/.spk/.orig/.ase2ndfbin`、`data/ndf/`、`data/orig/`、`data/out/`、`data/packs/`、`localisation_tc.json`、`vfs_index.json` 命中 0**。期望只在本地、被 gitignore 的路径清单写入报告。用户裁定允许的统计（units.json/csv、schema_*、ndf_dictionary、schema_audit 等）保留；`data/editor/project.json`、dependencies.json、unit_catalog.json 是从本地 NDF 派生的编辑器状态/统计，不是原始 NDF（报告里如实标明性质与保留理由）。
+- 图片/模型 10 个：8 个 png、1 个 blend、1 个 glb，全部属于 `docs/table_editor` 的编辑器截图或 `deprecated/red-dragon-modkit-v3` 旧归档示例；用户已确认截图/用户模型归其所有。报告里逐路径列出。
+- 结论：当前公开树中没有游戏原始 NDF/本地化导出/原始数据缓存；统计和深档保留。下一步：继续核对深档中的外部引用/链接，或评估旧仓库归档中的第三方素材标注。
