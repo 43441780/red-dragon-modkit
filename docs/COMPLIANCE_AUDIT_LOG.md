@@ -86,3 +86,10 @@
 - 报告数值一致：sources 7,277 / 唯一 7,025 / 唯一 URL 223 / 224 类带 URL；空来源 0、缺 data 依据 0、MD 漏 URL 0；外部审计 12 个引文标记文件、2,219 blockquote；代码 61 / 19 高相似 / 42 新写低相似。
 - 旧提交 `8fc421c` 仍可通过 contents API 读取 `localisation_tc.json` 612,765 B；未经用户授权仍未删库/改私有。
 - **本轮无新发现，除本日志外未改任何内容。** 停止条件检查：这算最终报告之后第 1 个静止轮；下一次 22:30 若复核仍无新问题，将按调度说明写关闭记录并删除本自动任务。
+
+## 2026-12-22 22:30 · 第 10 轮：最终静止验证 + 关闭自动任务
+
+- 复核 main `c52cfafd186542b4a416be5538505f551064f9d8`：1,058 blob；rawlike 0；375 MD / 375 JSON；`compliance_sources`/`code_provenance`/`external_sources_audit`/`content_inventory` 报告均未变；sources 7,277 / 唯一 7,025 / 唯一 URL 223；空来源 0、缺 data 依据 0。
+- 旧提交 `8fc421c` 仍可经 contents API 读取旧 `localisation_tc.json`（612,765 B）；用户未授权，仍未删库/改私有。
+- **第 9 轮（22:00）与第 10 轮（22:30）连续两轮静止验证：无新发现、无内容修改（仅日志/状态更新）**。停止条件满足：`docs/COMPLIANCE_FINAL_REPORT.md` 更新为最终关闭状态；使用 `schedule_edit` 删除自动任务 `schedule-ae9d2e84-2166-43e0-bc58-971468f946e2`（不再自动复核）。
+- 未决事项继续保留：旧 SHA 的残留对象、外部 URL 只抽样、SD44 404、静态相似度审计的边界、法律意见不在范围内。任务停止不代表这些风险已解决。

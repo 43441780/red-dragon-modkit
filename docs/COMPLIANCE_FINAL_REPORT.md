@@ -1,7 +1,7 @@
 # v4 内容合规与来源审计 · 汇总报告
 
-> 日期：2026-12-22 21:30（北京时间）· 项目：`43441780/red-dragon-modkit` v4.0.1-alpha
-> 审计轮次：18:00、18:30、19:00、19:30、20:00、20:30、21:00、21:30；自动任务 `schedule-ae9d2e84-2166-43e0-bc58-971468f946e2` 仍启用，后续轮次继续复核。
+> 日期：2026-12-22 22:30（北京时间）· 项目：`43441780/red-dragon-modkit` v4.0.1-alpha
+> 审计轮次：18:00、18:30、19:00、19:30、20:00、20:30、21:00、21:30、22:00、22:30；自动任务 `schedule-ae9d2e84-2166-43e0-bc58-971468f946e2` 已按停止条件关闭（22:00、22:30 连续两轮静止验证无新发现）。
 > **本报告是来源/许可簿记与工程审计的汇总，不是法律意见，也不构成“全部合规”的法律保证。**
 
 ## 1. 用户裁定（本轮依据）
@@ -23,7 +23,7 @@
 | 代码来源与许可声明 | ✅（静态相似度范围） | `docs/CODE_PROVENANCE_AUDIT.md` + `data/reports/code_provenance.json`；`THIRD_PARTY_NOTICES.md` 更新 |
 | 外部来源分类与引文处理 | ✅（样本/标记口径） | `docs/EXTERNAL_SOURCES_AUDIT.md` + `data/reports/external_sources_audit.json`；`data/reports/external_url_reachability_sample.json` |
 | 统计/数据清单 | ✅ | `docs/CONTENT_INVENTORY.md`：1,054 个 blob / 57.35 MB（20:30 快照；本报告提交前远程 1,057 blob，新增本报告后 +1） |
-| 自动任务 | ✅ | 18:00 起每 30 分钟；日志 `docs/COMPLIANCE_AUDIT_LOG.md` |
+| 自动任务 | ✅ | 18:00 起每 30 分钟共 10 轮；22:00/22:30 连续两轮静止验证无新发现，22:30 按停止条件删除；日志 `docs/COMPLIANCE_AUDIT_LOG.md` |
 
 ## 3. 深档来源审计结果（最高优先）
 
@@ -69,7 +69,9 @@
 - 内容清单：[CONTENT_INVENTORY.md](CONTENT_INVENTORY.md) · 机读 `../data/reports/content_inventory.json`
 - 许可：[LICENSE](../LICENSE) · [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md) · [SOURCES_AND_THANKS.md](../SOURCES_AND_THANKS.md)
 
-## 8. 停止条件状态
+## 8. 停止条件与关闭状态
 
 - 审计清单的原始数据、代码许可、统计/派生数据、旧仓库归档、外部来源、残留风险六类均已检查或记录（见上行）。
-- 第 6、7 轮仍有少量报告刷新/一致性修复；尚未达到“连续两轮没有新发现/新改动”。因此**自动任务继续运行**，下一次 **22:00** → 后续每 30 分钟复核，直至满足停止条件并写最终关闭日志。
+- 第 8 轮产出本汇总报告；**第 9 轮（22:00）与第 10 轮（22:30）连续两轮为静止验证：无新发现、无内容修改（仅追加日志/状态）**。
+- **停止条件满足**：自动任务 `schedule-ae9d2e84-2166-43e0-bc58-971468f946e2` 已于 22:30 通过 `schedule_edit` 删除；不再自动巡检。
+- 未决风险照原样保留：旧提交 `8fc421c` 的旧文件（`localisation_tc.json` 612,765 B、`everything.ndfbin` 1,578,004 B）仍可能经 GitHub API/raw 读取，等待用户决定删库重建/转私有/联系 GitHub Support；外部 URL 仅抽样、SD44 手册 404、代码审计为静态相似度、深档非法律意见。**任务停止不改变这些未决项，也不代表法律担保。**
