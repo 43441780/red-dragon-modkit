@@ -33,3 +33,12 @@
 - GitHub API 复核主要外部项目许可证（2026-12-22）：is-consulting/moddingSuite、TK3600/moddingSuite = MIT；ev1313/wgrd-cons-parsers、wgrd-cons-tools = AGPL-3.0；BlackTeaRemos/WRG-Patcher = Apache-2.0；WGRD-Mod-Manager = GPL-3.0；WGRD-Mod-Toolkit = NOASSERTION；jy19-sherryok/rd_mod、ResidentMario/wargame、ResidentMario/wargame-data、pvutov/armory 等 GitHub 未检测到许可；dreamfarer/WARNO-DATA = GPL-3.0（归档）。审计表中把外部项目标为“仅参考/引用；不复制源码/原文”，并注明 NOASSERTION/未声明许可不等于可任意使用。`RemiGC/moddingSuite`、`enohka/moddingSuite` API 现在重定向到 KoutouQC/is-consulting 仓库。
 - 更新根 `THIRD_PARTY_NOTICES.md`：明确当前 `core/ndf.py`、`ndf_container.py`、`edat.py`、`edat_write.py` 与 ModdingSuite(MIT) 的关系并保留完整 MIT 文本；说明大量 `core/` 工具来自旧 MIT 仓库归档；MIT 仅覆盖软件代码，不覆盖深档/游戏衍生数据；runtime dependencies 表改为“仅归档 v3 模型工具”，并注明新 v4 编辑器只用标准库。
 - 未发现可以立即认定必须删除的 AGPL/GPL 直接复制；尚需下一轮：外部 URL 的许可/可达性分类、深档引文是否过度复制原文的抽查、若有问题的独立重写/替换。
+
+## 2026-12-22 19:00 · 第 3 轮：外部来源分类、GitHub 许可复核与引文风险扫描
+
+- 新增 `core/audit_external_sources.py`；生成 `docs/EXTERNAL_SOURCES_AUDIT.md`（11,858 B）与 `data/reports/external_sources_audit.json`（18,052 B）。
+- 外部 URL：223 个唯一 URL / 63 域名 / 14 个 GitHub 仓库（含 wiki 归属仓库）。按域名类型：GitHub 3 域 36 URL、Steam 2 域 62 URL、官方/发行 4 域 8 URL、wiki 7 域 28 URL、论坛/其他等见报告。
+- 许可证（2026-12-22 用 GitHub API 查询）：宽松/notice 5 仓库（is-consulting/moddingSuite=MIT, RemiGC→KoutouQC/MIT, ozkriff/zoc=Apache-2.0, dninemfive/ndf-parse-csharp=MIT(归档), Ulibos/tree-sitter-ndf=MIT）；copyleft 4（dreamfarer/WARNO-DATA=GPL-3.0(归档), ev1313/wgrd-cons-tools=AGPL-3.0, wgrd-cons-parsers=AGPL-3.0, mathieujaumain/IrisZoomDataAPI=LGPL-3.0）；未检测或未声明 5（ResidentMario/wargame、ResidentMario/wargame-data、TK3600/Wargame-Red-Dragon-modding-wiki、NORTHTOWERiota/Wargame-RedDragon-Chinese-Localisation 未检测到；BlackTeaRemos/WGRD-Mod-Toolkit=NOASSERTION）。另在 `SOURCES_AND_THANKS` 已写的 WRG-Patcher=Apache-2.0、WGRD-Mod-Manager=GPL-3.0、rd_mod/armory 等未检测到许可。报告为每个仓库给出建议：copyleft/未知/未声明只链接引用、不复制代码或长段原文，宽松许可也优先自行重述+短引并保留署名。
+- 引文风险扫描（启发式）：375 个 MD 共 2,223 行 blockquote；**含 http URL 的 blockquote 0 行**；长度 >400 字符 58 行；最长样本是内部勘误/统计口径/交叉链接（如 TUICursorDefinition L7 788 字符 lead_errata），未见外部原文整段。153 个 MD 命中“摘自/原文/摘录”等标记词——只是提示，尚需逐条阅读确认是否过度引用；本轮未做。
+- 未做/下一轮：所有 223 URL 的在线可达性检查（报告明确标注未检查）；对 153 个标记文件抽查外部引文，发现过度引用的改写为自写摘要+链接；继续检查旧提交残留。
+- 远程复核：main 仍 `8eceb8a41b3445b45a5ea4d9febc623101f299b3`；tree 1,075 paths，rawMatches 0，深档 375 MD / 375 JSON。旧提交 `8fc421c` 经 contents API 仍能读到 `data/editor/localisation_tc.json` 612,765 B（本轮再次确认）；未授权仍不删库/改私有。
