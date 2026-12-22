@@ -54,7 +54,7 @@ success = clamp(chance, 0, 1) > randomDraw
 
 - `base` 对应 `IdentifyBaseProbability`；`previousAttempts * SeveralIdentifyModifier`、`movingTerm`（`MovingTargetModifier`）在 Toolkit 里点名；`ShortDistancePercent`/`MediumDistancePercent` 是“按有效距离比例的带边界”。
 - `distanceTerm`、`experienceTerm`、`recentSightTerm`、`gameMultiplier` 只是公式里的抽象名字；**它们各自精确取哪些字段、怎么算，Toolkit 没有展开**。我们按名字推测：`distanceTerm` → `Short/MediumDistanceModifier`（+ `Percent` 定带），`recentSightTerm` → `IdentifyAgainLessThanTime1–3Modifier`（+ `Time1–3ForAlreadyIdentifyModifier` 定阈），`gameMultiplier` → `DistanceMultiplierRule` 描述符。`experienceTerm` 在本类与两个描述符里找不到对应字段（是老兵？Optics？其它？）。❓
-- **恰好 0 的 `IdentifyBaseProbability` 会“绕过识别掷骰”**（Toolkit 原文：`Exactly zero IdentifyBaseProbability bypasses the identification roll.`）。bypass 是“发现即直接识别”还是“永不识别”未证；原版 27 条 rule 中没有 0 值样本（缺字段另说）。
+- **恰好 0 的 `IdentifyBaseProbability` 会“绕过识别掷骰”**（WGRD Mod Toolkit 的说明，按语义重述：该值恰为 0 时会跳过识别掷骰）。bypass 是“发现即直接识别”还是“永不识别”未证；原版 27 条 rule 中没有 0 值样本（缺字段另说）。
 
 ---
 

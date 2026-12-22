@@ -75,7 +75,7 @@ Unit_A10_Thunderbolt_II #20557 (TUniteAuSolDescriptor；T-34 没有本模块)
 
 ### 3.1 `DistanceActivation` —— 触发半径
 
-- Toolkit 原文：**“Positive 3D activation radius around tracked objects”**。正值的 3D 激活半径；被跟踪物体进入半径时触发。
+- WGRD Mod Toolkit 的说明（按语义重述）：正值的 3D 激活半径会围绕被跟踪物体起作用；被跟踪物体进入半径时触发。
 - 2/2 = `208000.0`。WGRD 距离换算：`米 = 原始值 × 7/520`（等价 `÷74.2857`，见 [UNIT_AUTHORING_GUIDE.md](../../UNIT_AUTHORING_GUIDE.md) L311–312）→ **2800 m**。
 - 它**不是**武器射程/视野。常见换算：700 m = 52000，1400 m = 104000，2800 m = 208000，3500 m = 260000。
 - Toolkit 只讲了正值。`0`/负值是否等价“关闭”未测；不要猜。

@@ -106,7 +106,7 @@ Unit_A10_Thunderbolt_II #20557 (TUniteAuSolDescriptor, F7)
 - 写出 576/807，**全部 True**；未写 231。没有 False。
 - **按单位**：F7 247 + F12 15 = **262 架固定翼全部写**（538+38 = 576 座）；其余 159 个使用单位（F11 121、F12 8、F10 21、F8 8、F9 1）的 231 座**全部不写**。无“单位内一部分写一部分不写”。
 - 工具书：`Requests chassis-based vertical aiming for the fixed-turret behavior`（固定炮座请求用底盘做垂直瞄准）。
-- rd_mod 的 F-117 数据链改型（`datalink/build_data.py` L120–127、`datalink_revision/build_data.py` L22–28、日志 2026-12-10 L42）：把 F-117 的 Unit 投弹炮座（克隆自 `#57248` 这类模板）的 `OwnerTurnHisChassisVerticallyToAttack` 改 **False**，并把 `AngleRotationMinPitch/MaxPitch` 放到 ±90°；注释原文：“A falling bomb must not ask the fighter missile mount to pitch the aircraft towards a ground coordinate. Keep its horizontal envelope.” → 说明它为 True 时飞机会以机身俯仰来对准目标；投弹不需要这种俯仰。
+- rd_mod 的 F-117 数据链改型（`datalink/build_data.py` L120–127、`datalink_revision/build_data.py` L22–28、日志 2026-12-10 L42）：把 F-117 的 Unit 投弹炮座（克隆自 `#57248` 这类模板）的 `OwnerTurnHisChassisVerticallyToAttack` 改 **False**，并把 `AngleRotationMinPitch/MaxPitch` 放到 ±90°；注释大意（按语义重述）：投下的炸弹不应要求战机的导弹挂架为了对准地面坐标而俯仰飞机，应保持其水平包线。 → 说明它为 True 时飞机会以机身俯仰来对准目标；投弹不需要这种俯仰。
 - 因此：**固定翼模板保留 True**；直升机/车辆模板不要补（原版 0 例）；要关闭就**删字段**，不要写 False（原库 0 个 False；False 是否等价未测）。不要在 TTurretTwoAxisDescriptor 上写这个字段（它不声明）。
 
 #### D. `Tag` / `TagIndex`：本类 `Tag` 基本不绑外观算子（与双轴 1874/1874 相反！）

@@ -108,9 +108,7 @@ TTransportable.TransportListAvailableForSpawn ──▶ 具体运输单位 (TUni
 
 ### 3.3 `SuppressDamageRatioIfTransporterKilled` — Float32，290/290 = 0.75
 
-**运输工具被毁且该单位存活时，该单位承受的压制伤害占其“压制上限（suppression ceiling）”的比例。** 社区数据字典（ResidentMario/wargame-data README）原文：
-
-> `SuppressDamageRatioIfTransporterKilled` — What percentage of the unit's total suppression ceiling the unit will take in suppression damage if the transporter it is in is destroyed and the unit survives.
+**运输工具被毁且该单位存活时，该单位承受的压制伤害占其“压制上限（suppression ceiling）”的比例。** 社区数据字典（ResidentMario/wargame-data README）对该字段的说明（按语义重述）：若运输工具被毁而该单位存活，它将承受相当于自身总压制上限该百分比的压制伤害（字段名 `SuppressDamageRatioIfTransporterKilled`）。
 
 - 是 **suppression（压制）**，不是 HP/物理伤害。旧中文速记“乘员受击比例”不准确，应读作“乘员压制上限比例”。
 - 也**不是** TTransporter 的 `WreckUnload*` 三字段——那在运载方一侧，是运载工具被毁时的额外物理/眩晕/压制加成；只有直升机模板 `#43760` 有（物理 12.0 / 眩晕 500.0 / 压制 1.0）。
@@ -119,7 +117,7 @@ TTransportable.TransportListAvailableForSpawn ──▶ 具体运输单位 (TUni
 
 ### 3.4 `TransportListAvailableForSpawn` — List\<ObjectReference → TUniteAuSolDescriptor\>，281/290
 
-**部署（spawn）时该单位可选的“具体运输载具单位”白名单。** 每一项是 `TUniteAuSolDescriptor` 的 ObjectReference（运输方单位，带 TTransporter 模块），**不是** `TTransporterModuleDescriptor`（34680/43760/43379），也不是公司。工具书原文：Toolkit units.md — “Allowed transports (`TransportListAvailableForSpawn`) | Transport choices offered at deployment”；ResidentMario 数据字典列名 `Transporters` — “A pipe (|) delimited list of IDs of transporters for this unit”。
+**部署（spawn）时该单位可选的“具体运输载具单位”白名单。** 每一项是 `TUniteAuSolDescriptor` 的 ObjectReference（运输方单位，带 TTransporter 模块），**不是** `TTransporterModuleDescriptor`（34680/43760/43379），也不是公司。WGRD Mod Toolkit units.md 的说明（按语义重述）：`TransportListAvailableForSpawn` 是部署时提供的运输选择；ResidentMario 数据字典对 `Transporters` 列的解释（按语义重述）：以竖线分隔的、可作为该单位运输者的单位 ID 列表。
 
 | 指标 | 数值 |
 |---|---:|

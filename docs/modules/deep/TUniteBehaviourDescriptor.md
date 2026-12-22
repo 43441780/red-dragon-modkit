@@ -93,7 +93,7 @@ Unit_CHI_85_Riflemen #18880  (TUniteAuSolDescriptor; 24 modules; Factory 6; Cate
 
 | 字段（prop id） | 类型 | 372 实例取值 | 含义 / 证据（置信） | 改法 / 测试 |
 |---|---|---|---|---|
-| **`NbSoldatInGroupeCombat`** (835) | Int32 | 2:79、5:85、10:172、15:36（共 372）。样本：#48544=10、#47436=5、#47660=2、#49141=15。 | 班内士兵数（squad size）。WARNO Data Dictionary 原文：int NbSoldatInGroupeCombat — “The squad's size in number of soldiers.”；Steam WARNO Modding 讨论也称配合 MaxDamages 等可改班人数。WGRD 数据有且仅有 2/5/10/15 四档，且恰等于本班 Damage 槽的 MaxDamages/MaxHPForHUD 四档。 〔确定（结构+社区文档）；WGRD 实机未测〕 | 只改它不会自动改 HP：Damage 的 4 个共享 descriptor 按人数档分（2/5/10/15），要同步 clone Damage selector→descriptor，改 MaxDamages 与 MaxHPForHUD；模型数/开火人数是否跟随未测（GC-T1/UB-T16）。372 个 behaviour 各属一个班，单改只影响该班。 |
+| **`NbSoldatInGroupeCombat`** (835) | Int32 | 2:79、5:85、10:172、15:36（共 372）。样本：#48544=10、#47436=5、#47660=2、#49141=15。 | 班内士兵数（squad size）。WARNO Data Dictionary 对 `NbSoldatInGroupeCombat` 的说明（按语义重述）：这是班内士兵数；Steam WARNO Modding 讨论也称配合 MaxDamages 等可改班人数。WGRD 数据有且仅有 2/5/10/15 四档，且恰等于本班 Damage 槽的 MaxDamages/MaxHPForHUD 四档。 〔确定（结构+社区文档）；WGRD 实机未测〕 | 只改它不会自动改 HP：Damage 的 4 个共享 descriptor 按人数档分（2/5/10/15），要同步 clone Damage selector→descriptor，改 MaxDamages 与 MaxHPForHUD；模型数/开火人数是否跟随未测（GC-T1/UB-T16）。372 个 behaviour 各属一个班，单改只影响该班。 |
 
 ### 3.2 动画接线（1 字段）
 

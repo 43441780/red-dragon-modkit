@@ -91,7 +91,7 @@ else                              → distanceTerm = LongDistanceModifier    ; +
 ```
 
 - 两个 Percent **都先平方**（0xCBFB30 `mulss xmm0,xmm0` / 0xCBFB45），再与比值比。因此边界在“距离 = Percent × 有效距离”处（0.1、0.5），而不是 Percent 直接当距离。
-- Toolkit 原文：`ShortDistancePercent`, `MediumDistancePercent` = “Distance-band boundaries as fractions of effective range”。方向/平方与本轮反汇编一致。
+- WGRD Mod Toolkit 的说明（按语义重述）：`ShortDistancePercent`、`MediumDistancePercent` 是距离带的边界，用有效射程的比例表示。方向/平方与本轮反汇编一致。
 - `a3`/`a4` 是 `0xCADEA0` 本地构造后传入的两个 float（见 §3.4 的未闭环点）；“有效距离”具体取 Scanner 的哪个范围（PorteeIdentification / PorteeVision / DetectionTBA / …）未逐条回溯。❓
 
 #### 2.1.2 `ShortDistancePercent` 的第二个用途：短距提前判定（🔬 推测）

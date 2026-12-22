@@ -106,7 +106,7 @@ Unit_T34_85M #19914
 
 - `TAmmunition.IgnoreInflammabilityConditions` 共 **44** 个，44/44 = True，全部 `Arme=3`；且这 44 个的 `FireTriggeringProbability` **全部 = 1.0**，`FireDescriptor` 只落 4 种 Napalm 火（`#100861:18`、`#94874:13`、`#94570:11`、`#95915:2`）。
 - 另外 524 个有 `FireTriggeringProbability` 的弹药都没有该字段（唯一“无此标志但概率 1.0”的是 `#115188 FireWithHighSpreadProba`）。
-- ResidentMario 手册原文：“IgnoreInflammabilityConditions — Gives this weapon the [NAPALM] tag”；“FireTriggeringProbability … controls the probability that this weapon will start a fire when it impacts … essentially what controls napalm behavior”。
+- 据 ResidentMario 手册（按语义重述）：`IgnoreInflammabilityConditions` 会为武器加上 [NAPALM] 标签；`FireTriggeringProbability` 表示命中时点燃火焰的概率，手册把它视为控制凝固汽油类武器表现的关键参数。
 - 字面含义是“忽略可燃性条件”；具体绕过的是地形概率、单位槽，还是别的条件，未验。
 
 ### 4.3 火焰实体：`TFireModuleDescriptor`（10 个）

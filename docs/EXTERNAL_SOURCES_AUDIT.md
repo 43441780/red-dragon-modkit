@@ -1,6 +1,6 @@
 # 外部来源与许可审计（2026-12-22）
 
-> 自动生成：`core/audit_external_sources.py` · 2026-12-22 19:01:16。数据：`data/reports/compliance_sources.json`（[全库来源索引](modules/DEEP_SOURCES_INDEX.md)）。
+> 自动生成：`core/audit_external_sources.py` · 2026-12-22 19:30:48。数据：`data/reports/compliance_sources.json`（[全库来源索引](modules/DEEP_SOURCES_INDEX.md)）。
 > **这是来源/许可的分类账，不是法律意见。** GitHub 许可字段来自 2026-12-22 API；`NOASSERTION` / 未检测到许可**不等于**可以复用。
 
 ## 总览
@@ -119,7 +119,7 @@
 
 ## 深档引文/原文风险抽查
 
-- 375 个 MD 中共有 **2223 行 blockquote**，其中 **0 行含 http URL**（均为内部口径/勘误/交叉链接样式为主）。
+- 375 个 MD 中共有 **2219 行 blockquote**，其中 **0 行含 http URL**（均为内部口径/勘误/交叉链接样式为主）。
 - **长度 >400 字符的 blockquote：58 条**。最长样本（前 12）：
   - `TUICursorDefinition.md` L7，788 字符：`> **lead_errata（2026-12-21 跨档更正）**：旧稿把 '#113827' 的 TGV 头读成 128×128 / DXT5 / 6 mip —— **错误**。'vfs…`
   - `TMacroActionDescriptor_Supply.md` L7，740 字符：`> 机器可读版：['TMacroActionDescriptor_Supply.json'](../../../data/modules/deep/TMacroActionDescriptor…`
@@ -133,7 +133,7 @@
   - `TWargameStrategicLogicIATo3D.md` L5，573 字符：`> **口径**：'data/ndf/everything.ndfbin'（1,578,004 B；SHA-256 '6b829a65c485346a03117f9074b1772198acc…`
   - `TModuleSelector.md` L47，561 字符：`> 33 种 ControllerName 的 selector 数（按对象数，不是引用次数）：TypeUnit 2,227；CompanyUnit 2,227；Label 2,195；Wea…`
   - `TMacroActionDescriptor_AirStrike.md` L7，545 字符：`> 上游/平行深档：[TSequenceGeneratorDescriptor_Wargame](TSequenceGeneratorDescriptor_Wargame.md)（Genera…`
-- 含“引自/摘自/原文”等标记词的 MD 文件：153 个（只是提示，不代表都在引用外部原文）。需后续逐条阅读确认。
+- 含“引自/摘自/原文”等标记词的 MD 文件：13 个（只是提示，不代表都在引用外部原文）。需后续逐条阅读确认。
 - **本轮未做**：对所有 223 URL 的在线可达性/HTTP 状态检查；对所有 153 个标记文件逐条判读引用长度。下一轮优先抽查可能的外部大段引用，必要时应改写为“自己的摘要 + 链接”。
 
 ## 结论 / 下一步

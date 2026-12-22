@@ -80,7 +80,7 @@ Unit_T34_85M #19914
 
 1. **9 个 Float32 的纯数值叶子。** `schema_reference.json` 报 objects=8、props=9；8 个对象的出边都是 0，没有 ControllerName / Default / Selection，也不是单位 `Modules` 里直接出现的模块。
 2. **由 Common 按“位置”引用。** `TModernWarfareCommonDamageDescriptor.SuppressDamagesEffects` 是 `List<ObjectRef>`，152/152 长度都是 4；同对象的 `PaliersSuppressDamages` 也是 4 项且 152/152 全是 `[0.0, 0.25, 0.5, 0.75]`。**下标一一对应**：i=0 → 该 Common 列表第 0 项。全库只有两种列表：150 个 `[59016,59017,59018,59019]`、2 个 `[81090,81091,81092,81093]`。
-3. **按“压制值 ÷ 有效容量”选档。** WGRD Mod Toolkit `units.md` 的原文：`Suppression bands (PaliersSuppressDamages, SuppressDamagesEffects) | Choose penalties from suppression divided by effective capacity`。同一页给 `effectiveCapacity = floor(MaxSuppressionDamages * MaxSuppressionDamagesMultiplier)`；该乘数挂在 `TModernWarfareExperienceLevelDescriptor`（6 个等级全 1.0），所以**当前数据里有效容量 = `MaxSuppressionDamages`**。最常见的 800 → 阈值 0/200/400/600，与 2016 Values Manual 的 Suppression→Morale 表（0 Fine、200 Worried、400 Shaken、600 Panicked、800 ceiling）吻合；T-34 的 Common 也是 800。
+3. **按“压制值 ÷ 有效容量”选档。** WGRD Mod Toolkit `units.md` 的说明（按语义重述）：`PaliersSuppressDamages` / `SuppressDamagesEffects` 是压制档位；具体惩罚等级按“压制值 ÷ 有效容量”选取。同一页给 `effectiveCapacity = floor(MaxSuppressionDamages * MaxSuppressionDamagesMultiplier)`；该乘数挂在 `TModernWarfareExperienceLevelDescriptor`（6 个等级全 1.0），所以**当前数据里有效容量 = `MaxSuppressionDamages`**。最常见的 800 → 阈值 0/200/400/600，与 2016 Values Manual 的 Suppression→Morale 表（0 Fine、200 Worried、400 Shaken、600 Panicked、800 ceiling）吻合；T-34 的 Common 也是 800。
 4. **倍率作用在被压制单位自身。** 字段名与社区描述一致：压制会 `raise dispersion`、`lower firing rate`、`slow infantry/cannon`、`lower hit chance`。Toolkit 只公开了一个合成公式：
    `firingDelay = baseDelay / (suppressionFiringFactor * damageFiringFactor)`。
    三个 `*FiringRateMultiplier` 按“相关武器类别”选取 `suppressionFiringFactor`，再与 TPhysicalDamagesEffects 的 `damageFiringFactor` 相乘作 `baseDelay` 的除数（TPhysicalDamagesEffects 原版全 1.0，所以掉血不影响射速；本类才真正改变它）。**散布、HitModifier、速度、InfDamages 的具体合成公式没有公开文档**（§7）。
@@ -143,7 +143,7 @@ Unit_T34_85M #19914
 
 ### 3.3 射速三列：`InfFiringRateMultiplier` / `CanonFiringRateMultiplier` / `VehiculeFiringRateMultiplier`（4/4/3 of 8）
 
-- **含义**：Toolkit 原文：`Firing-rate multipliers (InfFiringRateMultiplier, CanonFiringRateMultiplier, VehiculeFiringRateMultiplier) select the relevant weapon category's firing factor.` 公式 `firingDelay = baseDelay / (suppressionFiringFactor * damageFiringFactor)`。所以倍率**不是**卡面 RPM，而是延迟的除数：
+- **含义**：WGRD Mod Toolkit 的说明（按语义重述）：`InfFiringRateMultiplier`、`CanonFiringRateMultiplier`、`VehiculeFiringRateMultiplier` 是所对应武器类别的射速倍率系数。 公式 `firingDelay = baseDelay / (suppressionFiringFactor * damageFiringFactor)`。所以倍率**不是**卡面 RPM，而是延迟的除数：
   - 0.83 → 延迟 ×1.205（射速 83%）
   - 0.66 → 延迟 ×1.515（射速 66%）
   - 0.625 → 延迟 ×1.6（射速 62.5%）

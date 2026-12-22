@@ -57,11 +57,7 @@ Unit_T34_85M → Modules["Fuel"] → #28607 → TFuelModuleDescriptor #41574
 - 10/17 有 `TimeOut`：**60 s×7**（3 个陆上 CE 的侧 .25、后 .5，以及直升机 #55610 .25）、**10 s×3**（飞机三条 .5/10）；**7/17 缺省**，而且这 7 条 **全部 `LossRatio=1.0`**（3 个陆上 CE 后 1.0、3 船后 1.0、直升机 #55611 1.0）。
 - 反过来说：所有 `LossRatio<1` 的 10 条都有 `TimeOut`；所有无 `TimeOut` 的 7 条都是 1.0。**原版没有 0.25/0.5 无 TimeOut，也没有 1.0 + TimeOut 的样本。**
 
-WGRD Mod Toolkit（`movement-sensors.md` L41–44）原文：
-
-> Critical fuel effects use `LossRatio` and `TimeOut`:
-> - Zero timeout sets remaining fuel to `capacity * LossRatio`.
-> - A timed effect adds a leak rate of `capacity * LossRatio / TimeOut`.
+WGRD Mod Toolkit（`movement-sensors.md` L41–44）的说明（以下为按语义重述，不是逐字引用）：这类临界燃油效果由 `LossRatio` 与 `TimeOut` 两个参数决定——`TimeOut` 为零时，剩余燃油会直接降到 `capacity * LossRatio`；带计时效果时，会额外产生速率为 `capacity * LossRatio / TimeOut` 的泄漏。
 
 两种读法：
 

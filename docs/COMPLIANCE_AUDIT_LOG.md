@@ -43,3 +43,11 @@
 - 未做/下一轮：所有 223 URL 的在线可达性检查（报告明确标注未检查）；对 153 个标记文件抽查外部引文，发现过度引用的改写为自写摘要+链接；继续检查旧提交残留。
 - 远程复核（发布前）：main 仍 `8eceb8a41b3445b45a5ea4d9febc623101f299b3`；tree 1,075 paths，rawMatches 0，深档 375 MD / 375 JSON。旧提交 `8fc421c` 经 contents API 仍能读到 `data/editor/localisation_tc.json` 612,765 B（本轮再次确认）；未授权仍不删库/改私有。
 - 发布：本地提交 `bb142e7`；`git push` 因 `github.com:443` 网络失败，改用 GitHub Git Data API（blob/tree/commit/PATCH ref）创建等价提交 **`3d2ee2caf9b049e6c27952cd137e519f690c8c34`** 并更新 main。发布后远程 tree 1,078 paths，rawMatches 0，`docs/EXTERNAL_SOURCES_AUDIT.md` 与 `core/audit_external_sources.py` 均在；旧提交仍可读。
+
+## 2026-12-22 19:30 · 第 4 轮：引文标记复核、外部原文改写、URL 可达性抽样
+
+- 引文标记口径修正：`audit_external_sources.py` 原把 “直接引用” 算引文标记，211 次命中的其实是对象图引用（不是引文）。去掉该词、只保留 `原文：/原文:/原文如下/引用原文/摘录/摘自/quote:` 后，标记文件从 153 → **22**（改写前）。
+- 逐条阅读 **11 处**显式“原文：”引用（涉及 9 个 MD：TCriticalEffect_LoseFuel、TFlareModuleDescriptor_MW、TInflammableModuleDescriptor、TModernWarfareVisibilityRollRule、TModernWarfareVisibilityRollRuleDescriptor、TSuppressDamagesEffects×2、TTransportableModuleDescriptor×2、TTurretUnitDescriptor、TUniteBehaviourDescriptor），全部改写成**按语义重述**并保留来源说明（Toolkit/ResidentMario/rd_mod/WARNO 字典），不再贴英文原文/blockquote。含义按原句转述，未新增未经证实的结论。
+- 改写后再次扫描：`原文：/原文:/引用原文/quote:` **0**；剩 13 个文件含 `摘录`/`摘自`（多为 web_search 摘要标记，2 个“摘自 JSON open_questions”是内部引用），下一步再逐条看是否还有外部原文片段。
+- 重新生成 `docs/EXTERNAL_SOURCES_AUDIT.md` / `data/reports/external_sources_audit.json`：blockquote 2,223 → **2,219** 行（删掉 2 处英文 blockquote 共 4 行）；blockquote 含 URL 仍 0、>400 字符 58 行；标记文件 **13** 个。
+- URL 可达性抽样（`curl -I -L --max-time 12`，8 并发；19 条 = 类引用最多的前 10 URL + 前 10 域名的首个 URL；结果 `data/reports/external_url_reachability_sample.json`）：**200×8、403×2、404×1、000/超时×8**。404 是 `eugensystems.com/.../Modding_Manual_SteelDivisionNormandy44.pdf`（官方站旧 SD44 手册 PDF）；403/000 可能受站点限制或本机网络（当天 `git push` 也多次 `github.com:443` 连接失败），**不能**据此判永久失效。下一轮：为 404/失效来源找替代链接或标注“已失效（2026-12-22 抽样）”，并复核 13 个剩余摘录文件。

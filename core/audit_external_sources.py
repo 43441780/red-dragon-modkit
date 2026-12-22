@@ -99,7 +99,10 @@ def scan_md_quotes():
     rows = []
     qtotal = urlq = 0
     longq = []
-    markers = ["原文如下", "原文：", "原文:", "直接引用", "引用原文", "摘录", "摘自", "quote:"]
+    # Note: "直接引用" is excluded on purpose — in the dossiers it means an
+    # ObjectReference / graph edge (211 hits), not a quotation. Including it
+    # inflated the quote-marker count from 22 files to 153.
+    markers = ["原文如下", "原文：", "原文:", "引用原文", "摘录", "摘自", "quote:"]
     marker_files = []
     for f in glob.glob(os.path.join(ROOT, "docs", "modules", "deep", "*.md")):
         t = open(f, encoding="utf-8").read()
