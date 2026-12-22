@@ -1,36 +1,36 @@
-﻿# Third-party notices and attribution
+# Third-party notices and attribution
 
-> v4 alpha root notice. The old model toolkit's full notices (including the MIT text of ModdingSuite and runtime dependencies) are archived at `deprecated/red-dragon-modkit-v3/THIRD_PARTY_NOTICES.md`. For our additional sources and thanks see `SOURCES_AND_THANKS.md`.
+> **v4.0.1 root notice (2026-12-22).** The MIT text below applies to software code only. Deep dossiers / statistics derived from the game or external sources are **not relicensed as MIT** (see `SOURCES_AND_THANKS.md`). The archived old model toolkit's full notices, including its runtime-dependency table, remain at `deprecated/red-dragon-modkit-v3/THIRD_PARTY_NOTICES.md`.
 
 # Third-party notices and attribution
 
 ## 本项目与 ModdingSuite 的关系（重要）
 
-**本项目基于 / 移植自开源项目
+**NDF / edat 格式实现基于 / 移植自开源项目
 [ModdingSuite](https://github.com/is-consulting/moddingSuite)（MIT，
-Copyright (c) 2021 Ian Staples）的 NDF/edat 格式实现与格式描述。**
+Copyright (c) 2021 Ian Staples）的格式实现与格式描述。**
 
-具体来说，以下模块的格式知识与实现思路来自 ModdingSuite：
+当前 v4 `core/` 中的对应文件（2026-12-22 代码来源审计；方法见 `docs/CODE_PROVENANCE_AUDIT.md`）：
 
-- `rdmodkit/ndf.py`、`rdmodkit/ndf_container.py`：编译版 NDF（CNDF）容器、
+- `core/ndf.py`、`core/ndf_container.py`：编译版 NDF（CNDF）容器、
   `CLAS/PROP/STRG/TRAN/TOPO/IMPR/EXPR/CHNK/OBJE` 段、对象与值类型解析
-  —— 对应 ModdingSuite 的 `NdfbinReader`
-- `rdmodkit/dat.py`、`rdmodkit/dat_write.py`：edat (v1/v2) 容器格式
+  —— 对应 ModdingSuite 的 `NdfbinReader`；与旧 MIT 仓库 `model_tools/ndf.py` / `rdmodkit/ndf.py` 逐字/近同。
+- `core/edat.py`、`core/edat_write.py`：edat (v1/v2) 容器格式与写回
   —— 对应 ModdingSuite 的 `Model/Edata/EdataHeader.cs` + `BL/EdataManager.cs`
-  及其上游 Giovanni Condello 的 WargameEE DAT unpacker
+  及其上游 Giovanni Condello 的 WargameEE DAT unpacker；来自旧 MIT 仓库 `model_tools/edat.py` / `rdmodkit/dat_write.py`。
+- `core/ndf_edit.py`、`core/ndf_build.py` 等 NDF 修改/重建文件，以及 `core/` 中的模型/SPK 工具：多数直接继承自旧 `red-dragon-modkit` v3 的 MIT 代码（归档在 `deprecated/red-dragon-modkit-v3/`）。
 
-SPK 网格包、VBUF/SUBP/LZ+ 顶点流、OBJ 导出等部分是在 ModdingSuite 之外
-独立逆向并实现的。
+其余 `core/*.py` 中的 v4 新写/低相似部分（网页服务器、单位模型、深档 KB、审计/导出器等，含随审计增加的脚本）是 v4 新写或在旧工具基础上扩展的代码。完整文件级相似度与许可审计结果见 `docs/CODE_PROVENANCE_AUDIT.md`；该审计是静态/启发式比对，不是法律意见。
 
-本项目是**非官方**的 Python 重实现，与 ModdingSuite 作者无隶属关系，也未获其
-背书。按 MIT 许可要求，原项目的版权声明与完整许可文本在下方予以保留。
+本项目是**非官方**的独立实现，与 ModdingSuite 或其他被引用项目的作者无隶属关系，也未获其背书。按 MIT 许可要求，ModdingSuite 的版权声明与完整许可文本在下方予以保留。
 
 ## ModdingSuite (MIT)
 
-This project is an independent reimplementation for interoperability.  It
-contains **no game code and no game assets**.  Format knowledge was obtained by
-reverse engineering the game's data files and was cross-checked against the
-following open-source project:
+This section describes the NDF/edat format implementation used by the project.
+The code is an independent reimplementation for interoperability and contains
+**no game code and no game assets**.  Format knowledge was obtained by reverse
+engineering the game's data files and cross-checked against the following
+open-source project:
 
 - Repository: <https://github.com/is-consulting/moddingSuite>
 - License: MIT
@@ -78,7 +78,9 @@ is included in this repository.
   community authors) – thanks to everyone who published findings about the
   Eden/NDF/SPK formats.
 
-## Runtime dependencies (not vendored here)
+## Runtime dependencies (archived v3 model toolkit only, not vendored here)
+
+The current v4 unit editor (`core/table_server.py`, `core/bootstrap_local_data.py`, etc.) uses only the Python standard library. The following were dependencies of the **archived v3 model tools**, whose own notice remains in `deprecated/red-dragon-modkit-v3/THIRD_PARTY_NOTICES.md`:
 
 | Package | License | Used for |
 |---|---|---|
@@ -98,4 +100,3 @@ trademarks are the property of Eugen Systems.  This project only reads files
 from a game installation the user already owns, for interoperability and
 research.  Do not redistribute extracted game content; share only your own
 modifications and scripts.
-

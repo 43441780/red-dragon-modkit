@@ -24,3 +24,12 @@
 - 远程状态：main 仍 `2b441a2a3cc1f8139f134ab66be7e97129b6a95a`；GitHub tree 1069 paths，`data/ndf/`、`localisation_tc.json`、`vfs_index.json` 匹配 0；深档 375 MD / 375 JSON。
 - **旧提交残留仍存在**：通过 GitHub contents API 按 `8fc421c934e3fac54efc679dde25bc27c67beddf` 仍读到 `localisation_tc.json`（612,765 B）与 `everything.ndfbin`（1,578,004 B）。未获用户授权，本轮未删库/改私有；继续每轮记录并提醒。
 - 下一轮：逐条核实外部 URL/许可（先域/项目分类）、代码与 ModdingSuite/第三方许可逐文件审计；深档内引文“原文/摘要”抽查；不要凭空补 URL，不恢复原始 NDF。
+
+## 2026-12-22 18:30 · 第 2 轮：代码来源/许可审计与第三方声明修正
+
+- 新增 `core/audit_code_provenance.py`（离线 difflib 相似度审计；quick_ratio 预筛 + top5 精确 ratio；排除审计脚本自身的项目名标记）。输出 `docs/CODE_PROVENANCE_AUDIT.md` + `data/reports/code_provenance.json`。
+- 结果：`core/*.py` 59 个 vs 归档旧 MIT 仓库 90 个 `.py`。**≥0.90 近乎原样继承 18 个；0.55–0.90 高度相似 1 个（`edat_write.py` 0.89）；其余 40 个新写/低相似**。高相似列表在报告表中（`ndf.py`/`ndf_container.py`/`spkmesh.py`/`geom.py` 等 1.00；`edat.py` 0.99；`ndf_edit.py` 0.98；`deep_clone`/`export_game` 等不在其中）。这证明 `core/` 大量继承自旧仓库 `model_tools`/`rdmodkit`（同一 MIT 仓库），不应当被错标成 v4 全新原创或全是 ModdingSuite 的代码。
+- 项目名标记扫描（排除审计脚本本身）：`ndf.py`/`edat.py` 含 `moddingSuite`；`schema_reference.py` 提及 `ResidentMario`。**无 AGPL/GPL/其他项目名命中**；这不等于证明绝无复制，报告已写明只是辅助证据、非法律意见。
+- GitHub API 复核主要外部项目许可证（2026-12-22）：is-consulting/moddingSuite、TK3600/moddingSuite = MIT；ev1313/wgrd-cons-parsers、wgrd-cons-tools = AGPL-3.0；BlackTeaRemos/WRG-Patcher = Apache-2.0；WGRD-Mod-Manager = GPL-3.0；WGRD-Mod-Toolkit = NOASSERTION；jy19-sherryok/rd_mod、ResidentMario/wargame、ResidentMario/wargame-data、pvutov/armory 等 GitHub 未检测到许可；dreamfarer/WARNO-DATA = GPL-3.0（归档）。审计表中把外部项目标为“仅参考/引用；不复制源码/原文”，并注明 NOASSERTION/未声明许可不等于可任意使用。`RemiGC/moddingSuite`、`enohka/moddingSuite` API 现在重定向到 KoutouQC/is-consulting 仓库。
+- 更新根 `THIRD_PARTY_NOTICES.md`：明确当前 `core/ndf.py`、`ndf_container.py`、`edat.py`、`edat_write.py` 与 ModdingSuite(MIT) 的关系并保留完整 MIT 文本；说明大量 `core/` 工具来自旧 MIT 仓库归档；MIT 仅覆盖软件代码，不覆盖深档/游戏衍生数据；runtime dependencies 表改为“仅归档 v3 模型工具”，并注明新 v4 编辑器只用标准库。
+- 未发现可以立即认定必须删除的 AGPL/GPL 直接复制；尚需下一轮：外部 URL 的许可/可达性分类、深档引文是否过度复制原文的抽查、若有问题的独立重写/替换。

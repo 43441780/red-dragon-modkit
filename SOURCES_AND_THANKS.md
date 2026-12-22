@@ -62,6 +62,7 @@
   本轮的游戏写回导出（`export_game.py`）：本仓库源码；实验记录见 `docs/modules/EXPERIMENT_LOG.md`（EXP-01/EXP-02）。
 - `docs/ROAD_WHEEL_TAGS.md`：本轮对负重轮/履带骨骼标签的复核（NDF/EXE/模型三方对照）。
 - 编辑器写回首版的范围/限制见 `docs/table_editor/GAME_EXPORT.md`；它仍在试用阶段，请先备份并反馈坏用例。
+- 代码来源/许可审计（2026-12-22）：`docs/CODE_PROVENANCE_AUDIT.md`、`data/reports/code_provenance.json`、脚本 `core/audit_code_provenance.py`。`core/` 有 19 个文件与归档的旧 MIT 工具链高相似（18 个 ≥0.90、1 个 0.89），其余为新写/低相似；详见报告。外部项目许可（MIT/AGPL/Apache/GPL/未声明）也在报告中列出，引用它们不等于复制其代码。
 
 ## 5. 感谢名单（Thank you）
 
