@@ -1,16 +1,16 @@
 # 代码来源与许可审计（2026-12-22）
 
-> 这是**静态、启发式**的来源审计，不是法律意见。自动脚本：`core/audit_code_provenance.py`；生成：`2026-12-22 18:40:39`；
+> 这是**静态、启发式**的来源审计，不是法律意见。自动脚本：`core/audit_code_provenance.py`；生成：`2026-12-22 21:00:41`；
 > 机读结果：`data/reports/code_provenance.json`。只比对归档的旧 MIT 仓库源码，不联网比较外部项目实现。
 
 ## 1. 结论摘要
 
-- `core/*.py`：59 个；归档旧仓库 `.py`：90 个。
+- `core/*.py`：61 个；归档旧仓库 `.py`：90 个。
 - **近乎原样继承自旧 MIT 仓库**（相似度 ≥ 0.90）：18 个。
 - **高度相似**（0.55–0.90）：1 个。
-- 其余 **新写或低相似**：40 个。
+- 其余 **新写或低相似**：42 个。
 - 旧仓库与当前仓库使用同一 MIT 许可（`LICENSE`，Copyright (c) 2026 red-dragon-modkit contributors）。旧仓库归档保留原 `LICENSE` 与 `THIRD_PARTY_NOTICES.md`；ModdingSuite（MIT，Copyright (c) 2021 Ian Staples）的完整许可文本保留在根 `THIRD_PARTY_NOTICES.md`。
-- 对 `core/*.py` 的项目名标记扫描（只作辅助证据）：`ResidentMario, moddingSuite`。**无命中不等于证明没有复制**；只说明这几个名称未以字符串出现在 core 源码里。
+- 对 `core/*.py` 的项目名标记扫描（只作辅助证据）：`AGPL, BlackTeaRemos, ResidentMario, TK3600, WARNO-DATA, ev1313, is-consulting, moddingSuite, rd_mod, wgrd-cons`。**无命中不等于证明没有复制**；只说明这几个名称未以字符串出现在 core 源码里。
 - 没有发现可以据此断言“直接复制的 AGPL/GPL 代码”的痕迹；但这**不是**对每个新文件的逐行来源证明。下一步可继续对外部项目许可证/链接做逐项核对。
 
 ## 2. 与归档旧仓库高相似的 core 文件
@@ -42,7 +42,7 @@
 ## 3. 新旧文件分类
 
 - 高相似（≥ 0.55）共 19 个，见上表。
-- 新写或低相似（< 0.55）40 个：`assemble_model.py`、`audit_code_provenance.py`、`audit_sources.py`、`bootstrap_local_data.py`、`build_ui_dependencies.py`、`check_model_paths.py`、`class_gloss.py`、`deep_clone.py`、`deep_state.py`、`dict_site.py`、`doc_extract.py`、`editor_server.py`、`export_game.py`、`export_units.py`、`game_data.py`、`meaning_auto.py`、`module_state.py`、`ndf_build.py`、`ndf_explore.py`、`nest_graph.py`、`packtree.py`、`py27dis.py`、`restore_orig.py`、`schema_audit.py`、`schema_reference.py`、`script_dsl.py`、`script_tree.py`、`survey.py`、`table_server.py`、`table_store.py`、`texture_map.py`、`unit_editor.py`、`unit_inventory.py`、`unit_kb.py`、`unit_model.py`、`unit_property_dump.py`、`unit_property_scan_all.py`、`units.py`、`xyz_dis.py`、`xyz_script.py`
+- 新写或低相似（< 0.55）42 个：`assemble_model.py`、`audit_code_provenance.py`、`audit_content_inventory.py`、`audit_external_sources.py`、`audit_sources.py`、`bootstrap_local_data.py`、`build_ui_dependencies.py`、`check_model_paths.py`、`class_gloss.py`、`deep_clone.py`、`deep_state.py`、`dict_site.py`、`doc_extract.py`、`editor_server.py`、`export_game.py`、`export_units.py`、`game_data.py`、`meaning_auto.py`、`module_state.py`、`ndf_build.py`、`ndf_explore.py`、`nest_graph.py`、`packtree.py`、`py27dis.py`、`restore_orig.py`、`schema_audit.py`、`schema_reference.py`、`script_dsl.py`、`script_tree.py`、`survey.py`、`table_server.py`、`table_store.py`、`texture_map.py`、`unit_editor.py`、`unit_inventory.py`、`unit_kb.py`、`unit_model.py`、`unit_property_dump.py`、`unit_property_scan_all.py`、`units.py`、`xyz_dis.py`、`xyz_script.py`
 
 这些新文件包括网页服务器、单位模型/深档知识库、导出器、来源审计脚本等。它们不应被说成“全部来自 ModdingSuite”；也不能仅凭缺少项目名标记就认定绝对没有第三方代码，需要后续抽查。
 

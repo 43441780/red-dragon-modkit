@@ -67,3 +67,9 @@
 - **按路径/扩展名扫描：`.ndfbin/.dat/.dic/.spk/.orig/.ase2ndfbin`、`data/ndf/`、`data/orig/`、`data/out/`、`data/packs/`、`localisation_tc.json`、`vfs_index.json` 命中 0**。期望只在本地、被 gitignore 的路径清单写入报告。用户裁定允许的统计（units.json/csv、schema_*、ndf_dictionary、schema_audit 等）保留；`data/editor/project.json`、dependencies.json、unit_catalog.json 是从本地 NDF 派生的编辑器状态/统计，不是原始 NDF（报告里如实标明性质与保留理由）。
 - 图片/模型 10 个：8 个 png、1 个 blend、1 个 glb，全部属于 `docs/table_editor` 的编辑器截图或 `deprecated/red-dragon-modkit-v3` 旧归档示例；用户已确认截图/用户模型归其所有。报告里逐路径列出。
 - 结论：当前公开树中没有游戏原始 NDF/本地化导出/原始数据缓存；统计和深档保留。下一步：继续核对深档中的外部引用/链接，或评估旧仓库归档中的第三方素材标注。
+
+## 2026-12-22 21:00 · 第 7 轮：声明一致性复核 + 刷新代码来源报告
+
+- 对 `README.md`、`SOURCES_AND_THANKS.md`、`THIRD_PARTY_NOTICES.md`、`RELEASE_README.md` 和 docs 非 deep 文档做许可/归属/强声明扫描：未发现“全仓库 MIT”“全部原创”“完全合规”“无版权”等与现状冲突的表述。README 明确原创代码 MIT、深档/统计/第三方不重新许可为 MIT；`THIRD_PARTY_NOTICES` 明确 core/ndf.py 等与 ModdingSuite 的关系及旧仓库归档许可；公开仓库没有 LICENSE 的本地工作区副本并不影响仓库（仓库根有 LICENSE，MIT）。
+- 由于第 5/6 轮新增 `audit_external_sources.py`、`audit_content_inventory.py`，`CODE_PROVENANCE_AUDIT` 的 `core/*.py` 总数从 59 变旧；本轮重跑 `core/audit_code_provenance.py` 并刷新 `docs/CODE_PROVENANCE_AUDIT.md` + `data/reports/code_provenance.json`：当前 **core 61 个**，高相似仍 18（≥0.90）+ 1（0.89）；新写/低相似 **42** 个。旧 MIT 仓库继承结论不变。
+- 本轮除报告刷新/日志外未改深档内容、未改变归档或统计。下一步：可转入“最终合规报告 + 停止条件检查”的收尾轮次。
