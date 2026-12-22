@@ -1,0 +1,135 @@
+{
+  "class": "TArmorDescriptor",
+  "title_zh": "单面装甲描述符表（护甲表）",
+  "status": "needs_user",
+  "confidence": "确定",
+  "summary": "一个朝向的装甲记录：BaseBlindage 是内部装甲档（原版 1–34，另有 1 个缺失），卡面显示 = max(0, BaseBlindage−4)；Name 只是本地化标签哈希（有重复，不能当 ID）。四向由 TBlindageProperties 的 4 个引用各指一个本类对象，对象被大量单位共享：35 个实例中 27 个在用、8 个无任何入边。",
+  "what_it_does": "它是单位四向装甲链最末端的一片“面甲记录”：受击时引擎沿 TUniteAuSolDescriptor.Modules[\"Damage\"] → TModuleSelector.Default → TModernWarfareDamageModuleDescriptor.CommonDamageDescriptor → TModernWarfareCommonDamageDescriptor.BlindageProperties → 四个面引用之一 取到本对象，再读 BaseBlindage 作为内部装甲档（TGameplayArmeArmureContainer 的装甲列号，不是毫米、不是百分比）结算该面伤害倍率。伤害矩阵有 65 个 Arme 行（64 行 30 列、Arme=2 行 25 列）；矩阵数值显示列号就是原始 BaseBlindage（例如 HE 行 Arme=3 的列 6=0.4，对应社区“2 点甲”的 0.40 档），卡面装甲 = max(0, BaseBlindage−4) 只是 UI 偏移；raw 2/3/4 分别是步兵档、0 甲飞机档、0 甲车辆档，虽同显 0 但内部列不同。对象本身是叶子：只声明 Name 与 BaseBlindage 两个标量，没有 ObjectReference、列表或子对象。共享是常态（#81198 被 126 条装甲槽引用、#81262 被 96 条、#81199 被 61 条），且 35 个对象只有 28 个不同的 Name 值，故 Name 不能当唯一标识或数值标签。",
+  "how_to_use": "入口（/unit 对象页或 CLI）：Unit → Modules['Damage'] → TModuleSelector → Default TModernWarfareDamageModuleDescriptor → CommonDamageDescriptor → TModernWarfareCommonDamageDescriptor → BlindageProperties → TBlindageProperties → 4 个 TArmorDescriptor。data/editor/project.json 已导入 T-34：模块 id 为 tarmordescriptor_81262 / tarmordescriptor_81198 / tarmordescriptor_81199、tblindageproperties_59365、tmodernwarfarecommondamagedescriptor_47511、tmodernwarfaredamagemoduledescriptor_34656。改单面数值：① `python core/unit_editor.py clone-module tarmordescriptor_81262 --id g_armor_front`，再 `set g_armor_front BaseBlindage <raw>`（要卡面 N 就写 N+4，N≥1；车辆 0 甲写 4，不要写 0）；② `clone-module tblindageproperties_59365 --id g_blindage`，`set g_blindage ArmorDescriptorFront @g_armor_front`（后/侧/顶保持原引用）；③ `clone-module tmodernwarfarecommondamagedescriptor_47511 --id g_common`，`set g_common BlindageProperties @g_blindage`；④ `clone-module tmodernwarfaredamagemoduledescriptor_34656 --id g_dmg`，`set g_dmg CommonDamageDescriptor @g_common`；⑤ `link Unit_T34_85M DamageController g_dmg`；⑥ `python core/unit_editor.py check`。只想换现成档位（例如正面 #81262 raw 7 → #82300 raw 17）可省掉 ①，只 clone ②③④ 并把 ArmorDescriptorFront 改成 @tarmordescriptor_82300。`clone-module` 是浅拷贝：父链必须逐层 clone，只 clone 装甲对象不会生效，只 clone 装甲组而不克隆 Common/Damage 也接不回单位。模板：中甲 T-34 #59365 [7,6,5,5]；零甲四向 #59253 [4,4,4,4]（#81311）；步兵 #59213 [2,2,2,2]（#81334）；固定翼 #77166 [3,3,3,3]（#91337）；全 1 甲 #59049 [5,5,5,5]（#81199）；重坦 #61997 [27,15,10,8]（Challenger 2）。克隆时 Name 原样带过去即可（TypeName/Name 是 LocalisationHash，CLI 写 `hash:<值>`）；不要改 Name 当 ID，也不要直接改共享对象。",
+  "key_fields": [
+    {
+      "name": "Name",
+      "type": "LocalisationHash",
+      "meaning": "本地化标签哈希（u64），不是装甲数值，也不是唯一 ID。35/35 都有；只有 28 个不同值：108108023986506 被 7 个对象（BaseBlindage 9–15）共用，6918913535135873 被 4 与 16 共用，其余 25 个值唯一。工作区没有可用的 .dic 文件，无法把这些 hash 解成文本；没有发现任何对象引用 Name，它不参与四向链。",
+      "typical": "108108023986497–108108023986506 与 6918913535135873–6918913535135945 两段。T-34：前 108108023986504、侧 108108023986503、后/顶 108108023986502。",
+      "edit_tip": "克隆时原样复制（CLI：`hash:108108023986504`）；不要拿它区分装甲档（多个不同档共用同一 hash）。改它预计只影响（可能根本不显示的）标签/调试文本，不影响 BaseBlindage 和伤害；不要根据 Name 推断数值，也不要把它当唯一键。"
+    },
+    {
+      "name": "BaseBlindage",
+      "type": "UInt32",
+      "meaning": "内部装甲档 = 伤害矩阵的装甲列号（不是毫米、不是百分比、不是“卡面装甲”）。原版值 1–34 各恰 1 个对象，另有 #94080 缺此字段。卡面显示 = max(0, BaseBlindage−4)。社区口径：1=unused?；2=infantry（步兵特殊档）；3=0 armor plane（飞机 0 甲档）；4=0 armor vehicle（车辆/直升机 0 甲档）；5–34 = 1–30 甲车辆。伤害表一般每行 30 列（0–29），Arme=2 行只有 25 列。",
+      "typical": "34/35 写值，1–34 各 1 个。在用对象 27 个：raw 2–27 共 26 个 + 缺值 #94080（仅 FOB 用）。T-34 前 7 / 侧 6 / 后 5 / 顶 5 → 卡面 3/2/1/1。在用最高 raw 27（#83022，仅 Unit_Challenger2 正面 → 卡面 23）；存在但未用的最高 raw 34（#113251，按公式卡面 30）。值分布：2 #81334、3 #91337、4 #81311、5 #81199、6 #81198、7 #81262、8 #81500、9 #81261、10 #81530、11 #81538、12 #82062、13 #82620、14 #81569、15 #81551、16 #81575、17 #82300、18 #82656、19 #82061、20 #83103、21 #84240、22 #84233、23 #82575、24 #82894、25 #84729、26 #84825、27 #83022。",
+      "edit_tip": "要卡面 N（1≤N≤30）写 N+4；要车辆零甲写 4（复用 #81311），不要写 0/1；raw 2/3 是步兵/飞机特殊档，虽然也显示 0 但伤害列不同。改数值前必须 clone（#81262 被 96 处/76 个盲甲组引用、#81198 126/77、#81199 61/38、#81311 20/14），然后逐层 clone TBlindageProperties → Common → Damage 并 link；仅换引用可用现成档位，不必新建。raw 28–34（卡面 24–30）原版无引用且超出多数行 30 列范围，别当作可用档；raw 1 原版无引用。"
+    }
+  ],
+  "relations": {
+    "references": [],
+    "referenced_by": [
+      "TBlindageProperties.ArmorDescriptorFront / ArmorDescriptorSides / ArmorDescriptorRear / ArmorDescriptorTop —— 全库指向 TArmorDescriptor 的唯一入边：4×144=576 条，144 个 TBlindageProperties 四字段全填；四个字段分别覆盖 27/16/10/8 个不同目标（并集 27）。"
+    ],
+    "in_t34": "Unit_T34_85M #19914 → Modules['Damage'] selector #21116 → TModernWarfareDamageModuleDescriptor #34656（28 单位用）→ CommonDamageDescriptor #47511（2 个 Damage 模块 / 33 单位用）→ BlindageProperties #59365（33 单位用）→ ArmorDescriptorFront #81262（BaseBlindage 7，卡面 3；96 条引用/76 组，Name 108108023986504）、Sides #81198（6，卡面 2；126/77，Name ...503）、Rear #81199（5，卡面 1；61/38，Name ...502）、Top #81199（同一对象）。5 个 T-34 变体（Unit_T34B #19913、Unit_T34_85M #19914、Unit_T34_85M1 #19915、Unit_T_34_NK #19992、Unit_T_34_URSS #19993）全部共用这条链与 7/6/5/5 四向。"
+  },
+  "pitfalls": [
+    "共享是常态，改前必须克隆：T-34 的 #81262 被 96 条槽 / 76 个 TBlindageProperties 引用、#81198 126/77、#81199 61/38；#81261 31/31、#81500 62/52、#81311 20/14。直接改 BaseBlindage 会同时改掉几十到几百个单位。",
+    "只克隆 TArmorDescriptor 不算接入：必须自下而上 clone 并使父引用指向副本 —— 新装甲 → 新 TBlindageProperties（改对应 ArmorDescriptor* 字段）→ 新 Common（BlindageProperties）→ 新 Damage（CommonDamageDescriptor）→ 单位 Damage 槽（`link ... DamageController`）。`clone-module` 是浅拷贝，会继续共享下层对象（TBlindageProperties→Common→Damage 的引用）直到逐层克隆。",
+    "卡面 ≠ 内部档：−4 只在显示层；伤害矩阵用原始 BaseBlindage 作列号（HE 行 Arme=3 列 6=0.40 对应卡面 2）。显示 0 的 raw 2/3/4 分属步兵档 / 0 甲飞机档 / 0 甲车辆档，内部列不同（HEAT Arme=40 的列 2=0，列 3/4=12；KE Arme=5 的列 2=0，列 3/4=2.0）。不要因为都显示 0 就互换，更不要写 BaseBlindage=0 当“零甲车辆”。",
+    "旧口径更正：#94080 并非未用——它四向被 #81094（唯一引用者 #58906 Common）引用，链为 #94080 → #81094 → TModernWarfareCommonDamageDescriptor #58906 → TModernWarfareDamageModuleDescriptor #47204 → TModuleSelector #34309 → 23 个 Building_FOB_* 的 TUniteDescriptor。全库口径下 144/144 个 TBlindageProperties、27/35 个 TArmorDescriptor 都有引用（26 个由 TUniteAuSolDescriptor 链使用 + 1 个仅 FOB）；旧文档“26 在用 / #94080 未用 / #81094 未用”只是只数 2,204 个 TUniteAuSolDescriptor 的结果。",
+    "#94080 缺 BaseBlindage，是 35 个里唯一缺字段且是未写值而非写 0；它只为 FOB 用。不要拿它当模板；其缺省在引擎里是否等于 0（以及矩阵列 0 的伤害）未实测。",
+    "高值边界：原版 raw 28–34 的 8 个对象完整存在（#113245–#113251）但无任何入边；raw 1 的 #113244 也无入边。伤害矩阵多数行 30 列（raw 0–29），Arme=2 行 25 列（raw 0–24）。所以“字段能存 34 / 社区说 5–34=1–30”不等于“raw 30–34 一定能结算”；≥28 尤其 ≥30 是截断、越界、回 0 还是异常，需要实验，不要直接写 34。",
+    "Name 不是 ID：35 个对象 28 个不同 hash；raw 9–15 的 7 个对象共用 108108023986506，raw 4 与 16 共用 6918913535135873，且 .dic 不在工作区、查不到文本。别用 Name 选模板/去重/当数值，克隆时照抄即可。",
+    "四向可复用同一对象：T-34 后=顶=#81199（改 Rear 会同时改 Top）；零甲组 #59253 四向都 #81311（499 单位：467 个 TUniteAuSolDescriptor + 32 个反舰导弹 TUniteDescriptor）。只改一个方向时先 clone 你要改的那个 TArmorDescriptor 再只换对应字段，或者只替换该字段为另一现有对象；不要以为改引用等于改对象。",
+    "别改 TBlindageProperties/Common/Damage 等共享父对象：T-34 的 #59365 服务 33 单位（不仅 T-34，还含 AMX-13、AMX-10P、Rooikat、BMP1D、BTR90 等）、#47511 被 2 个 Damage 模块/33 单位用、#34656 服务 28 单位；只改 T-34 必须克隆整条链（selector #21116 当前共享 28 单位）。",
+    "Name 与 BaseBlindage 都是“稀疏实例”：34 个对象写 2 个字段，只有 #94080 写 1 个字段。不要假设所有 TArmorDescriptor 都一定有 BaseBlindage；新对象必须显式写 BaseBlindage（除非刻意复现缺省）。",
+    "本类只提供 4 个独立受击面；车体+炮塔合并、无倾角/复合/反应装甲、左右共用 Sides（rd_mod DATA_MODEL）。T-34 的卡面 3/2/1/1 是四向合并后的值，别在 TArmorDescriptor 上找额外装甲类型。",
+    "T-34 的装甲卡面 3/2/1/1 并不是 T-34/85M 独有命名：所有 5 个 T-34 变体（含 T-34B、T-34/85 Obr.1969、T-34/85M1、T-34/85 NK）都指向同一组 7/6/5/5；切换单位时别以为装甲对象会跟着变。"
+  ],
+  "evidence": [
+    "数据（2026-12-21 用 core/ndf.py 对 data/ndf/everything.ndfbin 全量重算）：TArmorDescriptor 35 个实例；类声明恰 2 个属性：Name（pid 1209，LocalisationHash）与 BaseBlindage（pid 1210，UInt32）。34 个实例写 2 属性、1 个只写 Name（#94080）；无其它属性、无 ObjectReference。",
+    "数据：有 BaseBlindage 的 34 个对象取值范围恰为 1–34 且每个值恰 1 个对象（34 个不同值）；#94080 没有 BaseBlindage。",
+    "数据：被引用的 TArmorDescriptor 共 27 个（26 个 raw 2–27 + #94080）；8 个无任何入边：#113244(raw 1)、#113245–#113251(raw 28–34)。",
+    "数据：全库指向 TArmorDescriptor 的 ObjectReference 入边恰 576 条 = 4 个 TBlindageProperties 字段 × 144 个对象；全部来自 TBlindageProperties，无其它来源。Front 144 条→27 个目标；Sides 144→16；Rear 144→10；Top 144→8；并集 27。144 个 TBlindageProperties 四字段 100% 填满。",
+    "数据：按 Damage→Common→BlindageProperties 固定链路（不经传送列表等旁路边）反查源单位：144/144 个 TBlindageProperties 有人用；TArmorDescriptor 在用 27 个 = 26 个被 TUniteAuSolDescriptor（2,204 个可部署单位）使用 + #94080 仅被 23 个 Building_FOB_*（TUniteDescriptor，如 #20835 Building_FOB_ANZ）使用。全库 2,641 个 TUniteDescriptor 中只有 55 个有 Damage 链（23 FOB + 32 反舰导弹）。",
+    "数据：使用单位数（固定链路唯一单位）：#81199 811、#81311 753（721 TUniteAuSolDescriptor + 32 反舰导弹 TUniteDescriptor）、#81198 555、#81334 372、#81262 297、#91337 273、#81500 133、#81261 87、#81538 65、#81530 61、#82062 47、#82620 43、#81569 36、#81575 23、#81551 18、#82656 14、#82061 14、#82300 11、#82894 10、#84233 10、#83103 8、#82575 7、#84240 7、#84825 7、#84729 5、#83022 1、#94080 23 个 FOB。",
+    "数据：被 TBlindageProperties 直接引用次数：#81198 126（77 组）、#81262 96（76）、#81500 62（52）、#81199 61（38）、#81261 31（31）、#81530 28（28）、#81311 20（14）、#81538 20（20）、#82062 18（18）、#82620 13（13）、#81569 13（13）、#81575 10（10）、#81551 9（9）、#82300 9（9）、#82061 7（7）、#82894 7（7）、#83103 6（6）、#82656 5（5）、#84233 5（5）、#84240 5（5）、#81334 4（1）、#84729 4（4）、#84825 4（4）、#91337 4（1）、#82575 4（4）、#83022 1（1）、#94080 4（1）。",
+    "数据：T-34 链实读 Unit_T34_85M #19914 → Damage selector #21116 → #34656 → #47511 → #59365 → Front #81262(BaseBlindage 7)、Sides #81198(6)、Rear #81199(5)、Top #81199(5)。5 个 T-34 变体（#19913/#19914/#19915/#19992/#19993）逐项核对全部同链同值。",
+    "截图证据（已读图）：archive/screens/ui_source_t34_flower_diag.png 军械库 T-34/85 卡面“裝甲：前方 3、側面 2、後方 1、上方 1”，对照 raw 7/6/5/5 差 4；archive/screens/ui_t80uk_clean_card.png 的 T-80UK 卡面“20 / 9 / 3 / 3”，对照数据链 Front #82894=24、Sides #82620=13、Rear/Top #81262=7 全部差 4。",
+    "docs/NDF_WEAPONS.md L126、L143–144：装甲 = BaseBlindage，−4 为常数偏移，T-80 17/12/7/7→13/8/3/3、AB.205 4/4/4/4→0/0/0/0；L346–351 编辑器约定 max(0, BaseBlindage−4)。",
+    "社区 Modding guide（Google Doc §Unit armour 搜索摘要）：BaseBlindage 数字 '1 = unused?; 2 = infantry; 3 = 0 armor plane; 4 = 0 armor vehicle; 5-34 = 1-30 armor on vehicle'。数据侧吻合：raw 2 的 #81334 只被 372 个 ground combat 步兵单位用（名如 Unit_2eme_REP、Unit_75_Highlanders、Unit_ANZ_Commando、Unit_90_Motorstrelki）；raw 3 的 #91337 只被 273 个固定翼用（样例含 A-4、A-37B、A-5；A-10 等少数用 raw 6 的 #81198）；raw 4 的 #81311 被 721 个 TUniteAuSolDescriptor（直升机等）+ 32 个反舰导弹用。",
+    "数据：TGameplayArmeArmureContainer #112746.Values 是 65 对 MapList（Arme→浮点列表）：64 行 30 列，Arme=2 行 25 列。Arme=3（HE）行：索引 6=0.4、7=0.3、8=0.2、9=0.15、10=0.10、12=0.05、18=0.01，恰好等于社区表“装甲 2/3/4/5/6/8/14”的倍率 → 索引=raw BaseBlindage；Arme=5（KE）行：索引 3=2.0、4=2.0、5=1.0、6=0，也对应“装甲 0 吃 2×AP、装甲 1 吃 1×AP”。据此 −4 只是显示偏移，伤害矩阵列不 −4。",
+    "rd_mod CLU_DAMAGE_RESEARCH.md L40–44、L54–56：猎人 18889 四向 BaseBlindage 全为 2，是内部特殊步兵装甲档；Arme40/42 的列 2 倍率为 0、Arme3 的列 2 为 1；CFA2A1 用全局表 A9E380。rd_mod DATA_MODEL.md L180、L297：显示值 = BaseBlindage−4（22→18），取值域 1–34，0–4 为特殊档；只分四向、车体炮塔合并、无倾角。",
+    "Name 统计：35 个对象仅 28 个不同值；108108023986506 被 raw 9–15 共 7 个对象共用；6918913535135873 被 raw 4 与 16 共用。工作区无 *.dic 文件，无法将此 hash 解成文本；没有对象引用 Name。",
+    "旧文档口径问题：docs/modules/02-defense.md L82–86 的“26 在用 / #94080 未用”只统计了 2,204 个 TUniteAuSolDescriptor。全库看 #94080 经 #81094 → #58906 → #47204 → #34309 → 23 个 FOB 在用，所以 TArmorDescriptor 在用 27 个、TBlindageProperties 在用 144/144（不是 143/144）。同批 TBlindageProperties 档案初稿的 143/144 / #81094 未用口径已由 deep-blindage 独立复核后修正：144/144 在用、#81094=23 FOB、#111318=32 反舰导弹、#59253=499 单位。",
+    "文档口径：WGRD Toolkit units.md L22–23 只写 'Armor (BaseBlindage) — Protection rating for the selected facing'，并没有 −4 公式；−4 的证据来自游戏卡面截图、Google Doc 摘要、rd_mod DATA_MODEL 与 NDF_WEAPONS。"
+  ],
+  "sources": [
+    "docs/UNIT_AUTHORING_GUIDE.md §3.5 伤害与护甲（L316–339：护甲就是 4 个 TArmorDescriptor，Name+BaseBlindage，无全局 Armor.ini）；§4.4 clone-module/接回流程",
+    "docs/NDF_WEAPONS.md §四 单位属性卡片（L123–144：−4 换算与“常数偏移”）；§九 编辑器展示约定（L346–351：max(0, BaseBlindage−4)）",
+    "docs/NDF_DATA_GRAMMAR.md §1.3/§2（稀疏实例；ObjectReference 弱类型；LocalisationHash）；§5 引用链",
+    "docs/UNIT_SCHEMA.md（TArmorDescriptor 35 实例、2 属性 Name/BaseBlindage）",
+    "docs/modules/02-defense.md §TArmorDescriptor（旧浅层档案；26 在用需按全库更正为 27）",
+    "docs/modules/deep/TModernWarfareDamageModuleDescriptor.md / .json（209 Damage 模块全在用；23 FOB + 32 反舰导弹走 TUniteDescriptor；T-34 链与 28/33 单位数）",
+    "docs/modules/deep/TBlindageProperties.json（同批档案；已由 deep-blindage 按全库口径修正：144/144 在用、#81094=23 FOB、#111318=32 反舰导弹）",
+    "archive/research/WGRD-Mod-Toolkit-src/Mod-SDK-Public/src/content/docs/parameters/units.md L18–26（Armor (BaseBlindage) = Protection rating for the selected facing；未给 −4）",
+    "archive/research/WGRD-Mod-Toolkit-src/Mod-SDK-Public/src/content/docs/parameters/values-and-ownership.md（显示单位换算；无装甲换算项；Unset≠0）",
+    "archive/research/rd_mod-src/development/docs/DATA_MODEL.md L166–187、L297（显示 = BaseBlindage−4；1–34；0–4 特殊档；65×30 表；仅四向、无倾角）",
+    "archive/research/rd_mod-src/development/docs/CLU_DAMAGE_RESEARCH.md L25–59（猎人 raw 2 = 步兵档；HEAT 列2=0、HE 列2=1；CFA2A1 全局表）",
+    "archive/research/rd_mod-src/development/docs/WEAPON_TARGET_SYSTEM.md L75–78（反舰弹 Common #111318→#59253→四向 #81311 raw 4）",
+    "archive/research/rd_mod-src/modern data/COMBAT_MODEL.md §2/§3/§7（HE/KE/HEAT 分段公式与装甲 0/1 特例；原版最高正面 23 = Challenger 2；装甲 26–30 无社区数据）",
+    "archive/screens/ui_source_t34_flower_diag.png（T-34/85 卡面 装甲 3/2/1/1）；archive/screens/ui_t80uk_clean_card.png（T-80UK 卡面 20/9/3/3）",
+    "archive/research/rd_mod-src/development/tools/runtime/damage_probe.py L36–46、L64–70（rows[Arme][2] 取步兵列；sides 来自 BaseBlindage）",
+    "https://docs.google.com/document/d/1l2vut_I3q-TI-VGy777rl_Fw9RP6Ook9hjOF8qIyZXM/mobilebasic （Modding guide wargame red dragon §Unit armour；全文抓取超时，仅搜索摘要给出 1–34 的含义）",
+    "https://github-wiki-see.page/m/TK3600/Wargame-Red-Dragon-modding-wiki/wiki/TK3600's-cheat-sheets （TK3600 速查：armor 定位链 tmoduleselector > TModernWarfareDamageModuleDescriptor > CommonDamageDescriptor > TBlindageProperties；common armor values）",
+    "https://blog.csdn.net/dear_Wally/article/details/127155816 （mod 修改教程：ArmorDescriptor*.BaseBlindage 四向；搜索摘要）",
+    "检索关键词：TArmorDescriptor、BaseBlindage、BlindageProperties、ArmorDescriptorFront、Wargame Red Dragon armor −4、unit armour；未找到 Eugen 官方 TArmorDescriptor 字段说明文档。"
+  ],
+  "tests": [
+    {
+      "id": "ARM-T1",
+      "status": "not_run",
+      "what": "T-34 卡面基线 + 改值回读：import Unit_T34_85M；按 how_to_use 克隆前甲 #81262 与上链，把 BaseBlindage 7→11；看军械库卡面装甲是否 前方 7（=11−4）、侧面仍 2、后/顶仍 1；再用 AP 从正面打，确认比原版更难击穿。",
+      "result": "未执行（子 Agent 未启动游戏）。预期卡面 3→7，其它方向不变；若卡面不变先查是否接到克隆链并 link 到单位 Damage 槽。"
+    },
+    {
+      "id": "ARM-T2",
+      "status": "not_run",
+      "what": "钳位与特殊低档：克隆 #81262 与上链，分别设 BaseBlindage=5/4/3/2，观察卡面前甲是否 1/0/0/0；再用 Arme=3 HE、Arme=5 KE、Arme=40 HEAT 从正面打，比较 raw 2（步兵档）、3（飞机档）、4（车辆零甲档）的实伤。",
+      "result": "未执行。预期三者卡面都为 0；但矩阵列 2/3/4 不同（HE 行 3：列 2=1.0、3=1.0、4=1.0；KE 行 5：列 2=0.0、3=2.0、4=2.0；HEAT 行 40：列 2=0.0、3=12.0、4=12.0），用 KE/HEAT 可区分，证明不能拿 2/3 当 0 甲车。"
+    },
+    {
+      "id": "ARM-T3",
+      "status": "not_run",
+      "what": "UI −4 是否只是显示（列号=raw 的对照实验）：克隆 T-34 前甲，设 BaseBlindage=4（卡面 0）与 5（卡面 1）；分别用 Arme=5 KE（列4=2.0、列5=1.0）或 Arme=40 HEAT（列4=12.0、列5=6.0）从正面打，比较伤害。",
+      "result": "未执行。若引擎按 raw 列查表，raw4 的伤害应为 raw5 的 2 倍（KE）；若按卡面 0/1 查表则会出现列 0/1 的结果（HE 列0=0.25 等），可证伪。预期前一种。"
+    },
+    {
+      "id": "ARM-T4",
+      "status": "not_run",
+      "what": "高值/未用档边界：克隆 #83022（raw 27，Challenger 2 正面）或 #81262 并上链，依次把 BaseBlindage 设为 28、29、30、34；记录卡面（预期 24、25、26、30）、AP/HE 实伤以及是否报错/崩溃。原版 raw 28–34 无引用，表多数行 30 列、Arme=2 行 25 列。",
+      "result": "未执行。预期卡面按公式显示，但伤害表边界未知（截断/越界/回退/异常都可能）；这是判定“最高可用 raw”的关键实验。先备份存档，只做离线单机测试。"
+    },
+    {
+      "id": "ARM-T5",
+      "status": "not_run",
+      "what": "缺 BaseBlindage 的 #94080 与 FOB 链：核对 Building_FOB_ANZ #20835 → Damage selector #34309 → #47204 → Common #58906 → #81094 → 4×#94080；克隆这条 FOB 链后，比较 #94080 原样（无字段）与显式 BaseBlindage=0 / 4 的校验结果、FOB 受 HE/AP 命中的伤害差异。",
+      "result": "未执行。预期缺字段按 0（矩阵列 0：HE 行 3 列 0=0.25）回退，但未经实测；同时验证 23 个 FOB 是否都走这条链。"
+    },
+    {
+      "id": "ARM-T6",
+      "status": "not_run",
+      "what": "Name 的用途：克隆 T-34 前甲 #81262（BaseBlindage 保持 7），把 Name 改成 0 或别的 hash（例如 108108023986497），上链并读回；检查军械库卡面、提示文字与实伤是否有任何变化。",
+      "result": "未执行。预期卡面与伤害都不变 → Name 是标签/遗留字段；若某处显示变化，记录显示位置与格式。"
+    }
+  ],
+  "open_questions": [
+    "Name 的 28 个 LocalisationHash 指向什么文本/用途？raw 9–15 共用的 108108023986506、raw 4/16 共用的 6918913535135873 是历史复用、别名还是碰撞？工作区没有 .dic 文件，游戏安装中也没有未打包的 *.dic，无法解码；也没有发现任何引用/消费者。",
+    "#94080 没有写 BaseBlindage：引擎默认是 0（从而伤害矩阵列 0）还是别的回退/报错？它被 23 个 FOB 实际使用且四向同对象，需实测（ARM-T5）。",
+    "raw BaseBlindage 28–34（尤其 30–34）在原版无引用；TGameplayArmeArmureContainer 多数行 30 列（0–29）、Arme=2 行 25 列（0–24）。高值是截断到列 29/24、越界、回 0、异常还是另有处理？raw 28/29 是否安全也未测（ARM-T4）。",
+    "卡面 max(0, raw−4) 对 raw 1–3 的钳位：社区说 0–4 同显 0、raw 2/3 分别是步兵/飞机档，但库内找到的卡面截图只直接验证 raw≥4（AB.205 4→0、T-34 5/6/7→1/2/3、T-80UK 7/13/24→3/9/20）；raw 2/3 的军械库截图没有找到，钳位为强推断。",
+    "raw 1 的 #113244 与 raw 28–34 的 #113245–#113251 都是完整对象却无任何入边：是给 mod 的预留档、可用的高甲模板，还是旧版本残留？数据无法判定。",
+    "不同单位在‘卡面 0’时是否实际减伤不同（raw 2 步兵 vs raw 3 飞机 vs raw 4 车辆 vs 缺值 raw 0）——伤害矩阵列值不同，但未做统一通道的实战对照（ARM-T2/T5）。",
+    "Name 是否仅用于（某处不显示的）标签、调试或本地化；.dic 解出文本后能否看到如“Light armor”之类类别名，仍未知。",
+    "TArmorDescriptor 是否还有除四向伤害表之外的消费者（压制、溅射、近战/撞击等）？全库只有 TBlindageProperties 四条入边，但引擎代码未穷尽。"
+  ],
+  "dossier_author": "deep-armor",
+  "updated": "2026-12-21"
+}

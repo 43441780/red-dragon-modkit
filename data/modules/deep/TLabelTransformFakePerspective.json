@@ -1,0 +1,311 @@
+{
+  "class": "TLabelTransformFakePerspective",
+  "title_zh": "标签变换·伪透视（DebugIA 3D 标签的混合缩放节点）",
+  "status": "needs_user",
+  "confidence": "确定",
+  "confidence_note": "结构、数量、全部字段值、入边/出边、共享与 T-34 不可达：data/ndf/everything.ndfbin 全量只读复算并与 schema_reference.json / UNIT_SCHEMA.md / class_schema_all.json 交叉核对，确定。apply 公式、构造器、字段偏移、vtable、类注册、RTTI：data/orig/WarGame3.exe.orig 只读静态反汇编（pefile + capstone），确定。视觉表现、Camera/Scene2D 的字段级语义命名、单位与手感未实测，所以 status=needs_test。",
+  "summary": "TLabelTransformFakePerspective 是 3D 浮动标签变换管线里只做『伪透视』缩放的叶子节点：按 Camera 的 FOV/位置与 Scene2D 的跨度算出两个缩放候选（屏幕恒定候选 A 与按相机高度候选 B），用 ConstnessFactor 混合成标量 s 后只乘标签矩阵的前三行；全库唯一实例 #113491，仅挂在 DebugIA 的 DebugLabelReferentiel #113489.Transformations[1]。",
+  "what_it_does": "它不是标签描述符、不是单位模块，而是 TLabelTransformationComposition.Transformations 列表里的一个 TLabelTransformation 子类元素（native 基类 TLabelTransformation 不在 NDF 375 类里）。唯一实例 #113491 是 DebugLabelReferentiel #113489 的第 1 项（索引从 0 起），前一项是 VerticalFollowView #113490，后一项是 PostTranslate #113492；#113489 只被 TDebugLabelDescriptor #113496（DebugIA）的 LabelReferentiel 指向，#113496 ← TGfxDescriptorDebugLabel #113495.DebugLabelDescriptor ← TWorldConstantes #115029.GfxTextDebugIA。apply（0xe665c0）用 Camera[+0x2e4] 的 0.5 倍做 tan（fov 项）、用 Camera[+0x188..+0x190] 位置与 +0x194..+0x19c 方向求标签沿视线的深度，并以 Scene2D[+0x12c]−[+0x124] 的跨度归一化，得到候选 A=2·tan(0.5·Camera[+0x2e4])·max(Camera[+0x2dc], depth)/span 与候选 B=ScalePerAltitudeConstReso·Camera[+0x190]/span；再用 s=min(A,B)+(A−min(A,B))·ConstnessFactor 混合，最后把传入的 4×4 标签矩阵第 0–2 行乘以 s（第 3 行平移行按 1.0 保持，不重建朝向、不做平移）。与 TLabelTransformPixelConstant 的纯屏幕恒定缩放相比，本类多了一个按相机高度的候选 B 及 ConstnessFactor 混合，这正是类名与字段名所指的『伪透视』。",
+  "how_to_use": "① 入口不是 /unit：Unit_T34_85M #19914 的前向闭包 295 个对象与本类交集 0；它属于全局 3D 调试标签链。按 id 或链进入：TWorldConstantes #115029.GfxTextDebugIA → TGfxDescriptorDebugLabel #113495 → TDebugLabelDescriptor #113496 → LabelReferentiel #113489 → Transformations[1] → #113491。② 调缩放只改 ScalePerAltitudeConstReso（1.5）或 ConstnessFactor（0.5）两个 Float32，一次只改一个；Camera/Scene2D 是 TRAN 下标，保持 TRAN[3]/TRAN[192]。建议先动 ScalePerAltitudeConstReso 1.5→1.0/3.0，看不同相机高度/距离下 DebugIA 标签的大小与变化幅度，再试 ConstnessFactor 0.5→1.0/0.0。③ 隔离：本对象入度恰 1（仅 #113489.Transformations[1]），#113489 也只有 #113496 一个消费者，所以原地改理论上只影响 DebugIA 标签；要 A/B 对照则先备份 everything.ndfbin，clone #113489→g_dbg、clone #113491→g_fp，把 g_dbg.Transformations[1] 换成 g_fp，再把 #113496.LabelReferentiel 重指 g_dbg（原 #113489 留作对照；由于 DebugIA 只有一个 descriptor，也可分次启动对照截图）。④ 关掉这一步：从 #113489.Transformations 列表移除 #113491（或克隆列表后移除），不要简单把两个 float 设为 0——按公式 s 仍会等于 (1−ConstnessFactor)·A（默认 0.5 时为 0.5·A），不是 1。移除会让后面的 PreTranslate 偏移不再被 s 缩放（见 pitfalls）。⑤ 末项 #113494 ScaleAsInterface 会在本步之后把矩阵 4 行都乘界面缩放系数；如要验证纯净的 fake-perspective 公式，应固定 UI 缩放/分辨率，或做 T-FP-06 的对照。⑥ 不要挂到单位 Modules；core/deep_clone.py 的 CLONE_CLASSES 不包含本类，克隆要手动复制 NDF 对象并保持 4 个字段与父对象引用。⑦ 改后回归：其余 3 个调试标签（#113480/#113486/#113500）用 TModernWarfareLabelTransformation，不经过本类；城市/山用 PixelConstant、反馈浮字用 TModernWarfare，也都不应变化。",
+  "key_fields": [
+    {
+      "name": "ScalePerAltitudeConstReso",
+      "type": "Float32",
+      "prop_id": 1446,
+      "exe_offset": "0x10（ctor 0xe63b10 清零；字段注册 0xe65760，name 串 0x19ddfa8）",
+      "fill": "1/1（100%，唯一实例 #113491）",
+      "meaning": "『按相机高度缩放』候选 B 的乘性常量。apply 先算缓存 +0x1c = 本值 / span；运行时 B = 本值 × Camera[+0x190] / span（span = Scene2D[+0x12c] − Scene2D[+0x124]；+0x190 是 Camera 位置三元组的第 3 个 float，结合名字推定高度）。它不参与候选 A（A 只由 FOV 与深度决定）。全库同名属性只出现在本类（1 个）与 TModernWarfareLabelTransformation（4 个），5/5 都是 1.5。",
+      "typical": "1.5（唯一值；TModernWarfareLabelTransformation 的 4 个实例也都是 1.5）",
+      "edit_tip": "Float32，不是百分比、角度或绝对像素；乘性常量，1.5 不是 150%。只影响 DebugIA 这条链（本对象不共享）。单变量测试建议 1.5→1.0 与 3.0，固定镜头高度/距离/UI 缩放。不要设 0/负值来『关掉』（s 会变成 (1−ConstnessFactor)·A，见 pitfalls）；要停用请从 Transformations 删除该元素（T-FP-05）。"
+    },
+    {
+      "name": "Camera",
+      "type": "TransTableReference",
+      "prop_id": 1447,
+      "exe_offset": "0x14（字段注册 0xe65760，name 串 0x193b5cc）",
+      "fill": "1/1（100%，唯一实例 #113491）",
+      "meaning": "相机上下文 TRAN 下标。apply 把它解析成对象指针后读：+0x2e4 的 float 经 0.5 再 tan（几乎肯定是半视场角→tan(FOV/2)）、+0x188/+0x18c/+0x190 的相机位置、+0x194/+0x198/+0x19c 的方向向量、+0x2dc 的深度下界。depth = dot(state 平移行前 3 项 − Camera 位置, Camera 方向)，max(+0x2dc, depth) 进候选 A；Camera 位置第 3 分量（+0x190，推定高度）乘以 ScalePerAltitudeConstReso 进候选 B。",
+      "typical": "TRAN[3] DefaultWorld（唯一值）。全库 TRAN[3] 出现 114 次；所有使用同名字段的标签变换对象（本类、FaceCam、PixelConstant、VerticalFollowView、VerticalQuantizedOrientation、ModernWarfare×4）都用它。",
+      "edit_tip": "只能写 TRAN 下标（如 `tran: 3`），不是 ObjectReference、不是 @id。换 token 未实测，可能取到布局不符的对象而崩溃、不可见或除零；不要用换 Camera 当缩放调法。要调大小改两个 float。"
+    },
+    {
+      "name": "Scene2D",
+      "type": "TransTableReference",
+      "prop_id": 1448,
+      "exe_offset": "0x18（字段注册 0xe65760，name 串 0x1969944）",
+      "fill": "1/1（100%，唯一实例 #113491）",
+      "meaning": "2D 场景/范围对象 TRAN 下标。apply 把它解析成指针，读 +0x12c 与 +0x124 两个 float，span = [+0x12c] − [+0x124]；两个缩放候选都除以 span（缓存 +0x1c=本值/span、+0x24=2·tan(0.5·FOV)/span）。token 名像船只运动特效，但代码只把它当作这两个 float 的来源。含义（世界/屏幕范围、归一化宽度）未定位。",
+      "typical": "TRAN[192] Fx_Deplacement_Boat_Front（唯一值）。全库 TRAN[192] 出现 7 次：本类 1、TLabelTransformPixelConstant 1、TModernWarfareLabelTransformation 4、TGFxInstanceDirectRenderHandler.Scene 1。",
+      "edit_tip": "只能写 TRAN 下标，不是 ObjectReference/@id。不要按 token 名字『修正』或换成 @对象。span 是除数，换到 [+0x12c]==[+0x124] 的对象会除零；换 token 未实测、不建议先做。"
+    },
+    {
+      "name": "ConstnessFactor",
+      "type": "Float32",
+      "prop_id": 1449,
+      "exe_offset": "0x28（字段注册 0xe65760，name 串 0x19ddfc4）",
+      "fill": "1/1（100%，唯一实例 #113491）",
+      "meaning": "两个缩放候选的混合权重。apply 算 s = min(A,B) + (A−min(A,B))·本值：本值=1 → s=A（纯屏幕恒定候选）；=0 → s=min(A,B)；默认 0.5 是 min 与 A 的半程混合。注意这不是对称的百分比混合——只有 A>B 时它才区别于 A；若 A≤B 则 min=A，s=A 与因子无关。不是角度、不是绝对缩放。",
+      "typical": "0.5（唯一值；TModernWarfareLabelTransformation 4/4 同为 0.5）",
+      "edit_tip": "Float32。推荐单变量扫 0.0 / 0.5 / 1.0 并同时改变相机高度/距离（确保出现 A>B 的状态，否则可能看不到差异）。不要当百分比写 50；不要设超过 [0,1] 的越界值（未测）。与 ScalePerAltitudeConstReso 分开测，避免归因混淆。"
+    }
+  ],
+  "relations": {
+    "references": [
+      "ObjectReference 出边 0 条；前向闭包只有自身（大小 1）。本类没有子对象。",
+      "TransTableReference 2 条：Camera → TRAN[3] DefaultWorld；Scene2D → TRAN[192] Fx_Deplacement_Boat_Front。TRAN 是全局 token 下标池，不是对象引用。",
+      "native 父类 TLabelTransformation（NDF 375 类里没有）。类注册以 [0x2053e6c]（TLabelTransformation）为父；vtable 0x19ddba8，apply 0xe665c0。",
+      "同族字段同名关系：TModernWarfareLabelTransformation 4 个实例也有 ScalePerAltitudeConstReso/Camera/Scene2D/ConstnessFactor；TLabelTransformPixelConstant #113592 也有 Camera/Scene2D。它们与本类没有 ObjectReference 互相引用，只是同一套数学的不同封装。",
+      "同列表的兄弟节点（不是本类字段）：#113490 TLabelTransformVerticalFollowView、#113492 TLabelTransformPostTranslate、#113493 TLabelTransformPreTranslate、#113494 TLabelTransformScaleAsInterface。"
+    ],
+    "referenced_by": [
+      "#113489 TLabelTransformationComposition.Transformations[1]（唯一直接入边；该列表长度 5：VerticalFollowView→FakePerspective→PostTranslate→PreTranslate→ScaleAsInterface）。",
+      "全库 126,019 对象 / 385,812 条 ObjectReference 递归扫描（List/MapList/Map 的 key+value）结果：本类入边恰 1 条，无其他引用。",
+      "上游链：#113489 ← #113496 TDebugLabelDescriptor.LabelReferentiel（#113489 唯一入边）← #113495 TGfxDescriptorDebugLabel.DebugLabelDescriptor（#113495 唯一入边）← #115029 TWorldConstantes.GfxTextDebugIA（#115029 唯一入边、top=True、0 入边）。",
+      "本对象自身入度 1、不共享。共享发生在同链的 #113494（#113489/#113590/#113602 共 3 条入边）；#113590、#113602 是城市/山 composition，与本类无直接引用。"
+    ],
+    "in_t34": "不可达。Unit_T34_85M #19914（ClassNameForDebug）的前向闭包 295 个对象 ∩ 本类 = 0；与 5 个 TLabelTransformationComposition、9 类 TLabelTransform* 也全部交集 0。core/deep_clone.py 的 CLONE_CLASSES 不含本类。不要从 /unit 的 Modules 或 Depiction 链找它。",
+    "ancestor_closure": "反向 BFS（含自身）5 个对象 / 5 个类：#113491 TLabelTransformFakePerspective（top=False）；#113489 TLabelTransformationComposition（top=True、1 条入边 #113496）；#113496 TDebugLabelDescriptor（top=False）；#113495 TGfxDescriptorDebugLabel（top=True）；#115029 TWorldConstantes（top=True、0 入边）。"
+  },
+  "pitfalls": [
+    "不是单位模块：不在 T-34 前向闭包（295 对象交集 0），也没有 controller/Modules 字段；core/deep_clone.py 不覆盖本类。只能在全局 3D 调试标签链里按对象 id 进入。",
+    "严格 schema 只有 4 个属性：ScalePerAltitudeConstReso、Camera、Scene2D、ConstnessFactor（prop 1446–1449）。不要往本对象加 Translation/PreTranslate/PostTranslate/_ShortDatabaseName/RefResolution 等别的类字段。native 基类在 EXE 里有 +0xc 的 short-name 槽（ctor 清零），但本类在 NDF 不声明 _ShortDatabaseName，数据里也没有名字。",
+    "唯一实例且直接入边只有 #113489.Transformations[1]（长度 5）；#113489 的唯一消费者是 #113496（DebugIA），所以原地改只会影响 DebugIA，不是 5 路共享。不要因为位于共享 composition 列表语境就误以为本对象共享：共享的是同链的 #113494。",
+    "不要用『把 float 设 0』当停用：S=0 ⇒ B=0 ⇒ min(A,B)=0 ⇒ s=(1−ConstnessFactor)·A；默认 0.5 仍是 0.5·A。把 ConstnessFactor 设 0 但 S 不变 ⇒ s=min(A,B)，也不是 1。要停用应从 Transformations 删除 #113491（或克隆后的对应项），见 T-FP-05。",
+    "apply 只把矩阵的第 0–2 行乘 s，第 3 行（平移行）按 1.0 保留；不是全矩阵缩放。它不做朝向重建、不做平移：朝向由前一项 #113490 VerticalFollowView 写，平移由后续 #113492 PostTranslate 与 #113493 PreTranslate 做，最后 #113494 ScaleAsInterface 再把 4 行乘界面系数。",
+    "顺序敏感：#113491 在 [1]；它在 PostTranslate 与 PreTranslate 之前。后面的 PreTranslate #113493（0,−50,0）把当前矩阵的第 0–2 行乘以局部偏移，因此它的位移会被本类的 s 缩放；改/删本类还会顺带改变这 −50 的视觉量。TLabelTransformationComposition::apply 按列表顺序逐项调用，不要排序。",
+    "ConstnessFactor 的混合不对称：s=min(A,B)+(A−min(A,B))·f。若 A≤B，min=A，s=A，f 完全无效；只有 A>B（例如较低相机高度/较远标签深度下 B 较小）时 f 才看得出来。若实测『改 ConstnessFactor 没反应』，先确认 A>B，而不是直接判字段无效。",
+    "ScalePerAltitudeConstReso=1.5 是乘性常量，不是 150% 也不是角度；ConstnessFactor=0.5 是无量纲混合权重，不是 50% 缩放。两个都同值出现在 4 个 TModernWarfareLabelTransformation 上，但那些对象是另一条『单体』路线（额外含朝向、Pre/Post 平移、隐藏 RefResolution），改它们不会影响 DebugIA。",
+    "Camera 与 Scene2D 是 TransTableReference（TRAN 下标），不是 ObjectReference；不能写 @id。Scene2D 的 token 名 Fx_Deplacement_Boat_Front 像船特效但被 6 个 label transform 当作 Scene2D 使用（本类、PixelConstant、ModernWarfare×4）；不要按名字『修正』。换 token 未测，可能崩溃/不可见/除零。",
+    "Camera 的字段含义是按公式推定的：+0x2e4 极可能是垂直 FOV（弧度；代码先用 0.5 再 tan），+0x2dc 是 depth 的下界（可能近裁距），+0x188..+0x190 看起来是位置（z 参与高度项），+0x194..+0x19c 看起来是前向量。若引擎布局变化或 token 解析到别的对象，公式会完全不同；未实机验证。",
+    "缓存不是数据字段：apply 把 +0x1c/+0x24 当候选缓存（+0x20 与全局 [0x1fddd68] 比较，相等则跳过重算）；NDF 里只有 4 个字段，不要把这些 +0x1c/+0x20/+0x24 写进对象。它们也是为何改 S/FOV/span 后要等缓存刷新（可能每帧/全局 update）的原因，刷新频率未证。",
+    "本类没有 TModernWarfareLabelTransformation 的隐藏 RefResolution（+0x44 EugFloat2）字段：对象大小 0x2c（MW 0x50），ctor 0xe63b10 清 +0xc..+0x28（+0xc 是基类槽、本类未在字段注册里登记），无 +0x44 字段注册。故 MW 的分辨率补偿路径在本类不存在，不能把 0.5 当作分辨率基准。",
+    "城市/山/反馈标签不经过本类：城市 #113590 与山 #113602 的列表第 1 项是 TLabelTransformPixelConstant #113592（只算屏幕恒定候选 A），反馈 5 条全用 TModernWarfareLabelTransformation #113607。改 #113491 不应影响它们；反之它们的外观也不能说明本类效果。",
+    "该 class 只有 1 个实例且 top=False；#113489 是 top=True 但只有 1 条入边（#113496），#115029 是 top=True、0 入边；不要因为 top 标记/0 入边就删对象或认为无消费者。",
+    "所有 tests 都是 not_run：本档的缩放公式/字段值/引用是静态确定，但实际视觉强弱、单位、镜头高度响应、与 UI 缩放/PreTranslate 的可见交互都未跑（见 tests 与 open_questions）。"
+  ],
+  "evidence": [
+    "data/ndf/everything.ndfbin（1,578,004 B；SHA-256 6B829A65C485346A03117F9074B1772198ACC3FC28195ABE923513B8799DC2C8）：375 类 / 126,019 对象 / 1,996 属性 / 30,362 字符串 / 16,219 TRAN / 30,258 top。",
+    "类 #244 TLabelTransformFakePerspective 恰好 1 个实例 #113491（top=False），声明 4 个属性（prop id 1446–1449）。该对象 4 个字段全填：ScalePerAltitudeConstReso=1.5（Float32，hex 0000c03f）、Camera=TRAN[3] DefaultWorld、Scene2D=TRAN[192] Fx_Deplacement_Boat_Front、ConstnessFactor=0.5（hex 0000003f）；无 _ShortDatabaseName / ClassNameForDebug，无额外字段。",
+    "全库递归 ObjectReference 扫描（126,019 对象、385,812 条引用，覆盖 List/MapList/Map 的 key+value）：#113491 入边恰 1 条 = #113489 TLabelTransformationComposition.Transformations[1]；无其他入边。出边 ObjectReference 0，前向闭包大小 1。",
+    "反向 BFS（含自身）5 个对象 / 5 个类：#113491 → #113489 TLabelTransformationComposition → #113496 TDebugLabelDescriptor → #113495 TGfxDescriptorDebugLabel → #115029 TWorldConstantes（后两者 top=True；#115029 入边 0）。#113489 的入边只有 #113496.LabelReferentiel；#113496 的入边只有 #113495.DebugLabelDescriptor；#113495 的入边只有 #115029.GfxTextDebugIA。",
+    "Unit_T34_85M #19914 前向闭包 295 对象 ∩ 本类 = 0；core/deep_clone.py 的 CLONE_CLASSES 不含本类；本类不在任何 unit/module/Depiction/TGfxDescriptor 的直接引用链里。",
+    "5 个 composition 的 Transformations 共 16 项：只有 #113489 含本类（索引 1，长度 5）。#113489 的 5 项全值：#113490 VerticalFollowView(ZOrientation=-9)；#113491 本类；#113492 PostTranslate(0,0,1000)；#113493 PreTranslate(0,-50,0)；#113494 ScaleAsInterface(无字段)。其他 4 个 composition 不含本类。",
+    "全库同名字段使用：ScalePerAltitudeConstReso 5 次（本类 1 + TModernWarfareLabelTransformation 4）、ConstnessFactor 5 次（同）、Scene2D 6 次（本类 1 + TLabelTransformPixelConstant 1 + TModernWarfare 4）；对应的 4 个 MW 实例值与 #113491 相同（1.5/0.5/TRAN[3]/TRAN[192]）。Camera 全库 114 次；TRAN[3] 114 次；TRAN[192] 7 次（4 MW + 本类 + PixelConstant + TGFxInstanceDirectRenderHandler.Scene）。",
+    "schema_reference.json L22063 起：objects=1、4 props（Camera/ConstnessFactor/ScalePerAltitudeConstReso/Scene2D，fill=1.0，samples 分别为 TRAN DefaultWorld、0.5、1.5、TRAN Fx_Deplacement_Boat_Front），与数据一致；UNIT_SCHEMA.md L554：1 | 4 | Camera, ConstnessFactor, ScalePerAltitudeConstReso, Scene2D。archive/shelved/bigmek_data/schema/class_schema_all.json 也记 1 对象 / 4 属性（无额外语义）。",
+    "EXE 只读核对（data/orig/WarGame3.exe.orig，30,103,040 B，SHA-256 FE70E785B8961A4F579F49111D3F319863ACE0170395471C984591B50482ECDE，imagebase 0x400000；未运行）：RTTI re_rtti.txt L10249 为 .?AVTLabelTransformFakePerspective@Eugen@@；类注册块 0xe613e2–0xe6142f 用 name 0x19ddf88、size 0x2c、ctor 0xe63b10、父 [0x2053e6c]（TLabelTransformation）创建，结果存类描述符 [0x2053e94]。",
+    "EXE 字段注册 0xe65760：以字段名串 0x19ddfa8/0x193b5cc/0x1969944/0x19ddfc4 分别把 ScalePerAltitudeConstReso @+0x10、Camera @+0x14、Scene2D @+0x18、ConstnessFactor @+0x28 注册到 [0x2053e94]；与 NDF 4 属性一一对应，无其他注册字段。ctor 0xe63b10 清 +0xc..+0x28（零值缺省；+0xc 为基类槽），vtable 0x19ddba8，索引 10 方法 = apply 0xe665c0（RTTI vtable 显示 11 项）。",
+    "EXE apply 0xe665c0–0xe6673d 逐段读：① 全局 [0x1fddd68] 与 this+0x20 比较，不等则刷新缓存：span=Scene2D[+0x12c]−[+0x124]；0x5a1000 读 Camera[+0x2e4]，乘 [0x194a07c]=0.5，调 0x1816270（IAT 0x1921a0c → api-ms-win-crt-math-l1-1-0! `_libm_sse2_tan_precise`），得 2·tan(0.5·angle)；+0x1c = S/span、+0x24 = 2·tan/span。② depth=dot(state[+0x30..+0x38]−Camera[+0x188..+0x190], Camera[+0x194..+0x19c])，max(Camera[+0x2dc], depth)；A=depthCandidate×cacheA、B=cacheS×Camera[+0x190]。③ s=min(A,B)+(A−min(A,B))·[this+0x28]。④ 以 [s,s,s,1.0] 分别乘 state 的 4 行（[0x19407b8]=1.0 用于第 3 行），写回；不读/不改其他字段，ret 4。",
+    "对照：TLabelTransformPixelConstant::apply 0xe66800–0xe6694a 只算 A=2·tan(0.5·Camera[+0x2e4])·max(Camera[+0x2dc],depth)/span 并把 4 行按 [s,s,s,1.0] 缩放；TModernWarfareLabelTransformation::apply 0xe670b0–0xe67389 的缩放块与 FakePerspective 相同（+0x10/+0x14/+0x18/+0x28），但在那之前/之后还做 Camera 朝向重建、Pre/Post 平移与隐藏 RefResolution (+0x44) 处理。TLabelTransformationComposition::apply 0xe67080 按列表顺序调用每个元素的 vtable+0x28 → 本类在 DebugIA 链的 [1]。",
+    "EXE 无本类隐藏 RefResolution：对象大小 0x2c，ctor 0xe63b10 清 +0xc..+0x28；相对地 MW 对象 0x50 且字段注册 0xe65e20 登记了 +0x44 RefResolution（0x544be0）。本类 +0x1c/+0x20/+0x24 是运行时缓存，不是 NDF 字段。",
+    "文档/社区核对：docs/modules/deep/TLabelTransformationComposition.*、TModernWarfareLabelTransformation.*、TDebugLabelDescriptor.*、TLabelTransformPostTranslate.* 均给出相同 id/值/链；archive/research/rd_mod-src/development/docs/DATA_MODEL.md L285 只点名 3D 浮动标签族（提到 TModernWarfareLabelTransformation，4），未提本类；archive/research/WGRD-Mod-Toolkit-src/Mod-SDK-Public/src/content/docs/parameters/visuals.md L1–41 通读无 FakePerspective/ScalePerAltitudeConstReso/ConstnessFactor；旧 docs/modules/03-visual.md、00-overview.md grep 0 命中。"
+  ],
+  "sources": [
+    "docs/modules/DEEP_PLAN.md §2（深度档案格式与验收标准）",
+    "data/reports/schema_reference.json L22063 起（TLabelTransformFakePerspective：objects=1、4 props、fill=1.0、4 samples）",
+    "docs/UNIT_SCHEMA.md L554（TLabelTransformFakePerspective | 1 | 4 | Camera, ConstnessFactor, ScalePerAltitudeConstReso, Scene2D）",
+    "data/modules/deep/TLabelTransformationComposition.json / docs/modules/deep/TLabelTransformationComposition.md（batch25：5 个 composition、Transformations 执行模型、子对象 apply 表、DebugIA 链 5 项、共享）",
+    "data/modules/deep/TModernWarfareLabelTransformation.json / docs/modules/deep/TModernWarfareLabelTransformation.md（batch26：同四字段 1.5/0.5/TRAN3/TRAN192、MW 缩放块与同族对照、隐藏 RefResolution）",
+    "docs/modules/deep/TDebugLabelDescriptor.md（DebugIA 的 LabelReferentiel #113489 与 5 步变换链；4 个 debug 中只有 DebugIA 用 composition）",
+    "data/modules/deep/TLabelTransformPostTranslate.json / docs/modules/deep/TLabelTransformPostTranslate.md（batch28：DebugIA 链中本类的后一项 #113492 与索引/顺序）",
+    "data/reports/schema_reference.json 的 TLabelTransformPixelConstant 条目 + 本档反汇编 0xe66800–0xe6694a 复核（无该类的独立深档；同 Camera/Scene2D 的纯 A 候选对照，亦见 TLabelTransformationComposition.md 的 PixelConstant 行）",
+    "docs/modules/deep/TGFxInstanceDirectRenderHandler.md（TRAN[192] 全库用法计数：本类 1 + PixelConstant 1 + MW 4 + 该 handler 1）",
+    "archive/research/rd_mod-src/development/docs/DATA_MODEL.md L285（3D 浮动标签族，唯一相关社区/仓库文档提及；未点名本类）",
+    "archive/research/WGRD-Mod-Toolkit-src/Mod-SDK-Public/src/content/docs/parameters/visuals.md L1–41（通读；本类/字段 0 命中）",
+    "docs/modules/03-visual.md、docs/modules/00-overview.md（旧浅层：grep FakePerspective/TLabelTransform/LabelReferentiel 0 命中）",
+    "archive/shelved/reverse_engineering/re_rtti.txt L10249（.?AVTLabelTransformFakePerspective@Eugen@@）",
+    "data/orig/WarGame3.exe.orig（Build 131544；只读 pefile+capstone 静态分析，未运行/未改）",
+    "archive/shelved/bigmek_data/schema/class_schema_all.json L6036 起、component_audit.json（归档统计复核：1 对象、4 属性；无额外语义）",
+    "docs/NDF_DATA_GRAMMAR.md §1、§5.1（NDF 类型；严格 schema；TRAN/ObjectReference 区别）",
+    "%TEMP%\\fp_scan.py、fp_fields.py、fp_verify.py、fp_verify2.py、fp_imports.py（只读复算/反汇编脚本；未写仓库其它文件）",
+    "web_search 2026-12-22：\"TLabelTransformFakePerspective\"、\"ScalePerAltitudeConstReso\" Wargame Red Dragon、Wargame Red Dragon label transformation FakePerspective → 无相关可信结果（仅通用游戏页面等）"
+  ],
+  "tests": [
+    {
+      "id": "T-FP-01",
+      "status": "not_run",
+      "what": "验证 ScalePerAltitudeConstReso 控制『按相机高度』候选的权重/幅度。备份 everything.ndfbin；clone #113489→g_dbg，clone #113491→g_fp；把 g_fp.ScalePerAltitudeConstReso 从 1.5 改 3.0（A 组），再把 ConstnessFactor 保持 0.5；把 g_dbg.Transformations[1] 换成 g_fp，#113496.LabelReferentiel→g_dbg。选一个大范围相机高度/距离梯度（低空贴近到高空拉远），固定分辨率/UI 缩放、同一 DebugIA 标签，逐档截图；恢复原 NDF 再取同梯度基线。",
+      "result": "not_run（未启动游戏；本档只写实验规格）。判读：若高相机高度/远距离档的标签世界尺寸（屏幕尺寸）相对基线变大，且低高度档变化较小 → B 的 S 权重生效、相机高度候选存在；若几乎无差别 → 可能 DebugIA 标签未显示、s 总被 A 支配（A≤B），或被后续 ScaleAsInterface 的界面系数掩盖。先确保 DebugIA 标签可见。"
+    },
+    {
+      "id": "T-FP-02",
+      "status": "not_run",
+      "what": "验证 ConstnessFactor 的混合权重及其不对称。clone 同上（g_dbg/g_fp 或直接用克隆的 g_fp）；ScalePerAltitudeConstReso 固定 1.5；依次把 ConstnessFactor 设 1.0、0.0、0.5。在至少 3 个相机高度（低/中/高，保证候选 A 与 B 的相对大小改变）各截一次 DebugIA 标签，比较大小。",
+      "result": "not_run（未启动游戏）。判读：若 f=1 时标签尺寸最接近『屏幕恒定』（随高度变化最小）、f=0 时在高 Camera.z 下按 B（随高度变大）→ 公式 s=min+(A−min)·f 成立；若在某个高度段 f=0 与 f=1 无差异 → 该段 A≤B，符合 min 不对称的预测；若所有高度都无差异 → 字段未生效/标签不可见/后续步骤覆盖。"
+    },
+    {
+      "id": "T-FP-03",
+      "status": "not_run",
+      "what": "验证本步确实只缩放第 0–2 行且不会改朝向/平移。clone #113489→g_dbg，clone #113491→g_fp；做两组：A 组 S 1.5→20.0（极大，若只缩放应只在尺寸上夸张）；B 组把 g_dbg.Transformations 列表中的本项删掉（剩 [VerticalFollowView,PostTranslate,PreTranslate,ScaleAsInterface]）。分别 #113496.LabelReferentiel 指向 g_dbg，固定镜头/高度/分辨率截图，并看标签的屏幕位置是否随 A 组变化。",
+      "result": "not_run（未启动游戏）。判读：若 A 组只变大/变小而不整体平移、不改变朝向，且 B 组只改变尺寸/Pre(−50)的放大 →『仅缩放 0–2 行』成立；若 A 组改变位置 → 第 3 行也被缩放或公式读法有误；若 B 组标签消失/报错 → 不能直接删该列表项（改用零值前先看 T-FP-05）。"
+    },
+    {
+      "id": "T-FP-04",
+      "status": "not_run",
+      "what": "验证共享/隔离与跨标签回归。第一步原地改 #113491.ScalePerAltitudeConstReso 1.5→3.0，触发 4 个调试标签（AdjustedArtilleryShot/Critic/DebugIA/Stun）与城市/山/反馈标签，比较：预期只有 DebugIA 变。第二步恢复；clone #113489→g_dbg、#113491→g_fp 并重指 #113496；把 S 设 3.0，确认仍只有 DebugIA 变、其余不受影响；再尝试把另一条 debug（#113480）指向 g_dbg 观察其表现（弱类型引用兼容性）。",
+      "result": "not_run（未启动游戏）。判读：第一步只有 DebugIA 变化 → 唯一入边/单链成立；若其它标签也变 → 存在未发现的共享或全局缓存串扰；第二步重复隔离成功 → clone+重指流程可行；若 #113480 指向 g_dbg 后异常 → 弱类型引用/类型期望有限制。"
+    },
+    {
+      "id": "T-FP-05",
+      "status": "not_run",
+      "what": "验证『零值≠停用』与移除项的效果，并测与 PreTranslate 的交互。clone #113489→g_dbg；三组分别挂在 #113496：#A 原样（S=1.5,f=0.5）；#B 克隆 #113491 后 S=0、f=0.5；#C 从 g_dbg.Transformations 删除本项。观察 DebugIA 尺寸（尤其 PreTranslate (0,−50,0) 的位移是否随组别缩放）并截图；如需同时对比，分开运行。",
+      "result": "not_run（未启动游戏）。判读：若 B 的尺寸明显小于 A（预测约 0.5·A 的缩放）而非与 C 相同 → 证明零值不是停用；若 C 的尺寸与 A 有差异且 Pre 偏移也变化 → 本步确实在 Pre 之前缩放其局部偏移；若移除后标签消失/异常 → 列表不能删项，必须用替代占位对象。"
+    },
+    {
+      "id": "T-FP-06",
+      "status": "not_run",
+      "what": "验证后续 ScaleAsInterface 与本步的叠加、以及分辨率依赖。固定 S=1.5,f=0.5，用原始链与只删 #113491 的链各跑一次，在两种 UI 缩放/分辨率（如 1920×1080 与 2560×1440，或不同 UI scale 设置）下截 DebugIA 标签，比较两链尺寸比例是否随 UI 缩放一致变化。",
+      "result": "not_run（未启动游戏）。判读：若两种分辨率下差值比例不变 → 本步与 #113494 的界面缩放相乘、无 RefResolution 补偿（与静态读法一致）；若高分辨率下比例变化 → 可能有隐藏分辨率因素或本步缓存刷新与帧相关（需查 [0x1fddd68]）。"
+    },
+    {
+      "id": "T-FP-07",
+      "status": "not_run",
+      "what": "低优先级/有风险：验证 Camera 与 Scene2D 的 token 绑定。先备份；clone #113489→g_dbg、#113491→g_fp；A 组把 Scene2D 从 TRAN[192] 换成 TRAN[3]（DefaultWorld）；B 组把 Camera 从 TRAN[3] 换成 TRAN[192]，分别重指 #113496，带日志启动；若正常，观察尺寸公式是否按新对象字段变化。",
+      "result": "not_run（未启动游戏；有崩溃风险，需 lead 统一测试通道决定是否执行）。判读：若正常且数值随对象改变 → TRAN token 可以按同布局切换；若崩溃/不可见 → Camera/Scene2D 预期特定对象类型，不能互换；不要在没有备份时执行。"
+    }
+  ],
+  "open_questions": [
+    "实际视觉表现未实测：s 是作用于标签文字/背景的 3D 缩放，屏幕大小如何随 Camera 高度、距离、ConstnessFactor 变化？『伪透视』到底看起来像什么？全部 tests 未跑。",
+    "Camera 字段的语义是静态推定：+0x2e4 推测为垂直 FOV（弧度，代码用 0.5 后 tan）；+0x2dc 是 depth 下界（近裁距？负值会怎样？）；+0x188/+0x18c/+0x190 是位置（z 用于高度），+0x194/+0x198/+0x19c 是前向量（是否单位长度？）。这些偏移来自 apply 的读取，未逐字段符号化/实机。",
+    "Scene2D[+0x12c] 与 [+0x124] 的真实含义未定位：两者差值充作跨度去归一化 A/B，但为何 token 是 Fx_Deplacement_Boat_Front、与 TGFxInstanceDirectRenderHandler.Scene 相同、并且 6 个 label transform 共用？若这个对象不是 2D 范围，span 语义可能是其它归一化基准。",
+    "为什么 4 个 TModernWarfareLabelTransformation 与本类取完全相同的 1.5 / 0.5 / TRAN[3] / TRAN[192]？为什么 DebugIA 用『组合』路线（本类 + VerticalFollowView + Post/Pre + ScaleAsInterface），而其余 3 个 debug 用单体 MW？是有意的视觉差异、历史迁移未完成，还是两路线在这些值下等价？未测。",
+    "本类的候选 B 是 S·Camera.z/span；在 ConstnessFactor=0.5 时 s 只在 A>B 时受 f 影响，A≤B 时恒为 A。默认参数下实际落在哪一侧（A>B 还是 A≤B）取决于运行时 Camera.z、FOV、depth、span，未实测；因此 0.5 的实际视觉效果可能接近纯像素恒定或接近高度缩放。",
+    "本类没有 MW 的隐藏 RefResolution（+0x44）字段，也没有分辨率补偿路径；这是有意的（3D 标签只需按高度+FOV）还是历史缺失？若在非 16:9/其它分辨率下测试，是否与 MW 路线出现差异？",
+    "缓存语义：apply 用 [0x1fddd68] 与 this+0x20 比较跳过重算（+0x1c/+0x24），该全局是帧号、时间戳还是 update counter 未证；改 NDF 后何时生效/热加载是否重建对象未知。",
+    "顺序与可见性：composition apply 按列表顺序，本类位于 [1]；#113491 在 DebugIA 的 5 项中是否是唯一运行时路径？#113496 的 DebugIA 标签何时显示（debug IA 开关/触发器）未实机；无样本证明不同 DebugIA 实例或其它 descriptor 会使用同一 composition。",
+    "从 Transformations 移除 #113491 是否安全（空/短列表、后续 PreTranslate/ScaleAsInterface 的依赖）？零值 S 的数学结果（(1−f)·A）是否与游戏行为一致？T-FP-03/05 未跑。",
+    "本类作为弱类型 ObjectReference 列表元素，是否可塞入城市/山的 composition 或与 TLabelTransformPixelConstant 互换？native 同父 TLabelTransformation，但 NDF 无样本；若可行，可做更直接的 A/B 缩放对照。",
+    "为什么本类没有 _ShortDatabaseName（基类 EXE 有 +0xc 槽）？是否只供组合内部使用而取 0 默认名？改名/加名是否影响任何代码路径未知。",
+    "ScalePerAltitudeConstReso 的『Reso』是分辨率(resolution) 还是其它缩写？当前仅 1.5 一个值；真实取值范围、负值/0、极值的数值稳定性（tan/除零/NaN）未测。"
+  ],
+  "dossier_author": "deep-fakeperspective",
+  "updated": "2026-12-22",
+  "instances": [
+    {
+      "id": 113491,
+      "class": "TLabelTransformFakePerspective",
+      "class_id": 244,
+      "top": false,
+      "prop_count": 4,
+      "fields": {
+        "ScalePerAltitudeConstReso": 1.5,
+        "Camera": "TRAN[3] DefaultWorld",
+        "Scene2D": "TRAN[192] Fx_Deplacement_Boat_Front",
+        "ConstnessFactor": 0.5
+      },
+      "inbound": [
+        {
+          "id": 113489,
+          "class": "TLabelTransformationComposition",
+          "field": "Transformations",
+          "index": 1
+        }
+      ],
+      "context": "DebugIA 3D 标签链唯一实例：#115029 TWorldConstantes.GfxTextDebugIA → #113495 TGfxDescriptorDebugLabel → #113496 TDebugLabelDescriptor.LabelReferentiel → #113489 DebugLabelReferentiel → Transformations[1] #113491。其余 3 个 TDebugLabelDescriptor（#113480/#113486/#113500）指向 TModernWarfareLabelTransformation；#113491 与它们无关。"
+    }
+  ],
+  "distribution": {
+    "instances": 1,
+    "declared_props": 4,
+    "total_field_fills": 4,
+    "fill_ratio": 1.0,
+    "all_top": false,
+    "any_short_database_name": false,
+    "any_class_name_for_debug": false,
+    "object_reference_out_edges": 0,
+    "trans_table_reference_edges": 2,
+    "in_edges": 1,
+    "in_edge_sources": {
+      "TLabelTransformationComposition": 1
+    },
+    "in_edge_object_ids": [
+      113489
+    ],
+    "forward_closure_size": 1,
+    "reverse_closure_size": 5,
+    "reverse_closure_objects": [
+      113491,
+      113489,
+      113496,
+      113495,
+      115029
+    ],
+    "t34_closure_objects": 295,
+    "t34_closure_intersection": 0,
+    "field_values": {
+      "ScalePerAltitudeConstReso": {
+        "1.5": 1
+      },
+      "Camera": {
+        "TRAN[3] DefaultWorld": 1
+      },
+      "Scene2D": {
+        "TRAN[192] Fx_Deplacement_Boat_Front": 1
+      },
+      "ConstnessFactor": {
+        "0.5": 1
+      }
+    },
+    "class_field_usage": {
+      "ScalePerAltitudeConstReso": "5 total = this 1 + TModernWarfareLabelTransformation 4",
+      "ConstnessFactor": "5 total = this 1 + TModernWarfareLabelTransformation 4",
+      "Scene2D": "6 total = this 1 + TLabelTransformPixelConstant 1 + TModernWarfareLabelTransformation 4",
+      "Camera": "114 total across 24 classes; this class 1"
+    }
+  },
+  "apply_model": {
+    "function": "TLabelTransformFakePerspective::apply @0xe665c0 (vtable 0x19ddba8 index 10; ret 4). Range ends 0xe6673d; next function at 0xe66740.",
+    "state": "4x4 float matrix passed in [esp+0x18]; rows at state+0x00, +0x10, +0x20; translation row at state+0x30 (x,y,z,w).",
+    "cache": "if global [0x1fddd68] != this+0x20: recompute; this+0x20=tick; cacheB=this+0x1c=Scale/span; cacheA=this+0x24=2*tan(0.5*Camera[0x2e4])/span. Else reuse this+0x1c/+0x24.",
+    "span": "Scene2D[+0x12c] - Scene2D[+0x124]",
+    "candidate_a": "2 * tan(0.5 * Camera[+0x2e4]) * max(Camera[+0x2dc], dot(state.translation.xyz - Camera[+0x188..+0x190], Camera[+0x194..+0x19c])) / span",
+    "candidate_b": "ScalePerAltitudeConstReso * Camera[+0x190] / span",
+    "blend": "s = min(A, B) + (A - min(A, B)) * ConstnessFactor",
+    "writes": "state row0 *= s; row1 *= s; row2 *= s; row3 *= 1.0 (translation row unchanged)",
+    "does_not_do": "Does not rebuild the orientation basis (that is VerticalFollowView #113490 at index 0) and does not write translation (PostTranslate #113492 at index 2 does z+1000; PreTranslate #113493 at index 3 adds local (0,-50,0) scaled by current rows; ScaleAsInterface #113494 at index 4 multiplies all 4 rows by the interface coefficient).",
+    "constants": {
+      "[0x19407b8]": "1.0f (used for row3 scale)",
+      "[0x194a07c]": "0.5f (applied to Camera[+0x2e4] before tan)",
+      "0x5a1000": "fld dword [ecx+0x2e4]; ret (camera FOV-accessor candidate)",
+      "0x1816270": "jmp [0x1921a0c] -> api-ms-win-crt-math-l1-1-0!_libm_sse2_tan_precise"
+    },
+    "equivalence_note": "Candidate A is exactly the whole scale computed by TLabelTransformPixelConstant::apply (0xe66800): 2*tan(0.5*Camera[0x2e4])*max(Camera[0x2dc],depth)/span. At ConstnessFactor=1 and A>=B, FakePerspective reduces to that PixelConstant scale. TModernWarfareLabelTransformation::apply (0xe670b0) uses the same A/B blend code plus orientation rebuild and Pre/Post translation."
+  },
+  "exe_evidence": [
+    "data/orig/WarGame3.exe.orig: 30,103,040 B; SHA-256 FE70E785B8961A4F579F49111D3F319863ACE0170395471C984591B50482ECDE; imagebase 0x400000; Build 131544; read-only pefile+capstone, not executed.",
+    "RTTI: archive/shelved/reverse_engineering/re_rtti.txt L10249 `.\\?AVTLabelTransformFakePerspective@Eugen@@`; COL 0x1be980c, vtable 0x19ddba8 (11 methods; index 10 = 0xe665c0).",
+    "Class registration block ~0xe613e2–0xe6142f: push name 0x19ddf88, size 0x2c, ctor 0xe63b10, parent [0x2053e6c] (TLabelTransformation), call 0x54f140; result stored at [0x2053e94]. RTTI/ctor/vtable consistency checked.",
+    "ctor 0xe63b10 allocates 0x2c, calls base init 0x54ec90, sets vtable 0x19ddba8 and clears +0xc..+0x28 (all fields zero default; no other fields). This differs from TModernWarfare's 0x50 / +0x44 RefResolution / +0x4c caches.",
+    "Field registration 0xe65760 uses class descriptor [0x2053e94]: +0x10 ScalePerAltitudeConstReso (helper 0x544860, name 0x19ddfa8), +0x14 Camera (helper 0x6e7ec0, name 0x193b5cc), +0x18 Scene2D (helper 0x6f1950, name 0x1969944), +0x28 ConstnessFactor (helper 0x544860, name 0x19ddfc4). No +0xc short name registration in this function and no RefResolution.",
+    "apply 0xe665c0–0xe6673d: cache check/ticking; cache computes span from Scene2D[+0x12c]−[+0x124], tan(0.5*Camera[+0x2e4]) with fmul 0.5f; +0x1c=S/span; +0x24=2*tan/span. Then depth dot with Camera[+0x194..+0x19c] from state[+0x30]−Camera[+0x188..+0x190]; max with Camera[+0x2dc]; A=depth*cacheA; B=cacheS*Camera[+0x190] (shufps 0xaa selects camera z lane); s=min(A,B)+(A−min)*[this+0x28]; builds [s,s,s,1.0] and multiplies state rows; ret 4.",
+    "Comparison: PixelConstant apply 0xe66800–0xe6694a computes exactly A and scales [s,s,s,1.0] with no B/blend; ModernWarfare apply 0xe670b0–0xe67389 has the same A/B/blend before its translation steps and additionally camera-matrix rebuild (+0x140/+0x150/+0x160), hidden RefResolution (+0x44) factor, PreTranslate (+0x2c) and PostTranslate (+0x38).",
+    "Composition apply 0xe67080 iterates Transformations and calls [elem_vtable+0x28](state); #113491 is index 1 of #113489, so it runs after VerticalFollowView and before PostTranslate/PreTranslate/ScaleAsInterface.",
+    "Constants verified from the executable: [0x19407b8]=1.0f; [0x194a07c]=0.5f. 0x5a1000 = `fld dword ptr [ecx+0x2e4]; ret`. 0x1816270 = `jmp dword ptr [0x1921a0c]`; IAT 0x1921a0c = api-ms-win-crt-math-l1-1-0.dll `_libm_sse2_tan_precise`.",
+    "No hidden fields for this class: object size 0x2c, ctor clears +0xc..+0x28 (+0xc is a base-class slot, not one of this class's 4 registrations); only 4 field registrations. The +0x1c/+0x20/+0x24 values are runtime caches, not NDF properties. This is confirmed by class descriptor [0x2053e94] vs ModernWarfare's [0x2053eb8] and field-registration function addresses."
+  ],
+  "sibling_comparison": {
+    "TModernWarfareLabelTransformation": {
+      "instances": 4,
+      "ids": [
+        113478,
+        113484,
+        113498,
+        113607
+      ],
+      "shared_values": "all four: ScalePerAltitudeConstReso=1.5, Camera=TRAN[3] DefaultWorld, Scene2D=TRAN[192] Fx_Deplacement_Boat_Front, ConstnessFactor=0.5; additionally _ShortDatabaseName, PreTranslate (3/4), PostTranslate",
+      "relation": "same math block (A/B/blend) plus self-contained orientation and translation; not in any composition Transformations; not referencing #113491; 3 TDebugLabelDescriptor (non-DebugIA) and 5 TFeedbackLabelDescriptor use them."
+    },
+    "TLabelTransformPixelConstant": {
+      "instances": 1,
+      "id": 113592,
+      "fields": "Camera=TRAN[3] DefaultWorld, Scene2D=TRAN[192] Fx_Deplacement_Boat_Front",
+      "relation": "apply computes only candidate A (2*tan(0.5*FOV)*max(depth,near)/span) and scales rows 0–2; used by City and Mountain compositions; not shared with #113491."
+    },
+    "TLabelTransformScaleAsInterface": {
+      "instances": 1,
+      "id": 113494,
+      "fields": "none",
+      "relation": "shared by #113489/#113590/#113602; runs after FakePerspective in DebugIA and multiplies all 4 rows by global interface factor; changes both scale and translation downstream."
+    }
+  },
+  "lead_errata_2026_12_22": "E-002/E-003（docs/modules/DEEP_ERRATA.md）：ScaleAsInterface 只乘行0-2、行3保持1.0、s==1.0跳过（不是四行同乘）；PostTranslate 的平移广播 lane4 为0不是z；Pre/Post代数可交换。旧档中相关句子以勘误为准。"
+}

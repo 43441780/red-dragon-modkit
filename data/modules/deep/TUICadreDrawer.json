@@ -1,0 +1,527 @@
+{
+  "class": "TUICadreDrawer",
+  "title_zh": "UI 框（cadre / cartouche）绘制器",
+  "status": "needs_user",
+  "confidence": "确定",
+  "confidence_note": "结构部分确定：everything.ndfbin 全量（375 类 / 126,019 对象）、schema_reference、全部 2,664 个解包 NDF 的扫描、IMPR/EXPR 引用树、EXE 的类注册 / 构造 / 析构 / 字段注册 / RTTI / vtable、以及唯一外框 helper 0xf83b60 的字段读点与调用点，均已只读复算；两个文件（everything + userinterface）的实例、类声明、引用与共享计数彼此一致。未实机：外框的最终画面/材质视觉、材质替换与 clone 是否生效、userinterface 的 #33/#34 是否被 UI 真正消费、SymbolBorderSize=0 是否隐藏外框，故 status=needs_test。",
+  "timeline": "tree=tree-e9f89db125b1e7f9 · task=deep-375",
+  "summary": "TUICadreDrawer 是旧 3D 地图标签/UI 的“框（cadre，牌匾式边框）”绘制参数对象：everything 只有 1 个实例 #113605（top=False，2 个声明属性 CartoucheMaterial、RenderLayersManager），由 TMountainLabelDescriptor #113604.UICadreDrawer 独占引用。它的 CartoucheMaterial raw slot 203 → IMPR[203] $/M3D/Shader/MaterialText_CartoucheText3DBordureDefined_Compensate3DPostProcess（shaders #960 TMeshMaterial，Cadre.cg 的 ShaderDescriptor_CartoucheText3DBordureDefined），RenderLayersManager → 共享 #113599 TLabelRenderLayersManager；外框大小/粗细的 SymbolSize、SymbolBorderSize 是 #113604 的字段，不属于本类。实际绘制由 TMountainLabelInstance::update 0xe7f9e0 在 0xe7fd7d 调 free helper 0xf83b60（以 #113605 为 this，读 +0xc/+0x10）完成。全 VFS 另有 userinterface.ndfbin 的 2 个 top 实例 #33/#34（$/UserInterface/UICadreDrawer、…Additif，Material_Cadre / Material_Cadre_Additif，共享 #31 TUIRenderLayersManager_Deprecated），无 OREF 入边，消费方未证。",
+  "what_it_does": "TUICadreDrawer 是一个纯数据对象（native 0x14 B：vptr + +0xc CartoucheMaterial + +0x10 RenderLayersManager；TBaseClass 派生，无 IExecutor，也没有自己的 Draw 虚函数）：保存“框材质 + 渲染层管理器”两件事。已证的唯一运行时路径是旧 TText3D 山名标签：TMountainLabelInstance::update 0xe7f9e0 在文字绘制段后，以 [descriptor+0x18] 的 #113605 为 this 调 0xf83b60；helper 读 [this+0xc] 与 [this+0x10]，用 RLM 的 RenderLayerArray（#113599 → scene #137 LayerArray_Labels）取/懒建该 index 的三角形袋，再按 [descriptor+0x38] SymbolSize（x/y）、[+0x44] SymbolBorderSize（会 +2.0）与 &matrix 生成 6 顶点/18 索引的 Cadre 框并提交绘制；它还读 [TextStyle+0x28] 的指针作为附加参数。数据同时表明它是通用 UI drawer 类（类名即 UICadreDrawer、用 Cadre.cg）：userinterface.NdfBin 里 2 个 top 实例 #33/#34 分别用 Material_Cadre / Material_Cadre_Additif，共享 #31 TUIRenderLayersManager_Deprecated（ArrayUI），但这两个实例无 OREF 入边、消费方未定位。它不含文本/坐标/颜色/尺寸，不是单位模块，与 T-34 闭包交集 0。",
+  "how_to_use": "① 入口不在 /unit：T-34 #19914 的 295 对象闭包 ∩ 本类 2 对象闭包 = 0；全库没有 TUnite*/TModule* 指向它。从 TMountainLabelDescriptor #113604 的 UICadreDrawer 字段钻进来，或按类 / id #113605 在全局对象表打开；只有 userinterface.ndfbin 的 #33/#34 另有 EXPR 路径（$/UserInterface/UICadreDrawer、…Additif）。② 改材质：备份 everything.ndfbin；#113605 独占（1 入边），可直接改 CartoucheMaterial 的 raw u32 import slot 203；必须保留 raw slot 并维护 IMPR 引用树（不要写 @id，也不要写旧显示名 SFX_Tir_CanonAP_1_Instant_01）。everything IMPR 有 50 个 /Shader/ slot，其中很多是 TMeshMaterial；可试 279 $/M3D/Shader/MaterialText_Stroke、48 MaterialBezierLine_Vision、51 MaterialVisionCircle（不保证与 Cadre 几何/顶点格式匹配）；更贴近的 $/M3D/Shader/MaterialText_CartoucheText3DBordureDefined（shaders #961，与 #960 共用 #958 pass）与 MaterialText_CartoucheText3D（#959）不在 everything 的 IMPR 树里，需要加 IMPR 路径/改引用树才能用。③ 改渲染层：RenderLayersManager→#113599 是共享件（另 1 入边 #113596 TLabelDrawer）；直接改 #113599 的 RenderLayerArray/Camera 会同时改城市/山的文字与山外框。隔离：clone #113599→g_rlm 并把 #113605.RenderLayersManager=g_rlm（克隆是否被初始化未证），或 clone #113605→g_cadre 并把 #113604.UICadreDrawer=g_cadre。④ 改框的大小/粗细不是本类字段：改 #113604.SymbolSize (15,13,0)、SymbolBorderSize 1.0（见 T-MOUNTAIN-04 的实验）。⑤ userinterface 的两个 UI 对象 #33/#34：Material_Cadre / Material_Cadre_Additif（同文件 IMPR[33]/[34] → shaders #71/#74 TMeshMaterial → Cadre.cg），共享 #31 TUIRenderLayersManager_Deprecated（IMPR[31] → $/M3D/Scene/Scene_2D_Interface/ArrayUI → scene #805 TRenderLayerArray）；它们无 OREF 入边，只能备份后改材质/RLM 并观察 UI 是否变化（T-UICADRE-03）。⑥ 写回注意两种类型：CartoucheMaterial 是 import（raw slot + IMPR 树），RenderLayersManager 是 ObjectReference（对象 id/@）；不要把两边 raw 数字/对象 id 混用。",
+  "key_fields": [
+    {
+      "name": "CartoucheMaterial",
+      "type": "TransTableReference（0x09+0xAAAAAAAA，实为 NDF IMPR import 引用；E-001）",
+      "prop_id": 1493,
+      "native_offset": "0x0c",
+      "fill": "1/1",
+      "meaning": "外框（cadre / cartouche，牌匾式边框）材质。native：TMountainLabelInstance::update 的 helper 0xf83b60 在 0xf83be4 读 [this+0xc] 作为材质 arg 传给 0xf7edd0（ecx=[this+0x10] 是 RLM）；0xf83c5d 还经该渲染上下文调用 [vtable] 写入 6 顶点。数据：raw u32 slot 203 → IMPR[203] $/M3D/Shader/MaterialText_CartoucheText3DBordureDefined_Compensate3DPostProcess → shaders.ndfbin #960 TMeshMaterial → MaterialPasses #958 TShaderDescriptor {FileName=CommonData:/Shader/Cg/Cadre.cg, _ShortDatabaseName=ShaderDescriptor_CartoucheText3DBordureDefined, RenderState→#77 TObjectEvaluable→#75 TNonTextureGroupRenderState：AlphaBlend=1_Add_InvSrcAlpha, ColorBlend=1_InvSrcAlpha, ZTest=No, ZWrite=No, Culling=No, HighPrecision=Yes, ColorWrite=All}。",
+      "typical": "1/1（everything 唯一使用；该 import 路径在全部 2,664 个 NDF 中只有这 1 处 import）。userinterface 的 #33/#34 用本地 IMPR[33]/[34]：$/M3D/Shader/Material_Cadre → shaders #71 TMeshMaterial → #70 TShaderDescriptor（Cadre.cg，ShaderDescriptor_Cadre）；$/M3D/Shader/Material_Cadre_Additif → shaders #74 TMeshMaterial → #72 TShaderDescriptor（Cadre.cg，ShaderDescriptor_Cadre_Additif）。本字段是 import 引用，不是对象 id，也没有任何浮点单位。",
+      "edit_tip": "改 raw slot 203 或改 IMPR 引用树指向另一条真实存在的 TMeshMaterial/shader 路径。不要写旧 schema_reference 的 sample “TRAN SFX_Tir_CanonAP_1_Instant_01”（那是 n.trans[203] 的误名，E-001），也不要写 @id。slot 号是每文件局部的：不要拿 userinterface 的 33/34 填进 everything。可试 everything 内其他 TMeshMaterial import slot：279 MaterialText_Stroke、48 MaterialBezierLine_Vision、51 MaterialVisionCircle、265 MeshMaterialLoS 等（是否与 Cadre 的几何/顶点布局兼容未证）。更贴近的是 shaders.ndfbin 的 MaterialText_CartoucheText3DBordureDefined（#961，共用 #958 pass）或 MaterialText_CartoucheText3D（#959），但都不在 everything 的 IMPR 树中，需新增 import 路径才能选。改前备份；替换材质可能崩溃或不可见。"
+    },
+    {
+      "name": "RenderLayersManager",
+      "type": "ObjectReference",
+      "prop_id": 1494,
+      "native_offset": "0x10",
+      "fill": "1/1",
+      "meaning": "渲染层管理器（旧 TText3D 标签的 TLabelRenderLayersManager）。native：helper 0xf83be7（“[eax+0x10]”→ecx）与 0xf83c19 读 [this+0x10]；0xf83be7 把它放到 ecx 作 0xf7edd0 的 this，后者用 [manager+0x28] 的 RenderLayerArray 取/创建 index 对应的三角形袋（0xf7edf0），再挂上材质与框几何。",
+      "typical": "1/1 → #113599 TLabelRenderLayersManager（top=True；2 字段，无名字）。#113599：RenderLayerArray raw 201 → IMPR[201] $/M3D/Scene/Scene_3D_Principale/LayerArray_Labels → scene.ndfbin #137 TRenderLayerArray；Camera raw 3 → IMPR[3] $/M3D/Scene/CameraPrincipale → scene #1 TCameraWithMover→#2 TCameraDataRecordRTTI。入边 2：#113596 TLabelDrawer.RenderLayersManager（native +0x14）与 #113605 TUICadreDrawer.RenderLayersManager（native +0x10）。userinterface 的 #33/#34 则共享 #31 TUIRenderLayersManager_Deprecated（EXPR $/UserInterface/UIRenderLayersManager；RenderLayerArray raw 31 → IMPR[31] $/M3D/Scene/Scene_2D_Interface/ArrayUI → scene #805 TRenderLayerArray；入边 3：#32/#33/#34）。",
+      "edit_tip": "共享：#113599 同时被 TLabelDrawer #113596 用于城市名+山名文字；直接改 #113599 的 RenderLayerArray/Camera 会连标签文字一起影响（2 入边）。只想隔离山名外框：clone #113599→g_rlm 后重指 #113605.RenderLayersManager=g_rlm（clone 是否被引擎初始化/注册未证），或 clone #113605→g_cadre 并把 #113604.UICadreDrawer=g_cadre。不能把 everything 的 OREF 指向 userinterface #31（ObjectReference 是文件内 id）。写 ObjectReference 用对象 id/@，不要写 import/TRAN 名。"
+    }
+  ],
+  "relations": {
+    "references": [
+      "#113599 TLabelRenderLayersManager — RenderLayersManager 1/1（everything 唯一；top=True、2 字段、无名字）。其 RenderLayerArray raw 201 → IMPR[201] $/M3D/Scene/Scene_3D_Principale/LayerArray_Labels → scene #137 TRenderLayerArray；Camera raw 3 → IMPR[3] $/M3D/Scene/CameraPrincipale → scene #1 TCameraWithMover→#2。入边 2（#113596、#113605）。",
+      "shaders.ndfbin #960 TMeshMaterial（← IMPR[203] CartoucheMaterial）；→ #958 TShaderDescriptor（_ShortDatabaseName=ShaderDescriptor_CartoucheText3DBordureDefined，FileName=CommonData:/Shader/Cg/Cadre.cg）→ #77 TObjectEvaluable → #75 TNonTextureGroupRenderState。",
+      "scene.ndfbin #137 TRenderLayerArray（LayerArray_Labels，经 #113599.RenderLayerArray）；scene #1 TCameraWithMover → #2 TCameraDataRecordRTTI（经 #113599.Camera）。",
+      "IMPR 引用（不是 ObjectReference）：CartoucheMaterial slot 203 → $/M3D/Shader/MaterialText_CartoucheText3DBordureDefined_Compensate3DPostProcess。",
+      "native 基链：TUICadreDrawer → TBaseClass → TAbstractBaseClass → TWeakAndRefCountableWithVirtualDestructor → TWeakAndRefCountable → TSafeCountable → TClassWithVirtualDestructor（6 个基类；无 IExecutor）。"
+    ],
+    "referenced_by": [
+      "#113604 TMountainLabelDescriptor.UICadreDrawer（prop_id 1483，native +0x18）——对 everything 全部 126,019 个对象递归扫 ObjectReference（含 List/MapList/Map）所得的唯一入边（恰 1 条）。#113604 是 top=True、0 入边、13 字段的全局山名标签描述符（见 TMountainLabelDescriptor 深档）。",
+      "userinterface.ndfbin 的 #33/#34：全文件 41 个对象扫描，0 条 OREF 入边；二者 top=True，仅有 EXPR 路径 $/UserInterface/UICadreDrawer、$/UserInterface/UICadreDrawerAdditif。",
+      "没有任何 TUnite*/TModule*/Depiction/TGfxDescriptor 指向本类或它的闭包；不在 T-34 #19914 的 295 对象闭包 / 420 边里（交集 0）。",
+      "全 2,664 个 NDF 的 EXPR 路径里含 “UICadre” 的只有 userinterface 的这 2 条；IMPR 路径含 “UICadre” = 0（所以没有跨文件 import 指向这两个 UI 路径）。"
+    ],
+    "in_t34": "不在。Unit_T34_85M #19914 的 OREF 前向闭包 295 对象 / 420 边，与本类 everything 闭包 {#113605,#113599} 交集 0；全库无 TUnite*/TModule* 字段指向它。不是模块表成员，不能从 /unit 的单位模块表进入。"
+  },
+  "pitfalls": [
+    "E-001：schema_reference 的 samples 写 “TRAN SFX_Tir_CanonAP_1_Instant_01”，那是 n.trans[203] 的误显示；IMPR[203] 真正是 $/M3D/Shader/MaterialText_CartoucheText3DBordureDefined_Compensate3DPostProcess。不要按旧 TRAN 名改或做语义结论。",
+    "本类只有 2 个声明属性：CartoucheMaterial、RenderLayersManager。SymbolSize、SymbolBorderSize 属于 TMountainLabelDescriptor #113604（native +0x38 / +0x44），不是 TUICadreDrawer 的字段；外框的尺寸/粗细不在本类里。",
+    "class_id 在 everything=260（prop id 1493/1494）；userinterface 的同名类 class index=12（prop id 21/22），对象 id 也是文件局部的（#113605 vs #33/#34）。两文件的 id / prop_id / IMPR slot 不能混用。",
+    "不是单位模块：/unit 的模块链不会出现它；T-34 闭包交集 0；全 VFS 只有 3 个实例（everything #113605 + userinterface #33/#34）。",
+    "共享面：#113599（RenderLayersManager）还被 TLabelDrawer #113596 引用（2 入边）。直接改 #113599 的 RenderLayerArray/Camera 会同时影响到城市名、山名文字与山外框；要隔离须 clone #113599 后重指，或 clone #113605 后重指 #113604.UICadreDrawer。",
+    "helper 0xf83b60 不是 TUICadreDrawer 的虚函数，也不在 vtable 中；全 EXE 的 E8 rel32 调用点只有 0xe7fd7d 一处（在 TMountainLabelInstance::update 0xe7f9e0 内）。没有“改类方法”这种数据旋钮，能改的是两字段或 desc 的 Symbol*。",
+    "别把外框和文字描边混淆：CartoucheMaterial 是 Cadre.cg 的框材质；TTextStyle.Stroke/ColorStroke 是文字描边。SymbolBorderSize 只进外框 helper。",
+    "CartoucheMaterial 是 0x09+0xAAAAAAAA 的 import 引用（raw u32 slot），不是 ObjectReference；写回必须保持 raw slot 并维护 IMPR 引用树，不能写 @id / 对象名。RenderLayersManager 才是 ObjectReference（写 id/@）。",
+    "不要以为 userinterface 的 #33/#34 与 #113605 共享对象：它们只是同类的不同文件实例；各自引用自己文件的 IMPR / OREF。它们的 RenderLayersManager 是 #31 TUIRenderLayersManager_Deprecated（被 #32/#33/#34 共享，3 入边），不是 #113599。",
+    "userinterface 的 #33/#34 没有任何 OREF 入边；EXE 中也没有 “$/UserInterface/UICadreDrawer” 的 ASCII/UTF-16 字面量（只有类名、字段名、RTTI 与 UserInterface.NdfBin 加载名）。它们是否被 UI 消费 / 是否是遗留数据未证，不要假定改了必有效果。",
+    "everything 的 IMPR 里同时存在 Calque_LabelCartouche 等标签框候选层（slot 247/251）但没有被 #113599.RenderLayerArray 使用（它指向 LayerArray_Labels，slot 201）。不要仅凭名字把 RenderLayersManager 改指过去；未证。",
+    "native 大小只有 0x14：ctor 只清 +0xc/+0x10，无额外 name/debug 字段。给对象强加字段会破坏布局；改类字段名/数量不是数据层能做的事。",
+    "0x19eee8c 的 18 字节不是字符串，是 helper 用的 6 顶点 / 18 索引（6 个三角形）表；别把它当数据字段或文本来理解。",
+    "本类与 TLabelDrawer 同用 RenderLayersManager 但 native 偏移不同（TUICadreDrawer +0x10，TLabelDrawer +0x14）；别把字段偏移互相套用。TLabelDrawer 有 IExecutor/自注册与材质字典，TUICadreDrawer 没有。",
+    "三个材质 import 路径在全部 2,664 个 NDF 中各只用 1 次（everything slot 203；userinterface slot 33/34）。因此改这些槽的“引用目标对象”（shaders #960/#71/#74）不会影响别的 import 者——但改 slot/路径本身仍需保持 IMPR 树一致。"
+  ],
+  "evidence": [
+    "数据指纹：data/ndf/everything.ndfbin 1,578,004 B，SHA-256 6B829A65C485346A03117F9074B1772198ACC3FC28195ABE923513B8799DC2C8；375 类 / 126,019 对象 / 1,996 属性 / 30,362 字符串 / 16,219 TRAN / IMPR 328 / EXPR 15,874。本类 class index=260（0-based），1 个实例 #113605，top=False，对象偏移 0x107b820；2 个声明属性 pid 1493–1494。",
+    "类声明（everything PROP 段，class_id=260）：CartoucheMaterial（pid 1493，TransTableReference=0xAAAAAAAA 即 IMPR import）与 RenderLayersManager（pid 1494，ObjectReference）。schema_reference.json 的 objects=1、props=2、used=1/total=1/fill=1.0 与 NDF 一致；#113605 只有这 2 个属性，无 ClassNameForDebug、无 _ShortDatabaseName、EXPR 无路径。",
+    "唯一 everything 实例 #113605 全值：CartoucheMaterial raw u32 203 → IMPR[203] $/M3D/Shader/MaterialText_CartoucheText3DBordureDefined_Compensate3DPostProcess；RenderLayersManager → #113599 TLabelRenderLayersManager。两个字段各出现 1 次 / 填充 1/1。",
+    "引用图（对全部 126,019 个对象递归 List/MapList/Map 的 ObjectReference 扫描）：#113605 入边恰 1 = #113604 TMountainLabelDescriptor.UICadreDrawer（prop 1483，native +0x18）；出边恰 1 条 OREF = RenderLayersManager→#113599；import 字段 1 条（slot 203）。前向闭包 {#113605,#113599}，1 条 OREF 边，无其它 List/Map 出边。",
+    "共享计数：#113599 入边 2 = #113596 TLabelDrawer.RenderLayersManager（+0x14）与 #113605 TUICadreDrawer.RenderLayersManager（+0x10）；#113599 为 top=True、2 属性：RenderLayerArray raw 201 → IMPR[201] $/M3D/Scene/Scene_3D_Principale/LayerArray_Labels → scene #137 TRenderLayerArray；Camera raw 3 → IMPR[3] $/M3D/Scene/CameraPrincipale → scene #1 TCameraWithMover→#2。",
+    "IMPR[203] 目标链（game_data 只读解析 shaders.ndfbin EXPR）：#960 TMeshMaterial {MaterialPasses→#958 TShaderDescriptor, AutoSubstitutions=None}；#958 {FileName=CommonData:/Shader/Cg/Cadre.cg, RenderState→#77 TObjectEvaluable, AllowedVertexTypes=[IMPR[44]..., TVertex Position3f+Color0+Color1+TexCoord0+TexCoord1], _ShortDatabaseName=ShaderDescriptor_CartoucheText3DBordureDefined}；#77.Object→#75 TNonTextureGroupRenderState {AlphaBlend=IMPR[45] $/M3D/SHADER/AlphaBlend/1_Add_InvSrcAlpha, ColorBlend=IMPR[46] ColorBlend/1_InvSrcAlpha, ZTest=No, ZWrite=No, Culling=No, HighPrecision=Yes, ColorWrite=All, FillMode=Auto, StencilTest=No}。",
+    "全 VFS 扫描（2,664 个 .ndfbin 全解析，0 失败，10.4 s）：含 TUICadreDrawer 类的只有 2 个文件——pc\\ndf\\patchable\\gfx\\everything.ndfbin（1 实例 #113605，top=False）与 pc\\ndf\\nonpatchable\\misc\\userinterface.ndfbin（2 实例 #33/#34，top=True）；合计 3 实例。无地图局部实例。",
+    "userinterface.ndfbin：2,227 B，SHA-256 6369076D53B49472895820A4695D75D06E3A2BE54730109DD495F1DC7F89CC23；15 类 / 41 对象（41 个 top）/ 30 属性 / 12 字符串 / 93 TRAN / IMPR 44 / EXPR 40。TUICadreDrawer class index=12，props pid 21 CartoucheMaterial、22 RenderLayersManager。",
+    "userinterface #33（off 0x524，top=True，EXPR $/UserInterface/UICadreDrawer，入边 0）：CartoucheMaterial raw 33 → IMPR[33] $/M3D/Shader/Material_Cadre → shaders #71 TMeshMaterial → #70 TShaderDescriptor（Cadre.cg，_ShortDatabaseName=ShaderDescriptor_Cadre）；RenderLayersManager → #31 TUIRenderLayersManager_Deprecated。",
+    "userinterface #34（off 0x550，top=True，EXPR $/UserInterface/UICadreDrawerAdditif，入边 0）：CartoucheMaterial raw 34 → IMPR[34] $/M3D/Shader/Material_Cadre_Additif → shaders #74 TMeshMaterial → #72 TShaderDescriptor（Cadre.cg，_ShortDatabaseName=ShaderDescriptor_Cadre_Additif）；RenderLayersManager → #31。",
+    "userinterface #31 TUIRenderLayersManager_Deprecated（top=True，EXPR $/UserInterface/UIRenderLayersManager）：RenderLayerArray raw 31 → IMPR[31] $/M3D/Scene/Scene_2D_Interface/ArrayUI → scene #805 TRenderLayerArray（top=True）；入边 3：#32 TUIDrawer_Deprecated、#33、#34。",
+    "所有 2,664 个文件的 EXPR/IMPR 路径扫描（0 errors，9.8 s）：含 “UICadre” 的 EXPR 路径只有 userinterface 的 2 条（#33/#34）与 0 条 IMPR 路径；三条材质 import 路径（CartoucheText3DBordureDefined_Compensate3DPostProcess、Material_Cadre、Material_Cadre_Additif）在全部 2,664 文件各只用 1 次（6.6 s 扫描）。",
+    "T-34 不可达：#19914 Unit_T34_85M 的 OREF 前向闭包 295 对象 / 420 边 ∩ 本类 everything 闭包 {#113605,#113599} = 0。everything 中除 #113604.UICadreDrawer 外没有其它 OREF 指向 #113605。",
+    "EXE 静态（data/orig/WarGame3.exe.orig，30,103,040 B，SHA-256 FE70E785B8961A4F579F49111D3F319863ACE0170395471C984591B50482ECDE，imagebase 0x400000；pefile+capstone 只读）：类名串 0x19eeea0 “TUICadreDrawer”；RTTI 名串 0x1f5a1f8 “.?AVTUICadreDrawer@Eugen@@”；字段名 0x19eeeb0 “CartoucheMaterial”、0x19d15c0 “RenderLayersManager”。",
+    "EXE 注册/构造/字段：类描述符全局 [0x205847c]；lazy-init 0xf836b0 调 0x529250 分配 0xac，再 call 0x54f140(this, name 0x19eeea0, ctor 0xf84700, size 0x14, base [0x2011cd4]=TBaseClass, 0)。call wrapper 0xf84d40 在 0xf84d41 call 0xf836b0，随后 push 0xf85030 经 0x56d3c0 注册字段函数。ctor 0xf84700：0x556f90 分配 0x14 → 0x54ec90 基类 ctor → [esi]=0x19eecf0 (vtable) → 清 [esi+0xc]=[esi+0x10]=0。deleting dtor 0xf82dc0 先释放 [esi+0x10]（RLM）再 [esi+0xc]（CartoucheMaterial），再 0x550380。",
+    "EXE 字段注册 0xf85030：CartoucheMaterial @ +0xc（name 0x19eeeb0，type ctor 0x6f18d0，绑到类描述符 [0x205847c]）；RenderLayersManager @ +0x10（name 0x19d15c0，type ctor 0xe51100）。与 ctor / 析构 / helper 读点一致。",
+    "EXE vtable 0x19eecf0（10 项；下一 dword 0x19eed18=0x1c0711c 是别类的 COL）：0xf82dc0（deleting dtor）、0x5690b0、0xe50a50（mov eax,[0x205847c]; ret，类描述符 getter）、0x557690、0x55ab50、0x55ac80、0x530b30、0x5a0f10、0x55d5d0、0x563b90。RTTI：TD 0x1f5a1f0、COL 0x1c070bc、CHD 0x1c070d0；基链 TUICadreDrawer→TBaseClass→TAbstractBaseClass→TWeakAndRefCountableWithVirtualDestructor→TWeakAndRefCountable→TSafeCountable→TClassWithVirtualDestructor（7 项含自己；无 IExecutor）。",
+    "外框 helper 0xf83b60（stdcall ret 0x18，6 参数；全 .text 的 E8 rel32 扫描唯一调用点 0xe7fd7d，位于 TMountainLabelInstance::update 0xe7f9e0；不在任何 vtable）：this=ecx=[desc+0x18] #113605。0xf83be4 读 [this+0xc] CartoucheMaterial，0xf83be7 读 [this+0x10] RenderLayersManager；0xf7edd0 接 arg5 index、arg3 material、ecx=RLM，再调 0xf7edf0 用 [RLM+0x28] RenderLayerArray（#137）取/懒建 index 对应三角形袋，之后 0x10e7470。调用点参数（0xe7fd59..0xe7fd77 逆序 push）：arg1=&SymbolSize、arg2=float SymbolBorderSize、arg3=[TextStyle+0x28] 的指针、arg4=&局部 char 缓冲、arg5=esi（0xe63130 返回值）、arg6=&matrix。",
+    "helper 0xf83b60 细节：0xf83baa/0xf83bb4 若 arg3+3、arg4+3 两字节都 0 则直接跳 0xf84510 不画；0xf83ca1 读 arg2 并 addss 2.0（xmm0），0xf83cdb/0xf83ceb 读 SymbolSize.x/y 并加 xmm0；用 1.0/0.5/-1.0/2.0 常量与 sqrt 做框角几何；0xf83c5a 以 push 6 / &local 调 [vtable]；0xf84440 起用 0x19eee8c 的 18 字节索引表（00 01 03 01 04 03 01 02 04 02 05 04 02 00 05 00 03 05，即 0,1,3,1,4,3,1,2,4,2,5,4,2,0,5,0,3,5）写 6 个三角形索引；0xf84501 push [this] 后 call [vtable+8] 提交。SymbolSize.z 未见读取。",
+    "EXE 中 “UserInterface.NdfBin” 文件名字符串在 VA 0x193e6bc（NDF 文件列表数据区）；EXE 内没有 “$/UserInterface/UICadreDrawer” 的 ASCII 或 UTF-16 字面量（“UICadreDrawer” 的 10 处命中全是类名/字段名/模板 RTTI 名）。",
+    "对照（everything，同簇）：class index 257 TLabelDrawer #113596（2 属性：RenderLayersManager→#113599；ShaderDescriptorTextureColorOverlay raw 200→IMPR[200] $/M3D/Shader/MaterialInterface2D_BlendOverlay_CompensatePostprocess；入边 3）；index 258 TLabelRenderLayersManager #113599（2 属性；入边 2）；index 259 TMountainLabelDescriptor #113604（13 属性；入边 0；top=True）；index 260 本类。TUIDrawer_Deprecated 不在 everything 的 375 类，只在 userinterface #32（5 属性，RenderLayersManager→#31）。"
+  ],
+  "sources": [
+    "docs/modules/DEEP_PLAN.md §2（深度档案字段标准）",
+    "docs/modules/DEEP_ERRATA.md E-001（0x09+0xAAAAAAAA = IMPR import；旧 TRAN 显示名作废）",
+    "data/reports/schema_reference.json → TUICadreDrawer（objects=1，2 props：CartoucheMaterial/RenderLayersManager，used=1/total=1/fill=1.0）",
+    "data/ndf/everything.ndfbin（SHA-256 6B829A65…2C8）只读全量复算；%TEMP%\\uicadre_probe.py / uicadre_probe2.py / uicadre_imprslots.py / uicadre_scanall.py / uicadre_scan3.py / uicadre_scan4.py",
+    "data/orig/WarGame3.exe.orig（SHA-256 FE70…ECDE，imagebase 0x400000）+ pefile/capstone 只读静态；%TEMP%\\uicadre_exe1.py … uicadre_cadre_full.py",
+    "data/reports/vfs_index.json（pc\\ndf\\nonpatchable\\misc\\userinterface.ndfbin：131544\\NDF_Win.dat，size 2227）+ data/orig/NDF_Win_131544.orig 解包的 2,664 个 .ndfbin 全扫",
+    "docs/NDF_DATA_GRAMMAR.md §1（严格 schema、稀疏实例、弱类型引用；0xAAAAAAAA 的旧说法由 E-001 更正）",
+    "docs/UNIT_SCHEMA.md L564（TUICadreDrawer | 1 | 2 | CartoucheMaterial, RenderLayersManager；以 NDF 的 2 字段为准）",
+    "docs/modules/00-overview.md（单位换算 raw÷74.2857=米；本类无浮点属性，不适用）",
+    "docs/UNIT_AUTHORING_GUIDE.md（通读 / grep：无 UICadreDrawer / Cadre 条目）",
+    "docs/modules/03-visual.md（旧浅层参考；grep UICadre/Cadre/Drawer 无本类条目）",
+    "docs/modules/deep/TMountainLabelDescriptor.json 与 .md（batch41：#113604.UICadreDrawer→#113605；SymbolSize/SymbolBorderSize；helper 0xf83b60 关键读点）",
+    "docs/modules/deep/TLabelDrawer.json 与 .md（batch37：#113596 同用 #113599；字段/入边/同簇）",
+    "docs/modules/deep/TLabelRenderLayersManager.json 与 .md（batch37：#113599 2 入边 #113596/#113605；0xf7edf0/0x6abb30 取层）",
+    "docs/modules/deep/TCityLabelDescriptor.json 与 .md（城市/山共享面对照；本类只属山）",
+    "archive/research/WRG-Patcher-src/src/ndf/composition/wire/NativeValueLayout.h L94–99（0x09+0xaaaaaaaa=ReferenceKind::IMPORT）、DocumentReader.h L35–36/L52、ReferenceTree.h L88–117（IMPR/EXPR ReferenceTree 读法）",
+    "archive/research/WGRD-Mod-Toolkit-src/Mod-SDK-Public/src/content/docs/parameters/*.md — 搜 UICadreDrawer/TUICadreDrawer/CartoucheMaterial/Material_Cadre/Cadre.cg → 0 命中",
+    "archive/research/rd_mod-src/development/docs/* — 同样搜上述词 → 0 命中",
+    "web_search 2026-12-22：\\\"TUICadreDrawer\\\" Wargame Red Dragon；\\\"UICadreDrawer\\\" Wargame NDF；\\\"CartoucheText3DBordureDefined\\\"；\\\"Material_Cadre_Additif\\\" Wargame；Wargame Red Dragon NDF \\\"CartoucheMaterial\\\"；Eugen NDF \\\"Cadre.cg\\\" shader → 无直接命中（仅通用 Wargame 页面/无关结果）",
+    "docs/modules/deep（同簇深档）：TLabelManager、TLabelTransformationComposition、TLabelTransformPostTranslate、TLabelTransformFaceCam/PixelConstant/ScaleAsInterface、TTextStyle、TParagraphStyle、TFeedbackLabelDescriptor、TDebugLabelDescriptor（用于对照与 E-001 复核）"
+  ],
+  "tests": [
+    {
+      "id": "T-UICADRE-01",
+      "status": "not_run",
+      "what": "备份 everything.ndfbin。只把 #113605.CartoucheMaterial 的 raw u32 import slot 203 改成 everything 内另一个真实存在的 TMeshMaterial import slot（先试 279 $/M3D/Shader/MaterialText_Stroke；不行再 48 MaterialBezierLine_Vision 或 51 MaterialVisionCircle），保持 IMPR 树一致。进战略地图固定镜头，先用 T-MOUNTAIN-01 定位山名，对比文字周边外框的颜色/纹理/是否消失；每次改完恢复 203。若框不可见，同时把 #113604.SymbolBorderSize 改 4.0、SymbolSize 改 (30,26,0) 排除太小。",
+      "result": "not_run（未启动游戏、未改 NDF）。判读：外框外观改变 → 证实 #113605.CartoucheMaterial 是山名外框材质且 helper 读 +0xc；没变/崩溃 → 材质/顶点格式不兼容，或 helper 分支未走，需回查 0xf7edd0/0xf83b60。"
+    },
+    {
+      "id": "T-UICADRE-02",
+      "status": "not_run",
+      "what": "备份。clone #113605 → g_cadre（2 字段原样），把 #113604.UICadreDrawer 由 #113605 改指 g_cadre；确认能启动、山名/外框正常；再把 g_cadre.CartoucheMaterial 203→279，确认变化仍只在山名。再 clone #113599→g_rlm，把 #113605.RenderLayersManager 改指 g_rlm，确认标签正常；然后仅把 g_rlm.RenderLayerArray 由 raw 201 改成 247 或 251（$/M3D/Scene/Scene_3D_Principale/Calque_LabelCartouche / DynamicCampaignShadingScene/Calque_LabelCartouche），看外框是否单独换层/消失、文字是否不变。",
+      "result": "not_run。判读：clone 后正常绘制 → 按指针引用、克隆被接受；clone 后外框不画 → 引擎对克隆体初始化/注册问题；g_rlm 改动只影响外框 → 隔离成立；文字一同变 → 仍走共享 RLM。"
+    },
+    {
+      "id": "T-UICADRE-03",
+      "status": "not_run",
+      "what": "备份 userinterface.ndfbin。先只改 #33.CartoucheMaterial 的 raw slot 33→19（同文件 IMPR[19]=$/M3D/Shader/MeshMaterialInterface2D_UniformColor，shaders #421 TMeshMaterial）或改 #34 的 raw 34→21；在主菜单、部署界面、战局 HUD/各类面板截图对比，看是否有任何 UI 框变化；恢复后再试改 #33/#34 共享的 #31 RenderLayersManager（#31 被 #32/#33/#34 共用，改动会影响三个 UI 对象）。",
+      "result": "not_run。判读：任何 UI 元素变化 → #33/#34 确实被消费，可进一步定位；全套界面无变化 → 可能未被消费/是旧数据，不能仅凭无变化就断定 dead（也可能需特定菜单/状态）。"
+    },
+    {
+      "id": "T-UICADRE-04",
+      "status": "not_run",
+      "what": "与 T-MOUNTAIN-04 联测：在确认外框可见后，只改 #113605.RenderLayersManager 指向 clone 出的 g_rlm，并把 g_rlm 的 Camera 由 raw 3 改成另一个可用相机 import，观察外框投影是否单独变化而文字不动；同时记录 CartoucheMaterial=203 的外框是否随 alpha（TMountainLabelDescriptor FadeTime）一起淡入淡出。",
+      "result": "not_run。判读：外框随文字 alpha/相机一起动 → 确认外框走同一标签管线；外框不动或消失 → RLM 的 Camera 只对文字袋生效或克隆未初始化。"
+    }
+  ],
+  "open_questions": [
+    "userinterface #33/#34 的消费者与是否 live：EXE 中没有该 EXPR 路径字面量（ASCII/UTF-16），它们在全文件也无 OREF 入边；EXE 只在 NDF 文件列表里出现 “UserInterface.NdfBin”。是否由某个按名字/路径的 UI 注册表使用，未证；不能判定它们是活数据还是遗留数据。若活，绘制是否也走 0xf83b60？全 EXE 的 0xf83b60 直接调用仅 0xe7fd7d 一处（山名 update），所以不是同一个 helper（或有间接调用未定位）。",
+    "0xf83b60 的 arg3/arg4 语义：arg3 来自 [TextStyle+0x28] 的指针、arg4 是调用点局部字符缓冲（有 “AAA” 字节写入）；helper 用 [arg+3] 判空。它们可能承载格式化/颜色/字符串选项，完整语义与它对 6 顶点几何的影响未解。",
+    "0xf83b60 完整几何与顶点格式：只逆到 6 顶点 / 18 索引（0x19eee8c 表）、SymbolSize.x/y + (SymbolBorderSize+2.0)、1.0/0.5/-1.0 常量与 sqrt；框角半径/UV/颜色与 0xf7edd0 返回的对象关系未全部逆完。",
+    "CartoucheMaterial 的替代限制：C++ 期望的类型（可能是 TMeshMaterial）与 0xf7edd0 的 arg4=4 的含义未确证；改成其他 TMeshMaterial 是否必崩/是否必须用 Cadre.cg 布局未测。",
+    "外框显隐：SymbolBorderSize=0 能否完全隐藏外框、SymbolSize.z 是否永不参与、改 #113605 两字段是否影响山名文字（除渲染层外）未测。",
+    "clone 行为：clone #113605 / #113599 后引擎是否接受、RTTI/构造函数与 IMPR 字段在克隆对象上如何复制未证（现有 deep_clone / 对象导入工具是否支持本类未验证）。",
+    "shared #113599 的 LayerArray 为什么是 LayerArray_Labels 而不是 Calque_LabelCartouche（everything IMPR 247/251 存在该层但未被本链使用）；是遗留字段还是索引机制另有含义，未证。",
+    "userinterface 两个实例的 “Additif” 语义：从材质名看是加法混合变体（ShaderDescriptor_Cadre_Additif），实际混合状态与正常版差别未测，也不清楚 UI 中两者的调用时机。"
+  ],
+  "dossier_author": "deep-uicadredrawer",
+  "updated": "2026-12-22",
+  "class_id": 260,
+  "declared_property_ids": [
+    1493,
+    1494
+  ],
+  "instance_count": 1,
+  "instances": [
+    {
+      "file": "pc\\ndf\\patchable\\gfx\\everything.ndfbin",
+      "id": 113605,
+      "top": false,
+      "object_offset": "0x107b820",
+      "prop_count": 2,
+      "class_name_for_debug": null,
+      "short_database_name": null,
+      "expr_path": null,
+      "fields": {
+        "CartoucheMaterial": "raw u32 203 -> IMPR[203] $/M3D/Shader/MaterialText_CartoucheText3DBordureDefined_Compensate3DPostProcess",
+        "RenderLayersManager": "-> #113599 TLabelRenderLayersManager"
+      }
+    }
+  ],
+  "all_ndf_instances": [
+    {
+      "file": "pc\\ndf\\patchable\\gfx\\everything.ndfbin",
+      "id": 113605,
+      "top": false,
+      "fields": [
+        "CartoucheMaterial",
+        "RenderLayersManager"
+      ]
+    },
+    {
+      "file": "pc\\ndf\\nonpatchable\\misc\\userinterface.ndfbin",
+      "id": 33,
+      "top": true,
+      "expr": "$/UserInterface/UICadreDrawer"
+    },
+    {
+      "file": "pc\\ndf\\nonpatchable\\misc\\userinterface.ndfbin",
+      "id": 34,
+      "top": true,
+      "expr": "$/UserInterface/UICadreDrawerAdditif"
+    }
+  ],
+  "value_distribution": {
+    "note": "everything 唯一实例，2 个声明属性全部 1/1 填充（fill=1.0），无缺省、无越界属性。VFS 合计 3 实例（另一文件 2 个）。",
+    "CartoucheMaterial": [
+      {
+        "value": "raw u32 203 -> IMPR[203] $/M3D/Shader/MaterialText_CartoucheText3DBordureDefined_Compensate3DPostProcess",
+        "count": 1
+      }
+    ],
+    "RenderLayersManager": [
+      {
+        "value": "#113599 TLabelRenderLayersManager",
+        "count": 1
+      }
+    ]
+  },
+  "shared_objects": [
+    {
+      "id": 113599,
+      "class": "TLabelRenderLayersManager",
+      "inbound": 2,
+      "referrers": [
+        "#113596 TLabelDrawer.RenderLayersManager (native +0x14)",
+        "#113605 TUICadreDrawer.RenderLayersManager (native +0x10)"
+      ],
+      "used_by_this_class": "RenderLayersManager 1/1"
+    }
+  ],
+  "closure": {
+    "root_ids": [
+      113605
+    ],
+    "object_count": 2,
+    "object_reference_edge_count": 1,
+    "ids": [
+      113599,
+      113605
+    ],
+    "edges": [
+      "#113605 -RenderLayersManager-> #113599"
+    ],
+    "import_fields": 1,
+    "import_slots": [
+      203
+    ],
+    "other_objects_in_closure": {
+      "113599": "TLabelRenderLayersManager {RenderLayerArray raw 201 -> IMPR $/M3D/Scene/Scene_3D_Principale/LayerArray_Labels (scene #137 TRenderLayerArray); Camera raw 3 -> IMPR $/M3D/Scene/CameraPrincipale (scene #1 TCameraWithMover)}"
+    }
+  },
+  "impr_resolution": {
+    "rule": "NDF 值 0x09 + 0xAAAAAAAA + u32 slot 是 import 引用（WRG-Patcher NativeValueLayout.h L94–99）。解析 IMPR ReferenceTree：节点 u32 token, u32 slot, u32 childCount, childCount × u32 relative offsets（相对 node+12）；token→n.trans[token] 只用于拼路径；slot 对应路径。EXPR 同格式。旧 core/ndf.py 把 0xAAAAAAAA 叫 TransTableReference 并直接 n.trans[slot] 是工具误读（E-001）。",
+    "entries": [
+      {
+        "owner": "TUICadreDrawer #113605",
+        "file": "everything.ndfbin",
+        "field": "CartoucheMaterial",
+        "raw_slot": 203,
+        "path": "$/M3D/Shader/MaterialText_CartoucheText3DBordureDefined_Compensate3DPostProcess",
+        "target_file": "pc\\ndf\\nonpatchable\\system3d\\shaders.ndfbin",
+        "target": "#960 TMeshMaterial → #958 TShaderDescriptor (ShaderDescriptor_CartoucheText3DBordureDefined, Cadre.cg)",
+        "old_trans_display": "TRAN[203] SFX_Tir_CanonAP_1_Instant_01（误，E-001）"
+      },
+      {
+        "owner": "TUICadreDrawer #33",
+        "file": "userinterface.ndfbin",
+        "field": "CartoucheMaterial",
+        "raw_slot": 33,
+        "path": "$/M3D/Shader/Material_Cadre",
+        "target_file": "pc\\ndf\\nonpatchable\\system3d\\shaders.ndfbin",
+        "target": "#71 TMeshMaterial → #70 TShaderDescriptor (ShaderDescriptor_Cadre, Cadre.cg)"
+      },
+      {
+        "owner": "TUICadreDrawer #34",
+        "file": "userinterface.ndfbin",
+        "field": "CartoucheMaterial",
+        "raw_slot": 34,
+        "path": "$/M3D/Shader/Material_Cadre_Additif",
+        "target_file": "pc\\ndf\\nonpatchable\\system3d\\shaders.ndfbin",
+        "target": "#74 TMeshMaterial → #72 TShaderDescriptor (ShaderDescriptor_Cadre_Additif, Cadre.cg)"
+      },
+      {
+        "owner": "TLabelRenderLayersManager #113599",
+        "file": "everything.ndfbin",
+        "field": "RenderLayerArray",
+        "raw_slot": 201,
+        "path": "$/M3D/Scene/Scene_3D_Principale/LayerArray_Labels",
+        "target_file": "pc\\ndf\\nonpatchable\\system3d\\scene.ndfbin",
+        "target": "#137 TRenderLayerArray"
+      },
+      {
+        "owner": "TLabelRenderLayersManager #113599",
+        "file": "everything.ndfbin",
+        "field": "Camera",
+        "raw_slot": 3,
+        "path": "$/M3D/Scene/CameraPrincipale",
+        "target_file": "pc\\ndf\\nonpatchable\\system3d\\scene.ndfbin",
+        "target": "#1 TCameraWithMover → #2 TCameraDataRecordRTTI"
+      },
+      {
+        "owner": "TUIRenderLayersManager_Deprecated #31",
+        "file": "userinterface.ndfbin",
+        "field": "RenderLayerArray",
+        "raw_slot": 31,
+        "path": "$/M3D/Scene/Scene_2D_Interface/ArrayUI",
+        "target_file": "pc\\ndf\\nonpatchable\\system3d\\scene.ndfbin",
+        "target": "#805 TRenderLayerArray"
+      }
+    ],
+    "per_file_note": "IMPR slot 号是文件局部的：everything 的 203 与 userinterface 的 33/34 无关；不要跨文件复制 raw slot。"
+  },
+  "sibling_context": {
+    "note": "同簇对照仅作归类；详见对应深档。旧深档里的 TRAN 名句须按 E-001 重读。",
+    "TLabelDrawer #113596 (everything, class index 257)": "2 属性：RenderLayersManager→#113599（native +0x14）、ShaderDescriptorTextureColorOverlay raw 200→IMPR[200] $/M3D/Shader/MaterialInterface2D_BlendOverlay_CompensatePostprocess（#416 TShaderDescriptor）；入边 3（#113594/#113600/#113604）；是 IExecutor，自注册并 tick 材质字典；everything 1 实例 + 46 个 mapconstante 局部实例。",
+    "TLabelRenderLayersManager #113599 (everything, class index 258)": "2 属性：RenderLayerArray raw 201→IMPR[201] LayerArray_Labels→scene #137；Camera raw 3→IMPR[3] CameraPrincipale→scene #1；入边 2（#113596/#113605）；与 TLabelDrawer 共用。",
+    "TMountainLabelDescriptor #113604 (everything, class index 259)": "13 属性；top=True；入边 0；通过 UICadreDrawer 引 #113605；SymbolSize (15,13,0)/SymbolBorderSize 1.0 也在该对象上，是 helper 几何的尺寸来源。",
+    "TCityLabelDescriptor #113594/#113600": "2 实例、9 属性：无 UICadreDrawer、无 Symbol* / MinDistance；2 套 TextStyle；说明外框仅山名有。",
+    "TUIDrawer_Deprecated #32 (userinterface only)": "不在 everything 375 类；5 属性：MeshMaterialUniform/ShaderDescriptorTexture/ShaderDescriptorTextureColorOverlay/ShaderDescriptorTextureColorBWMultiply/RenderLayersManager→#31；EXPR $/UserInterface/UIDrawer。",
+    "TUICadreDrawer #33/#34 (userinterface)": "本类另 2 个 top 实例；CartoucheMaterial=Material_Cadre / Material_Cadre_Additif；RenderLayersManager→#31；无 OREF 入边；是 UI drawer 家族（TUIUniformDrawer、TUITextureDrawer、TUIDrawer_Deprecated…）之一。"
+  },
+  "clone_recipes": [
+    "只改山外框材质（最安全）：#113605 唯一入边，直接改 CartoucheMaterial raw slot 203（保留 raw slot/IMPR 树；先备份）→ 观察外框。无需 clone。",
+    "隔离山外框与标签文字：clone #113605→g_cadre（复制 2 字段），把 #113604.UICadreDrawer 从 #113605 改指 g_cadre；再改 g_cadre.CartoucheMaterial/RenderLayersManager。克隆体能否被引擎正常使用未证（T-UICADRE-02）。",
+    "只动外框的渲染层：#113599 共享 2 入边，先 clone #113599→g_rlm，把 #113605.RenderLayersManager 改指 g_rlm，再在 g_rlm 上改 RenderLayerArray/Camera。不要直接改 #113599（会连 #113596 的城市/山文字一起变）。",
+    "改外框大小/粗细：不要在本类找字段；改 #113604.SymbolSize (15,13,0)/SymbolBorderSize 1.0。若想隔离，先 clone #113604 不推荐（顶层描述符发现机制未知），优先直接改这两个字段（属山名独享）。",
+    "改 UI #33/#34：它们是 top-level、EXPR 命名的对象；clone 会增加新对象但无 EXPR 名。优先备份后原地改其 CartoucheMaterial（同文件 IMPR 里 TMeshMaterial 候选 19/20/21 = MeshMaterialInterface2D_UniformColor 系列）或共享 #31（3 入边）做观察；不要期待 clone 会被 UI 按名字找到。",
+    "任何 import 字段（CartoucheMaterial）写回必须保留 raw u32 slot 并维护 IMPR ReferenceTree；ObjectReference（RenderLayersManager）才写 id/@。不要用 n.trans 的显示名写回。"
+  ],
+  "exe_evidence": {
+    "asset": "data/orig/WarGame3.exe.orig",
+    "size_bytes": 30103040,
+    "sha256": "FE70E785B8961A4F579F49111D3F319863ACE0170395471C984591B50482ECDE",
+    "imagebase": "0x400000",
+    "tools": "只读 pefile + capstone；%TEMP%\\uicadre_exe*.py / uicadre_cadre_full.py / uicadre_consts.py；未启动游戏、未改 EXE/NDF",
+    "class_name_string_va": "0x19eeea0",
+    "rtti_name_string_va": "0x1f5a1f8",
+    "class_descriptor_global": "0x205847c",
+    "lazy_init_va": "0xf836b0",
+    "registration_wrapper_va": "0xf84d40",
+    "field_registration_va": "0xf85030",
+    "descriptor_allocation": "0xf836f9 call 0x529250 → 0xac B class descriptor；0xf83725 call 0x54f140(this, name 0x19eeea0, ctor 0xf84700, size 0x14, base [0x2011cd4]=TBaseClass)；store [0x205847c]",
+    "object_size": "0x14 (20 B)",
+    "constructor_va": "0xf84700",
+    "deleting_destructor_va": "0xf82dc0",
+    "base_descriptor_pointer": "[0x2011cd4] = TBaseClass",
+    "vtable_va": "0x19eecf0",
+    "vtable_entries": [
+      "0xf82dc0",
+      "0x5690b0",
+      "0xe50a50",
+      "0x557690",
+      "0x55ab50",
+      "0x55ac80",
+      "0x530b30",
+      "0x5a0f10",
+      "0x55d5d0",
+      "0x563b90"
+    ],
+    "vtable_note": "10 项；下一 dword 0x19eed18=0x1c0711c 是另一个类的 COL。vtable[0]=0xf82dc0 deleting destructor；vtable[2]=0xe50a50 是类描述符 getter（mov eax,[0x205847c]; ret）；其余是基类通用方法，未发现本类自己的 Draw 虚方法。",
+    "descriptor_rtti": {
+      "TD": "0x1f5a1f0",
+      "COL": "0x1c070bc",
+      "CHD": "0x1c070d0",
+      "bases_including_self": [
+        "TUICadreDrawer",
+        "TBaseClass",
+        "TAbstractBaseClass",
+        "TWeakAndRefCountableWithVirtualDestructor",
+        "TWeakAndRefCountable",
+        "TSafeCountable",
+        "TClassWithVirtualDestructor"
+      ]
+    },
+    "field_access": [
+      {
+        "field": "CartoucheMaterial",
+        "value_va": "0x19eeeb0",
+        "offset": "0x0c",
+        "reader": "0xf83be4 helper reads [this+0xc] → arg3 of 0xf7edd0"
+      },
+      {
+        "field": "RenderLayersManager",
+        "value_va": "0x19d15c0",
+        "offset": "0x10",
+        "reader": "0xf83be7 / 0xf83c19 helper reads [this+0x10] → ecx (this) of 0xf7edd0"
+      }
+    ],
+    "helper": {
+      "va": "0xf83b60",
+      "calling_convention": "stdcall (ret 0x18, 6 args)",
+      "only_direct_caller": "0xe7fd7d inside TMountainLabelInstance::update 0xe7f9e0",
+      "args": [
+        "arg1 [ebx+8] = &descriptor.SymbolSize (Vector3: x read @0xf83cdb, y @0xf83ceb, z not seen)",
+        "arg2 [ebx+0xc] = float descriptor.SymbolBorderSize (addss 2.0 @0xf83ca1)",
+        "arg3 [ebx+0x10] = pointer from [TTextStyle+0x28]; helper checks byte [arg3+3]",
+        "arg4 [ebx+0x14] = pointer to local char buffer; helper checks byte [arg4+3]",
+        "arg5 [ebx+0x18] = esi = return value of 0xe63130 (index)",
+        "arg6 [ebx+0x1c] = &matrix (label transform, [ebp-0x70])"
+      ],
+      "behavior": "uses [this+0xc] CartoucheMaterial + ecx=[this+0x10] RenderLayersManager → call 0xf7edd0(index, [0x201dff0], material, 4) → 0xf7edf0 gets/creates per-index text triangle bag from [RLM+0x28] RenderLayerArray; builds 6 vertices/18 indices (0x19eee8c byte table), draws via [vtbl+8]. Byte [arg3+3] & [arg4+3] both 0 → return without drawing (0xf84510)."
+    },
+    "ui_evidence": {
+      "loaded_file_name_string": "UserInterface.NdfBin @ VA 0x193e6bc",
+      "expr_path_literals_in_exe": 0,
+      "ui_class_instances": "userinterface.ndfbin #33/#34 (top=True, EXPR paths); no OREF inbound; consumer not traced"
+    }
+  },
+  "ui_instances": {
+    "file": "pc\\ndf\\nonpatchable\\misc\\userinterface.ndfbin",
+    "file_size": 2227,
+    "sha256": "6369076D53B49472895820A4695D75D06E3A2BE54730109DD495F1DC7F89CC23",
+    "counts": {
+      "classes": 15,
+      "objects": 41,
+      "top_objects": 41,
+      "props": 30,
+      "strings": 12,
+      "trans": 93,
+      "impr": 44,
+      "expr": 40
+    },
+    "class_index": 12,
+    "declared_props": [
+      {
+        "prop_id": 21,
+        "name": "CartoucheMaterial"
+      },
+      {
+        "prop_id": 22,
+        "name": "RenderLayersManager"
+      }
+    ],
+    "instances": [
+      {
+        "id": 33,
+        "top": true,
+        "offset": "0x524",
+        "expr": "$/UserInterface/UICadreDrawer",
+        "CartoucheMaterial": "raw 33 -> IMPR[33] $/M3D/Shader/Material_Cadre -> shaders #71 TMeshMaterial -> #70 TShaderDescriptor (ShaderDescriptor_Cadre, Cadre.cg)",
+        "RenderLayersManager": "-> #31 TUIRenderLayersManager_Deprecated",
+        "inbound_oref": 0
+      },
+      {
+        "id": 34,
+        "top": true,
+        "offset": "0x550",
+        "expr": "$/UserInterface/UICadreDrawerAdditif",
+        "CartoucheMaterial": "raw 34 -> IMPR[34] $/M3D/Shader/Material_Cadre_Additif -> shaders #74 TMeshMaterial -> #72 TShaderDescriptor (ShaderDescriptor_Cadre_Additif, Cadre.cg)",
+        "RenderLayersManager": "-> #31 TUIRenderLayersManager_Deprecated",
+        "inbound_oref": 0
+      }
+    ],
+    "shared_manager": {
+      "id": 31,
+      "class": "TUIRenderLayersManager_Deprecated",
+      "top": true,
+      "expr": "$/UserInterface/UIRenderLayersManager",
+      "RenderLayerArray": "raw 31 -> IMPR[31] $/M3D/Scene/Scene_2D_Interface/ArrayUI -> scene #805 TRenderLayerArray",
+      "inbound": 3,
+      "referrers": [
+        "#32 TUIDrawer_Deprecated",
+        "#33",
+        "#34"
+      ]
+    }
+  },
+  "vfs_scan": {
+    "files": [
+      {
+        "file": "pc\\ndf\\patchable\\gfx\\everything.ndfbin",
+        "instances": 1,
+        "ids": [
+          113605
+        ],
+        "top": [
+          false
+        ]
+      },
+      {
+        "file": "pc\\ndf\\nonpatchable\\misc\\userinterface.ndfbin",
+        "instances": 2,
+        "ids": [
+          33,
+          34
+        ],
+        "top": [
+          true,
+          true
+        ]
+      }
+    ],
+    "parse_errors": 0,
+    "seconds": 10.4,
+    "files_with_class": 2,
+    "instances_total": 3,
+    "expr_paths_containing_UICadre": 2,
+    "impr_paths_containing_UICadre": 0,
+    "material_import_path_usage": {
+      "$/M3D/Shader/MaterialText_CartoucheText3DBordureDefined_Compensate3DPostProcess": 1,
+      "$/M3D/Shader/Material_Cadre": 1,
+      "$/M3D/Shader/Material_Cadre_Additif": 1
+    }
+  },
+  "corrections_to_prior_dossiers": [
+    "E-001：0x09+0xAAAAAAAA 是 IMPR import 引用，不是 TRAN 下标。schema_reference.json → TUICadreDrawer.CartoucheMaterial.samples 的 “TRAN SFX_Tir_CanonAP_1_Instant_01” 是 n.trans[203] 误显示，作废；真实为 IMPR[203] $/M3D/Shader/MaterialText_CartoucheText3DBordureDefined_Compensate3DPostProcess → shaders #960 TMeshMaterial。",
+    "schema_reference 的 CartoucheMaterial meaning “cartouche材质（直译，含未确认词：cartouche）” 只是直译；已按 native/材质对象补成“外框（cadre/cartouche）材质”，并确认渲染 shader 是 Cadre.cg。RenderLayersManager 的“渲染层级管理器（直译）” = TLabelRenderLayersManager（旧 TText3D 标签渲染层）。",
+    "TMountainLabelDescriptor 深档（batch41）已正确写 UICadreDrawer→#113605；但其 §4.4 主要从 descriptor 角度写“helper 0xf83b60 用 SymbolSize/SymbolBorderSize 画外框”。本档补充：这两字段是 descriptor 的，不在 TUICadreDrawer 上；TUICadreDrawer 只有 CartoucheMaterial 与 RenderLayersManager；0xf83b60 不是 TUICadreDrawer 的方法、全 EXE 只有 TMountainLabelInstance update 调它。",
+    "TLabelDrawer/TLabelRenderLayersManager 深档（batch37）对 #113605 的 OREF 共享、EXE 偏移结论成立；需注意 #113605 的 RenderLayersManager 在 +0x10（不是 TLabelDrawer 的 +0x14），且 #113605 无 IExecutor。",
+    "旧深档若把 userinterface #33/#34 写成“与本链无关的同名实例”可以说更准确：它们不是无关，而是同类的另一组 top-level UI 实例（EXPR 路径 $/UserInterface/UICadreDrawer[Additif]），使用 Cadre.cg 的 Material_Cadre[ _Additif] 与 #31 TUIRenderLayersManager_Deprecated；但无入边、是否被消费未证。"
+  ],
+  "community_search": {
+    "queries": [
+      "\"TUICadreDrawer\" Wargame Red Dragon",
+      "\"UICadreDrawer\" Wargame NDF",
+      "\"CartoucheText3DBordureDefined\"",
+      "\"Material_Cadre_Additif\" Wargame",
+      "Wargame Red Dragon NDF \"CartoucheMaterial\"",
+      "Eugen NDF \"Cadre.cg\" shader"
+    ],
+    "result": "2026-12-22 web_search：无直接命中；仅通用 Wargame: Red Dragon / NDF 页面或无关结果。",
+    "local_search": "archive/research/WGRD-Mod-Toolkit-src/Mod-SDK-Public/src/content/docs/parameters/*.md 与 archive/research/rd_mod-src 搜索 UICadreDrawer/TUICadreDrawer/CartoucheMaterial/Material_Cadre/Cadre.cg → 0 命中；docs 中也无旧解释（只有 UNIT_SCHEMA 的 1 行与各标签深档的引用）。"
+  },
+  "reproduction": [
+    "import sys, struct; sys.path.insert(0,'core'); import ndf",
+    "n = ndf.load('data/ndf/everything.ndfbin'); cid = n.classes.index('TUICadreDrawer'); print(cid)  # 260",
+    "objs = [o for o in n.objects if o.class_id == cid]; print([(o.id, o.top, hex(o.offset)) for o in objs])  # [(113605, False, '0x107b820')]",
+    "o = objs[0]; print([(pid, n.properties[pid].name, v.type, v.value) for pid, v in o.props])  # 1493 CartoucheMaterial 0xAAAAAAAA 203; 1494 RenderLayersManager 0xBBBBBBBB (113599,0)",
+    "# IMPR tree: off,size=n.section('IMPR'); blob=n.data[off:off+size]; walk token/slot/childCount; slot→'/'.join(path)",
+    "# IMPR[203] = $/M3D/Shader/MaterialText_CartoucheText3DBordureDefined_Compensate3DPostProcess",
+    "# 入边：对全部 126,019 对象递归 List/MapList/Map 的 ObjectReference → inb[113605] == [(113604, 'TMountainLabelDescriptor', 'UICadreDrawer')]",
+    "# userinterface: path pc\\ndf\\nonpatchable\\misc\\userinterface.ndfbin; 15 classes / 41 objects; TUICadreDrawer class index 12, props pid 21/22",
+    "# instances #33/#34; #33 EXPR $/UserInterface/UICadreDrawer; #34 EXPR $/UserInterface/UICadreDrawerAdditif; both top=True; RLM -> #31",
+    "# EXE: class global [0x205847c], lazy-init 0xf836b0, ctor 0xf84700, size 0x14, vtable 0x19eecf0; field reg 0xf85030 (+0xc,+0x10)",
+    "# EXE: helper 0xf83b60 called only from 0xe7fd7d; reads [this+0xc] and [this+0x10]"
+  ]
+}

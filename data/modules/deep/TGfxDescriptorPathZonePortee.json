@@ -1,0 +1,727 @@
+{
+  "class": "TGfxDescriptorPathZonePortee",
+  "title_zh": "图形描述符路径区域射程（视野圈 / 最大射程圈 / 带射线检测的最大射程圈 / 散布圈的全局 3D 圈样式）",
+  "status": "needs_user",
+  "confidence": "确定",
+  "confidence_note": "4 个实例、35 个声明属性、填充（31/31/33/30，合计 125/140）、4 条入边（全部来自唯一 TBaseUniteConstantes #18529）、20 条 ObjectReference 出边 / 8 个目标、共享件入度、与 T-34 及 4,846 个单位根的不可达，均为对 data/ndf/everything.ndfbin 的只读全量重算，且与 schema_reference 完全一致。EXE 侧已用 WarGame3.exe 复核：RTTI 继承链、类元数据 0x202d464（分配 0xe0）、字段注册函数 0x970110–0x9704C5 的 24 个字段名，其中 TempsMinCroissance / TempsMinDecroissance 两个为 EXE-only。字段的视觉语义（RayTrace / ConsiderObstacles / 动画 / 障碍系数 / ColorSmoke 等）是法文名 + 数据分组推断，全部运行效果未实测，故 status=needs_test。",
+  "summary": "TGfxDescriptorPathZonePortee 是 4 个全局「射程区域圈」的纯样式描述符：不存半径，只规定圈的颜色/线宽/材质/贴图/渲染层、采样精度、以及被地形遮挡时的射线检测与生长/淡出动画。它们被唯一全局单例 TBaseUniteConstantes #18529 的 4 个字段独占引用，分别是视野圈、最大射程圈、带 Raytrace 的最大射程圈、散布圈；T-34 与任何单位都不直接引用它。",
+  "what_it_does": "它是 GFx 3D 视觉族 TGfxDescriptor → TGfxDescriptorWithGFxInstanceDirectRenderHandler → TGfxDescriptorPathBase → TGfxDescriptorPathZonePortee 的叶子类，与 TGfxDescriptorPath（13 个路径/箭头）同级而不是它的子类。它不是模块、不进单位 Modules，也没有任何几何半径：半径由 TScannerConfigurationDescriptor.PorteeVision 等视野数值与 TAmmunition / 武器的射程数值（例如 T-34 的 PorteeVision=260000 → ×7/520 = 3500 m）决定；本类只描述场景中「画圈」的视觉效果。唯一数据入口是全局单例 TBaseUniteConstantes #18529 的 4 个字段：GfxCercleZoneVision→#18539（视野圈）、GfxCercleCheminPorteeMax→#18540（最大射程圈）、GfxCercleCheminPorteeMaxRaytrace→#18541（带射线检测的版本）、GfxCercleDispersion→#18546（散布圈）；全库恰好 4 条入边，无其它单位/扫描器/武器引用。它规定圆线的 Color、Width、Material、Texture、ViewVariantDescriptor 层、共享的 TVisionCircle3Renderer #18552，并有一组区域圈专用字段控制生长/收缩动画（Vitesse* / Temps* / Alpha*）、精度（AngularPrecision / VertexCountPerSection / NombrePointPrecision / RatioLissage）和障碍处理（ConsiderObstacles / RayTrace / Multiplicateur*Obstacle* / AngleEnDegrePourFadeAlphaNoObstacle）。四个对象共享 #18548 handler、#18550 白贴图、#18551 尺寸助手与 #18552 渲染器，但 4 个 VVD 各自独立且层名同为 Calque_Chemins，#18552 自己的 VVD #18560 层名为 Calque_VisionCircle。",
+  "how_to_use": "① 先定位，不要在单位里找：数据入口是唯一的 TBaseUniteConstantes #18529（top=True、0 入边、19 字段）。它的 GfxCercleZoneVision / GfxCercleCheminPorteeMax / GfxCercleCheminPorteeMaxRaytrace / GfxCercleDispersion 分别指向 #18539 / #18540 / #18541 / #18546。4 个对象都没有 ClassNameForDebug，按 id 查：python core/ndf_explore.py object 18539 --depth 1。data/editor/project.json 对这四个 id/类名 0 命中，T-34 也 0 可达，所以 /unit 从单位页看不到；需直接改实验 NDF 或先把对象导入工程。② 它们全是全局单例样式：只改 #18529 的对应字段 = 改全游戏所有阵营/单位的圈。要做实验：clone 目标 ZonePortee（以及要改的共享 VVD / 渲染器 / 贴图 / 助手），再让 #18529 的那个字段指向 clone；不要 clone #18529 本身（引擎按全局单例用它）。③ 单变量改法：颜色改 Color（RGBA 0–255），粗细改 Width（360/2160/1440/2160，推测为世界单位线宽），透明度先试 AlphaMax/AlphaMin（现 128/128）；动画试 VitesseCroissance 100000→10000、TempsMaxCroissance 750→3000；障碍感知先试 #18541 的 RayTrace/ConsiderObstacles 翻 False；采样精度试 NombrePointPrecision 15→5。④ 要换层：clone 该圈自己的 VVD（#18549 / #18553 / #18554 / #18558）改 RenderLayerName（写 str:Calque_…，目标须在 scene.ndfbin 的 TRenderLayer 里存在）；要动 #18552 的 #18560（Calque_VisionCircle）更会影响全部四个圈。⑤ 共享下游先 clone：#18548（47 入边/5 类）、#18551（17）、#18550（15）、#18559（5）、#18552（4，全是本类）。⑥ 校验/写入：NDF 是严格 schema，只能写本类 35 个声明属性；PathBase 的 ArrowLength / UseCurvature 等 15 个继承字段和 EXE-only 的 TempsMinCroissance / TempsMinDecroissance 不在 schema 里，写了会被拒。⑦ 所有运行效果未测；tests 是给 lead 统一测试通道的实验规格。",
+  "key_fields": [
+    {
+      "name": "_ShortDatabaseName",
+      "type": "TableString",
+      "meaning": "对象短名/调试名。4 个值正好等于 TBaseUniteConstantes 对应字段名；不是屏显文本、不是本地化 key。EXE 里除 TBaseUniteConstantes 字段名块外没有对这 4 个名字的独立字符串查表引用。",
+      "typical": "GfxCercleZoneVision（#18539）、GfxCercleCheminPorteeMax（#18540）、GfxCercleCheminPorteeMaxRaytrace（#18541）、GfxCercleDispersion（#18546），各 1。",
+      "edit_tip": "仅元数据；本轮一切按对象 id 定位。改名的影响未知（推测无引擎行为影响），建议保持。四个名字不要当作引用键。"
+    },
+    {
+      "name": "AlphaExpansionMax",
+      "type": "Int32",
+      "meaning": "「扩张透明度最大」。推测是圆扩张阶段的 alpha 上限。4/4 都是 128；若 alpha 范围是 0..255，相当于约 50% 透明。",
+      "typical": "128 ×4",
+      "edit_tip": "调透明度先改 AlphaMax/AlphaMin 或这里；保持 AlphaExpansionMin ≤ AlphaExpansionMax。0..255 的刻度未实测。"
+    },
+    {
+      "name": "AlphaExpansionMin",
+      "type": "Int32",
+      "meaning": "「扩张透明度最小」。推测是扩张/淡入起点的 alpha 下限。4/4 都是 32（比 AlphaExpansionMax=128 小）。",
+      "typical": "32 ×4",
+      "edit_tip": "与 AlphaExpansionMax 成对；改到 0 或 128 看出现时是否由淡变实/恒亮。未测。"
+    },
+    {
+      "name": "AlphaMax",
+      "type": "Int32",
+      "meaning": "「透明度最大」。推测是圆完全显示时的 alpha 上限。4/4 都是 128；AlphaMin 也是 128，因此静态可见阶段很可能是恒定半透明（若刻度为 0..255）。",
+      "typical": "128 ×4",
+      "edit_tip": "想让圈更实/更淡，优先改 AlphaMax 和 AlphaMin（例如都设 255 或 64）；不改 Color.A。单位刻度未证。"
+    },
+    {
+      "name": "AlphaMin",
+      "type": "Int32",
+      "meaning": "「透明度最小」。推测是圆可见阶段的 alpha 下限。4/4 都是 128。",
+      "typical": "128 ×4",
+      "edit_tip": "与 AlphaMax 同值；单独调低（保留 AlphaMax=128）可制造出现/消失时的淡入淡出对照。未测。"
+    },
+    {
+      "name": "AngularPrecision",
+      "type": "Float32",
+      "meaning": "「角度精度」。推测是圆采样或射线检测的角度步长/阈值，单位可能是度。4/4 都是 20.0；与 TGfxDescriptorPath 的 13 个同为 20.0。",
+      "typical": "20.0 ×4",
+      "edit_tip": "精确影响未证；若要改圆的平滑度，先试 NombrePointPrecision。改小可能更圆但更耗性能（推测）。"
+    },
+    {
+      "name": "Color",
+      "type": "Color32",
+      "meaning": "圆线/区域主 RGBA 颜色（每通道 0..255）。与 Alpha* 字段的叠加关系未知；推测线色/整体 tint。",
+      "typical": "#18539 白 (255,255,255,255)；#18540、#18541 橙 (255,66,0,255)；#18546 淡黄 (255,255,117,255)。",
+      "edit_tip": "调色最直观；先 clone 对应 ZonePortee 再改。最好同时保持 A=255、用 AlphaMax/AlphaMin 调透明度；不要只凭 Color 名称断定是阵营色。"
+    },
+    {
+      "name": "GFxInstanceDirectRenderHandler",
+      "type": "ObjectReference → TGFxInstanceDirectRenderHandler",
+      "meaning": "GFx 直连渲染处理器，提供 Scene/回调场景。4/4 都指向 #18548（唯一字段 Scene=TRAN[1] M3D）。全库该目标入度 47、来自 5 个类。",
+      "typical": "#18548 ×4",
+      "edit_tip": "共享：47 入边 = TGfxDescriptorPath 13 + 本类 4 + TGfxDescriptorInfoPanelEtiquette3D 25 + TGfxDescriptorDebugLabel 4 + TGfxDescriptorTexte 1。不要就地改；要试 clone #18548 或改用未用的 #115099（同样 Scene=M3D）。"
+    },
+    {
+      "name": "Material",
+      "type": "TransTableReference",
+      "meaning": "材质 token。4/4 都是 TRAN[48] MultiRenderTypeMaterialPack_OnWater_Damage；全库只在这 4 个 ZonePortee 的 Material 字段出现过。名字像「水面/受损用的多渲染类型材质包」，可能是有意的圈/区域半透明材质（推测）。",
+      "typical": "TRAN[48] MultiRenderTypeMaterialPack_OnWater_Damage ×4",
+      "edit_tip": "TRAN 是全局名字池里的下标，不是资源路径；不要仅凭奇怪的名字就换成 TRAN[49] 或 TRAN[60]。若要试，clone 一个 ZonePortee 单变量替换并观察是否不显示。"
+    },
+    {
+      "name": "MultiplicateurAlphaNoObstacle",
+      "type": "Float32",
+      "meaning": "「无障碍透明度倍率」。推测是没有障碍遮挡的那部分圈的 alpha 乘数；唯一不同的是 #18539（视野圈）0.35，其余 1.0。",
+      "typical": "0.3499999940395355 ×1（#18539）；1.0 ×3。",
+      "edit_tip": "配合 ConsiderObstacles/RayTrace 试：把视野圈的 0.35 改 1.0 看无障碍段是否变实；其它三个改 0.5 看是否整体变淡。只影响 alpha 乘子，不改变半径。"
+    },
+    {
+      "name": "MultiplicateurWidthObstacle",
+      "type": "Float32",
+      "meaning": "「障碍宽度倍率」。推测是被障碍遮挡部分或障碍边界的线宽乘数。3/4 是 1.1；唯一 RayTrace=True 的 #18541 是 1.0。",
+      "typical": "1.100000023841858 ×3（#18539/#18540/#18546）；1.0 ×1（#18541）。",
+      "edit_tip": "与 RayTrace/ConsiderObstacles 一起测；把 1.1 改 2.0 看被遮挡段是否变粗。未证。"
+    },
+    {
+      "name": "NombrePointPrecision",
+      "type": "Int32",
+      "meaning": "「精度点数」。推测是圆/射线多边形的采样点数或精度档位；#18539=25（视野圈更细），其余=15。",
+      "typical": "25 ×1（#18539）；15 ×3。",
+      "edit_tip": "改小（15→5）看圈是否变多边形/更粗糙；改大更平滑（可能更耗性能）。与 AngularPrecision、RatioLissage 一起调。未测。"
+    },
+    {
+      "name": "PlaqueSurLeSol",
+      "type": "Bool",
+      "meaning": "法文「地面上的板/贴片」。PathBase 继承字段。推测把圆/路径贴合到地面（贴地投影）；不是网格资源（本类无网格 ref）。4/4 都是 True。",
+      "typical": "True ×4",
+      "edit_tip": "clone 后改 False，看圈是否不再贴地/被地形遮挡；缺省值未知。不要误认为它控制圈的填充面积。"
+    },
+    {
+      "name": "RatioLissage",
+      "type": "Float32",
+      "meaning": "「平滑比率」（lissage=平滑）。推测用于障碍轮廓/采样点的平滑，4/4 都是 3.0。",
+      "typical": "3.0 ×4",
+      "edit_tip": "在 #18541 的 RayTrace 圈上改 3→0/1/10，看障碍轮廓是否更平滑或更锯齿。与 NombrePointPrecision 配合；未证。"
+    },
+    {
+      "name": "SizeMultiplierHelper",
+      "type": "ObjectReference → TPathAndArrowSizeMultiplierHelper",
+      "meaning": "路径/圈的尺寸缩放辅助。4/4 都指向唯一实例 #18551：LineSizeMultiplierParam=(0.30000001192092896, 7.0, 16000.0)、HelperVisibility→#18559（THelperVisibility：World=TRAN[0] $、Camera=TRAN[3] DefaultWorld、RangeList=TRAN[53] UILayer_3D_Label）。三个 float 的含义/单位未证。",
+      "typical": "#18551 ×4",
+      "edit_tip": "共享：#18551 入度 17 = TGfxDescriptorPath 13 + 本类 4。要调缩放须 clone #18551（并按需 clone #18559，入度 5），一次只动一个分量。"
+    },
+    {
+      "name": "Texture",
+      "type": "ObjectReference → TResourceTexture",
+      "meaning": "贴图。4/4 都指向 #18550（UsefulnessMask=81920，FileName='VirtualData:/ToutBlanc'，法文「全白」；纯白虚拟贴图，应由 Color 染色）。",
+      "typical": "#18550 ×4",
+      "edit_tip": "#18550 全库入度 15 = TGfxDescriptorPath 11 + 本类 4；不要就地改。要换贴图须 clone TResourceTexture；调色优先改 Color。"
+    },
+    {
+      "name": "VertexCountPerSection",
+      "type": "Int32",
+      "meaning": "「每段顶点数」（横截面）。推测是三角带/四边形带的每段顶点数；Path 的曲率组用 4，其余 3；本类 4/4 都是 3。",
+      "typical": "3 ×4",
+      "edit_tip": "一般保持 3。clone 后试 4 看圈带形状是否变化（未证）；不是玩法数值。"
+    },
+    {
+      "name": "ViewVariantDescriptor",
+      "type": "ObjectReference → TViewVariantDescriptor",
+      "meaning": "本对象自己的渲染层指针；4 个各独占一个 VVD：#18539→#18549、#18540→#18553、#18541→#18554、#18546→#18558。4 个 VVD 都只有 RenderLayerName='Calque_Chemins'（STRG 5906），每个入度 1、无 ObjectReference 出边。另注意 #18552 还有自己的 VVD #18560='Calque_VisionCircle'。",
+      "typical": "#18549 / #18553 / #18554 / #18558，各 1，层名均 Calque_Chemins。",
+      "edit_tip": "改层：clone 对应 VVD 后改 RenderLayerName（TableString，写 str:Calque_…；目标必须存在于 scene.ndfbin 的 TRenderLayer），再让 ZonePortee 指过去。两个 VVD 谁真正决定可见层未证（T-ZP-06）。"
+    },
+    {
+      "name": "VisibilityRange",
+      "type": "TransTableReference",
+      "meaning": "渲染 pass / 可见层 token（继承自 TGfxDescriptor），不是距离、不是射程。4/4 都是 TRAN[4] JustAfterShadingScene（主场景阴影后叠加）。全库 TRAN[4] 33 次（MetaCircleDrawer 7、本类 4、Path 6、InfoPanelEtiquette3D 14、DebugLabel 2）。",
+      "typical": "TRAN[4] JustAfterShadingScene ×4",
+      "edit_tip": "不要写成射程/米数。只换到存在的 pass token 对照（例如 Path 的区域/部署组用 TRAN[58] CommandZoneManagerProxy）；改错可能导致圈不可见。未测。"
+    },
+    {
+      "name": "VisionCircleRenderer",
+      "type": "ObjectReference → TVisionCircle3Renderer",
+      "meaning": "视野/区域圈的 3D 渲染器。4/4 都指向全库唯一实例 #18552：{ViewVariantDescriptor=#18560（Calque_VisionCircle）, World=TRAN[0] $, Camera=TRAN[3] DefaultWorld, MeshMaterial=TRAN[51] MaterialBezierLine_Bichrome, WorldFloorProxy=TRAN[52] UserInterface, MinRadiusToBeVisible=250.0}。",
+      "typical": "#18552 ×4",
+      "edit_tip": "#18552 入度 4，全部来自本类；改它会影响全部四个圈，所以要单测就 clone #18552（要改层再 clone #18560）。可先试 MinRadiusToBeVisible 250→2000 看最小可见半径。"
+    },
+    {
+      "name": "VitesseCroissance",
+      "type": "Int32",
+      "meaning": "「增长速度」。推测是圆半径/可见范围的生长动画速度（内部单位未知，不是确定的 m/s）。4/4 都是 100000。",
+      "typical": "100000 ×4",
+      "edit_tip": "clone 后改小/改大（如 10000 / 500000）看圈展开快慢，配合 TempsMaxCroissance。未测。"
+    },
+    {
+      "name": "VitesseCroissanceAlpha",
+      "type": "Int32",
+      "meaning": "「增长透明度速度」。推测控制生长阶段的 alpha 变化率（与 VitesseExpansionCroissanceAlpha 可能是不同阶段/不同对象）。4/4 都是 128。",
+      "typical": "128 ×4",
+      "edit_tip": "与 VitesseExpansionCroissanceAlpha / Alpha* 对照；改大看出现是否更快变实。未测。"
+    },
+    {
+      "name": "VitesseDecroissance",
+      "type": "Int32",
+      "meaning": "「衰减速度」。推测是圆收缩/消失动画的速度。4/4 都是 300000。",
+      "typical": "300000 ×4",
+      "edit_tip": "与 VitesseCroissance 成对；改小放慢消失，改大加快。未测。"
+    },
+    {
+      "name": "VitesseDecroissanceAlpha",
+      "type": "Int32",
+      "meaning": "「衰减透明度速度」。推测控制衰减/淡出阶段的 alpha 变化率。4/4 都是 128。",
+      "typical": "128 ×4",
+      "edit_tip": "与 VitesseExpansionDecroissanceAlpha 对照；改大/改小看淡出快慢。未测。"
+    },
+    {
+      "name": "VitesseExpansionCroissanceAlpha",
+      "type": "Int32",
+      "meaning": "「扩张增长透明度速度」。推测是扩张阶段 alpha 变化速率。4/4 都是 130。",
+      "typical": "130 ×4",
+      "edit_tip": "与 VitesseCroissanceAlpha 相比只差 2；可能属于另一阶段。改 0/1000 看动画，未证。"
+    },
+    {
+      "name": "VitesseExpansionDecroissanceAlpha",
+      "type": "Int32",
+      "meaning": "「扩张衰减透明度速度」。推测是收缩/淡出阶段 alpha 变化速率。4/4 都是 400（四个数值里最大）。",
+      "typical": "400 ×4",
+      "edit_tip": "同上；可能与半径收缩同步。仅改这一个观察淡出，未测。"
+    },
+    {
+      "name": "Width",
+      "type": "Float32",
+      "meaning": "圈的线宽/笔触宽度（推测是 3D 世界单位，参照 TGfxDescriptorPath 的 rd_mod 注释；不是圈半径）。#18539=360；#18540/#18546=2160（float32 实为 2159.999755859375）；#18541=1440。",
+      "typical": "360.0 ×1；2159.999755859375 ×2；1440.0 ×1。",
+      "edit_tip": "调圈粗细改这里（先 clone）。不要误当射程半径；半径来自 Scanner/weapon 数值。改 720 / 4320 做单变量对比。"
+    },
+    {
+      "name": "AngleEnDegrePourFadeAlphaNoObstacle",
+      "type": "Float32",
+      "meaning": "「无障碍时 alpha 淡出的角度（度）」。推测是无障碍段/边界处 alpha 渐隐的角宽。#18540=1.0、#18546=1.0、#18541=5.0；#18539 无此字段。",
+      "typical": "1.0 ×2（#18540/#18546）；5.0 ×1（#18541）；<absent> ×1（#18539）。",
+      "edit_tip": "配合 MultiplicateurAlphaNoObstacle 改（例如 5→20）看边界过渡是否变宽。含义未证；只是推测。"
+    },
+    {
+      "name": "DirectionalBlipping",
+      "type": "Bool",
+      "meaning": "「定向闪烁」。PathBase 的 EXE 注册字段（Path 13 个不填，ZonePortee 3/4 填 True）。推测是圆周的闪烁按方向/方位进行，具体表现未知。",
+      "typical": "True ×3（#18540/#18541/#18546）；<absent> ×1（#18539）。",
+      "edit_tip": "clone 后改 False 看圈是否停止/改为非定向闪烁；缺省值未知（推测 False）。不影响射程。"
+    },
+    {
+      "name": "TempsMaxCroissance",
+      "type": "Int32",
+      "meaning": "「最大增长时间」。推测是生长动画的最长时间（内部单位未知）。3/4=750（#18539/#18540/#18541 有；#18546 缺）。",
+      "typical": "750 ×3；<absent> ×1（#18546）。",
+      "edit_tip": "改 50 / 5000 看展开耗时；缺失时用类默认（未知）。与 VitesseCroissance 一起调。未测。"
+    },
+    {
+      "name": "TempsMaxDecroissance",
+      "type": "Int32",
+      "meaning": "「最大衰减时间」。推测是衰减动画的最长时间。3/4=500（#18539/#18540/#18541 有；#18546 缺）。",
+      "typical": "500 ×3；<absent> ×1（#18546）。",
+      "edit_tip": "改 50 / 5000 看收缩/消失耗时。与 VitesseDecroissance 一起调。未测。"
+    },
+    {
+      "name": "ConsiderObstacles",
+      "type": "Bool",
+      "meaning": "「考虑障碍」。推测控制圆是否按地形/障碍遮挡来裁剪（或切换被遮挡时的绘制）。仅 #18539 与 #18541 为 True（恰好也是 ZoneVision=True 或 RayTrace=True 的两个）；#18540/#18546 无此字段。",
+      "typical": "True ×2（#18539/#18541）；<absent> ×2（#18540/#18546）。",
+      "edit_tip": "关键实验：clone #18541 翻 False 看 RayTrace 圈是否不再被地形裁剪；clone #18540 加 True 看普通最大射程圈是否被遮挡。缺省未知（推测 False）。"
+    },
+    {
+      "name": "ColorSmoke",
+      "type": "Color32",
+      "meaning": "直译「烟颜色」。仅 #18546（GfxCercleDispersion）填 (255,255,255,255)。推测是散布/烟幕提示的辅助颜色；与 TSmoke 模块无任何 NDF 引用（烟幕颜色不由 TSmoke 决定，TSmoke 也没有颜色字段）。",
+      "typical": "(255,255,255,255) ×1（#18546）；<absent> ×3。",
+      "edit_tip": "改色看散布圈/烟幕预显示是否变色；别期待改 TSmoke 的烟幕本身颜色（见 TSmokeModuleDescriptor 深档）。这是全类唯一 ColorSmoke 样本。"
+    },
+    {
+      "name": "RayTrace",
+      "type": "Bool",
+      "meaning": "「射线追踪」。仅 #18541 GfxCercleCheminPorteeMaxRaytrace 填 True。推测启用后沿圆边界做 raycast，用障碍裁剪/调整圆轮廓（与对象名末尾 Raytrace 对应）；同组还有 ConsiderObstacles=True、MultiplicateurWidthObstacle=1.0、Angle=5.0。",
+      "typical": "True ×1（#18541）；<absent> ×3。",
+      "edit_tip": "clone #18540 加 RayTrace=True（并同步 ConsiderObstacles=True）看最大射程圈是否变成受地形遮挡的轮廓；clone #18541 改 False 做反向对照。NDF 允许写此字段（在本类 35 个声明里）。"
+    },
+    {
+      "name": "ZoneVision",
+      "type": "Bool",
+      "meaning": "「区域视野」。仅 #18539 GfxCercleZoneVision 填 True。推测是视野圈的模式/身份标记，可能启用视野特殊绘制（并与 ConsiderObstacles=True 搭配）；缺省值未知。",
+      "typical": "True ×1（#18539）；<absent> ×3。",
+      "edit_tip": "clone #18539 改 False，或 clone #18540 加 True 看圆的样子/触发是否变化。它不是视野距离（距离在 TScannerConfigurationDescriptor.PorteeVision）。NDF 允许写。"
+    }
+  ],
+  "runtime_fields": [
+    {
+      "name": "TempsMinCroissance",
+      "type": "Int32（EXE 注册；字段偏移 0x98）",
+      "where": "EXE TGfxDescriptorPathZonePortee 字段注册函数 @VA 0x970110–0x9704C5；字段名串 @VA 0x19915ac。",
+      "used_in_ndf": "0/4；schema_reference 的 35 个声明属性里没有它。",
+      "note": "与 TempsMaxCroissance 成对，推测是「最小增长时间」；默认值/单位未知。strict schema 写入会被拒。"
+    },
+    {
+      "name": "TempsMinDecroissance",
+      "type": "Int32（EXE 注册；字段偏移 0x9c）",
+      "where": "同上；字段名串 @VA 0x19915c0。",
+      "used_in_ndf": "0/4；schema 无。",
+      "note": "与 TempsMaxDecroissance 成对，推测是「最小衰减时间」；默认值/单位未知。"
+    },
+    {
+      "name": "TGfxDescriptorPathBase 继承但本类 NDF 未声明的 15 个字段",
+      "type": "EXE 注册字段（PathBase 注册函数 @VA 0x96fbc0–0x97010e）",
+      "where": "GlobalBlipping、RelatifPorteur、LinearGrowing、UseCurvature、ArrowLength、ArrowWidth、GrowingDuration、FadeOffDuration、GrowingSpeed、EndPathShapeMode、StartPathShapeMode、CurvatureRatio、CurvatureCutOffRatio、AutoScaleArrowPathRatio、OpacityControlByFloat。",
+      "used_in_ndf": "本类 0/4；不在本类 35 个 schema 属性里。",
+      "note": "NDF 严格 schema，不能写。若想把本类当 Path 用箭头/曲率/不透明度浮点控制，这些字段在本类不可序列化。DirectionalBlipping / PlaqueSurLeSol 等 10 个 PathBase 字段则在 schema 里。"
+    },
+    {
+      "name": "TGfxDescriptor 继承但本类 NDF 未声明的字段",
+      "type": "EXE 注册字段（TGfxDescriptor @VA 0x95f810 起）",
+      "where": "SousElements、InvisibleAtStart。",
+      "used_in_ndf": "本类 0/4；schema 无。",
+      "note": "本类只用了 TGfxDescriptor 的 VisibilityRange 与 _ShortDatabaseName；SousElements / InvisibleAtStart 不可写。"
+    }
+  ],
+  "relations": {
+    "references": [
+      "GFxInstanceDirectRenderHandler → TGFxInstanceDirectRenderHandler #18548：4/4（4 条，1 个 distinct 目标；入度 47 / 5 类；唯一字段 Scene=TRAN[1] M3D）。",
+      "ViewVariantDescriptor → TViewVariantDescriptor：#18539→#18549、#18540→#18553、#18541→#18554、#18546→#18558（4 条 / 4 个 distinct 目标；每个入度 1；层名全为 Calque_Chemins）。",
+      "Texture → TResourceTexture #18550：4/4（1 个 distinct；入度 15 = TGfxDescriptorPath 11 + 本类 4；UsefulnessMask=81920，FileName='VirtualData:/ToutBlanc'）。",
+      "SizeMultiplierHelper → TPathAndArrowSizeMultiplierHelper #18551：4/4（1 个 distinct；入度 17 = TGfxDescriptorPath 13 + 本类 4）。#18551→THelperVisibility #18559（入度 5）。",
+      "VisionCircleRenderer → TVisionCircle3Renderer #18552：4/4（1 个 distinct；入度 4，全部来自本类）。#18552→TViewVariantDescriptor #18560（Calque_VisionCircle；入度 1）。",
+      "TransTable（不是对象引用）：VisibilityRange→TRAN[4] JustAfterShadingScene 4/4；Material→TRAN[48] MultiRenderTypeMaterialPack_OnWater_Damage 4/4。",
+      "无 List / MapList / Map / Vector / Blob 字段，无嵌套引用；每个对象恰好 5 条 ObjectReference + 2 条 TransTableReference。"
+    ],
+    "referenced_by": [
+      "TBaseUniteConstantes #18529：4 条、每对象 1 条 —— GfxCercleZoneVision→#18539；GfxCercleCheminPorteeMax→#18540；GfxCercleCheminPorteeMaxRaytrace→#18541；GfxCercleDispersion→#18546。",
+      "此外 0 条：无 TScannerConfigurationDescriptor、TAmmunition、TWeaponManagerModuleDescriptor、任何单位描述符/模块/选择器引用本类。",
+      "#18529 本身 top=True、0 入边、全库唯一 TBaseUniteConstantes（19 字段）：它是引擎侧全局单例，不能从 NDF 入边推出谁读它；4 个圈全部经它间接使用。"
+    ],
+    "shared_objects": [
+      "#18548 TGFxInstanceDirectRenderHandler：4/4 共享；全库入度 47 = TGfxDescriptorPath 13 + 本类 4 + TGfxDescriptorInfoPanelEtiquette3D 25 + TGfxDescriptorDebugLabel 4 + TGfxDescriptorTexte 1。仅 Scene=TRAN[1] M3D。",
+      "#18550 TResourceTexture（VirtualData:/ToutBlanc）：4/4 + 11 个 Path = 全库 15 入边。",
+      "#18551 TPathAndArrowSizeMultiplierHelper：4/4 + 13 个 Path = 全库 17 入边；它再共享 #18559 THelperVisibility（全库 5 入边 = #18551 + #115029 + #115030 + #115039 + #115102）。",
+      "#18552 TVisionCircle3Renderer：4/4 共享（全库仅此 4 条入边）；其 #18560 VVD 只有它 1 条入边。",
+      "4 个 ViewVariantDescriptor（#18549/#18553/#18554/#18558）不共享：每对象独占一个，各入度 1，层名均 Calque_Chemins。"
+    ],
+    "in_t34": "0：Unit_T34_85M #19914 的 BFS（295 对象）无命中；全部 4,846 个单位根（2,641 TUniteDescriptor + 2,204 TUniteAuSolDescriptor + 1 TUniteDescriptorBarycentre）也都无命中。T-34 的视野半径由 ScannerConfiguration #36337.PorteeVision=260000（3500m）提供；本类只提供圈样式，不在单位引用树上。",
+    "similar_classes": [
+      "TGfxDescriptorPath（13 个、20 字段）：同父 TGfxDescriptorPathBase 的兄弟，是路径/箭头而不是闭合圈；共享 #18548/#18550/#18551 与 3 个 Calque_Chemins VVD。",
+      "TGfxDescriptor（25 个）：RTTI 祖先，NDF 有实例的 GFx 标签/文本类；不是本类的父对象实例。",
+      "TVisionCircle3Renderer（1 个、6 字段）：本类 VisionCircleRenderer 指向的共享 3D 渲染器，不是圈描述符。",
+      "TMetaCircleDrawer（7 个）：光环圈的另一个体系；共享 ViewVariantDescriptor 层名概念，但不是本类引用关系。",
+      "TViewVariantDescriptor（28 个）：本类 4 个 ViewVariantDescriptor 边 + #18560 都是它；本类对其贡献 4/26 条入边。"
+    ],
+    "clone_policy": "4 个 ZonePortee 都是全局单例、每对象入度 1。要只试一个圈的样式：clone 该 ZonePortee（以及要改的下游 VVD/渲染器/贴图/助手）→ 把 #18529 对应字段指向 clone。不要 clone #18529 本身（引擎如何定位全局单例未知）。core/deep_clone.py 的 CLONE_CLASSES 不含本类、TViewVariantDescriptor、TVisionCircle3Renderer、TResourceTexture、TPathAndArrowSizeMultiplierHelper；深层克隆单位不会复制它们。data/editor/project.json 中 4 个 id/类名/类名全部 0 命中。"
+  },
+  "distribution": {
+    "class_id": 45,
+    "object_ids": [
+      18539,
+      18540,
+      18541,
+      18546
+    ],
+    "top_true": 4,
+    "declared_properties": 35,
+    "property_counts": {
+      "18539": 31,
+      "18540": 31,
+      "18541": 33,
+      "18546": 30
+    },
+    "field_fill_summary": {
+      "4_of_4": 27,
+      "3_of_4": 4,
+      "2_of_4": 1,
+      "1_of_4": 3
+    },
+    "filled_slots": 125,
+    "total_slots": 140,
+    "fill_rate": 0.8928571428571429,
+    "distinct_configs_excluding_name_and_vvd": 4,
+    "groups": [
+      {
+        "group": "A · 视野圈 GfxCercleZoneVision（#18539）",
+        "id": 18539,
+        "props": 31,
+        "values": "Color=(255,255,255,255)；Width=360.0；ZoneVision=True；ConsiderObstacles=True；MultiplicateurAlphaNoObstacle=0.35；NombrePointPrecision=25；PlaqueSurLeSol=True；无 DirectionalBlipping / AngleEnDegrePourFadeAlphaNoObstacle / ColorSmoke / RayTrace；VVD #18549→Calque_Chemins。",
+        "note": "唯一 ZoneVision=True；唯一 NombrePointPrecision=25；唯一 MultiplicateurAlphaNoObstacle=0.35。"
+      },
+      {
+        "group": "B · 最大射程圈 GfxCercleCheminPorteeMax（#18540）",
+        "id": 18540,
+        "props": 31,
+        "values": "Color=(255,66,0,255)；Width=2159.999755859375；DirectionalBlipping=True；MultiplicateurWidthObstacle=1.1；MultiplicateurAlphaNoObstacle=1.0；AngleEnDegrePourFadeAlphaNoObstacle=1.0；NombrePointPrecision=15；TempsMaxCroissance=750；TempsMaxDecroissance=500；无 ConsiderObstacles / RayTrace / ZoneVision；VVD #18553→Calque_Chemins。",
+        "note": "普通最大射程圈；无 RayTrace / ConsiderObstacles。"
+      },
+      {
+        "group": "C · 带 Raytrace 的最大射程圈 GfxCercleCheminPorteeMaxRaytrace（#18541）",
+        "id": 18541,
+        "props": 33,
+        "values": "Color=(255,66,0,255)；Width=1440.0；RayTrace=True；ConsiderObstacles=True；DirectionalBlipping=True；MultiplicateurWidthObstacle=1.0；MultiplicateurAlphaNoObstacle=1.0；AngleEnDegrePourFadeAlphaNoObstacle=5.0；NombrePointPrecision=15；TempsMaxCroissance=750；TempsMaxDecroissance=500；VVD #18554→Calque_Chemins。",
+        "note": "唯一 RayTrace=True；唯一 Width=1440、Angle=5.0、MultiplicateurWidthObstacle=1.0；33 个属性（最全，只差 ColorSmoke / ZoneVision）。"
+      },
+      {
+        "group": "D · 散布圈 GfxCercleDispersion（#18546）",
+        "id": 18546,
+        "props": 30,
+        "values": "Color=(255,255,117,255)；Width=2159.999755859375；ColorSmoke=(255,255,255,255)；DirectionalBlipping=True；MultiplicateurWidthObstacle=1.1；MultiplicateurAlphaNoObstacle=1.0；AngleEnDegrePourFadeAlphaNoObstacle=1.0；NombrePointPrecision=15；PlaqueSurLeSol=True；无 TempsMaxCroissance / TempsMaxDecroissance / ConsiderObstacles / RayTrace / ZoneVision；VVD #18558→Calque_Chemins。",
+        "note": "唯一 ColorSmoke；唯一缺少 TempsMax* 的对象（取类默认，未知）。"
+      }
+    ],
+    "by_id": [
+      {
+        "id": 18539,
+        "name": "GfxCercleZoneVision",
+        "props": 31,
+        "vvd": 18549,
+        "width": 360.0,
+        "color": [
+          255,
+          255,
+          255,
+          255
+        ],
+        "missing": [
+          "AngleEnDegrePourFadeAlphaNoObstacle",
+          "DirectionalBlipping",
+          "ColorSmoke",
+          "RayTrace"
+        ],
+        "flags_on": [
+          "PlaqueSurLeSol",
+          "ZoneVision",
+          "ConsiderObstacles"
+        ]
+      },
+      {
+        "id": 18540,
+        "name": "GfxCercleCheminPorteeMax",
+        "props": 31,
+        "vvd": 18553,
+        "width": 2159.999755859375,
+        "color": [
+          255,
+          66,
+          0,
+          255
+        ],
+        "missing": [
+          "ConsiderObstacles",
+          "ColorSmoke",
+          "RayTrace",
+          "ZoneVision"
+        ],
+        "flags_on": [
+          "PlaqueSurLeSol",
+          "DirectionalBlipping"
+        ]
+      },
+      {
+        "id": 18541,
+        "name": "GfxCercleCheminPorteeMaxRaytrace",
+        "props": 33,
+        "vvd": 18554,
+        "width": 1440.0,
+        "color": [
+          255,
+          66,
+          0,
+          255
+        ],
+        "missing": [
+          "ColorSmoke",
+          "ZoneVision"
+        ],
+        "flags_on": [
+          "PlaqueSurLeSol",
+          "DirectionalBlipping",
+          "RayTrace",
+          "ConsiderObstacles"
+        ]
+      },
+      {
+        "id": 18546,
+        "name": "GfxCercleDispersion",
+        "props": 30,
+        "vvd": 18558,
+        "width": 2159.999755859375,
+        "color": [
+          255,
+          255,
+          117,
+          255
+        ],
+        "missing": [
+          "TempsMaxCroissance",
+          "TempsMaxDecroissance",
+          "ConsiderObstacles",
+          "RayTrace",
+          "ZoneVision"
+        ],
+        "flags_on": [
+          "PlaqueSurLeSol",
+          "DirectionalBlipping"
+        ]
+      }
+    ],
+    "field_value_counts": {
+      "_ShortDatabaseName": {
+        "GfxCercleZoneVision": 1,
+        "GfxCercleCheminPorteeMax": 1,
+        "GfxCercleCheminPorteeMaxRaytrace": 1,
+        "GfxCercleDispersion": 1
+      },
+      "AlphaExpansionMax": {
+        "128": 4
+      },
+      "AlphaExpansionMin": {
+        "32": 4
+      },
+      "AlphaMax": {
+        "128": 4
+      },
+      "AlphaMin": {
+        "128": 4
+      },
+      "AngularPrecision": {
+        "20.0": 4
+      },
+      "Color": {
+        "(255, 255, 255, 255)": 1,
+        "(255, 66, 0, 255)": 2,
+        "(255, 255, 117, 255)": 1
+      },
+      "GFxInstanceDirectRenderHandler": {
+        "ref:18548": 4
+      },
+      "Material": {
+        "TRAN[48] MultiRenderTypeMaterialPack_OnWater_Damage": 4
+      },
+      "MultiplicateurAlphaNoObstacle": {
+        "0.3499999940395355": 1,
+        "1.0": 3
+      },
+      "MultiplicateurWidthObstacle": {
+        "1.100000023841858": 3,
+        "1.0": 1
+      },
+      "NombrePointPrecision": {
+        "25": 1,
+        "15": 3
+      },
+      "PlaqueSurLeSol": {
+        "True": 4
+      },
+      "RatioLissage": {
+        "3.0": 4
+      },
+      "SizeMultiplierHelper": {
+        "ref:18551": 4
+      },
+      "Texture": {
+        "ref:18550": 4
+      },
+      "VertexCountPerSection": {
+        "3": 4
+      },
+      "ViewVariantDescriptor": {
+        "ref:18549": 1,
+        "ref:18553": 1,
+        "ref:18554": 1,
+        "ref:18558": 1
+      },
+      "VisibilityRange": {
+        "TRAN[4] JustAfterShadingScene": 4
+      },
+      "VisionCircleRenderer": {
+        "ref:18552": 4
+      },
+      "VitesseCroissance": {
+        "100000": 4
+      },
+      "VitesseCroissanceAlpha": {
+        "128": 4
+      },
+      "VitesseDecroissance": {
+        "300000": 4
+      },
+      "VitesseDecroissanceAlpha": {
+        "128": 4
+      },
+      "VitesseExpansionCroissanceAlpha": {
+        "130": 4
+      },
+      "VitesseExpansionDecroissanceAlpha": {
+        "400": 4
+      },
+      "Width": {
+        "360.0": 1,
+        "2159.999755859375": 2,
+        "1440.0": 1
+      },
+      "AngleEnDegrePourFadeAlphaNoObstacle": {
+        "<absent>": 1,
+        "1.0": 2,
+        "5.0": 1
+      },
+      "DirectionalBlipping": {
+        "<absent>": 1,
+        "True": 3
+      },
+      "TempsMaxCroissance": {
+        "750": 3,
+        "<absent>": 1
+      },
+      "TempsMaxDecroissance": {
+        "500": 3,
+        "<absent>": 1
+      },
+      "ConsiderObstacles": {
+        "True": 2,
+        "<absent>": 2
+      },
+      "ColorSmoke": {
+        "<absent>": 3,
+        "(255, 255, 255, 255)": 1
+      },
+      "RayTrace": {
+        "<absent>": 3,
+        "True": 1
+      },
+      "ZoneVision": {
+        "True": 1,
+        "<absent>": 3
+      }
+    }
+  },
+  "exe_evidence": [
+    "WarGame3.exe（D:/Program Files/Epic Games/WargameRedDragon/WarGame3.exe，30,103,040 B，SHA-256 FE70E785B8961A4F579F49111D3F319863ACE0170395471C984591B50482ECDE）只读字节扫描 + capstone 反汇编；未启动游戏、未改 NDF。",
+    "RTTI 继承链（.?AVTGfxDescriptorPathZonePortee@Eugen@@ 的 TypeDescriptor 0x1e8eb34，COL 0x1b83e30，CHD numBase=10）：TGfxDescriptorPathZonePortee → TGfxDescriptorPathBase → TGfxDescriptorWithGFxInstanceDirectRenderHandler → TGfxDescriptor → TBaseClass → TAbstractBaseClass → TWeakAndRefCountableWithVirtualDestructor → TWeakAndRefCountable → TSafeCountable → TClassWithVirtualDestructor。与 TGfxDescriptorPath 同级（都是 PathBase 的子类）。",
+    "类元数据：字段注册函数 @VA 0x970110–0x9704C5 使用类全局 [0x202d464]；该对象由 0x96a421–0x96a46d 以 type name 串 0x19914a8、基类元数据 [0x202d454]（TGfxDescriptorPathBase）、分配 0xe0 字节创建。字段名串块 0x19914c8–0x19916cc。",
+    "字段注册 24 个（NDF 实际用 22 个）：ZoneVision、RayTrace、VitesseCroissance、VitesseDecroissance、VitesseExpansionCroissanceAlpha、VitesseExpansionDecroissanceAlpha、VitesseCroissanceAlpha、VitesseDecroissanceAlpha、TempsMaxCroissance、TempsMaxDecroissance、TempsMinCroissance、TempsMinDecroissance、AlphaExpansionMax、AlphaExpansionMin、AlphaMax、AlphaMin、MultiplicateurWidthObstacle、MultiplicateurAlphaNoObstacle、AngleEnDegrePourFadeAlphaNoObstacle、RatioLissage、NombrePointPrecision、ConsiderObstacles、VisionCircleRenderer、ColorSmoke。其中 TempsMinCroissance（0x19915ac，偏移 0x98）/ TempsMinDecroissance（0x19915c0，偏移 0x9c）不在 NDF schema。",
+    "字段偏移（反汇编 push imm）：VitesseCroissance 0x88、VitesseDecroissance 0x8c、TempsMaxCroissance 0x90、TempsMaxDecroissance 0x94、VitesseExpansionCroissanceAlpha 0xa0、VitesseExpansionDecroissanceAlpha 0xa4、VitesseCroissanceAlpha 0xa8、VitesseDecroissanceAlpha 0xac、AlphaExpansionMax 0xb0、AlphaExpansionMin 0xb4、AlphaMax 0xb8、AlphaMin 0xbc、MultiplicateurWidthObstacle 0xc0、MultiplicateurAlphaNoObstacle 0xc4、AngleEnDegrePourFadeAlphaNoObstacle 0xc8、RatioLissage 0xcc、NombrePointPrecision 0xd0、ConsiderObstacles 0xd4、VisionCircleRenderer 0xd8、ColorSmoke 0xdc；0xe0 分配与最后一个偏移 0xdc+4 吻合。",
+    "字段来源拆分（NDF 35 = 2+1+10+22）：TGfxDescriptor 2（VisibilityRange、_ShortDatabaseName）+ TGfxDescriptorWithGFxInstanceDirectRenderHandler 1（GFxInstanceDirectRenderHandler）+ TGfxDescriptorPathBase 10（PlaqueSurLeSol、DirectionalBlipping、Color、AngularPrecision、VertexCountPerSection、ViewVariantDescriptor、Material、Texture、Width、SizeMultiplierHelper）+ 本类 22（其余）。PathBase 注册在 @VA 0x96fbc0–0x97010e（25 字段），其中 15 个本类 NDF 不声明。",
+    "EXE 字符串检索：GfxCercleZoneVision / GfxCercleDispersion 各 1 次，GfxCercleCheminPorteeMax 2 次（自身 + 作为 ...MaxRaytrace 的前缀），都只在 TBaseUniteConstantes 字段名块 0x15a3ea8–0x15a4084 内；没有按这些短名查表的独立字符串。说明引擎通过 TBaseUniteConstantes 的 4 个字段使用它们，而不是按 _ShortDatabaseName 查找。",
+    "运行时类名 RTTI 存在：TGfxInstancePathZonePortee、TGfxInstancePathBase、TGfxInstancePath（re_rtti.txt:5872–5873；字符串 0x1a915c4 起）。说明描述符由运行时 path 实例类消费；未进一步反汇编其行为。"
+  ],
+  "pitfalls": [
+    "不是单位模块：没有 ControllerName/InitStage，不进 Modules；T-34 #19914（BFS 295 对象）和 4,846 个单位根全部 0 可达。别到单位页或模块表里找它。",
+    "它不保存射程半径。类名里的 Portee 只是「射程区域圈」这个视觉族名；真正的半径来自 TScannerConfigurationDescriptor.PorteeVision / DetectionTBA 与武器/弹药射程数值。Width 是线的粗细，VisibilityRange 是渲染 pass token，二者都不是射程。",
+    "全库只有 4 个实例，各自被唯一 TBaseUniteConstantes #18529 的 4 个字段引用；改任意一个都是全游戏所有单位/阵营/模式的同一个圈。先 clone 目标 ZonePortee 再改 #18529 的字段，不要直接改原对象。",
+    "不要 clone #18529 本身来「局部化」：它是 top=True、0 入边、全库唯一的全局单例，引擎按这个唯一对象取常量；克隆出的新 TBaseUniteConstantes 多半无人引用。",
+    "共享下游先 clone：#18548（47 入边/5 类）、#18551（17）、#18550（15）、#18559（5）、#18552（4，全是本类但会影响全部四个圈）。直接改它们会波及 TGfxDescriptorPath、InfoPanel3D 等其它类。",
+    "有两个 VVD：#18549/#18553/#18554/#18558 各属一个 ZonePortee，RenderLayerName 都是 Calque_Chemins；#18552 自己的 VVD #18560 是 Calque_VisionCircle。改哪一层会生效、二者如何分工未知。层名 TableString 必须在 scene.ndfbin 的 TRenderLayer 中存在；不能自造。",
+    "NDF 严格 schema：本类只能写 35 个声明属性。PathBase 的 ArrowLength / UseCurvature / EndPathShapeMode / GrowingDuration / OpacityControlByFloat 等 15 个、TGfxDescriptor 的 SousElements / InvisibleAtStart、以及 EXE-only 的 TempsMinCroissance / TempsMinDecroissance 都不在 schema，写了会被拒。不要照抄 TGfxDescriptorPath 的字段。",
+    "稀疏实例：缺字段 = 用类默认，不等于显式 False/0。DirectionalBlipping（3/4）、ConsiderObstacles（2/4）、RayTrace/ZoneVision/ColorSmoke（1/4）的缺失值的实际效果未知。",
+    "Material=TRAN[48] MultiRenderTypeMaterialPack_OnWater_Damage 的命名奇怪（水面/受损），且全库只有这 4 个 ZonePortee 的 Material 用它。不要仅凭名字判为坏引用；它是四个圈共用的真实 Material 候选，替换前先单变量测试。TRAN 是全局名字池，不是材质文件路径。",
+    "ColorSmoke 只出现在散布圈 #18546；它与烟幕模块/TSmoke 没有任何 ObjectReference 关系。TSmoke 本身没有颜色字段——改 ColorSmoke 不会通过 NDF 改变烟幕单位的烟色（很可能只是散布/提示 UI 色）。",
+    "4 个对象都没有 ClassNameForDebug；_ShortDatabaseName 只是元数据，EXE 里没有独立的按名查表串。用对象 id（18539/18540/18541/18546）定位；不要把 _ShortDatabaseName 当作硬编码索引改写。",
+    "data/editor/project.json 里 4 个 id/类名 0 命中，/unit 从 T-34 走不到本类；core/deep_clone.py 的 CLONE_CLASSES 不含本类及其下游。需要直接编辑实验 NDF 或先导入/编写专门的对象。",
+    "四个对象是 4 种不同配置，不是重复：例如 #18540 与 #18541 虽同为橙色最大射程圈，但 #18541 有 RayTrace+ConsiderObstacles、Width 1440、Angle 5.0、MultiplicateurWidthObstacle 1.0；不能互换。",
+    "Alpha* 字段的刻度（是否 0..255）未验证；在测试前不要假设 128 就是 50% 透明，也不要直接把 4 个全改到极端值作为「安全」修改。",
+    "传引用是弱类型 (object id, class id)：把 #18529 字段改到 clone 时必须指向同类 TGfxDescriptorPathZonePortee；改成别的类不会变成另一种效果，可能直接失效/报错。",
+    "全部运行效果未测（tests 均 not_run）。静态数据只能证明样式与引用结构；哪条圈在什么操作下显示、RayTrace/ConsiderObstacles 的视觉结果都要实机验证。"
+  ],
+  "evidence": [
+    "数据基准：data/ndf/everything.ndfbin，1,578,004 B，SHA-256 6B829A65C485346A03117F9074B1772198ACC3FC28195ABE923513B8799DC2C8；core/ndf.py 重载 126,019 对象 / 375 类 / 1,996 属性 / 30,362 字符串 / 16,219 TRAN / 30,258 top 对象。",
+    "TGfxDescriptorPathZonePortee：class_id 45，4 个对象 #18539、#18540、#18541、#18546；4/4 top=True；4/4 无 ClassNameForDebug；声明属性 35 个（schema_reference.json:3799 起；UNIT_SCHEMA.md:437 的 4/35 一致）。",
+    "逐对象属性数：#18539=31、#18540=31、#18541=33、#18546=30；合计 125/140 个属性槽（89.29%）。27 个字段 4/4、4 个字段 3/4（AngleEnDegrePourFadeAlphaNoObstacle、DirectionalBlipping、TempsMaxCroissance、TempsMaxDecroissance）、1 个 2/4（ConsiderObstacles）、3 个 1/4（ColorSmoke、RayTrace、ZoneVision）。全部 35 个声明字段都至少被一个对象填充。",
+    "入边：4 条，全部来自 TBaseUniteConstantes #18529 的 4 个字段（每对象恰好 1 条）。全库没有其它对象/字段引用这 4 个 id。反向祖先闭包= {#18529}（1 个对象）。#18529 自身入边 0、top=True、全库唯一 TBaseUniteConstantes、19 字段。",
+    "出边：20 条 ObjectReference / 8 个 distinct 目标（每对象恰好 5 条）：#18548×4、#18550×4、#18551×4、#18552×4、4 个不同 VVD 各 1；另每对象 2 条 TransTableReference（VisibilityRange TRAN[4]、Material TRAN[48]）。无 List/Map/Vector/Blob 字段，无嵌套引用。",
+    "下游入度复核：#18548=47（Path 13 + 本类 4 + InfoPanelEtiquette3D 25 + DebugLabel 4 + Texte 1）；#18550=15（Path 11 + 本类 4）；#18551=17（Path 13 + 本类 4）；#18552=4（仅本类）；#18549/#18553/#18554/#18558 各 1（仅各自 ZonePortee）；#18559=5（#18551、#115029、#115030、#115039、#115102）；#18560=1（#18552）。",
+    "可达性：T-34 #19914 BFS=295 对象，0 命中；全部 4,846 个单位根（TUniteDescriptor 2,641 + TUniteAuSolDescriptor 2,204 + TUniteDescriptorBarycentre 1）0 命中；这 4 个对象唯一可从 #18529 到达（4/4 在用，无孤儿）。",
+    "值分布（完整见 distribution.field_value_counts）：Color 白 1 / 橙 2 / 淡黄 1；Width 360×1 / 2160×2 / 1440×1；VisibilityRange 全 TRAN[4]；Material 全 TRAN[48]；Texture 全 #18550；handler 全 #18548；helper 全 #18551；renderer 全 #18552；VVD 4 个各 1 且层名均 Calque_Chemins；AngularPrecision 全 20.0；VertexCountPerSection 全 3；RatioLissage 全 3.0；AlphaExpansionMin 全 32；AlphaExpansionMax/AlphaMax/AlphaMin 全 128；VitesseCroissance 全 100000；VitesseDecroissance 全 300000；VitesseExpansionCroissanceAlpha 全 130；VitesseExpansionDecroissanceAlpha 全 400；VitesseCroissanceAlpha/VitesseDecroissanceAlpha 全 128。",
+    "颜色/标志/动画的差异：#18539 唯一 ZoneVision+ConsiderObstacles+AlphaNoObstacle 0.35+NombrePointPrecision 25；#18541 唯一 RayTrace+ConsiderObstacles+Width 1440+Angle 5.0+MultiplicateurWidthObstacle 1.0；#18546 唯一 ColorSmoke 且缺 TempsMaxCroissance/TempsMaxDecroissance；#18540 是唯一有 Temps* 的普通 Max 圈。",
+    "VVD 层名：#18549/#18553/#18554/#18558 → 'Calque_Chemins'（STRG 5906）；#18552 的 VVD #18560 → 'Calque_VisionCircle'（STRG 5908）。两者都已在 TViewVariantDescriptor 深档核对存在于 scene.ndfbin 的 TRenderLayer。TViewVariantDescriptor 全库 26 条入边中本类贡献 4 条。",
+    "TBaseUniteConstantes #18529 的 4 个圈字段在 EXE 字段名块 0x15a3fc0/0x15a3fd4/0x15a3ff0/0x15a4070；#18529 的字段名块 0x15a3ea8–0x15a4084。4 个名字同时也是 4 个 _ShortDatabaseName。",
+    "EXE（只读）：RTTI 链见 exe_evidence；字段注册函数 0x970110–0x9704C5 注册 24 个字段名，NDF 用其中 22 个；TempsMinCroissance/TempsMinDecroissance 未入 schema；类对象分配 0xe0 字节。",
+    "本地工程/克隆能力核对：data/editor/project.json 对 18539/18540/18541/18546、GfxCercleZoneVision、TGfxDescriptorPathZonePortee、18529 均 0 命中；core/deep_clone.py:19-32 的 CLONE_CLASSES 不含本类、TViewVariantDescriptor、TVisionCircle3Renderer、TResourceTexture、TPathAndArrowSizeMultiplierHelper。"
+  ],
+  "sources": [
+    "docs/modules/DEEP_PLAN.md §2（深度档案字段与验收标准）",
+    "data/reports/schema_reference.json:3799 起 → TGfxDescriptorPathZonePortee（objects=4；35 props；samples 等）",
+    "data/ndf/everything.ndfbin（1,578,004 B，SHA-256 6B829A65C485346A03117F9074B1772198ACC3FC28195ABE923513B8799DC2C8；本轮全库只读重算）",
+    "WarGame3.exe（D:/Program Files/Epic Games/WargameRedDragon/WarGame3.exe，30,103,040 B，SHA-256 FE70E785B8961A4F579F49111D3F319863ACE0170395471C984591B50482ECDE）只读扫描 + capstone",
+    "archive/shelved/reverse_engineering/re_rtti.txt:5764–5775、5872–5873（TGfxDescriptorPathZonePortee / TGfxInstancePathZonePortee RTTI 名）",
+    "docs/modules/deep/TGfxDescriptorPath.md 与 data/modules/deep/TGfxDescriptorPath.json（batch20：PathBase 25 字段来源、共享 #18548/#18550/#18551/#18559、NDF 20 字段基线）",
+    "docs/modules/deep/TViewVariantDescriptor.md 与 data/modules/deep/TViewVariantDescriptor.json（batch18：4 条本类入边、Calque_Chemins / Calque_VisionCircle 层名与 scene.ndfbin 核对）",
+    "docs/modules/deep/TGfxDescriptorInfoPanelEtiquette3D.md（#18548 47 入边的 5 类拆分）",
+    "docs/modules/deep/TSmokeModuleDescriptor.md §5.3（ColorSmoke 只是射程/散布圈 UI 色，TSmoke 无颜色字段）",
+    "docs/modules/deep/TScannerConfigurationDescriptor.md（PorteeVision/DetectionTBA 的数值语义，例如 T-34 #36337=260000 → 3500m）",
+    "docs/NDF_DATA_GRAMMAR.md §1.2–1.4（严格 schema、无继承、稀疏实例、弱类型引用）",
+    "docs/UNIT_SCHEMA.md:437（TGfxDescriptorPathZonePortee 4 实例 / 35 字段）；docs/modules/00-overview.md（总览与跨组结论）",
+    "archive/research/WGRD-Mod-Toolkit-src/Mod-SDK-Public/src/content/docs/parameters/visuals.md（查过：只讲材质/贴图/模型/动画；无 Portee / GfxCercle / ZonePortee / PathZonePortee 命中）",
+    "archive/research/WGRD-Mod-Toolkit-src/Mod-SDK-Public/src/content/docs/parameters/movement-sensors.md、weapons.md（PorteeVision / PorteeMaximale 等数值语义旁证）",
+    "archive/research/rd_mod-src/development/docs/*.md 与 development/README.md（查过 GfxCercle / ZonePortee / PathZone / TVisionCircle：0 命中；射程换算 ×7/520 旁证）",
+    "web 搜索 \"TGfxDescriptorPathZonePortee\" / \"GfxCercleZoneVision\" / \"GfxCercleDispersion\"：没有相关社区结果；仅命中贴吧《战争游戏：红龙》修改教程的 PorteeVision 字段映射（http://c.tieba.baidu.com/p/5304514963，623=PorteeVision）可作为数值语义旁证，不是本类文档。",
+    "data/editor/project.json（4 个 id/类名 0 命中）；core/deep_clone.py:19–32（CLONE_CLASSES 不含本类及下游）"
+  ],
+  "tests": [
+    {
+      "id": "T-ZP-01-color-width-vision",
+      "status": "not_run",
+      "what": "克隆 TGfxDescriptorPathZonePortee #18539（GfxCercleZoneVision）→ ZP1，先只改 Color=(255,0,255,255)，再（第二次运行）只改 Width=720；把 TBaseUniteConstantes #18529.GfxCercleZoneVision 指向 ZP1，其它三个圈不动。进遭遇战选中一个有对地视野的侦察/地面单位，用游戏内显示视野圈的操作（选中/悬停/范围显示键，按实际键位）观察圈颜色/粗细是否随 ZP1 变，并对比基线（白、360）。",
+      "result": "not_run（未启动游戏）。判读：视野圈从白→洋红、变粗 → Color/Width 生效，且 Width 为线宽而非半径；若完全不变，先确认显示触发是否真的是 GfxCercleZoneVision，或圈由别的系统/渲染路径绘制。"
+    },
+    {
+      "id": "T-ZP-02-dispersion-colorsmoke",
+      "status": "not_run",
+      "what": "克隆 #18546（GfxCercleDispersion）→ ZP4，改 Color=(0,200,255,255)、Width=720、ColorSmoke=(255,0,0,255)；把 #18529.GfxCercleDispersion 指向 ZP4。用有散布的炮兵/迫击炮进入瞄准/射击预览（显示散布圈），观察圈线色/宽度与圈内/落点提示是否变化。再做只改 ColorSmoke 的对照（Color/Width 保持原值）。",
+      "result": "not_run。判读：圈的线色/粗细随 Color/Width 变 → 本类控制散布圈外观；ColorSmoke 若有独立的烟/落点颜色变化 → 它是散布辅助色；若只改 ColorSmoke 无任何画面变化 → 可能是预留字段或作用在未发现的提示上。它不是 TSmoke 的烟色。"
+    },
+    {
+      "id": "T-ZP-03-max-vs-raytrace",
+      "status": "not_run",
+      "what": "克隆 #18540（Max）与 #18541（MaxRaytrace）→ M、R；M.Color=(0,0,255,255)、R.Color=(0,255,0,255)，各自 Width 加大；分别把 #18529.GfxCercleCheminPorteeMax→M、GfxCercleCheminPorteeMaxRaytrace→R。选直射武器单位，在开阔地视线清晰、以及把目标放到建筑/山体后（视线被挡）两种情况下显示最大射程圈，观察哪一个字段对应哪一种圈。再在 M 上设 RayTrace=True、ConsiderObstacles=True，在 R 上分别翻 False 对照。",
+      "result": "not_run。判读：绿色圈只在被地形遮挡时出现/被裁剪 → RayTrace 是遮挡感知版；蓝色圈在另一状态出现 → 两个字段对应两种上下文或绘制模式。若都不显示，可能触发不是「最大射程」的通常显示，记入 open_questions。"
+    },
+    {
+      "id": "T-ZP-04-alpha-animation",
+      "status": "not_run",
+      "what": "克隆 #18539 三次：A: AlphaMax=AlphaMin=255；B: AlphaMax=AlphaMin=64；C: VitesseCroissance=10000、VitesseDecroissance=30000、TempsMaxCroissance=3000、TempsMaxDecroissance=2000（原值各 ÷10 / ×4）。逐个替换 #18529.GfxCercleZoneVision，观察圈出现→展开→淡出/消失的时长与透明度，并截图比较。",
+      "result": "not_run。判读：改 Alpha 后静态透明度明显变 → alpha 刻度是 0..255 且字段生效；改速度/时间后展开/收缩时长明显变 → 动画字段是活的；若完全无时间变化，这些字段可能只在某些状态（淡入淡出/切换）生效。"
+    },
+    {
+      "id": "T-ZP-05-raytrace-sampling",
+      "status": "not_run",
+      "what": "在 #18541 的克隆上分别单变量：NombrePointPrecision 15→5；RatioLissage 3→0；AngularPrecision 20→45；VertexCountPerSection 3→4。把克隆接回 #18529.GfxCercleCheminPorteeMaxRaytrace，对着障碍物边缘/开阔地观察圈轮廓是否更粗糙、更平滑、采样角变化或带形变化。",
+      "result": "not_run。判读：NombrePointPrecision 小 → 多边形更粗；RatioLissage 改 → 轮廓平滑度变化；AngularPrecision 改 → 采样角精度变化；VertexCountPerSection 改 → 圈带截面/形状变化。若都不变，可能这些字段只在 raytrace 或某些状态使用。"
+    },
+    {
+      "id": "T-ZP-06-renderer-layer-shared",
+      "status": "not_run",
+      "what": "克隆 #18552（TVisionCircle3Renderer）和 #18560（TViewVariantDescriptor；RenderLayerName 从 Calque_VisionCircle 改为 scene 中已有层如 Calque_Chemins / Calque_Fleche_GD），把四个 ZonePortee 的 VisionCircleRenderer 全指向克隆渲染器，观察圆层叠顺序/遮挡是否变化；另单独把 #18549（#18539 自己的 VVD）的 RenderLayerName 改到另一已有层，看哪个 VVD 影响可见层；再在克隆渲染器把 MinRadiusToBeVisible 250→2000 看小圈是否消失。",
+      "result": "not_run。判读：改 #18560 层 → 圈层变化则 renderer 的 VVD 生效；只改 #18549 → 若变化则 ZonePortee 自己的 VVD 生效；MinRadiusToBeVisible 变化 → 阈值生效。层名必须在 scene.ndfbin 的 TRenderLayer 里存在。"
+    },
+    {
+      "id": "T-ZP-07-flags",
+      "status": "not_run",
+      "what": "克隆 #18539，A: ZoneVision=False；克隆 #18540，B: ConsiderObstacles=True；克隆 #18541，C: RayTrace=False 且 ConsiderObstacles=False；分别接回 #18529 对应字段。比较视野圈/最大射程圈在开阔地与障碍后是否改变、是否出现不同绘制或方向性闪烁。另在 #18540 克隆上加 DirectionalBlipping=False 做对照。",
+      "result": "not_run。判读：某标志翻转导致圈形状（是否被障碍裁剪）、出现状态或闪烁变化 → 该 Bool 语义成立；若完全不变，该标志可能当前画面不生效或默认值不同。ZoneVision 与 ConsiderObstacles 在 #18539 上同时出现，需要在 #18540 上分别加、分开判断。"
+    }
+  ],
+  "open_questions": [
+    "四个圈的确切触发与对应 UI 操作：选中单位/悬停武器/按范围显示键时分别显示哪一个？ChéminPorteeMax 的「Chemin」具体指什么（最大射程、可移动距离还是路径校验）？需实机确认（T-ZP-01/03）。",
+    "GfxCercleCheminPorteeMax（#18540）与 GfxCercleCheminPorteeMaxRaytrace（#18541）的分工：是两种显示上下文，还是 RayTrace=开启后地形裁剪、其它情形回退到 #18540？",
+    "字段单位：Width 是否世界单位、AngularPrecision 是否度、NombrePointPrecision 的「点」是采样点还是精度档、RatioLissage 是系数还是次数、Vitesse*/Temps* 的计时单位。",
+    "AlphaMax/AlphaMin/AlphaExpansionMax/AlphaExpansionMin 的刻度是否 0..255；128 是否=50% 透明；它们与 Color.A 如何叠加。",
+    "MultiplicateurWidthObstacle / MultiplicateurAlphaNoObstacle / AngleEnDegrePourFadeAlphaNoObstacle / RatioLissage / ConsiderObstacles / RayTrace 的具体几何含义与相互作用（是障碍裁剪、边界加深，还是无遮挡段淡化）。",
+    "ZoneVision=True 的精确作用：它是否只是「这是视野圈」的标记，还是启用额外绘制/与 ConsiderObstacles 联动？在 #18540 上把它设 True 是否会表现成视野圈？",
+    "DirectionalBlipping 在 PathBase 的 Path 13 个里 0 填、ZonePortee 3/4 填 True 的用途；「定向闪烁」是方向相关还是仅开关，缺省值多少。",
+    "Material=TRAN[48] MultiRenderTypeMaterialPack_OnWater_Damage 的命名异常是历史/命名凑巧还是错误索引？它全库仅被本类 4 个对象用作 Material，无法从数据判断是否健康；若圈显示正常可暂视为有意。",
+    "两个 VVD 的分工：ZonePortee.ViewVariantDescriptor（Calque_Chemins）与 TVisionCircle3Renderer.ViewVariantDescriptor（Calque_VisionCircle）到底哪个决定圆的可见层？为什么 4 个 ZonePortee 的 VVD 各独占却同层名？",
+    "ColorSmoke 只出现在 #18546 且值全白；它画在哪里（散布范围内部？烟幕提示？）是否会单独着色？与 TSmoke 烟幕外观确无引用，但它是否会向烟幕渲染提供颜色未知。",
+    "EXE-only 的 TempsMinCroissance / TempsMinDecroissance（偏移 0x98/0x9c）默认值和单位；是否可通过非严格写入/字节级 patch 设置？strict schema 会拒。",
+    "PathBase 的 15 个未声明字段（ArrowLength、ArrowWidth、UseCurvature、EndPathShapeMode、OpacityControlByFloat 等）与 TGfxDescriptor 的 SousElements/InvisibleAtStart 能否对 ZonePortee 对象通过非 NDF 工具写入并生效？当前 NDF 不序列化它们。",
+    "#18529 没有 NDF 入边，但引擎必然要在运行时找到它；是 RTTI/按类名查找还是顶层常量表？这决定「克隆并替换 #18529」是否可行（本档案只建议改它的字段，不建议克隆它）。",
+    "修改这 4 个全局样式后是否需要重载/重启游戏、是否热更新；圈是按单位缓存还是每次显示都从 #18529 读取？",
+    "四个圈是否对所有游戏模式（遭遇战、战役、回放、军械库预览）都存在/使用同样的 #18529；目前只按 encounter 类测试设计。",
+    "全部运行效果均未实测；tests 只是实验规格（not_run）。"
+  ],
+  "dossier_author": "deep-pathzoneportee",
+  "updated": "2026-12-22"
+}

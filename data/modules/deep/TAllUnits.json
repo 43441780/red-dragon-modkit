@@ -1,0 +1,446 @@
+{
+  "class": "TAllUnits",
+  "title_zh": "全部单位总表（全局可玩单位名册）",
+  "status": "needs_user",
+  "confidence": "确定",
+  "confidence_note": "结构、计数、引用、名单关系和字节布局均为本轮对 data/ndf/everything.ndfbin 的全量只读重算（126,019 对象 / 375 类 / 1,996 属性 / 385,812 条 ObjectReference，含 MapList 的 key+value）。运行时用途、两个缺席单位的原因、顺序/删除语义未实测（见 open_questions / tests）。",
+  "summary": "TAllUnits 是 NDF 的全局单例总表（唯一实例 #18632）：唯一字段 PlayableUnits 是 2,225 个单位的对象引用列表，= 2,202 个 TUniteAuSolDescriptor（#18633..#20834 连续）+ 23 个 FOB 建筑（TUniteDescriptor，#20835..#20857 连续）；恰好是全部 2,204 个 AuSol 去掉两个 ShowInMenu 全 False 的隐藏单位（Unit_HEMTT_E3 #113400、Unit_Mirage_IIIE2Z_SA #113417），并且等于 OtanUnitIds ∪ PactUnitIds 再减去 Mirage。它没有 NDF 入边，是 EXPR 命名的根（$/GFX/Everything/AllUnits）与 TOPO 根；新单位要进游戏可玩名单，就在这个共享列表末尾登记。",
+  "what_it_does": "TAllUnits 是 NDF 数据侧的“全部可玩单位”总名册（class id 80，唯一实例 #18632，无 ClassNameForDebug，唯一声明属性 PlayableUnits）。PlayableUnits 是 2,225 项的 List<ObjectReference>：2,202 个 TUniteAuSolDescriptor（含步兵/车辆/飞机/舰船等全部单位，#18633..#20834）加 23 个 Building_FOB_* 前哨建筑（TUniteDescriptor，#20835..#20857）；目标 id 的集合恰好是连续区间 [18633,20857] 的每一个对象，顺序严格升 id，无重复、无缺号、无悬空引用，元素 class id 只有 81（AuSol）和 82（FOB）。它靠命名根而不是对象引用被找到：在 126,019 个对象的所有属性（含 MapList 的 key 与 value）里没有任何 ObjectReference 指向 #18632（0 条），但它 TOPO top=True，且 EXPR 树里有唯一一条 `$/GFX/Everything/AllUnits` → #18632 的路径；RTTI 里还有 `Eugen::IA::TAllUnits` 与 `TSingleton<Eugen::IA::TAllUnits,0a>`。这两点合起来说明引擎是按类型/命名根取这个单例，而不是从单位对象反向引用它——所以它不出现在 /unit 的任何单位模块图里。从数据关系看，它是“最宽的全局可玩名单”：PlayableUnits 的每一项都至少在 OtanUnitIds 或 PactUnitIds 之一；PlayableUnits = (Otan ∪ Pact) − {Unit_Mirage_IIIE2Z_SA}（Mirage 仍在 Otan 池但不在本表），而牌组资格、可见性、限额还由阵营池、UnitTypeTokens、ProductionYear、TDeckConstraints、TLimitationPerUnit 等分别控制。旧项目实验（唯一 DescriptorId + 本表 + OtanUnitIds）曾让军械库可用单位数 2186→2187，说明这个名单参与可玩单位登记；但“只加这一张表是否足够、引擎究竟在哪一步读它”没有受控实验（见 open_questions）。",
+  "how_to_use": "① 定位（不能在 /unit 的单位页里钻取：从 T-34 没有任何路径到它，0 入边）：`python core/ndf_explore.py object 18632 --depth 1`，或 `class-objs TAllUnits`；类名/属性名在 STRG 无字面量，按 class（id 80）或 id 找。② 新单位登记（rd_mod AWACS/SPECIAL/DATALINK/ENGINEER 等已用配方）：克隆/新建单位对象与唯一 DescriptorId；在 PlayableUnits 末尾 append `new_unit` 的 ObjectReference；同时把新 unit 以空闲键（当前可接 1500 / 983，键 1..N 连续）追加到 TShowRoomDeckSerializer.OtanUnitIds 或 PactUnitIds（同阵营）；再按需补 EXPR 的 `$/GFX/Everything/Descriptor_Unit_<新>`（以及 `Descriptor_Company_<新>`）、本地化、CompanyUnit/Company 私有克隆等。rd_mod 明说 TAllUnits.PlayableUnits、PactUnitIds、EXPR/TRAN 是不同入口，只加组卡 ID 不足以保证存档跨启动恢复。③ 隐藏/恢复原版单位：社区手册的做法是改 TUniteAuSolDescriptor.ShowInMenu[0] False→True（并替换 TypeUnit 模块）；本表的两个缺席者是否补回见 open_questions，不要默认补。④ 删除/隐藏时先从本表移除该引用（同时检查 Otan/Pact 是否也要移除）；不要删除单位对象本身，它在 TLimitationPerUnit 等表还有大量入边。⑤ 原始字节（everything.ndfbin 解压后的 header+body 偏移）：对象 #18632 在 1261614；+0 u32=80（class）、+4 u32=436（prop id）、+8 u32=0x11（List）、+12 u32=2225（count）、+16 起每项 16 字节 `[9][0xBBBBBBBB][target id][target class id]`；首项 (9, 0xBBBBBBBB, 18633, 81)，第 2202 项 (…, 20835, 82)，末项 (…, 20857, 82)。手工追加要插 16 字节、改 obj+12 的 count、并重建 OBJE 偏移与 TOC（旧 archive/shelved/tools_legacy/add_playable.py 做过；rd_mod Editor.patch 的数组方式更安全）。不要 clone TAllUnits 到每个单位：它是 deep_clone 白名单里的全局共享根。",
+  "key_fields": [
+    {
+      "name": "PlayableUnits",
+      "type": "List",
+      "meaning": "全局可玩单位（可出场单位描述符）的扁平 List<ObjectReference>，没有 key、没有 ExperienceLevel；元素是 (目标对象 id, 目标 class id)，class id 只能是 81=TUniteAuSolDescriptor 或 82=TUniteDescriptor(FOB)。它是 2,225 项的完整名单，而不是牌组/限额规则：每项都至少在 OtanUnitIds/PactUnitIds 之一；同时包含 27 个无 UnitTypeTokens 的战役/教程/AI 变体与 39 个 ShowInMenu[0]=False 的隐藏单位，所以“在 playable 名单”≠“军械库可见/任意牌组可选”。",
+      "typical": "唯一实例 #18632 上 1/1 填；List[2225]：TUniteAuSolDescriptor 2,202 + TUniteDescriptor 23（全部 Building_FOB_*）。目标 id 恰为 18633..20857 连续整段；无重复/悬空；顺序=对象 id 升序（覆盖原始 AuSol 后顺序追加 23 个 FOB）。分布：ShowInMenu (T,T,T,T,T) 1,863 / (T,F,F,F,F) 300 / (F,T,T,T,T) 39；无 UnitTypeTokens 27；IsPrototype=True 334；Nationalite 有值 905（全为 1）；Factory 3:218, 6:294, 7:263, 8:398, 9:231, 10:243, 11:167, 12:65, 13:323；MotherCountry 23 国码。",
+      "edit_tip": "新单位：append（不要插队/去重）一个指向新 unit 的 ObjectReference；同时登记 OtanUnitIds 或 PactUnitIds、EXPR 导出路径、唯一 DescriptorId 与新公司（详见 TUniteAuSolDescriptor 深档）。只把 Company_* 或模块放进来是错的（本表只收 unit/FOB；现表全部目标 class 仅 81/82）。不要复制 TAllUnits/TAllUnits 对象；它是全库共享单例，改一处影响所有可玩单位，改前备份。要移除：删/移这一条 ref（必要时同时从阵营池删），不要删 unit 本体（TLimitationPerUnit 等仍有大量入边）。两个全 False 的隐藏单位（HEMTT_E3、Mirage_IIIE2Z_SA）不在表内，别擅自补；它们都还有 EXPR 路径。原始编辑时 count 在 obj+12，元素 16B/项且带 class id；val.off 在解析器里指向列表尾部，别拿它当元素起点。"
+    }
+  ],
+  "relations": {
+    "references": [
+      "TUniteAuSolDescriptor — PlayableUnits 2,202 条（2,202/2,225=99.0%），即 #18633..#20834 全部连续 id；全库 2,204 个 TUniteAuSolDescriptor 里只有 #113400 Unit_HEMTT_E3、#113417 Unit_Mirage_IIIE2Z_SA 不在表内。",
+      "TUniteDescriptor — 23 条，全部是 Building_FOB_*（#20835..#20857，class id 82；ANZ、CAN、CHINE、CZ、DK、FIN、FR、HOL、ISR、ITA、JAP、NK、NOR、OTAN、POL、RDA、RFA、ROK、SA、SWE、UK、Varsovie、YUG）。本表不含 2,227 个 Company_*、360 个 Missile_*、Smoke/Fire 等 TUniteDescriptor。",
+      "无其它目标：TAllUnits 的唯一属性 PlayableUnits 产生 2,225 条出边，去重后 2,225 个不同目标、无悬空；全库 385,812 条引用（含 MapList key+value）都扫过。"
+    ],
+    "referenced_by": [
+      "ObjectReference 入边 = 0（126,019 对象的所有属性递归，MapList 的 key 与 value 都算；没有任何对象引用 #18632）。",
+      "EXPR 命名根 1 条：$/GFX/Everything/AllUnits → #18632（全 EXPR 树 15,877 条路径里唯一名称含 AllUnits 的项）；TOPO 根表 top=True（全部 30,258 个 top 对象之一，不特殊）。",
+      "引擎侧（间接证据，非 NDF 边）：archive/shelved/reverse_engineering/re_rtti.txt:6691-6692 有 `. ?AVTAllUnits@IA@Eugen@@` 与 `TSingleton<VTAllUnits@IA@Eugen@@,...>`（RTTI 记录），与“全局单例+EXPR 根”一致。",
+      "所有 2,225 个表项各自还有直接的 EXPR 路径（AuSol: $/GFX/Everything/Descriptor_Unit_<name>；FOB: $/GFX/Everything/Descriptor_Building_FOB_<国家>）；两个表外单位也各有 Descriptor_Unit_HEMTT_E3 / Descriptor_Unit_Mirage_IIIE2Z_SA 的 EXPR 路径。"
+    ],
+    "in_t34": "不在 T-34 的引用闭包里（T-34 #19914 出发的 295 个对象里没有 TAllUnits；它 0 入边也不可能被单位指向）。方向相反：Unit_T34_85M #19914 = PlayableUnits[1281]（0-based，列表 #18633=0），同时在 PactUnitIds 的键 280（不在 OtanUnitIds）。改 T-34 的可玩/隐藏状态/登记要改这个全局表；改 T-34 自身的字段请去 TUniteAuSolDescriptor 深档。",
+    "source_breakdown_to_list_items": [
+      {
+        "source_class": "TLimitationPerUnit",
+        "property": "Descriptor",
+        "edges": 3881,
+        "source_objects": 3881,
+        "targets": 1023
+      },
+      {
+        "source_class": "TAllUnits",
+        "property": "PlayableUnits",
+        "edges": 2225,
+        "source_objects": 1,
+        "targets": 2225
+      },
+      {
+        "source_class": "TShowRoomDeckSerializer",
+        "property": "OtanUnitIds",
+        "edges": 1498,
+        "source_objects": 1,
+        "targets": 1498
+      },
+      {
+        "source_class": "TLimitationPerUnit",
+        "property": "Transporter",
+        "edges": 1063,
+        "source_objects": 1063,
+        "targets": 130
+      },
+      {
+        "source_class": "TShowRoomDeckSerializer",
+        "property": "PactUnitIds",
+        "edges": 982,
+        "source_objects": 1,
+        "targets": 982
+      },
+      {
+        "source_class": "TTransportableModuleDescriptor",
+        "property": "TransportListAvailableForSpawn",
+        "edges": 932,
+        "source_objects": 281,
+        "targets": 189
+      },
+      {
+        "source_class": "TUniteAuSolDescriptor",
+        "property": "UpgradeRequire",
+        "edges": 787,
+        "source_objects": 787,
+        "targets": 787
+      },
+      {
+        "source_class": "TUnitSpawnInfos",
+        "property": "Descriptor",
+        "edges": 166,
+        "source_objects": 166,
+        "targets": 21
+      },
+      {
+        "source_class": "TShowRoomNdfDeckPack",
+        "property": "MainUnit",
+        "edges": 160,
+        "source_objects": 160,
+        "targets": 139
+      },
+      {
+        "source_class": "TWargameDeckEndOfMissionRules",
+        "property": "ComboToRebuild",
+        "edges": 64,
+        "source_objects": 5,
+        "targets": 13
+      },
+      {
+        "source_class": "TShowRoomNdfDeckPack",
+        "property": "OptionalTransport",
+        "edges": 28,
+        "source_objects": 28,
+        "targets": 21
+      },
+      {
+        "source_class": "TUnitSpawnInfos",
+        "property": "TransportDescriptor",
+        "edges": 28,
+        "source_objects": 28,
+        "targets": 2
+      },
+      {
+        "source_class": "TWargameDeckEndOfMissionRules",
+        "property": "TransportsNotToSave",
+        "edges": 21,
+        "source_objects": 5,
+        "targets": 6
+      },
+      {
+        "source_class": "TShowRoomNdfDeckPack",
+        "property": "OptionalSuperTransport",
+        "edges": 2,
+        "source_objects": 2,
+        "targets": 2
+      },
+      {
+        "source_class": "TLimitationPerUnit",
+        "property": "SuperTransporter",
+        "edges": 2,
+        "source_objects": 2,
+        "targets": 1
+      }
+    ]
+  },
+  "pitfalls": [
+    "不要把它当单位子模块：TAllUnits #18632 的 ObjectReference 入边为 0，只能经全局类/EXPR 名称 `$/GFX/Everything/AllUnits`/TOPO 找到；T-34 的模块图/闭包里没有它，按单位克隆时不要复制它（deep_clone 把它列为全局共享静态表）。",
+    "它是全库共享的单一列表对象：2,225 个可玩单位都共享这一张表；任何误改（漏项/重复/改错 class id/改错 count）都会同时影响整个军械库/牌组加载，改前备份原 NDF；不要为了试验直接动实装文件。",
+    "只登记 TAllUnits 远远不够：OtanUnitIds/PactUnitIds、EXPR/TRAN 路径、唯一 DescriptorId、本地化、CompanyUnit/Company 是不同入口；rd_mod SPECIAL_CATEGORY 明说只加组卡 ID 不足以保证存档跨启动恢复。反过来说，只进 Otan/Pact 而不进本表有原版先例（Mirage 在 Otan、不在本表），所以两表也不是互为子集。",
+    "“PlayableUnits 里有 = 军械库能看到”是错的：表内仍有 27 个没有 UnitTypeTokens 的单位（NDF_DATA_GRAMMAR 说它们军械库不显示，只作为战役/教程/AI 变体）和 39 个 ShowInMenu=(F,T,T,T,T) 的隐藏单位（如 Unit_Type_69_IIA_CHI #20042、Unit_Type_80_II_CHI #20058；社区恢复方法就是改 ShowInMenu[0] + TypeUnit 模块）；军械库可见性还看 mask/token，不是只看本表。",
+    "IsPrototype=True 的 334 个单位全部在 PlayableUnits 内（而且有 token 与价格）；schema 旧释“原型单位，不能用全局牌组”与数据不符，别用它做名单过滤条件。",
+    "两个不在表内的单位恰好就是全库仅有的两个 ShowInMenu 全 False 单位：#113400 Unit_HEMTT_E3（没有任何入边；还缺 Nationalite、ProductionYear、UnitTypeTokens、MaxPacks、CoutEtoile、IsPrototype；ProductionPrice=[30,25,25,25,25]、MaxDeployableAmount 全 0、ShowInMenu 全 False）与 #113417 Unit_Mirage_IIIE2Z_SA（只在 OtanUnitIds 有 1 条入边；6 个 token，无 Nationalite/ProductionTime，ShowInMenu 全 False）。两者都仍有 EXPR 路径（Descriptor_Unit_HEMTT_E3 / Descriptor_Unit_Mirage_IIIE2Z_SA）；不要因为“名单缺了”就擅自补进表当可玩。",
+    "列表的排列本身：原表 id 严格升序且恰好覆盖连续段 18633..20857（2,225 个 id 一个不多一个不少）；AuSol 名字基本按字典序但有少数乱序（如 ATGM_Milan_F2A→ATGM_Dragon、BMP2_No_missile→BMP2D），23 个 FOB 名字完全按字典序。追加在末尾是 rd_mod 的常规做法（AWACS 等实测可用）；顺序是否承载 UI 语义未测，别为了“排序”插队。",
+    "元素是带 class id 的 ObjectReference：目标 class 只能是 81（TUniteAuSolDescriptor）或 82（TUniteDescriptor）。原始结构是 16 字节 `[u32 9][u32 0xBBBBBBBB][u32 id][u32 class]`；对象 #18632 的 count 在解压后 offset+12（=2225），元素从 +16 起。解析器里该 List 的 val.off 指向列表尾部而不是元素起点；追加必须改 count 并重建 OBJE/TOC（用 rd_mod Editor.patch 或旧 add_playable.py 的插入+重载校验）。",
+    "本表不是“所有 TUniteDescriptor”：2,641 个 TUniteDescriptor 中只有 23 个 Building_FOB_* 在表内；2,227 个 Company_*、360 个 Missile_*、Smoke/Fire/Ghost/Barycentre 等都不在。筛选时别按“所有 TUniteDescriptor”展开。",
+    "TAllUnits 对象没有 ClassNameForDebug / _ShortDatabaseName（STRG 里也没有 TAllUnits/PlayableUnits 字面量）；只能按类（class id 80）或对象 id 18632 或 EXPR 路径 AllUnits 定位，别按名字字符串搜。",
+    "表内 2,202 个 AuSol 的 ShowInMenu 模式只有 3 种：TTTTT 1,863、TFFFF 300、FTTTT 39；两个全 False 不在表内，所以“表外”与“全 False”在本版本完全重合——这是相关不是已证因果（39 个 F 开头仍在表内），不要把它当生成规则去自动重算。",
+    "TAllUnits 自身 0 入边不代表没用：它在 TOPO（top=True）、EXPR 有 `$/GFX/Everything/AllUnits` 名；同理 TShowRoomDeckSerializer #122358 没有 EXPR 路径但仍可用，两者入口不同。找“谁用 PlayableUnits”时不要只做 ObjectReference 反查。"
+  ],
+  "evidence": [
+    "全量只读重算 data/ndf/everything.ndfbin：126,019 对象 / 375 类 / 1,996 属性 / 30,362 字符串 / 16,219 TRAN token / 30,258 TOPO 根 / 385,812 条 ObjectReference（含 MapList 的 key 与 value）。TAllUnits 恰 1 个对象 #18632（class id 80，解压后 doc offset 1261614，top=True）；唯一属性 id 436 PlayableUnits（type 0x11=List，used/total=1/1，fill 1.0），无 ClassNameForDebug、无 _ShortDatabaseName、无其它属性。",
+    "PlayableUnits 2,225 项：TUniteAuSolDescriptor 2,202（#18633..#20834）+ TUniteDescriptor 23（#20835..#20857，全部 Building_FOB_*）。2,225 个目标 id 的集合 == set(range(18633,20858))（逐 id 相等），无重复，无悬空；元素 (id,class) 的 class id 集合 == {81,82}，顺序严格升 id。全部 2,225 项各有 EXPR 路径（2202 个 Descriptor_Unit_* + 23 个 Descriptor_Building_FOB_*）。",
+    "全部 2,204 个 TUniteAuSolDescriptor 中在表内 2,202、表外只有 #113400 Unit_HEMTT_E3 与 #113417 Unit_Mirage_IIIE2Z_SA；全库 ShowInMenu 全 False 的 AuSol 也恰是这 2 个（模式全库计数：TTTTT 1863、TFFFF 300、FTTTT 39、FFFFF 2）。表内 ShowInMenu 三种：TTTTT 1863 / TFFFF 300 / FTTTT 39；表内缺 UnitTypeTokens 的 27 个（全库 28 个，含表外 HEMTT_E3）；表内 IsPrototype=True 334 个；表内 Nationalite 有值 905 个（全部=1，其余缺省）；表内 Factory 分布 3:218、6:294、7:263、8:398、9:231、10:243、11:167、12:65、13:323；MotherCountry 23 个国码。",
+    "与 TShowRoomDeckSerializer #122358 对照（本轮重算）：OtanUnitIds 1,499 项 = 1,482 AuSol + 17 FOB，键 1..1499 连续；PactUnitIds 982 项 = 973 AuSol + 9 FOB，键 1..982 连续；两边无重复。交集 255 项 = 252 AuSol + 3 个 FOB（SWE、FIN、YUG 双列）；并集 2,226。并集 − PlayableUnits = {#113417 Unit_Mirage_IIIE2Z_SA}；PlayableUnits − 并集 = ∅；PactUnitIds ⊆ PlayableUnits（982/982）；OtanUnitIds − PlayableUnits = {#113417}。即 PlayableUnits = (Otan ∪ Pact) − {Mirage}，每一项都至少在一边；没有一项只在本表而不在两池。",
+    "入边：TAllUnits #18632 作为目标 = 0 条（含 MapList key+value）。出边：2,225 条全部是 PlayableUnits。对表内 2,225 项的入边合计 = 11,839 条 / 5,282 个源对象（其中 TAllUnits 自身 1 个源对象贡献 2,225 条；源类共 8 个：TAllUnits、TLimitationPerUnit、TShowRoomDeckSerializer、TShowRoomNdfDeckPack、TTransportableModuleDescriptor、TUnitSpawnInfos、TUniteAuSolDescriptor、TWargameDeckEndOfMissionRules；15 个类+属性对，逐行数字见 relations.source_breakdown_to_list_items）。",
+    "只对全部 2,204 个 AuSol 的入边合计 11,727 条，与 TUniteAuSolDescriptor 深档逐项一致：TLimitationPerUnit.Descriptor 3,825（1,008 目标）+ Transporter 1,063（130）+ SuperTransporter 2（1）；TAllUnits.PlayableUnits 2,202；TShowRoomDeckSerializer.Otan 1,482 + Pact 973；TTransportableModuleDescriptor 932（281 源/189 目标）；UpgradeRequire 787（787 目标）；TUnitSpawnInfos.Descriptor 161（20 目标）+ TransportDescriptor 28（2）；TShowRoomNdfDeckPack.MainUnit 157（136 目标）+ OptionalTransport 28（21）+ OptionalSuperTransport 2（2）；TWargameDeckEndOfMissionRules.ComboToRebuild 64（5 源/13 目标，MapList 的 key+value）+ TransportsNotToSave 21（6 目标）。其中 23 个 FOB 另带来 113 条入边：TLimitationPerUnit 56、TAllUnits 23、Otan 17、Pact 9、TUnitSpawnInfos 5、TShowRoomNdfDeckPack.MainUnit 3。",
+    "入口证据：TOPO 含 #18632（top=True）；EXPR 树 15,877 条路径里 `$/GFX/Everything/AllUnits` 唯一指向 18632（按名含 AllUnits 筛也只有这条）。#122358 TShowRoomDeckSerializer 不在 EXPR 路径里。两个表外单位 EXPR 路径分别是 $/GFX/Everything/Descriptor_Unit_HEMTT_E3 和 $/GFX/Everything/Descriptor_Unit_Mirage_IIIE2Z_SA。",
+    "原始字节（everything.ndfbin flags=128，解压后 header+body 的 doc offset）：对象 #18632 位于 1261614（body 相对 1261574）；+0=80、+4=436、+8=17、+12=2225；+16 起每项 16B：首项 (9,0xBBBBBBBB,18633,81)、index 2202 项 (9,0xBBBBBBBB,20835,82)、末项 (9,0xBBBBBBBB,20857,82)；2,225 项全是 prefix 9 / tag 0xBBBBBBBB。",
+    "T-34：Unit_T34_85M #19914 = PlayableUnits[1281]（0-based），同时 PactUnitIds 键 280；不在 OtanUnitIds；#18633=Unit_152mm_SpGH_Dana 是 [0]，#20834=Unit_rfa_Tornado_Marine 是 [2201]，#20835=Building_FOB_ANZ 是 [2202]，#20857=Building_FOB_YUG 是 [2224]。",
+    "旧项目实验（存档级，非本轮实测）：archive/shelved/docs/PLAN_COMPONENT_LIBRARY.md L57-90 记录“唯一 DescriptorId + PlayableUnits + OtanUnitIds”后军械库可用单位 2186→2187、搜索 ASSAULT 出现额外克隆卡；BIGMEK_PLAN_rounds1-24.md L725-740 记录同一单位登记后 PlayableUnits 2225→2226、Otan 1499→1500、Pact 982→983；PLAN_COMPONENT_BUILDER_V4.md L341 记录 /api/unit/register 追加 PlayableUnits 2225→2226，但随后按新显示名测试返回 0（当时缺少本地化/其它入口）。这些证明名单参与登记，但不是“单变量=本表”的因果证据。",
+    "当前层全部 2,225 个表项各有 EXPR 名，所以“EXPR 路径存在”也不能区分是否在 PlayableUnits（表外 2 个也有）；不要拿 EXPR 有无反推本表成员。"
+  ],
+  "sources": [
+    "docs/modules/DEEP_PLAN.md §2（深度档案字段标准；key_fields 必须覆盖全部声明属性）",
+    "data/reports/schema_reference.json → TAllUnits（objects=1；PlayableUnits: List, used=1, total=1, fill=1.0, samples=[List[2225]]）",
+    "docs/UNIT_SCHEMA.md L522（TAllUnits | 1 实例 | 1 属性 | PlayableUnits）",
+    "docs/modules/deep/TUniteAuSolDescriptor.json 与 docs/modules/deep/TUniteAuSolDescriptor.md §4.4（2,204；缺 2；Otan 1,482/Pact 973；23 FOB 在末尾 [2202..2224]；入边 11,727）、docs/modules/deep/TUniteDescriptor.json（23 FOB 在 PlayableUnits 末尾; 2,641 个 TUniteDescriptor）",
+    "docs/modules/deep/TCompanyUnitModuleDescriptor.md（公司不占 PlayableUnits/PactUnitIds；只给 unit 登记；EXPR 导出路径）、docs/modules/deep/TTransportableModuleDescriptor.md L58/L201（1,626/1,627 在 PlayableUnits，唯一缺席 HEMTT_E3）、docs/modules/deep/TLimitationPerUnit.md §4.3（联机卡组名单）",
+    "docs/NDF_DATA_GRAMMAR.md L400-410（28 个无 token 单位；TAllUnits、TUnitSpawnInfos 有引用；23 个 FOB 各带 6 个 token）",
+    "archive/research/rd_mod-src/development/docs/SPECIAL_CATEGORY.md L23-25（PlayableUnits、PactUnitIds、EXPR/TRAN 是不同入口；只加组卡 ID 不足以保证存档跨启动恢复）",
+    "archive/research/rd_mod-src/development/docs/DECK_AND_FACTIONS.md L65/L92（Otan/Pact 名单与跨阵营迁移）",
+    "archive/research/rd_mod-src/development/tools/runtime/awacs/build_data.py L74-78（append PactUnitIds + PlayableUnits 的实测配方）；special_category/build.py L18-57（EXPR $/GFX/Everything/Descriptor_Unit_/Descriptor_Company_ 导出）",
+    "archive/shelved/docs/archive/BIGMEK_PLAN_rounds1-24.md L725-740（三张单位注册表结构与 2225→2226）；archive/shelved/docs/PLAN_COMPONENT_LIBRARY.md L57-90（军械库 2186→2187 实验）；archive/shelved/docs/PLAN_COMPONENT_BUILDER_V4.md L341",
+    "archive/shelved/tools_legacy/add_playable.py L1-4/L20-24/L66-93（16B/项，count 在 obj+12、items 在 obj+16，[u32 9][0xBBBBBBBB][id][class]）；archive/shelved/projects/opensource/red-dragon-modkit/docs/HOW_WE_UNPACKED.md L177",
+    "archive/shelved/reverse_engineering/re_rtti.txt L6691-6692（Eugen::IA::TAllUnits 与 TSingleton 的 RTTI）",
+    "archive/research/WGRD-Mod-Toolkit-src/Mod-SDK-Public/src/content/docs/parameters/decks.md L45-53、tutorials/units/change-membership.mdx、troubleshooting/missing-unit.md（牌组资格链、Listed in deck selector、Deck-code slot；全套 Toolkit 文档 grep TAllUnits/PlayableUnits/OtanUnitIds/PactUnitIds 为 0 命中，未提本表）",
+    "社区（网页）：https://blog.csdn.net/fengmao31/article/details/109278075 《战争游戏红龙修改手册》（恢复隐藏单位：TUniteAuSolDescriptor.ShowInMenu 第 1 项 False→True + TypeUnit 模块；改 MotherCountry 跨红蓝需同步 TShowRoomDeckSerializer.PactUnitIds；全文未提 TAllUnits）",
+    "web_search 2026-12-22 查询 `\"TAllUnits\" \"PlayableUnits\"` / `Wargame TAllUnits`：无 Wargame 相关命中（返回 Arma/OpenXcom 等无关结果），故本档案的 TAllUnits 证据全部来自仓内数据/项目文档。"
+  ],
+  "tests": [
+    {
+      "id": "ALLU-T1",
+      "status": "not_run",
+      "what": "登记入口隔离：克隆 Unit_T34_85M 组成新单位（新 DescriptorId、私有 CompanyUnit/Company），分 A 只 append PlayableUnits；B 只 append PactUnitIds（空闲键 983）+ 新 EXPR 路径；C 两表都加（新 EXPR）；D 两表都加但不加 EXPR。分别看军械库计数/搜索、牌组编辑器可选、保存→退出→重启→读档→部署。",
+      "result": "未执行（本轮只读，不启动游戏）。预期：C 能走完整链；A 可能只进军械库但组不了卡；B 可能可组卡但军械库不列；D 暴露 EXPR 是否也是存档恢复必需。"
+    },
+    {
+      "id": "ALLU-T2",
+      "status": "not_run",
+      "what": "从 PlayableUnits 单独移除 Unit_T34_85M #19914（保留 PactUnitIds 键 280）；再跑 B：两表都移除。观察军械库是否仍有 T-34、旧卡组能否加载/部署、新卡组能否选、启动是否报错。",
+      "result": "未执行。用来判断“本表是否只影响军械库枚举”；与 Mirage（在 Otan 但不在本表）对照，验证可玩性必需性。"
+    },
+    {
+      "id": "ALLU-T3",
+      "status": "not_run",
+      "what": "把表外两个单位补回：A 只在 PlayableUnits 末尾 append #113400 Unit_HEMTT_E3；B 加 #113417 Unit_Mirage_IIIE2Z_SA；C 追加二者并把 ShowInMenu 全 True；D C +（HEMTT）补 UnitTypeTokens/ProductionYear/MaxPacks。看军械库是否出现、是否可组卡/部署。",
+      "result": "未执行。预期 A/B 未必出现（ShowInMenu 全 False / HEMTT 缺 token、价格不完整）；用来判断两个缺席单位是“被名单遗漏的隐藏内容”还是纯粹废弃对象。"
+    },
+    {
+      "id": "ALLU-T4",
+      "status": "not_run",
+      "what": "顺序/重复语义：在 PlayableUnits 末尾重复 append Unit_T34_85M 现有 ref、再 append 一个假的新 ref；另做一份把 T-34 ref 放到 index 0 的副本、一份按字母序插入副本。看军械库条目数/排序、重复是否被去重或报错、启动是否正常。",
+      "result": "未执行。原表顺序=对象 id 升序；rd_mod 只做末尾追加。验证索引/顺序是否参与 UI 排序或冷却缓存。"
+    },
+    {
+      "id": "ALLU-T5",
+      "status": "not_run",
+      "what": "类型边界：在 PlayableUnits 末尾 append 一个 TCompanyUnitModuleDescriptor/公司对象、一个 TModuleSelector；再改一条现有 ref 的 class id（把 FOB 的 82 写成 81）做坏数据类型副本。分别启动并检查加载/军械库/报错。",
+      "result": "未执行。预期仅 unit(81)/FOB(82) 合法；其它类型或错 class 可能被忽略或导致启动崩溃。"
+    },
+    {
+      "id": "ALLU-T6",
+      "status": "not_run",
+      "what": "EXPR 根的角色：在副本里把 EXPR 路径 `$/GFX/Everything/AllUnits` 改名/删除（保留 #18632 对象与 PlayableUnits），再试把同一路径指向另一个 TAllUnits 克隆（空列表或只含 T-34）。看游戏启动、军械库是否为空/缺失、是否回退到按类查找。",
+      "result": "未执行。用于确认引擎是否确实靠这个 EXPR 名取单例，以及是否存在按 class 的备用查找（目前只有 RTTI 间接证据）。"
+    }
+  ],
+  "open_questions": [
+    "PlayableUnits 的运行时消费者到底是谁：军械库枚举、本地存档/卡组校验、AI/战役加载、还是全部都有？目前只有：0 ObjectReference 入边、EXPR 名 `$/GFX/Everything/AllUnits`、TOPO top、RTTI 单例，以及两个旧项目实验（加入名单后军械库计数 +1）。没有代码 xref 或单变量实验定案。",
+    "为什么只有 #113400 Unit_HEMTT_E3 与 #113417 Unit_Mirage_IIIE2Z_SA 不在表内？两者都 ShowInMenu 全 False，对象号在尾部（113400/113417，远离主体 18633–20857，像后来补丁块）；HEMTT 没有任何入边且字段残缺，Mirage 仍在 Otan 池。它们是官方废弃/预购奖励/开发残留？补回是否就能用？未测。",
+    "PlayableUnits 的成员规则是否是“所有 AuSol（除 ShowInMenu 全 False）+ 所有 FOB”？本版本 100% 吻合，但全 False 的 39 个 F 开头单位仍留在表内；是人工维护还是生成器规则，未知。",
+    "表内顺序/索引有语义吗？原表 = 对象 id 连续段 18633..20857，AuSol 名字基本字典序、FOB 完全字典序；rd_mod 新单位都直接 append 到末尾（AWACS/SPECIAL 等），没报告问题。UI 排序是否只看别处字段、顺序是否可用于取稳定索引，未测。",
+    "只从 PlayableUnits 删除而保留 Otan/Pact 会怎样？原版 Mirage 正是“Otan 有、本表无”，暗示 Otan 成员不必在本表，但 Mirage 因 ShowInMenu 全 False 又被隐藏——无法区分两条件。军械库/卡组/存档是否依赖本表？需 ALLU-T2。",
+    "只加 PlayableUnits（不加 Otan/Pact）的新单位是否真的不可选（只会出现在编辑器？）A、B 两个入口分别的必要性未做受控隔离（旧实验总是同时加）。",
+    "既有 27 个无 UnitTypeTokens 的单位也在 PlayableUnits（NDF_DATA_GRAMMAR：军械库不显示、只作战役/教程/AI 变体）；那么“PlayableUnits”是否其实是“所有可实例化单位”而不仅是军械库？TUnitSpawnInfos 的 21 个目标 21/21 在表内（但两表外单位也没被它引用，不能区分）。",
+    "EXPR 路径 `$/GFX/Everything/AllUnits` 与 C++ `Eugen::IA::TAllUnits` 单例/TSingleton 是否就是同一个东西？RTTI 只能证明类名/单例模板存在；没有函数 xref。若 EXPR 改名，引擎会不会按 class 扫描到 1 个实例？需 ALLU-T6。",
+    "修改本表的“足够且最小”集合：新单位需要同时改 PlayableUnits、Otan/Pact、EXPR 路径、DescriptorId、Company/CompanyUnit、本地化/二进制字典中的哪些？rd_mod 文档只说“不同入口，只加组卡 ID 不够”；每一入口的因果作用仍待统一测试通道。",
+    "同名/重复元素是否会被去重？若插入了重复项或 class id 错误，引擎是忽略、去重还是崩溃？需 ALLU-T4/T5。",
+    "其他 NDF 文件/模式（components 等）或旧版本里是否还有 TAllUnits 的副本/等价表？本轮只做了 data/ndf/everything.ndfbin（唯一可用层），未验证其它层。"
+  ],
+  "dossier_author": "deep-allunits",
+  "updated": "2026-12-22",
+  "stats": {
+    "database": {
+      "objects": 126019,
+      "classes": 375,
+      "properties": 1996,
+      "strings": 30362,
+      "trans_tokens": 16219,
+      "top_objects": 30258,
+      "objectref_edges_incl_maplist_keys": 385812
+    },
+    "instances": 1,
+    "instance_ids": [
+      18632
+    ],
+    "class_id": 80,
+    "declared_properties": 1,
+    "playable_units_len": 2225,
+    "composition": {
+      "TUniteAuSolDescriptor": 2202,
+      "TUniteDescriptor_FOB": 23
+    },
+    "id_range": [
+      18633,
+      20857
+    ],
+    "ids_contiguous_exact_block": true,
+    "duplicate_refs": 0,
+    "dangling_refs": 0,
+    "unique_targets": 2225,
+    "all_tuniteausoldescriptor": 2204,
+    "excluded_ausol": [
+      {
+        "id": 113400,
+        "name": "Unit_HEMTT_E3",
+        "inbound_edges_total": 0
+      },
+      {
+        "id": 113417,
+        "name": "Unit_Mirage_IIIE2Z_SA",
+        "inbound_edges_total": 1
+      }
+    ],
+    "all_fob_tunitedescriptor": 23,
+    "fob_in_playableunits": 23,
+    "show_in_menu_patterns_in_list": {
+      "TTTTT": 1863,
+      "TFFFF": 300,
+      "FTTTT": 39
+    },
+    "show_in_menu_all_false_all_ausol": 2,
+    "no_unit_type_tokens_in_list": 27,
+    "no_unit_type_tokens_all_ausol": 28,
+    "is_prototype_true_in_list": 334,
+    "nationalite_present_in_list": 905,
+    "factory_distribution_in_list": {
+      "3": 218,
+      "6": 294,
+      "7": 263,
+      "8": 398,
+      "9": 231,
+      "10": 243,
+      "11": 167,
+      "12": 65,
+      "13": 323
+    },
+    "mother_country_distinct_in_list": 23,
+    "deck_pools": {
+      "OtanUnitIds": {
+        "total": 1499,
+        "TUniteAuSolDescriptor": 1482,
+        "TUniteDescriptor_FOB": 17
+      },
+      "PactUnitIds": {
+        "total": 982,
+        "TUniteAuSolDescriptor": 973,
+        "TUniteDescriptor_FOB": 9
+      },
+      "intersection_total": 255,
+      "intersection_ausol": 252,
+      "intersection_fob": 3,
+      "intersection_fob_names": [
+        "Building_FOB_SWE",
+        "Building_FOB_FIN",
+        "Building_FOB_YUG"
+      ],
+      "union_total": 2226,
+      "playable_equals_union_minus": [
+        113417
+      ],
+      "pact_subset_of_playable": true,
+      "otan_minus_playable": [
+        113417
+      ],
+      "playable_minus_union": []
+    },
+    "inbound": {
+      "to_TAllUnits_object": 0,
+      "to_list_items_total": 11839,
+      "to_list_items_distinct_source_objects": 5282,
+      "to_list_items_source_classes": 8,
+      "to_all_ausol_total": 11727,
+      "to_in_list_ausol_total": 11726,
+      "to_fob_total": 113
+    },
+    "outbound": {
+      "edges": 2225,
+      "distinct_targets": 2225,
+      "non_playableunits_edges": 0
+    },
+    "expr": {
+      "path_to_TAllUnits": "$/GFX/Everything/AllUnits",
+      "total_expr_paths": 15877,
+      "paths_named_allunits": 1,
+      "list_items_with_direct_expr_path": 2225,
+      "excluded_units_with_expr_path": 2
+    }
+  },
+  "raw_layout": {
+    "note": "everything.ndfbin flags=128（zlib），以下 offset 为解压后 header+body 的 doc offset，不是压缩文件 seek 偏移；TAllUnits 对象在 body 中的相对 offset=1261574。",
+    "object_id": 18632,
+    "object_doc_offset": 1261614,
+    "object_body_offset": 1261574,
+    "header_words_u32": [
+      80,
+      436,
+      17,
+      2225
+    ],
+    "header_words_meaning": [
+      "class_id=80",
+      "prop_id=436(PlayableUnits)",
+      "type=0x11 List",
+      "count=2225"
+    ],
+    "count_field_body_offset": 1261586,
+    "entries_start_body_offset": 1261590,
+    "entry_stride_bytes": 16,
+    "entry_fields": [
+      "+0 u32 prefix=9",
+      "+4 u32 objectref tag=0xBBBBBBBB",
+      "+8 u32 target object id",
+      "+12 u32 target class id (81=AuSol, 82=FOB)"
+    ],
+    "first_entry": [
+      9,
+      3149642683,
+      18633,
+      81
+    ],
+    "entry_2202_first_fob": [
+      9,
+      3149642683,
+      20835,
+      82
+    ],
+    "last_entry_2224": [
+      9,
+      3149642683,
+      20857,
+      82
+    ]
+  },
+  "samples": [
+    {
+      "index": 0,
+      "id": 18633,
+      "class": "TUniteAuSolDescriptor",
+      "name": "Unit_152mm_SpGH_Dana"
+    },
+    {
+      "index": 1281,
+      "id": 19914,
+      "class": "TUniteAuSolDescriptor",
+      "name": "Unit_T34_85M",
+      "pool": "PactUnitIds key 280"
+    },
+    {
+      "index": 2201,
+      "id": 20834,
+      "class": "TUniteAuSolDescriptor",
+      "name": "Unit_rfa_Tornado_Marine"
+    },
+    {
+      "index": 2202,
+      "id": 20835,
+      "class": "TUniteDescriptor",
+      "name": "Building_FOB_ANZ"
+    },
+    {
+      "index": 2224,
+      "id": 20857,
+      "class": "TUniteDescriptor",
+      "name": "Building_FOB_YUG"
+    },
+    {
+      "index": null,
+      "id": 113400,
+      "class": "TUniteAuSolDescriptor",
+      "name": "Unit_HEMTT_E3",
+      "note": "NOT in PlayableUnits; ShowInMenu all False; 0 inbound edges"
+    },
+    {
+      "index": null,
+      "id": 113417,
+      "class": "TUniteAuSolDescriptor",
+      "name": "Unit_Mirage_IIIE2Z_SA",
+      "note": "NOT in PlayableUnits; in OtanUnitIds only; ShowInMenu all False"
+    }
+  ]
+}

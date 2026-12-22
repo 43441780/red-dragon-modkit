@@ -1,0 +1,516 @@
+{
+  "class": "TCriticalEffect_RemoveAmmo",
+  "title_zh": "致命效果·移除弹药（清空/按比例扣减备弹）",
+  "status": "needs_user",
+  "confidence": "确定",
+  "confidence_note": "结构、10 个实例的全部声明字段/取值、10 条入边、方向/CE 分布、共享计数、T-34 链、Salves 配置均已对 data/ndf/everything.ndfbin（Build 131544）与 schema_reference.json 回库重算，确定。LossRatio 是“扣掉的比例”而非“剩余比例”、以及无 TimeOut 即瞬时生效，有官方 Damage 页与多份社区资料逐项互证（1.0=全失、0.5=失半、0.25=失四分之一；且社区明确说 Ammunition Hit 无计时器、立即生效），属强证据，但仍未实机验证。受影响的 Salves 池范围、按当前/最大备弹、取整、同一 Roll 多效果是否都生效，均未实测，故 status=needs_test。",
+  "summary": "致命的“弹药架被击中”叶子效果：被 CE 的 Roll 抽中后立刻按 LossRatio 扣掉单位剩余备弹（1.0 全清、0.5 扣一半、0.25 扣四分之一），没有持续时间、没有 HP 伤害字段；10 个实例全部只在 TCriticalEffectModuleDescriptor 的 EffectsOnFront / EffectsOnSides 里，T-34 的唯一实例是侧面的 #47352（{10:10} / 1.0 / 'Ammo internal explosion'），同区间还配了一条 AddDamages 2.0。",
+  "what_it_does": "1) 定位：TCriticalEffect_RemoveAmmo 是 TCriticalEffect_* 家族中的“立即扣弹药”叶子效果，共 10 个对象；只作为 TCriticalEffectModuleDescriptor 的 EffectsOnFront / EffectsOnSides 列表项出现，不直接挂单位，也不引用单位或武器。2) 触发链：单位 Modules['CriticModule'] 的 selector 落到车型 CE（T-34 是 #34437 Chenilles）；某次受击被判定为暴击后，按方向取列表，再按每个效果的 Roll（单对 {lo:hi}，在 CE.Bounds {1:10} 内）抽中；本类不带暴击概率，概率在武器 HitRollRule.MinimalCritProbability（T-34 为 0.01）或地形 CriticalEffectProbability。3) 效果：抽中后立即按 LossRatio 扣掉“当前剩余备弹”的比例：1.0 全清、0.5 扣一半、0.25 扣四分之一；本类只声明 Roll、Token、LossRatio 三个属性，没有 TimeOut（不是缺省，是未声明）、没有 Damages、没有目标武器/池字段；社区（WGRD Critical Hits 引文、Fandom、Reddit Boot Camp、나무위키 미러）明确说 Ammunition Hit 立即生效且无计时器。4) 实例分布：10/10 都在用；方向 Front 4、Sides 6、Rear 0、Terrain 0。三陆上 CE 各 1 条（侧 10:10 / 1.0 / Token 'Ammo internal explosion'，共 1,259 单位）；三船各 2 条（前 10:10、侧 9:9 / 0.25 / 无 Token，共 32 单位）；直升机 1 条（前 7:9 / 0.5 / Token 'Ammo box hit'，262 单位）。5) 伤害不在本类：9/10 的 RemoveAmmo 与同表同方向的 TCriticalEffect_AddDamages 共用同一 Roll 区间（3 陆上 10:10→2.0；三船前 10:10→25/5、侧 9:9→50/5；只有直升机 #55607 无同区间 AddDamages）。社区说 Ammo Internal Explosion 会失全部弹药并受 2 点伤害，正好是 T-34 #47352 (1.0) + #47353 (2.0) 的 10:10 组合；Ammunition Room Explosion 的“25 伤害 + 失 1/4 弹药”也对应船的 0.25 + AddDamages。6) 汇总：10 个效果对象各恰有 1 条入边、无共享、无孤儿；但其所在 CE 很共享（#34437 774 单位、#34411 436、#43694 262、#35338 49、三船 10/12/10），带本效果的 7 份 CE 共覆盖 1,553/2,204 个单位；Airplane（279）与 Infanterie（372）的 CE 没有本效果。",
+  "how_to_use": "【选模板】陆上全清 T-34/履带用 #47352（EffectsOnSides[4]，侧 {10:10} / LossRatio 1.0 / 'Ammo internal explosion'，774 单位）；全地形用 #47315（436 单位）、轮式用 #48040（49 单位）——三条同值、各属自己的 CE；它们都与同区间 AddDamages 2.0 成对（T-34 是 #47353）。想要更轻的扣弹可克隆后改 LossRatio（没有 TimeOut 可调）。直升机损失一半用 #55607（EffectsOnFront[2]，前 {7:9} / 0.5 / 'Ammo box hit'，262 单位，无配对伤害）。船用 #55265/#55293/#55337（前 {10:10} / 0.25）与 #55271/#55299/#55343（侧 {9:9} / 0.25；6 条都无 Token，配对的 AddDamages 才有 Token：BoatMedium/BoatHeavy 为 'Explosion in ammo room'、BoatSmall 为 'Ammo box explosion'）。Airplane/Infanterie 没有本效果，不能从它们当模板。\n【NDF 级最小改法（只让 T-34 一台变）】① clone CE #34437→CE′（保留 ControllerName='CriticalEffectController'、_ShortDatabaseName、Bounds、TerrainCriticalEffectTimer 与四张表的原顺序）；② clone #47352→RA′，改 Roll / LossRatio / Token（Token 可省）；把 CE′.EffectsOnSides[4] 的旧引用换成 RA′；③ clone selector #20888→S′，S′.Default=CE′，把 Unit_T34_85M.Modules['CriticModule'] 换到 S′；④ 另一条入边也要接 CE′：clone TMouvementHandlerLandVehicleDescriptor #36088→MH′，MH′.CriticalEffectModule=CE′，clone selector #22640→S2′，把 unit.Modules['MouvementHandler'] 换到 S2′——原版 2,204/2,204 单位两条入边都指向同一个 CE；若只改一边，#36088 的 83 个用户/旧表仍会不一致。⑤ 若要让“弹药爆炸”不再附带扣血，把 CE′.EffectsOnSides 里的 #47353（AddDamages 2.0，同为 {10:10}）移除或改成克隆的 AD′ 后调整；反之，只改 LossRatio 不会改伤害。⑥ `python core\\unit_editor.py check`（原 project 预期 0 errors / 2 warnings，warnings 是 GhostManager/Cadavre 既有缺省）。\n【当前 project.json / /unit 页】data/editor/project.json（meta.schema=wargame-rd-131544）是 T-34 整图：1 单位 / 206 模块，已含 `tcriticaleffect_removeammo_47352`（值 Roll {10:10}、LossRatio 1.0、Token 923744678729）、配对的 `tcriticaleffect_adddamages_47353`、CE `tcriticaleffectmoduledescriptor_34437`（EffectsOnSides[4]→#47352）、MH `tmouvementhandlerlandvehicledescriptor_36088`（CriticalEffectModule→#34437）、管理器 #41579。对象页路径：Unit_T34_85M → 模块页 CE #34437 → EffectsOnSides[4] #47352 →「克隆此模块」→ 改 LossRatio（或 Roll/Token）→ 回 CE 页把列表引用换成克隆体；再克隆 CE/MH 并改 unit 的 CriticalEffectController、MouvementHandlerController 默认指向。CLI 例：`python core\\unit_editor.py clone-module tcriticaleffect_removeammo_47352 --id g_ra` → `python core\\unit_editor.py set g_ra LossRatio 0.25` → `python core\\unit_editor.py clone-module tcriticaleffectmoduledescriptor_34437 --id g_ce`（用「接引用/移除引用」把 #47352 换成 g_ra）→ clone MH #36088 得 `g_mh`，`set g_mh CriticalEffectModule @g_ce` → 用 link/改默认把 unit 的 CriticalEffectController 改到 g_ce、MouvementHandlerController 改到 g_mh → `check`。project 是草稿，尚未写回 NDF；要进游戏还需导出。",
+  "key_fields": [
+    {
+      "name": "Roll",
+      "type": "Map<Int32,Int32>（单对 {lo:hi}，闭区间）",
+      "meaning": "该效果在其所在 CE/方向的效果列表中被抽中的区间：暴击后按 CE.Bounds（9 份 CE 恒 {1:10}）在 1–10 取一个整数，落在 [lo,hi] 内即抽中这一条。不是概率小数、不是权重、不是百分比。本类自身没有暴击概率或触发字段。",
+      "typical": "10/10 都有，都是单对 Map。{10:10}×6（3 条陆上侧 + 3 条船前）、{9:9}×3（3 条船侧）、{7:9}×1（直升机 #55607 前）。全部 1≤lo≤hi≤10。10 条中 9 条与同表同方向的 TCriticalEffect_AddDamages 同区间（见 instances.paired_adddamages）；只有直升机那一条不与别类重叠。",
+      "edit_tip": "要更容易触发就把区间扩为 {1:10}（roll 语义成立时）；例如 T-34 #47352 的 {10:10} 只有 1/10 档。保持 1≤lo≤hi≤10 且在 CE.Bounds 内，原版有空洞不要求铺满。改前先看同方向同区间是否还有 AddDamages：T-34 #47353 也在 {10:10}，若只改 RemoveAmmo 的 Roll，AddDamages 仍按 10:10 出现；要“纯扣弹”就克隆 CE 后一并删/改它。Roll 的精确抽样算法未实测（RM-T10）。"
+    },
+    {
+      "name": "Token",
+      "type": "LocalisationHash",
+      "meaning": "暴击发生时屏幕/战斗日志的本地化文本哈希（UI 文案），不决定效果类型、数量或时机。",
+      "typical": "4/10 有：'Ammo internal explosion'×3（hash 923744678729，三条陆上 RemoveAmmo）与 'Ammo box hit'×1（hash 59119659438213，直升机 #55607）。6 条船（#55265/#55271/#55293/#55299/#55337/#55343）无 Token；它们的配对 AddDamages 才带 Token：BoatMedium/BoatHeavy 是 'Explosion in ammo room'（hash 59119659438401），BoatSmall 是 'Ammo box explosion'（hash 59119659438472）。",
+      "edit_tip": "Token 可省：6 个原版船实例本来就不写，说明它不是加载/生效的必需字段（删了是否仅没提示，未实机）。换文案直接换 LocalisationHash（project JSON 写 {\"$hash\": 923744678729} 或 CLI 的 hash:923744678729）；别拿 Token 反推效果。若只克隆 RemoveAmmo 而不同时带上配对的 AddDamages，船式的提示可能随之消失，需要补 Token。"
+    },
+    {
+      "name": "LossRatio",
+      "type": "Float32",
+      "meaning": "要扣掉的剩余弹药比例（损失比例，不是保留比例）：0.25=扣 25%（期望剩 75%）、0.5=扣一半、1.0=扣光。本类是立即生效，无 TimeOut，所以不能套用 LoseFuel 的“容量×LossRatio/TimeOut”公式。",
+      "typical": "10/10 都有，且只有 3 个值：0.25×6（三船：正面 #55265/#55293/#55337，侧面 #55271/#55299/#55343）、0.5×1（直升机 #55607）、1.0×3（三陆上：#47315/#47352/#48040）。社区逐项对应：1.0 + 同 Roll AddDamages 2.0 = Ammo Internal Explosion；0.5 + 'Ammo box hit' = 直升机剩弹减半；0.25 + 'Explosion in ammo room'/'Ammo box explosion' = 船失 1/4 弹药。",
+      "edit_tip": "写 0–1 的小数，不是百分数：扣 25% 写 0.25，不是 25，也不是“剩 25%”的 0.75。1.0 就是清空。想更轻/更重调这个值；但作用在哪些 Salves 池、按当前剩余还是按最大备弹、奇数/小数如何取整均未实测（RM-T1/T2/T8）。HP 伤害在独立对象 `TCriticalEffect_AddDamages`（T-34 #47353 Damages 2.0），不在本字段；改 LossRatio 不会改变伤害。作用范围按社区措辞可能是“一辆车的一件或多件武器”，不是全车所有池，待 RM-T2。"
+    }
+  ],
+  "not_declared": {
+    "TimeOut": "本类没有声明 TimeOut：全库 TimeOut 只在 11 个 TCriticalEffect_* 类中声明（ReduceIdentification、LimitVision、DisableShootInMotion、LimitPrecision、DisableShoot、ReduceSpeed、ReduceRotation、LoseFuel、IncreaseFuelConsumption、ReduceHelicoManiability、Disrupt），不含 RemoveAmmo；10 个实例也都没有 TimeOut。它是立即效果，不是“TimeOut 缺省=0/无限”；不要往本类写 TimeOut，否则不是同类字段。",
+    "Damages": "本类无 Damages，不直接扣 HP。配对的 TCriticalEffect_AddDamages 才扣 HP：T-34 #47353=2.0（侧 10:10，与 #47352 同区间）；BoatMedium/BoatHeavy 前 25.0、侧 50.0；BoatSmall 前/侧 5.0；直升机没有同区间 AddDamages。",
+    "Multiplier": "本类没有 Multiplier；不要和 ReduceSpeed/ReduceRotation 的倍率混用。"
+  },
+  "distribution": {
+    "by_direction": {
+      "EffectsOnFront": 4,
+      "EffectsOnSides": 6,
+      "EffectsOnRear": 0,
+      "EffectsFromTerrain": 0
+    },
+    "by_ce": {
+      "CriticalEffectModule_ToutTerrain": 1,
+      "CriticalEffectModule_Chenilles": 1,
+      "CriticalEffectModule_Roues": 1,
+      "CriticalEffectModule_BoatMedium": 2,
+      "CriticalEffectModule_BoatSmall": 2,
+      "CriticalEffectModule_BoatHeavy": 2,
+      "CriticalEffectModule_Helico": 1,
+      "CriticalEffectModule_Airplane": 0,
+      "CriticalEffectModule_Infanterie": 0
+    },
+    "loss_ratio": {
+      "0.25": 6,
+      "0.5": 1,
+      "1.0": 3
+    },
+    "roll_intervals": [
+      {
+        "lo": 7,
+        "hi": 9,
+        "count": 1
+      },
+      {
+        "lo": 9,
+        "hi": 9,
+        "count": 3
+      },
+      {
+        "lo": 10,
+        "hi": 10,
+        "count": 6
+      }
+    ],
+    "tokens": {
+      "Ammo internal explosion": 3,
+      "Ammo box hit": 1,
+      "missing": 6
+    },
+    "unique_parameter_signatures": 4,
+    "units_total": 2204,
+    "units_with_a_removeammo_ce": 1553,
+    "units_with_removeammo_in_front": 294,
+    "units_with_removeammo_in_sides": 1291,
+    "units_by_group": {
+      "land": 1259,
+      "boats": 32,
+      "helicopter": 262
+    },
+    "ce_unit_counts": {
+      "34411": 436,
+      "34437": 774,
+      "35338": 49,
+      "43388": 10,
+      "43401": 12,
+      "43434": 10,
+      "43694": 262,
+      "45192": 279,
+      "34537": 372
+    },
+    "overlap_with_add_damages_same_roll": 9,
+    "no_overlap_instances": [
+      55607
+    ]
+  },
+  "instances": [
+    {
+      "id": 47315,
+      "ce": 34411,
+      "ce_short": "CriticalEffectModule_ToutTerrain",
+      "direction": "EffectsOnSides",
+      "index": 4,
+      "roll": [
+        10,
+        10
+      ],
+      "loss_ratio": 1.0,
+      "token": "Ammo internal explosion",
+      "token_hash": 923744678729,
+      "units": 436,
+      "paired_adddamages": {
+        "id": 47316,
+        "direction": "EffectsOnSides",
+        "index": 5,
+        "roll": [
+          10,
+          10
+        ],
+        "damages": 2.0,
+        "token": null,
+        "token_hash": null
+      }
+    },
+    {
+      "id": 47352,
+      "ce": 34437,
+      "ce_short": "CriticalEffectModule_Chenilles",
+      "direction": "EffectsOnSides",
+      "index": 4,
+      "roll": [
+        10,
+        10
+      ],
+      "loss_ratio": 1.0,
+      "token": "Ammo internal explosion",
+      "token_hash": 923744678729,
+      "units": 774,
+      "paired_adddamages": {
+        "id": 47353,
+        "direction": "EffectsOnSides",
+        "index": 5,
+        "roll": [
+          10,
+          10
+        ],
+        "damages": 2.0,
+        "token": null,
+        "token_hash": null
+      }
+    },
+    {
+      "id": 48040,
+      "ce": 35338,
+      "ce_short": "CriticalEffectModule_Roues",
+      "direction": "EffectsOnSides",
+      "index": 4,
+      "roll": [
+        10,
+        10
+      ],
+      "loss_ratio": 1.0,
+      "token": "Ammo internal explosion",
+      "token_hash": 923744678729,
+      "units": 49,
+      "paired_adddamages": {
+        "id": 48041,
+        "direction": "EffectsOnSides",
+        "index": 5,
+        "roll": [
+          10,
+          10
+        ],
+        "damages": 2.0,
+        "token": null,
+        "token_hash": null
+      }
+    },
+    {
+      "id": 55265,
+      "ce": 43388,
+      "ce_short": "CriticalEffectModule_BoatMedium",
+      "direction": "EffectsOnFront",
+      "index": 6,
+      "roll": [
+        10,
+        10
+      ],
+      "loss_ratio": 0.25,
+      "token": null,
+      "token_hash": null,
+      "units": 10,
+      "paired_adddamages": {
+        "id": 55264,
+        "direction": "EffectsOnFront",
+        "index": 5,
+        "roll": [
+          10,
+          10
+        ],
+        "damages": 25.0,
+        "token": "Explosion in ammo room",
+        "token_hash": 59119659438401
+      }
+    },
+    {
+      "id": 55271,
+      "ce": 43388,
+      "ce_short": "CriticalEffectModule_BoatMedium",
+      "direction": "EffectsOnSides",
+      "index": 5,
+      "roll": [
+        9,
+        9
+      ],
+      "loss_ratio": 0.25,
+      "token": null,
+      "token_hash": null,
+      "units": 10,
+      "paired_adddamages": {
+        "id": 55270,
+        "direction": "EffectsOnSides",
+        "index": 4,
+        "roll": [
+          9,
+          9
+        ],
+        "damages": 50.0,
+        "token": "Explosion in ammo room",
+        "token_hash": 59119659438401
+      }
+    },
+    {
+      "id": 55293,
+      "ce": 43401,
+      "ce_short": "CriticalEffectModule_BoatSmall",
+      "direction": "EffectsOnFront",
+      "index": 6,
+      "roll": [
+        10,
+        10
+      ],
+      "loss_ratio": 0.25,
+      "token": null,
+      "token_hash": null,
+      "units": 12,
+      "paired_adddamages": {
+        "id": 55292,
+        "direction": "EffectsOnFront",
+        "index": 5,
+        "roll": [
+          10,
+          10
+        ],
+        "damages": 5.0,
+        "token": "Ammo box explosion",
+        "token_hash": 59119659438472
+      }
+    },
+    {
+      "id": 55299,
+      "ce": 43401,
+      "ce_short": "CriticalEffectModule_BoatSmall",
+      "direction": "EffectsOnSides",
+      "index": 5,
+      "roll": [
+        9,
+        9
+      ],
+      "loss_ratio": 0.25,
+      "token": null,
+      "token_hash": null,
+      "units": 12,
+      "paired_adddamages": {
+        "id": 55298,
+        "direction": "EffectsOnSides",
+        "index": 4,
+        "roll": [
+          9,
+          9
+        ],
+        "damages": 5.0,
+        "token": "Ammo box explosion",
+        "token_hash": 59119659438472
+      }
+    },
+    {
+      "id": 55337,
+      "ce": 43434,
+      "ce_short": "CriticalEffectModule_BoatHeavy",
+      "direction": "EffectsOnFront",
+      "index": 6,
+      "roll": [
+        10,
+        10
+      ],
+      "loss_ratio": 0.25,
+      "token": null,
+      "token_hash": null,
+      "units": 10,
+      "paired_adddamages": {
+        "id": 55336,
+        "direction": "EffectsOnFront",
+        "index": 5,
+        "roll": [
+          10,
+          10
+        ],
+        "damages": 25.0,
+        "token": "Explosion in ammo room",
+        "token_hash": 59119659438401
+      }
+    },
+    {
+      "id": 55343,
+      "ce": 43434,
+      "ce_short": "CriticalEffectModule_BoatHeavy",
+      "direction": "EffectsOnSides",
+      "index": 5,
+      "roll": [
+        9,
+        9
+      ],
+      "loss_ratio": 0.25,
+      "token": null,
+      "token_hash": null,
+      "units": 10,
+      "paired_adddamages": {
+        "id": 55342,
+        "direction": "EffectsOnSides",
+        "index": 4,
+        "roll": [
+          9,
+          9
+        ],
+        "damages": 50.0,
+        "token": "Explosion in ammo room",
+        "token_hash": 59119659438401
+      }
+    },
+    {
+      "id": 55607,
+      "ce": 43694,
+      "ce_short": "CriticalEffectModule_Helico",
+      "direction": "EffectsOnFront",
+      "index": 2,
+      "roll": [
+        7,
+        9
+      ],
+      "loss_ratio": 0.5,
+      "token": "Ammo box hit",
+      "token_hash": 59119659438213,
+      "units": 262,
+      "paired_adddamages": null
+    }
+  ],
+  "relations": {
+    "references": [
+      "（无出边）3 个声明属性 Roll=Map<Int32,Int32>、Token=LocalisationHash、LossRatio=Float32，均不是 ObjectReference；10 个对象全库递归扫描 0 条出边。"
+    ],
+    "referenced_by": [
+      "TCriticalEffectModuleDescriptor.EffectsOnSides — 6 条：ToutTerrain #34411[4]→#47315、Chenilles #34437[4]→#47352、Roues #35338[4]→#48040、BoatMedium #43388[5]→#55271、BoatSmall #43401[5]→#55299、BoatHeavy #43434[5]→#55343。",
+      "TCriticalEffectModuleDescriptor.EffectsOnFront — 4 条：BoatMedium #43388[6]→#55265、BoatSmall #43401[6]→#55293、BoatHeavy #43434[6]→#55337、Helico #43694[2]→#55607。",
+      "TCriticalEffectModuleDescriptor.EffectsOnRear — 0 条。TCriticalEffectModuleDescriptor.EffectsFromTerrain — 0 条。",
+      "全库 ObjectReference 递归扫描：命中这 10 个 id 的边共 10 条，10 个对象各恰 1 条，全部来自上述 4 个字段，无其它类/属性入边，无未用对象，无跨 CE 共享。"
+    ],
+    "in_t34": "Unit_T34_85M #19914 → Modules['CriticModule'] → TModuleSelector #20888（ControllerName='CriticalEffectController'，Default）→ TCriticalEffectModuleDescriptor #34437 CriticalEffectModule_Chenilles（774 单位共享；同 selector 774）；同单位 Modules['MouvementHandler'] → selector #22640 → TMouvementHandlerLandVehicleDescriptor #36088 → CriticalEffectModule=#34437（一致，0 mismatch）。T-34 唯一的 RemoveAmmo：EffectsOnSides[4] #47352，Roll {10:10}，LossRatio 1.0，Token hash 923744678729='Ammo internal explosion'，无 TimeOut；同表 EffectsOnSides[5] #47353 是 TCriticalEffect_AddDamages {10:10} / Damages 2.0（无 Token）。EffectsOnFront(5条)、EffectsOnRear(5条)、EffectsFromTerrain(3条) 均无 RemoveAmmo。"
+  },
+  "pitfalls": [
+    "TimeOut 不在本类 schema 里：只有 Roll、Token、LossRatio 三个声明属性（prop id 749–751）。10 个实例没写 TimeOut 不是“漏字段”，而是根本不可写；改“持续多久”对本类无意义，它是立即效果。要限时效果请换别的类；要伤害请用配对的 TCriticalEffect_AddDamages，不要往本类塞 TimeOut/Damages。",
+    "LossRatio 是“扣多少”不是“剩多少”：0.25 应扣 25%（剩 75%）、0.5 扣一半、1.0 扣光。不要按“remaining = LossRatio”理解；也不要把 LoseFuel 的“容量×LossRatio/TimeOut”公式硬套过来（本类没有 TimeOut）。",
+    "本类只管弹药，不扣 HP：T-34 侧 10 的 2 点额外伤害来自同名单的另一对象 #47353（AddDamages 2.0，同 Roll {10:10}）；船只有配对的 AddDamages 才掉血（BoatMedium/BoatHeavy 25/50，BoatSmall 5.0）；直升机 #55607 无同区间伤害。改 LossRatio 不会改伤害；想“只扣弹不扣血”需同时从 CE 列表移除/改掉 AddDamages。",
+    "同 Roll 区间会重叠且很可能两条都生效：10 条 RemoveAmmo 中 9 条与同表同方向的 AddDamages 区间完全相同（3 陆上侧 10:10；三船前 10:10、侧 9:9）；只有直升机 {7:9} 不重叠。社区对 Ammo Internal Explosion 和 Explosion in Ammo Room 的描述也同时提到扣弹 + 伤害，支持“同区间多项全部触发”；但仍应做 RM-T4 实机确认。改 Roll 时务必连配对 AddDamages 一起看，否则会出现“扣弹 100% 但伤害只有 1/10 档”的错配。",
+    "T-34 的 RemoveAmmo 只在侧面 10 档：只有 #47352（{10:10}/1.0/'Ammo internal explosion'）；正面 5 条、后方 5 条、地形 3 条都没有本类。别把 T-34 想成“任意方向暴击都炸弹药”；正/后/地形绝不会触发 RemoveAmmo。",
+    "对象 1:1，CE 极共享：10 个效果对象各只有 1 条入边、互不共享，但 #34437 服务 774 单位、#34411 436、#43694 262、#35338 49、BoatMedium/BoatHeavy 各 10、BoatSmall 12；带本效果的 CE 覆盖 1,553/2,204 单位。原地改任何一条 RemoveAmmo（如 #47352）都会波及整张 CE 的 774 单位。必须先 clone CE + clone 效果。",
+    "两条入边都要改：全库 2,204/2,204 单位 Modules['CriticModule'].Default 与 MouvementHandler.CriticalEffectModule 指向同一 CE；T-34 是 #20888/#34437 与 #22640/#36088→#34437。只 clone CE 并改 CriticModule，MouvementHandler 还指着旧 CE（#36088 被 83 单位用），会把旧表带回来；两边都改，且 MH/selector 自身也要 clone。",
+    "本效果不是“全车清空”的保证：Fandom/引用的 WGRD Critical Hits 文本写 'All rounds for one or more of the vehicle's weapons is instantly depleted'，社区 Ammo Box Hit 也写 'for one or more weapons'。类里没有目标武器/池/组字段，无法从 NDF 选“只扣主炮”或“只扣机枪”；实际由引擎选哪些 Salves 池/武器，可能全扣、可能只扣部分（随机/按规则）。必须 RM-T2 实测。",
+    "与 Salves 备弹池没有引用边：T-34 的 WeaponManager #41579 里 Salves=[38,10,-1×27]，SalvoStockIndex 选池：AP #87905（#70663）与 HE #87906（#70664）没写索引（=0）共用一个池 38，DShK #81197（#70665，SalvoStockIndex=1）用池 1=10 个基数；实际机枪发数还要算 NbTirParSalves，卡面又是 AffichageMunitionParSalve。RemoveAmmo 无任何 ObjectRef 指向 manager/挂载/池，所以不能从本类指定池；改 Salves 是改容量/基数，不是改 LossRatio 的扣减比例。",
+    "数值按“当前剩余”还是“最大备弹”未定：社区说“all remaining rounds / half of remaining ammo / lose a quarter”，读起来是作用在剩余量上；但 NDF 没有公式，取整（38×0.75=28.5→28 或 29？10×0.75=7.5→7 或 8？）也未定。RM-T1 请在开火后剩非整数量的情况下实测。",
+    "Token 不是必需、也不能判效果：6/10（全部三船的 6 条）无 Token；它们配对的 AddDamages 才有 'Explosion in ammo room'/'Ammo box explosion'。不要因为 RemoveAmmo 无 Token 就认为它不生效；反过来说，只克隆 RemoveAmmo 而不带 AddDamages 时提示可能消失。Token 只应是 UI 文本（未实机验证删除影响）。",
+    "船不是一套数，别整段照抄：BoatMedium 与 BoatHeavy 的 RemoveAmmo 同值（.25，前 10、侧 9），但配对的 AddDamages 是前 25.0、侧 50.0；BoatSmall 的配对的 AddDamages 是 5.0，Token 也不同（Explosion in ammo room vs Ammo box explosion）。同样都是 0.25，不等于伤害相同。",
+    "只有船在正面有 RemoveAmmo（3 条），加上直升机正面 1 条；陆上/轮式/履带正面 0。Rear/Terrain 全库 0 条本类。Airplane 279 单位与 Infanterie 372 单位完全没有本类（合计 651 单位）。不要为这些方向/车型凭空套用。",
+    "被克隆单位的整条链要重接：如果只克隆单位不深克隆 CE/MH/selector，改 CE 或再 clone 效果仍会影响原版；project 里要同时把 CriticalEffectController、MouvementHandlerController 的默认和 MH.CriticalEffectModule 接到新对象。`check` 通过不等于游戏内生效，project 只是编辑草稿。",
+    "LossRatio 合法范围/缺省未知：原版只有 0.25/0.5/1.0，所有 10 条都写；0/负数/>1/删掉会怎样没数据。写 0.25 而不是 25；Float32 里 0.25/0.5/1.0 都能精确表示，但不要依赖非 2 的幂小数的显示值来比较。"
+  ],
+  "evidence": [
+    "类回库：TCriticalEffect_RemoveAmmo 类 id 133，10 个对象；类声明 3 个属性（prop id 749 Roll、750 Token、751 LossRatio，声明顺序 Roll→Token→LossRatio）。填充 Roll 10/10、Token 4/10、LossRatio 10/10；与 data/reports/schema_reference.json（objects=10，props LossRatio/Roll/Token）一致。无其它已声明或已写属性；全部实例无 ClassNameForDebug。",
+    "10 个 id（升序）：47315、47352、48040、55265、55271、55293、55299、55337、55343、55607。逐字段值见 instances 数组；每个对象都写 LossRatio，9 条写 Roll+LossRatio，4 条写 Token。全库仅 TCriticalEffect_LoseFuel 与 TCriticalEffect_RemoveAmmo 两个类声明 LossRatio（prop id 748/751）；TimeOut 在 11 个其它 TCriticalEffect_* 类中声明，不在本类。",
+    "取值分布：LossRatio 0.25×6、0.5×1、1.0×3；Roll {10:10}×6、{9:9}×3、{7:9}×1（全部 1≤lo≤hi≤10）；Token 'Ammo internal explosion'×3（923744678729）、'Ammo box hit'×1（59119659438213，en 字典 11,992 条解码）、缺省×6。10 条只有 4 个不同 (Roll, LossRatio, Token) 参数签名。",
+    "引用扫描：递归遍历全库 126,019 个对象的全部 ObjectReference；命中 10 个 RemoveAmmo id 的边共 10 条，每个对象恰 1 条；方向 EffectsOnSides 6、EffectsOnFront 4、EffectsOnRear 0、EffectsFromTerrain 0；全部来自 TCriticalEffectModuleDescriptor。无其它类/属性入边、无未用、无跨 CE 共享；10 个对象均无出边。",
+    "精确引用（CE id / 下标）：34411[侧4]=47315、34437[侧4]=47352、35338[侧4]=48040、43388[前6]=55265、43388[侧5]=55271、43401[前6]=55293、43401[侧5]=55299、43434[前6]=55337、43434[侧5]=55343、43694[前2]=55607。带本效果 CE 的单位数：34411=436、34437=774、35338=49、43388=10、43401=12、43434=10、43694=262；45192 Airplane=279 与 34537 Infanterie=372 为 0。7 份 CE 合计覆盖 1,553/2,204 个单位；按方向可及单位（按 CE 计，重叠 32 船）：Front 294、Sides 1,291、Rear 0、Terrain 0。",
+    "两条单位入边：逐单位比较 CriticModule→selector→Default 与 MouvementHandler→selector→handler.CriticalEffectModule，2,204/2,204 一致，0 mismatch。9 份 CE 的 Bounds 均 {1:10}；7 份含 RemoveAmmo 的 CE 中 Timer 为：三陆上+Helico=5.0、三船=1.0。",
+    "T-34 全链：Unit_T34_85M #19914 → Modules['CriticModule'] #20888 → Default #34437（774 单位）；Modules['MouvementHandler'] #22640 → Default #36088 → CriticalEffectModule #34437；两入边一致。T-34 唯一实例 #47352 位于 EffectsOnSides[4]，Roll {10:10}，LossRatio 1.0，Token 923744678729='Ammo internal explosion'，无 TimeOut；同表 [5] #47353 AddDamages {10:10} Damages 2.0。T-34 其余方向没有 RemoveAmmo。",
+    "同 Roll 配对（9/10）：三陆上 RemoveAmmo {10:10}/1.0 与 AddDamages {10:10}/2.0 成对（ToutTerrain #47315+#47316、Chenilles #47352+#47353、Roues #48040+#48041；AddDamages 均无 Token）。三船：BoatMedium #55265+#55264（前 10:10，25.0）、#55271+#55270（侧 9:9，50.0），Token='Explosion in ammo room'；BoatSmall #55293+#55292（前 10:10，5.0）、#55299+#55298（侧 9:9，5.0），Token='Ammo box explosion'；BoatHeavy #55337+#55336（前 10:10，25.0）、#55343+#55342（侧 9:9，50.0）。直升机 #55607 无同区间伙伴（Front 其余是 LimitPrecision 5:6 与 DisableShoot 10:10）。",
+    "T-34 的 Salves/备弹池（TWeaponManagerModuleDescriptor #41579）：Salves=[38,10,-1×27]（29 槽），SalvoIsMainSalvo=[False,False,False,False]。炮塔 #53659: 挂载 #70663→AP #87905、#70664→HE #87906，两者都没写 SalvoStockIndex（缺省=0），共用 Salves[0]=38；炮塔 #53660: #70665→DShK #81197，SalvoStockIndex=1，使用 Salves[1]=10 个基数。AP/HE 的 NbTirParSalves=1、AffichageMunitionParSalve=1；机枪 NbTirParSalves=10、AffichageMunitionParSalve=100（卡面 1000 发，实际 10×10=100）。RemoveAmmo 对象没有任何指向 #41579/#87905/#87906/#81197 的引用。",
+    "社区语义证据（all are external，not runtime test）：官方 Damage 页 'Ammunition compartment hit: all remaining rounds are lost'；WGRD Critical Hits 引文（zoc issue #233 评论，2016）'Some critical hits have no timer and take effect instantly, such as Ammunition Hit and Turbine Failure'、'Ammunition Hit: All rounds for one or more of the vehicle's weapons is instantly depleted'、'Ammo Box Hit: Affects helicopters, causing them to lose half of its remaining ammo'；Fandom Damage 页与 Reddit Boot Camp 搜索摘要给出同类表述（'Ammo Internal Explosion: The unit loses all ammunition and takes huge damage'、'Ammo Box Hit: The unit loses half of their remaining ammo for one or more weapons'）。",
+    "数值逐项互证：나무위키 미러「워게임 시리즈」§4.6 状态异常（注明参考 WGRD Critical Hits）：Ammo Internal Hit = 受 2 伤害并失去全部弹药；Ammo Box Hit = 失去一半剩余弹药；Explosion in Ammo Room = 25 伤害并失去四分之一弹药。对应 NDF：T-34 #47352 LossRatio 1.0 + #47353 Damages 2.0；#55607 LossRatio 0.5 + Token 'Ammo box hit'；船 LossRatio 0.25 + 'Explosion in ammo room'（BoatMedium/BoatHeavy 正面 25.0、侧面 50.0；BoatSmall 用 'Ammo box explosion' 5.0）。社区对船的伤害数字是概括值，当前 build 的 25/50/5 与 Token 以 NDF 为准。",
+    "data/editor/project.json：meta.schema='wargame-rd-131544'；1 单位（Unit_T34_85M）/ 206 模块。含 tcriticaleffect_removeammo_47352：{\"Roll\":{\"$map\":[[10,10]]},\"Token\":{\"$hash\":923744678729},\"LossRatio\":1.0}；含 tcriticaleffect_adddamages_47353、tcriticaleffectmoduledescriptor_34437（EffectsOnSides[4] ref 到 #47352）、tmouvementhandlerlandvehicledescriptor_36088、tweaponmanagermoduledescriptor_41579。project 是草稿，不是 NDF 写回。",
+    "RTTI：archive/shelved/reverse_engineering/re_rtti.txt:8461 有 .?AVTCriticalEffect_RemoveAmmo@IA@Eugen@@（与同族 ReduceSpeed/LoseFuel 等一起），证明该类在可执行文件中真实注册；本次未做反汇编取公式。",
+    "旧 docs/modules/02-defense.md §TCriticalEffect_RemoveAmmo 的计数/取值全部复核通过：10 实例、10 在用、Front 4/Sides 6、T-34 #47352 侧 {10:10}/1.0/'Ammo internal explosion'、Token 4/10、LossRatio .25×6/.5×1/1.0×3。旧文说“10 个实例全部无 TimeOut”容易误导——准确说法是“本类未声明 TimeOut”。"
+  ],
+  "sources": [
+    "docs/modules/DEEP_PLAN.md §2（深度档案字段标准）",
+    "docs/modules/02-defense.md §TCriticalEffect_RemoveAmmo（L160–166）、§TCriticalEffectModuleDescriptor（L104–110）、§口径与不确定项（L267–275）——旧浅层；计数复核通过，并更正 TimeOut 的表述",
+    "docs/modules/deep/TCriticalEffectModuleDescriptor.md / .json（同族 CE 档案：9 份 CE、Effects* 列表、Bounds {1:10}、两条入边、T-34 四向全表）",
+    "docs/modules/deep/TCriticalEffect_ReduceSpeed.md / .json（同族深层档案的 Roll/Bounds 强推测、同一 CE 表的单位覆盖与共享口径）",
+    "docs/modules/deep/TAmmunition.md / .json（T-34 弹药 #87905/#87906/#81197、HitRollRule.MinimalCritProbability=0.01、AffichageMunitionParSalve 等）",
+    "docs/modules/deep/TWeaponManagerModuleDescriptor.md / .json 与 TMountedWeaponDescriptor.md / .json（Salves 29 槽、SalvoStockIndex 选池、T-34 #70663/#70664 共用池 0、#70665 用池 1）",
+    "docs/modules/00-overview.md §3/§4（共享是常态、Salves 口径）",
+    "docs/UNIT_AUTHORING_GUIDE.md §3.2（T-34 模块表 CriticModule → CriticalEffectController）、§3.5／§3.6、§4；docs/NDF_DATA_GRAMMAR.md §4.2；docs/UNIT_SCHEMA.md L401（TCriticalEffect_RemoveAmmo | 10 | 3 | LossRatio, Roll, Token）",
+    "docs/UNIT_EDITOR.md §2 与 docs/TABLE_EDITOR.md（clone-module / set / link / check / 对象页面）",
+    "archive/research/WGRD-Mod-Toolkit-src/Mod-SDK-Public/src/content/docs/parameters/mounts-loadouts.md（Ammo pool=SalvoStockIndex selects shared salvo stock；Pool stock Salves，zero empty，-1 unstocked）；weapons.md（NbTirParSalves、AffichageMunitionParSalve、MinimalCritProbability）；movement-sensors.md §Fuel（LossRatio/TimeOut 只讲燃料；本类不套用）",
+    "archive/research/rd_mod-src/development/docs/DATA_MODEL.md:93（CriticModule → TCriticalEffectModuleDescriptor，2,204）",
+    "archive/shelved/bigmek_data/schema/property_classification.json（TCriticalEffect_RemoveAmmo: objects 10, properties LossRatio/Roll/Token；旧自动统计，仅作旁证）",
+    "Eugen 官方 Damage 系统页：https://www.wargame-rd.com/en/rd-gameplay-damage.html （'Ammunition compartment hit: all remaining rounds are lost'；fetch OK）",
+    "zoc issue #233 评论（WGRD Critical Hits 引文；API 已取全文）：https://github.com/ozkriff/zoc/issues/233#issuecomment-244720655 （'Some critical hits have no timer and take effect instantly, such as Ammunition Hit and Turbine Failure'；'Ammunition Hit: All rounds for one or more of the vehicle's weapons is instantly depleted'；'Ammo Box Hit: Affects helicopters, causing them to lose half of its remaining ammo'）",
+    "Wargame Fandom「Damage」页：https://wargame.fandom.com/wiki/Damage （本次 fetch 超时；搜索摘要给出 Ammunition Hit/Ammo Box Hit 同款文案）",
+    "읽기전용위키(나무위키 미러)「워게임 시리즈」§4.6 상태이상：https://readonly.wiki/w/%EC%9B%8C%EA%B2%8C%EC%9E%84%20%EC%8B%9C%EB%A6%AC%EC%A6%88 （已取全文：Ammo Internal Hit 2 伤害+全部弹药；Ammo Box Hit 失去一半剩余弹药；Explosion in Ammo Room 25 伤害+失 1/4 弹药；注明参考 WGRD Critical Hits）",
+    "Reddit r/wargamebootcamp「Boot Camp guide: 2.1 - Basic combat mechanics」：https://www.reddit.com/r/wargamebootcamp/comments/4xiyik/boot_camp_guide_21_basic_combat_mechanics/ （搜索摘要：Ammo Internal Explosion 失去全部弹药并受巨大伤害；Ammo Box Hit 失去一半剩余弹药；镜像 fetch 超时）",
+    "archive/shelved/reverse_engineering/re_rtti.txt:8461（TCriticalEffect_RemoveAmmo 的 RTTI 符号）",
+    "data/ndf/everything.ndfbin + core/ndf.py / core/ndf_explore.py / core/schema_audit.py（load_dic_index('us') 解出 11,992 条 en 字典）/ core/game_data.py / data/reports/schema_reference.json / data/editor/project.json（本轮 %TEMP% 只读脚本全库重算）",
+    "搜索关键词（未找到该类专页/源码）：TCriticalEffect_RemoveAmmo、RemoveAmmo Wargame、LossRatio Wargame Red Dragon、Ammo internal explosion、Ammo box hit、Ammunition compartment hit、WGRD Critical Hits"
+  ],
+  "tests": [
+    {
+      "id": "RM-T1-lossratio-direction-rounding",
+      "status": "not_run",
+      "what": "LossRatio 是损失还是保留 + 取整（旧 D20 的加强版）。复制 Unit_T34_85M；clone CE #34437→CE′、clone #47352→RA′；把 CE′.EffectsOnSides 的 #47352 换成 RA′，暂时移除 #47353（隔离伤害）；RA′.Roll {10:10}→{1:10} 保证触发，LossRatio 1.0→0.25；两条入边都接 CE′。臂 A：满弹时从侧面用机炮打出 'Ammo internal explosion'，记录 AP、HE、DshK 显示弹量（AP+HE 共用池 0=38，MG 池 1=10 个基数）；臂 B：先打 5 发 AP 使池 0 降到 33，再触发同一效果；臂 C/D：LossRatio=.5 / 1.0；每臂重复 ≥3 次并回补给。",
+      "result": "未运行（not_run）。预期若 LossRatio=损失比例：A 池 0 约剩 28 或 29（75%）、MG 约 7 或 8，B 按当前剩余 33 约剩 24 或 25；.5 约剩一半，1.0 归零。若按“剩余即 LossRatio”，.25 只剩 9–10、.5 只剩一半、.75 只剩 3/4——数值方向相反。记录奇数/半发取整；若 .25/.5 都直接清零，则可能只支持 1.0 或另有引擎约束。"
+    },
+    {
+      "id": "RM-T2-which-weapons-and-salves-pools",
+      "status": "not_run",
+      "what": "一次弹药命中到底扣哪些武器/备弹池（本类最关键未决）。复制 T-34，clone CE+RA（可沿用 #47352，只把 Roll 设 {1:10}，LossRatio 保留 1.0 或设 0.5 便于计数）；确认三个武器都满弹（AP/HE 共用 Salves[0]=38，DShK 用 Salves[1]=10 基数）。侧击触发 ≥8 次（每次记 AP、HE、MG 的实际可开火/卡面弹量并回补给）：是三个都掉、只主炮掉、只机枪掉，还是每次随机挑“一件或多件武器”。另用一架 AH-1 Cobra（CE #43694，#55607 前 {7:9}/0.5）做同型复核，看多武器直升机是否也只中部分。",
+      "result": "未运行（not_run）。社区文字说 Ammunition Hit 'All rounds for one or more of the vehicle's weapons'、Ammo Box Hit 'for one or more weapons'，暗示可能只作用部分武器；该类没有目标/池字段。若 AP 与 HE 的显示永远同步变化、MG 另算，说明按 Salves 池结算；若只有其中一把武器变化，则按武器/随机挑池。此测试决定“全车清空”能不能写。"
+    },
+    {
+      "id": "RM-T3-immediate-and-persistent",
+      "status": "not_run",
+      "what": "确认“无 TimeOut = 立即且持续、不会自行恢复”。复制 T-34，clone CE+RA，RA′.Roll {1:10}、LossRatio .25；侧击触发后按 0.2 s/1 s/5 s/60 s 采样弹药，期间不补给；之后用补给车/FOB补满，再重复一轮不触发作对照。另可暂停/暂停恢复看是否影响（无计时器应不受影响）。",
+      "result": "未运行（not_run）。预期触发后的首个采样点已经扣掉，不会像 LoseFuel 那样以秒计漏；60 s 内不回升，补给后正常恢复。用来验证‘类无 TimeOut，立即生效’的社区说法（zoc Critical Hits：Ammunition Hit and Turbine Failure have no timer and take effect instantly）。"
+    },
+    {
+      "id": "RM-T4-same-roll-other-effects",
+      "status": "not_run",
+      "what": "同一 Roll 区间的 RemoveAmmo 与 AddDamages 是不是都生效。复制 T-34，clone CE→CE′；clone #47352→RA′、clone #47353→AD′；CE′.EffectsOnSides 清到只留 RA′+AD′，两者 Roll 都改 {1:10}（RA′ LossRatio 1.0，AD′ Damages 2.0），侧击 ≥10 次，逐次记录是否出 'Ammo internal explosion'、HP 是否同步从 10→8。第二臂：CE′ 只留 RA′ {1:10}/1.0 与原始 #47353（{10:10}/2.0），统计 n≥30 次侧击里 RA 出现率与 AD 出现率；第三臂 RA′ {10:10}、AD′ {1:10} 反向对照。",
+      "result": "未运行（not_run）。预期臂 1 每次两者都出现（支持同区间全部触发）；臂 2 若 RA 常出而 AD 约 1/10，说明两条各有独立 Roll/各自抽样；若 AD 也每次跟着，则一次掷骰命中区间时同区间全部触发。社区对 Ammo Internal Explosion/Explosion in Ammo Room 同时描述扣弹与伤害，支持前者；以实测为准。"
+    },
+    {
+      "id": "RM-T5-token-is-ui-and-optional",
+      "status": "not_run",
+      "what": "Token 是否只影响文案、能否省略。复制 T-34，clone CE+RA（LossRatio 1.0、Roll {1:10} 不变）：臂 A 把 RA′.Token 从 923744678729 换成 59119659438213（'Ammo box hit'）→ 文案应改，效果仍为清空弹药；臂 B 用 rm-prop 删除 RA′.Token（同时 CE′ 移除 #47353，确保没有任何 Token）→ 看是否仍清空弹药但无提示，还是该条不加载/报错；臂 C 原样对照。另可在克隆船 RemoveAmmo（无 Token 有 AddDamages Token）时看提示来自哪条。",
+      "result": "未运行（not_run）。预期效果不变、Token 只换字/删除后无提示（原版 6 条船本来就没有 Token，说明可缺）。若删除后该条不触发或校验报错，则 Token 虽可缺省却不可随意删；记录校验和游戏日志。"
+    },
+    {
+      "id": "RM-T6-helicopter-ammo-box-hit",
+      "status": "not_run",
+      "what": "直升机 Ammo Box Hit 的原版语义。用一架使用 #43694 的直升机（如 Unit_AH1_Cobra），clone CE #43694→CE′、clone #55607→RA′；把 CE′.EffectsOnFront 中 #55607 换成 RA′，RA′.Roll {7:9}→{1:10}，LossRatio 0.5 不改（其余 Front 可保留/只留它），两条入边接 CE′。正面用机炮打出 'Ammo box hit' ≥3 次，记录每种武器/池的弹药前后、HP 是否变化、提示文本与持续。",
+      "result": "未运行（not_run）。预期剩弹按 LossRatio .5 减半（可能是部分武器，待 RM-T2）、无额外 HP 伤害（#55607 无配对 AddDamages），提示 'Ammo box hit'。若全部武器都减半则支持“全车一半”；若只挑一件则记录选择规律。"
+    },
+    {
+      "id": "RM-T7-boat-quarter-and-paired-token",
+      "status": "not_run",
+      "what": "船 0.25 的实战语义与 Token 配对。用 Unit_Chamsuri（CE #43388 BoatMedium）或任一 BoatSmall/BoatHeavy；clone CE→CE′、clone #55271（侧 9:9/.25）→RA′，CE′.EffectsOnSides 把 RA′ Roll 设 {1:10}，保留配对的 #55270 AddDamages（{9:9}/50.0，Token 'Explosion in ammo room'）或 clone 后对齐。侧击触发后记录弹药（多数船只一个武器池；若多武器逐项记）、HP 与屏幕文本。另臂测 BoatSmall #55299+#55298（AddDamages 5.0，Token 'Ammo box explosion'）及 #55265 正面/10:.25。",
+      "result": "未运行（not_run）。预期 LossRatio .25 = 扣 25%（剩 75%），配对 AddDamages 扣对应 50/5 点并显示其 Token；RemoveAmmo 本身没有 Token。若剩 25% 则“loss/remaining”方向与本档案相反，需更正；也记录船的多发武器池是否都变。"
+    },
+    {
+      "id": "RM-T8-lossratio-boundary-missing",
+      "status": "not_run",
+      "what": "LossRatio 的边界值与缺省。复制 T-34，clone CE+RA′，Roll {1:10}，CE′ 侧表只留 RA′（可留 AddDamages 但记录）：分别设 LossRatio 0.0、0.01、0.5、0.75、0.99、1.0、1.5、−0.25 与使用 rm-prop 删除 LossRatio 的臂；逐个侧击触发并记录结果（弹药量、是否清空、是否异常、日志/崩溃/回退）。同时用 project check 看编辑器是否只做 Float32 类型检查。",
+      "result": "未运行（not_run）。预期 0.0=不扣，1.0=清空；0.01/0.99 是否取整、>1 是否夹到 1、负值是否当作 0 或异常、缺省是否=0/1 均无依据。此测试只记录现象并反馈到 JSON 的 key_fields/pitfalls，不预判。"
+    },
+    {
+      "id": "RM-T9-refill-and-aftermath",
+      "status": "not_run",
+      "what": "弹药被扣光后的后续：T-34 clone CE+RA′（LossRatio 1.0，Roll {1:10}）侧击触发全清后，检查：所有武器是否都不能开火；卡面/选择条；用补给车或 FOB 补给的时间、补给点数、能否恢复；再次被弹药命中是否仍生效；车辆被毁时 DeathExplosionAmmo 是否改变（预期无关，读数据确认代码路径）。",
+      "result": "未运行（not_run）。预期只是把当前弹药池清零、可被普通补给恢复；不永久损坏武器、不改 MaxDamages、不改 DeathExplosionAmmo。若发现不可补给或永久状态，应改写 what_it_does/pitfalls。"
+    },
+    {
+      "id": "RM-T10-roll-interval-frequency",
+      "status": "not_run",
+      "what": "Roll 的闭区间/单值频率（与同族 ReduceSpeed RS-T3 同理，针对本类确认抽中率）。复制 T-34，clone CE+RA′，侧表只留 RA′：臂 {10:10}（原版）、{1:10}、{9:9}、{7:9}；用高射速机炮打侧甲，累计 ≥100 次暴击（可用显形提示计数），记录 'Ammo internal explosion' 出现率及弹药变化。注意先移除同 Roll 的 AddDamages，防干扰。",
+      "result": "未运行（not_run）。预期 {10:10}≈10%、{1:10}=100%、{9:9}≈10%、{7:9}≈30%（若均匀 d10 闭区间）；且每次出现都扣弹。若比例不符，Roll 可能不是均匀 d10/可能是权重，需修正 docs。"
+    }
+  ],
+  "open_questions": [
+    "LossRatio 的运行时公式：是作用在“当前剩余备弹”上（社区词 remaining 暗示）还是最大/初始备弹？0.25 是扣 25% 还是剩 25%？社区与字段命名都支持“扣 25%”，但仍需 RM-T1 实机验证；旧 D20 仍未跑。",
+    "取整方式：38×0.75=28.5、10×0.75=7.5 之后是 floor/ceil/round/向上取整？是按 Salves 基数整数还是按实际可发弹数（机枪一个基数=10 发）来算？是否会对每个池单独舍入？",
+    "作用范围：一次 RemoveAmmo 会扣全车所有武器/所有 Salves 池，还是按社区 'one or more weapons' 只挑一件/多件/随机？类本身没有目标池/武器字段，无法从 NDF 指定；需 RM-T2。",
+    "Salves 的单位口径：T-34 Salves[0]=38（AP+HE 共享池）、Salves[1]=10 个机枪基数；扣除后游戏内部是减池数还是减实际 round？0.25 对显示（AffichageMunitionParSalve）与实际发数是否同比例？",
+    "同一 Roll 区间（本类 9/10 与 AddDamages 重叠）是一次掷骰命中就全部触发，还是两条各自抽样/择一/按顺序？社区对 Ammo Internal Explosion 同时描述 2 伤害+全失弹药，强烈支持“都触发”，但未在本 build 实测；RM-T4。",
+    "Token 删除/替换是否纯 UI（无提示仍有清空效果）？6 条船本来就缺 Token，说明可选，但删掉是否只消失提示未验证；船是否借配对 AddDamages 的 Token 显示提示？",
+    "LossRatio=0、>1、负值、缺省时的行为与合法范围；编辑器只做 Float32 检查，引擎是否 clamp 未知；RM-T8。",
+    "多次触发/叠加：弹药已经部分减少时再次命中 RemoveAmmo，是对“再次剩余”继续乘 (1−LossRatio)（可反复到 0）还是按最大备弹算？多次同帧命中是否有一次性/取最严？",
+    "是否仅对“已装填/当前齐射”的弹药生效还是所有备用都扣？游戏里没有单独的弹匣字段，推测整个剩余池；未验证。",
+    "0.25 的船 Ammo Box Explosion/Explosion in Ammo Room 在社区表写 25 伤害，而当前 NDF 是前 25.0/侧 50.0（BoatMedium/Heavy）和 BoatSmall 5.0；这种方向差异是当前 build 有意设计还是社区简化？伤害由独立 AddDamages 控制，但仍需核对载具部位与方向触发。",
+    "直升机 Ammo Box Hit 是否只对某一件武器生效（社区写 'for one or more weapons'）；是否对武装直升机的机炮和火箭/导弹分别处理？",
+    "本类没有 ClassNameForDebug；新克隆的 RemoveAmmo 是否要写调试名、导出器/引擎如何识别（project 的 tcriticaleffect_removeammo_<id> 只是项目命名惯例）。",
+    "车辆被 1.0 清空后是否只是“现在为 0”可被普通补给恢复，是否会触发自动切换/无法开火/残骸弹药爆炸等联动？RM-T9。"
+  ],
+  "dossier_author": "deep-removeammo",
+  "updated": "2026-12-21"
+}

@@ -1,0 +1,182 @@
+{
+  "class": "TResourceMultiMaterialMesh",
+  "title_zh": "多材质网格资源表（TResourceMultiMaterialMesh）",
+  "status": "needs_user",
+  "confidence": "确定",
+  "summary": "真正的 3D 网格叶子资源：FileName 指向 mesh_all.spk 里的 .Ase2NdfBin 多材质网格，UsefulnessMask 是引擎级资源用途位掩码（不是 LOD 选择器）。被 TDepictionDescriptor.MeshDescriptor（15,906 次）以及导弹挂载、炮塔骨架的 MeshDescriptor（489 / 130 次）引用；10,871 个对象只对应 6,025 个文件。T-34 的 3 张 LOD 网格是 #87908（high）/ #87909（mid）/ #87910（low）。",
+  "what_it_does": "它是外观链最末端的资源描述符（引擎基类族 TResourceDescriptorWithUsefulnessMask / TResourceDescriptorOneFile），自己不存几何，只存一个网格虚拟路径 FileName 和一个 UInt32 UsefulnessMask。单位实例化时，引擎经 TDepictionDescriptor.MeshDescriptor 拿到它，把 FileName 解析成 TFileName（GameData:/CommonData: 前缀 + 运行时根 id）到 mesh_all.spk（MESH/PCPC v7 包）里查网格并载入；逆向记录显示运行时对象 +0x10 就是 UsefulnessMask，+0x24/+0x28 是载入句柄/已载数据。LOD 与残骸的切换不在本类：由 TDepictionTemplate 的 TWreckageAndLodSelector 按 SelectorId（high/mid/low/wrecked*）选择 TDepictionDescriptor，再落到本类上。数据上它是纯叶子：没有任何 ObjectReference 出边、没有 ClassNameForDebug；10,871 个实例只有 FileName / UsefulnessMask 两个属性，全部 6,025 条唯一路径都能在当前 mesh_all.spk 字典里找到。",
+  "how_to_use": "1) 先定位：从单位的 Modules['ApparenceModel'] → Depiction → DepictionTemplate → DepictionAlternatives 找到 TDepictionDescriptor，再读它的 MeshDescriptor 得到本类对象。不要按 FileName 反查——同一条路径最多有 297 个网格对象（AIM_9_Sidewinder），另有 468 个无引用副本。T-34_85M：high #70657→#87908、mid #70658→#87909、low #70659→#87910；wrecked 三条分别复用同一对象。\n2) 只换现成模型（最小改动）：在克隆链/克隆单位上 clone 本类对象（例：unit_editor.py clone-module tresourcemultimaterialmesh_87908 --id g_mesh_high），把 FileName 改成另一条原版已有、mesh_all.spk 字典里存在的路径，并连同供体对象的 UsefulnessMask 一起抄（若只是同档互换成 T-34 自己的 mid/low，也保持 262146）；再把相应 descriptor 的 MeshDescriptor 重接过去。live 和 wrecked 若共用同一对象，要么一起重接，要么 clone 两份。\n3) 改哪一档：high = .../<model>/<model>.Ase2NdfBin，mid = .../<model>_MID/<model>_MID.Ase2NdfBin，low = .../LODS/<model>_LOW.Ase2NdfBin（T-34 三例见 relations.in_t34）。LOD 阈值在 Selector #58999（20000/45000；残骸 10000/25000），不在本类。\n4) 换全新几何：FileName 只是指针，网格本体必须进 mesh_all.spk。按 docs/MODELING_GUIDE.md §12 要同时动 mesh_all.spk（新节点）、skeleton_all/skeleton_us（叶子改名或新 sk_idx）、每层 NDF 的 ASCII+OBJ Unicode、texobject；2026-12-02 走通过，2026-12-09 Epic 更新后新路径又在 TMeshLifeOwner 崩，现时优先『已有路径接管 / 同路径换几何』。只改编辑器的字符串不会改变游戏。\n5) UsefulnessMask：原样保留或跟随供体，别拿它当 LOD 开关；T-34 三张（含 wrecked 复用）全部 262146。想试验只能在克隆对象上试。",
+  "key_fields": [
+    {
+      "name": "FileName",
+      "type": "TableStringFile（NDF 类型 0x1C，4 字节字符串池索引）",
+      "meaning": "网格文件的虚拟路径，指向 mesh_all.spk 里的一个多材质网格（由若干 SingleMaterialMeshes 子部件 + 材质/IBUF/VBUF 组成）。形如 GameData:/Assets/3D/Units/<国家或Ammo>/<模型或类别>/<模型>.Ase2NdfBin；另有 2 条 CommonData: 共用资源。它是纯字符串，没有烘焙索引/哈希；引擎运行时据此构造 TFileName，到网格包字典/资源表里查。",
+      "typical": "10,871/10,871 填充，去重后 6,025 条。GameData 10,869 / CommonData 2（#18564 CommonData:/Assets/3D/Editor/FxBatiment.Ase2NdfBin、#94137 CommonData:/Assets/3D/Misc/Rien.Ase2NdfBin）。扩展名 10,867 条 Ase2NdfBin + 4 条 Ase2NDFBin（全是 CZ Su-25：#80647/#93758/#93759/#108239）。一级目录：Units 10,856 / Decors 13 / Editor 1 / Misc 1。Units 下最多是 Ammo 2,385（Missiles 1701、Bombes 483、Pylones 18、Armes 183 等）；国家目录 URSS 829、US 607、CHI 409、ITA 396、POL 392、RDA 388 …。高/中/低命名：<model>/<model>.Ase2NdfBin、<model>_MID/<model>_MID.Ase2NdfBin、LODS/<model>_LOW.Ase2NdfBin；对象 basename 含 _MID 1805、_LOW 1807（唯一路径 1677 / 1661）。T-34：#87908 GameData:/Assets/3D/Units/RDA/T-34/T-34.Ase2NdfBin；#87909 GameData:/Assets/3D/Units/RDA/T-34_MID/T-34_MID.Ase2NdfBin；#87910 GameData:/Assets/3D/Units/RDA/LODS/T-34_LOW.Ase2NdfBin。",
+      "edit_tip": "克隆后再改（本类常被 2 个 descriptor 共用，最多 4 次）。字符串保留原大小写：实测把出厂路径全改小写会进战斗崩（docs/ENGINE_LOAD_RE_FINAL.md §7.1；包字典里反倒是全小写，不能反向照抄）。新路径既要进 mesh_all.spk，历史上还只有『被原版 NDF 引用过』的网格能实例化：不存在→崩 0xC8637D，包内有但未被引用→崩 0x146DBE2（2026-11 证据）。FileName 是 TableString 字符串值，不是 @ 对象引用；改它还要同时考虑 high/mid/low 三档与 live/wrecked 6 条 descriptor 的重接。"
+    },
+    {
+      "name": "UsefulnessMask",
+      "type": "UInt32",
+      "meaning": "引擎级『资源用途』位掩码（继承自 TResourceDescriptorWithUsefulnessMask；运行时拷到对象 +0x10）。不是 LOD 位、不是尺寸/质量等级：同一单位的 high/mid/low 与 wrecked* 用同一个值（5,175 个模板中 5,174 个如此，唯一例外是 ZTQ-62G 的模板 #54237）。和 TUIResourceTexture / TGfxDescriptorAnimation / TResourceTexture / TResourceDescriptorTextureAnimation 的 UsefulnessMask 是同一套位制（同名字段），像是全局资源加载/预载分组（推测，无官方位名）。数据上可拆成『一个高位内容组 bit』+『低两位 0/1/2 的变体位』：低两位 0 只见于 0x14000 组（弹药/道具等），1/2 成对出现，强关联 OTAN/PACT 变体。",
+      "typical": "仅 10 个值：262145 (0x40001) 3333、81920 (0x14000) 2233、262146 (0x40002) 1698、524289 (0x80001) 1612、524290 (0x80002) 816、2097154 (0x200002) 337、2097153 (0x200001) 325、131073 (0x20001) 300、131074 (0x20002) 216、65538 (0x10002) 1。出现的位仅 0/1/14/16/17/18/19/21。高位分组（数据相关）：0x80000=步兵+步兵武器（2428；Infanterie 2245 + Ammo/Armes 183）；0x20000=支援（火炮/防空为主，516；也用于 TUIResourceTexture 的单位图标与武器贴图）；0x40000=坦克/飞机/直升机/舰船等（5031）；0x200000=轮式/轻装甲/APC/IFV/侦察/后勤/ATGM 等（662）；0x14000=弹药/炸弹/挂架/BG/场景道具/空模型（2233）；0x10000 仅 1 条未引用的 port.Ase2NdfBin。低两位的 OTAN/PACT 证据：TUIResourceTexture 的 UnitsIcons/OTAN 目录 1545 条全 131073、PACT 目录 1046 条全 131074，T-34 图标 #28613 为 UnitsIcons/PACT/T34_85M.png、131074；但 3D 网格与同单位图标的低两位只有 1504/1831 = 82.1% 一致（327 条反例），所以不能把 3D 网格的 bit0/bit1 当严格阵营。T-34 三张平面对象全为 262146。145 条唯一路径在不同对象上带不同 mask，说明 mask 是对象级属性、不是文件级。",
+      "edit_tip": "原样抄源对象的值（T-34 = 262146），不要自己发明、归零或把它当 LOD 调。这是普通 UInt32，可直接 set，但没有正式位义文档，改动可能改变加载集合/预载行为（未测）。若把 FileName 换成别的供体的网格，就连同供体对象的 UsefulnessMask 一起抄，别把两个供体的 mask/file 混搭。"
+    }
+  ],
+  "relations": {
+    "references": [
+      "（无 ObjectReference 出边）本类不引用任何 NDF 对象；FileName 是 TableStringFile 字符串路径（不是 ObjectReference），由引擎到 mesh_all.spk 解析，运行时还有 TFileName 的根 id。"
+    ],
+    "referenced_by": [
+      "TDepictionDescriptor.MeshDescriptor：15,906 次（15,909 个 TDepictionDescriptor 中除 3 个空/缺省外的全部 mesh 指针；按 SelectorId：high 5143、mid 2648、low 2630、wreckedhigh 1831、wreckedmid 1827、wreckedlow 1827）",
+      "TMissileCarriageConnoisseur.MeshDescriptor：489 次（489 个实例全部带这个字段）",
+      "TTurretSkeletonModuleDescriptor.MeshDescriptor：130 次（130 个实例全部带这个字段）",
+      "合计 16,525 次入引用 / 10,403 个不同目标（占 10,871 的 95.7%）；没有其它类或属性引用。refcount 直方图：1→4900、2→5014、3→359、4→130；468 个（4.3%）无任何入引用，但它们的 439 条路径都是某个在用路径的重复副本。单对象最多被 4 个 descriptor 引用（如 #34448 2K12_Kub ×4、#34608 9K35_Strela10 ×4、#34616 9K37_Buk ×4、#35228 BMP-1P ×4）。",
+      "TUIResourceTexture / TGfxDescriptorAnimation 等其它类的 UsefulnessMask 同名字段不是对本类的引用。"
+    ],
+    "in_t34": "Unit_T34_85M #19914 → Modules['ApparenceModel'] → TApparenceModelModuleDescriptor #28611 → Depiction #41578 → TDepictionTemplate #53658 → DepictionAlternatives[6] → TDepictionDescriptor #70657..#70662。high #70657 → mesh #87908 GameData:/Assets/3D/Units/RDA/T-34/T-34.Ase2NdfBin（SelectorId=high，无 DisabledOperators）；mid #70658 → mesh #87909 GameData:/Assets/3D/Units/RDA/T-34_MID/T-34_MID.Ase2NdfBin（DisabledOperators 11 个）；low #70659 → mesh #87910 GameData:/Assets/3D/Units/RDA/LODS/T-34_LOW.Ase2NdfBin（DisabledOperators 14 个）；wreckedhigh #70660 → #87908、wreckedmid #70661 → #87909、wreckedlow #70662 → #87910（各 DisabledOperators 14 个）。三张 mesh 的 UsefulnessMask 全为 262146（0x40002），各被 2 个 descriptor 引用（live + wrecked，无其它单位引用）。T-34 的 LOD 选择器 #58999：HighMidLimit 20000、MidLowLimit 45000、WreckedHighMidLimit 10000、WreckedMidLowLimit 25000。对照：T-34 的卡图 TUIResourceTexture #28613 = UnitsIcons/PACT/T34_85M.png，mask 131074（同带 bit1）。另有同国/邻国 T-34 副本各用自己的路径：YUG #87902..87904、POL #87912..87914、NK #88301..88303、URSS #88305..88307（URSS 另有孤儿 #114947，无引用）。"
+  },
+  "pitfalls": [
+    "本类是共享叶子：T-34 的 high 与 wreckedhigh 共用一个 #87908（mid/low 同理），全库 5,014 个对象 refcount=2、359 个=3、130 个=4。不 clone 就改 FileName 会同时改掉 live 与 wrecked（或 2–4 处）。",
+    "10,871 个网格对象只对应 6,025 条 FileName；一条路径最多有 297 个对象（AIM_9_Sidewinder），468 个对象完全无入引用（如 URSS T-34 的 #114947）。不要按 FileName 搜一个对象就改：可能改到没人用的副本，或漏掉真正被引用的那个。",
+    "FileName 只是路径不是模型本体：所有 6,025 条当前路径都在 mesh_all.spk 字典里（6142 条）。指向包外路径历史结果：崩 0xC8637D；指向包内有、原版 NDF 从未引用的网格：选卡即崩 0x146DBE2（TMeshLifeOwner）。不要以为『路径存在就可用』。",
+    "路径按原文（大小写）匹配：实测把 LAV_25 的 NDF FileName 全改小写（包字典本来就是小写）导致进战斗崩（ENGINE_LOAD_RE_FINAL §7.1）；请保留出厂混合大小写，别照抄包内小写。",
+    "只改编辑器里的 FileName 是草稿：网格本体必须在 mesh_all.spk 里；新几何要同时动 mesh/skeleton/NDF（ASCII+OBJ Unicode）/texobject 四层。游戏内真正显示失败时常见的是不显示或 TMeshLifeOwner 空指针。",
+    "别用 UsefulnessMask 选 LOD：5,174/5,175 个模板的 6 档全部同一 mask；LOD 是 descriptor 的 SelectorId + TWreckageAndLodSelector 阈值（T-34 #58999 = 20000/45000；残骸 10000/25000）。",
+    "UsefulnessMask 的位义没有官方文档（社区 field_docs 只写『网格用途位掩码』）；只见过 10 个值（10 个高低位组合）。不要编造/清零/把别的组的位混进来。clone 时随 FileName 一起从供体抄；T-34 用 262146。",
+    "FileName（TableStringFile）与 UsefulnessMask（UInt32）是两种标量，不是引用；编辑器 `set` 时 FileName 要写字符串、UsefulnessMask 写十进制（262146）。不要写成 @id。",
+    "4 条 FileName 用 Ase2NDFBin（大写 NDF），全是 CZ Su-25 的 #80647/#93758/#93759/#108239；不要为了『统一』乱改扩展名大小写。",
+    "2 条 CommonData 不是普通单位模型：#18564 Editor/FxBatiment（被 #18561 high 描述符引用）与 #94137 Misc/Rien 空模型（被 #81200 high 引用，光环等共用）。这些对象/模板被多家共享，克隆时保持引用或一起克隆。",
+    "UsefulnessMask 是对象级不是文件级：145 条唯一路径在不同对象上带 2 个以上 mask（如 262145/262146、262145/2097153…）。别拿路径去『正常化』mask。",
+    "本类只有 2 个属性、没有 ClassNameForDebug，调试时不能靠 name 找；用 id + 父 descriptor 的 MeshDescriptor 链定位。",
+    "同一个 `MeshDescriptor` 字段名还出现在 TMissileCarriageConnoisseur（489）与 TTurretSkeletonModuleDescriptor（130）上；改共享网格会影响导弹挂载/炮塔骨架，不只单位外观。",
+    "新路径的历史反复：2026-11-19/20 追加/新路径失败 → 2026-12-02 `newpath_install.py` 四层配方成功（T-80U→T-80X / M1→M1_Abramx）→ 2026-12-09 Epic 更新后同样配方又在 0x146DBE2/TMeshLifeOwner 崩（NEWPATH_T34_ANALYSIS §8）。现时稳妥路线仍是原版路径接管/同名换几何，别向用户承诺新路径。",
+    "T-34 的 `wrecked*` 三档不是单独网格：它们复用 live 的 #87908/#87909/#87910；只改 high 而不动 wreckedhigh 会让残骸和本体分叉或一起变。"
+  ],
+  "evidence": [
+    "只读解析 data/ndf/everything.ndfbin（126,019 对象 / 375 类）：TResourceMultiMaterialMesh 10,871 个实例，恰 2 个声明属性；FileName 类型 TableStringFile，10,871/10,871 填充；UsefulnessMask 类型 UInt32，10,871/10,871 填充；无第三属性、无 ClassNameForDebug。与 data/reports/schema_reference.json 条目一致。",
+    "UsefulnessMask 仅 10 个不同值：262145/0x40001 3333、81920/0x14000 2233、262146/0x40002 1698、524289/0x80001 1612、524290/0x80002 816、2097154/0x200002 337、2097153/0x200001 325、131073/0x20001 300、131074/0x20002 216、65538/0x10002 1；出现位仅 {0,1,14,16,17,18,19,21}，OR=0x2F4003；无 0、无空。",
+    "FileName 去重 6,025 条：GameData 10,869 / CommonData 2；扩展名 10,867 Ase2NdfBin + 4 Ase2NDFBin；一级目录 Units 10,856 / Decors 13 / Editor 1 / Misc 1；Units 下 Ammo 2,385（Missiles 1701、Bombes 483、Pylones 18、Armes 183 等）、URSS 829、US 607、CHI 409；对象 basename 含 _MID 1805、_LOW 1807（唯一路径 1677 / 1661）。",
+    "重名分布：6,025 条路径中 4,568 条只有 1 个网格对象，638 条 2 个、577 条 3 个、81 条 6 个…最多 297 个（AIM_9_Sidewinder），其后 FAB_500 96、AIM_120_Amraam 80、Hellfire 76、Mk_20_Rockeye_II 60、Malyutka 59、R_60_Molniya 59。",
+    "全库入引用 16,525 次：TDepictionDescriptor.MeshDescriptor 15,906；TMissileCarriageConnoisseur.MeshDescriptor 489；TTurretSkeletonModuleDescriptor.MeshDescriptor 130；无其它类/属性。不同目标 10,403（恰等于 TDepictionDescriptor 命中的不同目标数）；468 个（4.3%）无入引用，439 条路径全为在用路径的重复副本。refcount：1→4900、2→5014、3→359、4→130；单对象最多 4 个入引用。",
+    "TDepictionDescriptor 的 15,906 条 MeshDescriptor 按 SelectorId：high 5143、mid 2648、low 2630、wreckedhigh 1831、wreckedmid 1827、wreckedlow 1827（合计 15,906）。",
+    "UsefulnessMask 与 LOD 无关：5,175 个 TDepictionTemplate 中 5,174 个的 6 档 selector 用同一个 mask；唯一例外 #54237（Owner Unit_Type_62G_CHI #20034）high/wreckedhigh 262146、mid/low 262145。",
+    "T-34 链：Unit_T34_85M #19914 → ApparenceModel #28611 → Depiction #41578 → DepictionTemplate #53658 → [high #70657→#87908（GameData:/Assets/3D/Units/RDA/T-34/T-34.Ase2NdfBin，mask 262146）; mid #70658→#87909（…/RDA/T-34_MID/T-34_MID.Ase2NdfBin，262146）; low #70659→#87910（…/RDA/LODS/T-34_LOW.Ase2NdfBin，262146）; wreckedhigh #70660→#87908; wreckedmid #70661→#87909; wreckedlow #70662→#87910]。三张 mesh 的入引用各只有 live+wrecked 两条 descriptor；RDA 这三个路径各只对应一个 mesh 对象。",
+    "T-34 卡图 TUIResourceTexture #28613：FileName GameData:/Assets/2D/Interface/Common/UnitsIcons/PACT/T34_85M.png，UsefulnessMask 131074（0x20002）。单位图标目录与低位的对应：UnitsIcons/OTAN 1545 条全 131073、UnitsIcons/PACT 1046 条全 131074（另 1 条 CompanyIcon 亦 131074）。全 1,831 个有图标单位中 mesh 低两位与 icon 低两位一致 1,504（82.1%），不一致 327。",
+    "UsefulnessMask 高位与内容族：0x80000（2428）几乎全为步兵（Infanterie 2,246 中 2,245）与 Ammo/Armes（183）；0x20000（516 个对象）在单位层面以 Factory=13 支援（火炮/防空）为主（169 个单位中 160 个 SUP、9 个 VEH 机动防空）；0x40000（5031）以坦克/飞机/直升机/舰船等为主；0x200000（662）以轮式/轻装甲/APC/IFV/侦察/后勤/ATGM 等为主；0x14000（2233）= Ammo/Missiles 1701 + Ammo/Bombes 483 + Ammo/Pylones 18 + Units/Common/BG 14 + 4 个直升机 Pod（US AH-64A_Apache、RDA Mil_Mi-8TV、DAN MD_500_Scout、URSS MI_4A）+ campagne_dynamique 11 + Editor 1 + Misc 1；0x10002 仅 1 条 #114588 GameData:/Assets/3D/Decors/campagne_dynamique/port.Ase2NdfBin（无引用）。",
+    "145 条唯一路径在不同对象上有多个 mask，组合前几：{262145,262146} 54、{262145,2097153} 30、{262146,2097154} 28、{131073,262145} 17、{131074,262146} 5、{131073,262146} 2 …。例：Berliet_Exocet {262145,262146}、Gepard_1A2 {262145,131074}、HQ-61 {131073,262146}。同路径不是同一对象。",
+    "特殊对象：2 条 CommonData → #18564 Editor/FxBatiment（mask 81920，被 #18561 high 描述符引用）、#94137 Misc/Rien（81920，被 #81200 high 引用）；4 条 .Ase2NDFBin 全是 CZ Su-25：#80647/#93758/#93759/#108239（mask 262145，均被引用）；#114588 是 65538 那条且无引用。",
+    "网格包实测：data/packs/_base_mesh.spk 的 MD5 646140AB2F41EDC870F38226B1645EDA 等于 vfs_index 里的 pc\\mesh\\pack\\gfxdescriptor\\mesh_all.spk；Spk() 得 mesh_count 6142、解析 6142 条、MultiMaterialMeshes 6142、SingleMaterialMeshes 9963、vbufs 7265、ibufs 5873；NDF 的 6,025 条唯一路径经小写+反斜杠归一后全部命中（0 缺失），包内有 117 条未被本类引用。",
+    "运行时证据（逆向笔记）：崩溃资源 #85376 的 NDF UsefulnessMask=0x200001 与运行时对象 +0x10 一致（PLAN_NEWPATH2 / HANDOVER）；对象布局有 +0x1c 名字指针、+0x24 句柄、+0x28 已载入数据指针（失败时 0）；TFileName = {TString*, u16 根 id}，GameData/CommonData 是根。",
+    "FileName 就是游戏内模型来源（实测）：2026-11-19~20 只改 M1 三条 mesh 的 FileName 为 …/USMC/LAV_25/LAV_25.Ase2NdfBin → 部署面板卡图与场上模型变 LAV-25；只改一小写/未引用路径的对照见 ENGINE_LOAD_RE_FINAL。",
+    "路径按原文匹配（实测）：NDF 写 LAV_25 的出厂混合大小写 → 正常；改全小写（包字典即小写）→ 进战斗崩（ENGINE_LOAD_RE_FINAL §7.1）。",
+    "新路径版本史：2026-12-02 newpath_install.py 四层配方（mesh 新节点 + skeleton 叶子改名/新 sk_idx + NDF ASCII/OBJ Unicode + texobject）成功：T-80U→T-80X 卡面显示 LAV-25、M1→M1_Abramx 卡面与部署正常；2026-12-09 Epic 更新后同配方（T-34 高模/中模、T-80X）均在 TMeshLifeOwner 0x146DBE2 崩（NEWPATH_T34_ANALYSIS §8）。",
+    "Selector #58999（TWreckageAndLodSelector，全库 1,832 个模板共用）字段：HighMidLimit 20000.0、MidLowLimit 45000.0、WreckedHighMidLimit 10000.0、WreckedMidLowLimit 25000.0；keys high/mid/low/wreckedhigh/wreckedmid/wreckedlow。LOD 阈值不在本类。",
+    "结构旁证：WRG-Patcher 的 RenderRules.h（PylonObject L361-366, L403-405）把 TResourceMultiMaterialMesh 视为恰有 FileName（须是 MeshPath）+ UsefulnessMask 两个属性的终端；GraphEquivalence.h（MeshTerminal L449-481）要求 FileName 可变、UsefulnessMask 等属性保持一致。",
+    "类规模：TDepictionDescriptor 15,909；TDepictionTemplate 5,175；TMissileCarriageConnoisseur 489；TTurretSkeletonModuleDescriptor 130；TResourceMultiMaterialMesh 10,871（全库第 3 大）。"
+  ],
+  "sources": [
+    "docs/modules/DEEP_PLAN.md §2（深度档案格式）",
+    "data/reports/schema_reference.json → TResourceMultiMaterialMesh（objects 10871；FileName TableStringFile 10871/10871；UsefulnessMask UInt32 10871/10871）",
+    "docs/modules/03-visual.md（旧浅层底稿；本次修正：扩展名并非全为 Ase2NdfBin，另有 4 条 Ase2NDFBin；UsefulnessMask 位义仍属推断）",
+    "docs/UNIT_AUTHORING_GUIDE.md §3.7、§4.5；docs/NDF_DATA_GRAMMAR.md §5.1；docs/UNIT_SCHEMA.md（TResourceMultiMaterialMesh 10871 / 2 属性）；docs/SCRIPTING.md（查过，无本类字段级说明）",
+    "docs/MODEL_NAMING_GUIDE.md（LOD/骨骼命名）；docs/MODEL_FORMAT_REFERENCE.md §2（MESH/PCPC v7 网格包）§7（写回）；docs/MODELING_GUIDE.md §4 LOD 规律、§12 新路径实测与限制",
+    "docs/ENGINE_LOAD_RE_FINAL.md §2–3、§7.1（大小写）、§8（出厂路径限制）；docs/NEWPATH_T34_ANALYSIS.md（2026-12-09 新路径失败）",
+    "docs/AUTO_OBJ_IMPORT_LOG.md（2026-12-02 新路径+新 skeleton block 成功）；docs/AUTO_MODEL_LOG.md",
+    "archive/shelved/docs/archive/handover/HANDOVER.md §9.2.34、§12.14–12.21、§12.38–12.39（链、军械库预览≠游戏内、FileName 实测、新路径）",
+    "archive/shelved/docs/archive/plans/PLAN_NEWPATH2.md（TResourceDescriptorWithUsefulnessMask 运行时 +0x10、TFileName 根 id、加载失败）；archive/shelved/docs/archive/plans/PLAN_NEWPATH.md",
+    "archive/research/rd_mod-src/development/docs/DATA_MODEL.md §10（模型层/网格包）；archive/research/rd_mod-src/model.md §3（Type_85_IIM 三档 LOD 路径实例）",
+    "archive/research/WGRD-Mod-Toolkit-src/Mod-SDK-Public/src/content/docs/parameters/visuals.md（Models and LODs；无字段级位义）、tutorials/visuals/export-model.md、tutorials/visual-author.md、parameters/units.md（Factory=卡组页签）",
+    "archive/research/WRG-Patcher-src/src/ndf/classification/RenderRules.h L332-406、GraphEquivalence.h L449-481（把本类当作 FileName+UsefulnessMask 两字段终端）",
+    "archive/shelved/bigmek_data/schema/field_docs.json（UsefulnessMask『网格用途位掩码』；社区整理，非官方）",
+    "data/packs/_base_mesh.spk（= mesh_all.spk，MD5 646140AB2F41EDC870F38226B1645EDA）；data/reports/vfs_index.json；data/reports/pack_trees.json",
+    "web_search 2026-12-21：\"UsefulnessMask\" Wargame Red Dragon、\"TResourceMultiMaterialMesh\"、\"TResourceDescriptorWithUsefulnessMask\"、\"UsefulnessMask\" NDF、Eugen —— 无字段级权威说明；grep.app 超时、GitHub 代码搜索需登录（401）。"
+  ],
+  "tests": [
+    {
+      "id": "T-MESH-01",
+      "status": "not_run",
+      "what": "克隆 T-34 high mesh #87908（保留 UsefulnessMask=262146），只把克隆体 FileName 改为 mid 路径 GameData:/Assets/3D/Units/RDA/T-34_MID/T-34_MID.Ase2NdfBin，只把 #70657（high）的 MeshDescriptor 指向克隆体（#70660 wreckedhigh 仍指 #87908）。",
+      "result": "未执行。预期近景显示中模；wreckedhigh 不变（验证按对象共享的边界）；若把 #70660 也接克隆体则两档一起变。"
+    },
+    {
+      "id": "T-MESH-02",
+      "status": "not_run",
+      "what": "克隆 #87908 并把 FileName 改为 low 路径 GameData:/Assets/3D/Units/RDA/LODS/T-34_LOW.Ase2NdfBin，接回 high+wreckedhigh。",
+      "result": "未执行。预期 high 档直接显示低模 → 外观链只看 FileName，不看路径是否带 LOD 字样。"
+    },
+    {
+      "id": "T-MESH-03",
+      "status": "not_run",
+      "what": "克隆 #87908，把 FileName 的出厂混合大小写改成全小写（其余不变），接回 high/wreckedhigh。",
+      "result": "未执行。2026-11-20 同类实验（LAV_25 全小写）为进战斗崩；复核现版本是否仍大小写敏感。"
+    },
+    {
+      "id": "T-MESH-04",
+      "status": "not_run",
+      "what": "克隆 #87908，把 FileName 指向包里有但原版 NDF 从未引用的路径（历史例 GameData:/Assets/3D/Units/US/M1_Abrams/M1_Abrams_Dest.Ase2NdfBin），接回 high/wreckedhigh。",
+      "result": "未执行。历史 2026-11-19 结果：选卡即崩 0x146DBE2 / TMeshLifeOwner；复核现版本是否仍如此。"
+    },
+    {
+      "id": "T-MESH-05",
+      "status": "not_run",
+      "what": "克隆 #87908，把 FileName 改成不存在的路径（保留 GameData: 前缀与大小写风格）。",
+      "result": "未执行。历史结果：新路径不在包内 → 另一地址 0xC8637D；预期不显示或崩。"
+    },
+    {
+      "id": "T-MESH-06",
+      "status": "not_run",
+      "what": "克隆 #87908 只改 UsefulnessMask：262146→262145（翻 bit0），另一组 262146→0，另一组→81920（弹药组）；FileName 不变，接回 high。",
+      "result": "未执行。画面无差别→ mask 可能只影响未知加载集合；模型消失/加载失败→ 参与筛选。直接验证位义与改动后果。"
+    },
+    {
+      "id": "T-MESH-07",
+      "status": "not_run",
+      "what": "把 T-34 high mesh 克隆并改 UsefulnessMask 为 2097153（轻型车组），再部署；与 T-MESH-06 对照。",
+      "result": "未执行。观察是否只影响预载/资源列表，或触发资产缺失；用于判断高位组是否有加载语义。"
+    },
+    {
+      "id": "T-MESH-08",
+      "status": "not_run",
+      "what": "把 #114947（URSS T-34 的孤儿重复对象，FileName/掩码与在用对象相同）接给某单位 high 的 MeshDescriptor，确认其 FileName 路径已存在。",
+      "result": "未执行。若正常→ 说明按 FileName/路径实例化、孤儿重复对象也可用；若崩→ 对象身份/引用图有影响。"
+    },
+    {
+      "id": "T-MESH-09",
+      "status": "not_run",
+      "what": "克隆 #87908 为 g_mesh，把两个单位（或同单位 high+wreckedhigh）的 descriptor 都指 g_mesh；随后只改 g_mesh.FileName 一次，确认两处一起变。",
+      "result": "未执行。预期一起变，验证共享/克隆策略与编辑器提示。"
+    },
+    {
+      "id": "T-MESH-10",
+      "status": "not_run",
+      "what": "按 docs/MODELING_GUIDE.md §12 的 newpath_install 流程（新 mesh 节点 + 新 skeleton 名称/sk_idx + 每层 NDF ASCII/Unicode + texobject）在当前版本复做 T-80U→T-80X 新路径实验。",
+      "result": "未执行（本子 Agent 不启动游戏）。2026-12-02 曾成功、2026-12-09 Epic 更新后报 0x146DBE2；确认当前版本状态。"
+    },
+    {
+      "id": "T-MESH-11",
+      "status": "not_run",
+      "what": "不改任何 mesh 对象，直接把 T-34 high 的 MeshDescriptor 从 #87908 指到 #87909（T-34 mid）。",
+      "result": "未执行。预期 high 档显示中模，但 mid 仍指 #87909 → 两个 SelectorId 共享同一 mesh，与 #87908 共享关系同类。"
+    },
+    {
+      "id": "T-MESH-12",
+      "status": "not_run",
+      "what": "把 T-34 mid 的 mask 改为 262146（与 high 同）而 high 保持 262145，构造 ZTQ-62G 的混合形态，比较与正常模板的表现。",
+      "result": "未执行。验证是否存在按 LOD 的 mask 语义；数据上唯一混合模板 #54237 是自然对照。"
+    }
+  ],
+  "open_questions": [
+    "UsefulnessMask 的引擎位义没有官方/社区权威说明：field_docs 只写『网格用途位掩码』；高位分组（0x20000 支援、0x40000 坦克/飞机/舰船等、0x80000 步兵、0x200000 轻装甲/后勤等、0x14000 弹药道具）只是数据相关；低位 1/2 与 OTAN/PACT 图标目录严格对应，但 3D 网格仅 82.1% 与图标一致（327 条反例）。未找到枚举名或反汇编调用点，未知它参与的具体加载/预载逻辑与改动后果。",
+    "145 条同路径多 mask 的成因（例 Gepard_1A2 {262145,131074}、HQ-61 {131073,262146}）是什么？是复制/重接留下的旧值还是按使用方分组？",
+    "468 个无引用重复对象（439 条路径，如 #114947 URSS T-34）从何而来、引擎是否遍历/加载它们（若只按 FileName 查字典可能载入；若是对象引用则否）？",
+    "ZTQ-62G 的模板 #54237（Unit_Type_62G_CHI #20034）high=262146 / mid+low=262145 是孤例：手误，还是按 LOD 区分？",
+    "低两位在 3D 网格上的 327 个反例是否有规则（DLC 批次 / 国别 / 模型作者）？为什么 TUIResourceTexture 的 OTAN/PACT 严格而 3D 网格不严格？",
+    "高位组为何这样分：支援(0x20000)/步兵(0x80000)/坦克飞机舰船(0x40000)/轮式轻装甲后勤(0x200000)？是预载/资源列表分组，还是别的引擎用途？",
+    "4 条 CZ Su-25 的扩展名写作 Ase2NDFBin 是笔误吗？引擎是否做了大小写归一（它们目前在用且正常）；『按原文大小写匹配』的精确规则（字典小写 vs NDF 混合大小写）还没有代码级解释。",
+    "新路径在当前版本（2026-12-09 Epic 更新之后）的确切状态与所需注册步骤：12-02 的 newpath_install 配方与 12-09 的 TMeshLifeOwner 失败差异尚未复核；本类 FileName 改成全新路径何时能通过。",
+    "FileName 缺省/空字符串的行为没有样本（10,871 全部有值）；Parse 失败后的兜底（回退 Rien？空模型？崩？）未测。",
+    "T-34 三张 mesh 只被 T-34_85M 的 live+wrecked descriptor 引用，但同国/邻国的 T-34 使用不同路径（POL/NK/URSS/YUG）；是否还有其它省份/未发现引用或复用关系，未穷尽语义。"
+  ],
+  "dossier_author": "deep-meshresource",
+  "updated": "2026-12-21"
+}

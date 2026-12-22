@@ -1,0 +1,351 @@
+{
+  "class": "TCriticalEffect_DisableShootInMotion",
+  "title_zh": "致命伤·稳定器故障（禁止行进间射击）",
+  "status": "needs_user",
+  "confidence": "推测",
+  "confidence_note": "数据面确定：3 个实例（#47308/#47345/#48033）、类 id 127、3 个声明属性（prop id 728–730：Roll/Token/TimeOut）、三对象逐字段同值（Roll {6:7}、Token 923744678723 → 'Stabilization malfunctioning'、TimeOut 120.0）、3 条入边全部是 EffectsOnFront[2]、CE 覆盖 1,259/2,204 单位、T-34 用 #47345、T-34 两条路径 0 mismatch、无 Multiplier——全部对 data/ndf/everything.ndfbin（Build 131544）回库重算并断言通过。运行时语义仍是强推测：类名、2014 官方平衡补丁、2016 社区手册与韩文 wiki 都支持“120 秒内不能行进间开火”，但 Eugen 官方 Damage 页字面是“Firing accuracy reduced in movement”，两者需 DSM-T1 实测区分。",
+  "summary": "正面暴击后的“稳定器故障”：Roll {6:7} 抽中后，TimeOut 120 秒内把车辆当作“没有稳定器”。最可能的运行时效果是不能行进间开火（停车仍可正常开火，120 秒后恢复）；但 Eugen 官方 Damage 页写的是“Firing accuracy reduced in movement”，所以仍需实测区分“完全不能开火”与“仍能开火但移动命中率骤降”。3 个实例字段完全相同，只挂在 ToutTerrain/Chenilles/Roues 三张陆地 CE 的 EffectsOnFront[2]，覆盖 1,259/2,204 单位；T-34 用 #47345。",
+  "what_it_does": "1) 定位与规模：TCriticalEffect_DisableShootInMotion 是 TCriticalEffect_* 家族里的“稳定器故障”叶子效果，全库只有 3 个对象（#47308/#47345/#48033），都只声明并写出 Roll、Token、TimeOut 三个属性，三者的值逐项相同：Roll {6:7}、TimeOut 120.0、Token 923744678723（'Stabilization malfunctioning'）。没有 Multiplier、Limitation 或任何“强度”字段。2) 入边：3 个对象各恰有 1 条入边，分别是 TCriticalEffectModuleDescriptor #34411 ToutTerrain、#34437 Chenilles、#35338 Roues 的 EffectsOnFront[2]；只出现在三份陆地 CE 的正面表，Side/Rear/Terrain 与海空、步兵 CE 全部为 0。3) 触发：正面受击先发生暴击（暴击概率不在本类，在武器命中规则/弹药上），引擎在 EffectsOnFront 里按各效果自己的 Roll 选择；{6:7} 在 CE.Bounds {1:10} 内，同表唯一、不与其它效果重叠（若按均匀 d10，正面暴击的 2/10 会抽中它）。4) 效果：强倾向“触发后在 TimeOut 秒内不能行进间开火，停车仍可开火，到期恢复”；这是把单位临时当作没有稳定器（无稳定器 = 不能行进间开火）的解释。唯一反证是官方页面的 'Stabilizer hit: Firing accuracy reduced in movement'，故必须用 DSM-T1 区分“不能开火”与“仍能开火但移动命中大降”。5) 与 TCriticalEffect_DisableShoot 的区别：DisableShoot 是限时完全禁火（T-34 正面 [4] #47347，{10:10}/60s，'Weapons jammed'），本类只针对“in motion”。6) 覆盖：三份 CE 合计 1,259/2,204 单位（57.1%）；其中 786 个单位至少有一门 TirEnMouvement=True 的直接射击武器（行进间射击能力），另外 473 个本来就不能行进间开火。T-34 走 #34437、使用 #47345；它的主炮挂载 #70663/#70664 没有 TirEnMouvement（原本就不能行进间开火），只有同轴机枪 #70665 有 True。",
+  "how_to_use": "【选模板】三份陆地 CE 各用自己那份，值完全一样：#47345（Chenilles/T-34；774 单位）、#47308（ToutTerrain；436 单位）、#48033（Roues；49 单位）。三份 CE 的正面表结构也相同（[0] ReduceIdentification {5:5}、[1] LimitVision {5:5}、[2] 本类 {6:7}、[3] LimitPrecision {8:9}、[4] DisableShoot {10:10}）。\n【只改一台的 NDF 流程，以 T-34 为例】① clone CE #34437 → CE′；② clone #47345 → DSM′，只改 Roll/TimeOut/Token（该类无强度字段）；③ 把 CE′.EffectsOnFront[2] 的引用换成 DSM′；④ clone selector #20888 → S′，S′.Default=CE′，把 Unit_T34_85M.Modules['CriticModule'] 的 selector 换到 S′；⑤ 另一条入边同步：clone selector #22640 与 MH #36088（各 83 单位）→ MH′，MH′.CriticalEffectModule=CE′，unit.Modules['MouvementHandler'] 换到克隆 selector；⑥ python core\\unit_editor.py check。#34437 与 #20888 各服务 774 单位，不能原地改。\n【project.json / /unit 页（当前仓库）】project 里只有一个 `tcriticaleffect_disableshootinmotion_47345`（Roll $map [[6,7]]、Token $hash 923744678723、TimeOut 120.0），CE tcriticaleffectmoduledescriptor_34437 的 EffectsOnFront 第 3 项 $ref 指它。可用 `python core\\unit_editor.py clone-module tcriticaleffect_disableshootinmotion_47345 --id g_dsm` → `set g_dsm TimeOut 20` / 用对应语法把 Roll 设成 {1:10}；clone CE `tcriticaleffectmoduledescriptor_34437` → g_ce，用『接引用 / 移除引用』把列表里的旧项换成 g_dsm；clone MH `tmouvementhandlerlandvehicledescriptor_36088` → g_mh、`set g_mh CriticalEffectModule '@g_ce'`，再把 unit 的 CriticalEffectController / MouvementHandlerController 指向 g_ce / g_mh；最后 `check`。project 是草稿，不写回 NDF。\n【要实测必须选对单位】主炮能行进间射击的 CE 34437 车：Unit_Leopard_2A5 #19295、Unit_M1A1_Abrams #19390、Unit_T80BV #19977（它们的全部/主炮挂载 TirEnMouvement=True）；不要用 T-34 主炮当试验台（原本就不能行进间射击），T-34 上只能用 #70665 DShK 观察。\n【常见需求】缩短/延长 → TimeOut（120→20 为旧 D17 建议）；提高触发率 → 扩大 Roll（{1:10} 或保持独立性的 {6:7}→{6:10} 等；扩到 8–10 会与 LimitPrecision/DisableShoot 重叠，语义未知）；想让它概率必中 → 克隆 CE 后清空 EffectsOnFront 只留本效果并 Roll {1:10}。该类没有“把命中率降到多少”的字段——若想要可调精度惩罚，应改用 TCriticalEffect_LimitPrecision（Limitation，有数值）。",
+  "declared_properties": {
+    "count": 3,
+    "prop_ids": {
+      "Roll": 728,
+      "Token": 729,
+      "TimeOut": 730
+    },
+    "types": {
+      "Roll": "Map<Int32,Int32>（数据为单对 {lo:hi}）",
+      "Token": "LocalisationHash",
+      "TimeOut": "Float32"
+    },
+    "not_declared": [
+      "Multiplier",
+      "Limitation",
+      "Damages",
+      "LossRatio",
+      "MaxRange",
+      "LimitOnMG"
+    ],
+    "note": "全库 3/3 对象都只写这 3 个属性；schema_reference.json 也是 3 objects / 3 props，填充均 3/3。旧 NEEDS_USER 里 'Multiplier?' 的疑问由 schema 排除：本类根本不声明 Multiplier。"
+  },
+  "key_fields": [
+    {
+      "name": "Roll",
+      "type": "Map<Int32,Int32>（单对 {lo:hi}，闭区间）",
+      "meaning": "该效果在 CE.EffectsOnFront 表里被抽中的掷骰区间。引擎按 CE.Bounds {1:10} 掷数，落在 lo..hi 内就选中本效果；不是概率小数、不是权重、不是百分比。均匀 d10 与同区间多条的语义仍未实测（与 TCriticalEffectModuleDescriptor 档案一致）。",
+      "typical": "3/3 全为 {6:7}。三份带它的 CE（#34411/#34437/#35338）的 EffectsOnFront 结构完全一样：{5:5}×2（ReduceIdentification、LimitVision）、{6:7} DisableShootInMotion、{8:9} LimitPrecision、{10:10} DisableShoot；1–4 段为空。{6:7} 在同一张前向表内唯一、不与其他效果重叠；若均匀 d10，正面暴击的 2/10 抽中本效果。T-34 正面 [2] #47345 也是 {6:7}。",
+      "edit_tip": "保持 1≤lo≤hi≤10 且在 CE.Bounds {1:10} 内。扩大/缩小 lo..hi 就是改被抽中的机会；{6:7} 原本是独占区间，想提高概率可直接扩，但一扩进 {5:5}/{8:9}/{10:10} 就会和同表其它效果同区间（全部生效还是随机择一未知）。做“必中”测试建议把克隆 CE 的 EffectsOnFront 只留本效果。不要把 Roll 写成 0.2 或 20；也不要越出 Bounds。"
+    },
+    {
+      "name": "Token",
+      "type": "LocalisationHash",
+      "meaning": "暴击提示的本地化文本哈希（UI 文案，不是触发条件、不是效果类型）。3/3 都是 923744678723；用游戏 en 字典（11,992 条）解码为 'Stabilization malfunctioning'（稳定器故障）。",
+      "typical": "全库只有这一个值（3/3）。它与官方 Damage 页的 'Stabilizer hit' 对应；与相邻的 DisableShoot 'Weapons jammed'、LimitPrecision 'Firing computer reset' 等文案不同。",
+      "edit_tip": "可以换/沿用文本 hash（推测只影响提示文字）；不要用 Token 判实际效果，本类只有这一种 Token，没有原版缺省/多文案样本。删掉 Token 是否只是不出字还是加载失败未测（DSM-T7）。"
+    },
+    {
+      "name": "TimeOut",
+      "type": "Float32",
+      "meaning": "持续时间（秒）。正面暴击选中本效果后，从触发时刻起在这么多秒内处于 'Stabilization malfunctioning' 状态，到期恢复（恢复是否瞬时/计时是否暂停未测）。",
+      "typical": "3/3 恒 120.0（全库只有这一个值）。同一前向表：ReduceIdentification/LimitVision 120s、LimitPrecision 60s、DisableShoot 60s。T-34 #47345 = 120s。",
+      "edit_tip": "直接写秒数；想做短测可 clone 后 120→20（旧 D17 的建议）。0/负数/删掉的行为未知，别当“立即恢复”。重复触发是刷新计时、叠时长还是无效未知（DSM-T4）。它只改持续多久，不改“移动时能不能开火/命中降多少”——该类没有强度字段。"
+    }
+  ],
+  "semantics": {
+    "leading": "触发后 TimeOut 秒内，车辆被当作“没有稳定器”：不能行进间开火（停车可正常开火），到期恢复。",
+    "competing": "仍可在移动中开火，但移动命中率大幅下降（官方页面字面；可能降到最低命中 5% 或 0）。",
+    "confidence": "推测（强）",
+    "why_leading": [
+      "类名 TCriticalEffect_DisableShootInMotion 直译“禁止行进间射击”，不是 ReducePrecisionInMotion。",
+      "只有 Roll/Token/TimeOut 三个字段，没有任何精度/倍率/强度参数；与 LimitPrecision（Limitation 0.05，Token 'Firing computer reset'）形成对照，更像开关型效果。",
+      "2014-07-24 官方平衡补丁记录（论坛转引）：Tanks without stabilizers cannot fire while moving anymore (guns will have the STAT trait in the armory)。",
+      "2016 Wargame: Red Dragon Mechanics Manual（ResidentMario）Stabilizers 节：数值从 0% 或 'None'（in which case the unit cannot fire on the move at all）到 65%；Red Dragon 改成“移动时的平直命中率”。",
+      "Wargame Fandom Damage 页（搜索摘要/镜像引用）：Stabilizer Malfunction: Vehicle is treated as having no stabilizer until the timer expires。",
+      "韩文 readonly wiki（注明参考 WGRD Critical Hits）：‘안정장치 오작동(Stabilizer Malfunction): 120초 동안 기동 간 사격이 불가능해진다’——120 秒内不能行进间射击，时长正好等于本类 TimeOut 120。",
+      "官方页对其它 critical 的描述也不逐字对应数据：它把 Restarting 'firing computer' 写成 unable to fire until the timer comes to an end，但 Token='Firing computer reset' 的是 TCriticalEffect_LimitPrecision（T-34 #47346，Limitation 0.05，60s），不是禁火类；韩文 wiki 说它是主炮命中率降到 5%。官方页只能当概括/旧文，不是逐字运行时规范。"
+    ],
+    "against": [
+      "Eugen 官方 Damage 页：'Stabilizer hit: Firing accuracy reduced in movement'。",
+      "Wargame Fandom Stabilizer 旧版摘要把 ‘None’ 说成约 5% 命中（不是完全不能射），说明“降低精度”是另一种可能的引擎实现。"
+    ],
+    "decisive_test": "DSM-T1（移动中是否真的射出弹丸/是否还能开火）；DSM-T2 补充武器范围；仅看某一项无法区分。"
+  },
+  "distribution": {
+    "by_direction": {
+      "EffectsOnFront": 3,
+      "EffectsOnSides": 0,
+      "EffectsOnRear": 0,
+      "EffectsFromTerrain": 0
+    },
+    "by_ce": {
+      "CriticalEffectModule_ToutTerrain": 1,
+      "CriticalEffectModule_Chenilles": 1,
+      "CriticalEffectModule_Roues": 1
+    },
+    "roll_intervals": [
+      {
+        "lo": 6,
+        "hi": 7,
+        "count": 3
+      }
+    ],
+    "timeout_seconds": {
+      "120": 3
+    },
+    "tokens": {
+      "Stabilization malfunctioning": 3
+    },
+    "unique_parameter_signatures": 1,
+    "units_total": 2204,
+    "units_with_a_dsm_ce": 1259,
+    "units_with_a_dsm_ce_share": 0.5712,
+    "units_with_direct_move_fire_weapon": 786,
+    "units_without_direct_move_fire_weapon": 473,
+    "units_by_ce": [
+      {
+        "ce": 34411,
+        "ce_short": "CriticalEffectModule_ToutTerrain",
+        "units": 436,
+        "unit_moving_type": {
+          "3": 293,
+          "7": 143
+        },
+        "units_with_direct_move_fire_weapon": 197
+      },
+      {
+        "ce": 34437,
+        "ce_short": "CriticalEffectModule_Chenilles",
+        "units": 774,
+        "unit_moving_type": {
+          "5": 516,
+          "8": 258
+        },
+        "units_with_direct_move_fire_weapon": 587
+      },
+      {
+        "ce": 35338,
+        "ce_short": "CriticalEffectModule_Roues",
+        "units": 49,
+        "unit_moving_type": {
+          "2": 49
+        },
+        "units_with_direct_move_fire_weapon": 2
+      }
+    ],
+    "note": "units 按 TUniteAuSolDescriptor.Modules['CriticModule'] → TModuleSelector.Default → CE 统计，与 MouvementHandler.CriticalEffectModule 路径 2,204/2,204 一致（0 mismatch）。units_with_direct_move_fire_weapon = 至少有一个 TirEnMouvement=True 且非 TirIndirect 的挂载武器（逐单位走 WeaponManager→TurretDescriptorList→MountedWeaponDescriptorList→Ammunition）。"
+  },
+  "instances": [
+    {
+      "id": 47308,
+      "ce": 34411,
+      "ce_short": "CriticalEffectModule_ToutTerrain",
+      "direction": "EffectsOnFront",
+      "index": 2,
+      "roll": [
+        6,
+        7
+      ],
+      "timeout": 120.0,
+      "token": "Stabilization malfunctioning",
+      "token_hash": 923744678723,
+      "units": 436,
+      "props_written": [
+        "Roll",
+        "Token",
+        "TimeOut"
+      ],
+      "has_class_name_for_debug": false
+    },
+    {
+      "id": 47345,
+      "ce": 34437,
+      "ce_short": "CriticalEffectModule_Chenilles",
+      "direction": "EffectsOnFront",
+      "index": 2,
+      "roll": [
+        6,
+        7
+      ],
+      "timeout": 120.0,
+      "token": "Stabilization malfunctioning",
+      "token_hash": 923744678723,
+      "units": 774,
+      "props_written": [
+        "Roll",
+        "Token",
+        "TimeOut"
+      ],
+      "has_class_name_for_debug": false
+    },
+    {
+      "id": 48033,
+      "ce": 35338,
+      "ce_short": "CriticalEffectModule_Roues",
+      "direction": "EffectsOnFront",
+      "index": 2,
+      "roll": [
+        6,
+        7
+      ],
+      "timeout": 120.0,
+      "token": "Stabilization malfunctioning",
+      "token_hash": 923744678723,
+      "units": 49,
+      "props_written": [
+        "Roll",
+        "Token",
+        "TimeOut"
+      ],
+      "has_class_name_for_debug": false
+    }
+  ],
+  "relations": {
+    "references": [
+      "无出边（0 条）。Roll=Map<Int32,Int32>、Token=LocalisationHash、TimeOut=Float32 均不是 ObjectReference。对象页里本类没有子模块，只有 3 个直属属性。"
+    ],
+    "referenced_by": [
+      "TCriticalEffectModuleDescriptor #34411 CriticalEffectModule_ToutTerrain · EffectsOnFront[2] → #47308（436 单位）。",
+      "TCriticalEffectModuleDescriptor #34437 CriticalEffectModule_Chenilles · EffectsOnFront[2] → #47345（774 单位，含 T-34）。",
+      "TCriticalEffectModuleDescriptor #35338 CriticalEffectModule_Roues · EffectsOnFront[2] → #48033（49 单位）。",
+      "全库递归扫描所有对象的所有属性（375 类 / 126,019 对象）：命中这三个 id 的 ObjectReference 边共 3 条，3 个对象各恰 1 条，全部来自上述 EffectsOnFront[2]；无其它类/属性入边，无未用对象，无跨 CE 共享。"
+    ],
+    "in_t34": "Unit_T34_85M #19914 → Modules['CriticModule'] → TModuleSelector #20888（ControllerName='CriticalEffectController'，Selection=[#34410]，Default=#34437）→ TCriticalEffectModuleDescriptor #34437 CriticalEffectModule_Chenilles → EffectsOnFront[2] #47345（Roll {6:7}，TimeOut 120.0，Token 923744678723/'Stabilization malfunctioning'；#34437 与 #20888 各被 774 单位共享）。同单位 Modules['MouvementHandler'] → selector #22640 → TMouvementHandlerLandVehicleDescriptor #36088 → CriticalEffectModule=#34437（#36088/#22640 各 83 单位）；全库 2,204 单位 CriticModule 与 MH 两条路径 0 mismatch，T-34 亦然。T-34 正面 5 条：#47343 ReduceIdentification {5:5}/120s 'Optical failure'、#47344 LimitVision {5:5}/120s MaxRange 6000、#47345 DisableShootInMotion {6:7}/120s 'Stabilization malfunctioning'、#47346 LimitPrecision {8:9}/60s Limitation 0.05 'Firing computer reset'、#47347 DisableShoot {10:10}/60s 'Weapons jammed'。"
+  },
+  "pitfalls": [
+    "不要写 Multiplier/Limitation：本类 schema 只声明 Roll、Token、TimeOut（prop id 728–730），没有 Multiplier，也没有任何精度/倍率/强度字段。它不像 LimitPrecision 能调 Limitation，也不像 ReduceSpeed 有 Multiplier；效果是开关式的，只能调 Roll（触发区间）与 TimeOut（持续秒）。",
+    "不是 DisableShoot：TCriticalEffect_DisableShoot（#47347 等 10 实例；T-34 正面 [4]，{10:10}/60s/'Weapons jammed'，官方 'Jammed weapon'）是限时完全不能开火；本类（#47345，正面 {6:7}/120s/'Stabilization malfunctioning'）只针对 in motion。测试必须同时做“停车射击”和“行进射击”两组，只测一种分不清。",
+    "只在三份陆地 CE 的 EffectsOnFront[2]：#34411 ToutTerrain、#34437 Chenilles、#35338 Roues；Side/Rear/Terrain 全库 0 条，三船、直升机、飞机、步兵的正面表也没有。想放到别的方向/CE 只能自己 clone，无原版样本可参照。",
+    "T-34 不是干净试验台：T-34 主炮挂载 #70663/#70664 本来就没写 TirEnMouvement（不能行进间开火，卡面带 [STAT]；T-34 的 Filters 里 Trait: [STAT] Stationary 还重复出现 2 次），触发本效果后主炮“仍不能移动开火”，会给出假阴性。要验证请用主炮可行进间射击的 CE 34437 车：Unit_Leopard_2A5 #19295、Unit_M1A1_Abrams #19390、Unit_T80BV #19977（主炮/全部挂载 TirEnMouvement=True）；或在 T-34 上只看 #70665 DShK 的行进射击是否被禁。",
+    "覆盖 1,259/2,204 单位（436+774+49），但其中只有 786 个单位至少有一门 TirEnMouvement=True 的直接射击武器（ToutTerrain 197/436、Chenilles 587/774、Roues 2/49）；其余 473 个原本就不能行进间开火，本效果对它们可能完全无感，不是 bug。",
+    "共享重：效果对象 1 边/1 对象（对象级不共享），但 CE 表共享 #34437→774 单位、#34411→436、#35338→49。原地改 #47345 会连带 774 个单位（整个履带车族），必须 clone CE+效果+selector+MH，两条入边都接 CE′。",
+    "Roll 是闭区间不是概率：{6:7} = 6 或 7（Bounds {1:10}；若均匀 d10 为 20% 的正面暴击），不能写成 6.5、0.2 或 20。三份 CE 的原表 1–4 段是空洞（未抽中=无效果，推测）。扩区间若和 {5:5}/{8:9}/{10:10} 重叠，会与同表其它效果冲突（重叠语义未知）。",
+    "3 个实例值完全一样但 id 不同：#47308（ToutTerrain）、#47345（Chenilles）、#48033（Roues）。改哪个只波及对应 CE 那批用户；不要以为改 #47345 能影响全部 1,259 台，也不要按“同值”就去改共享的同一对象。",
+    "Token 仅是 UI 文案（推测）：3/3 都是 'Stabilization malfunctioning'，没有第二个文案或缺失样本；“Stabilizer hit”的官方页写 'accuracy reduced in movement'，不等于实测。缺 Token 是否还能触发未测。",
+    "不要把官方页的 'accuracy reduced' 直接当事实：该页可能沿用旧版本/概括措辞；当前 Build 131544 的机制旁证（2014 平衡补丁“无稳定器不能行进间开火”；2016 手册“0%/'None' = 不能行进间开火”；韩文 wiki 明确 120s 不能行进间射击）更支持“禁射”。“不能开火”仍是强推测，实测前不要写成定论（DSM-T1）。",
+    "观测方式要同时覆盖两种解释：只看“有没有开火”分不清“命中率降到 5%/0%”；只看命中率又会把“根本不能开火”误判为 0% 命中。DSM-T1 要同时记录：是否发射（炮口焰/弹道/弹药减少/开火指令是否被拒）、命中次数/命中率、以及停车时能否开火。",
+    "TimeOut 120 秒很长（同表 LimitPrecision/DisableShoot 只有 60 秒）。想短测可 clone 后改 20s；0/负数/缺省未测。重复触发是刷新还是叠加未测（本类无强度字段，叠加可能只是刷新计时）。",
+    "3/3 都没有 ClassNameForDebug；data/editor/project.json 里的名字只是 `tcriticaleffect_disableshootinmotion_47345` 这一项目命名，引用用 id，不要用名字当键。",
+    "TModernWarfareHitRollRule.HitProbabilityWhileMoving 在弹药上，本效果不改任何弹药/命中规则数据（NDF 层面没有任何属性指向或修改它）；不要为了做这个效果去改 HitRollRule 或 TirEnMouvement。反之，也不要因为 T-34 主炮规则里有 .05 的 WhileMoving 就以为它能移动射击——门槛是挂载的 TirEnMouvement。",
+    "三份 CE 的正面 5 条中，{5:5} 有两条并列（ReduceIdentification + LimitVision），{10:10} 有一条（DisableShoot）；修改本类的 {6:7} 时不要顺手改坏这些原版样本。{6:7} 本身不与其他效果重叠。"
+  ],
+  "evidence": [
+    "全库回库（data/ndf/everything.ndfbin，Build 131544，375 类 / 126,019 对象 / 2,204 个 TUniteAuSolDescriptor）：类 id 127，3 个对象（#47308, #47345, #48033）；声明 3 个属性、prop id 728–730：Roll、Token、TimeOut。填充均 3/3；与 data/reports/schema_reference.json 的 3 objects / 3 props 一致。",
+    "3 个对象逐字段完全相同：Roll = 单对 Map {6:7}；Token = 923744678723（en 字典 11,992 条 → 'Stabilization malfunctioning'）；TimeOut = 120.0；各只写 3 个属性、无 ClassNameForDebug、无额外属性。类未声明 Multiplier、Limitation 或其它强度字段（数据里也没有）。",
+    "对象引用递归扫描（全库所有对象所有属性）：命中这三个 id 的边共 3 条，每个对象恰 1 条：34411.EffectsOnFront[2]→47308、34437.EffectsOnFront[2]→47345、35338.EffectsOnFront[2]→48033。无 Side/Rear/Terrain/其它类入边、无未用、无出边、无跨 CE 共享。",
+    "CE 与覆盖（CriticModule→TModuleSelector.Default 路径）：#34411 ToutTerrain 436、#34437 Chenilles 774、#35338 Roues 49，合计 1,259/2,204 单位（57.12%）；与 MouvementHandler.CriticalEffectModule 路径逐单位 0 mismatch。三 CE 的 UnitMovingType 分布：34411 {3:293, 7:143}、34437 {5:516, 8:258}、35338 {2:49}。",
+    "同表上下文（三份完全同构、id 连续）：Front[0]={5:5} ReduceIdentification 120s 'Optical failure'；[1]={5:5} LimitVision 120s MaxRange 6000；[2]={6:7} 本类 120s；[3]={8:9} LimitPrecision 60s Limitation 0.05；[4]={10:10} DisableShoot 60s；1–4 段空。三张前端表的 5 条均无与本类 {6:7} 同区间的其它效果。",
+    "T-34 链：#19914 Unit_T34_85M → Modules['CriticModule'] → TModuleSelector #20888（CriticalEffectController，Selection [34410]，Default #34437）→ CE #34437 → EffectsOnFront[2] #47345；Modules['MouvementHandler'] → #22640 → MH #36088 → CriticalEffectModule #34437。各 774/83 单位共享；两条路径 2,204/2,204 一致（0 mismatch）。",
+    "T-34 武器：#70663→ammo #87905（Arme 44）、#70664→ammo #87906（Arme 3）均未写 TirEnMouvement（= 不能行进间射击，主炮）；同轴 MG #70665→#81197（Arme 1）TirEnMouvement=True。对应命中规则：主炮 #94387 (.40/.05/.05/.01，HitProbability/Move/MinHit/MinCrit)，MG #94136 (.10/.05/.05/.01)。所以 T-34 上只有 DShK 能做“行进间射击是否被禁”的观察，不能用主炮验证。",
+    "可达单位的可移动射击能力：三 CE 覆盖的 1,259 单位中，786 个至少有一门 TirEnMouvement=True 的非间瞄直接射击挂载（34411 197/436、34437 587/774、35338 2/49）；473 个完全没有——对后者本效果可能无可观测作用。",
+    "RTTI：archive/shelved/reverse_engineering/re_rtti.txt:8458 `.?AVTCriticalEffect_DisableShootInMotion@IA@Eugen@@`；:8453 基类 `.?AVTCriticalEffect@IA@Eugen@@`。证明它是可执行文件里的真实运行时子类。",
+    "data/editor/project.json：T-34 项目里有唯一 `tcriticaleffect_disableshootinmotion_47345`（class TCriticalEffect_DisableShootInMotion，Roll $map [[6,7]]，Token $hash 923744678723，TimeOut 120.0），CE tcriticaleffectmoduledescriptor_34437 的 EffectsOnFront 第 3 项 $ref 指它。",
+    "官方/社区语义：Eugen 官方 Damage 页 'Stabilizer hit: Firing accuracy reduced in movement'；Wargame Fandom Damage 摘要 'Stabilizer Malfunction: Vehicle is treated as having no stabilizer until the timer expires.'；Wargame Values Manual (2016) 'Stabilizers ... 0% or None, in which case the unit cannot fire on the move at all ... changed to flat hit chance while moving'；2014-07-24 平衡补丁 'Tanks without stabilizers cannot fire while moving anymore (guns will have the STAT trait in the armory)'；韩文 readonly wiki '안정장치 오작동(Stabilizer Malfunction): 120초 동안 기동 간 사격이 불가능해진다'（120 秒，注明参考 WGRD Critical Hits）。两边措辞冲突，故语义仍列推测 / needs_test。",
+    "旧 02-defense 的计数（3 实例、仅 EffectsOnFront、T-34 #47345 {6:7}/120s）复核通过；旧 NEEDS_USER 的 'Multiplier?' 疑问被 schema 排除：该类没有 Multiplier 属性。",
+    "TTypeUnitModuleDescriptor 档案记录 T-34 的 Filters[4] 含 Trait: [STAT] Stationary ×2（与 2014 补丁“无稳定器→STAT 标签”的机制互证）；TMountedWeaponDescriptor 档案记录 TirEnMouvement 是行进间射击门槛，T-34 仅 #70665 为 True。"
+  ],
+  "sources": [
+    "docs/modules/DEEP_PLAN.md §2（深度档案字段标准）",
+    "docs/modules/02-defense.md §TCriticalEffect_DisableShootInMotion（L136–142）、§TCriticalEffectModuleDescriptor（L104–110）、§TCriticalEffect_DisableShoot（L128–134）、§口径与不确定项（L267–275）、D17（L263）——旧浅层参考，本轮逐项复核",
+    "docs/modules/deep/TCriticalEffectModuleDescriptor.json / .md（同族深层档案：9 份 CE、T-34 四向全表、两条入边、Roll/Bounds 语义）",
+    "docs/modules/deep/TCriticalEffect_ReduceSpeed.json / .md（同族档案格式与共享/克隆流程的参照）",
+    "docs/modules/deep/TModernWarfareHitRollRule.json / .md（HitProbabilityWhileMoving、MinimalCritProbability、T-34 两条规则 .40/.05/.05/.01 与 .10/.05/.05/.01）",
+    "docs/modules/deep/TMountedWeaponDescriptor.json / .md（TirEnMouvement 是行进间射击门槛；T-34 仅 #70665 为 True；§5.5）",
+    "docs/modules/deep/TTypeUnitModuleDescriptor.md（T-34 Filters[4] 含 Trait: [STAT] Stationary ×2）",
+    "docs/modules/00-overview.md §3（共享是常态、只改克隆：#34437 774 单位等）",
+    "docs/UNIT_AUTHORING_GUIDE.md §3.2（T-34 模块表第 3 行 CriticModule → CriticalEffectController）、§3.5、§3.6（CE 概览、T-34 关键值）",
+    "docs/NDF_DATA_GRAMMAR.md §4.2（Modules 是 MapList → TModuleSelector → 模块对象；CriticModule 全勤 2,204）",
+    "docs/UNIT_SCHEMA.md L452（TCriticalEffect_DisableShootInMotion | 3 | 3 | Roll, TimeOut, Token）",
+    "docs/UNIT_EDITOR.md §2；docs/TABLE_EDITOR.md §对象页面式单位拼装（clone-module / set / add_ref / remove_ref / check）",
+    "archive/research/WGRD-Mod-Toolkit-src/Mod-SDK-Public/src/content/docs/parameters/units.md（moving accuracy / fire while moving 字段说明）；weapons.md（HitProbabilityWhileMoving=Base probability while the shooter moves）；mounts-loadouts.md（TirEnMouvement = Mount's moving-fire capability）",
+    "archive/research/rd_mod-src/development/docs/DATA_MODEL.md:93（CriticModule → TCriticalEffectModuleDescriptor，2,204）",
+    "Eugen 官方 Damage system 页：https://www.wargame-rd.com/en/rd-gameplay-damage.html （'Stabilizer hit: Firing accuracy reduced in movement'；其余 critical blows 列表）",
+    "Wargame: Red Dragon Mechanics Manual（ResidentMario，2016，Wargame_Values_Manual.tex）：https://raw.githubusercontent.com/ResidentMario/wargame/master/Wargame_Values_Manual.tex （Stabilizers 节：0%/'None' = cannot fire on the move at all；Red Dragon 改为 flat hit chance while moving；Critical Hits 基础 1%）",
+    "Wargame: Red Dragon Internal Mechanics Manual（ResidentMario，2016，Wargame_Internal_Values_Manual.tex）：https://raw.githubusercontent.com/ResidentMario/wargame/master/Wargame_Internal_Values_Manual.tex （TirEnMouvement：Whether or not this weapon can be fired on the move；Null if no grants [STAT]；HitRollRule 四变量）",
+    "Wargame Fandom Damage：https://wargame.fandom.com/wiki/Damage （搜索摘要 + ozkriff/zoc issue #233 引用：'Stabilizer Malfunction: Vehicle is treated as having no stabilizer until the timer expires.'；直接 fetch 超时）",
+    "Wargame Fandom Stabilizer：https://wargame.fandom.com/wiki/Stabilizer （仅搜索摘要：旧版把 None 说成约 5% 命中，新版称 percentages；直接 fetch 超时）；PTZ-89 页摘要（无稳定器 = cannot fire on the move）",
+    "readonly.wiki「워게임 시리즈」§4.6 상태이상：https://readonly.wiki/w/%EC%9B%8C%EA%B2%8C%EC%9E%84%20%EC%8B%9C%EB%A6%AC%EC%A6%88 （'안정장치 오작동(Stabilizer Malfunction): 120초 동안 기동 간 사격이 불가능해진다'；注明参考 WGRD Critical Hits；本轮 fetch 全文）",
+    "Quarter To Three 论坛 2014-07-24 转引官方平衡补丁：https://forum.quartertothree.com/t/wargame-red-dragon-fighting-a-land-war-in-asia/74089/374 （'Tanks without stabilizers cannot fire while moving anymore (guns will have the STAT trait in the armory)'；本轮 fetch）",
+    "Steam 官方讨论「[DLC 1] DEFCON moved from 'Soon' to 'Imminent'」（EUG] MadMat，2014-07-17）：https://steamcommunity.com/app/251060/discussions/0/43099721431141669/ （搜索摘要：Tanks without stabilizer cannot fire on the move anymore. You recognize them to the [STAT] trait on their gun；未直接 fetch）",
+    "GitHub ozkriff/zoc issue #233：https://github.com/ozkriff/zoc/issues/233 （转引 Fandom Damage critical hit 清单的 'Stabilizer Malfunction' 句）",
+    "Steam 指南「200-Page Guide to Wargame: Red Dragon」：https://steamcommunity.com/sharedfiles/filedetails/?id=247884292 （搜索摘要：accuracy decreases when moving；stabilizer = accuracy when firing on the move；直接 fetch 超时）",
+    "archive/shelved/reverse_engineering/re_rtti.txt:8453（基类 TCriticalEffect）、:8458（TCriticalEffect_DisableShootInMotion）",
+    "data/ndf/everything.ndfbin + core/ndf.py / ndf_explore.py / schema_reference.py + game_data.GameData / schema_audit.load_dic_index（本轮 %TEMP% 只读脚本全库重算；11,992 条 en 字典解码 Token）",
+    "data/reports/schema_reference.json（3 objects / 3 props：Roll Map 3/3、TimeOut Float32 3/3=120.0、Token LocalisationHash 3/3='Stabilization malfunctioning'）",
+    "data/editor/project.json（tcriticaleffect_disableshootinmotion_47345 与 CE 34437 的 EffectsOnFront 引用；meta.schema=wargame-rd-131544）",
+    "搜索关键词（未找到该类专页/源码语义）：TCriticalEffect_DisableShootInMotion、DisableShootInMotion wargame、Stabilization malfunctioning、Stabilizer malfunction 120 seconds wargame、wargame red dragon stabilizer critical hit；WGRD Critical Hits 的 Google Docs 链接（docs.google.com/document/d/1cUyJFaJAiMl4WnQMEmGw_D955oEgDUjGwFMnxboZewQ/）本轮 fetch 超时，只通过 readonly.wiki 的转述使用"
+  ],
+  "tests": [
+    {
+      "id": "DSM-T1-move-vs-stop-core",
+      "status": "not_run",
+      "what": "核心语义（旧 D17 的修正版）：选主炮可行进间射击、CE=34437 的车（Unit_Leopard_2A5 #19295 / Unit_M1A1_Abrams #19390 / Unit_T80BV #19977；不要用 T-34 主炮）。clone CE #34437→CE′、#47345→DSM′；CE′.EffectsOnFront 只留 DSM′（或保持原表、至少让它命中 {6:7}）；DSM′.Roll {6:7}→{1:10}、TimeOut 120→20；两条入边（CriticModule selector 与 MH.CriticalEffectModule）都接 CE′。用高射速直接射击武器从正面打到出现 'Stabilization malfunctioning'。触发后立刻做两臂：(A) 保持移动并持续尝试开火 0–20s，记录是否真的发射（炮口焰/弹道/弹药减少/开火指令是否被拒）；(B) 停车后尝试开火，记录是否立刻可射。20s 后再移动开火，确认恢复。至少 3 次。",
+      "result": "未运行（not_run）。预期（主解释）：移动中主炮/武器不发射、开火指令被拒或无法开火，停车立刻可射，约 20s 后恢复。若移动中仍发射炮弹，则主解释错：量命中率（≥20–30 发）判断是否降到 5%/0% 或其它，落到官方 'accuracy reduced' 解读。必须同时记录“是否发射”与“命中率”，只测一种区分不了两种解释。"
+    },
+    {
+      "id": "DSM-T2-which-weapons",
+      "status": "not_run",
+      "what": "影响哪些武器：用 Unit_T80BV #19977（CE 34437；主炮/同轴机枪/ATGM/高机四个挂载 TirEnMouvement 全为 True）或 Unit_M1A1_Abrams #19390、Unit_Leopard_2A5 #19295。clone CE+DSM′（Roll {1:10}，TimeOut 20）并两入边接好；触发后保持移动，逐武器切换射击（主炮 AP/HE、同轴 MG、ATGM、防空机枪、烟幕），记录每种是否可发；再做一臂把主炮挂载的 TirEnMouvement 去掉作对照。",
+      "result": "未运行（not_run）。预期：若单位级 flag，则所有武器在移动中都不能发；若只锁主炮/某类，则按挂载类型；若 ATGM（[SA]）仍能发，说明只作用于部分门控类型。注意先把触发前这些武器都能移动发射确认掉。"
+    },
+    {
+      "id": "DSM-T3-what-counts-as-moving",
+      "status": "not_run",
+      "what": "“in motion”的判定：用 Leopard 2A5 或 M1A1 + CE′/DSM′（Roll {1:10}，TimeOut 30）。触发后分别在以下状态尝试开火并记录结果：完全静止；刚起步/低速爬行；前进；倒车；原地车体转向；只转炮塔；目标自身移动；暂停后再开。另测触发瞬间正在瞄准/正在开火是否被打断、停车后是否立刻解除还是仍有短延迟。",
+      "result": "未运行（not_run）。预期：只要车体有位移/速度>0 就不能开火，停下即可；倒车同前进；原地转向、仅炮塔转动、目标移动不影响；若“原地转向=移动”或“只要按了移动键=移动”则按实际记录。"
+    },
+    {
+      "id": "DSM-T4-timeout-timer-retrigger",
+      "status": "not_run",
+      "what": "时长、计时与重复触发：clone CE+DSM′（Roll {1:10}）；分别设 TimeOut=20、0、−1、缺省/删除（只读检查是否加载）；触发后记录精确恢复秒数、静止时是否照常倒计时、暂停游戏是否暂停计时。再在 20s 仍生效时触发第二次，判断是刷新到 20s、叠时长、还是无效。至少 3 次。",
+      "result": "未运行（not_run）。预期：20→约 20s；0/负/缺省未知（立即恢复/永不恢复/报错）；静止仍计时→绝对秒数；重复触发可能刷新计时。原版只有 120s，边界无样本。"
+    },
+    {
+      "id": "DSM-T5-roll-mechanics",
+      "status": "not_run",
+      "what": "Roll/{6:7} 语义与空洞：clone CE+DSM′。A 臂前表只留 DSM′、Roll 原值 {6:7}；B 臂只留它、Roll {1:10}；C 臂只留它、Roll {5:5}；D 臂保留原版正面 5 条（{5:5}×2、{6:7}、{8:9}、{10:10}）。每臂正面累计 ≥30 次暴击（或达到足够样本），统计 'Stabilization malfunctioning' 出现次数/比例，并观察 1–4 段（空）触发时是否什么也不发生。",
+      "result": "未运行（not_run）。预期：B 每次触发；A/C 约 20%/10%（若均匀 d10）；D 只有 6–7 段出本效果，且输出其它段对应效果。比例不符则 Roll 不是普通 d10 闭区间（权重/别的机制）。旧 D14/CE 档案同源。"
+    },
+    {
+      "id": "DSM-T6-versus-disableshoot",
+      "status": "not_run",
+      "what": "与 TCriticalEffect_DisableShoot 对照：用 Leopard 2A5 / M1A1。A 臂 clone CE，前表只留 clone #47345（DSM′，Roll {1:10}，TimeOut 20）；B 臂只留 clone #47347（DisableShoot′，Roll {1:10}，TimeOut 20 或 60）。分别正面触发后测“静止开火”和“移动开火”。",
+      "result": "未运行（not_run）。预期：A 静止可射、移动不可射（若主解释）；B 静止、移动都不可射（完全禁火）。若 A 移动仍可射但命中骤降→ accuracy 解读；若 A、B 毫无区别→名字误导，本类等同完全禁火。"
+    },
+    {
+      "id": "DSM-T7-token-ui-only",
+      "status": "not_run",
+      "what": "Token 是否纯 UI：clone CE+DSM′（Roll {1:10}）。A 臂把 Token 从 923744678723 改成 923744678722（'Optical failure'）；B 臂删掉 Token；C 臂不改。触发后比较行为是否相同、屏幕文案是否变/消失、加载或校验是否报缺属性。",
+      "result": "未运行（not_run）。预期：效果/时长不变，只文案改变或消失（推断自其他类的 Token 角色）。若删 Token 后不触发或加载失败，则本类必须写 Token（原版 3/3 都有，无缺省样本）。"
+    },
+    {
+      "id": "DSM-T8-inert-units-t34-caveat",
+      "status": "not_run",
+      "what": "对没有行进间射击能力的单位是否完全无感 + T-34 的阳性对照：A 用 Unit_2S1_Gvozdika #18640（CE 34437，无任何 TirEnMouvement=True 挂载）；B 用 Unit_T34_85M #19914（CE 34437；主炮 #70663/#70664 无 TirEnMouvement，仅同轴 MG #70665 有）。都 clone CE+DSM′（Roll {1:10}、TimeOut 20）并两入边接好。正面触发后：A 的主炮移动/停车开火对比；B 的主炮移动/停车、以及 DShK 移动/停车开火对比。",
+      "result": "未运行（not_run）。预期：A 前后无可观测差别（效果对它无感）；B 主炮仍不能移动开火（原本如此），但 DShK 在移动中应被禁、停车可射→证明 T-34 主炮不能当试验台、必须用可移动射击的挂载/单位。"
+    },
+    {
+      "id": "DSM-T9-direction-and-overlap",
+      "status": "not_run",
+      "what": "方向与同 Roll 重叠：clone CE，正面保留 DSM′（{1:10}）。从正面、侧面、后方各打 ≥20 次暴击，记录正面是否出 'Stabilization malfunctioning'、侧面/后方是否完全不出；另做一臂把 DSM′ 的 Roll 改成与某条 LimitPrecision 克隆同为 {5:5}（或 {8:9}），一次正面暴击后看两条效果是都生效、择一还是轮流；再试 DSM′ + DisableShoot′ 同区间。",
+      "result": "未运行（not_run）。预期：只正面触发；同区间可能都生效（由 CE 档案推测，未验证）或择一/轮流；若与 DisableShoot 同时中，移动禁火被完全禁火覆盖，难以分离。也用于验证空段 1–4 是否真的‘无效果’。"
+    }
+  ],
+  "open_questions": [
+    "运行时到底是“不能开火”还是“仍能开火但移动命中骤降”？官方 Damage 页 'accuracy reduced in movement' 与类名/补丁/手册/韩文 wiki 冲突 → DSM-T1；实测前本档案以“不能行进间开火”为主解释（强推测）。",
+    "“in motion”如何判？任何速度>0、倒车、原地车体转向、目标移动、暂停/坡道滑动是否算？触发瞬间正在瞄准或已开火的武器是否被打断？停车后是立刻可射还是需重新瞄准？→ DSM-T3。",
+    "影响哪些武器？主炮/同轴 MG/高机/ATGM（[SA]）/烟幕/间瞄？是单位级 flag，还是只对 TirEnMouvement=True 的挂载/只对直接射击？T-80BV 的 ATGM 是否仍可发？→ DSM-T2。",
+    "TimeOut 边界与计时：0/−1/缺省是什么行为；静止、暂停是否照常计时；重复触发是刷新、叠时长还是无效；到期恢复是否瞬时？→ DSM-T4。",
+    "Roll 的精确机制：是否均匀 d10；{6:7} 是否正好 20%；1–4 空段是否 = 无效果；同区间多效果是全部生效、随机择一还是按列表顺序？→ DSM-T5/T9。",
+    "Token 是否纯 UI：换文案/删掉会怎样？本类 3/3 同文案、无缺省样本 → DSM-T7。",
+    "对原本不能行进间射击的单位（473/1,259）是否完全无作用（如 2S1、T-34 主炮）？T-34 的 DShK 是否就会被禁？→ DSM-T8。",
+    "官方 'Stabilizer hit' 是否就严格对应本类（Token 对得上），还是有另一个未见的运行时机制参与？",
+    "效果是改写 TModernWarfareHitRollRule.HitProbabilityWhileMoving（NDF 不动、仅运行时）还是直接锁开火指令？若 DSM-T1 显示移动仍开火，需另测命中率是否落到 5% 下限或 0。",
+    "三个实例数值相同但 id 不同，是否在所有场合完全等价？数据上无差异；是否有未记录的方向/单位差异？",
+    "把本类放进 Side/Rear/Terrain 或海空 CE 的表是否仍生效？原版没有样本可参照。",
+    "重复施加（同表多条/多源）及与其它症状的叠加/优先级？例如同时触发 DisableShoot 时完全禁火是否覆盖本类。",
+    "新 clone 的 CE/效果是否要写 ClassNameForDebug？本类原版 3/3 都没有；导出器/引擎识别未知（通用问题）。"
+  ],
+  "dossier_author": "deep-disableshootmotion",
+  "updated": "2026-12-21"
+}

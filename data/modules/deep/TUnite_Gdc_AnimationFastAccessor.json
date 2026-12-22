@@ -1,0 +1,126 @@
+{
+  "class": "TUnite_Gdc_AnimationFastAccessor",
+  "title_zh": "单位 GDC 动画快速访问器（单字段指针：Behaviour / 外观 operator → 多动画映射容器）",
+  "status": "needs_user",
+  "confidence": "确定",
+  "summary": "399 个纯指针包装对象：全类只声明 ResourceAnimationHolder 一个字段，399/399 指向互不重复的 TMultipleResourceAnimationMapHolder（400 个 multiple 中除孤儿 #114362 外的全部）。它不存名字、状态键或动画片段，不是「名字→动画」查找表；只是 372 个 TUniteBehaviourDescriptor 与 27 个 TCosmeticSkeletalAnimationOperatorDesc 的 AnimationFastAccessor 字段到各自动画容器的一跳。真正 t_/b_ 状态键→TGfxDescriptorAnimation 的映射在更下游的 TResourceAnimationMapHolder。399 个 accessor 入度全为 1（372 behaviour + 27 operator，1:1、无对象级共享）；共享发生在 operator 层（#94255/#94263 被 372/370 个模板共用）与 gfx 层。1,122/2,204 个单位可达，396/399 个 accessor 可达，3 个晚出乘员 accessor 无单位可达；T-34 不用。",
+  "what_it_does": "静态结构（本类的全部内容）：类里唯一的属性 ResourceAnimationHolder（ObjectReference）是它唯一的数据和出边；399/399 填充，0 空、0 missing，399 个目标 100% 是 TMultipleResourceAnimationMapHolder，且互不重复。本类没有名字、状态键、权重、路径、整数或 MapList。上游两个不同的类各有一个同名字段 AnimationFastAccessor → 本类：TUniteBehaviourDescriptor（372 个，每班一个 BehaviourDescriptor）与 TCosmeticSkeletalAnimationOperatorDesc（27 个，OperatorId='biped'、DefaultAnimationKey='STAND' 的外观 operator）。因此它是 Behaviour / operator 与动画容器之间的一层访问句柄：Behaviour 或 operator → accessor → ResourceAnimationHolder → multiple → ResourceAnimationsList → TResourceAnimationMapHolder → MapList(t_/b_ 状态键 → TGfxDescriptorAnimation)。\n运行时的具体读取时机/算法没有源码或实测证据；从数据只能确认这条链和字段 100% 填充。名字里的 'Fast' 不体现在本类字段上：真正的快速查找键是 TGfxDescriptorAnimation.FastAccesKey 指向的 TGdcFastAccessKey（Key/Mask/Variant/Version），并与 TResourceAnimationMapHolder 的 MapList 键并行。'GDC' 未找到官方展开，最可能来自 Groupe de Combat（步兵班的唯一上游正是 TGroupeCombatModuleDescriptor），但不能确定。T-34 / 坦克等载具完全不走这条链。",
+  "how_to_use": "① 查（步兵班，Behaviour 侧）：单位页 → Modules['GroupeCombat'] → TModuleSelector → TGroupeCombatModuleDescriptor → BehaviourDescriptor → AnimationFastAccessor → 本类。样本 Unit_CHI_85_Riflemen #18880 → selector #22496 → 模块 #35973 → Behaviour #48544 → accessor #61446 → ResourceAnimationHolder #82687 → TMultipleResourceAnimationMapHolder → ResourceAnimationsList [NULL, #95221, #95222, #95223]。\n② 查（外观 operator 侧）：单位 Modules['ApparenceModel'] 的外观链 → TWeaponModelHolder.GfxWeaponModel / GfxSecondaryWeaponModel → TDepictionTemplate.Operators → TCosmeticSkeletalAnimationOperatorDesc → AnimationFastAccessor → 本类。样本 #82688 → operator #94255 → accessor #103129 → multiple #108710；#82689 → #94263 → #103138 → #108717。乘员走 TDepictionTemplate → TSubDepiction → 同一链（如 #81681 → #94634 → #103331 → #108768 → #111301）。\n③ 读 / 编辑隔离：本类只有一个字段，只能整包换 ResourceAnimationHolder，不能在这里改单个状态。要改状态：继续点进 multiple → 叶子 TResourceAnimationMapHolder → 改 MapList 中某个 t_/b_ 键的值（优先换已有 TGfxDescriptorAnimation）；要改片段字段（FileName / PlayInLoop / ForceDuree / Mask / FastAccesKey）先 clone TGfxDescriptorAnimation（及 FastAccesKey / Mask）再把 leaf 的 value 指过去。\n④ 改前先看是谁在共享：372 个 behaviour accessor 各自只被 1 个 Behaviour 引用、只到 1 个单位（对象级独占；仍建议克隆 accessor 再改 Behaviour 的指针）；但 27 个 operator accessor 后面的 operator 有 2 个是共享的（#94255/#94263，372/370 个模板）→ 不能原地改其 accessor / multiple / leaf，必须从 TDepictionTemplate → operator → accessor → multiple → leaf → gfx 克隆整条链。25 个乘员 operator 各只被 1 个模板引用，但该模板可被多个单位用（可达单位最多 506 个）→ 按模板级共享处理。\n⑤ 若确要整包换动画（少用、未测）：clone accessor 后把 ResourceAnimationHolder 指向另一个已有/克隆的 multiple；当前只确认 4 项与 1 项两种 list 布局，跨布局（如 4↔1）未测，别直接当内容改法。不要指向孤儿 #114362。#114621/#114627/#114633 是 3 个无单位可达的 accessor，不是可用模板。",
+  "key_fields": [
+    {
+      "name": "ResourceAnimationHolder",
+      "type": "ObjectReference（NDF 0xBBBBBBBB；直接目标恒为 TMultipleResourceAnimationMapHolder）",
+      "meaning": "本类唯一的属性：指向该 Behaviour / 外观 operator 的动画映射容器 TMultipleResourceAnimationMapHolder，即它唯一的出边。它不是 TResourceAnimationMapHolder（叶子表）、不是动画片段、不是字符串键；本类没有其它字段。",
+      "typical": "399/399 填充，0 个 (0xFFFFFFFF,0xFFFFFFFF) 空引用、0 个缺失目标；399 个目标互不重复，100% 是 TMultipleResourceAnimationMapHolder（id 81337–114634）。按上游分：372 个 behaviour accessor → 各自一个 4 项 list [NULL, G0(62键), G1(110键), G2(16键)]（目标 id 81337–89338）；2 个共享主/副武器 operator accessor → #108710 [NULL,111227,111228,NULL]（2 叶）与 #108717 [NULL,111240,111241,111242]（3 叶）；25 个乘员 operator accessor → 各一个 1 项 list，内含 2 键叶（#111301…111728 共 22 个可达，另 #114623/#114629/#114635 三个晚出不可达）。399 个目标 = 400 个 multiple 去掉唯一无 accessor 的 #114362。样本：#61446→#82687；#103129→#108710；#103138→#108717；#106209→#109386（Pilot_Stand 2 键叶 #111728）。",
+      "edit_tip": "本类只能改这一个指针。改它 = 换掉该 accessor 所有者的整包动画表，不是改某个状态。372 个 behaviour accessor 直接入度 1、所属 Behaviour→1 个单位，原地改也只影响本单位（仍建议 clone accessor 并把克隆 Behaviour 的 AnimationFastAccessor 指过去）；27 个 operator accessor 中 #103129/#103138 背后是共享 operator #94255/#94263（372/370 个模板），原地改会波及成百个单位——要隔离就从 TDepictionTemplate→operator→accessor→multiple→leaf→gfx 整链克隆；25 个乘员 operator 虽然各 1 个模板，但模板可被多达 506 个单位共用，同样按共享处理。按状态改动画请下钻到叶子 TResourceAnimationMapHolder.ResourceAnimations 的 value；改 gfx 字段要先 clone gfx。跨 list 布局（4 项 ↔ 1 项）或指向 #114362 的替换未经测试，只作诊断实验。"
+    }
+  ],
+  "relations": {
+    "references": [
+      "唯一直接出边：ResourceAnimationHolder，399 条 / 399 个实例，全部 ObjectReference→TMultipleResourceAnimationMapHolder，0 空、0 missing、399 个不同目标。每个 accessor 只有这一个属性。ID：accessor 59216–114633 → multiple 81337–114634；其中 behaviour 侧 59216–73428 → 81337–89338，operator 侧 103129–114633 → 108710–114634。",
+      "直连下去：399 个 multiple 都只有 ResourceAnimationsList（List）→ 1,146 个不同的 TResourceAnimationMapHolder 叶子（372×3 + 2 + 3 + 25×1；每个叶子入度 1、无共享）。multiple 全库 400 个；没被 accessor 引用的唯一一个是 #114362，其 3 个叶子 #114363(80键)/#114364(62)/#114365(110) 也不在一条 accessor 链上。",
+      "再往下（非本类直接字段，仅用于定位）：叶子 ResourceAnimations 是 MapList，键 t_/b_（TableString）→ TGfxDescriptorAnimation；gfx 再引 TGdcFastAccessKey / THierarchicalASEModelSkeletonMask / FileName。309 个 gfx、70,598 条映射的分布见 TResourceAnimationMapHolder 档案。",
+      "本类无字符串/标量字段，也没有 ClassNameForDebug（399/399 只写 1 个属性）；对象图里没有任何其它出边。"
+    ],
+    "referenced_by": [
+      "全库递归扫描（126,019 个对象、385,763 条 ObjectReference 边，含 List/Map 嵌套）：指向本类的边共 399 条，全部来自两个字段：TUniteBehaviourDescriptor.AnimationFastAccessor 372 条 + TCosmeticSkeletalAnimationOperatorDesc.AnimationFastAccessor 27 条。399/399 个 accessor 入度恰为 1；没有其它类/字段，也没有零入边的 accessor。",
+      "TUniteBehaviourDescriptor 侧：372 个 behaviour（id 47436–55058，46 字段全填）各 1 个 accessor（59216–73428，互不重复）；372 个 behaviour 各被 1 个 TGroupeCombatModuleDescriptor 引用（372 个模块），每个模块经私有 TModuleSelector 到 1 个单位。因此 behaviour 侧 372 个 accessor 各只服务 1 个单位。",
+      "TCosmeticSkeletalAnimationOperatorDesc 侧：27 个 operator（OperatorId 全 'biped'，DefaultAnimationKey 全 'STAND'；其中 2 个有 Torso、25 个没有）→ 27 个不同 accessor（103129–114633，互不重复）。上游 TDepictionTemplate.Operators：operator #94255 被 372 个模板引用（accessor #103129→multiple #108710，2 叶）、#94263 被 370 个模板引用（#103138→#108717，3 叶）；其余 25 个乘员 operator 各被 1 个模板引用（各 1 个 accessor→1 项 multiple→2 键叶）。直接引用 operator 的模板共 767 个（372+370+25）。",
+      "单位覆盖（从 2,204 个 TUniteAuSolDescriptor 做引用 BFS）：1,122 个单位可达本类；396/399 个 accessor 可达，不可达的 3 个是 #114621/#114627/#114633。372 个 behaviour accessor 各被 1 个单位可达（并集 372 单位）；27 个 operator accessor 的并集 1,122 个单位（含全部 372 个步兵班单位）。除 2 个共享 operator accessor 外，22 个可达的乘员 accessor 并集 962 单位，与 372 个步兵班单位相交 212（750 个单位只经 operator 侧可达，160 个步兵班不经过乘员侧）；乘员单 accessor 可达单位数 1,1,2,3,5,9,16,17,18,18,20,20,23,25,26,27,30,36,50,66,119,506（并集 962），最大 #106209=506；#103129=372、#103138=370。",
+      "3 个不可达 accessor 的完整链：accessor 114621/114627/114633 → multiple 114622/114628/114634 → 叶 holder 114623/114629/114635（2 键、Tireur_Debout）→ operator 114620/114626/114632 → TDepictionTemplate 114619/114625/114631 → TSubDepiction 114618/114624/114630（Anchor='Tireur_Debout'）；其 TSubDepiction 入度为 0，无单位可达。它们仍各被 1 个 operator 引用（所以仍算「被引用」），只是不是任何单位可达。"
+    ],
+    "in_t34": "不用。Unit_T34_85M #19914 的 25 条 Modules 里没有 GroupeCombat；从其出发的引用 BFS 共 295 个对象，TUnite_Gdc_AnimationFastAccessor / TMultipleResourceAnimationMapHolder / TResourceAnimationMapHolder / TGfxDescriptorAnimation / TGdcFastAccessKey / TCosmeticSkeletalAnimationOperatorDesc 均为 0。T-34 的外观 Operators 都是非 biped operator（炮塔/底盘等程序化骨骼），不读这层步兵状态表。",
+    "similar_classes": [
+      "TMultipleResourceAnimationMapHolder（400，唯一字段 ResourceAnimationsList）：本类唯一直接目标。374 个 4 项 list（372 behaviour + 2 共享 operator）与 25 个 1 项 list（乘员）被 399 个 accessor 各引用 1 次；第 400 个 #114362 未被任何 accessor 引用（[114363(80),114364(62),114365(110),NULL]）。",
+      "TResourceAnimationMapHolder（1,149）：叶表，ResourceAnimations: MapList（TableString t_/b_ 键 → ObjectReference→TGfxDescriptorAnimation）。1,146 个在本类 399 条链上，另 3 个在 #114362。它与本类之间隔着 TMultipleResourceAnimationMapHolder，不能直接相连。",
+      "TUniteBehaviourDescriptor（372）：46 字段，AnimationFastAccessor 是其中一个（372/372）；每个步兵班的程序化行为；与 372 个 accessor 1:1；每对象只被一个 TGroupeCombatModuleDescriptor 引用。",
+      "TCosmeticSkeletalAnimationOperatorDesc（27）：外观 operator，字段 OperatorId、DefaultAnimationKey、AnimationFastAccessor、Camera、Torso（仅 2 个共享 operator 有 Torso）；OperatorId 全 'biped'、DefaultAnimationKey 全 'STAND'；27 个 accessor 各属 1 个 operator，但其中 2 个 operator 被 372/370 个模板共用。",
+      "TGfxDescriptorAnimation（309）/ TGdcFastAccessKey（254）：下一层片段与真正的快速查找键（Key/Mask/Variant/Version）；类名里的 FastAccesKey/Gdc 与本类名称相似但不同对象、不同层级。",
+      "TDepictionAnimationTreeNode（39，root #114509 无入边）：另一条孤立动画树，不是本类入口；30 个节点有 Animations，36 个 gfx 与本类链不共享，不要混淆。"
+    ]
+  },
+  "pitfalls": [
+    "它不是查找表：名字叫 FastAccessor，但全类只有 1 个对象指针，没有任何 Key / Name / MapList。不要指望在它上面添加 t_stand 或 FileName；状态键/片段在 TResourceAnimationMapHolder，gfx 字段在 TGfxDescriptorAnimation。",
+    "399 个 accessor 自身不共享（入度全 1），但共享会透过上游对象继承：operator #94255/#94263 被 372/370 个 TDepictionTemplate.Operators 引用，其 accessor #103129/#103138 以及下游 multiple/leaf 被这些模板共享；25 个乘员 operator 各只被 1 个模板引用，但这些模板可被多个单位用（22 个可达乘员 accessor 并集 962 单位，最大 506）。原地改这些 accessor 的 ResourceAnimationHolder 会波及全部使用者。",
+    "要改单个单位的状态，不要改本类指针：继续到叶子 TResourceAnimationMapHolder 的 MapList 的 value。换 accessor 的 pointer = 换整个动画集（4 项 vs 1 项布局差异大）；只有 4 项↔4 项且内容等价时才可能安全，未测。",
+    "399 个 accessor 不等于 399 个单位。只有 1,122/2,204 个单位可达本类（396/399 个 accessor 可达）；3 个晚出乘员 accessor（114621/114627/114633）无单位可达，虽然它们各被 1 个 operator 引用；1,122 是单位去重后的数（不能把各 accessor 的单位数相加）。",
+    "不要把 400 个 TMultipleResourceAnimationMapHolder 都想成本类在用：唯一没有 accessor 的是 #114362（80 键 _replace 组），连带 3 个叶 114363/114364/114365 无单位可达；不要擅自把它接到单位上（高风险）。",
+    "同名不同类：TUniteBehaviourDescriptor 和 TCosmeticSkeletalAnimationOperatorDesc 都有一个叫 AnimationFastAccessor 的字段；两者都指本类，但前者 372 个只属步兵班、后者 27 个是外观 operator（2 个共享 + 25 个乘员）。还有 TGfxDescriptorAnimation.FastAccesKey → TGdcFastAccessKey 才是 Key/Mask/Variant/Version 的快速查找键。三者不要混。",
+    "所有 399 个实例只有 1 个属性且没有 ClassNameForDebug：在对象页/列表中它们没有名字可搜，只能按 id（如 #61446）；这也意味着本类没有可读的标识字段。",
+    "Behaviour 侧和 operator 侧在同一个步兵单位上同时存在（如 CHI_85_Riflemen 同时有 #61446 和 #103129/#103138）；哪一侧驱动哪层骨骼、谁优先，数据不能判定。只改一边可能只影响部分表现或没有影响。",
+    "本类无字符串；T-34 / 载具完全不用这条链。不要因为载具没有这些动画对象就以为数据缺失：载具骨骼由程序化驱动。",
+    "'GDC' 的展开未在仓库/社区确认（推测 Groupe de Combat）；本类真正的运行时消费者也没有反编译证据，只有 RTTI 的类名与 refptr 属性 traits。"
+  ],
+  "evidence": [
+    "schema_reference.json：objects 399；唯一属性 ResourceAnimationHolder，type ObjectReference，used 399 / total 399 / fill 1.0，samples -> TMultipleResourceAnimationMapHolder，meaning '动画资源持有者'，unknown_tokens ['holder']。",
+    "全库 126,019 objects / 375 classes。本类 class index 185、属性 id 1105；399 个实例 id 59216–114633；399/399 恰好 1 个属性、0 个额外属性；值类型全部 0xBBBBBBBB（ObjectReference）；0 个空引用（0xFFFFFFFF）、0 个 missing；399 个不同目标、100% TMultipleResourceAnimationMapHolder、id 81337–114634。",
+    "400 个 TMultipleResourceAnimationMapHolder：399 个被本类各引用 1 次，唯一未被引用的是 #114362；399 个 accessor 的 399 个 multiple 目标互不重复（全部 multiplicity=1）；从这些 multiple 到达 1,146 个不同叶 holder（1146 条引用，无重复）；全库 1,149 个叶 holder 中未被 accessor 链用到的正好是 #114363/#114364/#114365（#114362 的 3 叶）。",
+    "全库入边递归扫描：总边 385,763；指向本类 399 条；399/399 入度=1。来源：TUniteBehaviourDescriptor.AnimationFastAccessor 372 条、TCosmeticSkeletalAnimationOperatorDesc.AnimationFastAccessor 27 条；无第三个字段。",
+    "目标 list 形状：372 个 behaviour = [NULL, G0(62), G1(110), G2(16)]（374 个 4 项 list 中的 372 个；另 2 个为共享 operator）；2 个共享 operator：#103129→#108710 [NULL, 111227, 111228, NULL]；#103138→#108717 [NULL, 111240, 111241, 111242]；25 个乘员 = [1 项]（#111301…#111728 共 22 个可达 + #114623/#114629/#114635）。合计 374 个 4 项 + 25 个 1 项 = 399。",
+    "Behaviour 侧：372 个 TUniteBehaviourDescriptor（47436–55058，46 个字段全部 372/372 填满；44 个字段全班同值，只有 NbSoldatInGroupeCombat 与 AnimationFastAccessor 变）；372/372 有 AnimationFastAccessor，各 1:1 到 accessor；每个 behaviour 的唯一入边来自 TGroupeCombatModuleDescriptor（372 个），每个模块被唯一 selector / 唯一单位引用；372 个 behaviour accessor 的入边单位数均为 1。",
+    "Operator 侧：27 个 TCosmeticSkeletalAnimationOperatorDesc（OperatorId 全 'biped'，DefaultAnimationKey 全 'STAND'，2 个有 Torso / 25 个无，字段数 5/4）；27/27 有 AnimationFastAccessor，各 1:1 到 accessor。入模板数：#94255=372、#94263=370、其余 25 个各 1；并集 767 个模板。#103129 可达 372 单位、#103138 可达 370 单位；25 个乘员 operator accessor 中 22 个可达，并集 962 单位（与 372 behaviour 单位相交 212，单 accessor 最大 #106209=506，另有 #103388=119、#103416=66、#103521=50 等）；3 个无单位可达（#114621/#114627/#114633）。",
+    "单位 BFS：2,204 个 TUniteAuSolDescriptor；1,122 个可达至少一个 accessor（去重）；396/399 accessor 可达；3 个不可达 #114621/#114627/#114633，其链为 operator 114620/114626/114632 ← template 114619/114625/114631 ← TSubDepiction 114618/114624/114630（Anchor='Tireur_Debout'，入度 0）。",
+    "T-34：Unit_T34_85M #19914 的引用 BFS 295 个对象，0 个任何动画/Gdc 类；25 条 Modules 中没有 GroupeCombat。",
+    "RTTI：archive/shelved/reverse_engineering/re_rtti.txt 有 TUnite_Gdc_AnimationFastAccessor@IA@Eugen（行 7911）以及 TPropertyTraits / TBasePropertyTraitsOfPointerLikeTypes / TPropertyFastAndDumbReadWriteField<refptr<TUnite_Gdc_AnimationFastAccessor>>（行 5536–5539、5668）；只有类名与指针属性 traits，没有发现函数级行为说明。",
+    "旧审计交叉核对：archive/shelved/docs/COMPONENT_AUDIT.md 行 167（TUnite_Gdc_AnimationFastAccessor 399, units 1122, 1 property）；archive/shelved/docs/UNIT_PROPERTY_SCHEMA.md 行 254（399, units 1122, 1 prop, share_optional）；archive/shelved/docs/archive/research/ANIMATION_STATUS.md 行 603–621 记录了同一条 accessor→multiple→holder 链。旧标签 share_optional 只表示审计策略；实际 399 个 accessor 无一被两个对象直接引用。",
+    "本类自身声明属性只有 1 个；本库 0 个值为 null、0 个 dangling。全部数字来自对 everything.ndfbin 的只读重算（脚本在 %TEMP%，未入仓库）。"
+  ],
+  "sources": [
+    "data/ndf/everything.ndfbin + core/ndf.py、core/ndf_explore.py：本轮只读 Python 全量重算（399 个实例的属性/目标、全库 126,019 对象 385,763 条 ObjectReference 入边、399 条链的 multiple/leaf 去重、2,204 个 TUniteAuSolDescriptor 的引用 BFS、T-34 #19914 BFS）。脚本在 %TEMP%，未入仓库。",
+    "data/reports/schema_reference.json → TUnite_Gdc_AnimationFastAccessor、TUniteBehaviourDescriptor、TCosmeticSkeletalAnimationOperatorDesc、TMultipleResourceAnimationMapHolder、TResourceAnimationMapHolder 条目（objects 与 used/total/fill/samples 对照）。",
+    "docs/modules/DEEP_PLAN.md §2（档案格式）；docs/NDF_DATA_GRAMMAR.md §1.2–1.4（ObjectReference/MapList/TableString 值模型）；docs/UNIT_SCHEMA.md（399/1；372/46；27/5；400/1；1149/1 等行）；docs/UNIT_AUTHORING_GUIDE.md §3.3/§3.7/§4.5（GroupeCombat 372、外观 operator 链、先 clone）。",
+    "docs/modules/deep/TResourceAnimationMapHolder.json 与 .md（下游叶表、值分布、gfx/FastAccesKey/Mask、NULL 槽、7 种内容、共享边界）；docs/modules/deep/TGroupeCombatModuleDescriptor.json 与 .md（372 个步兵班、BehaviourDescriptor 与动画两套 accessor 的上游）。",
+    "docs/modules/03-visual.md：grep `Animation|FastAccessor` → 0 命中（旧浅层 14+ 类未覆盖本类）；docs/modules/00-overview.md 仅提供全局背景。",
+    "社区：archive/research/WGRD-Mod-Toolkit-src/Mod-SDK-Public/src/content/docs/parameters/visuals.md §Animation（L37–41）：'Animation binding (`FileName`) selects the clip asset for that entry.'；archive/research/rd_mod-src/development/docs/DATA_MODEL.md L267：27 个 TCosmeticSkeletalAnimationOperatorDesc 有 DefaultAnimationKey 'STAND' + AnimationFastAccessor + Torso。",
+    "旧调查：archive/shelved/docs/archive/research/ANIMATION_STATUS.md §12（L603–621，TUnite_Gdc_AnimationFastAccessor (399) → ResourceAnimationHolder → TMultipleResourceAnimationMapHolder → ResourceAnimationsList → TResourceAnimationMapHolder → MapList）；archive/shelved/docs/UNIT_PROPERTY_SCHEMA.md L254、archive/shelved/docs/COMPONENT_AUDIT.md L167 与 L180（399/1122/1/share_optional 与 TGdcFastAccessKey 行）。",
+    "archive/shelved/reverse_engineering/re_rtti.txt L5536–5539、5668、7911（TUnite_Gdc_AnimationFastAccessor 的 RTTI 与 refptr 属性 traits；同文件 L6033/L7901 等为 TMultipleResourceAnimationMapHolder 的旁证）。",
+    "archive/shelved/bigmek_data/schema/class_schema_all.json（TUnite_Gdc_AnimationFastAccessor: 399 objects, 1 prop, occ 399）、editor_property_map.json（control ref / clone_policy share_optional / units_using 1122）、component_audit.json（同）、all_units_property_stats.json（1122）。",
+    "web_search 2026-12-21：查询 `\"TUnite_Gdc_AnimationFastAccessor\"`、`\"AnimationFastAccessor\" Wargame Red Dragon`、`wargame red dragon NDF animation fast accessor ResourceAnimationHolder` → 无本类相关命中（返回无关的 Sandbox.Animation.AnimationAccessor API、PCGamingWiki、MobyGames 等；未采用）。"
+  ],
+  "tests": [
+    {
+      "id": "T-ANIMFA-01",
+      "status": "not_run",
+      "what": "单班 accessor 指针是否被运行时读取：克隆 Unit_CHI_85_Riflemen #18880 的 accessor #61446 为 #61446a；仅把它的 ResourceAnimationHolder 从 #82687 改为乘员 2 键 multiple #108768（[111301] Driver_Stand）——若不可行再改为孤儿 multiple #114362（[G4(80),G0(62),G1(110),NULL]）；把 #48544 的 AnimationFastAccessor 指向 #61446a（#48544 仅被 #35973 引用，只会影响这个班）。进游戏观察站立/移动/瞄准/射击/换弹。",
+      "result": "未执行。预期：若 accessor 的指针在运行时被读取，状态表只剩 2 键或换成 80 键 _replace 组，外观应明显变化（多数状态缺片、回退、T-pose，甚至崩）；若完全不变，说明 Behaviour 侧 accessor 未被消费、被 operator 侧覆盖，或资源在加载时已缓存。高风险，仅诊断；不可作为内容改法。"
+    },
+    {
+      "id": "T-ANIMFA-02",
+      "status": "not_run",
+      "what": "共享 operator 侧的克隆边界：克隆 #18880 的主武器链 TDepictionTemplate #82688 → operator #94255 → accessor #103129 → multiple #108710 → leaf #111227；只在克隆 leaf 里把 t_stand 的 value 从原 gfx 改为 t_course 的 TOP gfx #102937，把克隆 template 接回克隆 carrier #61447；其余 371 个模板仍用共享的 #94255/#103129/#108710。对照另一个仍引用 #94255 的步兵班。",
+      "result": "未执行。预期：只有被克隆单位的该主武器模型/上半身 t_stand 变跑，另一个步兵班不变。可验证间接共享发生在 operator/accessor 链而非 accessor 被多个指针引用，也验证必须从 TDepictionTemplate→operator→accessor→multiple→leaf→gfx 整链克隆；若大范围一起变，说明链未断干净或存在额外共享。"
+    },
+    {
+      "id": "T-ANIMFA-03",
+      "status": "not_run",
+      "what": "字段必需性：克隆单班 accessor #61446，删除其唯一的 ResourceAnimationHolder 属性（或写 (0xFFFFFFFF,0xFFFFFFFF) 空引用），把 #48544.AnimationFastAccessor 指向它；看加载是否报错/单位是否 T-pose/无动画/是否回退到 operator 侧。",
+      "result": "未执行。预期：若字段必需，会加载失败/崩溃/明显缺动画；若没有影响，说明 Behaviour 侧 accessor 可缺省或根本不被运行时读取。只做诊断，不做内容改法。"
+    },
+    {
+      "id": "T-ANIMFA-04",
+      "status": "not_run",
+      "what": "3 个不可达晚出乘员链是否只是没接线：克隆一个带 TSubDepiction 的步兵模板（如引用 #59727 的 TDepictionTemplate #47706 的副本），把克隆 TSubDepiction #59727 的 Depiction 从 #81681（Driver 链）改为 #114618（Anchor='Tireur_Debout' → template #114619 → operator #114620 → accessor #114621 → multiple #114622 → leaf #114623，2 键 Tireur_Debout），或把 #114618 追加到克隆模板的 SubDepictions。观察有 Tireur_Debout/乘员锚点的单位。",
+      "result": "未执行。预期：若出现 Tireur_Debout 动画，说明这些链只是未接线，数据可用；若无变化或崩，可能是 Anchor 不存在/拼写不合，或这些晚出对象本来就是无用遗留。风险中等，只做诊断。"
+    },
+    {
+      "id": "T-ANIMFA-05",
+      "status": "not_run",
+      "what": "Behaviour 侧 vs operator 侧谁驱动步兵身体：两份 CHI_85_Riflemen #18880 的克隆。A 组克隆 Behaviour 链 #48544→#61446→#82687→#95221，只把克隆 leaf 的 t_stand 上半身 value 改成 #102937（t_course TOP），把克隆 Behaviour 接回克隆单位的 GC 模块（operator 侧原样）；B 组只克隆主武器 operator 链 #82688→#94255→#103129→#108710→#111227，把克隆 leaf 的 t_stand 改成 #102937，接回克隆 carrier（Behaviour 侧原样）。分别观察 squad 站立上半身。",
+      "result": "未执行。预期：若 Behaviour 侧是身体状态主表，A 组站立上半身变跑；B 组只影响武器/主模板附着的模型或无明显变化。若两组都改变身体，说明双路径叠加（或按优先级选）；若都不变，回到 T-ANIMFA-01 检查 accessor 是否真被运行读取。"
+    }
+  ],
+  "open_questions": [
+    "“GDC” 的正式展开/含义：未在 docs、社区或 RTTI 中找到。最可能 = Groupe de Combat（法文「战斗班组」；372 个一条不差的 Behaviour 上游都是 TGroupeCombatModuleDescriptor），但不能确认它不是指某个 GDC 动画子系统。",
+    "为什么在 Behaviour/operator 与 TMultipleResourceAnimationMapHolder 之间还要多一层只有一个指针的 accessor？它是否真是运行时动画请求的入口，还是仅为编辑/数据组织方便？没有对 TUnite_Gdc_AnimationFastAccessor 字段的函数级 xref/反编译证据（RTTI 只有类型和 refptr traits），需 T-ANIMFA-01/03。",
+    "同一个步兵单位同时有 Behaviour 侧 accessor（如 #61446，3 叶含 16 键 special）与主/副武器 cosmetic operator 的两个 accessor（#103129 2 叶、#103138 3 叶）；运行时两者如何分工/叠加（身体 vs 武器模型，是否按 attach point，谁优先）？数据中主武器 operator 的 multiple 没有 16 键 special 叶，是否意味着 special 只来自 Behaviour 或副武器 operator？",
+    "为什么两个共享 operator 不共享一个 accessor/multiple：它们 #94255→#103129→#108710（2 叶）与 #94263→#103138→#108717（3 叶）；差别是 16 键 special 叶。是刻意区分主/副武器，还是历史遗留？",
+    "3 个晚出乘员 accessor（#114621/#114627/#114633，链 #114618→#114619→#114620…，1,146 个叶的额外 3 个）为何完全无单位可达（TSubDepiction 114618/114624/114630 入度均为 0）？是新 DLC/被裁内容/待接线模板吗？如果是待接内容，是否只要把 TSubDepiction 挂到模板的 SubDepictions 里就能用（T-ANIMFA-04）？",
+    "唯一没有 accessor 的 multiple #114362（[#114363(80),#114364(62),#114365(110),NULL]，Version=2 的 _replace 组）是否是准备给本类接入的“第 400 个 accessor”但未生成？还是废弃的旧格式？把它作为某个 accessor 的 ResourceAnimationHolder 会怎样（T-ANIMFA-01 可观察；高风险）？",
+    "ResourceAnimationHolder 的目标 list 长度为 4 或 1；把 accessor 指针在两种布局之间互换（例如 4 项 behaviour → 1 项乘员 multiple，或反过来）是否安全？TMultiple 的槽位语义（NULL/62/110/16 四槽）和缺叶回退未确认（与 TResourceAnimationMapHolder 共享同一未知）。",
+    "删除/清空 ResourceAnimationHolder 或把 accessor 指向同一个 multiple 共享是否合法：数据里 0 空值、0 共享，原版 399 条链对象级全部独占；没有任何原版先例表明共享 multiple 或缺少 accessor 会怎样。",
+    "本类 399 个实例均无 ClassNameForDebug、无其它字段；编辑器/运行时是否按对象 id 之外的名称/哈希索引本类？目前静态图只看到两个 AnimationFastAccessor 字段的入边。",
+    "Data says instance count 399 and all in-degree 1. 旧审计把它标 share_optional，但实际没有共享。如果克隆一个共享 operator 链只为单个模板改动画，最优的最小克隆集合究竟是哪些（operator/accessor/multiple/leaf 各一层，还是可以只克隆 accessor 和 leaf）？T-ANIMFA-02 设计为整链克隆；部分克隆是否可行未测。"
+  ],
+  "dossier_author": "deep-animaccessor",
+  "updated": "2026-12-21"
+}

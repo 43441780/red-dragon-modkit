@@ -1,0 +1,546 @@
+{
+  "class": "TLabelTransformScaleAsInterface",
+  "title_zh": "标签变换·随界面缩放",
+  "status": "needs_user",
+  "confidence": "确定",
+  "confidence_note": "结构/类名/唯一实例/0 声明属性/3 条入边/祖先闭包 10 对象 7 类：data/ndf/everything.ndfbin 全量只读复算，并与 schema_classes.json、class_schema_all.json、旧 bigmek schema 交叉一致，确定。EXE 静态：类注册包装 0xe61940 的 class name push 0xe61993（0x19de0dc）、对象大小 0x10、ctor 0xe63fe0、vtable 0x19ddd28 的 slot +0x28 = 0xe66b20、apply 0xe66b20 的逐条 SSE（含 [s,s,s,1.0] 构造）、全局 [0x204b150] 的 TUIManager_Deprecated 身份、+0x118 的写入点 0xf834e1 / 写入函数 0xf83340：只读 pefile+capstone 复核，确定。注意：本档纠正 5 份既有深档里的旧读法（『4 行同乘』与『非 0 才乘』）——见 corrections_to_prior_dossiers。游戏内视觉强度、[0x204b150]+0x118 的运行值与触发条件未实测，故 status=needs_test，tests 全部 not_run。",
+  "summary": "TLabelTransformScaleAsInterface 是 3D 浮动标签变换管线里的纯算法叶子节点：声明 0 个 NDF 属性，全库只有 1 个对象 #113494（top=False），被 DebugIA/City/Mountain 三套 TLabelTransformationComposition 的 Transformations 列表共用（index 4/3/3，都是末项）。apply 0xe66b20 从 native UI 管理器单例 [0x204b150] 读 float +0x118；该值等于 1.0f 时直接返回，否则把 4×4 状态矩阵的第 0..2 行各乘该系数、第 3 行（平移行）乘 1.0 不变，写回。它没有可调 NDF 参数；唯一的『开关』是保留/移除 composition 列表项。",
+  "what_it_does": "它不是单位模块，也不是描述符，而是 native 类 TLabelTransformation 的 NDF 子类（TLabelTransformation 本身不在 NDF 375 类里）。3D 标签 descriptor 的 LabelReferentiel 指向 TLabelTransformationComposition，composition.apply 0xe67080 按 Transformations 列表顺序对同一块 4×4 float 状态（64 B）逐项 call [element_vtable+0x28]。唯一对象 #113494 同时在三套列表里：DebugLabelReferentiel #113489[4]（链长 5 的末项）、CityLabelReferentiel #113590[3]（链长 4 的末项）、MountainLabelReferentiel #113602[3]（链长 4 的末项）。本类 apply 0xe66b20–0xe66b91（无子调用）的完整行为：eax=[0x204b150]（RTTI 证明是 TUIManager_Deprecated 实例）；eax==0 直接 ret 4；否则 s=*(float*)(eax+0x118)；s==1.0f（与 [0x19407b8]=1.0f 的 ucomiss + lahf/test ah,0x44/jnp）也直接 ret 4；否则构造 xmm3=[s,s,s,1.0]，用 shufps 0x00/0x55/0xaa/0xff 分别广播 lane0/1/2/3，把 state 行 0、1、2 各乘 s、行 3 乘 1.0 写回（0xe66b78..0xe66b8c）。所以它只缩放方向基（row0..2 的 4 个 float，其中第 4 lane 在 FaceCam 写入时为 0），不缩放平移行 state+0x30；不改方向结构、不平移、不做文字/颜色/时间。s 不是 NDF 数据：0xf83340 在 UI 布局重算时把 R=[+0x114]（从 1.0 起，对 +0x104 的 12-byte 记录 (x,y,z) 中 x>当前宽 或 y>当前高者取 max(z)）算好；若 R≠1.0 则 +0x118=1/R，否则 1.0；写点 0xf834e1；构造器 0xf822d0 把 +0x114/+0x118 初始化为 1.0。因此它是读 UI 管理器按视口/布局算出的派生系数（不是直接从 NDF 字段读的系数），默认 1.0 时整段 no-op；运行值、触发条件和视觉方向见 open_questions。",
+  "how_to_use": "① 先接受它没有字段：任何 NDF 编辑器（包括 /unit）都改不了它的参数；只能按对象 id #113494 或在三套 composition 的 Transformations 末项里找到它。它不是单位模块：Unit_T34_85M #19914 前向闭包 295 对象与本类交集 0。三套可见入口：城市 TCityLabelDescriptor #113594/#113600 → LabelReferentiel #113590 → Transformations[3] #113494；山 TMountainLabelDescriptor #113604 → #113602 → [3] #113494；DebugIA TWorldConstantes #115029.GfxTextDebugIA → TGfxDescriptorDebugLabel #113495 → TDebugLabelDescriptor #113496 → #113489 → [4] #113494。② 关掉/隔离：先备份 everything.ndfbin。要只影响一条链，clone 目标 composition（如 #113590→g_city），在 clone 的 Transformations 中删掉指向 #113494 的那一项，再把目标 descriptor 的 LabelReferentiel 重指 g_city（例如 #113594→g_city，#113600 留原 #113590 对照）。不要删除对象 #113494 本身（三套组合都指向它，会留 dangling ref；它也没有字段可改，删除没有收益）。#113590 被 2 个城市 descriptor 共用，想单测一条城市标签必须连 #113594 或 #113600 的 LabelReferentiel 一起改。③ 调参数：没有 NDF 参数。要看效果只能改运行环境（窗口分辨率/大小、UI 布局设置 → 0xf83340 重算 +0x114/+0x118），或走调试器读/改 [0x204b150]+0x118（非 NDF 测试通道，未做，见 T-SAI-03/04）。不要试图给它写 _ShortDatabaseName / LowScale / HighScale / Translation —— 严格 schema 是 0 属性，那些字符串不是它的字段（见 pitfalls）。④ 给别的链加上：把 #113494 作为 ObjectReference 追加到某条 composition 的 Transformations 末尾（clone 该 composition 后）。放在 row0..2 写入者（FaceCam / PixelConstant / FakePerspective / VerticalFollowView / VerticalQuantizedOrientation）之后才有效，因为那些会覆盖行 0..2；它与只改 row3 的 PostTranslate / PreTranslate 交换次序不改变结果（静态推断；T-SAI-02）。目前 RuseChrono #18604、ReinforcementText #18609 两条链没有它。⑤ 顺序：三套现有链都是末项（index 4/3/3）；维持末项意味着前面所有朝向/缩放/平移步骤已被折进矩阵，只有行 0..2 被整体乘 s。⑥ 回归观察点：城市名（#113594/#113600 两条）、山标签（#113604）、开启 debug IA 标签后的 debug 文本（#113496；上游 #113495/#115029）。5 条 TFeedbackLabelDescriptor 全走 TModernWarfareLabelTransformation #113607，不受影响；其余 3 个 debug 描述符（#113480/#113486/#113500）也走 TModernWarfare，不受影响。⑦ 判断生效：在不等于 1 的 UI 状态下，有 #113494 的链相对无 #113494 的 clone 应该只有『方向基/尺寸』不同、锚点不变；若 s 恰好=1.0（默认及很多分辨率的可能情况），两者完全一样，不能据此判它无效（T-SAI-01/03）。",
+  "key_fields": [],
+  "key_fields_note": "该类在 NDF 声明 0 个属性，所以 key_fields=[] 是正确结果，不是漏填。class_schema_all.json（L6120）为 {objects:1, property_count:0, properties:{}}；schema_classes.json（375 类名单）含本类；schema_reference.json（365 键）不含它，是因为该报告只收录至少 1 个声明属性的类（375−365=10 个 0 属性类，逐项吻合）。docs/UNIT_SCHEMA.md 同样没有它。",
+  "relations": {
+    "references": [
+      "native 父类 TLabelTransformation（不在 NDF 375 类；类注册 0xe61e00 以 TBaseClass [0x2011cd4] 为父，对象大小 0x10）。本类类注册包装 0xe61940 以 [0x2053e6c] 为父、类名 VA 0x19de0dc、工厂/ctor 0xe63fe0、类描述符 [0x2053eb4]；主 vtable 0x19ddd28，apply 是 slot 10（vtable+0x28）=0xe66b20。",
+      "ObjectReference 出边 0 条；前向闭包= {自身 #113494}（1 个对象/1 个类）。无字段、无 TRAN 引用、无 List/MapList/Map。",
+      "容器 3 条（全部为 ObjectReference 列表项）：#113489 DebugLabelReferentiel.Transformations[4]（列表长 5）；#113590 CityLabelReferentiel.Transformations[3]（列表长 4）；#113602 MountainLabelReferentiel.Transformations[3]（列表长 4）。",
+      "同列表的兄弟（不是本类字段）：Debug 链 #113490 TLabelTransformVerticalFollowView → #113491 TLabelTransformFakePerspective → #113492 TLabelTransformPostTranslate → #113493 TLabelTransformPreTranslate → #113494。City 链 #113591 TLabelTransformFaceCam → #113592 TLabelTransformPixelConstant → #113593 TLabelTransformPostTranslate → #113494。Mountain 链 #113591 FaceCam → #113592 PixelConstant → #113603 PostTranslate → #113494（仅 PostTranslate 与 City 不同）。",
+      "同族其它类：TLabelTransformPixelConstant #113592、TLabelTransformFakePerspective #113491、TLabelTransformPostTranslate #113492/#113593/#113603、TLabelTransformPreTranslate #113493、TLabelTransformFaceCam #113591、TLabelTransformVerticalFollowView #113490 等都有 NDF 字段，本类没有。TModernWarfareLabelTransformation #113478/#113484/#113498/#113607 是并列的单体参照系（自己内联朝向+缩放+Pre/PostTranslate 与一个隐藏 RefResolution），不引用本类。"
+    ],
+    "referenced_by": [
+      "全库 126,019 对象 / 385,812 条 ObjectReference 递归扫描（含 List、MapList 的 key+value、Map）：#113494 恰 3 条入边，且全部来自 TLabelTransformationComposition.Transformations 列表项：#113489[4]、#113590[3]、#113602[3]。没有 Map key 入边，没有其它入边。",
+      "三套 composition 的直接消费者（LabelReferentiel）：#113489 ← TDebugLabelDescriptor #113496（1 条）；#113590 ← TCityLabelDescriptor #113594 与 #113600（2 条）；#113602 ← TMountainLabelDescriptor #113604（1 条）。",
+      "Debug 上游：#113496 ← TGfxDescriptorDebugLabel #113495.DebugLabelDescriptor ← TWorldConstantes #115029.GfxTextDebugIA（top=True，0 入边）。",
+      "反向闭包（含自身）10 对象 / 7 类：TLabelTransformScaleAsInterface 1、TLabelTransformationComposition 3、TDebugLabelDescriptor 1、TGfxDescriptorDebugLabel 1、TWorldConstantes 1、TCityLabelDescriptor 2、TMountainLabelDescriptor 1。0 入边根 4 个：#113594、#113600（city）、#113604（mountain）、#115029（world），全部 top=True。",
+      "没有任何 TUnite* / 单位模块 / TApparenceModelModuleDescriptor / TLabelManager #113595 / TLabelDrawer #113596 直接引用本类；也没有其它 label descriptor 类引用它（除上面三组）。",
+      "没有跨 ndfbin 的 import 指向它：全部 12,093 个 VFS ndfbin 的解析（类表）只在 everything.ndfbin 找到这个类名/实例。"
+    ],
+    "in_t34": "不可达：Unit_T34_85M #19914 的前向闭包（递归展开 List/MapList/Map）= 295 个对象，与 #113494 的交集 = 0；反向闭包 10 对象与 T-34 闭包交集也是 0。core/deep_clone.py 的 CLONE_CLASSES（12 个类）不含任何 TLabel* 类。它只属于全局 3D 标签系统（城市名、山名、debug IA 文本），不是任何单位的模块或外观链成员。",
+    "ancestor_closure": "10 对象 / 7 类：{113494 TLabelTransformScaleAsInterface(top=False)} ← {113489 DebugLabelReferentiel, 113590 CityLabelReferentiel, 113602 MountainLabelReferentiel}（3 个 TLabelTransformationComposition，皆 top=True）← {113496 TDebugLabelDescriptor, 113594/113600 TCityLabelDescriptor, 113604 TMountainLabelDescriptor}；#113496 ← 113495 TGfxDescriptorDebugLabel ← 115029 TWorldConstantes。根（0 入边）：113594、113600、113604、115029。"
+  },
+  "pitfalls": [
+    "不是单位模块，不在 T-34 前向闭包里，也不在 core/deep_clone.py 的 CLONE_CLASSES。不要从 /unit 的 Modules、TApparenceModelModuleDescriptor、Depiction 链找它；只能按全局 3D 标签 id 或 LabelReferentiel→composition→Transformations 进入。",
+    "schema 里搜不到不是不存在：TLabelTransformScaleAsInterface 声明 0 个 NDF 属性，所以 data/reports/schema_reference.json（365 键，只收有属性的类）和 docs/UNIT_SCHEMA.md 都没有它；但 data/reports/schema_classes.json 的 375 类名单有它（L179），data/schema/unit_schema/class_schema_all.json L6120 明确写 {objects:1, property_count:0, properties:{}}，旧 bigmek class_schema_all.json L6120 也是 objects=1/0 属性，component_audit.json 给出 count=1/sample_ids=[113494]。不要因为 grep schema_reference 无结果就判定类/对象不存在。",
+    "NDF 里对象 #113494 真实存在（class_id 247，top=False，0 字段）；解压缓冲 offset 0x1079a78 的原始字节是 f7 00 00 00 ab ab ab ab（class_id=247 + END_MARK）。一切改前先按 id 备份。",
+    "【纠正旧读法 1】apply 0xe66b20 不是『4 行同乘』，而是只把 state 行 0..2 各乘 s、行 3 乘 1.0 保持不变（0xe66b46..0xe66b55 用 unpcklps 构造 [s,s,s,1.0]；0xe66b61..0xe66b8c 的 shufps 0x00/0x55/0xaa/0xff 对应 row0/row1/row2/row3）。行 3 是平移行（state+0x30，PostTranslate/PreTranslate 往这里加东西），所以 PostTranslate 的 z=18000/1000/100 和 PreTranslate 的 (0,-50,0) 都不会被本类缩放；旧档说『会被 ScaleAsInterface 一起乘』是错的。",
+    "【纠正旧读法 2】分支不是『[+0x118] 非 0 时乘』：代码把 s 与 [0x19407b8]=1.0f 做 ucomiss，然后 lahf / test ah,0x44 / jnp 跳过——等于 1.0f 才 no-op；s=0、负数、NaN 都会继续走乘法（s=0 会把行 0..2 清零，s=NaN 会扩散 NaN）。不要用『把系数写成 0 来关掉』这种想法；也写不了，它不在 NDF 里。",
+    "共享：唯一对象 #113494 被 3 个 composition 共用（Debug #113489[4]、City #113590[3]、Mountain #113602[3]）。在某个 composition 的列表里删/加/换该项只影响那一条链；但删掉对象 #113494 本身（或改它的引用）会同时影响三套 = 城市+山+DebugIA。由于它没有字段，clone 一个 #113494 没有参数意义（只可用于在列表里多插一项，多次调用会多次乘 s）。",
+    "#113590 本身被 TCityLabelDescriptor #113594 与 #113600 共用（2 条入边），#113494 经它影响所有城市名。要只隔离一条城市标签，必须 clone composition 并重指其中一个 descriptor 的 LabelReferentiel，只改 #113494 没用。",
+    "顺序：三套链里它都是末项（Debug [4]/5、City [3]/4、Mountain [3]/4），当前数据下前面步骤都已折进矩阵。它与只改 row3 的 PostTranslate/PreTranslate 可交换（只影响行 0..2 vs 只影响行 3），但与写行 0..2 的 FaceCam/PixelConstant/FakePerspective/VerticalFollowView/VerticalQuantizedOrientation 不可交换：若把它移到这些元素之前，后面的元素会覆盖行 0..2，效果被抹掉（静态推断，T-SAI-02）。不要重排/『整理』列表。",
+    "它没有参数，不能靠改数值调强度；系数来自运行时 UI 管理器对象 [0x204b150]+0x118 的 float，由布局重算函数 0xf83340 写入（R=[+0x114] 的倒数；默认 1.0）。它不是 NDF 字段，也不是 /unit 能改的东西。想关掉一条链只能从列表项入手。",
+    "不要把紧邻类名字符串的 LowHeight/HighHeight/LowScale/HighScale 当成它的字段：这些字符串（0x19de0ac/0x19de0b8/0x19de0c4/0x19de0d0）对应的是 TLabelTransformLerpScale（class desc [0x2053eb0]，字段注册 0xe657d0–0xe65855）的字段；本类 [0x2053eb4] 的字段注册引用一个也没有（只有类注册、ctor、dtor/getClass）。全库 RTTI 还有 7 个 TLabelTransform* native 类根本没有 NDF 类/对象；别把它们的字段硬塞给本类。",
+    "native 侧对象大小 0x10：vptr + TBaseClass 的字节（+4/+8/+0xc，+0xc 是 `_ShortDatabaseName` 槽，ctor 0xe63fe0 清零）。本类没有字段注册函数，NDF 也 0 属性——这些 native 槽不能通过 NDF 编辑。",
+    "不是 TModernWarfareLabelTransformation 那条路：5 条反馈浮字（#113607）和 3 个 debug 描述符（#113478/#113484/#113498）走 TModernWarfare，不经过 #113494；改/删 #113494 不影响它们。TModernWarfare 自己有一个隐藏的 RefResolution（+0x44，当前数据 (0,0) 跳过）做分辨率补偿，是另一条机制，别和本类的 UI 管理器系数混为一谈。",
+    "默认 no-op 的可能：ctor 0xf822d0 把 +0x114/+0x118 初始化为 1.0，布局重算把 +0x114 设为 max(1.0, ...)（≥1.0）并把 +0x118 设为 1/它。若当前分辨率/UI 布局没有触发任何 >1.0 的项，s=1.0 → apply 提前返回，看起来就像『类没作用』。不要从数据存在直接假设它一定在每一帧可见地缩放标签。",
+    "空指针保护：apply 先 test eax,eax，[0x204b150]==0（UI 管理器还没构造或已销毁）时直接 ret 4，不会崩。不要把它当成无保护的强依赖（但如果你在 UI 管理器为空时期待它缩放，也不会发生）。",
+    "在一条列表里重复插两次 #113494 会调用两次 → 行 0..2 乘 s²。未测；若做这类实验要记得 composition.apply 是无条件的按项循环。",
+    "跨版本稳定但 id 会变：11 个 NDF 补丁层里本类都在，始终 375 类、class index 247、0 属性、1 个实例、3 条入边、位置 4/3/3；但对象 id 随版本变（102884→107974→108175→108177→113494）。不要拿旧 id 硬编码到别的版本。"
+  ],
+  "evidence": [
+    "data/ndf/everything.ndfbin：1,578,004 B；SHA-256 6B829A65C485346A03117F9074B1772198ACC3FC28195ABE923513B8799DC2C8；375 类 / 1,996 属性 / 126,019 对象 / 30,258 top / 30,362 字符串 / 16,219 TRAN。以上本轮 core/ndf.py 只读复算。",
+    "TLabelTransformScaleAsInterface 的 0-based class index = 247（邻居 index 246 TLabelTransformPreTranslate、248 TGfxDescriptor）；该类声明属性恰 0 个（n.properties 中没有 class_id==247 的条目）。schema_classes.json 第 179 行含它；schema_reference.json 365 键不含它，而 375−365=10 个缺键类正好全是 0 属性类（含本类）。",
+    "实例恰 1 个：#113494，top=False，0 个属性，无 _ShortDatabaseName / ClassNameForDebug；解压缓冲 offset 0x1079a78，原始字节 f7 00 00 00 ab ab ab ab（class_id 247 + END_MARK）。class_schema_all.json L6120：{objects:1, property_count:0, properties:{}}；旧 bigmek class_schema_all.json L6120 与 component_audit.json（count=1, sample_ids=[113494]）同值。",
+    "入边恰 3 条（全库 126,019 对象 / 385,812 条 ObjectReference 递归扫描，含 List/MapList key+value/Map）：113489.TLabelTransformationComposition.Transformations[4]（len 5）、113590.Transformations[3]（len 4）、113602.Transformations[3]（len 4）。无 Map key 入边、无其它入边。",
+    "出边：ObjectReference 0、TRAN 0、无 List/Map；前向闭包={113494}（1 对象/1 类）。",
+    "反向闭包（含自身）10 对象 / 7 类：113494；113489/113590/113602 TLabelTransformationComposition；113496 TDebugLabelDescriptor；113495 TGfxDescriptorDebugLabel；115029 TWorldConstantes；113594/113600 TCityLabelDescriptor；113604 TMountainLabelDescriptor。直接父边：113496.LabelReferentiel→113489；113594/113600.LabelReferentiel→113590；113604.LabelReferentiel→113602；113495.DebugLabelDescriptor→113496；115029.GfxTextDebugIA→113495。根（0 入边）=113594、113600、113604、115029。",
+    "T-34：Unit_T34_85M #19914 前向闭包=295 对象，∩{#113494}=0；∩祖先闭包(10)=0；core/deep_clone.py 的 CLONE_CLASSES 无 TLabel* 类。",
+    "全族份额：5 个 TLabelTransformationComposition、16 条 Transformations 列表项 → 11 个不同对象 / 9 个类。类分布：FaceCam 1、VerticalFollowView 1、VerticalQuantizedOrientation 1、PixelConstant 1、FakePerspective 1、PostTranslate 3、PostTranslateForArea 1、PreTranslate 1、ScaleAsInterface 1。本类占 3 条列表项 → 1 个对象（3/16 条、1/11 对象）；入边 3。兄弟入边：#113591/#113592 各 2、#113593/#113603/#113492/#113493/#113490/#113491/#18612 各 1、#18613 为 2。",
+    "全 VFS：12,093 个 ndfbin 全部能用 core/ndf.py 解析（0 失败）；只检测到 everything.ndfbin 出现 TLabelTransformScaleAsInterface。即该类/实例在 UI 层等其它 ndfbin 中不存在。",
+    "跨版本：data/orig/_ndfL_*.orig 的 11 个 NDF 层（5 个不同 everything 哈希）里类都在、class index 247、375 类、0 属性、恰 1 个实例、恰 3 条入边且位置恒为 4/3/3；实例 id 随层变化：102884（48574/49125/49964，115,093 对象）、107974（58710，120,313）、108175（59095，120,514）、108177（59638/68335/72352/116084，120,516）、113494（130278/131544，126,019）。",
+    "EXE 类注册：包装 0xe61940 起（0xe61993 push 0x19de0dc 类名、0xe61998 push 0xe63fe0 构造器、父 [0x2053e6c]=TLabelTransformation），push 0x10（对象大小）、0x54f140 注册 → 类描述符 [0x2053eb4]。0x19de0dc 唯一 xref：0xe61993 的 push（指令地址；操作数在 0xe61994）。RTTI：re_rtti.txt L10257 `.?AVTLabelTransformScaleAsInterface@Eugen@@`（TD 0x1f24170）。",
+    "EXE ctor 0xe63fe0：分配 0x10 B，call 0x54ec90（TBaseClass 初始化）→ [esi+0xc]=0 → vtable 0x19ddd28。vtable[10]（+0x28）=0xe66b20 即 apply；同表其余项是析构/类型服务。class descriptor [0x2053eb4] 的全部 .text 指令地址：类注册/读写 0xe61961、0xe619aa、0xe619c0，ctor 0xe64004，两个 dtor thunk 0xe5f0f5 / 0xe6014b，getClass 0xe67960——没有任何字段注册函数（字段注册通常还会 push 字段名+offset+类型并通过 0x5658a0 挂到 class desc 上；[0x2053eb4] 没有这类引用）。",
+    "EXE apply 0xe66b20–0xe66b91：a1 50b10402 (`mov eax,[0x204b150]`)；`test eax,eax; je 0xe66b8f`（ret 4）；`movss xmm3,[eax+0x118]`；与 [0x19407b8]=0x3f800000（1.0f）ucomiss；lahf/test ah,0x44/jnp 0xe66b8f = 等于 1.0 时跳过。否则 0xe66b46..0xe66b55 构造 xmm3=[s,s,s,1.0]（unpcklps 链，xmm2 来自 1.0f），0xe66b61..0xe66b8c 做 shufps 0xff/0xaa/0x55/0x00 与 mulps，分别写回 state+0x30（×1.0）、+0x20（×s）、+0x10（×s）、+0x00（×s）。上一句可用 Python 按 lane 复算：[s,s,s,1.0] → row3 因子 1.0、row2/1/0 因子 s（本档 %TEMP%/sai_sim.py）。",
+    "对照：TLabelTransformPixelConstant apply 0xe66800 的收尾 0xe66917..0xe66942 也是同一段 `[s,s,s,1.0]` 模板（行 0..2 乘 s、行3×1.0）；TLabelTransformFakePerspective 0xe665c0 也如此。可见本类不是特例——『4 行同乘』的旧读法是把这里误当成全矩阵缩放。",
+    "全局 [0x204b150]：全 .text 15 处直接地址引用（0xb93cf2、0xb96961、0xb9a060、0xe3bf1a、0xe66b21、0xf8237e、0xf8260c、0xf82623、0xf82a06、0xf82a27、0xf82cdc、0xf82cfd、0xf83297、0xf832f7、0xf84aa2）。0xf822d0 ctor（0xf849b0 工厂里 push 0x124 分配 → 调用）写 [0x204b150]=ebx（0xf8237e）；对象 vtable 0x19eea78 的 RTTI 是 `.?AVTUIManager_Deprecated@Eugen@@`；+0x20 是 TSingleton<TUIManager_Deprecated>::Meta 子对象（vtable 0x19eea70，RTTI 0x1f5a0f8）。ctor 还把 +0x114 与 +0x118 都设为 1.0（0xf824cc / 0xf824d6）；析构路径 0xf82621 / 0xf82a25 / 0xf82cfb 清 [0x204b150]=0。",
+    "全局消费者的偏移（15 个直读点里）：0xe66b2d 读 +0x118（就是本类 apply）；0xf84aa6 读 +0x114（UI 绘制函数 0xf84a60 用它乘 [ebx+8]/[ebx+0xc]，标志 [ebx+0x1b] 为真时）；0xf8329b/0xf832a8 与 0xf832fb/0xf83308 读 +0xc8/+0xcc；0xe3bf26 读 +0xe0。没有别的直读点读 +0x118。",
+    "+0x118 的写入：唯一见到的写点是 0xf834e1（`movss [ecx+0x118], xmm5`），位于 0xf83340–0xf834e9 的 UI 布局重算函数里。该函数先把 [ecx+0x114] 设为 1.0，然后遍历 [ecx+0x104] 的 [ecx+0x108] 个 12-byte 项 (x,y,z)：若 x > 宽(=[+0xa8]−[+0xa0]) 或 y > 高(=[+0xac]−[+0xa4])（宽>2×高时先乘 1/3，常量 0x194b4a4），则 [+0x114]=max(R,z)；之后若 R==1.0 → +0x118=1.0，否则 +0x118=1/R。调用点（xref 索引）：0xf83b1a（0xf83ad0 内）、0xf84a4a（0xf84a20 内）、0xf8541d（0xf85380 尾 jmp）；0xf84a20 是把 4 个 dword 复制到 +0x8c..+0x98 后重算的 setter。",
+    "文档/社区：docs/modules/03-visual.md、UNIT_AUTHORING_GUIDE.md、WGRD-Mod-Toolkit visuals.md（L1–41 通读）grep LabelTransform/LabelReferentiel/TLabelTransform 0 命中；archive/research/rd_mod-src/development/docs/DATA_MODEL.md L285 只把 3D 浮动标签列为数据驱动（点名 TFeedbackLabelDescriptor(5)/TRuseChronoLabelDescriptor(4)/TModernWarfareLabelTransformation(4)，未点名本类）；archive 里除 re_rtti.txt L10257 与旧 bigmek schema 计数外无本类说明。web_search 4 个查询无相关命中。",
+    "DEEP_ERRATA E-001（0x09+0xAAAAAAAA 是 IMPR import）对本类无影响：本类 0 属性、0 TRAN、0 import；只按对象引用/EXE 分析即可。"
+  ],
+  "sources": [
+    "docs/modules/DEEP_PLAN.md §2（深度档案字段规格与验收标准）",
+    "docs/modules/DEEP_ERRATA.md E-001（IMPR import 口径；本类 0 字段、无影响）",
+    "docs/modules/DEEP_COVERAGE.md L315（batch38 派工/本类条目）",
+    "data/reports/schema_classes.json L179（375 类名单含本类）",
+    "data/schema/unit_schema/class_schema_all.json L6120–6124（objects 1 / property_count 0 / properties {}）",
+    "archive/shelved/bigmek_data/schema/class_schema_all.json L6120–6124；component_audit.json L6332 / L42738（旧 schema 同值）",
+    "data/reports/schema_reference.json（365 键，无本类；10 个 0 属性类缺省）；docs/UNIT_SCHEMA.md（无本类行）",
+    "docs/modules/deep/TLabelTransformationComposition.json / .md（batch25；5 composition、16 条列表项、9 个元素类、apply 0xe67080）",
+    "docs/modules/deep/TLabelTransformFaceCam.json / .md（batch37）",
+    "docs/modules/deep/TLabelTransformFakePerspective.json / .md（batch37）",
+    "docs/modules/deep/TLabelTransformPostTranslate.json / .md（batch?；3 个 PostTranslate 与 index 2）",
+    "docs/modules/deep/TLabelTransformPreTranslate.json / .md（同批；Debug 链 index 3）",
+    "docs/modules/deep/TCityLabelDescriptor.json / .md（#113590→两条城市 descriptor；update 0xdee78d/0xdee793 调 vtable+0x28）",
+    "docs/modules/deep/TDebugLabelDescriptor.json / .md（#113489 链）",
+    "docs/modules/deep/TGfxDescriptorDebugLabel.md（#113495→Debug 描述符）",
+    "docs/modules/deep/TModernWarfareLabelTransformation.json / .md（并列单体；隐藏 RefResolution）",
+    "docs/NDF_DATA_GRAMMAR.md §1、§5.1（NDF 类型、严格 schema、弱类型 ObjectReference）",
+    "archive/research/rd_mod-src/development/docs/DATA_MODEL.md L285（3D 浮动标签族；唯一直接相关社区文档，未点名本类）",
+    "archive/research/WGRD-Mod-Toolkit-src/Mod-SDK-Public/src/content/docs/parameters/visuals.md L1–41（grep 0 命中）",
+    "archive/shelved/reverse_engineering/re_rtti.txt L10257（TLabelTransformScaleAsInterface RTTI；L10239–10258 为全族）",
+    "archive/shelved/reverse_engineering/re_xrefs.pkl（VA xref 索引；注意只扫 .text 且目标上限 0x2000000，[0x204b150] 需直接扫 .text）",
+    "data/orig/WarGame3.exe.orig（30,103,040 B；SHA-256 FE70E785B8961A4F579F49111D3F319863ACE0170395471C984591B50482ECDE；imagebase 0x400000；只读 pefile+capstone，未运行）",
+    "data/orig/_ndfL_*.orig（11 个历史 NDF 层，只读 edat 提取复核）",
+    "C:/Users/sv1/Saved Games/EugenSystems/WarGame3/Option.ini（[gui_hud] LabelsSize=3、HUDSize=0、MinimapSize=0、DefaultResolution 1280x800；仅作背景，不证明与本系数相关）",
+    "web_search 2026-12-22：\"TLabelTransformScaleAsInterface\" Wargame / \"LabelTransformScaleAsInterface\" Wargame Red Dragon / Wargame Red Dragon NDF label transform composition LabelReferentiel / Eugen WarGame3 \"ScaleAsInterface\" —— 无相关命中（唯一同名 ScaleAsInterface 是无关的 Go blueprint 向量函数）"
+  ],
+  "tests": [
+    {
+      "id": "T-SAI-01",
+      "status": "not_run",
+      "what": "验证 #113494 是否/何时影响城市标签，以及是否只改尺寸不改锚点。备份 everything.ndfbin；clone #113590→g_city（保留原 4 个元素引用），从 g_city.Transformations 删除末项 #113494，得 [FaceCam, PixelConstant, PostTranslate]；只把 #113594.LabelReferentiel 从 #113590 重指 g_city，#113600 仍指原 #113590 作对照。进战略视图/大地图，固定相机和城市；在若干分辨率/窗口大小/UI 缩放设置下（如 1280x800、1920x1200、2560x1440、窗口化）分别截同屏两条城市标签；量两标签的像素高度/宽度与屏幕锚点位置。",
+      "result": "not_run（未启动游戏；本档只写实验规格）。判读：若在某个 UI 状态下 #113594 的标签尺寸与 #113600 出现稳定比例差、而锚点（屏幕位置）不变 → #113494 生效、只缩放方向基不改平移行；若两标签在所有设置下都无差别 → 当前 s 恒为 1.0（默认值/布局没触发），需改为 T-SAI-03 找触发条件，别据此判类无效；若锚点也动 → 静态读法（row3×1.0）错。"
+    },
+    {
+      "id": "T-SAI-02",
+      "status": "not_run",
+      "what": "验证顺序模型（只改 row0..2；与 row3-only 元素可交换）。两组：A 把 clone 的 #113494 放到 City 链最前（[#113494, FaceCam, PixelConstant, PostTranslate]），B 放到 PostTranslate 之前（[FaceCam, PixelConstant, #113494, PostTranslate]）并要求结果与末项一致；都只改 clone #113590 且只重指 #113594。另做 C：City 链加一份第二个 #113494（同末项再 append）观察是否平方。",
+      "result": "not_run（未启动游戏）。判读：A 若与无 #113494 等效（后置 FaceCam 覆盖行 0..2）→ 顺序敏感只对 row0..2 写入者；B 若与末项完全一致 → 与 PostTranslate 可交换（符合『行 3 不被缩放』）；C 若差异是平方倍 → composition 每次 call 都起作用。若 A 仍有缩放效果 → 说明后置 FaceCam 没覆盖或静态读法有误，需重查。"
+    },
+    {
+      "id": "T-SAI-03",
+      "status": "not_run",
+      "what": "量运行时系数并找触发条件。若测试通道允许只读调试器：在战略视图/城市或 debug 标签可见时读 [0x204b150]（TUIManager_Deprecated 指针）、+0x114、+0x118；再改变窗口分辨率/大小、游戏内界面尺寸/标签大小相关设置，重复读；也可在 apply 0xe66b2d 下断点看 s。记录 null 与 s==1.0 的时段。",
+      "result": "not_run（未启动游戏；实验规格）。判读：若 s 大多数为 1.0/指针为 null → 该步是默认 no-op；若某些分辨率/UI 设置使 s≠1 → 记下对应设置与 s 值，作为 T-SAI-01 的条件；若 s 跟 [gui_hud] LabelsSize/HUDSize 无关、只跟窗口像素/布局尺寸→ 是布局自适应系数。"
+    },
+    {
+      "id": "T-SAI-04",
+      "status": "not_run",
+      "what": "系数语义的受控实验（需要允许运行时内存写；否则不做）。在 City 链有/无 #113494 的 A/B 基础上，用调试器把 [0x204b150]+0x118 临时改为 0.5、2.0、0.0（每次恢复），在固定镜头下截城市/山/DebugIA 标签。观察：0.5/2.0 时行0..2长度按比例变而锚点不变；0.0 时标签是否消失/退化（静态预测行0..2清零，不是 no-op）。",
+      "result": "not_run（未启动游戏；实验规格）。判读：若 0.5 与 2.0 产生对称的尺寸变化且锚点不动 → 证实 [0x118] 是行0..2的乘数；0.0 若与 1.0 同样正常 → 分支条件不是 ==1 而是非 0，需重查；若 0.0 黑屏/消失 → 符合静态读法且说明不能用 0 当『关闭』。"
+    },
+    {
+      "id": "T-SAI-05",
+      "status": "not_run",
+      "what": "验证共享是『逐 composition 列表项』而不是全局对象开关。备份；clone #113590→g_city 并删 #113494（只重指 #113594）；保留 #113600→#113590、#113604→#113602（山）、#113496→#113489（DebugIA）。在 s≠1 的 UI 设置（由 T-SAI-03 找）下进战略视图并开启 debug IA 标签，截城市名、山名、debug 文本三组；之后再把 g_city 的末项加回另测。",
+      "result": "not_run（未启动游戏）。判读：若只有 #113594 对应的城市标签失去缩放、山与 DebugIA 仍随 UI 变 → 列表项删除只影响该 composition，共享对象本身没被改；若三者一起变/一起不变 → 可能引擎按对象身份/全局缓存或该 UI 状态未触发 s≠1，需重查。"
+    },
+    {
+      "id": "T-SAI-06",
+      "status": "not_run",
+      "what": "验证可移植性：把 #113494 追加到当前不使用它的链——clone #18604（RuseChrono）或 #18609（ReinforcementText）→g；把 #113494 加在 Transformations 末尾；只改一个相关 descriptor 的 LabelReferentiel（如 CommandPoint 槽 #18595，另留同链的 #18601/#18602/#18603 对照），观察标签大小是否随 T-SAI-03 找到的 s≠1 条件变化。",
+      "result": "not_run（未启动游戏）。判读：若只有被改的那条标签随 s 缩放 → 本类可移植、纯按行0..2乘 s；若无变化 → 可能 s 当前为 1.0，或该标签的渲染路径/矩阵约定不同（不读行0..2为尺寸）。"
+    }
+  ],
+  "open_questions": [
+    "运行时 [0x204b150]+0x118 到底是多少、何时≠1.0：默认构造值 1.0，0xf83340 用 R=[+0x114] 的倒数重算；什么分辨率/窗口尺寸/游戏选项会让 R>1？Option.ini 的 [gui_hud] LabelsSize=3、HUDSize=0、MinimapSize=0 或 DefaultResolution=1280x800 与这个 R 的关系未证（我们只看到选项值存在，没找到消费它的链）。",
+    "0xf83340 里的 +0xa0..+0xcc / +0x104 列表 / +0x114 的字段语义：静态看是『视口/布局矩形 → 记录 (x,y,z) 的越界阈值 → max z → 倒数』，但无符号/源码；R 是否就是 UI 缩放系数、对应哪个用户设置，未测。",
+    "视觉方向：apply 乘的是 s=1/R（R≥1.0 → s≤1.0）。行0..2按 FaceCam 的分析是相机 right/−up/−forward 基，若是这样则 s≤1 会把标签方向基缩短（视觉变小），而不是变大。类名『ScaleAsInterface』到底是跟随界面放大还是补偿界面放大，需要 T-SAI-01/03 的屏幕实测才能定；目前只确定数学。",
+    "行 0..2 的 4 个 float 全部被乘，包括 FaceCam 写入为 0 的第 4 lane；这对最终投影矩阵/标签 quad 的实际影响未跟到渲染器（TLabelInstance 的 4×4 状态如何被消费、UI3DLayer 是否还有缩放，都没有追到）。",
+    "为什么用倒数的 +0x118 而不是 +0x114？是否因为 UI 3D 层的坐标约定与 UI 2D 相反，或 tag 大小原来按像素算？没有代码路径能证明；属设计意图推断。",
+    "TUIManager_Deprecated 是『Deprecated』的旧 UI 管理器，本类只被 composition 型标签（City/Mountain/DebugIA）使用，而 TModernWarfare 路径（反馈浮字+其余 debug）不用它。是不是旧机制的遗留/只对部分标签生效？是否等价于 TModernWarfare 的隐藏 RefResolution？未证。",
+    "全球是否还有其它读 +0x118 的路径：在 [0x204b150] 的 15 个直接引用里只有 0xe66b2d 读它；但可能有先把指针拷到寄存器/结构体再读的间接路径（本轮没有做跨函数数据流追踪）。",
+    "是否所有三套链的标签在典型游戏画面里都真的可见/会显示（city 两个 descriptor 是 0 入边 top-level；debug IA 标签需特定开关）；如果不可见，T-SAI-01 将无法观测。",
+    "重复加 #113494（一链两项）是否平方、以及把对象引用克隆后作为新 ObjectReference 插入是否被加载器接受——静态上 composition 循环无去重/无条件，但未测（T-SAI-02 C）。",
+    "TUIManager_Deprecated 的构造/析构时机：构造器在 0xf849b0 工厂中调用，什么时候触发（启动/进局/进出菜单）？[0x204b150] 为 null 时本类 no-op，这段时间标签由谁缩放？未跟调用者。"
+  ],
+  "dossier_author": "deep-scaleasinterface",
+  "updated": "2026-12-22",
+  "class_id": 247,
+  "class_index": 247,
+  "class_index_note": "0-based index in n.classes；与对象引用的 class_id 一致（247）。",
+  "declared_property_count": 0,
+  "declared_property_ids": [],
+  "schema_clarification": "schema_reference.json 是 365 键 dict（只收 >=1 个声明属性的类），不含本类。375−365=10 个缺键类逐项恰好是 0 属性类：FxEvent_OnAddToWorld、FxEvent_OnRemoveFromWorld、TBaseClass、TCosmeticSetToPoseOperatorDesc、TDebugDepictionSelector、TLabelTransformScaleAsInterface、TMissileCarriageConnoisseurHandler、TSequenceCondition_CmdInDeck、TUnitIdleManagerArtillerieAutoMoteurDescriptor、TWargameResourcesAccesser。schema_classes.json（375 名单）含本类；data/schema/unit_schema/class_schema_all.json 与旧 bigmek class_schema_all.json 都记 objects=1 / property_count=0 / properties={}。无属性是真实的 schema 事实，不是漏抓。",
+  "instance_count": 1,
+  "instance_scope": "全局 3D 浮动标签：三套 TLabelTransformationComposition（DebugIA、City、Mountain）。不在任何单位/模块/外观/TModernWarfare/反馈浮字链里。整个 VFS 12,093 个 ndfbin 只有 everything.ndfbin 出现该类。",
+  "instances": [
+    {
+      "id": 113494,
+      "class": "TLabelTransformScaleAsInterface",
+      "top": false,
+      "prop_count": 0,
+      "short_database_name": null,
+      "class_name_for_debug": null,
+      "raw_bytes_at_offset": "f7 00 00 00 ab ab ab ab",
+      "decompressed_offset": "0x1079a78",
+      "used_by_compositions": [
+        {
+          "id": 113489,
+          "short_name": "DebugLabelReferentiel",
+          "index": 4,
+          "list_len": 5
+        },
+        {
+          "id": 113590,
+          "short_name": "CityLabelReferentiel",
+          "index": 3,
+          "list_len": 4
+        },
+        {
+          "id": 113602,
+          "short_name": "MountainLabelReferentiel",
+          "index": 3,
+          "list_len": 4
+        }
+      ]
+    }
+  ],
+  "distribution": {
+    "instances": 1,
+    "top_true": 0,
+    "declared_properties": 0,
+    "filled_properties": 0,
+    "fill_rate": "0/0（无可填字段）",
+    "short_database_name": null,
+    "class_name_for_debug": null,
+    "inbound_edges": 3,
+    "outbound_edges": 0,
+    "trans_refs": 0,
+    "all_ndfbin_scanned": 12093,
+    "all_ndfbin_with_class": 1,
+    "fields_used_in_other_objects": 0
+  },
+  "inbound_edges": [
+    {
+      "from_id": 113489,
+      "from_class": "TLabelTransformationComposition",
+      "from_short_name": "DebugLabelReferentiel",
+      "property": "Transformations",
+      "path": "Transformations[4]",
+      "index": 4,
+      "list_len": 5
+    },
+    {
+      "from_id": 113590,
+      "from_class": "TLabelTransformationComposition",
+      "from_short_name": "CityLabelReferentiel",
+      "property": "Transformations",
+      "path": "Transformations[3]",
+      "index": 3,
+      "list_len": 4
+    },
+    {
+      "from_id": 113602,
+      "from_class": "TLabelTransformationComposition",
+      "from_short_name": "MountainLabelReferentiel",
+      "property": "Transformations",
+      "path": "Transformations[3]",
+      "index": 3,
+      "list_len": 4
+    }
+  ],
+  "outbound_edges": [],
+  "closure": {
+    "forward": {
+      "objects": 1,
+      "classes": 1,
+      "object_ids": [
+        113494
+      ]
+    },
+    "ancestor_including_self": {
+      "objects": 10,
+      "classes": 7,
+      "class_counts": {
+        "TLabelTransformScaleAsInterface": 1,
+        "TLabelTransformationComposition": 3,
+        "TDebugLabelDescriptor": 1,
+        "TGfxDescriptorDebugLabel": 1,
+        "TWorldConstantes": 1,
+        "TCityLabelDescriptor": 2,
+        "TMountainLabelDescriptor": 1
+      },
+      "object_ids": [
+        113489,
+        113494,
+        113495,
+        113496,
+        113590,
+        113594,
+        113600,
+        113602,
+        113604,
+        115029
+      ],
+      "roots_zero_indegree": [
+        113594,
+        113600,
+        113604,
+        115029
+      ]
+    },
+    "t34": {
+      "root": 19914,
+      "forward_closure": 295,
+      "intersection": 0
+    }
+  },
+  "pipeline_context": {
+    "all_five_compositions": [
+      {
+        "id": 18604,
+        "short_name": "RuseChronoLabelReferentiel",
+        "len": 2,
+        "items": [
+          "18612 TLabelTransformVerticalQuantizedOrientation",
+          "18613 TLabelTransformPostTranslateForArea"
+        ],
+        "uses_this_class": false
+      },
+      {
+        "id": 18609,
+        "short_name": "ReinforcementTextReferentiel",
+        "len": 1,
+        "items": [
+          "18613 TLabelTransformPostTranslateForArea"
+        ],
+        "uses_this_class": false
+      },
+      {
+        "id": 113489,
+        "short_name": "DebugLabelReferentiel",
+        "len": 5,
+        "items": [
+          "113490 TLabelTransformVerticalFollowView",
+          "113491 TLabelTransformFakePerspective",
+          "113492 TLabelTransformPostTranslate",
+          "113493 TLabelTransformPreTranslate",
+          "113494 TLabelTransformScaleAsInterface"
+        ],
+        "uses_this_class": true
+      },
+      {
+        "id": 113590,
+        "short_name": "CityLabelReferentiel",
+        "len": 4,
+        "items": [
+          "113591 TLabelTransformFaceCam",
+          "113592 TLabelTransformPixelConstant",
+          "113593 TLabelTransformPostTranslate",
+          "113494 TLabelTransformScaleAsInterface"
+        ],
+        "uses_this_class": true
+      },
+      {
+        "id": 113602,
+        "short_name": "MountainLabelReferentiel",
+        "len": 4,
+        "items": [
+          "113591 TLabelTransformFaceCam",
+          "113592 TLabelTransformPixelConstant",
+          "113603 TLabelTransformPostTranslate",
+          "113494 TLabelTransformScaleAsInterface"
+        ],
+        "uses_this_class": true
+      }
+    ],
+    "family_stats": {
+      "compositions": 5,
+      "list_items": 16,
+      "distinct_objects": 11,
+      "distinct_classes": 9
+    },
+    "positions": "Debug [4]/5, City [3]/4, Mountain [3]/4 —— 三套都把它放在末项；其余两条 composition 不含它。",
+    "ordering_note": "apply 只写行0..2；与只写行3的 PostTranslate/PreTranslate 可交换，与写行0..2 的 FaceCam/PixelConstant/FakePerspective/VerticalFollowView/VerticalQuantizedOrientation 不可交换（会被后写者覆盖）。"
+  },
+  "apply_model": {
+    "apply_va": "0xe66b20",
+    "apply_end": "0xe66b91（ret 4 在 0xe66b8f）",
+    "vtable": "0x19ddd28",
+    "vtable_slot": "+0x28（slot 10）",
+    "object_size": "0x10",
+    "signature": "__thiscall void apply(float* state)（ecx=this, state=[esp+4], ret 4）",
+    "state": "4×4 float 矩阵 = 16 个 f32 / 64 B；row r 位于 state+0x10*r；row3 (+0x30) 是平移行",
+    "algorithm_steps": [
+      "eax = *(void**)0x204b150（TUIManager_Deprecated 单例）；如果为 null → ret 4",
+      "s = *(float*)(eax + 0x118)；与 1.0f（0x19407b8）ucomiss；相等 → ret 4（lahf/test ah,0x44/jnp）",
+      "构造 k = [s, s, s, 1.0]（0xe66b46..0xe66b55 的 unpcklps 链）",
+      "row0 *= k[0]=s；row1 *= k[1]=s；row2 *= k[2]=s；row3 *= k[3]=1.0（0xe66b61..0xe66b8c）",
+      "写回 4 行（movups），ret 4。无 call、无其它内存写、无缓存"
+    ],
+    "pseudo_code": "void TLabelTransformScaleAsInterface::apply(float* state) { auto* ui = *(TUIManager_Deprecated**)0x204b150; if (!ui) return; float s = *(float*)((char*)ui + 0x118); if (s == 1.0f) return; float k[4] = {s, s, s, 1.0f}; for (int r = 0; r < 3; ++r) for (int c = 0; c < 4; ++c) state[r*4+c] *= k[r]; /* row3 untouched */ }",
+    "writes": [
+      "state+0x00..0x0f（row0） *= s",
+      "state+0x10..0x1f（row1） *= s",
+      "state+0x20..0x2f（row2） *= s",
+      "state+0x30..0x3f（row3） *= 1.0（原样）"
+    ],
+    "branch_semantics": "if (ui == 0) no-op；if (s == 1.0f) no-op；否则总是写 4 行（含 s=0 / NaN）。不是 if (s != 0)。",
+    "does_not": [
+      "不缩放 row3（平移行）",
+      "不重写方向结构",
+      "不做平移",
+      "不做文字/颜色/时间",
+      "不读任何 NDF 字段（类 0 属性）",
+      "不写全局"
+    ],
+    "correction_from_prior": "旧档『4 行同乘』错误；正确为 row0..2×s、row3×1.0。旧档『非 0 时乘』错误；正确为 s==1.0 时跳过。"
+  },
+  "ui_manager_global": {
+    "address": "0x204b150",
+    "pointer_type": "TUIManager_Deprecated 实例（PTR；vtable 0x19eea78，RTTI .?AVTUIManager_Deprecated@Eugen@@）；对象 +0x20 处是 TSingleton<TUIManager_Deprecated>::Meta 子对象（vtable 0x19eea70，RTTI 0x1f5a0f8）",
+    "factory": "0xf849b0：以 class desc [0x2058484] 分配 0x124 B → call ctor 0xf822d0 → 写 [0x204b150]=this（0xf8237e）",
+    "ctor_init": "+0x114 = +0x118 = 1.0f（0xf824cc / 0xf824d6）；+0xc8/+0xcc=0、+0xe0=0 也在这里清零",
+    "teardown": "0xf82621 / 0xf82a25 / 0xf82cfb 把 [0x204b150] 置 0（各析构路径）",
+    "direct_code_refs": 15,
+    "offset_usage": {
+      "+0x118": "0xe66b2d（仅本类 apply）",
+      "+0x114": "0xf84aa6（0xf84a60 UI 绘制：flag [ebx+0x1b] 真时把 [ebx+8]/[ebx+0xc] 乘它）",
+      "+0xc8": "0xf8329b、0xf832fb",
+      "+0xcc": "0xf832a8、0xf83308",
+      "+0xe0": "0xe3bf26"
+    },
+    "writer": "0xf834e1（movss [ecx+0x118], xmm5；位于 0xf83340–0xf834e9）",
+    "recompute_function": "0xf83340–0xf834e9",
+    "recompute_callers": [
+      "0xf83b1a（0xf83ad0 内）",
+      "0xf84a4a（0xf84a20 内，setter 先复制 4 dwords 到 +0x8c..+0x98）",
+      "0xf8541d（0xf85380 尾 jmp）"
+    ],
+    "formula": "R = [this+0x114] = max(1.0, z_i over records (x_i,y_i,z_i) at [this+0x104], count [this+0x108], 12 B/record, where x_i > width || y_i > height)；width=(+0xa8)-(+0xa0)（width>2*height 时先乘 1/3，常量 0x194b4a4），height=(+0xac)-(+0xa4)；第二组矩形 +0xb0..+0xbc 参与 [0xc8]/[0xcc] 的计算；R==1.0 → [0x118]=1.0 否则 [0x118]=1.0/R。",
+    "note": "字段语义无符号/源码，只按反汇编归纳；R 是否直接对应一个用户可见的 UI 缩放设置未知。"
+  },
+  "exe_evidence": {
+    "exe": "data/orig/WarGame3.exe.orig（30,103,040 B；SHA-256 FE70E785B8961A4F579F49111D3F319863ACE0170395471C984591B50482ECDE；imagebase 0x400000；Build 131544）",
+    "class_registration": "wrapper 0xe61940–0xe619d3：0xe61993 push 0x19de0dc（TLabelTransformScaleAsInterface），0xe61998 push 0xe63fe0（ctor），父 [0x2053e6c]（TLabelTransformation），push 0x10（对象大小），call 0x54f140 → class desc [0x2053eb4]（写入指令 0xe619aa）。0x19de0dc 的唯一 xref = 0xe61993 的 push（操作数在 0xe61994）。",
+    "class_descriptor_refs": "0x2053eb4 在 .text 的 7 处指令地址：0xe5f0f5、0xe6014b（dtor thunk）、0xe61961/0xe619aa/0xe619c0（注册/赋值）、0xe64004（ctor）、0xe67960（getClass），没有字段注册引用；类名块前 LowHeight/HighHeight/LowScale/HighScale 4 个串的 xref 在 0xe657d0–0xe65855（class desc [0x2053eb0]，TLabelTransformLerpScale 的字段注册），不是本类。",
+    "constructor": "0xe63fe0：以 class desc [0x2053eb4] push 0x10 分配 → call 0x54ec90（TBaseClass）→ mov [esi+0xc],0 → mov [esi],0x19ddd28（vtable）。",
+    "vtable": "0x19ddd28；[0]=0xe60110、[1]=0x5690b0、[2]=0xe67960(getClass → [0x2053eb4])、…、[10]=0xe66b20（vtable+0x28 = apply）。后接 COL 0x1be9b94 与下一张表，不要多读。",
+    "apply_disassembly": "0xe66b20: mov eax,[0x204b150]; 0xe66b25: mov ecx,[esp+4]; 0xe66b29: test eax,eax; 0xe66b2b: je 0xe66b8f; 0xe66b2d: movss xmm3,[eax+0x118]; 0xe66b35: movss xmm0,[0x19407b8] (=1.0f); 0xe66b3d: ucomiss xmm3,xmm0; 0xe66b40: lahf; 0xe66b41: test ah,0x44; 0xe66b44: jnp 0xe66b8f; 0xe66b46..0xe66b55: unpcklps 链 → xmm3=[s,s,s,1.0]; 0xe66b61/69/71/79: shufps 0xff/0xaa/0x55/0x00; 0xe66b65/6d/75/7d: mulps [ecx+0x30]/[+0x20]/[+0x10]/[+0x00]; 0xe66b80/84/88/8c: movups [ecx+0x10]/[+0x20]/[+0x30]/[0x00]; 0xe66b8f: ret 4.",
+    "branch_proof": "ucomiss 的结果：相等 → ZF=1,PF=0 → LAHF AH=0x42 → (AH & 0x44)=0x40 → 1 个 set bit → test 的 PF=0 → jnp 跳走（跳过乘法）；大于/小于 → AH&0x44=0 → PF=1 → 不跳；unordered → 0x44 → 2 个 set bit → PF=1 → 不跳。故 if (s == 1.0f) return;。",
+    "lane_simulation": "s=0.5 时实测 unpcklps（Python 复算）：xmm3 序列 → [0.5,0.5,0.5,1.0]；row3 因子 1.0，row2/row1/row0 因子 0.5。",
+    "adjacent_strings_trap": "0x19de0ac LowHeight、0x19de0b8 HighHeight、0x19de0c4 LowScale、0x19de0d0 HighScale 与 0x19de0dc 类名连在一起，但这 4 个串的 xref 是 0xe6580d/0xe65826 等，属于 class desc [0x2053eb0]=TLabelTransformLerpScale 的字段注册（0xe657d0–0xe65855），不是本类。",
+    "rtti": "archive/shelved/reverse_engineering/re_rtti.txt L10257: .?AVTLabelTransformScaleAsInterface@Eugen@@（TD 0x1f24170）；L10239–10258 为 TLabelTransformation 全族。",
+    "global_identity": "0x204b150 构造写入 0xf8237e；manager 类名串 0x19eeb9c，xref 0xf82cf6 附近（注册）；vtable 0x19eea78 → TD 0x1f5a0cc `.?AVTUIManager_Deprecated@Eugen@@`；+0x20 子对象 vtable 0x19eea70 → TD 0x1f5a0f8 `.?AV?$TSingleton@VTUIManager_Deprecated@Eugen@@$0A@@Meta@Eugen@@`。",
+    "objects_note": "本类 class descriptor 没有任何 field registration；NDF 0 属性与 EXE 的 0 注册字段一致。"
+  },
+  "cross_version": {
+    "layers_tested": 11,
+    "distinct_ndf_versions": 5,
+    "result": "每个层都是 375 类、class index 247、本类 1 个实例、0 属性、3 条入边、位置 [4]/[3]/[3]。实例 id 随版本变。",
+    "per_layer": [
+      {
+        "layer": "48574",
+        "ndf_sha16": "236daef13b8a9785",
+        "objects": 115093,
+        "instance_id": 102884,
+        "inbound": 3
+      },
+      {
+        "layer": "49125",
+        "ndf_sha16": "236daef13b8a9785",
+        "objects": 115093,
+        "instance_id": 102884,
+        "inbound": 3
+      },
+      {
+        "layer": "49964",
+        "ndf_sha16": "236daef13b8a9785",
+        "objects": 115093,
+        "instance_id": 102884,
+        "inbound": 3
+      },
+      {
+        "layer": "58710",
+        "ndf_sha16": "724d1ed3789c3538",
+        "objects": 120313,
+        "instance_id": 107974,
+        "inbound": 3
+      },
+      {
+        "layer": "59095",
+        "ndf_sha16": "6861618d2e1153e8",
+        "objects": 120514,
+        "instance_id": 108175,
+        "inbound": 3
+      },
+      {
+        "layer": "59638",
+        "ndf_sha16": "327361b98ddb5764",
+        "objects": 120516,
+        "instance_id": 108177,
+        "inbound": 3
+      },
+      {
+        "layer": "68335",
+        "ndf_sha16": "327361b98ddb5764",
+        "objects": 120516,
+        "instance_id": 108177,
+        "inbound": 3
+      },
+      {
+        "layer": "72352",
+        "ndf_sha16": "327361b98ddb5764",
+        "objects": 120516,
+        "instance_id": 108177,
+        "inbound": 3
+      },
+      {
+        "layer": "116084",
+        "ndf_sha16": "327361b98ddb5764",
+        "objects": 120516,
+        "instance_id": 108177,
+        "inbound": 3
+      },
+      {
+        "layer": "130278",
+        "ndf_sha16": "6b829a65c485346a",
+        "objects": 126019,
+        "instance_id": 113494,
+        "inbound": 3
+      },
+      {
+        "layer": "131544",
+        "ndf_sha16": "6b829a65c485346a",
+        "objects": 126019,
+        "instance_id": 113494,
+        "inbound": 3
+      }
+    ],
+    "refs_shape": "每个版本都是 3 条，均来自 TLabelTransformationComposition.Transformations，位置恒为 [4]、[3]、[3]。",
+    "method": "data/orig/_ndfL_*.orig 用 core/edat.py 打开 → 取 pc/ndf/patchable/gfx/everything.ndfbin → core/ndf.py 解析 → class/实例/入边扫描。"
+  },
+  "corrections_to_prior_dossiers": [
+    {
+      "what": "『[0x204b150]+0x118 非 0 时把 state 的 4 行同乘』→ 应为『==1.0f 时跳过；否则行 0..2×s，行 3×1.0』",
+      "files": [
+        "docs/modules/deep/TLabelTransformationComposition.md L108 / L223 / L363；data/modules/deep/TLabelTransformationComposition.json（exe_evidence 等）",
+        "docs/modules/deep/TLabelTransformPostTranslate.md L118 / L201 / L313 / L358；data/modules/deep/TLabelTransformPostTranslate.json（what_it_does / tests / open_questions / exe_evidence）",
+        "docs/modules/deep/TLabelTransformPreTranslate.md L26 / L173 / L265；data/modules/deep/TLabelTransformPreTranslate.json（what_it_does / pitfalls / tests / exe_evidence 等）",
+        "docs/modules/deep/TLabelTransformFaceCam.md L76 / L243 / L348；data/modules/deep/TLabelTransformFaceCam.json（what_it_does / exe_evidence）",
+        "docs/modules/deep/TLabelTransformFakePerspective.md L143 / L165；data/modules/deep/TLabelTransformFakePerspective.json（how_to_use / what_it_does / exe_evidence）"
+      ],
+      "correct": "0xe66b20 先用 unpcklps 构造 [s,s,s,1.0]：row0/1/2 各乘 s，row3（state+0x30 平移行）乘 1.0 不变。旧档『4 行同乘』是把这里与真正全矩阵缩放混淆。",
+      "consequences": "PostTranslate 的 z（18000/1000/100）与 PreTranslate 的 (0,-50,0) 不会被 ScaleAsInterface 缩放；相关判读（如 T-PT-03、PreTranslate 的『整行还受 ScaleAsInterface 影响』、composition 的『PostTranslate 位移会被一起乘』）失去依据，应删/改。与只改 row3 的步骤交换顺序不改变结果；只有改为骑在 FaceCam 等写 row0..2 的步骤之前才失效。"
+    },
+    {
+      "what": "『[0x204b150]+0x118 非 0 时才乘』→ 应为『==1.0f 时 no-op；其它值（0、NaN）也进入乘法』",
+      "files": [
+        "docs/modules/deep/TLabelTransformPostTranslate.md L118 / L201 / L313；同名 .json",
+        "docs/modules/deep/TLabelTransformPreTranslate.md L75 / L173 / L259；同名 .json",
+        "docs/modules/deep/TLabelTransformationComposition.md L108 / L223；同名 .json"
+      ],
+      "correct": "ucomiss s, 1.0f + lahf/test ah,0x44/jnp → 只有完全等于 1.0f 才跳去 ret 4。s=0 会乘 0（行0..2归零），不是 no-op。"
+    }
+  ],
+  "community_search": {
+    "web_queries": [
+      "\"TLabelTransformScaleAsInterface\" Wargame",
+      "\"LabelTransformScaleAsInterface\" Wargame Red Dragon",
+      "Wargame Red Dragon NDF label transform composition LabelReferentiel",
+      "Eugen WarGame3 \"ScaleAsInterface\""
+    ],
+    "web_result": "无相关命中；唯一同名 ScaleAsInterface 是 Go blueprint 库的无关向量函数；Wargame 结果只有游戏百科/通用页，无字段级说明。",
+    "repo_result": "docs/modules/03-visual.md、UNIT_AUTHORING_GUIDE.md、WGRD-Mod-Toolkit visuals.md 对 LabelTransform/LabelReferentiel 0 命中；rd_mod DATA_MODEL.md L285 只列 3D 浮动标签族（未点名本类）；archive 全 grep 只有 re_rtti.txt L10257 与旧 bigmek schema 计数。"
+  },
+  "reproduction": [
+    "core/ndf.py load(data/ndf/everything.ndfbin)：统计 375 类 / 1,996 属性 / 126,019 对象 / 30,258 top / 30,362 字符串 / 16,219 TRAN；n.classes.index('TLabelTransformScaleAsInterface')=247；class_id==247 的 property 数=0；objects 中 class_id==247 的只有 [113494]（top=False、0 props）。",
+    "递归扫描所有对象的所有 ObjectReference（List、MapList 的 key 与 value、Map）→ #113494 入边 3 条：#113489[4]、#113590[3]、#113602[3]（全库 385,812 条 ORREF）。",
+    "反向 BFS→10 对象/7 类；前向 BFS→1 对象。Unit_T34_85M #19914 前向 BFS→295 ∩ 本类=0。",
+    "core/game_data.py GameData() 遍历 g.files 里 12,093 个 *.ndfbin → 每个 ndf.Ndf 解析 → 类名只在 everything。",
+    "对 11 个 data/orig/_ndfL_*.orig 用 edat 打开 → 取 pc/ndf/patchable/gfx/everything.ndfbin → ndf.Ndf → 逐层数 class/实例/入边。",
+    "EXE：pefile+capstone 32 位：反汇编 0xe61940（类注册）、0xe63fe0（ctor）、0xe66b20–0xe66b91（apply）、0xe67080（composition apply 循环）、0xf822d0（UI manager ctor）、0xf83340–0xf834e9（+0x118 计算）、0xf849b0（manager 工厂）；在 .text 里直接搜 u32 0x204b150（15 命中）与 0x2053eb4（7 命中）；用 vtable[-4]→COL→TypeDescriptor 的 RTTI 名解析 0x19ddd28 / 0x19eea78 / 0x19eea70。",
+    "本档只读：未启动游戏、未改 NDF/EXE；临时脚本在 %TEMP%\\sai_*.py（sai_data.py、sai_facts.py、sai_hist.py、sai_hist2.py、sai_vfs_scan2.py、sai_ui*.py、sai_sim.py 等）。"
+  ]
+}

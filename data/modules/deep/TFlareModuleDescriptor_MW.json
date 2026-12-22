@@ -1,0 +1,261 @@
+{
+  "class": "TFlareModuleDescriptor_MW",
+  "title_zh": "现代战争热焰弹（干扰弹）模块描述符",
+  "status": "needs_user",
+  "confidence": "确定",
+  "confidence_note": "结构 / 全部字段值 / 填充率 / 315 个引用单位 / 无 selector / 集合关系 / 307 个 fx_flare 动作链：均为 Build 131544 的 data/ndf/everything.ndfbin 全库只读重算（确定）。字段释义与间隔公式来自 WGRD Mod Toolkit 的 Flares 节（该文档对 ProjectileSpeed/SweepAngle 明说是视觉参数）；EXE 中同一反射块紧邻出现类名、7 个属性名、fx_flare 与 5 个命名参数并有 .text 引用（静态证据）。触发时机、N 的精确定义、是否影响命中判定、把模块加到原版没有的非固定翼/舰船单位后是否工作，均未实机（tests 全部 not_run）。",
+  "summary": "自动热焰弹（干扰弹）模块：2 个描述符被 315 个 TUniteAuSolDescriptor 在 Modules['FlareModule'] 中直接引用（279 架固定翼 + 32 艘舰船 + 4 艘两栖驳船），没有 selector。字段只有激活半径、间隔/下限/每多一枚的间隔缩减，以及视觉扫掠角与发射向量。",
+  "what_it_does": "单位在 `TUniteAuSolDescriptor.Modules['FlareModule']` 里直挂一个本类对象（值就是描述符，不是 selector）。按 WGRD Mod Toolkit `movement-sensors.md` 的 Flares 节：`DistanceActivation` 是「Positive 3D activation radius around tracked objects」——被跟踪目标进入该 3D 半径时自动触发；`TimeBetweenFlare` / `MinimalTimeBetweenFlare` 是传给 flare 效果的基础与最小间隔；`BonusTimeBetweenFlareByProjectile` 是「Interval reduction per additional activation」；`ProjectileSpeed`、`SweepAngle` 是「Visual launch-vector and sweep inputs」。Toolkit 给出间隔公式 `interval = max(TimeBetweenFlare − (N−1)×BonusTimeBetweenFlareByProjectile, MinimalTimeBetweenFlare)`（N 是正激活数，原文没有定义其来源）。全库只有 2 个实例且都是共享模板：`#32312` 给 279 架固定翼（TimeBetweenFlare 0.4 s、SweepAngle 5°、未写 ProjectileSpeed），`#30474` 给 32 艘舰船 + 4 艘两栖驳船（0.1 s、40°、ProjectileSpeed=(20000,20000,20000)）；两者其余字段完全相同（DistanceActivation 208000≈2800 m、Minimal 0.05 s、Bonus 0.05 s、ControllerName=FlareController）。数据只支持「视觉/节奏」这一层：命中掷骰的 ECM 项由单位自己的 `HitRollECMModifier` 提供（与本类无静态引用），本模块是否改变导弹命中或纯属外观，社区说法冲突，必须实机；307/315 个使用者的 ApparenceModel 模板有 `Actions['fx_flare']` 链（#89562/#91901→TActionCall #99992→FX_Tir_Rocket_S5，带 parTimeBetweenFlare/parSweepAngle 等 5 个命名参数），8 个单位没有该动作键。",
+  "how_to_use": "【读链】`Unit_A10_Thunderbolt_II #20557` → `Modules['FlareModule']`（按 key 找，位置因单位而异）→ 直接 `TFlareModuleDescriptor_MW #32312`；`Unit_Chamsuri #20261` → 直接 `#30474`。T-34 (`Unit_T34_85M #19914`) 没有这个键。\n【选模板】固定翼：克隆 `#32312`（279 个共享；6 个字段，不写 ProjectileSpeed；0.4 s / 5°）。舰船与 4 艘两栖驳船：克隆 `#30474`（36 个共享；7 个字段，ProjectileSpeed=(20000,20000,20000)；0.1 s / 40°）。两种描述符只差 TimeBetweenFlare、SweepAngle、ProjectileSpeed。\n【单单位改动 / 新增（推荐）】深克隆描述符 → 只改新对象 → 把目标单位 Modules 中 key=`FlareModule` 的 ObjectReference 改为新对象。原版是直挂：全库 10,918 个 TModuleSelector 中 ControllerName=`FlareController` 的为 0；`TModuleSelector` / filter 指向这两个描述符的也是 0。所以不要用 unit editor 的 `link FlareController …` 去生成 selector 包装（形态与原版不一致，且能否生效未测）；直接改 Modules 条目或整单位克隆。\n【要视觉效果】307/315 个原版单位的 Appearance 模板含 key `['fx_flare']` → `TSequencingActionHappening #73876`（SousMobile=`fx_leurre`，300 单位）或 `#77978`（`fx_leurre_1`，7 架 F-15 变体）→ `TActionDescriptorLaunchEffetOnSousMobile #89562/#91901` → `TActionCall #99992`（TRAN `FX_Tir_Rocket_S5`；NamedParams: parIntensite、parTaille、parInitialSpeed、parTimeBetweenFlare、parSweepAngle）。这是一条共享链；只给单个单位改时间/扫掠的视觉或给本来没有 `fx_flare` 的单位补视觉时，要连模板、happening、描述符、TActionCall 与 TPinnableValue 一起克隆。若只改本类字段，其数值是否被引擎注入到这条链（即只克隆 descriptor 是否足够）先做 FLR-T1。\n【标记】315/315 且只有这 315 个 TUniteAuSolDescriptor 有 `Flags.InitialFlagSet` 的 flag 21（集合完全相等，因果未证）。给新单位配热焰弹时建议照抄：克隆它的 Flags，把 21 加进列表；该 flag 是否门控未测。\n【调参顺序】① 先确认对象是 #32312 还是 #30474 并克隆；② 改 TimeBetweenFlare（可选 Minimal/Bonus）；③ SweepAngle 填弧度（度×π/180）；④ 接回 Modules；⑤ 如需单机/单舰视觉差异，再克隆 fx_flare 链；⑥ 校验没有遗留共享对象、key 仍是 `FlareModule`。",
+  "key_fields": [
+    {
+      "name": "ControllerName",
+      "type": "TableString",
+      "prop_id": 546,
+      "group": "身份 / 分派键",
+      "confidence": "确定（结构/数值）；改名未测",
+      "meaning": "模块控制器名，描述符类型的分派名。2/2 实例都精确等于 `FlareController`（字符串索引 12445）；它不是槽名 `FlareModule`、不是类名。全库 10,918 个 TModuleSelector 里 ControllerName=FlareController 的是 0；本类两个实例都只被单位 Modules 表直挂，所以没有 selector 需要与它同名。",
+      "typical": "2/2 = `FlareController`（唯一值）。",
+      "edit_tip": "保持原值；克隆时照抄。用 `link FlareController …` 会多造一层原版不存在的 TModuleSelector；严谨做法是直接改单位 Modules 表里的 FlareModule→descriptor 引用，或整单位克隆。原版无其它取值样本，换成别的 controller 名会加载失败、静默失效还是崩溃未测。"
+    },
+    {
+      "name": "ProjectileSpeed",
+      "type": "Vector",
+      "prop_id": 547,
+      "group": "视觉 / 发射向量",
+      "confidence": "确定（类型/值）；语义按 Toolkit/EXE 推断",
+      "meaning": "视觉发射向量/初速（Toolkit：`ProjectileSpeed`, `SweepAngle` = Visual launch-vector and sweep inputs）。EXE 中与本类同块的 `fx_flare` 参数有 `parInitialSpeed`；动作链 `TActionCall #99992` 的 `parInitialSpeed` 是 float3（默认 (0,0,0)，来自 `TIntrinsicCall_NParam #106161`）。1/2 写：仅 `#30474` = (20000.0, 20000.0, 20000.0)，3 个分量全相同 → 是速度向量（等值三轴），不是方向单位向量。",
+      "typical": "仅 `#30474` = (20000.0, 20000.0, 20000.0)（3×Float32）；`#32312`（全部固定翼）不写。填充 1/2。",
+      "edit_tip": "类型是 Vector，不是 Float32；三分量都要给。Toolkit 对同族 `parInitialSpeed` 的注解是「Initial speed — launch-speed magnitude. Physical unit unconfirmed」，所以不要擅自换算成 m/s 或 km/h。缺省（不写）的默认值是 0、引擎兜底还是用动作里的默认向量，未测。改 #30474 会波及 36 个使用者，先克隆。"
+    },
+    {
+      "name": "DistanceActivation",
+      "type": "Float32",
+      "prop_id": 548,
+      "group": "触发半径",
+      "confidence": "确定（数值）；触发语义为 Toolkit 释义，未实机",
+      "meaning": "触发距离/激活半径，Float32，正值为「被跟踪物体周围的 3D 激活半径」（Toolkit 原文：Positive 3D activation radius around tracked objects）。2/2 = 208000.0；按 WGRD 距离换算（×7/520，等价于 ÷74.2857）≈ 2800 m。NDF 里没有说明「tracked objects」指来袭导弹、发射者还是别的对象，也没有说明是否按球面 3D 距离。",
+      "typical": "208000.0 → 约 2800 m（2/2，两个模板相同）。",
+      "edit_tip": "单位是原始距离单位：1400 m→104000，700 m→52000，2800 m→208000。想更早触发就加大；两个模板共享该值，只改单机/单舰要先克隆。Toolkit 只写了正值的含义，0/负值不要作为「关闭」使用（未测）。"
+    },
+    {
+      "name": "TimeBetweenFlare",
+      "type": "Float32",
+      "prop_id": 549,
+      "group": "间隔（秒）",
+      "confidence": "确定（数值）；秒/公式来自 Toolkit",
+      "meaning": "基础间隔（秒），Toolkit 写「Base and minimum interval sent to the flare effect」。公式：`interval = max(TimeBetweenFlare − (N−1)×BonusTimeBetweenFlareByProjectile, MinimalTimeBetweenFlare)`。`#32312`（固定翼）= 0.4000000059604645（Float32 的 0.4）；`#30474`（舰船/驳船）= 0.10000000149011612（Float32 的 0.1）。",
+      "typical": "固定翼 `#32312` = 0.4 s；舰船/驳船 `#30474` = 0.1 s。",
+      "edit_tip": "单位按 Toolkit/同族字段读作秒（未实机计时）。调小→更密；TimeBetweenFlare 调的收益会被 MinimalTimeBetweenFlare 封顶（见公式）。直接改共享对象会影响 279 或 36 个单位；先克隆。0 或负值未定义。"
+    },
+    {
+      "name": "MinimalTimeBetweenFlare",
+      "type": "Float32",
+      "prop_id": 550,
+      "group": "间隔（秒）",
+      "confidence": "确定（数值）；秒/公式来自 Toolkit",
+      "meaning": "最小间隔/下限（秒），公式中的 `max(…, MinimalTimeBetweenFlare)`。2/2 = 0.05000000074505806（Float32 的 0.05）。",
+      "typical": "2/2 = 0.05 s。",
+      "edit_tip": "与 TimeBetweenFlare、BonusTimeBetweenFlareByProjectile 联立看：固定翼 N≥8 才压到 0.05；舰船 N≥2 就到 0.05。调大它会把所有更高频的效果钳住；调小它可以突破原版的 0.05 底。放在 TimeBetweenFlare 之上无意义（N=1 也会被钳）。"
+    },
+    {
+      "name": "BonusTimeBetweenFlareByProjectile",
+      "type": "Float32",
+      "prop_id": 551,
+      "group": "间隔（秒）",
+      "confidence": "确定（数值）；N 语义未知",
+      "meaning": "每多一个 activation 从间隔里减去的秒数（Toolkit：Interval reduction per additional activation）。字段名含 ByProjectile，暗示与来袭弹数量有关；但 Toolkit 的公式只写「positive activation count N」，没有把 N 定义成导弹数。2/2 = 0.05000000074505806（Float32 的 0.05）。",
+      "typical": "2/2 = 0.05 s。",
+      "edit_tip": "设为 0 可关闭「多来袭加速」；增大可更快压到 MinimalTimeBetweenFlare。不要把 N 直接当作 ECM 值（社区说法与数据关系见 open_questions）。改前克隆。"
+    },
+    {
+      "name": "SweepAngle",
+      "type": "Float32",
+      "prop_id": 552,
+      "group": "视觉扫掠角（弧度）",
+      "confidence": "确定（数值/弧度）；只是视觉输入的语义来自 Toolkit/EXE",
+      "meaning": "视觉扫掠/扩散角，弧度（Toolkit：ProjectileSpeed、SweepAngle 是 visual launch-vector and sweep inputs）。EXE 中与 `fx_flare` 相邻的参数名是 `parSweepAngle`，动作 #99992 的默认 `parSweepAngle`=0。`#32312` = 0.0872664600610733 rad ≈ 5°；`#30474` = 0.6981316804885864 rad ≈ 40°。",
+      "typical": "固定翼 `#32312` = 5°（0.08726646 rad）；舰船/驳船 `#30474` = 40°（0.69813168 rad）。",
+      "edit_tip": "必须填弧度：度×π/180（30°=0.5235988，80°=1.3962634）。它不是射界/瞄准角；从 Toolkit 措辞看只影响 flare 特效用法的扫掠，不改变 DistanceActivation。两个模板的差值是原版刻意区分（固定翼 5° vs 舰 40°），别误以为 5 是弧度；先克隆再改。"
+    }
+  ],
+  "relations": {
+    "references": [],
+    "references_detail": "0 个 ObjectReference 出边：7 个声明属性只有 TableString / Float32 / Vector，无对象引用（也没有 List/MapList 子对象）。",
+    "referenced_by": [
+      "TUniteAuSolDescriptor.Modules['FlareModule'] —— 315 条直接引用，每单位恰 1 条，全部直接指向描述符（不是 selector）：#32312 × 279，#30474 × 36。",
+      "全库递归扫描（126,019 对象，含 List/Map/MapList）：除 TUniteAuSolDescriptor.Modules 外，没有别的类/字段引用这两个描述符；TModuleSelector.Default 0 条、TModuleSelectorFilter.Descriptor 0 条、TUniteDescriptor 0 条。",
+      "无 selector：全库 10,918 个 TModuleSelector 中 ControllerName='FlareController' 的为 0（即没有别的单位经 selector 用它）。",
+      "间接（引擎/appearance 层，不是 ObjectReference 边）：307/315 个使用者的 TApparenceModelModuleDescriptor → Depiction → TDepictionTemplate.Actions['fx_flare'] → TSequencingActionHappening #73876（fx_leurre，300 单位）/ #77978（fx_leurre_1，7 架 F-15）→ TActionDescriptorLaunchEffetOnSousMobile #89562/#91901 → TActionCall #99992（TRAN 120 FX_Tir_Rocket_S5，5 个 NamedParams）。本类与这条链之间没有 NDF 引用关系，靠引擎按名（EXE 里的 fx_flare / 参数名）或按控制器接线；接线细节未反编译到公式级。",
+      "同现集合（非引用）：Flags.InitialFlagSet 含 21 的集合 == 有 FlareModule 的 315 个单位（全库 flag 21 只在这 315 个单位上出现）。"
+    ],
+    "in_t34": "T-34 没有：`Unit_T34_85M #19914` 的 25 个 Modules 中没有 FlareModule 键。全库 2,204 个 TUniteAuSolDescriptor 中 315 个有它；262 架直升机全都没有，地面单位没有。",
+    "breakdown": {
+      "descriptor_instances": 2,
+      "declared_properties": 7,
+      "direct_unit_module_edges_to_descriptors": 315,
+      "distinct_units": 315,
+      "selector_edges": 0,
+      "selector_or_filter_edges": 0,
+      "other_source_classes": 0,
+      "units_by_descriptor": {
+        "32312": 279,
+        "30474": 36
+      },
+      "units_by_moving_type": {
+        "6": 279,
+        "9": 32,
+        "7": 2,
+        "8": 2
+      },
+      "units_by_factory": {
+        "7": 264,
+        "12": 51
+      },
+      "fx_flare_action": {
+        "with_action": 307,
+        "without_action": 8,
+        "fx_leurre_73876": 300,
+        "fx_leurre_1_77978": 7
+      },
+      "flag21_set_equals_flare_module_set": true,
+      "hit_roll_ecm_zero_or_missing_units": 94
+    }
+  },
+  "pitfalls": [
+    "两个描述符都是全库共享原件：#32312 服务全部 279 架固定翼，#30474 服务 36 个舰船/驳船。原地改任一字段会同时改 279 或 36 个单位；先深克隆再重指单位 Modules 的 FlareModule 值。",
+    "没有 selector：值就是 TFlareModuleDescriptor_MW 本体；全库没有 ControllerName='FlareController' 的 TModuleSelector，也没有任何 filter/selector 指向它。用 `link FlareController …` 生成 selector 包装会得到原版从未出现过的形态，是否被引擎接受未测；按原版应直接写 Modules 的 key→descriptor 引用或整单位克隆。",
+    "315/315 个单位、且全库只有这 315 个单位带 `Flags` 的 flag 21（集合完全相等，因果未证）。给新单位加热焰弹时，仅加模块可能不足 / 也可能足；至少先按原版一并把 21 加入克隆 Flags 的 InitialFlagSet，再用 FLR-T4 验证。",
+    "不是「有模块就有可见热焰弹」：307/315 的 ApparenceModel 模板有 `Actions['fx_flare']`；8 个单位没有（2 架：Shenyang_J8C/J8IIB；6 个水面：Type_037_II、Zippo、Barge_OTAN/PACT、ProtoBatal_OTAN/PACT）。它们有 FlareModule、有 flag 21，但没有 fx_flare 动作键；实际是否仍然抛撒/无视觉/引擎兜底，未测（FLR-T5）。",
+    "ECM 不是本类的字段。命中掷骰的 ECM 修正来自 TUniteAuSolDescriptor 的 `HitRollECMModifier`（例如 A-10=-0.2、LaFayette=-0.6；94/315 个热焰弹单位该值为 0 或缺省，其中 89 个仍有 fx_flare 动作）。不能写成「FlareModule 就是 ECM 数」或「本类一定提高生存率」。Toolkit 只把 SweepAngle/ProjectileSpeed 列为视觉输入，对间隔的描述是「sent to the flare effect」。",
+    "不要直接改 fx_flare 外观链：#73876（300 单位）/ #77978（7 单位）→ #89562/#91901 → TActionCall #99992 及 6 个 PV（#99986–#99991，两个描述符共享；其中 5 个被 #99992 用在 NamedParams，parColor #99989 只声明未用）是全库共享的；其中 parTimeBetweenFlare 默认 0.5、parSweepAngle 默认 0（不是 FlareModule 的 0.4/0.1 与 5°/40°）。只克隆描述符能否让新值生效，取决于引擎是否把本类字段注入这条链（FLR-T1 要验证）；如果要改视觉链本身，必须连 happening/PV/TActionCall 一起克隆。",
+    "TActionCall #99992 的 Action 是 TRAN 120 `FX_Tir_Rocket_S5`，不是名字更像的 TRAN 132 `Fx_Flare`（#100786 的 TBombHappening 用的才是 Fx_Flare，那是另一套炸弹爆闪）。不要按名字猜链；也不要因为 FX_Tir_Rocket_S5 有 Rocket 就以为这个模块在发射火箭弹——这句话只有 5 个视觉参数，没有弹药/伤害引用。",
+    "单位换算：DistanceActivation 的 208000.0 是原始距离（×7/520 ≈ 2800 m），不是 208 km 也不是 SI 米；SweepAngle 是弧度（5°/40°）；ProjectileSpeed 是 Vector（三轴同 20000），不是标量也不是角度；缺省值未知（不能假定为 0；Toolkit：Initial speed 的物理单位未确认）。",
+    "固定翼模板 #32312 不写 ProjectileSpeed（6/7 字段），只有舰船/驳船 #30474 写（7/7 字段）。不要为了「补齐」把舰模板的 ProjectileSpeed 抄给固定翼，反之也不要从固定翼抄 0.4/5° 给舰。若确要试，先克隆并做 A/B。",
+    "热焰弹是自动的，不是玩家技能：本类没有弹药、剩余次数、冷却时间、按键、开关、目标引用或任何 weapon/ammo/Salvo 字段；不要到 TWeaponManager/TAmmunition/Salvo 里找它，也不要以为它消耗武器弹药。",
+    "只有 2 个实例、315 个 TUniteAuSolDescriptor 直挂；不要写成「全 2,204 个单位」或「所有 UnitMovingType=6」——541 个 moving6 里有 262 架直升机，它们 0 个有 FlareModule。两栖 7/8 的 401 个单位里只有 4 个 Factory12 的驳船有。",
+    "公式 `interval = max(TimeBetweenFlare − (N−1)×Bonus…, Minimal…)` 的 N 在 Toolkit 没有严格定义（原文 activation count）。它可能是在同时激活的来袭弹数、也可能另有来源；不能直接断言 N=导弹数或 N=ECM 档位。Bonus 只有在 N>1 时才起作用；单弹时 = TimeBetweenFlare。",
+    "旧口径别照抄：`docs/UNIT_SCHEMA.md` L471 写「7 属性」但只列了 6 个（漏了 ProjectileSpeed）；`archive/research/rd_mod-src/development/docs/DATA_MODEL.md` L102 把 315 个概括成「热焰弹（飞机）」，实际其中 36 个是舰船/驳船；旧 `bigmek_data` 的 `units_using=1367` 是旧统计口径（本基准重算=315），不要引用。",
+    "本类两个对象都没有 ClassNameForDebug / _ShortDatabaseName，`ndf_explore find` 按名字找不到；只能按对象 id（#30474/#32312，Build 131544）或按类枚举。`data/reports/schema_reference.json` 的 TFlareModuleDescriptor_MW 条目与类声明一致（7 属性）；6 个属性填 2/2、ProjectileSpeed 填 1/2。",
+    "EXE 静态证据只能证明「字符串+引用存在」：类名字符串块后紧跟 fx_flare 与 parIntensite/parTaille/parInitialSpeed/parTimeBetweenFlare/parSweepAngle，.text 中 0xC6F5D1 等引用它们；这支持 C++ 侧确有按名接线，但没有逐条反编译证明哪个字段被写进哪个参数、何时触发。不要把它当实机验证。"
+  ],
+  "evidence": [
+    "数据基准：`data/ndf/everything.ndfbin`（1,578,004 B；SHA-256 6B829A65C485346A03117F9074B1772198ACC3FC28195ABE923513B8799DC2C8）用 core/ndf.py 只读重载：126,019 对象 / 375 类 / 1,996 属性 / 30,362 字符串 / 16,219 翻译；统计脚本都在 %TEMP%，未写 NDF、未启动游戏。",
+    "类与声明：class id 91，全库恰 2 个实例 #30474、#32312；声明 7 个属性（声明顺序/ID）：ControllerName 546、ProjectileSpeed 547、DistanceActivation 548、TimeBetweenFlare 549、MinimalTimeBetweenFlare 550、BonusTimeBetweenFlareByProjectile 551、SweepAngle 552。schema_reference 的 used/total：ControllerName 2/2、ProjectileSpeed 1/2、其余 5 个 2/2。",
+    "实例全值：#30474 = {ControllerName='FlareController', ProjectileSpeed=(20000.0, 20000.0, 20000.0), DistanceActivation=208000.0, TimeBetweenFlare=0.10000000149011612, MinimalTimeBetweenFlare=0.05000000074505806, BonusTimeBetweenFlareByProjectile=0.05000000074505806, SweepAngle=0.6981316804885864}（7 个属性）。#32312 = {ControllerName='FlareController', DistanceActivation=208000.0, TimeBetweenFlare=0.4000000059604645, MinimalTimeBetweenFlare=0.05000000074505806, BonusTimeBetweenFlareByProjectile=0.05000000074505806, SweepAngle=0.0872664600610733}（6 个属性，无 ProjectileSpeed）。两者无 ClassNameForDebug / _ShortDatabaseName / DescriptorId。",
+    "换算：208000×7/520=2800 m（等价 ÷74.2857）；SweepAngle 0.0872664600610733 rad=5.000000°、0.6981316804885864 rad=40.000000°。docs/UNIT_AUTHORING_GUIDE.md L311–312 记载距离÷74.2857=米、角度弧度→度；DEEP_PLAN §0 给 ×7/520。",
+    "递归 ObjectReference 扫描（遍历全部 126,019 个对象的所有 List/Map/MapList）：指向 #30474 的入边 36 条、指向 #32312 的 279 条，全部且仅为 TUniteAuSolDescriptor.Modules（Modules 是 List<Map<TableString,ObjectRef>>，不是 MapList）；没有其它类、属性、selector、filter、TUniteDescriptor 引用它们。",
+    "FlareModule 键覆盖：全部 Modules 里 key 恰为 `FlareModule` 的 315 个单位，全部 TUniteAuSolDescriptor，每个恰 1 条，值类型全部是 TFlareModuleDescriptor_MW（直挂，0 个 selector）。其中 #32312=279、#30474=36。没有 TUniteDescriptor（FOB/导弹/ghost）带它，也没有别的键名含 flare/leurre。",
+    "覆盖构成：全部 2,204 个 TUniteAuSolDescriptor；279 个带 AttacheAeroport 的固定翼（=全部固定翼；Factory7 264 + Factory12 15；UnitMovingType=6）；32 个 UnitMovingType=9 舰船（Factory12；全部 m9）；4 个 Factory12 的 UnitMovingType 7/8 两栖驳船（Unit_Barge_OTAN #20259 / Unit_Barge_PACT #20260 / Unit_ProtoBatal_OTAN #20281 / Unit_ProtoBatal_PACT #20282）。279+32+4=315。反例：262 架直升机全部没有；UnitMovingType 7/8 共 401 个（143+258），只有这 4 个有；Factory12 共 65 个单位，36 个有。",
+    "集合等式：FlareModule 集合 == 279 AttacheAeroport ∪ 32 moving9 ∪ 4 驳船（315）。全部 315 个都有 Flags flag 21；全库 flag 21 的集合与 FlareModule 集合完全相等（315），`TFlagsModuleDescriptor` 深档 L94/L159 也记了 21↔FlareModule 与 315=279 固定翼+32 舰+4 驳。",
+    "ECM 分离：315 个 FlareModule 单位里 HitRollECMModifier 为 0 或缺省的有 94 个（73 固定翼 + 17 舰 + 4 驳船），其余 221 个有 −0.1…−0.6；按域：固定翼 0:73 / 非 0:206，moving9 0:17 / 非 0:15，驳船 4 个全缺省。HitRollECMModifier 是 TUniteAuSolDescriptor 的字段，不在本类里；Toolkit units.md L36 只称其为 ECM contribution to hit calculation。",
+    "fx_flare 覆盖（appearance 层）：315 个 FlareModule 单位中 307 个的 ApparenceModel→Depiction→TDepictionTemplate 的 Actions 里有 `['fx_flare']` 键，8 个没有。按模板族：#73876（TSequencingActionHappening，ActionDescriptor=#89562，SousMobile=`fx_leurre`）300 个模板=270 固定翼+30 舰船；#77978（#91901，`fx_leurre_1`）7 个模板=7 架 F-15（F15A_Baz/F15C_Akef/F15C_Eagle/F15E_Striker_Eagle/F15I_Raam/F15J_JAP/F15_Eagle）；无 fx_flare=8：Unit_Barge_OTAN/PACT、Unit_ProtoBatal_OTAN/PACT、Unit_Type_037_II、Unit_Zippo、Unit_Shenyang_J8C_CHI、Unit_Shenyang_J8IIB_CHI（其中 2 机、2 个 moving9、4 个驳船）。8 个单位的模板确实有其它武器/烟/残骸动作键，但没有 fx_flare。",
+    "fx_flare 链：模板 Actions['fx_flare'] → #73876/#77978 → #89562/#91901（TActionDescriptorLaunchEffetOnSousMobile，含 LocalVariables 6 个：#99986 parIntensite、#99987 parTaille、#99988 parInitialSpeed、#99989 parColor、#99990 parTimeBetweenFlare、#99991 parSweepAngle）→ TActionCall #99992（Action=TRAN 120 FX_Tir_Rocket_S5；5 个 NamedParams：parIntensite→#99986、parTaille→#99987、parInitialSpeed→#99988、parSweepAngle→#99991、parTimeBetweenFlare→#99990）。与 docs/modules/deep/TActionDescriptorLaunchEffetOnSousMobile.md L130、L289、L352 的 fx_leurre 记录一致。",
+    "fx_flare 参数默认值：#99986/#99987 的 InitialValue 均为 TConstantInteger #102（Value=1）；#99988 与 #99989 为 TIntrinsicCall_NParam #106161/#106162（Intrinsic 均为 TRAN FX_Binder_Deplacement_Roues，Params 指向 3 个 #160 或 #102）；#99990→TConstantFloat #106163（Value=0.5）；#99991→TConstantInteger #160（0 属性，默认 0）。因此动作链里的 parTimeBetweenFlare 默认 0.5、parSweepAngle 默认 0，而 FlareModule 是 0.4/0.1 与 5°/40°——若引擎不注入本类字段，这两个字段就看不出来；EXE 的同块字符串支持有注入/接线。parColor 在 LocalVariables 里声明但 #99992 的 NamedParams 没用它（不是本类字段）。",
+    "EXE 静态证据（只读）：data/orig/WarGame3.exe.orig（30,103,040 B；SHA-256 FE70E785B8961A4F579F49111D3F319863ACE0170395471C984591B50482ECDE）。.rdata 的反射字符串块 VA 0x19C2520 起依次有 `TFlareModuleDescriptor_MW`、7 个属性名（ProjectileSpeed@0x19C253C、DistanceActivation@0x19C254C、TimeBetweenFlare@0x19C2560、MinimalTimeBetweenFlare@0x19C2574、BonusTimeBetweenFlareByProjectile@0x19C258C、SweepAngle@0x19C25B0）、`fx_flare`@0x19C25BC、`parIntensite`@0x19C25C8、`parTaille`@0x19C25D8、`parInitialSpeed`@0x19B80F8、`parTimeBetweenFlare`@0x19C25E4、`parSweepAngle`@0x19C25F8。.text 引用：push 0x19C25BC @0xC6F5D1；push 0x19C25C8 @0xC6FCCA；0x19C25D8 @0xC6FD0D；0x19B80F8 @0xC6FD50；0x19C25E4 @0xC6FD93；0x19C25F8 @0xC6FDD6；ProjectileSpeed @0xC70DBB（属性登记函数）。RTTI re_rtti.txt L8528–8529 有 TFlareModuleDescriptor_MW 与运行时 TFlareModule_MW。这是字符串/引用级证据，未反编译出公式或消费者。",
+    "Toolkit：archive/research/WGRD-Mod-Toolkit-src/Mod-SDK-Public/src/content/docs/parameters/movement-sensors.md L78–93（Flares：DistanceActivation=Positive 3D activation radius around tracked objects；TimeBetweenFlare/Minimal=Base and minimum interval sent to the flare effect；Bonus=Interval reduction per additional activation；ProjectileSpeed/SweepAngle=Visual launch-vector and sweep inputs；给出 interval 公式）。同仓库 effects.md L20–21 称 Initial speed 的 physical unit unconfirmed；units.md L36 只把 HitRollECMModifier 写作 ECM contribution to hit calculation。",
+    "rd_mod：development/docs/DATA_MODEL.md L102/L230 记 `FlareModule | TFlareModuleDescriptor_MW | 315`（但 L102 标成「热焰弹（飞机）」与实测 36 个舰船/驳船不符）；同仓库 mod 样例 XJU9_J20_CHI.unit.wsd L1063–1092 有 appearance 的 `fx_flare` LocalVariables（parIntensite/parTaille/parInitialSpeed/parColor/parTimeBetweenFlare=0.5/parSweepAngle=0）与 TActionCall Fx_Flare 的 NamedParams；L1565–1572 的 TFlareModuleDescriptor_MW 是 6 字段（0.4、0.05、0.05、0.08726646，无 ProjectileSpeed）。J20/KJ2000 是 mod 单位，不能当原版计数。",
+    "旧资料：`docs/modules/06-misc.md` L158–178 的 2 实例/7 字段/315/直挂无 selector/主要数值与本次复核一致；该节说「36 艘舰艇/两栖驳船」可细分为 32 艘 moving9 + 4 艘 Factory12 moving7/8 驳船；它还称「7 个声明」并列出了 ProjectileSpeed（正确）。`docs/UNIT_SCHEMA.md` L471 的行写 7 个属性但字段名只列了 6 个（漏 ProjectileSpeed）。`archive/shelved/bigmek_data/schema/property_classification.json` L3600–3670 也写 2 objects、7 props，但其 units_using=1367 与当前基准不符，勿用。",
+    "外部社区（仅搜索摘要；web_fetch 全文超时，未读到正文）：Wargame Fandom Wiki「Electronic countermeasure」搜索结果称「In Wargame: Red Dragon, the amount of flares released depends on the value of the jet aircraft's ECM」；Steam 讨论「How does ECM work」玩家称更高 ECM 会掉更多 flares、ECM 是命中修正、「flares are just visual indicators」；另一 Steam 帖「How do airplanes with AR missiles work?」玩家称 flares 是 IR 导弹的主要防御、chaff 对 radar；Something Awful 帖玩家称 flares 是 cosmetic。说法互相冲突，都不是字段级证据。"
+  ],
+  "sources": [
+    "docs/modules/DEEP_PLAN.md §2（深度档案字段规格；§3 子 Agent 规则）",
+    "docs/modules/06-misc.md L158–178（旧浅层 TFlareModuleDescriptor_MW 节；本轮重算并补充）",
+    "docs/modules/00-overview.md L17（06-misc 索引：干扰弹）",
+    "docs/UNIT_SCHEMA.md L471（2 实例 / 7 属性；字段列表漏 ProjectileSpeed）",
+    "docs/UNIT_AUTHORING_GUIDE.md L251（Flare 315）、L311–312（距离÷74.2857、速度÷52、角度弧度×180/π）",
+    "docs/NDF_DATA_GRAMMAR.md L257（Flare 315）",
+    "docs/modules/deep/TActionDescriptorLaunchEffetOnSousMobile.md L130、L151、L289、L352、L408（fx_leurre/fx_flare 动作链、参数、共享计数）",
+    "docs/modules/deep/TFlagsModuleDescriptor.md L94、L159、L275（flag 21↔FlareModule 315 的集合等价）",
+    "docs/modules/deep/TMouvementHandlerAirplaneDescriptor.md L184（279 固定翼/A-10 单位字段）",
+    "archive/research/WGRD-Mod-Toolkit-src/Mod-SDK-Public/src/content/docs/parameters/movement-sensors.md L78–93（Flares 节：唯一找到的字段级社区文档）",
+    "archive/research/WGRD-Mod-Toolkit-src/Mod-SDK-Public/src/content/docs/parameters/units.md L28–37（ECM modifier / HitRollECMModifier）",
+    "archive/research/WGRD-Mod-Toolkit-src/Mod-SDK-Public/src/content/docs/parameters/effects.md L17–21、L53–61（Initial speed physical unit unconfirmed；parPower 等）",
+    "archive/research/rd_mod-src/development/docs/DATA_MODEL.md L102、L230（FlareModule 315；L102 '热焰弹（飞机）' 口径需校正）",
+    "archive/research/rd_mod-src/development/mod/model_sources/ztz99a_chi/source/units/XJU9_J20_CHI.unit.wsd L1063–1092、L1565–1572（mod 样例的 fx_flare 参数与 6 字段 FlareModule）",
+    "archive/shelved/reverse_engineering/re_rtti.txt L8528–8529（TFlareModuleDescriptor_MW / TFlareModule_MW）",
+    "archive/shelved/bigmek_data/schema/property_classification.json L3600–3670（旧 schema：2 objects / 7 props；units_using=1367 不用）",
+    "data/reports/schema_reference.json · TFlareModuleDescriptor_MW 条目（7 props，fill 6×2/2 + ProjectileSpeed 1/2）",
+    "data/ndf/everything.ndfbin（只读全库重算，SHA-256 6B829A65C485346A03117F9074B1772198ACC3FC28195ABE923513B8799DC2C8）",
+    "data/orig/WarGame3.exe.orig（只读 .rdata 字符串 + .text 交叉引用；SHA-256 FE70E785B8961A4F579F49111D3F319863ACE0170395471C984591B50482ECDE）",
+    "https://wargame.fandom.com/wiki/Electronic_countermeasure（搜索摘要：flares 数量取决于飞机 ECM；全文 fetch 超时）",
+    "https://steamcommunity.com/app/251060/discussions/0/2534848209927014345/（Steam「How does ECM work」：搜索摘要；全文 fetch 超时）",
+    "https://steamcommunity.com/app/251060/discussions/0/616189106735443857/（Steam「How do airplanes with AR missiles work?」：搜索摘要；全文 fetch 超时）",
+    "https://forums.somethingawful.com/showthread.php?threadid=3626494&userid=0&perpage=40&pagenumber=67（玩家帖：flares cosmetic；搜索摘要）"
+  ],
+  "tests": [
+    {
+      "id": "FLR-T1-time-sweep",
+      "status": "not_run",
+      "priority": "P0",
+      "what": "克隆 Unit_A10_Thunderbolt_II #20557 及其 FlareModule #32312（clone）；把 clone 描述符 TimeBetweenFlare 0.4→2.0、BonusTimeBetweenFlareByProjectile 0.05→0、SweepAngle 0.08726646→0.785398（45°），MinimalTimeBetweenFlare 保持 0.05，其余不动；把 A-10 clone 的 Modules['FlareModule'] 指新描述符，原版作对照。用能锁定它的 IR/防空导弹（如 Strela-10 / MANPADS）攻击，逐帧录屏测两次抛撒间隔、视觉扇形角。另加一组只改 TimeBetweenFlare 的对照以分离变量。",
+      "result": "未执行。预期：新描述符的抛撒间隔约 2 s（对比原版约 0.4 s），flare 视觉扫掠约 45°（原版 5°）；说明模块字段确实传给 appearance 的 fx_flare 效果。若仍像原版或仍按 parTimeBetweenFlare=0.5/parSweepAngle=0 的默认：则引擎不从 descriptor 读这两个参数，必须改 fx_flare 链（或模块字段只在别处生效）。"
+    },
+    {
+      "id": "FLR-T2-bonus-n-formula",
+      "status": "not_run",
+      "priority": "P0",
+      "what": "克隆 #32312；TimeBetweenFlare 0.4→1.0、MinimalTimeBetweenFlare 0.05→0.05、BonusTimeBetweenFlareByProjectile 0.05→0.2，挂到 A-10 clone；录像喂它同一时刻 1 枚 / 2 枚 / 3 枚来袭导弹（例如两个不同方向的 IR 发射单位），记录相邻 flare 爆发时间差；再用 Bonus=0 的一组做对照。核对 Toolkit 公式：N=1→1.0 s、N=2→0.8 s、N=3→0.6 s；Bonus=0 时始终 1.0 s。",
+      "result": "未执行。预期若 N=同时激活的来袭弹数/激活数：多弹时间隔按 0.2 s 递减，并受 0.05 s 下限限制；若多弹间隔不变，N 不是简单的来袭弹数（可能由 ECM、单一激活或内部计数器决定）；若单弹间隔也是 0.8 s，则公式中的 N 起点不是 1。测试后把 N 的定义写回本档。"
+    },
+    {
+      "id": "FLR-T3-distance-activation",
+      "status": "not_run",
+      "priority": "P0",
+      "what": "克隆 #32312 两次：A 组 DistanceActivation 208000→52000（约 700 m），B 组 208000→260000（约 3500 m）；挂到 A-10 clone，用射程>3500 m 的 IR SAM 攻击，记录第一次出现 flare 的 3D 距离（录像/回放测距；注意高度差）。再试一组 0。",
+      "result": "未执行。预期 A 组约 700 m 才首次抛撒，B 组约 3500 m；0 组若完全不抛撒则支持该字段是距离阈值。若三组同为 2800 m，则 DistanceActivation 未被消费或另有隐藏半径来源；若 0 仍抛撒，说明 0 不是关闭值/有下限。"
+    },
+    {
+      "id": "FLR-T4-add-to-ground-or-heli",
+      "status": "not_run",
+      "priority": "P1",
+      "what": "克隆 Unit_T34_85M #19914（没有 FlareModule、无 flag 21、无 fx_flare）做 4 组：A 只在 Modules 加 FlareModule→clone #32312（不改 Flags/外观）；B A + 克隆 Flags 加 21；C B + 克隆 appearance 模板，在 Actions 加入从 A-10 #56838 深克隆的 ['fx_flare'] 链（happening/描述符/TActionCall/PV 全 clone）；D 只加 flag 21 不加模块。各加一个对照组。用 ATGM（如 TOW/Strela）打这些坦克，观察是否自动抛撒（有/无、频率、是否影响被打中概率）。也可用一架直升机重复 A/B。",
+      "result": "未执行。预期需要至少 FlareModule 才会出现热焰弹逻辑；B 是否与 A 不同检验 flag 21 是否门控；C 才可能有可见特效。若 A 就有特效或有伤害/命中差异，说明 flag/动作只是 UI/外观；若全部无反应，说明还存在原版域条件（类型/StateEngine/Flag 等）。这一步同时回答旧 E14 '仅凭模块是否足够'。"
+    },
+    {
+      "id": "FLR-T5-missing-fx-flare-units",
+      "status": "not_run",
+      "priority": "P1",
+      "what": "取 Unit_Shenyang_J8C_CHI #20791、Unit_Type_037_II #20287（都有 FlareModule #32312/#30474、flag 21，但模板没有 fx_flare 键）分别对撞 IR 导弹/反舰导弹，录像看它们是否抛撒、是否无视觉。再用 Unit_A10_Thunderbolt_II 对照。若原版无视觉，再把 A-10 的 fx_flare 链深克隆进该单位的 appearance 模板（不改原版单位），看补上后是否出现。",
+      "result": "未执行。预期 8 个无 fx_flare 键的单位不出现可见 flare（引擎不会凭空生成效果）；若它们仍有视觉，则存在另一条效果路径（或共享动作被其它键引用，需继续查）。补链后若出现，确认 fx_flare 动作是视觉的必要绑定；若补了仍没有，检查 SousMobile 骨骼名（fx_leurre）是否存在于模型。"
+    },
+    {
+      "id": "FLR-T6-ecm-vs-flare",
+      "status": "not_run",
+      "priority": "P1",
+      "what": "克隆 A-10 #20557 及 #32312（不改任何 FlareModule 字段），只改克隆单位字段 HitRollECMModifier：−0.2→0（一组）/ −0.6（另一组）；对同一 IR SAM 多次出击，比较 flare 的爆发频率/数量、导弹命中率、是否失锁。另做一组 #32312 的 TimeBetweenFlare 0.4→5.0 但 ECM 保持 −0.2，看命中率是否与 TimeBetweenFlare 变化同步。",
+      "result": "未执行。预期（若 FlareModule 纯视觉 + ECM 只进命中掷骰）：ECM 组改变命中率但不改变抛撒节奏；TimeBetweenFlare 组改变抛撒节奏但不改变命中率。若 ECM 值改变抛撒数量/频率，则社区「amount of flares depends on ECM」部分成立；若 TimeBetweenFlare 改变命中率，则本类字段参与命中判定，需查公式。"
+    },
+    {
+      "id": "FLR-T7-projectile-speed-vector",
+      "status": "not_run",
+      "priority": "P2",
+      "what": "克隆 Unit_Chamsuri #20261 的 #30474（不动 #32312）；clone 描述符 ProjectileSpeed (20000,20000,20000) 分别改 (0,0,0)、(10000,10000,10000)、(60000,60000,60000)，用反舰导弹打它并录屏比较 flare 粒子的初速/射程/扩散；另把 A-10 的 clone #32312 补写 ProjectileSpeed=(20000,20000,20000) 与原版缺省比较。",
+      "result": "未执行。预期 ProjectileSpeed 零组不动/变慢、60000 组飞速更远（若它是 parInitialSpeed→visual launch vector）；对命中/伤害应无影响。若 0 组等于默认/不显示，说明缺省等价 0 或引擎有兜底。此实验也测三轴同值是否只是速度大小。"
+    },
+    {
+      "id": "FLR-T8-minimal-clamp-and-selector-shape",
+      "status": "not_run",
+      "priority": "P2",
+      "what": "克隆 #32312，TimeBetweenFlare=0.4、Bonus=0.05、MinimalTimeBetweenFlare=0.3；用 1/2/3/4 枚同时来袭记录间隔（预期 0.4/0.35/0.30/0.30 s）；另克隆一份 #32312 用 unit editor 的 link FlareController 方式包一层 TModuleSelector（Selection=[]、Default=新描述符），与原版直挂 A/B，看是否还能触发热焰弹。",
+      "result": "未执行。预期 Minimal 组间隔被钳在 0.3 s；selector 包装组若工作，说明引擎按 controller 分派不挑形态（但原版不这么写）；若不工作或异常，说明直挂是必须的。"
+    }
+  ],
+  "open_questions": [
+    "本类是否影响命中判定？Toolkit 把 ProjectileSpeed/SweepAngle 写成 visual inputs，把时间写成 sent to the flare effect；命中掷骰的 ECM 修正来自单位 HitRollECMModifier（另一字段）。是否 FlareModule 只是视觉/节奏，还是会对导弹的跟踪/命中率产生效果，需 FLR-T6。",
+    "Toolkit 公式里的 N（positive activation count / per additional activation）到底是什么？是同时锁定该单位的来袭弹数、同一瞬间触发的抛撒器数量、还是 ECM/其它运行态计数？FLR-T2 检验。",
+    "DistanceActivation 的「tracked objects」是谁？是来袭导弹、发射者还是被跟踪目标？距离是到单位中心、到弹药、还是 3D 球面？正值=激活半径，0/负值是否有其它含义？",
+    "有 FlareModule 但 8 个单位没有 fx_flare 动作键（2 机 2 舰 4 驳船）——它们是否仍然在玩法上抛撒（只是无视觉）、还是完全没有热焰弹？缺失是原版遗漏还是另有回退路径？（FLR-T5）",
+    "Flags flag 21 与 FlareModule 315/315 完全同集：是功能门控、UI/提示、AI 标记，还是只是随域打上的标签？把模块加到无 flag 21 的坦克/直升机（FLR-T4）能不能工作？",
+    "只克隆本类描述符（改 TimeBetweenFlare/SweepAngle）是否足够，还是引擎实际读 appearance 的 TActionCall #99992/LocalVariables 的 parTimeBetweenFlare=0.5/parSweepAngle=0？EXE 的字符串只说明有接线，没告诉我们优先级（FLR-T1）。",
+    "ProjectileSpeed 的真实单位与语义：Toolkit 只说 Initial speed（physical unit unconfirmed）；三分量同为 20000 是大小复制还是 XYZ？为什么只有 #30474 写（舰/驳船）而 279 固定翼不写？缺省是 0、引擎兜底还是不用？",
+    "把 FlareModule 加给原版没有的域（地面车、直升机）需要哪些配套？目前只知道同现 flag 21 和 fx_flare 动作；是否还依赖 Flags 2/100/101/110、StateEngine、AttacheAeroport 或某种 UnitMovingType 检查？",
+    "触发是否区分导弹导引头（IR / radar / SACLOS / 激光）？社区说 flare 防 IR、chaff 防 radar，但 NDF 只有这一类 FlareModule，没有任何 missile-type 字段；本类是否对所有被跟踪目标都生效未知。",
+    "ECM 值（HitRollECMModifier 0~−0.6）与热焰弹的视觉/数量是否有关系？Fandom 与 Steam 玩家说法冲突（『数量取决于 ECM』vs『纯 cosmetic』），数据里 94/315 个单位 ECM=0/缺省却仍有模块与 fx_flare——需 FLR-T6 判定。",
+    "两个模板的域差异为何是固定翼 0.4 s / 5°、舰船 0.1 s / 40°，且只有舰船有 ProjectileSpeed？这是原版刻意的视觉取舍还是历史遗留？不影响数据事实，但可用于判断改单方后的合理性。",
+    "把本类字段加到原版没有的单位时，能否以 TModuleSelector 包装（原版 0 个 FlareController selector）？用 /unit 的 link 生成扁平 selector 是否被引擎接受（FLR-T8）？",
+    "EXE 中 0xC6F5D1 附近的函数到底如何消费 fx_flare 与 5 个命名参数、是否读取本类 7 个字段并传入（需要反编译/动态调试；本轮只有字符串/xref 级证据）。"
+  ],
+  "dossier_author": "deep-flare",
+  "updated": "2026-12-21"
+}

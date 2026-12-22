@@ -1,0 +1,964 @@
+{
+  "class": "TLinkTeamModuleDescriptor",
+  "title_zh": "队伍链接（LinkTeam）模块表",
+  "status": "needs_user",
+  "confidence": "确定",
+  "confidence_note": "结构/计数/接线 100% 由 data/ndf/everything.ndfbin 全库重算并闭合（3 实例、1 属性、2,609 条入边、0 出边）。运行期含义有 rd_mod 的实测/反汇编旁证：TLinkTeamModule 的 +0x10 是 gameplay team 实体 UID，FPV 漏传时兵牌选择崩溃、补传后用户实测可选。FireLinkTeamController 与 SmokeLinkTeamController 的运行期差异、删槽/换 controller 的后果没有受控实验，见 tests（全部 not_run）与 open_questions。",
+  "summary": "`Modules['LinkTeam']` 的直挂无参模块：只有一个 ControllerName，把实体接到 TLinkTeamModule 运行期模块所持的“逻辑队伍（gameplay team）实体 UID”。全库 3 个共享实例：普通单位 #20864（2,587 处）、火焰实体 #47338（8 处）、烟雾实体 #81205（14 处）。它不是编队/链式齐射开关，没有数值可调。",
+  "what_it_does": "`TLinkTeamModuleDescriptor` 是单位/实体 `Modules['LinkTeam']` 槽里直接挂的描述符（不是 TModuleSelector），唯一声明属性 ControllerName 决定用哪个 TLinkTeamModule 运行期实现。全库恰 3 个实例：`LinkTeamController` #20864 被全部 2,204 个 TUniteAuSolDescriptor（普通兵卡；UnitMovingType 1/2/3/5/6/7/8/9 全覆盖，Factory 3/6/7/8/9/10/11/12/13 九类）以及 383 个 TUniteDescriptor 引用（360 个 Missile_* 导弹飞行实体 + 23 个 Building_FOB_* 可部署建筑）；`FireLinkTeamController` #47338 只被 8 个 Fire_* 火焰实体引用；`SmokeLinkTeamController` #81205 只被 14 个 Smoke_* 烟幕实体引用。它没有 ObjectReference 出边、没有数值载荷。运行时它提供的是“队伍归属”而不是“编队”：引擎用逻辑键 0x1C(LinkTeam) 找到 TLinkTeamModule（vtable 0x199cb64），其 +0x10 保存 gameplay team 实体 UID；rd_mod FPV 以该 UID 填创建属性 3/scope -1，漏传时兵牌选择在 131B43A 崩溃，补传后用户实测可选。Fire/Smoke 两个变体与 Fire_*/Smoke_* 实体的整族 Fire*/Smoke* controller 配套（TypeUnit/Position/Fire/Smoke/Apparence/Fx 全部带前缀），不是给普通单位用的。旧浅层文档的“编队/链式编组”读法没有证据支持；NDF 里没有任何 Chain 类、字段或字符串。",
+  "how_to_use": "1) 读链：Unit_T34_85M #19914 → Modules[6].LinkTeam（0 基第 6 项，1 基第 7 项）→ TLinkTeamModuleDescriptor #20864 → ControllerName='LinkTeamController'。它直挂、无 TModuleSelector、无 Default，值本身就是本类实例。\n2) 克隆普通单位时原样沿用 #20864：它是设计上的共享单例（2,587 个持有者），不需要为克隆单位新建/复制 LinkTeam，也不要原地改它的 ControllerName。\n3) 如确需改动：先 clone 该描述符（只有 ControllerName 一个字段），改成 3 个已知值之一，再把这个（且仅这个）单位的 Modules['LinkTeam'] 指向克隆件。改 #20864/#47338/#81205 本体 = 同时改 2,587/8/14 个持有者。\n4) 新建 TUniteAuSolDescriptor：照抄同 archetype 单位的 Modules（全 2,204 个都有 LinkTeam）。rd_mod 的两个最小世界实体配方也保留/加入它：illumination 的 marker 用 TypeUnit+Position+LinkTeam(#20864)+Halo 并实测能在游戏内生成光环；loitering/proxy 用 Position+Flags+LinkTeam+Experience。\n5) 新建导弹/火焰/烟幕实体：从对应 Missile_*/Fire_*/Smoke_* TUniteDescriptor 克隆，LinkTeam 引用分别保持 #20864/#47338/#81205，并保持 Fire*/Smoke* 整套 controller 家族；不要拿普通单位的链路去替换。\n6) 405 个带 LinkTeam 的 TUniteDescriptor 里只有 23 个 Building_FOB_* 是 TAllUnits.PlayableUnits 中的可部署兵卡；360 Missile_*、8 Fire_*、14 Smoke_* 是弹药运行时实体（由 TAmmunition.MissileDescriptor/FireDescriptor/SmokeDescriptor 等指向），不要加进 PlayableUnits。\n7) 不建议删槽：普通可选单位的 LinkTeam 缺失只有 rd_mod FPV 的崩溃旁证（动态生成的兵牌缺队伍 UID → 131B43A / 131B407），原版无“无 LinkTeam 的可选单位”样本；3 个无 LinkTeam 的测试火焰/烟幕（WargameFireForTestIA #115171、WargameSmokeForTestIA #115176、FireWithHighSpreadProba #115188）是不可选的特殊体，不代表可以照抄。",
+  "key_fields": [
+    {
+      "name": "ControllerName",
+      "type": "TableString",
+      "group": "唯一声明属性 / controller 分派",
+      "confidence": "确定（3 实例/3 值全库重算）；运行期作用有 rd_mod 旁证",
+      "meaning": "模块控制器名，决定这个 LinkTeam 槽由哪一个 controller 实现来实例化 TLinkTeamModule。本类只有 3 个合法值，各自对应一个共享单例：LinkTeamController（普通兵/导弹/FOB）、FireLinkTeamController（Fire_* 火焰）、SmokeLinkTeamController（Smoke_* 烟幕）。字符串是内联载荷，不是对象引用；引擎按这个 Key 查 controller 工厂。运行期 TLinkTeamModule 的 +0x10 是 gameplay team 实体 UID，用于给实体挂上队伍归属（见 runtime_semantics）。",
+      "typical": "3/3 必填。LinkTeamController：1 个实例 #20864，被 2,587 条 Modules['LinkTeam'] 引用（2,204 TUniteAuSolDescriptor + 360 Missile_* + 23 Building_FOB_*）；FireLinkTeamController：1 个 #47338，8 条（Fire_*）；SmokeLinkTeamController：1 个 #81205，14 条（Smoke_*）。NDF 字符串下标 10424 / 15241 / 20240。",
+      "edit_tip": "三个值必须逐字相同：`LinkTeamController` / `FireLinkTeamController` / `SmokeLinkTeamController`（EXE 里的调试符号带 `...ControllerName` 后缀，不要抄错）。要换 controller 先 clone #20864 得新对象再改新对象的这一个字段，最后只把目标单位的 Modules['LinkTeam'] 指向 clone；不要原地改 3 个共享单例。换到不存在的字符串或跨族替换（T-34→FireLinkTeamController）没有原版样本、未实测（见 LT-T1）。"
+    }
+  ],
+  "relations": {
+    "references": [
+      "（无 ObjectReference 出边：唯一属性 ControllerName 是内联 TableString，0 条出边；唯一声明属性之外的 Key 名 LinkTeam 属于父级 Modules 的 MapList key，不在本对象里）"
+    ],
+    "referenced_by": [
+      "TUniteAuSolDescriptor.Modules['LinkTeam'] — 2,204 条 → #20864，全部位于槽 6（0 基；2,204/2,204 的 TUniteAuSolDescriptor 都有此槽且都是 #20864，无例外）。",
+      "TUniteDescriptor.Modules['LinkTeam'] — 405 条：360 条 Missile_* → #20864（槽 3，0 基）、23 条 Building_FOB_* → #20864（槽 4）、8 条 Fire_* → #47338（槽 2）、14 条 Smoke_* → #81205（槽 1）。2,641 个 TUniteDescriptor 中 405 个有 LinkTeam（余下 2,227 个 Company_* + 9 个特殊/测试体没有）。",
+      "0 条来自 TModuleSelector.Default / TModuleSelectorFilter.Descriptor；0 条来自其它类（全库 126,019 对象的全部属性递归扫描，含 List/Map/MapList）。",
+      "3 个实例均有入边、无孤儿：2,587 + 8 + 14 = 2,609 条，等于 2,204 个 TUniteAuSolDescriptor（每单位 1 次）+ 405 个 TUniteDescriptor（每个 1 次）。"
+    ],
+    "in_t34": "Unit_T34_85M #19914（TUniteAuSolDescriptor，25 个模块槽）→ Modules[6].LinkTeam（0 基第 6 项 / 1 基第 7 项）= TLinkTeamModuleDescriptor #20864（直挂，ControllerName='LinkTeamController'，无 selector/Default）→ 无出边。同一 #20864 也被 Unit_T34B #19913、Unit_T34_85M1 #19915 的 Modules[6] 引用，被全部 2,204 个 TUniteAuSolDescriptor 与 383 个 TUniteDescriptor（360 Missile_* + 23 Building_FOB_*）共用，共 2,587 处。"
+  },
+  "pitfalls": [
+    "共享单例，原地改一个 = 改一大片：#20864 有 2,587 个持有者（2,204 TUniteAuSolDescriptor + 360 Missile_* + 23 FOB），#47338 8 个 Fire_*，#81205 14 个 Smoke_*。要换 ControllerName 先 clone 描述符，再只改目标单位 Modules['LinkTeam'] 的引用；不要把三个单例当成“每个单位一份”。",
+    "语义坑（最重要的纠偏）：它不是编队/链式齐射模块。全库没有 Chain 类/字段/字符串；TLinkTeamModule 运行期 +0x10 是 gameplay team 实体 UID，FPV 漏传会令兵牌选择在 131B43A/131B407 崩溃，补传后实测可选。旧 `05-identity-logic.md` 与 `DATA_MODEL.md` 的“编队链接/编队”只是按名猜的读法。",
+    "旧计数要按新算：#20864 入边 2,587 条（2,204 + 383），不是 2,609；2,609 是 3 个实例入边总和（2,587 + 8 + 14）。TUniteDescriptor 持 LinkTeam 的 405 个中，383 用 #20864、8 用 #47338、14 用 #81205。",
+    "它是直挂描述符，不是 selector：3 个实例的入边全部来自 Modules['LinkTeam']，0 条来自 TModuleSelector.Default / Filter.Descriptor；全库 33 种 selector controller 名里没有 LinkTeam*/FireLinkTeam*/SmokeLinkTeam*。不要给它包一层 TModuleSelector（无原版样本）。",
+    "没有隐藏字段：3 个实例各只有 ControllerName；没有 _ShortDatabaseName、ClassNameForDebug、DescriptorId，也没有出引用，top 标志 False。不要为“补全”而加字段；本类没有半径/队伍数/编组上限等可调参数。",
+    "EXE 字符串是带 Name 后缀的控制器族常量（FireLinkTeamControllerName 0x15a59ec、SmokeLinkTeamControllerName 0x15a5c78、LinkTeamControllerName 0x15a52f0），NDF 实际写的是不带 Name 的 FireLinkTeamController / SmokeLinkTeamController / LinkTeamController。抄错后缀会被当作未知 controller。",
+    "controller 要配套整族：Fire_* 的 TypeUnit/Position/LinkTeam/Fire/Apparence/Fx 全是 Fire* controller（FireTypeUnitController、FirePositionController、FireLinkTeamController、FireController、FireApparenceController、FireFxController）；Smoke_* 用的是 SmokeTypeUnitController、SmokeLinkTeamController、SmokePositionController、SmokeController、SmokeApparenceController、SmokeFxController。把普通单位的 #20864 塞给 Fire/Smoke 或反向都未测，保持原家族。",
+    "不是“所有火焰/烟幕”都有 LinkTeam：WargameFireForTestIA #115171、WargameSmokeForTestIA #115176、FireWithHighSpreadProba #115188 这三个 TUniteDescriptor 的模块表里没有 LinkTeam（它们用 Fire*/Smoke* controller 但不带链路，由测试弹药/火模块引用）。不能把 8/14 的覆盖当成凡 Fire_*/Smoke_* 必带。",
+    "Missile_*/Fire_*/Smoke_* 不是兵卡：405 个带 LinkTeam 的 TUniteDescriptor 只有 23 个 FOB 在 TAllUnits.PlayableUnits（下标 2202–2224）；360 Missile + 8 Fire + 14 Smoke 不在。全部 2,204 个 TUniteAuSolDescriptor 有 LinkTeam，但其中 2 个不在 PlayableUnits（Unit_HEMTT_E3 #113400、Unit_Mirage_IIIE2Z_SA #113417）；不能把“有 LinkTeam”当“一定可选”。",
+    "不要把 TLinkAllianceModuleDescriptor 混进来：它是另一类，仅 1 个实例 #114254（ControllerName='LinkAllianceController'），被 2 个 TModularUnitDescriptor 的 Modules['LinkAlliance'] 引用；不是本类实例，也不在 LinkTeam 槽。",
+    "不要删普通单位的 LinkTeam 槽：rd_mod FPV 的实测链指明缺 LinkTeam 的逻辑队伍 ID 会让 UI 队伍查找读到零 UID 并崩溃（131B43A / 131B407）；除非像 FPV 那样在运行时注入 property 3/scope -1（team UID），否则可选中实体没有它很可能崩。该证据来自自定义生成单位，非原版删槽实验，见 LT-T2。",
+    "别把队伍字段当成本类属性：本类没有 Team 字段；队伍 UID 是运行期 TLinkTeamModule 的 +0x10，由引擎初始化（AEA250）从创建属性 3 发布，不是 NDF 里可写的字段。NDF 侧只能选 ControllerName、换引用或加/删槽。",
+    "槽位索引因实体而异（0 基）：TUniteAuSolDescriptor=6、FOB=4、Missile=3、Fire=2、Smoke=1。别按“固定第 7 槽”找所有实体；用键名 Modules['LinkTeam'] 查。",
+    "clone 时如做全量深拷贝会复制出一份 #20864 的副本：这不影响原对象，但多份无意义副本会让后续按 id 排查混乱。规范做法是保持引用 #20864 不克隆（它没有 DescriptorId/GUID，不需要单独导出登记）。"
+  ],
+  "evidence": [
+    "类计数（2026-12-21 复核 everything.ndfbin）：TLinkTeamModuleDescriptor 为 class_id=85，恰 3 个对象：#20864 / #47338 / #81205。#20864 的 ControllerName='LinkTeamController'，#47338='FireLinkTeamController'，#81205='SmokeLinkTeamController'。每个对象只有 1 个属性 ControllerName（TableString），100% 填充；schema_reference.json objects=3 / props=[ControllerName 3/3]；data/schema/unit_schema/class_schema_all.json 也是 objects=3、property_count=1、ControllerName occurrences=3。3 个对象 top 标志均 False，无 _ShortDatabaseName / ClassNameForDebug / DescriptorId。",
+    "3 值的全库唯一性：全库 74 种 ControllerName 中 LinkTeamController / FireLinkTeamController / SmokeLinkTeamController 各只出现 1 次，且都是本类实例的 ControllerName；对应 NDF 字符串下标 10424 / 15241 / 20240（键名 'LinkTeam' 本身是 5936）。无其它类 / TModuleSelector 使用这 3 个字面值（33 种 selector controller 名里 Team/Link 0 个）。",
+    "入边全扫描（所有对象全部属性递归，含 List/Map/MapList）：#20864 2,587 条 = TUniteAuSolDescriptor 2,204（全部 Modules[6].LinkTeam）+ TUniteDescriptor 383（360 在 Modules[3].LinkTeam 的 Missile_*、23 在 Modules[4].LinkTeam 的 Building_FOB_*）；#47338 8 条 = TUniteDescriptor 8（全在 Modules[2].LinkTeam 的 Fire_*）；#81205 14 条 = TUniteDescriptor 14（全在 Modules[1].LinkTeam 的 Smoke_*）。合计 2,609 条，3 个实例都非孤儿；来自 TModuleSelector.Filter/Default 或其它类的入边 0。出边 0。",
+    "TUniteAuSolDescriptor 覆盖（2,204/2,204，全部且仅 LinkTeamController #20864，槽 6）：按 UnitMovingType：1=372、2=49、3=293、5=516、6=541、7=143、8=258、9=32（无 4）；按 Factory：3=218、6=294、7=264、8=398、9=232、10=243、11=167、12=65、13=323。2204 个全部恰有 1 个 LinkTeam 槽，无例外；模块总数 24/25/26/27/28 的分布是 402/1003/392/395/12。",
+    "TUniteDescriptor 总 2,641：2,227 个 Company_*（无 LinkTeam）+ 405 个有 LinkTeam + 9 个其它无 LinkTeam。405 = 360 Missile_* (#20864) + 23 Building_FOB_* (#20864) + 8 Fire_* (#47338) + 14 Smoke_* (#81205)。9 个无 LinkTeam 非 Company：BatimentGhost #114233、UniteGhost #114236、WargameGroup #114246、FakeTargetInGeoDB #114260、VictoryPoint #114261、FakeTargetForShowRoom #115169、WargameFireForTestIA #115171、WargameSmokeForTestIA #115176、FireWithHighSpreadProba #115188。",
+    "TUniteDescriptor 有 LinkTeam 的 405 个不都是兵卡：TAllUnits #18632.PlayableUnits 共 2,225 = 2,202 个 TUniteAuSolDescriptor + 23 个 Building_FOB_*（下标 2202–2224）；360 Missile + 8 Fire + 14 Smoke 都不在 PlayableUnits。全 2,204 个 TUniteAuSolDescriptor 中 2 个不在 PlayableUnits（Unit_HEMTT_E3 #113400、Unit_Mirage_IIIE2Z_SA #113417）。",
+    "Fire 8 个（全部 TUniteDescriptor，Modules[2].LinkTeam→#47338）：Fire_Incendie #34434、Fire_NapalmLeger #94570、Fire_NapalmBuratino #94874、Fire_Napalm #95915、Fire_NapalmLourd #100861、Fire_FireTest1 #113261、Fire_FireTest2 #113269、Fire_FireTest3 #113283。它们都是 6 槽：TypeUnit, Position, LinkTeam, FireModule, ApparenceModel, FxModule。",
+    "Smoke 14 个（全部 TUniteDescriptor，Modules[1].LinkTeam→#81205）：59029 Smoke_FumiIncendie、94132 Smoke_Fumi152mm、94209 Smoke_Fumi122mm、94220 Smoke_Fumi120mm、94234 Smoke_Fumi203mm、94363 Smoke_Fumi60mm、94377 Smoke_Fumi105mm、94451 Smoke_Fumi155mm、95156 Smoke_Fumi81mm、96847 Smoke_Fumi107mm、108760 Smoke_FumiNapalmleger、108802 Smoke_FumiNapalm、109801 Smoke_FumiNapalmlourd、113378 Smoke_FumiTest1。其中 4 个只有 5 槽、没有 FxModule：59029/108760/108802/109801；其余 10 个 6 槽。",
+    "Building_FOB_* 23 个（全部 TUniteDescriptor，Modules[4].LinkTeam→#20864）：Building_FOB_ANZ/CAN/CHINE/CZ/DK/FIN/FR/HOL/ISR/ITA/JAP/NK/NOR/OTAN/POL/RDA/RFA/ROK/SA/SWE/UK/Varsovie/YUG（全部在 PlayableUnits 2202–2224）。它们是 23 槽的完整兵卡（含 TypeUnit,Flags,Position,Inflammable,LinkTeam,Experience,Building,Supply,Capturable,Damage,TargetCoordinatorModule,Visibility,ScannerConfiguration,Scanner,GhostManager,ApparenceModel,Halo,Cadavre,IAStratModule,Debug,Selection,CompanyUnit,StateEngine）。普通 T-34 与 FOB 共用同一 #20864。",
+    "Missile_* 360 个（全部 TUniteDescriptor，Modules[3].LinkTeam→#20864）：360 条 TAmmunition.MissileDescriptor 入边恰好 360 个目标（1:1，每个 1 条），ShowInMenu 全 False，没有 CompanyUnit。8 槽的 328 个 = TypeUnit,Flags,Position,LinkTeam,Experience,ApparenceModel,GuidedMissile,MouvementHandler；另 32 个多一个 Damage（9 槽）。",
+    "Fire/Smoke/Missile/FOB 的其它引用：Fire 的 TAmmunition.FireDescriptor 567 条（5 个 Fire 目标：Incendie 523、NapalmLourd 18、Buratino 13、NapalmLeger 11、Napalm 2）+ TFireModuleDescriptor.OverridenSpreadDescriptor 4 条；Smoke 的 TAmmunition.SmokeDescriptor 75 条 + TFireModuleDescriptor.SmokeDescriptor 6 条（共 81 条、13 个 Smoke 目标；FumiTest1 未被弹药引用）；Missile 的 TAmmunition.MissileDescriptor 360 条；FOB 的主要其它引用：TLimitationPerUnit.Descriptor 56、TUnitSpawnInfos.Descriptor 5、TShowRoomNdfDeckPack.MainUnit 3 及 TAllUnits.PlayableUnits 23 条等。",
+    "controller 家族：Fire_Incendie #34434 的 6 个槽 controller 全为 Fire*（FireTypeUnitController/FirePositionController/FireLinkTeamController/FireController/FireApparenceController/FireFxController）；Smoke_Fumi152mm #94132 的 6 个槽全 Smoke*（SmokeTypeUnitController/SmokeLinkTeamController/SmokePositionController/SmokeController/SmokeApparenceController/SmokeFxController）。全库 ControllerName 计数：FireTypeUnit 10、FirePosition 8、FireLinkTeam 1、Fire 10、FireApparence 9、FireFx 1；SmokeTypeUnit 15、SmokePosition 10、SmokeLinkTeam 1、Smoke 12、SmokeApparence 15、SmokeFx 1。",
+    "T-34 精确链：Unit_T34_85M #19914（TUniteAuSolDescriptor，25 个模块槽）→ Modules[6].LinkTeam = #20864（直挂 TLinkTeamModuleDescriptor，ControllerName='LinkTeamController'，无 selector/Default）；同一槽值也在 Unit_T34B #19913、Unit_T34_85M1 #19915 的 Modules[6]。T-34 的 25 槽第 7 条即 LinkTeam；同值 #20864 的 2,587 个持有者里 2,204 个 TUniteAuSolDescriptor + 383 个 TUniteDescriptor（360 Missile + 23 FOB）。",
+    "运行时（rd_mod 已归档，不是本档案 tests）：archive/research/rd_mod-src/fpv.md L81 与 L152 记录——兵牌选择 131B43A 崩溃的根因是缺 LinkTeam 逻辑队伍 ID；从猎人的 LinkTeam 模块 +0x10 复制队伍实体 UID、作为 property 3/scope -1 同时给 company 和 unit 后，已通过选择实测。development/docs/FPV.md L30 记 1317CC0/B172D0 查询逻辑键 0x1C(LinkTeam)，缺失时逻辑队伍 UID=0，UI 解析队伍并读其 +0x2B 崩溃；AEA250 原生初始化读 property 3/scope -1。",
+    "运行时代码：development/tools/runtime/fpv/native_factory.h L190–196 注释说明 LinkTeam 独立消费 property 3/global，是 gameplay team entity UID 而非 team 指针；用 module_by_vtable(unit, 0x199cb64) 找到模块，field<unsigned>(+0x10) 取值，==~0u 时放弃。illumination/native.h L25–33、weapon_targets/native.h L40–47 用同一 vtable/+0x10 取 team UID；FPV 的 create_card/spawn_for_probe 全走这条路（L193–196、L225–227）。",
+    "最小实体先例：illumination/build_data.py L45–59 克隆 Smoke_Fumi60mm #94363 作 marker，把 Modules 改成 TypeUnit+Position+LinkTeam(#20864)+Halo 四个槽、WorldIndex=0，游戏里 HaloController 生成并清理圆圈成功（THaloModuleDescriptor 深档 §8 有记录）；loitering/build_data.py L65–67 与 weapon_targets/build_data.py L98–109 在自建弹药/代理实体的模块表里保留 Position/Flags/LinkTeam/Experience（或子集）。missile.md L873–888 记原生迫击炮弹体 TUniteDescriptor 也含 LinkTeam；缺 property 3 曾致经验初始化崩于 C9B92F，改为传源单位 LinkTeam UID 后正常。",
+    "EXE / RTTI：`D:\\Program Files\\Epic Games\\WargameRedDragon\\WarGame3.exe`（与 data/orig/WarGame3.exe.orig 同长 30,103,040 字节、同一批偏移）含 FireLinkTeamControllerName(0x15a59ec)、SmokeLinkTeamControllerName(0x15a5c78)、LinkTeamControllerName(0x15a52f0)；控制器名成族出现（Fire* / Smoke* 两簇）。RTTI（archive/shelved/reverse_engineering/re_rtti.txt L7202–7206）：TLinkAllianceModuleDescriptor/TLinkAllianceModule、TLinkTeamModuleDescriptor/TLinkTeamModule（TLinkTeam 在 IA@Eugen 命名空间）；未见 Fire/Smoke 专用 LinkTeam 类。",
+    "社区：3DM 的 moddingSuite 帖（《战争游戏：空地一体战》mod 修改工具）在 TUniteAuSolDescriptor.Modules 英文说明里写 'LinkTeam : constant among all unit instances.'（搜索摘要；原页抓取为空）。TK3600 红龙 modding wiki cheat sheet 说 world.ndfbin 的 TEuggamemoduleinstanceworldcontrollerdescriptor 列了全部 124 个 controller 类型（该表不在本库 375 类里）。WGRD-Mod-Toolkit 的 units.md/decks.md/全文对 team/link 0 命中。",
+    "旧浅层档案问题：05-identity-logic.md L99–112 把本类称“编队链接”、推测“编队/链式编组”，并把 #20864 的 TUniteDescriptor 用户写成 405 而非 383（405 是全部 3 个 controller 的 TUniteDescriptor 用户合计）；其合计 2,609 是全类入边而非 #20864 入边。本档案修正为 2,587 / 8 / 14。"
+  ],
+  "sources": [
+    "docs/modules/DEEP_PLAN.md §2（深度档案字段规格）",
+    "data/reports/schema_reference.json → TLinkTeamModuleDescriptor（objects=3；ControllerName TableString 3/3）",
+    "data/schema/unit_schema/class_schema_all.json → TLinkTeamModuleDescriptor（objects=3, property_count=1, ControllerName occurrences=3）",
+    "docs/modules/05-identity-logic.md L99–112（旧浅层档案，本档案纠偏其“编队/链式编组”读法与 405 误算）",
+    "docs/modules/00-overview.md L31（T-34 第 7 槽 → 05）；docs/modules/NEEDS_USER.md L99–103（旧未决清单第 10 项）",
+    "docs/UNIT_AUTHORING_GUIDE.md §3.2 L214、§3.3 L244、§5 L547（直挂 LinkTeam；全勤 2204）",
+    "docs/NDF_DATA_GRAMMAR.md L231–255（直挂模块 / T-34 5 条直挂 / 全勤 2204 普查）",
+    "docs/UNIT_SCHEMA.md L451（TLinkTeamModuleDescriptor 3 实例 / 1 属性 ControllerName）",
+    "docs/modules/deep/TModuleSelector.md L28、L146、L174（直挂 16,450 条；T-34 第 7 槽；LinkTeam 直挂 2,609）",
+    "docs/modules/deep/THaloModuleDescriptor.md L246–253（illumination marker TypeUnit/Position/LinkTeam/Halo 实测）",
+    "archive/research/rd_mod-src/fpv.md L81、L152（FPV LinkTeam 逻辑队伍 ID / 131B43A 选择崩溃 / 已通过实测）",
+    "archive/research/rd_mod-src/development/docs/FPV.md L30（逻辑键 0x1C=LinkTeam；UI +0x2B 崩溃；property 3）",
+    "archive/research/rd_mod-src/development/tools/runtime/fpv/native_factory.h L190–196、L225–227（vtable 0x199cb64，+0x10 team entity UID）",
+    "archive/research/rd_mod-src/development/tools/runtime/illumination/native.h L25–34；weapon_targets/native.h L40–47（同一读法）",
+    "archive/research/rd_mod-src/development/tools/runtime/illumination/build_data.py L45–59；loitering/build_data.py L65–67；weapon_targets/build_data.py L98–109",
+    "archive/research/rd_mod-src/missile.md L873–888（弹体 TUniteDescriptor 含 LinkTeam；property 3 修复）",
+    "archive/research/rd_mod-src/development/docs/DATA_MODEL.md L83（旧“编队”说法，仅作纠偏对象）",
+    "archive/shelved/reverse_engineering/re_rtti.txt L7202–7206（TLinkAllianceModule/TLinkTeamModuleDescriptor/TLinkTeamModule RTTI）",
+    "EXE strings: D:\\Program Files\\Epic Games\\WargameRedDragon\\WarGame3.exe 0x15a52f0 / 0x15a59ec / 0x15a5c78（LinkTeamControllerName / FireLinkTeamControllerName / SmokeLinkTeamControllerName）、0x15aa898（TLinkTeamModuleDescriptor）；data/orig/WarGame3.exe.orig 同偏移",
+    "社区（3DM moddingSuite 帖，搜索摘要）：https://bbs.3dmgame.com/thread-4176597-2-1.html — 'LinkTeam : constant among all unit instances.'（正文抓取为空，仅凭搜索摘要）",
+    "社区（TK3600 红龙 modding wiki cheat sheet）：https://github-wiki-see.page/m/TK3600/Wargame-Red-Dragon-modding-wiki/wiki/TK3600's-cheat-sheets — world.ndfbin 的 TEuggamemoduleinstanceworldcontrollerdescriptor 列 controller 类型（124）",
+    "GitHub moddingSuite：https://github.com/RemiGC/moddingSuite（源码树检查；README 覆盖 WU/EE/ALB/RD；未见 LinkTeam 专有逻辑）",
+    "未找到 / 无命中：WGRD-Mod-Toolkit docs 全目录 team/link 0 命中；rd_mod docs 仅 FPV/DATA_MODEL/missile 提及 LinkTeam；web 搜索 'TLinkTeamModuleDescriptor' / 'FireLinkTeamController' / 'SmokeLinkTeamController' 无有效社区资料；NDF classes/strings 中 Chain 0 命中",
+    "archive/research/rd_mod-src/development/logs/2026-12-07/smoke-self-resume.md L73、L85（sipTTeam vtable 0x1993D9C、队伍 ID +0x20；0xB3A3A0 接收 sipTTeam* 的旁证）"
+  ],
+  "tests": [
+    {
+      "id": "LT-T1",
+      "status": "not_run",
+      "what": "换 controller：克隆 Unit_T34_85M #19914 及其私有链（company/TypeUnit/WeaponManager 等），把 #20864 克隆成新对象，分别把 ControllerName 改成 FireLinkTeamController 和 SmokeLinkTeamController，只让新单位的 Modules['LinkTeam'] 指向对应 clone；另留原值 #20864 作对照。进遭遇战：选兵牌、部署、右键移动、开火、被击毁、点击单位/兵牌，看队伍色、HUD、是否报错。",
+      "result": "未执行。判据：若一切正常，则 ControllerName 只是实现工厂分派；若加载报未知 controller / 兵牌选择 131B43A 崩溃 / 队伍色与归属丢失，说明 Fire/Smoke 变体只能给其同族实体用，或 controller 还绑定运行期实现。重点记录 131B407/131B43A 是否出现。"
+    },
+    {
+      "id": "LT-T2",
+      "status": "not_run",
+      "what": "删槽：克隆 T-34 的单位与私有链，在克隆单位的 Modules 中删掉 LinkTeam 槽（其他不动），与原版对照。A：部署后点兵牌/点单位；B：不选择直接右键移动；C：给该单位开火/被打。",
+      "result": "未执行。预期参照 FPV：缺队伍 UID 时 UI 队伍查找读零 UID 并在 131B43A/131B407 崩溃（或至少兵牌不可选）。若原版缺槽却正常，则 FPV 的 UID=0 崩溃是自定义 creation 路径特有、不能外推到静态删槽。"
+    },
+    {
+      "id": "LT-T3",
+      "status": "not_run",
+      "what": "Fire/Smoke 家族互换：A：克隆 #47338 并把 ControllerName 改 LinkTeamController（或 SmokeLinkTeamController），只让一个 Fire_* 描述符（如 Fire_Napalm #95915）的 Modules['LinkTeam'] 改指它；B：克隆 #81205 改 LinkTeamController，只让 Smoke_Fumi152mm #94132 引用；C：反向把普通单位的 #20864 克隆成 Fire/Smoke 后给 T-34。触发相应弹药（FireDescriptor / SmokeDescriptor）。",
+      "result": "未执行。观察火/烟是否仍生成、是否还有阵营归属（友伤/敌对判定）、是否报错崩溃。用来钉死三个 controller 是否可互换、差异是语义还是仅初始化外观。"
+    },
+    {
+      "id": "LT-T4",
+      "status": "not_run",
+      "what": "运行时读值（只读内存探针，rd_mod datalink/inspect_live.py 做法）：对原版 T-34 用 vtable 0x199cb64 找 LinkTeam 模块并读 +0x10，与它的 team 指针/队伍实体（sipTTeam、队伍 ID +0x20）比对；同队两辆与异队两辆各采一次。B：开火后若可枚举 Fire_*/Smoke_* 世界实体，读其 LinkTeam 模块的 vtable 与 +0x10 是否等于射手队 UID。",
+      "result": "未执行。判据：A 同队同值、异队不同值 → +0x10 就是队伍实体 UID；B 若等于射手队 UID 且 vtable 同为 0x199cb64 → Fire/Smoke 变体只是同功能家族封装；若不等/无模块，需另解释。"
+    },
+    {
+      "id": "LT-T5",
+      "status": "not_run",
+      "what": "无 LinkTeam 的测试火/烟：克隆一条弹药记录，把 FireDescriptor 改指 WargameFireForTestIA #115171 或 FireWithHighSpreadProba #115188，对地开火；对照普通 Fire_Incendie #34434。再把 SmokeDescriptor 改指 WargameSmokeForTestIA #115176 对照 Smoke_Fumi152mm #94132。",
+      "result": "未执行。目的：确认这 3 个没有 LinkTeam 的测试实体在原版能否生成、缺 LinkTeam 的火焰/烟幕是否无阵营归属（还是根本不用）。"
+    },
+    {
+      "id": "LT-T6",
+      "status": "not_run",
+      "what": "离线克隆健壮性：用 rd_mod Editor / 本项目 clone 流程克隆 T-34 的单位、Company 与私有 selector 链，回读新单位 Modules['LinkTeam'] 是否仍是 20864（而不是复制出的新对象），并确认 #20864 的入边数仍为 2,587。再把新单位改指一份 clone，确认原持有者不受影响。",
+      "result": "未执行（静态推演：单位 clone 默认保留同一引用 20864）。验证 clone/deep-clone 工具不会误把共享 LinkTeam 深拷贝，也验证换引用只影响目标单位。"
+    }
+  ],
+  "open_questions": [
+    "FireLinkTeamController 与 SmokeLinkTeamController 的运行期差异全未知：RTTI 没有 Fire/Smoke 专用 LinkTeam 类，可能只是同一个 TLinkTeamModule 走不同 controller 工厂/初始化；NDF 侧无载荷。需 LT-T1 / LT-T3 / LT-T4。",
+    "team entity UID 的实体是什么：每个玩家、每方还是每 coalition 各一个？生命周期？sipTTeam vtable 0x1993D9C、队伍 ID +0x20 的 smoke-self 记录只是旁证；本类 +0x10 的 UID 如何由 AEA250 的 property 3 解析到 team entity +0x1C，公开源码不可见。",
+    "缺 LinkTeam 的后果未分离：FPV 只在自定义生成路径验证过缺 property 3 → UID=0 → UI 131B43A 崩溃；原版 TUniteAuSolDescriptor 全有 LinkTeam，没有“原版可选单位删槽”的实测。到底是缺模块、缺 +0x10 的 team UID，还是缺创建属性 3，无法从现有证据分开。",
+    "为什么 WargameFireForTestIA #115171、WargameSmokeForTestIA #115176、FireWithHighSpreadProba #115188 缺 LinkTeam；三者分别由 TFireModuleDescriptor.SmokeDescriptor、TAmmunition.FireDescriptor 等测试链引用，是历史遗留 / 团队无关的特效，还是从不进入可选中 UI，未知。",
+    "Fire/Smoke 的 8+14 个 LinkTeam 实例在运行期是否也实例化为 TLinkTeamModule（vtable 0x199cb64），还是别的 vtable/类？RTTI 只列了一个 TLinkTeamModule；RTTI 名称本身不代表已确认的运行期 vtable。",
+    "NDF 只有 3 个 TLinkTeamModuleDescriptor，而 EXE 有 3 簇 controller 名（LinkTeamControllerName / Fire… / Smoke…）；TK3600 wiki 说 world.ndfbin 的 TEuggamemoduleinstanceworldcontrollerdescriptor 列了全部 124 个 controller 类型。world.ndfbin 不在本库 375 类里；是否还有本库未引用的 LinkTeam controller 变体未知。",
+    "本类没有 TModuleSelector、没有 ParamId=11 条件、没有数值。是否所有上下文（军械库 / 战斗 / FPV spawned）都必挂，与 CompanyUnit / TypeUnit 等 selector 的上下文门是否耦合，未知。",
+    "Fire_FireTest1–3、Smoke_FumiTest1、Smoke_FumiNapalmlourd 等测试/冗余对象有的无弹药引用（FumiTest1 未被任何 TAmmunition.SmokeDescriptor 引用）；它们的用途/是否废弃未知。",
+    "旧提示里的“Chain”：NDF 全部类名、属性名、字符串里没有 Chain；如果指 chain-fire/连锁齐射机制，本类不是它的开关，应另找规则/武器侧类。",
+    "TLinkTeamModule 运行期除 +0x10 外还有哪些字段（+0x14 等）、+0x10 是否对三种 controller 都是同一 offset，rd_mod 代码只证明了 0x199cb64 这个 vtable 的 +0x10。"
+  ],
+  "dossier_author": "deep-linkteam",
+  "updated": "2026-12-21",
+  "coverage": {
+    "instances": 3,
+    "declared_properties": 1,
+    "fill": {
+      "ControllerName": 3
+    },
+    "out_edges": {
+      "total": 0
+    },
+    "in_edges": {
+      "total": 2609,
+      "by_instance": {
+        "20864": 2587,
+        "47338": 8,
+        "81205": 14
+      },
+      "by_source_class": {
+        "TUniteAuSolDescriptor": 2204,
+        "TUniteDescriptor": 405
+      },
+      "via": "Modules['LinkTeam']（直挂描述符，无 TModuleSelector）",
+      "other_sources": 0
+    },
+    "owner_slots_0_based": {
+      "TUniteAuSolDescriptor": {
+        "LinkTeam": 6,
+        "count": 2204
+      },
+      "TUniteDescriptor": {
+        "Building_FOB_*": {
+          "LinkTeam": 4,
+          "count": 23
+        },
+        "Missile_*": {
+          "LinkTeam": 3,
+          "count": 360
+        },
+        "Fire_*": {
+          "LinkTeam": 2,
+          "count": 8
+        },
+        "Smoke_*": {
+          "LinkTeam": 1,
+          "count": 14
+        }
+      }
+    },
+    "tunite_descriptor_breakdown": {
+      "total": 2641,
+      "company_without_linkteam": 2227,
+      "with_linkteam": 405,
+      "linkteam_controller_20864": 383,
+      "fire_47338": 8,
+      "smoke_81205": 14,
+      "with_linkteam_by_prefix": {
+        "Missile_*": 360,
+        "Building_FOB_*": 23,
+        "Fire_*": 8,
+        "Smoke_*": 14
+      },
+      "without_linkteam_other": 9,
+      "without_linkteam_other_names": [
+        "BatimentGhost #114233",
+        "UniteGhost #114236",
+        "WargameGroup #114246",
+        "FakeTargetInGeoDB #114260",
+        "VictoryPoint #114261",
+        "FakeTargetForShowRoom #115169",
+        "WargameFireForTestIA #115171",
+        "WargameSmokeForTestIA #115176",
+        "FireWithHighSpreadProba #115188"
+      ]
+    },
+    "tunite_au_sol": {
+      "total": 2204,
+      "with_linkteam": 2204,
+      "without": 0,
+      "controller": "LinkTeamController",
+      "linkteam_id": 20864,
+      "slot_index_0_based": 6,
+      "module_count_distribution": {
+        "24": 402,
+        "25": 1003,
+        "26": 392,
+        "27": 395,
+        "28": 12
+      },
+      "by_UnitMovingType": {
+        "1": 372,
+        "2": 49,
+        "3": 293,
+        "5": 516,
+        "6": 541,
+        "7": 143,
+        "8": 258,
+        "9": 32
+      },
+      "by_Factory": {
+        "3": 218,
+        "6": 294,
+        "7": 264,
+        "8": 398,
+        "9": 232,
+        "10": 243,
+        "11": 167,
+        "12": 65,
+        "13": 323
+      },
+      "not_in_PlayableUnits": [
+        "Unit_HEMTT_E3 #113400",
+        "Unit_Mirage_IIIE2Z_SA #113417"
+      ],
+      "note": "全部 2,204 个 TUniteAuSolDescriptor 都是引用者（名单 = 全库该类的全部对象，无省略）。"
+    },
+    "playable": {
+      "TAllUnits_PlayableUnits": 2225,
+      "TUniteAuSolDescriptor": 2202,
+      "TUniteDescriptor_Building_FOB": 23,
+      "note": "PlayableUnits 中只有 23 个 Building_FOB_* 是带 LinkTeam 的 TUniteDescriptor；360 Missile_*、8 Fire_*、14 Smoke_* 不在 PlayableUnits。"
+    },
+    "fire_names": [
+      "Fire_FireTest1",
+      "Fire_FireTest2",
+      "Fire_FireTest3",
+      "Fire_Incendie",
+      "Fire_Napalm",
+      "Fire_NapalmBuratino",
+      "Fire_NapalmLeger",
+      "Fire_NapalmLourd"
+    ],
+    "smoke_names": [
+      "Smoke_Fumi105mm",
+      "Smoke_Fumi107mm",
+      "Smoke_Fumi120mm",
+      "Smoke_Fumi122mm",
+      "Smoke_Fumi152mm",
+      "Smoke_Fumi155mm",
+      "Smoke_Fumi203mm",
+      "Smoke_Fumi60mm",
+      "Smoke_Fumi81mm",
+      "Smoke_FumiIncendie",
+      "Smoke_FumiNapalm",
+      "Smoke_FumiNapalmleger",
+      "Smoke_FumiNapalmlourd",
+      "Smoke_FumiTest1"
+    ],
+    "fob_names": [
+      "Building_FOB_ANZ",
+      "Building_FOB_CAN",
+      "Building_FOB_CHINE",
+      "Building_FOB_CZ",
+      "Building_FOB_DK",
+      "Building_FOB_FIN",
+      "Building_FOB_FR",
+      "Building_FOB_HOL",
+      "Building_FOB_ISR",
+      "Building_FOB_ITA",
+      "Building_FOB_JAP",
+      "Building_FOB_NK",
+      "Building_FOB_NOR",
+      "Building_FOB_OTAN",
+      "Building_FOB_POL",
+      "Building_FOB_RDA",
+      "Building_FOB_RFA",
+      "Building_FOB_ROK",
+      "Building_FOB_SA",
+      "Building_FOB_SWE",
+      "Building_FOB_UK",
+      "Building_FOB_Varsovie",
+      "Building_FOB_YUG"
+    ],
+    "missile_names": [
+      "Missile_9K111M_Faktoriya",
+      "Missile_9K111_Fagot",
+      "Missile_9K115_Metys",
+      "Missile_9K115_MetysM",
+      "Missile_9K121_Vikhr",
+      "Missile_9K121_Vikhr_Helico",
+      "Missile_9M112_1_Kobra",
+      "Missile_9M113_Konkurs",
+      "Missile_9M113_KonkursM",
+      "Missile_9M113_KonkursM_BRDM2",
+      "Missile_9M113_Konkurs_BMP2",
+      "Missile_9M113_Konkurs_BRDM2",
+      "Missile_9M113_Konkurs_M_BMP2",
+      "Missile_9M114M_KokonM",
+      "Missile_9M114_Shturm",
+      "Missile_9M114_Shturm_MTLB",
+      "Missile_9M117M_Arkan",
+      "Missile_9M117_Bastion",
+      "Missile_9M118_Sheksna",
+      "Missile_9M119M_Invar",
+      "Missile_9M119M_Refleks",
+      "Missile_9M119_Svir",
+      "Missile_9M11_Falanga",
+      "Missile_9M120_Ataka_V",
+      "Missile_9M128_Agona",
+      "Missile_9M14_Malyutka",
+      "Missile_9M14_Malyutka_2M_helico",
+      "Missile_9M14_Malyutka_2M_x6",
+      "Missile_9M14_Malyutka_2T_x2",
+      "Missile_9M14_Malyutka_BMP",
+      "Missile_9M14_Malyutka_BRDM2",
+      "Missile_9M14_Malyutka_P",
+      "Missile_9M14_Malyutka_P1_helico",
+      "Missile_9M14_Malyutka_P1_x2",
+      "Missile_9M14_Malyutka_P1_x6",
+      "Missile_9M14_Malyutka_P_BMP",
+      "Missile_9M14_Malyutka_P_BRDM2",
+      "Missile_9M17P_Fleyta",
+      "Missile_AAM1",
+      "Missile_ADATS_air",
+      "Missile_ADATS_sol",
+      "Missile_AGM114A",
+      "Missile_AGM114A_Boat",
+      "Missile_AGM114C",
+      "Missile_AGM119_Penguin",
+      "Missile_AGM119_Penguin_SeaHawk",
+      "Missile_AGM12",
+      "Missile_AGM122",
+      "Missile_AGM45_Shrike",
+      "Missile_AGM45_Shrike_salvex2",
+      "Missile_AGM65B_Maverick",
+      "Missile_AGM65C_Maverick",
+      "Missile_AGM65D_Maverick",
+      "Missile_AGM65D_Maverick_solo",
+      "Missile_AGM65E_Maverick",
+      "Missile_AGM65F_Maverick",
+      "Missile_AGM65G_Maverick",
+      "Missile_AGM78_Standard",
+      "Missile_AGM84_Harpoon",
+      "Missile_AGM88_HARM",
+      "Missile_AGM88_HARM_salvex2",
+      "Missile_AIM120A_AMRAAM",
+      "Missile_AIM4_Falcon",
+      "Missile_AIM54_Phoenix",
+      "Missile_AIM7E_Sparrow",
+      "Missile_AIM7F_Sparrow",
+      "Missile_AIM7M_Sparrow",
+      "Missile_AIM9B_Sidewinder",
+      "Missile_AIM9E_Sidewinder",
+      "Missile_AIM9F_Sidewinder",
+      "Missile_AIM9J_Sidewinder",
+      "Missile_AIM9L_Sidewinder",
+      "Missile_AIM9M_Helico",
+      "Missile_AIM9M_Sidewinder",
+      "Missile_AIM9P3_Sidewinder",
+      "Missile_AIM9S_Sidewinder",
+      "Missile_AJ168",
+      "Missile_ALARM",
+      "Missile_AM39_Exocet",
+      "Missile_AM39_Exocet_Puma",
+      "Missile_AM39_Exocet_Sol",
+      "Missile_AS11x2",
+      "Missile_AS15TT",
+      "Missile_AS34_Kormoran",
+      "Missile_AS34_Kormoran_2",
+      "Missile_AS37R_Martel",
+      "Missile_AS_20",
+      "Missile_AS_30",
+      "Missile_AS_30L",
+      "Missile_Aspide_1A",
+      "Missile_BARB",
+      "Missile_BGM71C_ITOW",
+      "Missile_BGM71C_ITOW_Bradley",
+      "Missile_BGM71C_ITOW_jaguar",
+      "Missile_BGM71D_TOW2_Bradley",
+      "Missile_BGM71D_TOW2_x4",
+      "Missile_BGM71D_TOW_2",
+      "Missile_BGM71D_TOW_2_Helico",
+      "Missile_BGM71D_TOW_2_TUA",
+      "Missile_BGM71_TOW",
+      "Missile_BGM71_TOW_Bradley",
+      "Missile_BGM71_TOW_Weasel",
+      "Missile_Bomb_GBU10_MK84_x1",
+      "Missile_Bomb_GBU12_MK82_x1",
+      "Missile_Bomb_GBU16_MK83_x2",
+      "Missile_Bomb_GCS1_M117",
+      "Missile_Bomb_LT2_x1",
+      "Missile_Bumbar",
+      "Missile_C701R",
+      "Missile_C802_Yingji_82",
+      "Missile_ChuMAT",
+      "Missile_DRUG",
+      "Missile_Derby",
+      "Missile_ENTAC",
+      "Missile_ERYX",
+      "Missile_ERYX_HE",
+      "Missile_GBU8_x2",
+      "Missile_GROM_B",
+      "Missile_HJ73_BMP",
+      "Missile_HJ73_BRDM1",
+      "Missile_HJ8",
+      "Missile_HJ8A_salvex4",
+      "Missile_HJ8B_Helico",
+      "Missile_HJ8_salvex4",
+      "Missile_HJ9_salvex4",
+      "Missile_HOT_1",
+      "Missile_HOT_1_AMX10",
+      "Missile_HOT_1_jaguar",
+      "Missile_HOT_2",
+      "Missile_HaiYing_1J",
+      "Missile_Harpoon_Sol_x4",
+      "Missile_Harpoon_Sol_x6",
+      "Missile_Idra",
+      "Missile_JyuMAT",
+      "Missile_JyuMAT_Type89",
+      "Missile_K13M",
+      "Missile_Kh23",
+      "Missile_Kh23M",
+      "Missile_Kh25ML",
+      "Missile_Kh25MP",
+      "Missile_Kh25_Karen",
+      "Missile_Kh28_X28",
+      "Missile_Kh29D",
+      "Missile_Kh29L",
+      "Missile_Kh29T",
+      "Missile_Kh31A",
+      "Missile_Kh31P",
+      "Missile_Kh35",
+      "Missile_Kh35_Sol",
+      "Missile_Kh58_X58",
+      "Missile_Kh66",
+      "Missile_LAHAT",
+      "Missile_LAHAT_Helico",
+      "Missile_LGB_Griffin",
+      "Missile_LGB_Griffin_Mk83",
+      "Missile_M47_Dragon",
+      "Missile_M47_Dragon_HE",
+      "Missile_M47_Dragon_II",
+      "Missile_M47_Super_Dragon",
+      "Missile_M47_Super_Dragon_HE",
+      "Missile_MAPATS",
+      "Missile_MAT",
+      "Missile_MGM51C_Shillelagh",
+      "Missile_MGM51_Shillelagh",
+      "Missile_MICA_EM",
+      "Missile_MICA_IR",
+      "Missile_MILAN",
+      "Missile_MILAN_F2",
+      "Missile_MILAN_F2A",
+      "Missile_MM40_Exocet",
+      "Missile_MM40_Exocet_block2",
+      "Missile_Nimrod",
+      "Missile_P120_Malakhit",
+      "Missile_P15_Termit",
+      "Missile_P15_Termit_Sol",
+      "Missile_P270_3M80",
+      "Missile_P270_Moskit",
+      "Missile_PL11",
+      "Missile_PL2",
+      "Missile_PL5",
+      "Missile_PL7",
+      "Missile_PL8",
+      "Missile_Patriot_salvex4",
+      "Missile_Python3",
+      "Missile_Python4",
+      "Missile_QW_2",
+      "Missile_R23R_Vympel",
+      "Missile_R24R_Vympel",
+      "Missile_R27R1_Vympel",
+      "Missile_R27R_Vympel",
+      "Missile_R27T_Vympel",
+      "Missile_R33_Vympel",
+      "Missile_R37_Vympel",
+      "Missile_R40T_Vympel",
+      "Missile_R40_Vympel",
+      "Missile_R530",
+      "Missile_R550_Magic",
+      "Missile_R550_Magic_II",
+      "Missile_R60M_Helico",
+      "Missile_R60M_Molniya",
+      "Missile_R60_Molniya",
+      "Missile_R73M1_Vympel",
+      "Missile_R73_Vympel",
+      "Missile_R77_Ripple_Fire",
+      "Missile_R77_Vympel",
+      "Missile_RB24",
+      "Missile_RB27",
+      "Missile_RB28",
+      "Missile_RB74",
+      "Missile_RBS_56",
+      "Missile_RGM84_Harpoon",
+      "Missile_RGM84_Harpoon_salvex4",
+      "Missile_RS_2US",
+      "Missile_Rb_05",
+      "Missile_Rb_71",
+      "Missile_Rb_75",
+      "Missile_S35_Sol",
+      "Missile_SAM_3K95_Kinzhal",
+      "Missile_SAM_9K330_Tor_salvex8",
+      "Missile_SAM_9M311M_Tunguska",
+      "Missile_SAM_9M311_Kashtan",
+      "Missile_SAM_9M311_Tunguska",
+      "Missile_SAM_9M333",
+      "Missile_SAM_9M336M4_salvex3",
+      "Missile_SAM_9M336_salvex3",
+      "Missile_SAM_9M33M2_salvex6",
+      "Missile_SAM_9M33_salvex6",
+      "Missile_SAM_9M33_salvex6_Osa_AK",
+      "Missile_SAM_9M38M1_salvex4",
+      "Missile_SAM_9M38_salvex4",
+      "Missile_SAM_Blowpipe",
+      "Missile_SAM_Blowpipe_SAS",
+      "Missile_SAM_Crotal_CN2",
+      "Missile_SAM_Crotale",
+      "Missile_SAM_Crotale_NG",
+      "Missile_SAM_EOTS_salvex3",
+      "Missile_SAM_FIM43_Redeye",
+      "Missile_SAM_FIM43_Redeye_rangers",
+      "Missile_SAM_FIM92C_Stinger",
+      "Missile_SAM_FIM92_Stinger",
+      "Missile_SAM_FIM92_Stinger_SAS",
+      "Missile_SAM_FIM92_Stinger_salve_2_CS",
+      "Missile_SAM_FIM92_Stinger_salve_4_BSH",
+      "Missile_SAM_FIM92_Stinger_salvex8",
+      "Missile_SAM_GROM",
+      "Missile_SAM_GROMx2",
+      "Missile_SAM_HEOS_salvex3",
+      "Missile_SAM_HN5A",
+      "Missile_SAM_HN5B",
+      "Missile_SAM_HN5C_salvex8",
+      "Missile_SAM_HQ61_salvex2",
+      "Missile_SAM_HQ7",
+      "Missile_SAM_Hawk_salvex3",
+      "Missile_SAM_I_Hawk_salvex3",
+      "Missile_SAM_Igla",
+      "Missile_SAM_Igla1",
+      "Missile_SAM_Igla1M",
+      "Missile_SAM_Igla1_salvex2",
+      "Missile_SAM_Igla1_salvex4",
+      "Missile_SAM_IglaVx4",
+      "Missile_SAM_Iglax2",
+      "Missile_SAM_Iglax4",
+      "Missile_SAM_Iglax8",
+      "Missile_SAM_Javelin",
+      "Missile_SAM_Javelin_salvex3",
+      "Missile_SAM_MIM72A",
+      "Missile_SAM_MIM72F",
+      "Missile_SAM_MIM72G",
+      "Missile_SAM_Mistral",
+      "Missile_SAM_Mistral_salve_2_Gazelle",
+      "Missile_SAM_Mistral_salve_2_VBL",
+      "Missile_SAM_NASAMS_salvex6",
+      "Missile_SAM_NOAH_salvex3",
+      "Missile_SAM_PIP3_Hawk_salvex3",
+      "Missile_SAM_PIP_Hawk_salvex3",
+      "Missile_SAM_QW1",
+      "Missile_SAM_QW1_salvex4",
+      "Missile_SAM_R73AS24",
+      "Missile_SAM_RAPIER",
+      "Missile_SAM_RAPIER_FSA",
+      "Missile_SAM_RBS_70",
+      "Missile_SAM_RBS_70_Mk2",
+      "Missile_SAM_RBS_90",
+      "Missile_SAM_RBS_90_Twin",
+      "Missile_SAM_RGM66D_salvex2",
+      "Missile_SAM_RIM7M_Sea_Sparrow",
+      "Missile_SAM_ROLAND",
+      "Missile_SAM_ROLAND_2",
+      "Missile_SAM_ROLAND_3",
+      "Missile_SAM_SA7_Grail",
+      "Missile_SAM_SA7_Grail_FJB",
+      "Missile_SAM_SA7_Grail_SASF",
+      "Missile_SAM_SA7_Grail_salvex2",
+      "Missile_SAM_SA7_Grail_salvex4",
+      "Missile_SAM_SAHV_3",
+      "Missile_SAM_SAHV_IR",
+      "Missile_SAM_SAN4",
+      "Missile_SAM_SAN5",
+      "Missile_SAM_SM1_MR_block_V",
+      "Missile_SAM_SM1_MR_block_V_salvex2",
+      "Missile_SAM_SM2_MR_block_II_VLS",
+      "Missile_SAM_SPADA_salvex6",
+      "Missile_SAM_Sea_Cat",
+      "Missile_SAM_Shtil1",
+      "Missile_SAM_Stinger_salve_2_Gepard",
+      "Missile_SAM_Strela_1_salvex4",
+      "Missile_SAM_Strela_1_salvex4_RDA",
+      "Missile_SAM_Strela_1_salvex4_VTT",
+      "Missile_SAM_Strela_3",
+      "Missile_SAM_Strela_3_salvex2",
+      "Missile_SAM_Strela_3_salvex4",
+      "Missile_SAM_TY90_salve_4_Z9",
+      "Missile_SAM_Type91",
+      "Missile_SAM_Type91_salve_2_Ninja",
+      "Missile_SAM_Type91_salve_8",
+      "Missile_SAM_V600PT_x4",
+      "Missile_SAM_V600_salvex2",
+      "Missile_SAM_V600_salvex4",
+      "Missile_SS11_salvex2",
+      "Missile_SS11_salvex3",
+      "Missile_SS11_salvex4",
+      "Missile_SS11_salvex4_Centurion",
+      "Missile_Sea_Eagle",
+      "Missile_Sea_Skua",
+      "Missile_Shafrir2",
+      "Missile_Skyflash",
+      "Missile_Skyflash_SuperTEMP",
+      "Missile_Spike_LR",
+      "Missile_Spike_MR",
+      "Missile_Spike_MR_Maglan",
+      "Missile_Spike_NLOS_Hafiz",
+      "Missile_Spike_NLOS_Pereh",
+      "Missile_Starstreak_air",
+      "Missile_Starstreak_sol",
+      "Missile_Strela10",
+      "Missile_Strela_2MA",
+      "Missile_Strela_2MA_x2",
+      "Missile_Super_530_D",
+      "Missile_Super_530_F",
+      "Missile_SusongPo",
+      "Missile_SusongPo_MD500",
+      "Missile_SusongPo_salvex4",
+      "Missile_Swingfire",
+      "Missile_Swingfire_Ferret",
+      "Missile_Tan_SAM",
+      "Missile_UDarter",
+      "Missile_V3A_Kukri",
+      "Missile_V3B_Kukri",
+      "Missile_V3B_Kukri_helico",
+      "Missile_V3C_Darter",
+      "Missile_V3S_Snake",
+      "Missile_V4_RDarter",
+      "Missile_Vigilant",
+      "Missile_YJ1",
+      "Missile_YJ7",
+      "Missile_YJ8",
+      "Missile_YJ82K",
+      "Missile_Yingji91",
+      "Missile_ZT3A1_Swift",
+      "Missile_ZT3A2_Ingwe_salvex4"
+    ]
+  },
+  "instances": [
+    {
+      "id": 20864,
+      "ControllerName": "LinkTeamController",
+      "string_index": 10424,
+      "all_fields": {
+        "ControllerName": "LinkTeamController"
+      },
+      "inbound": 2587,
+      "by_class": {
+        "TUniteAuSolDescriptor": 2204,
+        "TUniteDescriptor": 383
+      },
+      "by_path": {
+        "TUniteAuSolDescriptor Modules[6].LinkTeam": 2204,
+        "TUniteDescriptor Missile_* Modules[3].LinkTeam": 360,
+        "TUniteDescriptor Building_FOB_* Modules[4].LinkTeam": 23
+      },
+      "other_props": []
+    },
+    {
+      "id": 47338,
+      "ControllerName": "FireLinkTeamController",
+      "string_index": 15241,
+      "all_fields": {
+        "ControllerName": "FireLinkTeamController"
+      },
+      "inbound": 8,
+      "by_class": {
+        "TUniteDescriptor": 8
+      },
+      "by_path": {
+        "TUniteDescriptor Fire_* Modules[2].LinkTeam": 8
+      },
+      "owners": [
+        {
+          "id": 34434,
+          "name": "Fire_Incendie"
+        },
+        {
+          "id": 94570,
+          "name": "Fire_NapalmLeger"
+        },
+        {
+          "id": 94874,
+          "name": "Fire_NapalmBuratino"
+        },
+        {
+          "id": 95915,
+          "name": "Fire_Napalm"
+        },
+        {
+          "id": 100861,
+          "name": "Fire_NapalmLourd"
+        },
+        {
+          "id": 113261,
+          "name": "Fire_FireTest1"
+        },
+        {
+          "id": 113269,
+          "name": "Fire_FireTest2"
+        },
+        {
+          "id": 113283,
+          "name": "Fire_FireTest3"
+        }
+      ],
+      "other_props": []
+    },
+    {
+      "id": 81205,
+      "ControllerName": "SmokeLinkTeamController",
+      "string_index": 20240,
+      "all_fields": {
+        "ControllerName": "SmokeLinkTeamController"
+      },
+      "inbound": 14,
+      "by_class": {
+        "TUniteDescriptor": 14
+      },
+      "by_path": {
+        "TUniteDescriptor Smoke_* Modules[1].LinkTeam": 14
+      },
+      "owners": [
+        {
+          "id": 59029,
+          "name": "Smoke_FumiIncendie"
+        },
+        {
+          "id": 94132,
+          "name": "Smoke_Fumi152mm"
+        },
+        {
+          "id": 94209,
+          "name": "Smoke_Fumi122mm"
+        },
+        {
+          "id": 94220,
+          "name": "Smoke_Fumi120mm"
+        },
+        {
+          "id": 94234,
+          "name": "Smoke_Fumi203mm"
+        },
+        {
+          "id": 94363,
+          "name": "Smoke_Fumi60mm"
+        },
+        {
+          "id": 94377,
+          "name": "Smoke_Fumi105mm"
+        },
+        {
+          "id": 94451,
+          "name": "Smoke_Fumi155mm"
+        },
+        {
+          "id": 95156,
+          "name": "Smoke_Fumi81mm"
+        },
+        {
+          "id": 96847,
+          "name": "Smoke_Fumi107mm"
+        },
+        {
+          "id": 108760,
+          "name": "Smoke_FumiNapalmleger"
+        },
+        {
+          "id": 108802,
+          "name": "Smoke_FumiNapalm"
+        },
+        {
+          "id": 109801,
+          "name": "Smoke_FumiNapalmlourd"
+        },
+        {
+          "id": 113378,
+          "name": "Smoke_FumiTest1"
+        }
+      ],
+      "other_props": []
+    }
+  ],
+  "runtime_semantics": {
+    "verdict": "队伍归属链接（LinkTeam = link to gameplay team entity），不是编队/链式编组",
+    "evidence_level": "结构确定；运行期读法来自 rd_mod 已归档的实测/反汇编旁证，不是本档案 tests",
+    "logical_key": "0x1C (LinkTeam)",
+    "runtime_module": "TLinkTeamModule（vtable 0x199cb64）",
+    "team_uid_offset": "+0x10（unsigned；== ~0u 表示无效）",
+    "creation_property": "property 3 / scope -1 = gameplay team 实体 UID（不是 team 指针、不是 player index）",
+    "ui_crash_when_missing": "131B43A（兵牌选择崩溃）/ 131B407（队伍查找跟随 UID 0）——rd_mod FPV 2026-12-08 记录",
+    "provenance": [
+      "archive/research/rd_mod-src/fpv.md L81: 队伍必须从猎人 LinkTeam 模块 +0x10 取得 gameplay team UID，传入 property 3 / scope -1，company 和 unit 都要设置",
+      "archive/research/rd_mod-src/fpv.md L152: 兵牌选择时崩溃 131B43A ... 实际缺 LinkTeam 逻辑队伍 ID ... property 3 同时赋给 company 和 unit，已通过选择实测",
+      "archive/research/rd_mod-src/development/docs/FPV.md L30: 1317CC0/B172D0 实际查询逻辑键 0x1C（LinkTeam）... 缺 LinkTeam 时逻辑队伍 UID 为零；界面解析队伍并读取其模块 0x2B 时崩溃",
+      "archive/research/rd_mod-src/development/tools/runtime/fpv/native_factory.h L190–196: module_by_vtable(unit, 0x199cb64), field<unsigned>(+0x10) = gameplay team entity UID",
+      "archive/research/rd_mod-src/development/tools/runtime/illumination/native.h L25–33、weapon_targets/native.h L40–47: 同一 +0x10 读法",
+      "archive/research/rd_mod-src/missile.md L873–888: 弹体 TUniteDescriptor 含 LinkTeam；缺 property 3 时经验初始化崩于 C9B92F；改为传源单位 LinkTeam UID 后正常"
+    ],
+    "what_is_not": [
+      "不是编队/阵型（formation）——NDF 没有任何 Chain 类/字段/字符串，也没有与 TLinkTeamModuleDescriptor 相连的编队数值",
+      "不是连锁齐射（chain fire）——没有任何字段/引用支持",
+      "不是 CompanyUnit/公司编制——那是独立槽 CompanyUnit 与 TCompanyUnitModuleDescriptor；本类管“队伍实体”，二者无共同入边/出边"
+    ],
+    "team_entity_context": "sipTTeam 对象：vtable 0x1993D9C、队伍 ID +0x20、归属索引 +0x5C；smoke-self-resume.md L73/L85 记录 0xB3A3A0 比较的是 sipTTeam*（不是队伍索引）。仅作旁证，未直接验证本类 +0x10 与该对象的对应关系（见 LT-T4）。"
+  },
+  "controller_families": {
+    "note": "Fire_*/Smoke_* 是整套 controller 家族，不是只有一个 LinkTeam 变体。Fire_Incendie 与 Smoke_Fumi152mm 的每个模块都带 Fire*/Smoke* 前缀。",
+    "Fire_Incendie_34434": [
+      "TypeUnit -> FireTypeUnitController",
+      "Position -> FirePositionController",
+      "LinkTeam -> FireLinkTeamController",
+      "FireModule -> FireController",
+      "ApparenceModel -> FireApparenceController",
+      "FxModule -> FireFxController"
+    ],
+    "Smoke_Fumi152mm_94132": [
+      "TypeUnit -> SmokeTypeUnitController",
+      "LinkTeam -> SmokeLinkTeamController",
+      "Position -> SmokePositionController",
+      "SmokeModule -> SmokeController",
+      "ApparenceModel -> SmokeApparenceController",
+      "FxModule -> SmokeFxController"
+    ],
+    "all_ControllerName_counts_containing_Fire_Smoke": {
+      "FireTypeUnitController": 10,
+      "FirePositionController": 8,
+      "FireLinkTeamController": 1,
+      "FireController": 10,
+      "FireApparenceController": 9,
+      "FireFxController": 1,
+      "SmokeTypeUnitController": 15,
+      "SmokePositionController": 10,
+      "SmokeLinkTeamController": 1,
+      "SmokeController": 12,
+      "SmokeApparenceController": 15,
+      "SmokeFxController": 1
+    },
+    "module_sets": {
+      "Fire_* (8)": [
+        "TypeUnit",
+        "Position",
+        "LinkTeam",
+        "FireModule",
+        "ApparenceModel",
+        "FxModule"
+      ],
+      "Smoke_* (10 of 14)": [
+        "TypeUnit",
+        "LinkTeam",
+        "Position",
+        "SmokeModule",
+        "ApparenceModel",
+        "FxModule"
+      ],
+      "Smoke_* no FxModule (4)": [
+        "Smoke_FumiIncendie #59029",
+        "Smoke_FumiNapalmleger #108760",
+        "Smoke_FumiNapalm #108802",
+        "Smoke_FumiNapalmlourd #109801"
+      ],
+      "Missile_* (328 of 360)": [
+        "TypeUnit",
+        "Flags",
+        "Position",
+        "LinkTeam",
+        "Experience",
+        "ApparenceModel",
+        "GuidedMissile",
+        "MouvementHandler"
+      ],
+      "Missile_* +Damage (32 of 360)": "同 8 槽 + Damage（9 槽）",
+      "Building_FOB_* (23)": "23 槽完整兵卡（见 evidence）"
+    }
+  },
+  "t34_snapshot": {
+    "unit": "Unit_T34_85M #19914 (TUniteAuSolDescriptor)",
+    "module_count": 25,
+    "linkteam_slot_key": "LinkTeam",
+    "linkteam_slot_index_0_based": 6,
+    "linkteam_slot_index_1_based": 7,
+    "linkteam_value": "#20864 TLinkTeamModuleDescriptor",
+    "linkteam_controller": "LinkTeamController",
+    "is_direct_descriptor": true,
+    "selector": null,
+    "outgoing_refs": 0,
+    "siblings_same_value": [
+      "Unit_T34B #19913",
+      "Unit_T34_85M1 #19915"
+    ],
+    "sharing": {
+      "owners_total": 2587,
+      "TUniteAuSolDescriptor": 2204,
+      "TUniteDescriptor": 383
+    }
+  },
+  "related_classes": [
+    {
+      "class": "TLinkAllianceModuleDescriptor",
+      "instances": 1,
+      "id": 114254,
+      "ControllerName": "LinkAllianceController",
+      "note": "兄弟类；被 2 个 TModularUnitDescriptor 的 Modules['LinkAlliance'] 引用；不可与本类混淆"
+    },
+    {
+      "class": "TCompanyUnitModuleDescriptor",
+      "instances": 2227,
+      "note": "公司编制链接（CompanyDescriptor），独立槽 CompanyUnit；与本类无关"
+    },
+    {
+      "class": "TModuleSelector",
+      "instances": 10918,
+      "note": "本类不是 selector；全库 33 种 selector controller 名里无 LinkTeam*"
+    }
+  ],
+  "method": {
+    "data": "data/ndf/everything.ndfbin（126,019 对象 / 375 类 / 1,996 属性）用 core/ndf.py + core/ndf_explore.py 只读解析；全库入边扫描覆盖每个对象的所有属性（递归 List/Map/MapList）。",
+    "validation": "脚本输出与 schema_reference.json、class_schema_all.json、UNIT_SCHEMA.md 的 objects=3 / 1 property 对账一致；T-34 槽 7 与旧档案一致；仅入边计数按本次重算纠偏。",
+    "community": "WGRD-Mod-Toolkit docs 全目录 team/link 0 命中；rd_mod 文档/代码 hits 见 sources；EXE 字符串与 RTTI 已查；3DM 帖与 TK3600 wiki 仅搜索摘要/cheatsheet。"
+  }
+}

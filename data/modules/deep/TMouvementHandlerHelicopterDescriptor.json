@@ -1,0 +1,631 @@
+{
+  "class": "TMouvementHandlerHelicopterDescriptor",
+  "title_zh": "直升机移动处理器描述符（MouvementHandler · Helicopter）",
+  "status": "needs_user",
+  "confidence": "推测",
+  "confidence_note": "数据面确定：69 实例、16 声明属性、填充、全部数值分布与换算、引用/共享、262 单位覆盖、WeaponSabordAngle=TTurretTwoAxisDescriptor.AngleRotationBase 39/39、CriticalEffectModule=#43694 69/69 均为 data/ndf/everything.ndfbin 全库回算。含义与公式面多为推测：字段语义来自 WGRD Mod Toolkit / rd_mod / WARNO 字典 / EXE 字符串与 RTTI，未做函数级反汇编、未启动游戏，tests 全 not_run。",
+  "summary": "直升机专属移动处理器：69 个实例（#43702–#45159）经 69 个 TModuleSelector.Default 一对一覆盖 262 个 TUniteAuSolDescriptor 直升机；存前进/爬升/侧向速度、加减速、半转、周期变距与尾桨机动、G/倾角、质量/旋翼面积、暴击表引用及可选炮门角。计数/引用/换算/取值是回库重算；运行时公式未实测。",
+  "what_it_does": "直升机专属的移动处理器描述符，是 `MouvementHandlerController` 槽的实现类。69 个实例经各自唯一的 `TModuleSelector.Default` 覆盖 262 个 `TUniteAuSolDescriptor` 直升机，保存最大/爬升/侧向速度、加减速、半转时间、周期变距与尾桨（扭矩）机动、G 上限/最大倾角、质量/旋翼面积、暴击表引用，另有 13 个实例带可选的炮门（sabord）角。它不存模型、武器、飞行高度（高度在 TPositionModuleDescriptor 的 LowAltitudeFlyingAltitude / NearGroundFlyingAltitude）；运行时由 EXE 中的 `TMouvementHandlerHelicopter` 与 `THelicopterSolverNonYawState`/`THelicopterParamsCanHaveThrustTable` 一类原生求解器消费（RTTI 字符串证据，未做函数级验证）。换算：Maxspeed/UpwardSpeed/加减速 raw÷52 = km/h 或 km/h/s；MaxInclination 直接是度；WeaponSabordAngle 是弧度；Cyclic/Torque/GFactor/Mass/RotorArea 为无官方换算的系数/物理量。",
+  "how_to_use": "先选同档模板：轻型侦察/攻击用 #43768（OH-58/206 族 9 单位，Maxspeed 220、Cyclic 130/Torque 110）或 #43796（AH-1 族 11 单位，280、130/110）；通用运输用 #43758（UH-1H 族 12，220）或 #44228（Mi-8/17 族 23，250）；武装用 #44442（Mi-24 族 17，330）或 #43854（AH-64 族 5，280）；重型运输用 #44081（CH-47 族 5，320）或 #44453（Mi-26/Mi-6 族 4，300）。只改一个单位：clone handler，并同时 clone 该单位 Modules['MouvementHandler'] 指向的 TModuleSelector（Selection 沿用共享 [#34410]、ControllerName 保持 'MouvementHandlerController'），改新 selector.Default→新 handler，再把该单位 Modules['MouvementHandler'] 换成新 selector；直接改共享 handler 会连带 1–23 个单位。改数值：Maxspeed/UpwardSpeed 用 目标km/h×52；MaxAcceleration/MaxDeceleration 用 目标km/h/s×52；MaxInclination 直接写度；TempsDemiTour 写秒；WeaponSabordAngle 只在单位有侧射炮塔弧心（TTurretTwoAxisDescriptor.AngleRotationBase）时按弧度照抄；CriticalEffectModule 与单位 CriticModule 是两条路，改暴击表要 clone #43694 并同时接两条路。每次只动一类量（速度/机动/受击表），并核对 unit.UnitMovingType=6 与 unit.VitesseCombat。",
+  "key_fields": [
+    {
+      "name": "ControllerName",
+      "type": "TableString",
+      "meaning": "描述符的控制器名。69/69 = `MouvementHandlerController`，与挂它的 TModuleSelector.ControllerName 相同；不是 Modules 的槽键（`MouvementHandler`），也不是类名。引擎按 controller token 分派（EXE 字符串表有 `MouvementHandlerController`）。",
+      "typical": "69/69 = `MouvementHandlerController`；69 个 selector 的 ControllerName 也全部相同。",
+      "edit_tip": "保持原值。克隆或新造 handler 时保留；写错成槽键/类名时 selector 与模块无法配对（未测具体报错）。"
+    },
+    {
+      "name": "UnitMovingType",
+      "type": "Int32",
+      "meaning": "移动类别枚举，6 = 空中。必须与所在单位 `TUniteAuSolDescriptor.UnitMovingType` 相同；固定翼也用 6（它不区分直升机和固定翼，靠 handler 类区分）。",
+      "typical": "69/69 = 6；被覆盖的 262 个单位 262/262 = 6。全库 2,204 个 AuSol 中 6 共 541 个 = 262 直升机 + 279 固定翼。",
+      "edit_tip": "直升机保持 6，不要改成陆上类型。若单位字段与 handler 不一致，先核两处。UnitMovingType=6 的 AuSol 单位只有 541 个，全部另有直升机/固定翼 handler。"
+    },
+    {
+      "name": "Maxspeed",
+      "type": "Float32",
+      "meaning": "最大前进速度（raw）。km/h = raw ÷ 52（Toolkit values-and-ownership 的 converted speed；ResidentMario notebook 做 `Maxspeed / 52`）；这是单位卡与 Steam 补丁公告使用的速度（如 UH-1H 220、Mi-2 200、Mi-26 300、Bell 412 260 的公告与库值吻合）。",
+      "typical": "20 档 9360–18200 → 180–350 km/h，中位 14040=270。最常见 15600=300（13 个 handler）、11440=220（9）、13000=250（7）。例：UH-1H #43758 11440=220；AH-64A #43854 14560=280；Mi-24 #44442 17160=330；AH-1W #43844 18200=350（最快）；Mi-4 #44612 9360=180（最慢）。",
+      "edit_tip": "新值 = 目标 km/h × 52（原版全是 52 的整数倍）。注意单位对象另有 `VitesseCombat`（本库只有 13000/16900/20800 = 250/325/400 三档；230/262 与 Maxspeed 不等）：rd_mod 的 FPV 改装把两者一起设为 速度×52，建议同步；只改 Maxspeed 是否会被 VC 限速未测（MH-T1）。"
+    },
+    {
+      "name": "UpwardSpeed",
+      "type": "Float32",
+      "meaning": "垂直爬升速度（raw）。Toolkit：climb speed，registered controls use km/h → km/h = raw ÷ 52（数据也全落在 52 的整数倍或半档 3250=62.5 上）。rd_mod 注释明确它是 speed limit，不是加速度或转向率。",
+      "typical": "7 档 1300–3900 → 25–75 km/h：2080=40（21 个 handler）、3900=75（20）、2600=50（12）、3120=60（7）、1560=30（4）、3250=62.5（3）、1300=25（2）。例 UH-1H 2080=40；AH-64 3900=75；UH-1B #45014 1300=25。",
+      "edit_tip": "raw = km/h × 52。rd_mod 曾把 LateralSpeed 2600→13000、UpwardSpeed 2080→10400（×5）后出现出生速度 NaN / C++ Runtime Error；只回退这两个字段后恢复正常（PID12332）。两项未分别隔离 → 一次只改一个、从小到大测（MH-T2）。"
+    },
+    {
+      "name": "LateralSpeed",
+      "type": "Float32",
+      "meaning": "侧向（左右平移）速度输入/上限。Toolkit：Lateral-motion input. No km/h conversion is established；但本库 69/69 = 2600，按 /52 恰为 50 km/h；rd_mod 把它与 UpwardSpeed 同列为 speed limits。",
+      "typical": "69/69 恒 2600（唯一值；raw/52=50 km/h，换算未获官方确认）。",
+      "edit_tip": "全库常量，没有原版对照；不要把 2600 当加速度或转向系数。改它需先克隆；大幅放大有 rd_mod 记录的崩溃风险（与 UpwardSpeed 的组合，未隔离）。"
+    },
+    {
+      "name": "MaxAcceleration",
+      "type": "Float32",
+      "meaning": "最大加速度上限（raw）。换算 km/h/s = raw ÷ 52（Toolkit：Acceleration or braking → km/h/s；ResidentMario notebook 也 /52）。",
+      "typical": "3 档：1040=20（31 个 handler）、2080=40（30）、1560=30（8）。例 UH-1H 1040=20；AH-1E 2080=40；AH-64 1560=30。",
+      "edit_tip": "raw = 目标 km/h/s × 52。与 MaxDeceleration 成对改；原版唯一不对称是 #44404（MD_500_Rocket_NK：加速 1560 / 减速 2080）。改后测 0→顶速时间和急停距离（MH-T7）。"
+    },
+    {
+      "name": "MaxDeceleration",
+      "type": "Float32",
+      "meaning": "最大减速度上限（raw），km/h/s = raw ÷ 52；rd_mod FPV 用 `MaxDeceleration=10400`（200 km/h/s）做俯冲刹车积分（fpv.md:477），说明 native 物理确实把它当减速度用。",
+      "typical": "1040=20（31）、2080=40（31）、1560=30（7）。除 #44404 外其余 68 个与 MaxAcceleration 相等。例 UH-1H 1040=20；AH-64 1560=30；AH-1E 2080=40。",
+      "edit_tip": "同 MaxAcceleration。改大提高刹停能力，也可能影响悬停/进入阵位（未测）；与加速度成对。不需要其它换算。"
+    },
+    {
+      "name": "TempsDemiTour",
+      "type": "Float32",
+      "meaning": "半转/转向时间输入（秒）。Toolkit：Half-turn time (TempsDemiTour) = Turning-time input；ResidentMario 把列改名为 TimeHalfTurn。值越小转向越快。",
+      "typical": "只有 2.0（39 个 handler）与 5.0（30 个）；中位 2。例 AH-1E/AH-64/A109/OH-58 2.0；UH-1H/Mi-24/Mi-8/CH-47/Mi-26 5.0。",
+      "edit_tip": "单位是秒，不是弧度/帧。rd_mod 做 5× 机动时把它 2→0.4（÷5）。是否严格等于 180° 用时未证；与 Cyclic/Torque/GFactor 分开测（MH-T3）。"
+    },
+    {
+      "name": "CyclicManoeuvrability",
+      "type": "Float32",
+      "meaning": "周期变距（cyclic pitch，俯仰/滚转）响应输入，无量纲系数。Toolkit：CyclicManoeuvrability = Pitch/cyclic response input。越大越敏捷。",
+      "typical": "7 档 40–130，中位 100：130（17）、80（13）、100（12）、40（8）、110（8）、90（7）、60（4）。AH-1E 130、AH-64 100、A109 110、UH-1H 80、Mi-24 80、Mi-26 40。",
+      "edit_tip": "无量纲，不要加单位/换算。rd_mod FPV 中 130→650（×5）时飞行可运行（同批改多项，未隔离）；单字段效应未测。"
+    },
+    {
+      "name": "TorqueManoeuvrability",
+      "type": "Float32",
+      "meaning": "尾桨/反扭矩（yaw）响应输入，无量纲。Toolkit：TorqueManoeuvrability = yaw response input。越大偏航越灵活。",
+      "typical": "6 档 30–120，中位 80：60（17）、100（15）、120（12）、80（10）、30（8）、110（7）。AH-1E 110、AH-64 100、A109 120、UH-1H 60、Mi-24 60、Mi-26 30。",
+      "edit_tip": "无量纲；与 Cyclic 配套，rd_mod 曾 110→550（×5）。不要与「Torque」写反/漏写。"
+    },
+    {
+      "name": "GFactorLimit",
+      "type": "Float32",
+      "meaning": "过载上限（G）。Toolkit 把 GFactorLimit 与 MaxInclination 并列为 aircraft turning and bank constraints；WARNO 数据字典对同名字段只说 'Controls movement in some way, though in what way is uncertain'。推测是转弯/拉 G 的约束。",
+      "typical": "5 档 1.8–3.5：2.5（22）、3.5（18）、1.8（12）、2.2（10）、3.0（7）。AH-1E 3.5、AH-64 3.0、UH-1H 2.2、Mi-24 2.5、Mi-26 1.8。float32 存储显示 1.7999999523162842 / 2.200000047683716，按 1.8 / 2.2 写。",
+      "edit_tip": "G 值，不是弧度；不要换算。rd_mod 曾 2.5→12.5（×5）且可飞行（未隔离）；与 MaxInclination 不是同一字段。"
+    },
+    {
+      "name": "MaxInclination",
+      "type": "Float32",
+      "meaning": "最大倾角/坡度（度）。Toolkit：aircraft turning and bank constraints；rd_mod 在 5× 机动实验里明说「MaxInclination 保持 89°，不将角度上限乘成 445°」→ 是度，不是弧度。",
+      "typical": "4 档：89（49）、60（12）、80（7）、75（1）。UH-1H/AH-64/Mi-24 89；Super Puma 80；Mi-26/CH-47/Mi-8 60；SA330B Puma 75。",
+      "edit_tip": "直接写度。别写 1.55（那是 rad），也别随转速/机动倍率一起放大。"
+    },
+    {
+      "name": "Mass",
+      "type": "Float32",
+      "meaning": "机体质量（推测 kg）。数值量级近似最大/任务重量档：UH-1H 4100、AH-1 4300、AH-64 8500、Mi-24 11000、Mi-8 12000、CH-47 22000、Mi-26 50000。推测参与升力/加速/机动求解。WARNO 字典只说 'Controls movement in some way... uncertain'。",
+      "typical": "15 档 1800–50000：1800（11）、4100（10）、12000（9）、5300（6）、7000（6）、22000（5）、3000（4）、4300（3）、10000（3）、50000（3）、3700（2）、8000（2）、8500（2）、11000（2）、2500（1）。CH-53、Super Frelon 也填 50000 → 粗档位/占位，不应按实车质量逐架解读。",
+      "edit_tip": "改它无实车参照；与 RotorArea 一起观察。原版 69 个 handler 只有 31 种（去掉 Maxspeed 的）物理 tuple，说明是一组预置档位。单位未获引擎证实；rd_mod FPV 未改 Mass/RotorArea。测法见 MH-T4。"
+    },
+    {
+      "name": "RotorArea",
+      "type": "Float32",
+      "meaning": "旋翼桨盘总面积（推测 m²）。量级吻合实车：Mi-24 235 ≈ π·8.65² m²；Mi-26 800 ≈ π·16² m²；CH-47 双旋翼合计 520。推测参与升力计算。",
+      "typical": "15 档 80–800：85（11）、153（10）、177（8）、128（6）、225（5）、520（5）、90（4）、380（4）、140（3）、210（3）、800（3）、150（2）、168（2）、235（2）、80（1）。UH-1H 153、AH-64 168、Mi-24 235、CH-47 520、Mi-26 800。CH-53/Super Frelon 也 800 → 粗档位。",
+      "edit_tip": "同 Mass：只作粗档位；改时成组观察（MH-T4）。不要和航程/燃油混。"
+    },
+    {
+      "name": "CriticalEffectModule",
+      "type": "ObjectReference",
+      "meaning": "指向直升机的暴击/受击后果表。69/69 → TCriticalEffectModuleDescriptor #43694 `CriticalEffectModule_Helico`。该表 Front 4 条（LimitPrecision×2、RemoveAmmo、DisableShoot）、Sides 4 条（ReduceSpeed、LoseFuel×2、AddDamages 2.0）、Rear 3 条（ReduceHelicoManiability 0.25×60s、Disrupt 10s、DieDieDie）、无地形表、Bounds {1:10}、Timer 5.0。",
+      "typical": "69/69 一个目标 #43694。262 个单位的 Modules['CriticModule']（selector #30794）Default 也 → #43694。#43694 的入边 = 69 个 handler 字段 + 1 个 selector #30794。",
+      "edit_tip": "要换受击表：克隆 #43694 以及被改的 TCriticalEffect_*（不要原地改）；同时改 Unit.Modules['CriticModule'] 与 handler 的 CriticalEffectModule 两条路，因为哪条驱动哪种暴击未证（CM-T1、MH-T6）。别把字段名写成槽键 CriticModule 或 controller CriticalEffectController。"
+    },
+    {
+      "name": "WeaponSabordAngle",
+      "type": "Float32",
+      "meaning": "可选。炮门/侧射基方位角（法语 sabord = 舷侧炮门/炮窗），弧度。对 39/39 个有该字段的单位，数值精确等于单位 TTurretTwoAxisDescriptor.AngleRotationBase（水平射界中心/弧心，0=机头正前）；那些单位的侧射弧也确实朝侧向（大多 80° 总弧、弧心 90°）。推测用来让移动处理器知道侧炮位/侧射朝向（整机转向对准）。",
+      "typical": "13/69 个 handler（39/262 单位）有值；1.570796 = 90°（11 handler / 37 单位）、2.094395 = 120°（#44675 Mi-8P）、4.712389 = 270°（#43955 Alouette III KCar SA）。37 个单位写 90°（其中 #44868 的 S70/UH-60JA 这 2 个单位的炮塔总弧是 360° 全周，其余 35 个是 80° 弧）；Mi-8P 是 120°+120°；Alouette III KCar 是 270°+80°。其余 56 个 handler 没有该属性（不是 0）。",
+      "edit_tip": "可选，无侧炮位就不要写（不要补 0，缺省语义未知）。有则该值 = 炮塔 AngleRotationBase 的弧度副本；改炮塔弧心时同步改它（MH-T5）。它不是射界宽度（宽度在炮塔 AngleRotationMax）、不是俯仰角、不是 G。"
+    }
+  ],
+  "relations": {
+    "references": [
+      "TCriticalEffectModuleDescriptor — CriticalEffectModule 69/69 → #43694 `CriticalEffectModule_Helico`（无其它 ObjectReference 出边）"
+    ],
+    "referenced_by": [
+      "TModuleSelector.Default — 69 条，每个 handler 恰 1 条（1:1）；69 个 selector 全部被单位使用，ControllerName 全为 `MouvementHandlerController`，Selection 全为共享 filter [#34410]（OR: ParamId 11∈{1,2}）；每个 selector 服务 1–23 个单位。",
+      "TUniteAuSolDescriptor.Modules['MouvementHandler']（间接）— 262 个单位各恰好 1 条，全部 UnitMovingType=6；262/262 同时有 Modules['HeliApparence']→#30805；无其它类、无直挂引用。",
+      "无其它引用路径：全库 ObjectReference/List/MapList 递归扫描只找到上述 69 条 TModuleSelector.Default；没有 TUniteDescriptor/Company 直挂。"
+    ],
+    "in_t34": "不在 T-34 链。T-34 #19914 的 Modules['MouvementHandler'] → TModuleSelector #22640 → TMouvementHandlerLandVehicleDescriptor #36088（陆上类）；T-34 没有 HeliApparence，也没有本类实例。"
+  },
+  "pitfalls": [
+    "共享极重，先克隆 handler + selector：69 个 handler 各被 1–23 个单位共用（#44228 23、#44442 17、#43880 15、#44612 14、#44205 13、#43758 12、#43796 11…）。只 clone handler 而不换 selector 没用；只把 selector.Default 改到新 handler 会让同 selector 的全部单位一起变。单单位隔离要同时 clone handler 与 selector（Selection 可继续共享 #34410），再换 unit.Modules['MouvementHandler']。",
+    "最大速度是两处数据：handler.Maxspeed（卡面/补丁速度=raw/52）与 unit.VitesseCombat（全库三档 13000/16900/20800=250/325/400 km/h；230/262 与 Maxspeed 不等）。rd_mod 改 FPV 时两处都设 speed×52；只改 Maxspeed 是否被 VitesseCombat 限速未证（MH-T1）。",
+    "LateralSpeed / UpwardSpeed 是速度上限，不是加速度/转向：rd_mod build_data.py 的注释 + fpv.md 3.26：两者一起 ×5（2600→13000、2080→10400）导致出生时原生速度 NaN / C++ Runtime Error；只回退这两项后恢复。未分别隔离，别把它们一起大幅放大（MH-T2）。",
+    "MaxInclination 是度，GFactorLimit 是 G：89/80/75/60 直接写，不要写 radians（1.55）；rd_mod 明说「不要乘成 445°」。两者都不随 5× 机动一起放大。",
+    "WeaponSabordAngle 不是射界宽度：13/69 个 handler 有值；39/39 个有值单位等于其 TTurretTwoAxisDescriptor.AngleRotationBase（弧心，rad）。它是可选的；没有侧炮位就省略（不要补 0）；改炮塔弧心要同步。不是 G、不是俯仰、不是 AngleRotationMax（后者才是总弧宽）。",
+    "CriticalEffectModule 共享且双路径：69/69 → #43694；262 个单位的 CriticModule selector #30794 → 也是 #43694（#43694 的入边只有 69 个 handler 字段 + #30794）。改它必须 clone 并同时改 unit CriticModule 和 handler.CriticalEffectModule；哪条驱动战斗暴击未证（CM-T1、MH-T6）。",
+    "四个名字别混：槽键 = MouvementHandler；controller = MouvementHandlerController；类 = TMouvementHandlerHelicopterDescriptor；字段 CriticalEffectModule（不是 CriticModule，后者是 unit 槽键）。selector 的 ControllerName 必须与 handler 的 ControllerName 同为 MouvementHandlerController。",
+    "selector 的 filter 是共享的：#34410 是 OR(ParamId 11=1, ParamId 11=2)，被许多类/selector 共用；别原地改它。新 selector 的 Selection 继续指 #34410 即可。每个 handler 恰好 1 个 selector（1:1），没有「同一 handler 多个 selector」的情况。",
+    "UnitMovingType=6 不等于「直升机」：固定翼同样写 6；全库 541 个 AuSol 空中单位 = 262 直升机 + 279 固定翼（另外 541 个 Company_* TUniteDescriptor 也写 6 但不挂 MouvementHandler）。按 handler 类名区分，不要按 6 选类。",
+    "质量/旋翼面积是粗档位：只有 31 种（除 Maxspeed）物理 tuple，Mass 15 档、RotorArea 15 档；CH-53、Super Frelon、Mi-26/Mi-6 都填 50000/800，明显是档位/占位而非逐架实测。别按实车数据「修正」后以为只是显示值；是否真参与升力解算未证（MH-T4）。",
+    "没有 _ShortDatabaseName / ClassNameForDebug：69 个 handler 都没有这两个字段，不能靠名字搜索/引用；用 id 或它服务的单位族识别（例：#44442=Mi-24，17 单位）。",
+    "高度不在本类：LowAltitudeFlyingAltitude / NearGroundFlyingAltitude 在 TPositionModuleDescriptor（全库搜索确认）；飞行高度/悬停高度不要在本类找。",
+    "TempsDemiTour 是秒（2 或 5），不是弧度/帧；rd_mod 5× 机动时 2→0.4（÷5）。是否字面 180° 用时要实验（MH-T3）。",
+    "GFactorLimit 浮点噪声：1.8 存成 1.7999999523162842、2.2 存成 2.200000047683716（float32）；编辑/比较时按 1.8/2.2，别误认为新值或精度要求。",
+    "旧浅层文档的几处不准确：旧 04-move-sense 说 MaxInclination「疑为度」→ 已由 rd_mod 证实是度；WeaponSabordAngle「语义待确认」→ 本轮与 AngleRotationBase 39/39 对上；旧文没提 VitesseCombat 的三档差异。引用旧数据时以本轮为准。"
+  ],
+  "evidence": [
+    "全库重算（data/ndf/everything.ndfbin，Build 131544，375 类 / 126,019 对象 / 2,204 个 TUniteAuSolDescriptor）：TMouvementHandlerHelicopterDescriptor（class_id=120）69 个对象，id 43702–45159（全部唯一）；16 个声明属性：ControllerName、Maxspeed、UnitMovingType、CyclicManoeuvrability、GFactorLimit、LateralSpeed、Mass、MaxInclination、RotorArea、TorqueManoeuvrability、UpwardSpeed、CriticalEffectModule、TempsDemiTour、MaxAcceleration、MaxDeceleration、WeaponSabordAngle。没有 _ShortDatabaseName / ClassNameForDebug。",
+    "填充率（69 个实例）：ControllerName 69、Maxspeed 69、UnitMovingType 69、CyclicManoeuvrability 69、GFactorLimit 69、LateralSpeed 69、Mass 69、MaxInclination 69、RotorArea 69、TorqueManoeuvrability 69、UpwardSpeed 69、CriticalEffectModule 69、TempsDemiTour 69、MaxAcceleration 69、MaxDeceleration 69；WeaponSabordAngle 仅 13/69（18.8%）。与 schema_reference 一致。",
+    "引用图：递归扫描全库所有 ObjectReference/List/MapList，指向 69 个 handler 的入边只有 TModuleSelector.Default ×69——每个 handler 恰 1 条，每个 selector 的 Default 恰指向 1 个 handler；无其它类、无单位直挂。69 个 selector 全部被单位使用；ControllerName 全为 `MouvementHandlerController`，Selection 全为共享 filter #34410（TModuleSelectorFilter.Condition=#47305 → OR(#47302 ParamId11=1, #47303 ParamId11=2)）。每个 selector 服务 1–23 个单位。",
+    "覆盖：解析 2,204 个 AuSol 的 Modules['MouvementHandler']→selector→Default：262 个落到本类，各恰好 1 条；其余 1,663 落到 TMouvementHandlerLandVehicleDescriptor、279 落到 TMouvementHandlerAirplaneDescriptor。262 个的 UnitMovingType 全 6，262/262 同时有 Modules['HeliApparence']→THeliApparenceModuleDescriptor #30805。全库 AuSol UnitMovingType=6 共 541=262+279；另有 541 个 Company_* TUniteDescriptor 也写 6，但不挂 MouvementHandler。",
+    "共享分布：handler→单位数 = 1×23、2×13、3×12、4×7、5×4、9×2，6/11/12/13/14/15/17/23 各 1；合计 69 handlers / 262 units。≥9 的：#44228 23（Mi-8/17 族，含 Unit_MI_17 #20432）、#44442 17（Mi-24 族，Unit_MI24_Hind #20417）、#43880 15（MD500/Bo105/AH-6C 等轻侦察）、#44612 14（Mi-4 族，Unit_MI_4 #20448）、#44205 13（Mi-2 族）、#43758 12（UH-1H 族，Unit_UH1H_Huey #20527）、#43796 11（AH-1 族，Unit_AH1E_Cobra #20306）、#43768 9（OH-58/206 族，Unit_OH58D_Kiowa #20483）、#44179 9（Gazelle 族）。",
+    "性状分档：69 个 handler 去掉 Maxspeed 后只有 31 种 (Mass, RotorArea, MaxAcceleration, MaxDeceleration, Cyclic, Torque, GFactor, MaxInclination, TempsDemiTour, UpwardSpeed, LateralSpeed) tuple；含 Maxspeed 后 58 种全 tuple；23 个 handler 只服务 1 个单位。",
+    "值分布（raw，括号为换算）：Maxspeed 20 档 9360–18200 → 180–350 km/h（15600/300×13、11440/220×9、13000/250×7、13520/260×6、14560/280×4；最快 #43844 AH-1W 18200=350，最慢 #44612 Mi-4 9360=180）；UpwardSpeed 7 档 1300–3900 → 25–75（2080/40×21、3900/75×20、2600/50×12、3120/60×7、1560/30×4、3250/62.5×3、1300/25×2）；CyclicManoeuvrability 40–130（130×17、80×13、100×12、40×8、110×8、90×7、60×4）；TorqueManoeuvrability 30–120（60×17、100×15、120×12、80×10、30×8、110×7）；GFactorLimit 1.8/2.2/2.5/3.0/3.5（2.5×22、3.5×18、1.8×12、2.2×10、3.0×7）；MaxInclination 89×49、60×12、80×7、75×1；Mass 1800–50000（15 档：1800×11、4100×10、12000×9、5300×6、7000×6、22000×5、3000×4、4300×3、10000×3、50000×3、3700×2、8000×2、8500×2、11000×2、2500×1）；RotorArea 80–800（15 档：85×11、153×10、177×8、128×6、225×5、520×5、90×4、380×4、140×3、210×3、800×3、150×2、168×2、235×2、80×1）；LateralSpeed 2600×69；TempsDemiTour 2×39 / 5×30；MaxAcceleration 1040×31 / 2080×30 / 1560×8（20/40/30 km/h/s）；MaxDeceleration 1040×31 / 2080×31 / 1560×7（唯一不等 #44404：1560→2080）；CriticalEffectModule #43694×69。",
+    "Sabord 专项：WeaponSabordAngle 13/69（39/262 单位）——1.5707963705062866（π/2，90°）×11 handler / 37 单位、2.094395160675049（2π/3，120°）×1（#44675→Unit_MI_8P #20460）、4.71238899230957（3π/2，270°）×1（#43955→Unit_Alouette_III_KCar_SA #20331）。39/39 有值单位的唯一带 AngleRotationBase 的 TTurretTwoAxisDescriptor 的该值与 handler 值严格相等（<1e-4）；其余 64 个有 TwoAxis 炮塔的直升机单位 AngleRotationBase 全缺省、159 个无 TwoAxis。对应炮塔弧：11 个 handler 为 80° 总弧（10 个弧心 90°、#43955 弧心 270°）；#44675 弧心 120°、总弧 120°；#44868 的 S70/UH-60JA 为 360° 全周、弧心仍 90°。",
+    "VitesseCombat 专项：262 个单位全有；仅 3 档 13000×130（250 km/h）、20800×114（400）、16900×18（325）。与同单位 handler.Maxspeed 相等 32/262（恰为 6 个 Maxspeed 为 13000 的 handler 族），不等 230。例：UH-1H #43758 11440=220 vs 13000=250；Mi-24 #44442 17160=330 vs 13000=250；AH-64 #43854 14560=280 vs 16900=325；AH-1E #43796 14560=280 vs 20800=400。",
+    "CriticalEffectModule 专项：69/69 → TCriticalEffectModuleDescriptor #43694（_ShortDatabaseName='CriticalEffectModule_Helico'；ControllerName='CriticalEffectController'；EffectsOnFront=[#55605 LimitPrecision, #55606 LimitPrecision(LimitOnMG), #55607 RemoveAmmo, #55608 DisableShoot]；EffectsOnSides=[#55609 ReduceSpeed, #55610 LoseFuel, #55611 LoseFuel, #55612 AddDamages]；EffectsOnRear=[#55613 ReduceHelicoManiability, #55614 Disrupt, #55615 DieDieDie]；Bounds {1:10}；TerrainCriticalEffectTimer 5.0；无 EffectsFromTerrain）。#43694 入边 = 69 handler.CriticalEffectModule + 1 selector #30794；#30794 被 262 个单位的 Modules['CriticModule'] 引用。关键参数：#55613 Multiplier 0.25/TimeOut 60；#55614 TimeOut 10；#55609 ReduceSpeed Multiplier 0.5/60；#55612 AddDamages 2.0；#55611 LoseFuel LossRatio 1.0。",
+    "EXE 只读检查（D:/Program Files/Epic Games/WargameRedDragon/WarGame3.exe，30,103,040 B，未改）：字符串表在 0x15c8018–0x15c8220 有 CyclicManoeuvrability/GFactorLimit/LateralSpeed/Mass/MaxInclination/RotorArea/TorqueManoeuvrability/UpwardSpeed、TMouvementHandlerHelicopterDescriptor、WeaponSabordAngle；RTTI（archive/shelved/reverse_engineering/re_rtti.txt:8816-8823）有 TMouvementHandlerHelicopter、TMouvementHandlerHelicopterDescriptor、TMethodCallbackHolder<TMouvementHandlerHelicopter>、TProperty<M/I…>，其邻居是 TCommandSolver<THelicopterSolverNonYawState, THelicopterParamsCanHaveThrustTable<…>> 的 TBaseWaypointScorer、TWaypointScorer<THelicoAttitudeScorer>。→ 有原生直升机运动求解器；没有函数级反汇编，字段公式未证。",
+    "rd_mod FPV 证据：fpv.md §3.25–3.26（第 419–435 行）记 5× 机动配置（MaxAcceleration/MaxDeceleration 2080→10400、Cyclic 130→650、Torque 110→550、LateralSpeed 2600→13000、UpwardSpeed 2080→10400、GFactor 2.5→12.5、TempsDemiTour 2→0.4 秒；MaxInclination 89° 不变；Mass/RotorArea/Maxspeed 保留）导致出生后原生速度 NaN / C++ Runtime Error；只把 LateralSpeed、UpwardSpeed 恢复供体值 2600/2080 后 PID12332 正常完成 25→80 m 爬升与右键移动。build_data.py:207-212 注释：LateralSpeed/UpwardSpeed are speed limits, not acceleration or turning rates；同文件 :219/:289 把 Maxspeed 与 VitesseCombat 都设 speed×52。fpv.md:473 说原生直升机 Maxspeed 与 VitesseCombat 用每 km/h ×52 的尺度（200 → 10400）。",
+    "换算/社区对照：Toolkit movement-sensors.md §Aircraft and helicopters（UpwardSpeed=climb speed, registered controls use km/h；LateralSpeed=no km/h conversion established；Cyclic/Torque=pitch/cyclic and yaw response；GFactorLimit/MaxInclination=turning and bank constraints）；values-and-ownership.md（Converted speed km/h=raw/52；accel/braking 同）；ResidentMario wargame-data notebook 05（Maxspeed/52、UpwardSpeed/52、MaxAcceleration/52；重命名 TempsDemiTour→TimeHalfTurn；最终删除 VitesseCombat）；官方补丁公告（Steam 2014-04 多条 + v.130278 patch notes）：Mi-2 220→200、Mi-26 250→300、Bell 412 260、UH-1H 220 与库值 #44205/#44478 10400、#44453 15600、#44012 13520、#43758 11440 逐项吻合。",
+    "社区对含义的诚实边界：WARNO-DATA Data Dictionary 对 GFactorLimit/CyclicManoeuvrability/TorqueManoeuvrability/MaxInclination/RotorArea/Mass 均写 'Controls movement in some way, though in what way is uncertain'；3dmgame moddingSuite 指南把 VitesseCombat 注为 'CombatSpeed : determine a unit's locomotion speed ? Might be useless since a proper module already take care of this'；WARNO In Depth Guide 说 land 的 VitesseCombat/RealRoadSpeed 'not being used'。",
+    "真实量级对照（非精确）：UH-1H 4100 kg / 153 m²、Mi-24 11000 / 235（≈π·8.65²）、CH-47 22000 / 520（双旋翼）、Mi-26 50000 / 800（≈π·16²）、AH-64 8500 / 168；但 CH-53 与 Super Frelon 也 50000/800，故 Mass/RotorArea 是粗档位。",
+    "工厂/职能分布（由 data/schema/units.json 的 262 条按 unit 名连接）：Factory 11 直升机 167、10 侦察 45、3 后勤 42、12 海军 8；role：Transport 72、Gunship 52、Recon 44、ATGM 31、Supply 26、Command 16、AA 15、ATGM/AA 6；23 国（US 28、URSS 23、POL 18、FR 15、ITA 14、NK 12、CHI 12、UK 12…）。",
+    "旧档校正：旧 04-move-sense 的「69 实例 / 262 单位 / 69 selector / CriticalEffectModule 全 #43694 / LateralSpeed 恒 2600 / MaxInclination 疑为度」数字均复现；本轮新增/改正：MaxInclination 有 rd_mod 的度证据；WeaponSabordAngle=炮塔 AngleRotationBase 39/39；VitesseCombat 三档 230/262 不等；69 handler→单位共享分布；31 种物理 tuple。"
+  ],
+  "sources": [
+    "docs/modules/DEEP_PLAN.md §2（深度档案字段标准）",
+    "data/reports/schema_reference.json → TMouvementHandlerHelicopterDescriptor（16 属性 / 69 实例 / 填充率 / 初版中文义）",
+    "docs/modules/04-move-sense.md §TMouvementHandlerHelicopterDescriptor（旧浅层；本轮用数据校正/补充）；docs/modules/00-overview.md §1/§3（全局换算口径、共享/模块表）",
+    "docs/UNIT_AUTHORING_GUIDE.md §3.2（模块表）、§3.4 要点（速度 km/h=raw÷52 等显示换算）、§3.6（各类其余模块一句话）",
+    "docs/NDF_DATA_GRAMMAR.md §4.2（Modules=MapList、TModuleSelector）、§4.3（Selection/filter 与 ParamId 11）、§4.4（UnitMovingType 6=空中 541）",
+    "docs/UNIT_SCHEMA.md §其余类（TMouvementHandlerHelicopterDescriptor 69 实例 / 16 属性）",
+    "docs/modules/deep/THeliApparenceModuleDescriptor.json/.md（同 262 架直升机、直挂 #30805）",
+    "docs/modules/deep/TCriticalEffectModuleDescriptor.json/.md（#43694 的完整效果表、两条入边、CM-T1 实验）",
+    "docs/modules/deep/TModuleSelector.json/.md（selector/filter 机制、Slot/Controller 名字）",
+    "docs/modules/deep/TTurretTwoAxisDescriptor.json/.md（AngleRotationBase=水平射界弧心 rad、AngleRotationMax=总弧）",
+    "archive/research/WGRD-Mod-Toolkit-src/Mod-SDK-Public/src/content/docs/parameters/movement-sensors.md §Aircraft and helicopters、§Ground movement（https://github.com/BlackTeaRemos/WGRD-Mod-Toolkit）",
+    "archive/research/WGRD-Mod-Toolkit-src/Mod-SDK-Public/src/content/docs/parameters/values-and-ownership.md §Display units versus stored units",
+    "archive/research/rd_mod-src/fpv.md §3.25–3.26（第 419–435 行；第 473/477 行）；§3.29 等后续显示修订",
+    "archive/research/rd_mod-src/development/docs/DATA_MODEL.md:130（VitesseCombat 与 Maxspeed 是两份数据，必须同步）",
+    "archive/research/rd_mod-src/development/tools/runtime/fpv/build_data.py:206-220,289（×5 各字段；LateralSpeed/UpwardSpeed speed limit 注释；Maxspeed 与 VitesseCombat 都设 speed×52）",
+    "archive/research/rd_mod-src/new schema.md:115（FPV 出生崩溃与锁定修订摘要）",
+    "archive/research/rd_mod-src/modern data/SPEED_MODEL.md（直升机速度维持现实巡航值，不动）",
+    "archive/shelved/docs/FIELD_GLOSSARY.md（旧字段词典：Cyclic/Torque 系数、MaxInclination 度、RotorArea m²、WeaponSabordAngle 待确认）",
+    "archive/shelved/reverse_engineering/re_rtti.txt:8816-8823（TMouvementHandlerHelicopter / Descriptor / TProperty / 直升机 solver RTTI）",
+    "D:/Program Files/Epic Games/WargameRedDragon/WarGame3.exe（只读字符串/RTTI 扫描：属性名簇 0x15c8018–0x15c8220；0x1af4a88–0x1af4d82）",
+    "https://github.com/ResidentMario/wargame-data （README 的直升机字段清单；notebooks/05 data-cleaning：Maxspeed /52、UpwardSpeed /52、MaxAcceleration /52、删除 VitesseCombat）",
+    "https://github.com/dreamfarer/WARNO-DATA/wiki/Data-Dictionary （后继作同名字段：Controls movement in some way, uncertain）",
+    "https://bbs.3dmgame.com/thread-4176597-2-1.html （旧 moddingSuite 指南对 VitesseCombat 的 CombatSpeed 注释）",
+    "https://store.steampowered.com/news/posts?appids=222750%2c58610%2c251060&enddate=1397838178&feed=steam_community_announcements （Steam 2014-04 补丁公告：UH-1 220、Mi-2 200、Mi-26 300 等 km/h）",
+    "https://wargame.fandom.com/wiki/TACOM 与 https://wargame.fandom.com/wiki/OH-1_Ninja （UH-1H 220 km/h、OH-1 280 km/h 的玩家维基对照）",
+    "https://wargame.fandom.com/wiki/Red_Dragon_v.130278_patch_notes （Bell 412 speed to 260 km/h）"
+  ],
+  "tests": [
+    {
+      "id": "MH-T1-maxspeed-vs-vitessecombat",
+      "status": "not_run",
+      "what": "检验 Maxspeed 与 unit.VitesseCombat 谁决定实战/卡面速度。复制 Unit_UH1H_Huey #20527；clone selector #30860 与 handler #43758（克隆 selector 保留 Selection=[#34410]、ControllerName='MouvementHandlerController'，Default→clone handler；unit.Modules['MouvementHandler']→clone selector）。A：仅 handler.Maxspeed 11440→15600（220→300 km/h），VitesseCombat 留 13000（250）；B：A + unit.VitesseCombat 13000→15600；C：仅 unit.VitesseCombat 13000→26000（500），Maxspeed 留 11440；D：原样对照。平地图直线飞行固定距离，读兵牌速度/用时/最大实际速度。",
+      "result": "未执行（未启动游戏，只写规格）。判据：A 卡面 300 → 卡面=Maxspeed；A 实际若卡 250 而 B 达 300 → VitesseCombat 是速度上限；C 若实际速度/卡面变化 → VC 也参与显示/限速；全都不变 → VC 是废弃/只供 AI。"
+    },
+    {
+      "id": "MH-T2-lateral-upward-crash-isolation",
+      "status": "not_run",
+      "what": "隔离 rd_mod fpv.md 3.26 的崩溃变量：clone Unit_UH1H_Huey #20527 的 selector #30860+handler #43758 为四组。A：仅 UpwardSpeed 2080→10400（40→200 km/h）；B：仅 LateralSpeed 2600→13000（50→250 km/h）；C：两者同改；D：原样。各放飞 1 架，执行起飞→悬停→平飞→爬升；记录是否出生即 C++ Runtime Error / 速度 NaN，及 A 与 D 的爬升到 80 m 用时。",
+      "result": "未执行。判据：哪一臂复现 NaN/C++ 错误即可定位元凶；A 若更快爬升且不崩 → UpwardSpeed=爬升速度上限；B 若平移更快 → LateralSpeed=侧移速度上限；只 C 崩 → 交互/组合。成功后保留单字段安全上限。"
+    },
+    {
+      "id": "MH-T3-turning-fields",
+      "status": "not_run",
+      "what": "拆解机动字段。clone Unit_AH1E_Cobra #20306 的 selector #30897 + handler #43796（原始 Cyclic 130、Torque 110、GFactor 3.5、TempsDemiTour 2、MaxAcceleration 2080）。A：Cyclic 130→65；B：Torque 110→55；C：GFactor 3.5→1.75；D：TempsDemiTour 2→4；E：全改（Cyclic 65、Torque 55、GFactor 1.75、Temps 4）；F：原样。同速度/高度做悬停原地 180° 转向、全速 90° 转向半径；每次录像/计秒。",
+      "result": "未执行。判据：A/B 分别改变俯仰/偏航响应（看转弯是否滞重、机头指向跟随）；C 改变高速转弯半径而不改悬停自转 → G 限；D 若把 180° 用时大致翻倍 → TempsDemiTour=半转秒数。E 用于看叠加。不要一次改所有。"
+    },
+    {
+      "id": "MH-T4-mass-rotorarea-physics",
+      "status": "not_run",
+      "what": "Mass/RotorArea 是否进入飞行求解。clone Unit_AH1E_Cobra #20306 的 selector #30897+handler #43796；A：Mass 4300→12000（约 ×2.8）；B：RotorArea 140→300（约 ×2.1）；C：两者；D：原样。保持 UpwardSpeed/GFactor/MaxAcceleration 不变，测 0→顶速时间、悬停→80 m 高度用时、全速转弯半径。",
+      "result": "未执行。判据：A 若让加速/爬升变慢 → Mass 参与升力/惯性；B 若单独加快爬升/加速 → RotorArea 参与升力；C 若两者抵消 → 按比例影响升力；都不变 → 仅粗档位/未参与 native 物理。"
+    },
+    {
+      "id": "MH-T5-sabord-angle",
+      "status": "not_run",
+      "what": "WeaponSabordAngle 的运行时作用与一致性。clone Unit_UH1H_Huey #20527 的 handler #43758+selector #30860（turret #56694：AngleRotationBase=1.570796（90°）、AngleRotationMax=1.396263（80°）、pitch −30..45°）。A：仅 handler.WeaponSabordAngle 1.5708→0；B：→3.14159；C：克隆炮塔 #56694，把 AngleRotationBase 改 0，并同步 handler.WeaponSabordAngle→0（同时 clone WeaponManager 并改 TurretDescriptorList，unit 换用新链）；D：仅克隆炮塔 AngleRotationBase→0（handler 不改）。用 M60 对机身侧面/前方目标开火，观察机头朝向、是否开火、射界。",
+      "result": "未执行。判据：A/B 若开火姿态或可射界改变 → 移动处理器读该字段；C 应能侧射/正常，D 若异常 → 两处必须一致；A/B/D 均无变化 → 该字段只是数据镜像/不被玩法读取。"
+    },
+    {
+      "id": "MH-T6-critical-dual-path",
+      "status": "not_run",
+      "what": "handler.CriticalEffectModule 是否被运行时读取（与 unit.CriticModule 二选一/并行）。A 组：clone handler #43758 与 selector #30860→新 handler'，只把 handler'.CriticalEffectModule 改到 clone CE #43694'（EffectsOnRear 只保留一条可区分效果：把 #55614 Disrupt 的 TimeOut 10→120，或 #55613 Multiplier 0.25→0.05），unit 的 CriticModule（#30794→#43694）保持原样；B 组镜像：只 clone #30794（同一 CE'）并把 unit.Modules['CriticModule'] 指过去，handler 仍指 #43694；C 原样。以尾后攻击反复触发暴击，记录持续时间/症状（#55613='Collective malfunctioning'，#55614='Tail rotor damage'）。",
+      "result": "未执行。判据：A 出新效果 → handler 字段驱动；B 出新效果 → unit CriticModule 驱动；都出 → 两路相关/都读；都不出 → 概率不够或由另一条路。注意别修改原 #43694（262 单位共享），只改 clone。"
+    },
+    {
+      "id": "MH-T7-accel-decel-independent",
+      "status": "not_run",
+      "what": "MaxAcceleration/MaxDeceleration 是否独立生效。clone Unit_UH1H_Huey #20527 的 selector #30860+handler #43758（原 1040/1040=20/20 km/h/s）；A：仅 MaxAcceleration→2080（40）；B：仅 MaxDeceleration→2080；C：两者；D：原样；另测原版唯一非对称 #44404（Unit_MD_500_Rocket_NK #20411，1560/2080，经其 selector 克隆）。测 0→220 km/h 用时与 220→0 的停距/用时。",
+      "result": "未执行。判据：A 加速时间近半、B 停距/减速时间近半、C 两者 → 两字段独立作为加减速上限；若 A 同时影响减速 → 求解器混用；并核 #44404 的 1560/2080 是否确实产生非对称。"
+    }
+  ],
+  "open_questions": [
+    "运行时公式未知：CyclicManoeuvrability / TorqueManoeuvrability / GFactorLimit / MaxInclination / Mass / RotorArea 在 native helicopter solver 中分别是线性系数、上限还是查表？EXE 有 THelicopterSolverNonYawState / THelicopterParamsCanHaveThrustTable RTTI，但未做函数级反汇编。",
+    "Mass 与 RotorArea 的单位：数据量级像 kg / m²，且多数匹配实机；但 CH-53、Super Frelon、Mi-26/Mi-6 同为 50000/800 说明是粗档位。它们到底参与升力/惯性/加速计算，还是只是设计备注？未测（MH-T4）。",
+    "VitesseCombat 在直升机上的用途：仅 250/325/400 三档，230/262 与 handler.Maxspeed 不等；卡面/补丁按 Maxspeed。它是否战斗中的速度、是否上限、仅显示还是 AI 用，未找到社区说明（WARNO 指南称 land 的该字段未用）；需 MH-T1。",
+    "WeaponSabordAngle 的运行时作用：与 TTurretTwoAxisDescriptor.AngleRotationBase 39/39 相等（仅 13 个 handler 有值），但它是移动求解器用来把机身转向侧射弧心、还是炮塔/数据生成的冗余副本、还是缺省不会读？省略时缺省是多少？90° 对应左侧还是右侧？MH-T5。",
+    "LateralSpeed 的换算/上限：Toolkit 明确说没有确立 km/h 换算；2600 若 /52 恰为 50 km/h，但 rd_mod 称它为 speed limit。它与 UpwardSpeed 哪一个导致 ×5 后的 NaN/C++ 崩溃尚未隔离（MH-T2）。",
+    "CriticalEffectModule 的双路径：handler 字段与 unit.CriticModule 都 → #43694；哪条驱动战斗暴击、哪条驱动地形/其它？若只改一条会怎样？需 MH-T6 / CM-T1。",
+    "GFactorLimit 与倾角/转弯的关系：GFactorLimit（1.8–3.5）是否只限制高速水平转弯、MaxInclination（60–89°）是否限制坡度；它们与 TempsDemiTour 的具体合成未公开。MH-T3。",
+    "TempsDemiTour 是否字面 180° 的秒数：值只有 2/5，且 rd_mod 用 ÷5=0.4 s；没有官方公式。MH-T3。",
+    "rd_mod 5× 配置里 TempsDemiTour 2→0.4、Cyclic/Torque/GFactor ×5 在回退 Lateral/Upward 后被飞行使用过，但未分别验证每个字段的转向效果与上限；也未验证 5× 是否引起其它地图/天气/联机差异。",
+    "#44404（Unit_MD_500_Rocket_NK）的 1560/2080 不对称是刻意还是数据纰漏？69 个 handler 只有此一例；未测（MH-T7）。"
+  ],
+  "sample_instances": [
+    {
+      "handler": 43758,
+      "sample_unit": "Unit_UH1H_Huey",
+      "sample_unit_id": 20527,
+      "units": 12,
+      "values": {
+        "ControllerName": "MouvementHandlerController",
+        "Maxspeed": 11440.0,
+        "UnitMovingType": 6,
+        "CyclicManoeuvrability": 80.0,
+        "GFactorLimit": 2.200000047683716,
+        "LateralSpeed": 2600.0,
+        "Mass": 4100.0,
+        "MaxInclination": 89.0,
+        "RotorArea": 153.0,
+        "TorqueManoeuvrability": 60.0,
+        "UpwardSpeed": 2080.0,
+        "CriticalEffectModule": 43694,
+        "TempsDemiTour": 5.0,
+        "MaxAcceleration": 1040.0,
+        "MaxDeceleration": 1040.0,
+        "WeaponSabordAngle": 1.5707963705062866
+      }
+    },
+    {
+      "handler": 43796,
+      "sample_unit": "Unit_AH1E_Cobra",
+      "sample_unit_id": 20306,
+      "units": 11,
+      "values": {
+        "ControllerName": "MouvementHandlerController",
+        "Maxspeed": 14560.0,
+        "UnitMovingType": 6,
+        "CyclicManoeuvrability": 130.0,
+        "GFactorLimit": 3.5,
+        "LateralSpeed": 2600.0,
+        "Mass": 4300.0,
+        "MaxInclination": 89.0,
+        "RotorArea": 140.0,
+        "TorqueManoeuvrability": 110.0,
+        "UpwardSpeed": 2600.0,
+        "CriticalEffectModule": 43694,
+        "TempsDemiTour": 2.0,
+        "MaxAcceleration": 2080.0,
+        "MaxDeceleration": 2080.0
+      }
+    },
+    {
+      "handler": 43854,
+      "sample_unit": "Unit_AH64_Apache",
+      "sample_unit_id": 20315,
+      "units": 5,
+      "values": {
+        "ControllerName": "MouvementHandlerController",
+        "Maxspeed": 14560.0,
+        "UnitMovingType": 6,
+        "CyclicManoeuvrability": 100.0,
+        "GFactorLimit": 3.0,
+        "LateralSpeed": 2600.0,
+        "Mass": 8500.0,
+        "MaxInclination": 89.0,
+        "RotorArea": 168.0,
+        "TorqueManoeuvrability": 100.0,
+        "UpwardSpeed": 3900.0,
+        "CriticalEffectModule": 43694,
+        "TempsDemiTour": 2.0,
+        "MaxAcceleration": 1560.0,
+        "MaxDeceleration": 1560.0
+      }
+    },
+    {
+      "handler": 44228,
+      "sample_unit": "Unit_MI_17",
+      "sample_unit_id": 20432,
+      "units": 23,
+      "values": {
+        "ControllerName": "MouvementHandlerController",
+        "Maxspeed": 13000.0,
+        "UnitMovingType": 6,
+        "CyclicManoeuvrability": 60.0,
+        "GFactorLimit": 1.7999999523162842,
+        "LateralSpeed": 2600.0,
+        "Mass": 12000.0,
+        "MaxInclination": 60.0,
+        "RotorArea": 380.0,
+        "TorqueManoeuvrability": 60.0,
+        "UpwardSpeed": 2080.0,
+        "CriticalEffectModule": 43694,
+        "TempsDemiTour": 5.0,
+        "MaxAcceleration": 1040.0,
+        "MaxDeceleration": 1040.0
+      }
+    },
+    {
+      "handler": 44442,
+      "sample_unit": "Unit_MI24_Hind",
+      "sample_unit_id": 20417,
+      "units": 17,
+      "values": {
+        "ControllerName": "MouvementHandlerController",
+        "Maxspeed": 17160.0,
+        "UnitMovingType": 6,
+        "CyclicManoeuvrability": 80.0,
+        "GFactorLimit": 2.5,
+        "LateralSpeed": 2600.0,
+        "Mass": 11000.0,
+        "MaxInclination": 89.0,
+        "RotorArea": 235.0,
+        "TorqueManoeuvrability": 60.0,
+        "UpwardSpeed": 2600.0,
+        "CriticalEffectModule": 43694,
+        "TempsDemiTour": 5.0,
+        "MaxAcceleration": 1040.0,
+        "MaxDeceleration": 1040.0
+      }
+    },
+    {
+      "handler": 43768,
+      "sample_unit": "Unit_OH58D_Kiowa",
+      "sample_unit_id": 20483,
+      "units": 9,
+      "values": {
+        "ControllerName": "MouvementHandlerController",
+        "Maxspeed": 11440.0,
+        "UnitMovingType": 6,
+        "CyclicManoeuvrability": 130.0,
+        "GFactorLimit": 2.5,
+        "LateralSpeed": 2600.0,
+        "Mass": 3000.0,
+        "MaxInclination": 89.0,
+        "RotorArea": 90.0,
+        "TorqueManoeuvrability": 110.0,
+        "UpwardSpeed": 2080.0,
+        "CriticalEffectModule": 43694,
+        "TempsDemiTour": 2.0,
+        "MaxAcceleration": 2080.0,
+        "MaxDeceleration": 2080.0
+      }
+    },
+    {
+      "handler": 44313,
+      "sample_unit": "Unit_Ka_50",
+      "sample_unit_id": 20395,
+      "units": 3,
+      "values": {
+        "ControllerName": "MouvementHandlerController",
+        "Maxspeed": 17160.0,
+        "UnitMovingType": 6,
+        "CyclicManoeuvrability": 100.0,
+        "GFactorLimit": 3.0,
+        "LateralSpeed": 2600.0,
+        "Mass": 12000.0,
+        "MaxInclination": 89.0,
+        "RotorArea": 225.0,
+        "TorqueManoeuvrability": 100.0,
+        "UpwardSpeed": 3900.0,
+        "CriticalEffectModule": 43694,
+        "TempsDemiTour": 2.0,
+        "MaxAcceleration": 1560.0,
+        "MaxDeceleration": 1560.0
+      }
+    },
+    {
+      "handler": 44453,
+      "sample_unit": "Unit_MI26",
+      "sample_unit_id": 20419,
+      "units": 4,
+      "values": {
+        "ControllerName": "MouvementHandlerController",
+        "Maxspeed": 15600.0,
+        "UnitMovingType": 6,
+        "CyclicManoeuvrability": 40.0,
+        "GFactorLimit": 1.7999999523162842,
+        "LateralSpeed": 2600.0,
+        "Mass": 50000.0,
+        "MaxInclination": 60.0,
+        "RotorArea": 800.0,
+        "TorqueManoeuvrability": 30.0,
+        "UpwardSpeed": 2080.0,
+        "CriticalEffectModule": 43694,
+        "TempsDemiTour": 5.0,
+        "MaxAcceleration": 1040.0,
+        "MaxDeceleration": 1040.0
+      }
+    },
+    {
+      "handler": 43702,
+      "sample_unit": "Unit_A109_CM_ITOW_ITA",
+      "sample_unit_id": 20295,
+      "units": 3,
+      "values": {
+        "ControllerName": "MouvementHandlerController",
+        "Maxspeed": 14820.0,
+        "UnitMovingType": 6,
+        "CyclicManoeuvrability": 110.0,
+        "GFactorLimit": 3.5,
+        "LateralSpeed": 2600.0,
+        "Mass": 1800.0,
+        "MaxInclination": 89.0,
+        "RotorArea": 85.0,
+        "TorqueManoeuvrability": 120.0,
+        "UpwardSpeed": 3900.0,
+        "CriticalEffectModule": 43694,
+        "TempsDemiTour": 2.0,
+        "MaxAcceleration": 2080.0,
+        "MaxDeceleration": 2080.0
+      }
+    },
+    {
+      "handler": 43844,
+      "sample_unit": "Unit_AH1W_Super_Cobra",
+      "sample_unit_id": 20314,
+      "units": 1,
+      "values": {
+        "ControllerName": "MouvementHandlerController",
+        "Maxspeed": 18200.0,
+        "UnitMovingType": 6,
+        "CyclicManoeuvrability": 130.0,
+        "GFactorLimit": 3.5,
+        "LateralSpeed": 2600.0,
+        "Mass": 4300.0,
+        "MaxInclination": 89.0,
+        "RotorArea": 140.0,
+        "TorqueManoeuvrability": 110.0,
+        "UpwardSpeed": 2600.0,
+        "CriticalEffectModule": 43694,
+        "TempsDemiTour": 2.0,
+        "MaxAcceleration": 2080.0,
+        "MaxDeceleration": 2080.0
+      }
+    },
+    {
+      "handler": 44612,
+      "sample_unit": "Unit_MI_4",
+      "sample_unit_id": 20448,
+      "units": 14,
+      "values": {
+        "ControllerName": "MouvementHandlerController",
+        "Maxspeed": 9360.0,
+        "UnitMovingType": 6,
+        "CyclicManoeuvrability": 60.0,
+        "GFactorLimit": 1.7999999523162842,
+        "LateralSpeed": 2600.0,
+        "Mass": 12000.0,
+        "MaxInclination": 60.0,
+        "RotorArea": 380.0,
+        "TorqueManoeuvrability": 60.0,
+        "UpwardSpeed": 2080.0,
+        "CriticalEffectModule": 43694,
+        "TempsDemiTour": 5.0,
+        "MaxAcceleration": 1040.0,
+        "MaxDeceleration": 1040.0
+      }
+    },
+    {
+      "handler": 44081,
+      "sample_unit": "Unit_CH47_Super_Chinook",
+      "sample_unit_id": 20360,
+      "units": 5,
+      "values": {
+        "ControllerName": "MouvementHandlerController",
+        "Maxspeed": 16640.0,
+        "UnitMovingType": 6,
+        "CyclicManoeuvrability": 40.0,
+        "GFactorLimit": 1.7999999523162842,
+        "LateralSpeed": 2600.0,
+        "Mass": 22000.0,
+        "MaxInclination": 60.0,
+        "RotorArea": 520.0,
+        "TorqueManoeuvrability": 30.0,
+        "UpwardSpeed": 1560.0,
+        "CriticalEffectModule": 43694,
+        "TempsDemiTour": 5.0,
+        "MaxAcceleration": 1040.0,
+        "MaxDeceleration": 1040.0
+      }
+    },
+    {
+      "handler": 44404,
+      "sample_unit": "Unit_MD_500_Rocket_NK",
+      "sample_unit_id": 20411,
+      "units": 1,
+      "values": {
+        "ControllerName": "MouvementHandlerController",
+        "Maxspeed": 13520.0,
+        "UnitMovingType": 6,
+        "CyclicManoeuvrability": 130.0,
+        "GFactorLimit": 3.5,
+        "LateralSpeed": 2600.0,
+        "Mass": 1800.0,
+        "MaxInclination": 89.0,
+        "RotorArea": 85.0,
+        "TorqueManoeuvrability": 120.0,
+        "UpwardSpeed": 3900.0,
+        "CriticalEffectModule": 43694,
+        "TempsDemiTour": 2.0,
+        "MaxAcceleration": 1560.0,
+        "MaxDeceleration": 2080.0
+      }
+    },
+    {
+      "handler": 44675,
+      "sample_unit": "Unit_MI_8P",
+      "sample_unit_id": 20460,
+      "units": 1,
+      "values": {
+        "ControllerName": "MouvementHandlerController",
+        "Maxspeed": 13000.0,
+        "UnitMovingType": 6,
+        "CyclicManoeuvrability": 60.0,
+        "GFactorLimit": 1.7999999523162842,
+        "LateralSpeed": 2600.0,
+        "Mass": 12000.0,
+        "MaxInclination": 60.0,
+        "RotorArea": 380.0,
+        "TorqueManoeuvrability": 60.0,
+        "UpwardSpeed": 2080.0,
+        "CriticalEffectModule": 43694,
+        "TempsDemiTour": 5.0,
+        "MaxAcceleration": 1040.0,
+        "MaxDeceleration": 1040.0,
+        "WeaponSabordAngle": 2.094395160675049
+      }
+    },
+    {
+      "handler": 43955,
+      "sample_unit": "Unit_Alouette_III_KCar_SA",
+      "sample_unit_id": 20331,
+      "units": 1,
+      "values": {
+        "ControllerName": "MouvementHandlerController",
+        "Maxspeed": 10920.0,
+        "UnitMovingType": 6,
+        "CyclicManoeuvrability": 130.0,
+        "GFactorLimit": 3.5,
+        "LateralSpeed": 2600.0,
+        "Mass": 1800.0,
+        "MaxInclination": 89.0,
+        "RotorArea": 85.0,
+        "TorqueManoeuvrability": 120.0,
+        "UpwardSpeed": 3120.0,
+        "CriticalEffectModule": 43694,
+        "TempsDemiTour": 2.0,
+        "MaxAcceleration": 2080.0,
+        "MaxDeceleration": 2080.0,
+        "WeaponSabordAngle": 4.71238899230957
+      }
+    },
+    {
+      "handler": 45014,
+      "sample_unit": "Unit_UH1B_ROK",
+      "sample_unit_id": 20523,
+      "units": 1,
+      "values": {
+        "ControllerName": "MouvementHandlerController",
+        "Maxspeed": 11440.0,
+        "UnitMovingType": 6,
+        "CyclicManoeuvrability": 80.0,
+        "GFactorLimit": 2.200000047683716,
+        "LateralSpeed": 2600.0,
+        "Mass": 4100.0,
+        "MaxInclination": 89.0,
+        "RotorArea": 153.0,
+        "TorqueManoeuvrability": 60.0,
+        "UpwardSpeed": 1300.0,
+        "CriticalEffectModule": 43694,
+        "TempsDemiTour": 2.0,
+        "MaxAcceleration": 2080.0,
+        "MaxDeceleration": 2080.0,
+        "WeaponSabordAngle": 1.5707963705062866
+      }
+    }
+  ],
+  "dossier_author": "deep-moveheli",
+  "updated": "2026-12-21"
+}

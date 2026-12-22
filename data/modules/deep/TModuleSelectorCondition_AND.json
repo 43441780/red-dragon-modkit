@@ -1,0 +1,548 @@
+{
+  "class": "TModuleSelectorCondition_AND",
+  "title_zh": "模块选择器条件·与（filter 条件树的二元 AND 节点）",
+  "status": "needs_user",
+  "confidence": "确定",
+  "confidence_note": "结构 / 计数 / 引用 / 共享：确定（data/ndf/everything.ndfbin 全量只读重算）。「A、B 布尔与」「P11==2 且 Bool(P23)」「ParamId=11 是场景上下文、23 是布尔开关」：推测，无引擎源码/注释/实机证据；本档所有 tests 为 not_run。",
+  "summary": "模块选择器 filter 条件树里的二元「与」复合节点：全库仅 1 个实例 #102816 = AND(A=#47303{ParamId=11, ParamValue=2}, B=#108459{ParamId=23})；它只被 #94109 OR 的 A 分支引用，经 filter #81169 覆盖 2,194 个 Label selector / 2,204 家公司——使 Label 在 P11==2 时还要 Bool(P23) 为真（按公式读法，未实测）。",
+  "what_it_does": "1) 位置：它是 TModuleSelectorFilter.Condition 可指向的复合条件节点之一（TModuleSelectorCondition_* 家族），不是 filter、selector 或描述符。全库只有 1 个实例 #102816；A、B 两个 ObjectReference 都填满（1/1）；没有任何 TModuleSelectorFilter 直接指向它（schema_audit 的 used_by_filters=0），唯一入边是 TModuleSelectorCondition_OR #94109.A。\n2) 结构与语义：类上只有 A、B 两个 ObjectReference 属性，各指向另一个 TModuleSelectorCondition_* 对象。类名 _AND 与兄弟 _OR 同形（RTTI 基类 TModuleSelectorConditionOperand；re_rtti.txt:7315-7318）；最自然的读法是「A 与 B 都为真时整条条件成立」。本实例 A=#47303（整数比较 P11==2），B=#108459（布尔比较 ParamId=23，读作 Bool(P23)）。引擎源码/注释/实机均未直接证明；故语义标推测，测试全部 not_run。\n3) 唯一实例：#102816 = AND(#47303 TModuleSelectorCondition_ParamEquals_Integer{ParamId=11, ParamValue=2}, #108459 TModuleSelectorCondition_ParamEquals_Boolean{ParamId=23})，按公式读作 (P11 == 2) AND Bool(P23)。\n4) 实际作用链：#102816 ← #94109.A（OR 的 A 分支，B=#47302 P11==1）← TModuleSelectorFilter #81169.Condition ← 2,194 个 TModuleSelector.Selection[0] ← 2,204 条 TUniteDescriptor.Modules[\"Label\"]（2,204 家公司）。因此它只出现在 Label 条件树里，且是 OR 的一个操作数：P11==2 时整个 filter 的命中取决于它；P11==1 时由 #94109.B=#47302 直接为真，与本 AND 无关。\n5) 条件词表闭合：全库 6 个 condition 对象 / 4 类（AND 1、OR 2、ParamEquals_Integer 2、ParamEquals_Boolean 1）；#102816 的子树为 #102816 → #47303 / #108459（3 对象 / 3 类）。没有其它 AND、没有 AND→AND 嵌套、没有 filter 直接引用 AND。",
+  "how_to_use": "① 定位：unit（公司 TUniteDescriptor）.Modules[\"Label\"] → TModuleSelector → Selection[0]（= shared filter #81169）→ Condition #94109 TModuleSelectorCondition_OR → A #102816 TModuleSelectorCondition_AND → A #47303 / B #108459。字段名是 A、B，不是 Condition1/Condition2。\n② 只读复用（最安全）：完整规则直接复用 #94109（或克隆后的 #81169 仍指向它）；不要单独用 #102816 替换整个 OR，否则丢掉 P11==1 分支。需要等价规则：P11==1 → #47302；P11==2 → #47303；P11∈{1,2} → #47305（OR）；P11==1 或 (P11==2 且 Bool23) → #94109。原版没有 filter.Condition 直接指向 #102816 的样本；若只要 AND 分支，把新 filter.Condition 设为 #102816（类型同族、预计可加载，但未测）。\n③ 自定义 AND（必须整链克隆）：1) 克隆 Label selector（如 #70656）；2) 克隆 filter #81169；3) 克隆 OR #94109（若原式保留）；4) 克隆 AND #102816；5) 按需克隆叶 #47303 / #108459；6) 把克隆 AND 的 A/B 重指到克隆后的孩子；7) 把克隆 filter.Condition 指向克隆 OR（或克隆 AND），selector.Selection=[克隆 filter]；8) selector.Default / ControllerName 不变（Default 若也要改另克隆描述符）。不要原地改 #102816、#47303、#108459、#94109、#81169 中的任何一个。\n④ 化简/换分支：想「只要 P11==2」就把 filter.Condition 换成 #47303（或克隆叶）；想「P11==1 或 2」用 #47305；不要通过清空 A/B 或删掉一个槽来关闭分支——原版 6 个条件对象没有缺槽/空引用样本。\n⑤ WSD 语法：A/B 写成 ObjectReference（t09），可内联子树；见 §4.2 的样本。ParamId / ParamValue 是 t02（Int32），ParamEquals_Boolean 只有 ParamId=23 一个字段，没有 ParamValue。\n⑥ 编辑器现状：data/editor/project.json（206 modules、仅 Unit_T34_85M）只有 6 个 filter（34407/41575/34410/34635/34428/34429）、2 个 ParamEquals_Integer、1 个 OR #47305；没有 #94109/#102816/#108459，也没有 Company/Label 链。没有 add-filter / add-condition / 改 Selection 的 op；deep_clone.CLONE_CLASSES 不含 TModuleSelectorFilter 与 condition 四类，深克隆后 Selection 仍指原共享 filter。要试必须手改 project.json（补 objects/refs）或走 NDF/测试通道。\n⑦ 校验：改后检查 #102816 入边仍 1（#94109.A）、#94109 入边仍 1（#81169.Condition）、#81169 入边仍 2,194；新增引用应只在你的克隆链上。用全库扫描确认没有把原 #102816/#47303/#108459 的 ParamId/ParamValue/入度改掉。",
+  "key_fields": [
+    {
+      "name": "A",
+      "type": "ObjectReference → TModuleSelectorCondition_*（本实例 → TModuleSelectorCondition_ParamEquals_Integer）",
+      "meaning": "AND 的左／第一个操作数：指向另一个条件对象的 ObjectReference（不是内联结构）。按类名 _AND、RTTI 同族（TModuleSelectorCondition / Operand / _OR）与双同型槽的读法，A 与 B 同时为真时本节点为真；本实例 A 接整数比较叶，判断 P11==2。",
+      "typical": "#102816.A → #47303 TModuleSelectorCondition_ParamEquals_Integer { ParamId=11, ParamValue=2 }（表达式 P11 == 2）。#47303 全库入边 2,231 = 2,229 个 filter.Condition + #47305.B + 本槽。",
+      "edit_tip": "只可填 TModuleSelectorCondition_* 对象；原版 1/1 有 A，无空值/缺槽样本。A 的目标 #47303 是全库共享叶（入边 2,231），不能原地改；要改语义必须克隆 AND → 克隆叶 → 重指，并把上层 #94109 / filter #81169 / selector 一并克隆重指。WSD 里写成 A : t09 = @object_6 TModuleSelectorCondition_ParamEquals_Integer ( ... )（t09=ObjectReference），不是整数。"
+    },
+    {
+      "name": "B",
+      "type": "ObjectReference → TModuleSelectorCondition_*（本实例 → TModuleSelectorCondition_ParamEquals_Boolean）",
+      "meaning": "AND 的右／第二个操作数：另一个条件对象引用。本实例 B 接布尔比较叶 #108459（ParamId=23）；该类只有 ParamId 一个属性，没有 ParamValue。",
+      "typical": "#102816.B → #108459 TModuleSelectorCondition_ParamEquals_Boolean { ParamId=23 }（读作 Bool(P23)，推测；全库唯一 Boolean 条件，#108459 的唯一入边就是本槽）。",
+      "edit_tip": "原版 1/1 有 B；不要清空或留空。给 #108459 硬加 ParamValue=true/false 没有 schema 依据。若只要「P11==2」，应把上层 filter.Condition 换成 #47303（或克隆后改），而不是删 B（无缺槽样本）。B 的 #108459 也在 2,204 家公司的广播路径上；要改须克隆。"
+    }
+  ],
+  "schema": {
+    "class_index": 225,
+    "object_count": 1,
+    "declared_properties": [
+      {
+        "pid": 1372,
+        "name": "A",
+        "type": "ObjectReference",
+        "filled": "1/1"
+      },
+      {
+        "pid": 1373,
+        "name": "B",
+        "type": "ObjectReference",
+        "filled": "1/1"
+      }
+    ],
+    "properties_per_object": 2,
+    "top_level": false,
+    "has_debug_name": false,
+    "field_naming_note": "字段是 A、B（schema_reference / UNIT_SCHEMA.md:547）；Condition1/Condition2 属于另一棵树上的 TSequenceCondition_And，不是本类。",
+    "source": "data/ndf/everything.ndfbin 全量（%TEMP% 只读脚本，2026-12-22）；data/reports/schema_reference.json → TModuleSelectorCondition_AND；docs/UNIT_SCHEMA.md:547"
+  },
+  "instance_catalog": [
+    {
+      "id": 102816,
+      "class": "TModuleSelectorCondition_AND",
+      "props": {
+        "A": 47303,
+        "B": 108459
+      },
+      "resolved": {
+        "A": "#47303 TModuleSelectorCondition_ParamEquals_Integer {ParamId=11, ParamValue=2}",
+        "B": "#108459 TModuleSelectorCondition_ParamEquals_Boolean {ParamId=23}"
+      },
+      "expression": "(P11 == 2) AND Bool(P23)",
+      "top": false,
+      "debug_name": null,
+      "incoming_total": 1,
+      "incoming_by_source": [
+        {
+          "class": "TModuleSelectorCondition_OR",
+          "prop": "A",
+          "count": 1,
+          "source_ids": [
+            94109
+          ]
+        }
+      ],
+      "outgoing": 2,
+      "outgoing_targets": [
+        47303,
+        108459
+      ],
+      "direct_filter_count": 0,
+      "filters_containing_node": [
+        81169
+      ],
+      "selector_edges": 2194,
+      "unit_slots": 2204,
+      "distinct_units": 2204,
+      "unit_class": "TUniteDescriptor",
+      "note": "唯一实例；没有 filter 直接引用，只作 #94109.A。"
+    }
+  ],
+  "condition_family": [
+    {
+      "id": 47302,
+      "class": "TModuleSelectorCondition_ParamEquals_Integer",
+      "props": {
+        "ParamId": 11,
+        "ParamValue": 1
+      },
+      "expression": "P11 == 1",
+      "direct_filter_refs": 17,
+      "note": "入边 19 = 17 filter + #47305.A + #94109.B。"
+    },
+    {
+      "id": 47303,
+      "class": "TModuleSelectorCondition_ParamEquals_Integer",
+      "props": {
+        "ParamId": 11,
+        "ParamValue": 2
+      },
+      "expression": "P11 == 2",
+      "direct_filter_refs": 2229,
+      "note": "入边 2,231 = 2,229 filter + #47305.B + #102816.A；AND 的 A。"
+    },
+    {
+      "id": 47305,
+      "class": "TModuleSelectorCondition_OR",
+      "props": {
+        "A": 47302,
+        "B": 47303
+      },
+      "expression": "(P11 == 1) OR (P11 == 2)",
+      "direct_filter_refs": 1,
+      "note": "唯一使用者 filter #34410（无 Descriptor）→ 3,741 selector / 36,327 槽 / 4,486 单位（21 种控制器）。"
+    },
+    {
+      "id": 94109,
+      "class": "TModuleSelectorCondition_OR",
+      "props": {
+        "A": 102816,
+        "B": 47302
+      },
+      "expression": "((P11 == 2) AND Bool(P23)) OR (P11 == 1)",
+      "direct_filter_refs": 1,
+      "note": "唯一使用者 filter #81169（无 Descriptor）→ 2,194 Label selector / 2,204 槽 / 2,204 TUniteDescriptor；包含本类。"
+    },
+    {
+      "id": 102816,
+      "class": "TModuleSelectorCondition_AND",
+      "props": {
+        "A": 47303,
+        "B": 108459
+      },
+      "expression": "(P11 == 2) AND Bool(P23)",
+      "direct_filter_refs": 0,
+      "note": "只被 #94109.A 引用；无 filter 直接引用。"
+    },
+    {
+      "id": 108459,
+      "class": "TModuleSelectorCondition_ParamEquals_Boolean",
+      "props": {
+        "ParamId": 23
+      },
+      "expression": "Bool(P23)（推测读法；无 ParamValue）",
+      "direct_filter_refs": 0,
+      "note": "只被 #102816.B 引用；类上只有 ParamId 一个属性（pid 1411，Int32）。"
+    }
+  ],
+  "condition_closure": {
+    "condition_objects_total": 6,
+    "condition_classes_total": 4,
+    "and_subtree_objects": [
+      102816,
+      47303,
+      108459
+    ],
+    "and_reachable_filter_ids": [
+      81169
+    ],
+    "objects_reachable_from_or_family": [
+      47302,
+      47303,
+      47305,
+      94109,
+      102816,
+      108459
+    ],
+    "note": "全部 6 个条件对象都在同一棵 filter 条件树里（两个 OR 根及其全部后代）。#102816 的子树恰好 3 个对象：AND → Integer(11,2) + Boolean(23)；无其它 AND、无 AND→AND 嵌套。"
+  },
+  "truth_table": [
+    {
+      "P11": 1,
+      "Bool_P23": false,
+      "and_102816": false,
+      "or_94109": true
+    },
+    {
+      "P11": 1,
+      "Bool_P23": true,
+      "and_102816": false,
+      "or_94109": true
+    },
+    {
+      "P11": 2,
+      "Bool_P23": false,
+      "and_102816": false,
+      "or_94109": false
+    },
+    {
+      "P11": 2,
+      "Bool_P23": true,
+      "and_102816": true,
+      "or_94109": true
+    },
+    {
+      "P11": "other",
+      "Bool_P23": "any",
+      "and_102816": false,
+      "or_94109": false
+    }
+  ],
+  "truth_table_note": "按「ParamEquals_Integer 做 ==；ParamEquals_Boolean 在 Bool(P23) 为真时成立；_AND=与；_OR=或」的公式读法，非实机结果。P11 的数据只见 1/2；若运行时存在其它值则 AND 假、#94109 假。P11=1 时 #94109 由 B=#47302 直接为真，与本 AND 无关。",
+  "graph": {
+    "incoming_edges": [
+      {
+        "source": 94109,
+        "source_class": "TModuleSelectorCondition_OR",
+        "prop": "A"
+      }
+    ],
+    "outgoing_edges": [
+      {
+        "prop": "A",
+        "target": 47303,
+        "target_class": "TModuleSelectorCondition_ParamEquals_Integer"
+      },
+      {
+        "prop": "B",
+        "target": 108459,
+        "target_class": "TModuleSelectorCondition_ParamEquals_Boolean"
+      }
+    ],
+    "parents_chain": "#102816 ← #94109.A ← #81169.Condition ← 2,194 × TModuleSelector.Selection[0] ← 2,204 × TUniteDescriptor.Modules['Label']",
+    "acyclic": true,
+    "note": "条件图是 DAG；#102816 无 filter 直接引用，只有 OR #94109.A 一个入边。"
+  },
+  "sharing": {
+    "note": "直接入度 1 不代表安全：#102816 只有 #94109.A 一个引用者，但 #94109 → #81169 → 2,194 个 Label selector → 2,204 家公司的共享把它放大。",
+    "and_direct_indegree": 1,
+    "and_direct_parents": [
+      94109
+    ],
+    "and_outdegree": 2,
+    "condition_leaf_indegree": {
+      "47303": 2231,
+      "108459": 1
+    },
+    "via_or_94109": {
+      "or_direct_indegree": 1,
+      "filter": 81169,
+      "filter_direct_selector_refs": 2194,
+      "selector_edges": 2194,
+      "label_slots": 2204,
+      "distinct_units": 2204,
+      "unit_class": "TUniteDescriptor",
+      "controller": "LabelController"
+    },
+    "selector_share_81169": {
+      "used_by_1_unit": 2184,
+      "used_by_2_units": 10,
+      "shared_selectors": [
+        62796,
+        69409,
+        74240,
+        74859,
+        74900,
+        76554,
+        77531,
+        77939,
+        79521,
+        79910
+      ]
+    },
+    "label_slot_coverage": {
+      "label_slots_total": 2228,
+      "via_94109": 2204,
+      "via_shared_selector_81100_filter_34407_p11eq1": 23,
+      "direct_TWargameLabelModuleDescriptor_114235": 1,
+      "pct_via_94109": 98.92
+    },
+    "all_TUniteDescriptor": 2641,
+    "units_via_94109": 2204,
+    "pct_of_TUniteDescriptor": 83.45,
+    "one_edit_radius": "改 #102816 任一槽（或祖先 #94109，或叶 #47303/#108459）都会影响经 #94109 的全部 2,194 个 Label selector 与 2,204 家公司；#102816 本身无直接 filter 引用。"
+  },
+  "data_snapshot": {
+    "db_sha256": "6b829a65c485346a03117f9074b1772198acc3fc28195abe923513b8799dc2c8",
+    "classes": 375,
+    "objects": 126019,
+    "property_definitions": 1996,
+    "object_reference_edges_scanned": 385765,
+    "object_reference_targets": 120561,
+    "scan_scope": "全对象属性值递归；与 OR 档同口径（T_MAP key 计入、T_MAPLIST key 不计入）。若 T_MAPLIST key 也计入则为 385,812 / 120,572；差异是扫描口径，不影响条件对象入边。",
+    "TModuleSelectorCondition_AND_objects": 1,
+    "TModuleSelectorCondition_objects": 6,
+    "TModuleSelectorFilter_objects": 2248,
+    "TModuleSelector_objects": 10918,
+    "TUniteAuSolDescriptor_objects": 2204,
+    "TUniteDescriptor_objects": 2641,
+    "selector_selection_edges": 13122,
+    "selector_unit_module_edges": 61797,
+    "selector_unit_module_edges_note": "Modules 中目标为 TModuleSelector 的槽（OR 档同口径）；所有 Modules 条目共 78,247（含直挂描述符）。",
+    "and_direct_filter_refs": 0,
+    "and_reachable_filters": 1,
+    "and_reachable_selector_count": 2194,
+    "and_reachable_selection_edges": 2194,
+    "and_reachable_unit_slots": 2204,
+    "and_reachable_distinct_units": 2204,
+    "and_reachable_unit_pct_of_TUniteDescriptor": 83.45,
+    "label_slots_total": 2228,
+    "label_slots_via_94109": 2204,
+    "label_slots_via_34407": 23,
+    "label_slots_direct": 1
+  },
+  "semantic_hypotheses": [
+    "A/B 都是条件对象引用；_AND 表示两者都为真时整条为真（高置信推测：类名 _AND、RTTI 基类 TModuleSelectorConditionOperand、与 _OR 同形双槽、WSD 语法；尚无实机）。",
+    "求值是否为纯函数、是否短路、按什么顺序、何时/多频繁求值：未知（AND-T1/T3/T4 可测一部分）。",
+    "ParamId=11 疑为运行时场景/上下文开关，数据只出现 1/2（全库 #47305 覆盖两者）；不是升级等级。1/2 各对应军械库/战场/生成对象仍未钉死（FPV 注释说 CreateSpawnedUnit context=1；rd_mod 明说未最终解释）。",
+    "ParamId=23 是布尔开关，Bool(P23) 按「为真」读；它仅在 P11==2 的 #94109 分支上起门控。23 是什么、Boolean 比较是否隐含「== true」、缺省值未知。",
+    "两个使用者 filter (#34410/#81169) 都没有 Descriptor；#81169 只有 Condition。条件为真后落回 Default 还是未命中即禁用，属 TModuleSelectorFilter 的未决语义；本类不决定「选哪个描述符」。"
+  ],
+  "examples": [
+    {
+      "name": "唯一实例的完整 T-34 链",
+      "chain": "Company_T34_85M #53657 (TUniteDescriptor).Modules['Label'] → TModuleSelector #70656 {ControllerName='LabelController', Selection=[#81169], Default=#87907 TWargameLabelModuleDescriptor} → TModuleSelectorFilter #81169 {Condition=#94109} → TModuleSelectorCondition_OR #94109 {A=#102816, B=#47302} → #102816 AND {A=#47303 (ParamId=11, ParamValue=2), B=#108459 (ParamId=23)}",
+      "why": "全库 2,194 个 Label selector 都是这条链，2,204 家公司共用；T-34 公司是其中之一。T-34 地面单位 #19914 的 20 个 selector / 21 条 Selection 链接不走 AND（12 条经 #34410→#47305，另 #34407×5、#41575、#34635、#34428、#34429）。"
+    },
+    {
+      "name": "WSD 源里的 AND 写法（rd_mod XJU9_ZTZ_99A_CHI.unit.wsd:1196-1215）",
+      "chain": "Label = @object_2 TModuleSelector → Selection[0] @object_3 TModuleSelectorFilter → Condition @object_4 TModuleSelectorCondition_OR → A @object_5 TModuleSelectorCondition_AND { A : t09 = @object_6 ParamEquals_Integer {ParamId:t02=11; ParamValue:t02=2}; B : t09 = @object_7 ParamEquals_Boolean {ParamId:t02=23} } ; B @object_8 ParamEquals_Integer(11,1)",
+      "why": "rd_mod 的 11 个 .unit.wsd 文件各含同一 AND 段（全部在公司 Label 的 OR 里）。@object_N 是每份 WSD 的局部编号，合并进 everything.ndfbin 后去重为 #102816/#47303/#108459 等 6 个全局对象；WSD 数量 ≠ 全库对象数。"
+    },
+    {
+      "name": "AND 在整条 Label 规则里的位置",
+      "chain": "#94109 = OR(A=#102816, B=#47302) = ((P11 == 2) AND Bool(P23)) OR (P11 == 1)",
+      "why": "P11=1 时 B=#47302 直接为真，不依赖 AND；P11=2 时 B 为假，整体真值 = #102816 = (P11==2 且 Bool(P23))。"
+    },
+    {
+      "name": "#94109/#102816 的共享放大器",
+      "chain": "TModuleSelector #62796/#69409/#74240/#74859/#74900/#76554/#77531/#77939/#79521/#79910 各被 2 家公司使用，其余 2,184 个 Label selector 各被 1 家使用；共 2,204 家 TUniteDescriptor。",
+      "why": "直接入度 1 是假象：一处 #102816 修改可经共享 selector 影响 2,204 家公司。"
+    }
+  ],
+  "t34_usage": {
+    "company_unit": "Company_T34_85M #53657 (TUniteDescriptor; _ShortDatabaseName Descriptor_Company_T34_85M)",
+    "chain": "Company_T34_85M #53657.Modules['Label'] → TModuleSelector #70656 → Selection=[TModuleSelectorFilter #81169] → Condition #94109 TModuleSelectorCondition_OR → A #102816 TModuleSelectorCondition_AND {A=#47303(11,2), B=#108459(23)}; Default=#87907 TWargameLabelModuleDescriptor",
+    "label_selector": 70656,
+    "label_filter": 81169,
+    "label_condition_or": 94109,
+    "label_condition_and": 102816,
+    "label_default": 87907,
+    "uses_and": true,
+    "company_module_slots": [
+      "UnitListCompany #58979",
+      "Label #70656",
+      "TargetManager #58981",
+      "StateEngine #58982",
+      "ModernWarfareOrderable #58983",
+      "GroupableUnit #58984",
+      "IAStratModule #21184",
+      "Selection #20882"
+    ],
+    "ground_unit": "Unit_T34_85M #19914 (TUniteAuSolDescriptor; _ShortDatabaseName Descriptor_Unit_T34_85M)",
+    "ground_uses_and": false,
+    "ground_note": "25 个模块中 20 个是 TModuleSelector、共 21 条 Selection 链接：12 条经 #34410→#47305；5 条经 #34407→#47302；#41575→#47303（TypeUnit 的 P11=2 分支）；#34635→#47302（Position 覆盖）；#34428→#47303（GhostManager 覆盖）；#34429→#47302（Cadavre 覆盖）。没有任何一条走 #102816/#94109。",
+    "ground_34410_slots": [
+      "CriticModule #20888",
+      "TargetCoordinatorModule #20861",
+      "Inflammable #20863",
+      "Visibility #20867",
+      "WeaponManager #28612",
+      "Damage #21116",
+      "Halo #20871",
+      "MouvementHandler #22640",
+      "Fuel #28607",
+      "Scanner #20875",
+      "IAStratModule #21184",
+      "StateEngine #20880"
+    ],
+    "note": "AND 只在公司 Label 链上，不是 T-34 地面单位的模块条件。"
+  },
+  "editor_state": {
+    "project_modules": 206,
+    "units_in_project": [
+      "Unit_T34_85M"
+    ],
+    "condition_modules_present": [
+      "tmoduleselectorcondition_paramequals_integer_47302",
+      "tmoduleselectorcondition_paramequals_integer_47303",
+      "tmoduleselectorcondition_or_47305"
+    ],
+    "condition_modules_missing": [
+      "94109",
+      "102816",
+      "108459"
+    ],
+    "filters_in_project": [
+      34407,
+      41575,
+      34410,
+      34635,
+      34428,
+      34429
+    ],
+    "has_and": false,
+    "has_boolean": false,
+    "has_label_chain": false,
+    "has_selection_edit_op": false,
+    "deep_clone_classes_has_filter_or_condition": false,
+    "deep_clone_note": "core/deep_clone.py:19-32 的 CLONE_CLASSES 含 TModuleSelector，但不含 TModuleSelectorFilter / TModuleSelectorCondition_*；_collect 只递归 CLONE_CLASSES，克隆后 selector.Selection 仍指原共享 filter → 条件仍共享。",
+    "note": "当前 project 只有 Unit_T34_85M 地面单位（无 Company_T34_85M / Label）；/unit 看不到本类。要加条件树必须手工编辑 project.json 或补 op（目前没有 add-filter / add-condition 操作；add_unit_module 固定写 selection: []）。"
+  },
+  "relations": {
+    "references": [
+      "TModuleSelectorCondition_ParamEquals_Integer",
+      "TModuleSelectorCondition_ParamEquals_Boolean"
+    ],
+    "referenced_by": [
+      "TModuleSelectorCondition_OR"
+    ],
+    "reference_summary": "出边 2：A→#47303、B→#108459。入边 1：#94109（TModuleSelectorCondition_OR）.A。没有 TModuleSelectorFilter 直接引用（used_by_filters=0）；全库无其它属性/列表引用（全对象递归扫描 385,765 条 / 120,561 目标）。间接：#102816 → #94109 → filter #81169 → 2,194 个 TModuleSelector.Selection[0] → 2,204 条 TUniteDescriptor.Modules['Label'] → 2,204 家 TUniteDescriptor。",
+    "in_t34": "Company_T34_85M #53657.Modules['Label'] → TModuleSelector #70656 → Selection=[#81169] → #94109.A=#102816（AND: A=#47303, B=#108459）→ Default #87907 TWargameLabelModuleDescriptor。T-34 地面单位 Unit_T34_85M #19914 的 25 个模块 / 21 条 Selection 链接不含 #102816。",
+    "incoming_edges": [
+      {
+        "source": 94109,
+        "source_class": "TModuleSelectorCondition_OR",
+        "prop": "A"
+      }
+    ],
+    "outgoing_edges": [
+      {
+        "prop": "A",
+        "target": 47303,
+        "target_class": "TModuleSelectorCondition_ParamEquals_Integer"
+      },
+      {
+        "prop": "B",
+        "target": 108459,
+        "target_class": "TModuleSelectorCondition_ParamEquals_Boolean"
+      }
+    ]
+  },
+  "pitfalls": [
+    "只有一个实例，但它是全局共享件：直接入度 1（只有 #94109.A），放大后 #94109 → filter #81169 → 2,194 个 Label selector → 2,204 条 Modules['Label'] → 2,204 家 TUniteDescriptor。不要原地改 #102816，也不要改它的 A/B 目标或祖先（#94109、#81169）。",
+    "A 的目标 #47303 入边 2,231（2,229 filter + #47305.B + #102816.A）；B 的目标 #108459 入边 1，但处在同一 2,194-selector / 2,204-company 广播路径；#94109 入边 1（#81169.Condition）但被 2,194 个 selector 共享；#81169 本身被 2,194 个 selector 共享。它们全是公共零件。",
+    "不要因为 used_by_filters=0 就以为它是死数据：它是 #94109（OR）的 A 分支，经 #94109 的 filter #81169 到达 2,204 家公司。反过来，原版没有 filter 直接指向 #102816 的样本；想把 filter.Condition 设为 AND 只能克隆后试（类型上属同族，未测）。",
+    "字段名是 A、B（pid 1372/1373），不是 Condition1/Condition2；后者属于 TSequenceCondition_And（AI 通用策略条件树，另一棵树，34 个对象）。也不是 TSequenceCondition_Or。",
+    "只有 1 个样本：二元、A/B 均填满（1/1），没有 n 元列表、没有缺槽/空引用、没有 AND→AND、没有 AND(整数叶,整数叶) 等形状。不要假设 3 个以上操作数、省略 B 或错误目标类型都会加载。",
+    "TModuleSelectorCondition_ParamEquals_Boolean #108459 只有 ParamId=23 一个属性（pid 1411，Int32），没有 ParamValue。不要硬加 ParamValue=true；「Bool(P23) 为真」是读法，Boolean 比较到底比什么（值 / 存在 / 默认 true）未知。",
+    "ParamId=11 的 1/2 不是升级等级（旧 NDF_DATA_GRAMMAR.md:292「像升级等级」是旧猜测）；档案倾向场景/上下文（FPV 注释：CreateSpawnedUnit context=1；rd_mod 的 WEAPON_TARGET_SYSTEM 也说未最终解释）。哪个是军械库/战场/生成对象未定。ParamId=23 含义更未知。",
+    "不要把 #94109 化简成 #47305（OR 11∈{1,2}）：#94109 在 P11==2 还要 Bool(P23)，#47305 不要；把 filter #81169 的条件换过去可能让 P11==2 时标签从隐藏变可见（未测）。也不要把 #102816 等同于 #47303。",
+    "不要把 Label 一概而论：全库 2,228 条 Label 槽中，#94109 路径 2,204（98.92%）；23 个 FOB Label 走共享 selector #81100 → filter #34407 → #47302（仅 P11==1）；1 个直接挂 TWargameLabelModuleDescriptor #114235。",
+    "条件只决定 filter 命中：filter #81169 与 OR #94109 都没有 Descriptor（也只有一个 Condition）；命中后落回 selector.Default（TWargameLabelModuleDescriptor）还是未命中时标签被门控，属 TModuleSelectorFilter 的未决语义。别把 AND 真值等同于「选哪个标签描述符」。",
+    "当前编辑链缺口：data/editor/project.json 只有 Unit_T34_85M（无公司/Label 链），206 modules 中没有 #94109/#102816/#108459；没有 add-filter/condition 的 op；core/deep_clone.py 的 CLONE_CLASSES 不含 TModuleSelectorFilter 与 condition 四类（虽有 TModuleSelector），深克隆后 Selection 仍指共享 filter → 条件仍共享。要在 /unit 试必须手动改 project 或补 op。",
+    "WSD 源（11 个 rd_mod .unit.wsd）各自内联同一 AND 段，@object_N 是局部编号；合并进 everything.ndfbin 去重后全库只有 1 个 AND / 1 个 Boolean / 2 个 Integer / 2 个 OR，共 6 个条件对象。做共享/影响半径统计必须用 .ndfbin，不能用 WSD 文件数。",
+    "E-001/E-004 的 IMPR import 误读不适用于本类：本类 2 个字段都是 ObjectReference（0xBBBBBBBB），叶类字段只有 Int32，没有 TransTableReference/Reference（import）字段。",
+    "旧浅层表 archive/shelved/docs/UNIT_PROPERTY_SCHEMA.md:70 的「使用单位数 4,408」不是全局去重后的单位数（本档全量去重 = 2,204 家）；不要引用 4,408 当影响半径。"
+  ],
+  "evidence": [
+    "全库重算 data/ndf/everything.ndfbin（1,578,004 B；SHA-256 6b829a65c485346a03117f9074b1772198acc3fc28195abe923513b8799dc2c8；375 类 / 126,019 对象 / 1,996 属性定义）：TModuleSelectorCondition_AND 恰好 1 个对象 #102816；类索引 225；声明属性 A(pid 1372)、B(pid 1373) 均为 ObjectReference，1/1 填满；对象 2 属性、无 ClassNameForDebug、top=false。",
+    "schema_reference.json → TModuleSelectorCondition_AND：objects=1，A/B used=1、total=1、fill=1.0；samples：A→ParamEquals_Integer，B→ParamEquals_Boolean。schema_audit.json → conditions：#102816 used_by_filters=0（#94109 used_by_filters=1、#81169 2,194 个 selector 引用）。",
+    "唯一实例：#102816.A=#47303 TModuleSelectorCondition_ParamEquals_Integer {ParamId=11, ParamValue=2}；#102816.B=#108459 TModuleSelectorCondition_ParamEquals_Boolean {ParamId=23}；#108459 类仅 ParamId(pid 1411，Int32)；#102816 出边 2、入边 1。",
+    "全对象 ObjectReference 递归扫描（与 OR 档同口径 385,765 条 / 120,561 个目标）：入 #102816 仅 1 条 = TModuleSelectorCondition_OR #94109.A；无 TModuleSelectorFilter 直引；无其它类/属性/列表引用。入 #108459 仅 1 条 = #102816.B。",
+    "祖先链：#102816 ← #94109.A；#94109 ← TModuleSelectorFilter #81169.Condition（唯一）；#81169 被 2,194 个 TModuleSelector.Selection[0] 引用 → 2,204 条 TUniteDescriptor.Modules['Label'] → 2,204 个不同 TUniteDescriptor（公司）。",
+    "下游 #81169：2,194 个 selector 的 ControllerName 全 LabelController、Selection 长度全 1 且只有 #81169、Default 全 TWargameLabelModuleDescriptor（2,194 个不同 Default）；2,184 个 selector 各 1 家、10 个各 2 家（#62796/#69409/#74240/#74859/#74900/#76554/#77531/#77939/#79521/#79910）。",
+    "Label 槽覆盖：TUniteDescriptor 的 Modules['Label'] 共 2,228 条 = #81169/#94109 2,204（98.92%）+ 共享 selector #81100→#34407→#47302（P11==1）23 + 直挂 TWargameLabelModuleDescriptor #114235 1。TUniteDescriptor 总数 2,641，经 #94109 的 2,204 家占 83.45%。",
+    "条件对象全表（6 个对象 / 4 类）：AND 1（#102816{A=#47303,B=#108459}）、OR 2（#47305{A=#47302,B=#47303}、#94109{A=#102816,B=#47302}）、ParamEquals_Integer 2（#47302{11,1}、#47303{11,2}）、ParamEquals_Boolean 1（#108459{23}）。入边闭合：#47302 19 = 17 filter + #47305.A + #94109.B；#47303 2,231 = 2,229 filter + #47305.B + #102816.A；#47305 1=#34410；#94109 1=#81169；#102816 1=#94109.A；#108459 1=#102816.B。",
+    "全库 2,248 个 TModuleSelectorFilter、10,918 个 TModuleSelector、13,122 条 Selection 边、61,797 个 selector 目标模块槽（所有 Modules 条目 78,247，含直挂）；TUniteAuSolDescriptor 2,204、TUniteDescriptor 2,641。",
+    "T-34：Company_T34_85M #53657（TUniteDescriptor；Descriptor_Company_T34_85M）Modules['Label'] → TModuleSelector #70656 → Selection=[#81169] → #94109 → A #102816；Default #87907 TWargameLabelModuleDescriptor。Unit_T34_85M #19914（TUniteAuSolDescriptor）的 20 个 selector / 21 条 Selection 链接经 6 个 filter，均不含 #102816：12 条经 #34410→#47305；#34407×5、#41575、#34635、#34428、#34429。",
+    "WSD：11 个 rd_mod .unit.wsd 含 TModuleSelectorCondition_AND（如 XJU9_ZTZ_99A_CHI.unit.wsd:1196-1215），全部在公司 Label 的 OR 里，模式都是 AND(A=ParamEquals_Integer(11,2), B=ParamEquals_Boolean(23))；局部 @object_N 去重后为全库 1 个 AND。",
+    "editor：data/editor/project.json 206 modules、1 个 unit Unit_T34_85M；6 个 filter（34407/41575/34410/34635/34428/34429）；condition modules 只有 47302/47303/47305；无 94109/102816/108459；没有 add-filter/condition op；deep_clone.CLONE_CLASSES 含 TModuleSelector 但不含 TModuleSelectorFilter/condition 类。",
+    "RTTI：TModuleSelectorCondition / Operand / _AND / _OR / _NOT / ParamEquals / ValueType<int,bool,float,string,wide string> / FlagMatch 均存在（re_rtti.txt:7301-7326）；#102816 是 _AND 的唯一 NDF 实例。",
+    "WRG-Patcher GraphEquivalence.h:76-78 把 TModuleSelectorCondition_OR / _AND / ParamEquals_Integer / ParamEquals_Boolean 列入 CopySafe 类表（可按对象复制）。",
+    "旧浅层档 archive/shelved/docs/UNIT_PROPERTY_SCHEMA.md:70 记 TModuleSelectorCondition_AND 1 对象、2 属性、clone；使用单位数 4,408（不去重，本轮规范口径为 2,204 家）。",
+    "旧 bigmek 数据 class_schema.json / class_schema_all.json 同样只给 A、B 两 ObjectReference；Boolean 叶只给 ParamId；未给字段语义。",
+    "外部检索：WGRD-Mod-Toolkit parameters 0 命中；rd_mod DATA_MODEL.md:236 只笼统说条件类有 _OR/_And/_Compare/_Phase/_Wait（其中 _Compare/_Phase/_Wait 是混名，实测 Condition 只有 TModuleSelectorCondition_* 四类）；WEAPON_TARGET_SYSTEM.md:77-79 说 ParamId11 未最终解释；TK3600 wiki 未解释本类；web_search 无相关结果。"
+  ],
+  "sources": [
+    "docs/modules/DEEP_PLAN.md §2（深度档案标准；key_fields 需覆盖全部声明属性）",
+    "data/reports/schema_reference.json → TModuleSelectorCondition_AND（objects 1；A/B ObjectReference 1/1）；相关条目 TModuleSelectorCondition_ParamEquals_Boolean / _Integer / _OR、TModuleSelectorFilter、TModuleSelector",
+    "data/reports/schema_audit.json → conditions（6 个条件对象；#102816 used_by_filters 0；#94109 1）",
+    "docs/modules/05-identity-logic.md L229-247（filter 条件机制、6 条件对象、ParamId 11 场景上下文、ParamId 23 布尔）",
+    "docs/modules/00-overview.md L64（ParamId=11 是场景上下文、条件词表封闭）",
+    "docs/modules/deep/TModuleSelectorCondition_OR.json / .md（batch29：OR 的 A=#102816；#94109→#81169→2,194 Label selector / 2,204 公司；真值表与 OR 实验）",
+    "docs/modules/deep/TModuleSelectorCondition_ParamEquals_Integer.json / .md（batch30：#47303 入边 2,231；#102816.A=#47303）",
+    "docs/modules/deep/TModuleSelectorFilter.json / .md（batch7：2,248 filter、condition_catalog/condition_side_fields、#81169 无 Descriptor）",
+    "docs/modules/deep/TModuleSelector.json / .md（batch1：10,918 selector；#81169 2,194；#102816=AND(#47303,#108459)）",
+    "docs/modules/deep/TCompanyUnitModuleDescriptor.md L269（2,204 家非 FOB Label 用 #81169/#94109；23 FOB 用 #34407）",
+    "docs/NDF_DATA_GRAMMAR.md §4.3 L273-294（条件词表；L292「像升级等级」是旧猜测）",
+    "docs/UNIT_SCHEMA.md L475-476 / L547 / L550（OR 2 实例；AND 1 实例 A,B；ParamEquals_Boolean 1 实例 ParamId）",
+    "docs/UNIT_AUTHORING_GUIDE.md §3.2 / §4.6（T-34 模块表；selector→filter→condition）；docs/SCRIPTING.md L195,257-259",
+    "data/ndf/everything.ndfbin（1,578,004 B，SHA-256 6b829a65…，375 类 / 126,019 对象 / 1,996 属性）全量只读重算，%TEMP% 脚本（2026-12-22）",
+    "data/editor/project.json（206 modules；6 filter；condition 只有 47302/47303/47305；无 94109/102816/108459）",
+    "core/deep_clone.py:19-32（CLONE_CLASSES 不含 TModuleSelectorFilter / condition）；core/schema_audit.py:258-305（conditions audit）",
+    "archive/shelved/reverse_engineering/re_rtti.txt:7301-7326（TModuleSelectorCondition / Operand / _AND / _OR / _NOT / ParamEquals 特化 / FlagMatch）",
+    "archive/research/WRG-Patcher-src/src/ndf/classification/GraphEquivalence.h:74-78（CopySafe 表含本类）",
+    "archive/research/rd_mod-src/development/mod/model_sources/ztz99a_chi/source/units/XJU9_ZTZ_99A_CHI.unit.wsd:1196-1215（Label 的 OR→AND→Integer/Boolean 内联）；同型 WSD 共 11 个",
+    "archive/research/rd_mod-src/development/docs/WEAPON_TARGET_SYSTEM.md:60-79（ParamId11 未最终解释）；DATA_MODEL.md:236（_And 概念）；tank_model_creation.md:168；development/logs/2026-12-08-model-refinement.md:65",
+    "archive/shelved/docs/UNIT_PROPERTY_SCHEMA.md:70（旧浅层 1 对象/2 属性/4408 使用单位）；archive/shelved/tools_legacy/editor_zh_labels.py:277（「模块选择条件(与)」）",
+    "archive/shelved/bigmek_data/schema/class_schema.json、class_schema_all.json（AND A/B；Boolean ParamId）",
+    "WGRD-Mod-Toolkit-src/Mod-SDK-Public/src/content/docs/parameters/*.md：ModuleSelectorCondition / ParamEquals / ParamId 0 命中（查过 units.md 等）",
+    "Web：web_search「TModuleSelectorCondition_AND」「TModuleSelectorCondition ParamId」「Wargame Red Dragon TModuleSelectorFilter」无相关社区文档；TK3600 Wargame-Red-Dragon-modding-wiki cheat sheet（https://github.com/TK3600/Wargame-Red-Dragon-modding-wiki/wiki/TK3600's-cheat-sheets）只提「all selectorconditions」做 top objects，未解释 ParamId/AND"
+  ],
+  "tests": [
+    {
+      "id": "AND-T1-operand-truth",
+      "status": "not_run",
+      "what": "验证 #102816 是否真为布尔与（A、B 都真才真）、A/B 是否可交换、是否幂等。克隆 Company_T34_85M #53657 的 Label selector #70656 与 filter #81169；在克隆上建 9 条单 filter 的 Selection 变体（各自克隆 filter，避免改公共件）：a 原样 #94109（对照）；b #102816（AND）；c 克隆 #102816 后 A→#47302（AND(P11==1, Bool23)）；d 克隆 #102816 后 A/B 互换；e 克隆 #102816 后 B→#47303（AND(P11==2, P11==2)）；f 克隆 #102816 后 A→#47303、B→#47302（P11 互斥，预期恒假）；g #47302；h #47303；i #47305。进军械库公司列表/牌组与实战部署/重部署，记录 Label 显隐。",
+      "result": "未运行（not_run）。"
+    },
+    {
+      "id": "AND-T2-label-bool23-gate",
+      "status": "not_run",
+      "what": "验证 #102816 对 2,204 家公司 Label 的实际门控，以及 Bool23 是否存在可观察的假值。克隆 Company_T34_85M #53657（Label selector #70656→#81169）。对照 filter：A 原样 #94109；B 只 #47303（P11==2）；C 只 #47302（P11==1）；D #47305（OR 1/2）；E 只 #102816。在军械库公司列表/牌组、实战选择/部署/重部署等上下文记录 Label（名称/图标/兵牌）是否出现。若 A 与 B 在某上下文不同 → Bool23 确实门控；若 A 与 B 处处相同 → Bool23 在该处恒真或 B 分支无效果；若 E 自载入即异常 → 直挂 AND（filter.Condition）有约束。",
+      "result": "未运行（not_run）。"
+    },
+    {
+      "id": "AND-T3-order-and-direct-use",
+      "status": "not_run",
+      "what": "验证 A/B 顺序无关与 AND 直挂 filter.Condition 是否可加载。克隆公司 Label 链的 filter #81169：A 克隆 filter.Condition=#102816（直挂 AND）；B #94109（原式对照）；C 新 OR{A=#102816, B=#47302}（按原式重建）；D 新 OR{A=#47302, B=#102816}（OR 的 A/B 交换）；E 新 AND{A=#108459, B=#47303}（AND 的 A/B 交换）；F 新 OR{A=#102816, B=#102816}（同支重复）。军械库/实战看 Label，看日志。期望 A 直挂可用且 A≡E≡F；B≡C≡D。若 A 载入失败、B/C/D 不等或 E/F 不等 → 有顺序/结构约束或直挂 AND 不被接受。",
+      "result": "未运行（not_run）。"
+    },
+    {
+      "id": "AND-T4-malformed-operands",
+      "status": "not_run",
+      "what": "安全边界负实验（只在可丢弃的全文副本/离线加载做，异常即停）：构造 #102816 的（a）只留 A、删 B；（b）B 指向 TModuleSelectorFilter #81169（错误类）；（c）A 指向 #94109 或自身（环）；（d）A 指向 #102816 自身（自环）；（e）A/B 都为一个克隆 AND（AND→AND）。分别挂到克隆 Label selector #70656 的克隆 filter。看 NDF 载入/游戏启动是拒绝、日志报错还是崩溃，判断字段是否必填与类型校验是否存在；结果仅作防御/校验，不用于设计新条件。",
+      "result": "未运行（not_run）。"
+    },
+    {
+      "id": "AND-T5-clone-isolation-and-deep-clone",
+      "status": "not_run",
+      "what": "验证克隆隔离与当前工具链缺口。在副本里把 #70656→#81169→#94109→#102816→#47303/#108459 全链克隆重指，只把克隆 AND.A 改为 #47302（得到 AND(P11==1,Bool23)），或改克隆叶的 ParamValue；挂到克隆公司 Label selector。① 原公司/其它 2,203 家仍按原规则；② 克隆公司只在改后真值上下文改变；③ 用 core/deep_clone.py 克隆 Company_T34_85M #53657（若支持 TUniteDescriptor）后检查克隆 selector.Selection 是否仍指原 #81169/#94109（预期：CLONE_CLASSES 不含 filter/condition → 仍共享；必须手工克隆 filter+OR+AND+leaves）。",
+      "result": "未运行（not_run）。"
+    }
+  ],
+  "open_questions": [
+    "AND 的运行时求值：是否为纯布尔与、求值顺序、是否短路、何时求值（载入/筛选/每次刷新），均无实机证据。",
+    "ParamId=23 是什么布尔开关？ParamEquals_Boolean 只有 ParamId，没有 ParamValue；比较的是「值为真」「存在」「不等于 0」还是默认 true？在哪一界面/阶段为真，未知。",
+    "ParamId=11 的 1/2 分别是什么场景/上下文（军械库/战场/生成对象…）？与 #94109 的 P11==2 分支结合后，实际哪个阶段会看 Bool23 未见实机。",
+    "为什么 Label 规则需要 OR(AND(P11==2, Bool23), P11==1)？23 个 FOB 公司 Label 为什么只用 #34407（P11==1）？1 个 Label 直挂 TWargameLabelModuleDescriptor #114235 的原因？",
+    "能否让 TModuleSelectorFilter.Condition 直接指向 #102816（AND 作为根）？原版 used_by_filters=0，无样本；类型上属同族，但引擎是否接受、行为是否等价于用 OR 包裹未知。",
+    "只有一个 AND 实例：能否新建 AND(整数叶,整数叶)、AND(布尔叶,布尔叶)、AND→AND 嵌套、缺 B、3 元以上？无原版样本；引擎是否校验、加载失败/崩溃未知。",
+    "#102816 的实际可达性：Bool(P23) 在 P11==2 时是否可能为假？若它恒为真，这个 AND 分支就是冗余（但 #94109 仍保留结构）；若为假，哪些公司 Label 会隐藏？未知。",
+    "Label 条件命中后行为：filter #81169 与 OR #94109 都没有 Descriptor；命中时是否就落回 Default、未命中时标签是否被禁用（或仍回退 Default），属 TModuleSelectorFilter 的未决语义，AND 数据不能回答。",
+    "Boolean 条件能否给 ParamId=23 以外的值、或者用未序列化的默认值？RTTI 还有 _NOT/_FlagMatch/ParamEquals_Float/String/WString 等未实例化类；能否新建未知。"
+  ],
+  "dossier_author": "deep-cond-and",
+  "updated": "2026-12-22"
+}

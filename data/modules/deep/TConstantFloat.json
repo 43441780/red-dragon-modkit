@@ -1,0 +1,142 @@
+{
+  "class": "TConstantFloat",
+  "title_zh": "浮点常量",
+  "status": "needs_user",
+  "confidence": "确定",
+  "summary": "只装一个 Float32 的常量叶子：在动作/表达式求值树里作为数字字面量，被 TActionCall.NamedParams、TPinnableValue.InitialValue、TIntrinsicCall 参数直接引用，自身没有任何出引用。115 个实例中 114 个有 Value（114 个值互不相同），1 个空对象 #194 没有任何属性。",
+  "what_it_does": "TConstantFloat 是 NDF 里最小的数值字面量对象：类只声明 1 个属性 Value（Float32），没有 _ShortDatabaseName、ExpectedType 或任何指针，是求值树的叶子。它出现在三类求值槽位：TActionCall.NamedParams 的 map 值（给 GFX 动作直接传参）、TPinnableValue.InitialValue（具名局部变量的默认值）、TIntrinsicCall_2Param/3Param 的 ParamN（BinopCall 表达式运算数）；全库 115 个实例共 556 条入引用（389/86/81），367 个直接拥有者，没有任何实例是 top 对象、也没有无人引用的实例。它服务两个域：① 外观/动作参数（parPower、parFluidFriction 直接写常量；parInitialSpeed、parWaitBetweenShot、Radius/Height/Density 等经 TPinnableValue 或 Intrinsic 表达式传值）；② 单位面板各 *Evaluable 字段的数值公式（TModernWarfareUnitDescriptorResource #113877 的 374 对象闭包里可达 46 个 TConstantFloat，TFunctionDeclaration #139.Code 可达 #180/#193/#194）。RTTI 里 TActionCall 有 TProperty<evector<refptr<TEvaluable>>,TActionCall> 与 TTypedPropertyTraitsDico<TFastToken<9>, refptr<TEvaluable>>，TPinnableValue 和 TIntrinsicCall_2Param 都是 Evaluable@Eugen；TConstantFloat 就是这些 Evaluable 槽位中的浮点字面量（其自身 RTTI 修饰名未在 re_rtti.txt 检出，叶子身份由引用槽位与无出引用证明）。",
+  "how_to_use": "1) 先定位引用槽：T-34 主炮 tag1 链是 Unit_T34_85M(#19914)→#28611→#41578→#53658→Actions['weapon_effet_tag1','tir','1']→#59858→#81182→#94119→EffetToLaunch #102835；parPower 的 #103460(2.0) 与 parFluidFriction 的 #103336(0.01) 就写在 #102835.NamedParams 里。parInitialSpeed 等不在 NamedParams 直指常量，要先走描述符 #94119.LocalVariables[i].InitialValue（例：parInitialSpeed→#102834.InitialValue→#108466=180000.0）。T-34 共 12 个常量，完整清单/路径见 relations.in_t34。\n2) 单改数字必须“克隆 + 重指”：python core\\unit_editor.py clone-module tconstantfloat_103460 --id tconstantfloat_103460_v2 → python core\\unit_editor.py set tconstantfloat_103460_v2 Value 20.0 → 把引用它的槽（NamedParams 对应键、TPinnableValue.InitialValue 或 IntrinsicCall.ParamN）换成 @tconstantfloat_103460_v2。NamedParams 是 MapList，unit_editor 的 set 不能单改一个键，要整表写回（json:{\"$map\":[[{\"$str\":\"parPower\"},{\"$ref\":\"tconstantfloat_103460_v2\"}],...]}）；T-34 的 data/editor/project.json 现有 6 个 TConstantFloat 模块（180/108466/103460/103336/108506/106698），死亡爆炸烟 6 个没有导入。\n3) 只克隆常量并重指 NamedParams 不够：TActionCall #102835 等父对象本身也被多处共享（136 个模板级链），要同时把 TActionCall / TPinnableValue / 父描述符 / happening / 模板逐层克隆并改指针，否则改共享父对象的 NamedParams 会牵连其它单位；unit_editor clone_module 的注释也提醒“referenced objects stay shared until cloned themselves”。\n4) 新建值：python core\\unit_editor.py new-module TConstantFloat --id <id> --prop Value=20.0（或克隆模板）。Value 按 Float32 存，输入 0.01 读回是 0.009999999776482582。空对象 #194 没有 Value 属性（0 属性），原版 19 处照用，是否等于 0.0 未实测：不要把 0.0 硬补到共享 #194 上；要测零值请克隆后再试。\n5) 先分清层级：TActionCall.NamedParams 的 TConstantFloat 只用于 parPower 和 parFluidFriction 两个键；其余数字参数是 TPinnableValue 或 TIntrinsicCall 表达式。改 parInitialSpeed/parWaitBetweenShot 等要改对应 PV 的 InitialValue 所指常量并克隆 PV；不要把常量塞进 TPinnableValue 的变量名位置。",
+  "key_fields": [
+    {
+      "name": "Value",
+      "type": "Float32",
+      "meaning": "该常量唯一的声明属性，直接存储待求值的数值（IEEE-754 binary32）。无类型标记、无名字、无出引用：放在哪个 TPinnableValue / IntrinsicCall / NamedParams 槽位，就按该槽位语义消费。114/115 个实例有它；#194 是 0 属性空对象（无 Value）。",
+      "typical": "114 个有值实例 = 114 个互不相同的 float32：70 个整数值、44 个小数；107 正 / 7 负；范围 -1.0（#193）～300000.0（#109747）；无 0.0、无 NaN/Inf/-0.0。按读回绝对值分桶：<0.01 3 个、0.01–0.1 13、0.1–1 17、1–10 20、10–100 10、100–1000 9、1000–10000 22、10000–100000 15、≥100000 5（0.01 的 float32 读回 0.009999999776482582，落在 <0.01 桶）。引用最多（入引用/条）：0.01 #103336×155、2.0 #103460×74、3.0 #103334×62、4.0 #106372×31、5.0 #106709×31、1.0 #180×20、∅ #194×19、0.2 #106698×16、0.8 #109094×8、0.3 #106675×5。语义上的典型：parPower∈{1,2,3,4,5}（201 处直接常量）、parFluidFriction∈{0.001,0.01,0.15,0.2,0.3,0.45,∅}（188 处）；经 TPinnableValue：parWaitBetweenShot 43 个（0.005～15）、parInitialSpeed 15 个（250、2750、12000…300000）、Radius 11 个（260…15600）、Density 6 个（0.1～1.0）、Height 3 个（5200/13312/26000）等。T-34 的 12 个值见 relations.in_t34。",
+      "edit_tip": "先克隆再改：python core\\unit_editor.py clone-module tconstantfloat_103460 --id <newid>；python core\\unit_editor.py set <newid> Value 20.0。Value 只接受数字（Float32）；不要输入字符串或加类型标签。读回的十进制常带 float32 误差（0.01→0.009999999776482582、0.3→0.30000001192092896、0.4→0.4000000059604645、0.166667→0.1666666716337204），按原样往返或写十进制均可，比较用 float32 容差。空对象 #194 不要复制成模板，也不要给它补 Value 当作“修好”；若只需要零字面量，先实测 0.0 / 去掉 Value 的行为。改完 Value 还要改引用槽（克隆父对象并重指），否则改的是共享对象。"
+    }
+  ],
+  "relations": {
+    "references": [
+      "无出引用：0 个 ObjectReference 属性，无 TRAN/字符串引用（纯叶子；115/115 不是 top 对象，全部靠其它对象引用到达）",
+      "（不是引用关系）常量家族兄弟：TConstantBool / TConstantInteger / TConstantWideString / TConstantLocalisationToken 也都只有 Value 一个声明属性；前 3 类各有一个 0 属性空对象，后 2 类没有"
+    ],
+    "referenced_by": [
+      "TActionCall.NamedParams：389 条（201 个 TActionCall；188 个调用同时用 parPower+parFluidFriction、13 个仅 parPower）。按 key：parPower 201 → {2.0×72, 3.0×60, 4.0×29, 5.0×28, 1.0×12}；parFluidFriction 188 → {0.01×154, 0.2×15, 空#194×11, 0.3×4, 0.001×2, 0.45×1, 0.15×1}。只涉及 12 个不同常量。",
+      "TPinnableValue.InitialValue：86 条（86 个 PV，72 个不同常量）。按 _ShortDatabaseName：parWaitBetweenShot 43、parInitialSpeed 15、Radius 11、Density 6、parPower 5、Height 3、parShotCount 2、parTimeBetweenFlare 1。",
+      "TIntrinsicCall_2Param.Param1 71 条 / Param0 7 条（78 条，78 个对象，50 个不同常量）；TIntrinsicCall_3Param.Param1 2 条 / Param2 1 条（3 条，2 个对象 #164/#181，3 个不同常量）。共 80 个 IntrinsicCall；算子：BinopCall\"<\" 41 个、\">=\" 16、\"/\" 7、\"*\" 6、\">\" 4、\"==\" 3、\"[]\" 2、\"-\" 1。",
+      "合计 556 条入边，367 个直接拥有者（201 TActionCall + 86 PV + 78 TIntrinsic2 + 2 TIntrinsic3）；无 unreferenced。入度分布：1 条×82、2×18、3×3、4×2、5×1、8×1、16×1、19×1、20×1、31×2、62×1、74×1、155×1（115 个全覆盖）。",
+      "被引用最多：0.01 #103336 155、2.0 #103460 74、3.0 #103334 62、4.0 #106372 31、5.0 #106709 31、1.0 #180 20、空 #194 19、0.2 #106698 16、0.8 #109094 8、0.3 #106675 5。",
+      "间接上游：TActionCall ← TActionDescriptorLaunchEffetOnSousMobile.EffetToLaunch / TSequencingActionHappening.ActionDescriptor / TSimultaneousAction.Actions；TPinnableValue ← TActionDescriptorLaunchEffetOnSousMobile.LocalVariables / TActionCall.NamedParams / TActionCall.LocalVariables / TSimultaneousAction.LocalVariables；IntrinsicCall 与 PV 又嵌在 TModernWarfareUnitDescriptorResource #113877 的 *Evaluable 字段（374 对象闭包/46 个常量）与 TFunctionDeclaration #139（3 个常量）等表达式树。",
+      "按直接拥有者类别汇总（115 个常量）：仅 PV 54、仅 Intrinsic 41、PV+Intrinsic 8、Action+PV 8、Action+PV+Intrinsic 2（#180、#194）、仅 Action 2（#113302=0.001、#106676=0.45）。"
+    ],
+    "in_t34": "从 Unit_T34_85M #19914 全对象图 BFS：295 个可达对象里 12 个 TConstantFloat（浅层 03-visual.md 只列了 4 个，漏了 8 个）。三条开火链 6 个：① #103460=2.0 与 #103336=0.01：TActionCall #102835（tag1）/ #103352（tag2）/ #102842（tag3）的 NamedParams['parPower'] / ['parFluidFriction']；② #180=1.0：#94119.LocalVariables[3] #102820（parShotCount=1.0）与 [4] #102833（parWaitBetweenShot=1.0）的 InitialValue（两个变量共用同一个 #180）；③ #108466=180000.0：#94119.LocalVariables[7] #102834（parInitialSpeed）.InitialValue；④ #108506=140000.0：#94674.LocalVariables[7] #102902（parInitialSpeed, tag2）.InitialValue；⑤ #106698=0.2：#94121.LocalVariables[4] #102841（parWaitBetweenShot, tag3）.InitialValue。死亡爆炸烟链 6 个：⑥ #111220=2600.0 / #111221=5200.0 / #106163=0.5：#102856.LocalVariables → #108475 Radius / #108476 Height / #108477 Density 的 InitialValue（#102856.Action=FX_Prod_Batiment_Base_Smoke_33_Call；链：#20901 DeathExplosionAmmo→#34434 TAmmunition.FireDescriptor→Modules[4] #47340→#59030→#81209→#94140→ActionDescriptor #102856）；⑦ #109094=0.8：#102856.NamedParams['parRadius']→TIntrinsicCall_2Param #108478（BinopCall\"*\"）Param1（Param0 是 #108475 Radius，即 radius×0.8）；⑧ #112324=13312.0 / #108782=0.1：#111217.LocalVariables[1] #111894（Height）/ [2] #111895（Density）的 InitialValue（#111217.Action=FX_Tir_ObusHE；链：#20901→#34434.Modules[3] #47339 TFireModuleDescriptor.SmokeDescriptor #59029→#59029.Modules[4] #81208→#94139→#102855→#108473→ActionDescriptor #111217；#111217 还复用 #108475 Radius=#111220）。共享提醒：这 12 个里 #103336/#103460 重度共享；#108466/#108506/#111220/#112324 常量本身入度 1，但唯一引用它们的 PV #102834/#102902/#108475/#111894 分别被 223/56/8/26 处引用，改它们仍会波及很多单位，务必克隆。"
+  },
+  "pitfalls": [
+    "共享面极大：0.01(#103336) 155 条入引用（154 个 TActionCall + 1 个 PV），反向闭包含 2,176 个 TDepictionTemplate / 2,003 个 TUniteAuSolDescriptor；2.0(#103460) 74 条、3.0(#103334) 62 条、4.0(#106372) 与 5.0(#106709) 各 31 条、1.0(#180) 20 条。绝不要就地改共享常量，请克隆常量并克隆整条父链。",
+    "入度 1 不等于私有：#108466←#102834（parInitialSpeed PV 被 223 处引用，其中 164 个描述符）；#108506←#102902（56 处）；#111220←#108475（8 处）；#112324←#111894（26 处）。仅凭常量的入引用数判断“只有 T-34 用”会误伤其他单位。",
+    "同一常量被多个槽共用：T-34 的 #180 同时是 #102820(parShotCount) 与 #102833(parWaitBetweenShot) 的 InitialValue；#180 也做 12 个 TActionCall 的 parPower 与 4 个 Intrinsic 参数。改 #180 会同时改变多个语义；克隆后只重指要改的槽。",
+    "空常量 #194：唯一没有 Value 的 TConstantFloat（0 属性），但有 19 条入引用——11 个 TActionCall 的 parFluidFriction、6 个 BinopCall\">=\" 的 Param1、#181.Param2、#113305(parWaitBetweenShot) 的 InitialValue。114 个有值 TConstantFloat 里没有显式 0.0；空对象很可能是 0.0 的省略写法（“x >= 0”的用法、TConstantInteger #160 被 rd_mod 记为「缺省 float 零」），但 Toolkit 文档明确说 Unset≠零、回退依字段而定，未实测。不要给共享 #194 补 Value，也不要把它当模板。",
+    "不要以为 NamedParams 的浮点参数都直接指向 TConstantFloat：直接常量的键只有 parPower 和 parFluidFriction；parInitialSpeed / parShotCount / parWaitBetweenShot 等在 TPinnableValue.InitialValue 后面，parRadius 在 IntrinsicCall 表达式里。改错层无效。",
+    "Float32 表示误差：Value 是 binary32。0.01→0.009999999776482582、0.3→0.30000001192092896、0.4→0.4000000059604645、0.166667→0.1666666716337204；写 0.01 读回不等于 0.01，比较要用 float32 容差。114 个值 114 个不同：原版同一数值只存一个对象（复用身份而非复制值对象）；克隆会打破这个惯例，属正常。",
+    "类只有 1 个属性且严格 NDF schema：不能给 TConstantFloat 写 ExpectedType/_ShortDatabaseName 等；类型/名字写在引用它的 TPinnableValue 或槽位/键上。",
+    "114/115 有 Value，但“Value 必须存在”并非 schema 保证；#194 合法存在并被 19 处引用。别把它“补全”；若需要 0 先克隆再测。",
+    "T-34 的 12 个常量（不是浅层文档写的 4 个）：除 #103460(2.0)/#103336(0.01)/#180(1.0)/#108466(180000) 外，还有 #108506(140000)、#106698(0.2) 与 6 个 DeathExplosionAmmo 烟常量 #111220(2600)、#111221(5200)、#106163(0.5)、#109094(0.8)、#112324(13312)、#108782(0.1)。",
+    "别把 #194 TConstantFloat 与 #160 TConstantInteger（T-34 parInitialShotDelay 初值、38 处引用）或 #106674 TConstantBool（82 处引用）混：三个空常量分别是 0 属性的不同类对象，语义坐标不同。",
+    "并非只有 GFX 用：TModernWarfareUnitDescriptorResource #113877 的 *Evaluable 字段闭包含 46 个 TConstantFloat（TConstantFloat #109=1000、#194 等），TFunctionDeclaration #139.Code 用 #180/#193/#194；按名字/引用定位时别只搜 TActionCall。",
+    "data/editor/project.json 只导入了 6 个 TConstantFloat 模块（tconstantfloat_180/108466/103460/103336/108506/106698）；DeathExplosionAmmo 烟链的 6 个没有导入。project.json 里的 TConstantFloat 没有 _ShortDatabaseName；NamedParams 为 MapList，unit_editor 只能整表写回。"
+  ],
+  "evidence": [
+    "解析 data/ndf/everything.ndfbin：TConstantFloat 115 个（class_id 25），唯一声明属性 prop_id 150 Value；实测 114 个 Value 均为 NDF Float32，1 个（#194）0 属性。与 data/reports/schema_reference.json 的 objects=115 / props Value Float32 used 114 total 115 fill 0.991 一致；样例 10/1000/35 分别是 #107/#109/#112。",
+    "值：114 个全不同（无重复数值对象）；min -1.0 #193，max 300000.0 #109747；70 个整数值、44 个小数；正 107 / 负 7（-1.0 #193、-0.5 #114128、-0.4 #114095、-0.3 #114047、-0.2 #113996、-0.1 #113947、-0.05 #114092）；无 0.0 / NaN / Inf / -0.0；全部为精确 float32（struct.pack('<f') 往返一致）。按 |v| 桶 3+13+17+20+10+9+22+15+5=114。",
+    "引用总计 556 条 / 367 个直接拥有者：TActionCall.NamedParams 389（201 个调用；188 个调用 2 键、13 个调用仅 parPower）；TPinnableValue.InitialValue 86（86 个 PV）；TIntrinsicCall_2Param.Param1 71 + Param0 7（78 个对象）；TIntrinsicCall_3Param.Param1 2 + Param2 1（2 个对象 #164/#181）。0 个无引用、0 个 top 对象；入度≥2 的常量 33 个（82 个仅 1 条）。",
+    "NamedParams 的 TConstantFloat 只涉及 12 个常量、2 个键：parPower 201（2.0×72、3.0×60、4.0×29、5.0×28、1.0×12）；parFluidFriction 188（0.01×154、0.2×15、空×11、0.3×4、0.001×2、0.45×1、0.15×1）。",
+    "PV.InitialValue 86 条按变量：parWaitBetweenShot 43、parInitialSpeed 15、Radius 11、Density 6、parPower 5、Height 3、parShotCount 2、parTimeBetweenFlare 1；值域：Speed {250,2750,12000,…,300000}、Radius {260…15600}、Height {5200,13312,26000}、Density {0.1,0.5,0.6,0.7,0.8,1.0}。",
+    "Intrinsic：80 个对象 / 81 条引用（2Param 78 对象 + 3Param 2 对象）；对象按算子 BinopCall\"<\" 41、\">=\" 16、\"/\" 7、\"*\" 6、\">\" 4、\"==\" 3、\"[]\" 2、\"-\" 1。例 #113954 = BinopCall\">=\"(TGetFromContext_Float #114001, #194[空]) 读作 x≥0；#109094=0.8 作 6 个 \"*\" 的 Param1。",
+    "用途分类（按直接拥有者）：仅 PV 54、仅 Intrinsic 41、PV+Intrinsic 8、Action+PV 8、Action+PV+Intrinsic 2（#180/#194）、仅 Action 2（#113302=0.001、#106676=0.45）→ 直接进 NamedParams 的只有 12 个常量。",
+    "表达式域：TModernWarfareUnitDescriptorResource #113877 的 *Evaluable 字段（AccuracyEvaluable、SpeedEvaluable、RangeIndexColorEvaluable 等）经对象图可达 46 个 TConstantFloat（包括 #194、#109=1000 等）；TFunctionCall #118 → TFunctionDeclaration #139.Code 可达 #180/#193/#194 3 个。",
+    "空常量：#194 0 属性，19 条入引用 = 11 个 TActionCall.NamedParams['parFluidFriction'] + 6 个 TIntrinsicCall_2Param.Param1（均为 BinopCall\">=\"）+ TIntrinsicCall_3Param #181.Param2 1 + TPinnableValue #113305（parWaitBetweenShot）InitialValue 1。无任何 Value=0.0 的 TConstantFloat（TConstantInteger 也无 0、TConstantBool 也无 False）。",
+    "兄弟对照：TConstantInteger 72（71 个值、全不同、-5～100000、空 #160 38 引用、283 条引用）；TConstantBool 2（True #103335 297 引用 + 空 #106674 82 引用）；TConstantWideString 9（ATGM/Artillery/SAM/Canon/Autocannon/Grenade/Bullet/LAW/Rocket，9 条引用）；TConstantLocalisationToken 12（30 条引用）；后两类无空对象。",
+    "T-34 #19914 全图 BFS 295 个可达对象 → 12 个 TConstantFloat（见 relations.in_t34）；11 个可达 TActionCall（81186/81188/94125/102835/103352/102842/102847/102848/102863/102856/111217）。对照浅层 03-visual.md 的 4 个，少 #108506/#106698 与 6 个烟常量。",
+    "共享度量（反图闭包，含一切上游）：#103336→2,176 TDepictionTemplate / 2,003 TUniteAuSolDescriptor；#103460→1,270 / 1,835；#180→1,900 / 1,791；#108466→1,828 / 1,703；#106698→877 / 1,508。直连：0.01 154 个调用、2.0 72、3.0 60、4.0 29、5.0 28、1.0 12 个调用+4 PV+4 Intrinsic。",
+    "T-34 的入度 1 常量也共享：唯一引用 #108466 的 #102834(parInitialSpeed) 有 223 个父引用（164 个 TActionDescriptorLaunchEffetOnSousMobile + 59 个 TActionCall）；#108506←#102902 56；#111220←#108475 8；#112324←#111894 26。",
+    "data/editor/project.json：206 个模块里 6 个 TConstantFloat = tconstantfloat_180/108466/103460/103336/108506/106698（值 1.0/180000/2.0/0.01/140000/0.2）；死亡爆炸烟的 6 个不在 project。",
+    "RTTI：re_rtti.txt 01E47E10 TTypedPropertyTraitsDico<TFastToken<9>, refptr<TEvaluable>>、01E484A0 TPropertyTraits<evector<refptr<TEvaluable>>>、01E49748 TProperty<evector<refptr<TEvaluable>>, TActionCall>；4976 TPinnableValue@Evaluable@Eugen、14111 TIntrinsicCall_2Param@Evaluable@Eugen；未检到 TConstantFloat 自身 RTTI 符号（叶子身份由槽位+无出引用推）。",
+    "社区：effects.md 53–61 行定义 parPower=effect-specific visual power、parFluidFriction=friction、parShotCount/parWaitBetweenShot/parInitialShotDelay 等；values-and-ownership.md 30–34 行明确 Unset 与零不同、回退看字段；rd_mod missile.md 576 行记 TConstantInteger #160 作为 parInitialShotDelay 时「缺省 float 零」；weapon-editor.md 17 行说共享武器要 Clone。",
+    "WRG-Patcher GraphEquivalence.h 74–100 行：CopySafe 白名单把 TConstantFloat 与 TPinnableValue/TActionCall/TConstantInteger/TConstantBool 同列为可复制叶子（且不能带 DescriptorId，本类也没有）。",
+    "web_search 关键词 \"TConstantFloat Wargame Red Dragon\"、\"TConstantFloat Eugen NDF\"、\"NamedParams TActionCall Wargame Red Dragon\"、\"TPinnableValue Wargame\"、\"parFluidFriction parPower Wargame\"：未找到 TConstantFloat 类字段级社区文档；只返回 ModDB 一般改值页等，不足引用。"
+  ],
+  "sources": [
+    "docs/modules/DEEP_PLAN.md §2（深度档案字段与验收）",
+    "data/reports/schema_reference.json · TConstantFloat（objects=115, Value Float32 used=114/115, fill 0.991, samples 10/1000/35）",
+    "data/ndf/everything.ndfbin（只读解析，126,019 对象 / 375 类；本档案所有计数/路径均出自此库）",
+    "docs/modules/03-visual.md §TConstantFloat（246–258 行，浅层底稿；T-34 仅列 4 个常量，本次修正为 12 个）与 §TActionCall/§TPinnableValue（198–245 行，389/86 等）",
+    "docs/modules/00-overview.md §2–§3（T-34 链与共享总则）",
+    "docs/SCRIPTING.md §2.1–2.3（180–246 行：effect-map NDF 图；TPinnableValue + TConstantFloat×4；#79 parPower 3.0 ）",
+    "docs/NDF_DATA_GRAMMAR.md §1.2–1.4（Float32=0x05、ObjectReference、稀疏实例）、§5.1（T-34 外观链）",
+    "docs/UNIT_SCHEMA.md 第 328 行（TConstantFloat 115 / 1 属性 Value）",
+    "docs/UNIT_AUTHORING_GUIDE.md §3.7（372–388 行：Actions→TActionCall→NamedParams→TPinnableValue 链）",
+    "docs/modules/deep/TActionCall.md / .json（2026-12-21 验收版：NamedParams 389、#103336 155、#103460 74、#180 20、#194 19 等交叉核对）",
+    "docs/modules/deep/TActionDescriptorLaunchEffetOnSousMobile.md §2.3（215–249 行：LocalVariables 9 项初值、#160 空=TConstantInteger、#102834 等共享引用）",
+    "docs/modules/deep/TPinnableValue.json（查询时 data/modules/deep 下尚无该文件；改用 data/ndf 原始实例逐项复算）",
+    "archive/research/WGRD-Mod-Toolkit-src/Mod-SDK-Public/src/content/docs/parameters/effects.md §Weapon firing-effect overrides（53–61 行：parPower/parShotCount/parWaitBetweenShot/parInitialShotDelay/parFluidFriction 的编辑器语义）",
+    "archive/research/WGRD-Mod-Toolkit-src/Mod-SDK-Public/src/content/docs/parameters/values-and-ownership.md §Types and absent values（30–34 行：Unset 与零不同、回退依字段）",
+    "archive/research/WGRD-Mod-Toolkit-src/Mod-SDK-Public/src/content/docs/tutorials/weapons/weapon-editor.md（17 行：共享武器要 Clone；57–59 行：Happening Composite→Firing effect）",
+    "archive/research/rd_mod-src/missile.md 第 576 行（parInitialShotDelay 126962→常数 160，缺省 float 零；该对象是 TConstantInteger，不是 TConstantFloat，仅作空常量语义旁证）",
+    "archive/shelved/reverse_engineering/re_rtti.txt 01E47E10 / 01E484A0 / 01E49748 / 01E4A810（TActionCall 的 refptr<TEvaluable> 容器属性模板）；4976 / 14111（TPinnableValue / TIntrinsicCall_2Param 的 Evaluable@Eugen）",
+    "archive/research/WRG-Patcher-src/src/ndf/classification/GraphEquivalence.h 74–100 行（CopySafe 白名单含 TConstantFloat）",
+    "data/editor/project.json（6 个 TConstantFloat 模块 tconstantfloat_180/108466/103460/103336/108506/106698）",
+    "Toolkit parameters/*.md / rd_mod docs/*.md 全 grep：除 effects.md 的 parPower/parFluidFriction 外无 TConstantFloat / TPinnableValue 类条目",
+    "web_search 关键词 \"TConstantFloat Wargame Red Dragon\"、\"TConstantFloat Eugen NDF\"、\"NamedParams TActionCall Wargame Red Dragon\"、\"TPinnableValue Wargame\"、\"parFluidFriction parPower Wargame\" —— 未找到 TConstantFloat 字段级社区文档；仅一般 modding 资源，不足引用"
+  ],
+  "tests": [
+    {
+      "id": "T-CF-01",
+      "status": "not_run",
+      "what": "克隆 T-34 主炮链到独立副本（#102835→TActionCall、#94119 描述符、#81182、#59858、克隆模板 Actions 键），只把副本 NamedParams['parPower'] 由 #103460 改指到 Value=20.0 的克隆常量；parFluidFriction 等不动。",
+      "result": "未执行（不启动游戏）。预期按 effects.md：parPower 是 effect-specific visual power，炮口烟/火光更大或更亮；若完全不变，则 parPower 在此 Action 上可能不生效或是签名占位。"
+    },
+    {
+      "id": "T-CF-02",
+      "status": "not_run",
+      "what": "在独立 T-34 克隆链里克隆描述符 #94119 与其 9 个 LocalVariables，克隆 #180(1.0) 为 #180_v3(3.0)，只把副本 #102820(parShotCount).InitialValue 改指 #180_v3（副本 #102833 仍指原 #180）；另做双改变体（两个变量都指 #180_v3）。",
+      "result": "未执行。预期只改 parShotCount 时每发特效簇数变 3 而 parWaitBetweenShot 仍 1.0；全改时同时变间隔。若两者联动或原版 T-34 也变，说明共享/克隆链没断开。"
+    },
+    {
+      "id": "T-CF-03",
+      "status": "not_run",
+      "what": "用一条 parFluidFriction 直接指向空常量 #194 的调用做独立克隆链（例如 #113319 及父链，或把任意 13 参调用的该键指到 #194 的克隆）：A=保留无属性 #194；B=克隆 #194 后加 Value=0.0；C=克隆 #194 后加 Value=0.2；对比特效拖尾/衰减。",
+      "result": "未执行。若 A 与 B 视觉一致且不同于 C，则空 #194 等价 0.0；若 A 异于 B 或异常，则 Unset 有独立默认。这是检验「空常量=0」的最近路。"
+    },
+    {
+      "id": "T-CF-04",
+      "status": "not_run",
+      "what": "静态写回：克隆 #103336（0.009999999776482582）→ 用 Value=0.01 文本/JSON 写入，重读 CNDF float32 应为 0x3C23D70A（0.009999999776482582）；再写 0.3→0.30000001192092896。检查 unit_editor set-save-reload 往返与引用指针保持。",
+      "result": "未执行（纯数据，无需进游戏）。预期写入十进制 0.01 后二进制 float32 恰为 0x3C23D70A；若编辑器显示 0.01 但读回差值超 float32 舍入，则写回路径有精度 bug。"
+    },
+    {
+      "id": "T-CF-05",
+      "status": "not_run",
+      "what": "克隆 T-34 主炮链（含 #94119 与 #102834/parInitialSpeed），克隆 #108466=180000.0 为 90000.0 并改副本 #102834.InitialValue 指向；其余不变。",
+      "result": "未执行。按 effects.md parInitialSpeed=“Initial speed（物理单位未确认）”预期炮口粒子初速降低/射程变短；若不变，说明该常量在此调用里只是签名占位。"
+    },
+    {
+      "id": "T-CF-06",
+      "status": "not_run",
+      "what": "克隆 T-34 的 tag3 描述符 #94121 与其 #102841 变量，克隆 #106698=0.2 为 1.0 并改副本 InitialValue 指向；其余不变。",
+      "result": "未执行。预期第 3 条开火特效的 shot 间等待从 0.2 秒变 1.0 秒（effects.md parWaitBetweenShot=effect timing input）；若不变，说明它只是表现层输入而非真实射速。"
+    }
+  ],
+  "open_questions": [
+    "空 #194 是否等于 0.0：全库无显式 Value=0.0 的 TConstantFloat；#194 被用于 'x>=空'、parFluidFriction=空（11 个调用）、parWaitBetweenShot 初值=空（#113305）等，像 0 的省略，但未在游戏/引擎读值路径验证；Toolkit 文档还说 Unset≠零、回退依字段而定。",
+    "是否允许显式写 Value=0.0、写 -0.0 或删除 Value 来得到零：数据中没有 Value=0.0 的 TConstantFloat 样本（TConstantInteger/TConstantBool 也没有 0/False 显式值）；引擎接受度未测。",
+    "TConstantFloat 是否继承 Evaluable：re_rtti.txt 转储里未检到 TConstantFloat 自身的修饰名；只能由 TActionCall 的 TProperty<evector<refptr<TEvaluable>>> / TTypedPropertyTraitsDico<...,refptr<TEvaluable>> 属性模板以及 TPinnableValue/TIntrinsicCall 的 Evaluable@Eugen 命名推它是叶子 evaluable。",
+    "Value 缺失或类型不符时的默认/强制转换规则：原版存在 ExpectedType=float 却指 TConstantInteger #160 / TConstantInteger #102840 等（parShotCount 的 161 个描述符）；引擎是 coerce、报错还是静默取默认，未知。",
+    "114 个值全不相同（同值只复用同一对象）是源数据约定还是引擎 intern：重复创建同值 TConstantFloat 是否合法、是否与单例等价，未知。",
+    "同一数值经不同入口（NamedParams 直连 vs TPinnableValue.InitialValue vs TIntrinsicCall 参数）是否完全等价（求值时机/缓存/错误报告）？#180/#194 同时以三种方式出现，未实测。",
+    "TModernWarfareUnitDescriptorResource #113877 的 46 个常量对应哪些 UI 字段/阈值未逐一映射（如 #114002=50.0、#114003=60.0、#114010=40.0 像区间阈值，但未证）；TFunctionDeclaration #139.Code 的计算用途也未解。",
+    "统计范围仅 data/ndf/everything.ndfbin；docs/SCRIPTING.md 所述 scenario ndfscripting.ndfbin（VFX_Bank #73, parPower 3.0 等）不在本库，是否有额外 TConstantFloat、计数是否相同未计入。",
+    "T-34 的 12 个常量来自对 #19914 的全对象图 BFS（295 个可达对象）；若运行时才装载或外部引用的 NDF 对象不在该图，可能漏计（当前 12 个与直接读到的链一致）。"
+  ],
+  "dossier_author": "deep-constantfloat",
+  "updated": "2026-12-21"
+}

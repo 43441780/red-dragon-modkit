@@ -1,0 +1,472 @@
+{
+  "class": "TDeploiementZoneManagerDescriptor",
+  "title_zh": "部署区（DeploiementPhase / 部署阶段）管理器描述符",
+  "status": "needs_user",
+  "confidence": "推测",
+  "confidence_note": "结构 / 数量 / 引用 / 取值 / 闭包 / 可达性 / EXE 字段注册与运行期偏移读取均为本轮只读复算与反汇编，确定；『默认叠层显示什么、CommandPoint 标签显示什么、5 个 *Size 与 2 个 Enemy* 路径何时被消费、Offset 的轴与单位』为字段名 + 引用链 + 偏移读取关系的推断，未实机（tests 全部 not_run）。",
+  "summary": "TDeploiementZoneManagerDescriptor 是 Wargame 部署阶段（GamePhaseType=1，WargameDeploiementPhase）唯一的区域管理器描述符 #18575：19 个字段把部署区的默认叠层材质、CommandPoint 3D 计时标签、陆/空/海增援入口与敌方走廊路径箭头、3 个增援文本标签及其尺寸/偏移接起来。它只比指挥阶段的 #18574 少一个 command 专属的 AreaBlockedZoneEffect，4 个文本槽换成了自己的私有 wrapper；由 TDeploiementGamePhaseDescriptor #18573.ZoneManagerDescriptor 引用，全库仅 1 实例，所有单位（含 T-34）不可达。",
+  "what_it_does": "它是 TGamePhaseManagerDescriptor #18571 → GamePhaseDescriptorList[1] = TDeploiementGamePhaseDescriptor #18573（GamePhaseType=1=WargameDeploiementPhase）的 ZoneManagerDescriptor，class idx 66，全库只有 #18575 一个实例。它用 19 个字段（17 个自有 + 基类 TZoneManagerDescriptor 的 2 个）接线部署阶段的所有区域反馈：AreaDefaultEffect→TAreaEffect #18580（MeshMaterial=TRAN[56] Everything）是区域默认叠层；CommandPointFeedbackDescriptor→TGfxDescriptorRuseChrono #18591→TRuseChronoLabelDescriptor #18595 是 CommandPoint 3D 标签；ReinforcementLocation / AerialCorridor / EnemyAerial / Maritime / EnemyMaritime 五个 TGfxDescriptorPath（#18583–#18587，各带 1 个 VVD）是增援入口与敌我走廊的路径箭头；ReinforcementTextLand/Sea/Air → #18592–#18594 → 共享 label #18601–#18603 是增援文本；另 5 个 *Size（25000/35000）与 3 个 *Offset（5000）是 Float32 参量。运行期：TDeploiementGamePhaseDescriptor 的 vtable 槽 10（CreatePhase 0xC01380）按 GamePhaseType 创建 TDeploiementGamePhase（0xC0 字节，ctor 0xBCF710），IGamePhase 基类 ctor 0xAA0240 把阶段类型 1 存 [phase+4]、把本描述符存 [phase+8]，并调用描述符 +0x10（ZoneManagerDescriptor）的 vtable+0x28（CreateManager）创建 zone manager 存 [phase+0x10]。本类 CreateManager 是 vtable 0x19BB5FC 的 +0x28 槽（0xBD0360）：new 0x1C 的 TDeploiementZoneManager（vtable 0x19BB4A8），manager+4=1、manager+0x18=本描述符。TDeploiementZoneManager 的 vtable 槽 12 函数 0xBD1950 遍历 zone：type 6 → 经 0xBC4F20 读 desc+0x18（陆上路径）/ +0x40（陆上文本）/ +0x4C（陆上偏移）；type 7 → 经 0xBC4290 读 +0x20（空中路径）/ +0x48（空中文本）/ +0x54（空中偏移）；type 8 → 经 0xBC4A40 读 +0x30（海上路径）/ +0x44（海上文本）/ +0x50（海上偏移）。CommandPoint 槽则由共享的 TCommandementZone vtable 方法 0xBC8660 消费：0xAB3EB0 返回当前 phase 的 zone manager（[phase+0x10]），按 [manager+4] 类型 1 读 [manager+0x18]+0x14（本类）；类型 2 读 +0x18（指挥类）——正好解释了本类比 #18574 少 4 字节的偏移差。前向闭包 48 个对象，与 #18574 交 43、与 #115036 交 35，与 T-34 #19914 的 295 对象闭包交 0。",
+  "how_to_use": "① 不在 /unit：data/editor/project.json 0 命中（无 18575、无类名），core/deep_clone.py 的 CLONE_CLASSES 不含本类；T-34 #19914 的 295 对象闭包 ∩ #18575 闭包(48)=0。只能用 NDF 工具/全局表：python core\\ndf_explore.py class-objs TDeploiementZoneManagerDescriptor（只 #18575）或 python core\\ndf_explore.py object 18575 --depth 2。② 入口树：#18571（EXPR $/GFX/Everything/gamePhaseManagerDescriptor）→ GamePhaseDescriptorList[1]=#18573（TDeploiementGamePhaseDescriptor，GamePhaseType=1，GracePeriodForTimer=20，StepList=[#18576–#18579]）→ ZoneManagerDescriptor=#18575。同级 #18574 是指挥阶段（#18572，type 2），#115036 是脚本区（TWorldInterface #115030.ScriptZoneManagerDescriptor）。#18575 没有 EXPR 名、没有 _ShortDatabaseName / ClassNameForDebug，只能按 id 或类枚举找。③ 读：19 个字段全部 1/1 填充 = 10 个 ObjectReference（1 TAreaEffect + 4 TGfxDescriptorRuseChrono + 5 TGfxDescriptorPath）+ 1 个 TRAN（WorldFloorForIAProxy）+ 8 个 Float32（25000×3、35000×2、5000×3）。④ 改单点：先在副本上做。叠层 #18580 被 3 个管理器共用（先 clone TAreaEffect 再改 #18575.AreaDefaultEffect）；5 个路径 #18583（3 入边）/#18584–#18587（各 2 入边）都与指挥阶段共享（#18583 还与脚本区共享）；3 个 label #18595/#18601–#18603 各 3 入边，样式 #18607/#18611/#18610/#18609/#18613 等更共享。⑤ wrapper #18591–#18594 各入度 1（本对象私有），但目标 label 各 3 入边；只 clone wrapper 不 clone label/共享样式等于只换指针。⑥ 只改部署阶段：clone #18575→g_zm（必要时连要改的下游一起 clone），只改 g_zm 的 19 个字段，再把 #18573.ZoneManagerDescriptor 指 @g_zm；不要改 #18574/#115036。⑦ 可直接改：本对象独有的 8 个 Float32（5 Size + 3 Offset）以及按上述规则 clone 后的对象。⑧ 写入用 core/ndf_build.py 的 clone/rebuild 或统一实验通道；本轮未启动游戏、未改 NDF。",
+  "key_fields": [
+    {
+      "name": "AreaDefaultEffect",
+      "type": "ObjectReference",
+      "prop_id": 372,
+      "exe_offset": "0x0C",
+      "fill": "1/1",
+      "meaning": "部署区默认叠层材质 → TAreaEffect #18580，后者只有 MeshMaterial=TRAN[56] Everything（不是 AoE，无半径/伤害/时长）。这是基类 TZoneManagerDescriptor 的字段（EXE 基类注册 @0xBB97F0，0x0C 槽，helper 0xBAF080），被三个区域管理器共享：入度 3（#18574/#18575/#115036 的 AreaDefaultEffect）。运行期：TDeploiementZoneManager 的 vtable[13] 清理函数 0xBC8F10 读 [manager+0x18]（本描述符）→ [desc+0x0C] → 0x960580(this=[manager+8], key, effect)；部署 manager 的另一函数 0xBD2A00（疑似清理/释放）也读 [desc+0x0C] → 0x956F60。",
+      "typical": "-> #18580 TAreaEffect {MeshMaterial: TRAN[56] Everything}",
+      "edit_tip": "只改部署阶段：clone #18580 → g_eff，改 g_eff.MeshMaterial（例如 FX_Fumigene 的 TRAN），clone #18575 → g_zm，set g_zm.AreaDefaultEffect=@g_eff，再 set #18573.ZoneManagerDescriptor=@g_zm；不要直接改共享的 #18580（会同时改指挥与脚本区）。基类字段在 NDF 中是扁平的，TZoneManagerDescriptor 本身不是 375 类之一。"
+    },
+    {
+      "name": "AreaManagerProxy",
+      "type": "TransTableReference",
+      "prop_id": 373,
+      "exe_offset": "0x10",
+      "fill": "1/1",
+      "meaning": "『区域管理器代理』名字 token，值 TRAN[55] WorldFloorForIAProxy（也是 #18574 的值，全库只这两个 manager 用）。不是 ObjectReference；EXE 全文搜不到 WorldFloorForIAProxy 字符串（0 命中），本轮没有定位到消费者，语义/解析路径未知。同名字段在 #115036 是 TRAN[277] SFX_Tir_CanonAP_5_Instant_01、在 #115089 是 TRAN[292] Zoom234，像通用 TRAN 名字池。",
+      "typical": "TRAN[55] WorldFloorForIAProxy",
+      "edit_tip": "写 tran:WorldFloorForIAProxy 或 55；不能写 @id、文件路径或材质字符串。原厂只给两个 manager 用；语义未证，不建议改。"
+    },
+    {
+      "name": "CommandPointFeedbackDescriptor",
+      "type": "ObjectReference",
+      "prop_id": 374,
+      "exe_offset": "0x14",
+      "fill": "1/1",
+      "meaning": "部署阶段 CommandPoint 3D 计时标签句柄 → TGfxDescriptorRuseChrono #18591（唯一字段 RuseChronoLabelDescriptor→TRuseChronoLabelDescriptor #18595）。不是数值字段：本类没有余额/收入/增援价格/倒计时数字或本地化 key。运行期证据：共享的 TCommandementZone vtable 方法 0xBC8660 先经 0xAB3EB0 取 [currentPhase+0x10] = 当前 zone manager，读 [manager+4]=1（部署）后从 [manager+0x18] 取本描述符并读 [desc+0x14]；type=2 时读 command 的 [desc+0x18]。非空后 call 0x629440 构造 feedback。→ 本类比 #18574 少 AreaBlockedZoneEffect，CommandPoint 槽因此从 0x18 前移到 0x14。",
+      "typical": "-> #18591 → #18595（与 #18582（#18574）、#115041（#115036）同指 #18595，label 入度 3）",
+      "edit_tip": "只改部署槽：clone #18595（及要改的 TextStyle/ParagraphStyle 等共享下游）→ g_cp；clone #18591 → g_w，set g_w.RuseChronoLabelDescriptor=@g_cp；clone #18575 → g_zm，set g_zm.CommandPointFeedbackDescriptor=@g_w 并重指 #18573。直接改 #18595 或 #18606/#18607 等会同时改指挥/脚本。"
+    },
+    {
+      "name": "ReinforcementLocationFeedbackDescriptor",
+      "type": "ObjectReference",
+      "prop_id": 375,
+      "exe_offset": "0x18",
+      "fill": "1/1",
+      "meaning": "陆上增援入口路径箭头 → TGfxDescriptorPath #18583（_ShortDatabaseName=GfxReinforcementLocation；16 字段）。0xBD1950 的 type 6 分支经 0xBC4F20 读 [desc+0x18]、[desc+0x40]、[desc+0x4C] 并把 path 传入 0xBC4A80。共享：入度 3（#18574/#18575/#115036）。",
+      "typical": "#18583：Color=(0,255,0,1)、Width=1500、ArrowLength/ArrowWidth=2500、EndPathShapeMode=2、Material=TRAN[49] Zoom34_Infanterie_Low、VVD #18596",
+      "edit_tip": "改箭头：clone #18583 及要一起改的共享下游（VVD #18596、Texture #18550、Handler #18548、SizeMultiplierHelper #18551 等）→ g_path；改 Color/Width/ArrowLength；clone #18575→g_zm 后 set g_zm.ReinforcementLocationFeedbackDescriptor=@g_path。不要原地改 #18583（会影响三个阶段）。"
+    },
+    {
+      "name": "ReinforcementLocationFeedbackSize",
+      "type": "Float32",
+      "prop_id": 376,
+      "exe_offset": "0x1C",
+      "fill": "1/1",
+      "meaning": "陆上增援位置反馈尺寸（25000.0）。已定位的部署消费者 0xBD1950→0xBC4F20→0xBC4A80 只读 path/text/Offset，未读该 Size；用途、单位（世界单位/像素/缩放）未证。与 #18574 同值。",
+      "typical": "25000.0",
+      "edit_tip": "Float32，可直接改（建议 clone #18575 后改只影响部署）。先做 T-DZONEMGR-09 看有无视觉变化；不要把 25000 当米或像素，也不要因名字叫 Size 就断定有消费者。"
+    },
+    {
+      "name": "AerialCorridorLocationFeedbackDescriptor",
+      "type": "ObjectReference",
+      "prop_id": 377,
+      "exe_offset": "0x20",
+      "fill": "1/1",
+      "meaning": "空中走廊路径箭头 → TGfxDescriptorPath #18584（GfxAerialCorridorLocation；16 字段）。0xBD1950 的 type 7 分支经 0xBC4290 读 [desc+0x20]/[desc+0x48]/[desc+0x54]。共享：入度 2（#18574/#18575）。",
+      "typical": "#18584：Color=(0,255,0,64)、Width=1000、ArrowLength=1000、ArrowWidth=500、EndPathShapeMode=1、Material=TRAN[49]、VVD #18597",
+      "edit_tip": "clone #18584（及 VVD #18597 等下游）→ g_path，改 Color/Width/Arrow；clone #18575→g_zm 后重指 g_zm.AerialCorridorLocationFeedbackDescriptor。"
+    },
+    {
+      "name": "AerialCorridorLocationFeedbackSize",
+      "type": "Float32",
+      "prop_id": 378,
+      "exe_offset": "0x24",
+      "fill": "1/1",
+      "meaning": "空中走廊尺寸参量（25000.0）；已定位的 type 7 消费者 0xBC4F20 同层只读 path/text/Offset，未读 Size。单位/用途未证。",
+      "typical": "25000.0",
+      "edit_tip": "Float32 直改；clone #18575 后改只影响部署。测试见 T-DZONEMGR-09。"
+    },
+    {
+      "name": "EnemyAerialCorridorLocationFeedbackDescriptor",
+      "type": "ObjectReference",
+      "prop_id": 379,
+      "exe_offset": "0x28",
+      "fill": "1/1",
+      "meaning": "敌方空中走廊路径 → TGfxDescriptorPath #18585（EnemyGfxAerialCorridorLocation；16 字段，入度 2：#18574/#18575）。本轮定位的 type 6/7/8 包装函数只读 +0x18/+0x20/+0x30 三条己方/增援路径，没有读 +0x28；何时显示、由谁消费未证。",
+      "typical": "#18585：Color=(0,255,0,64)、Width/ArrowLength/ArrowWidth=2400、EndPathShapeMode=1、Material=TRAN[49]、VVD #18598",
+      "edit_tip": "clone #18585（及 VVD #18598）再重指 g_zm.EnemyAerialCorridorLocationFeedbackDescriptor；先做 T-DZONEMGR-10 确认敌方走廊是否显示。"
+    },
+    {
+      "name": "EnemyAerialCorridorLocationFeedbackSize",
+      "type": "Float32",
+      "prop_id": 380,
+      "exe_offset": "0x2C",
+      "fill": "1/1",
+      "meaning": "敌方空中走廊尺寸参量（25000.0）；已定位消费者未读该字段。",
+      "typical": "25000.0",
+      "edit_tip": "Float32 直改；用途未证，见 T-DZONEMGR-09。"
+    },
+    {
+      "name": "MaritimeCorridorLocationFeedbackDescriptor",
+      "type": "ObjectReference",
+      "prop_id": 381,
+      "exe_offset": "0x30",
+      "fill": "1/1",
+      "meaning": "海上走廊路径箭头 → TGfxDescriptorPath #18586（GfxMaritimeCorridorLocation；16 字段）。0xBD1950 的 type 8 分支经 0xBC4A40 读 [desc+0x30]/[desc+0x44]/[desc+0x50]。共享：入度 2（#18574/#18575）。",
+      "typical": "#18586：Color=(0,255,0,64)、Width=1500、ArrowLength/ArrowWidth=2500、EndPathShapeMode=2、Material=TRAN[60] Material_AreaFill_zonebloquee、VVD #18599",
+      "edit_tip": "clone #18586（及 VVD #18599 等共享下游）→ g_path，改 Color/Width/Arrow；clone #18575→g_zm 后重指 g_zm.MaritimeCorridorLocationFeedbackDescriptor。"
+    },
+    {
+      "name": "MaritimeCorridorLocationFeedbackSize",
+      "type": "Float32",
+      "prop_id": 382,
+      "exe_offset": "0x34",
+      "fill": "1/1",
+      "meaning": "海上走廊尺寸参量（35000.0，比陆/空 25000 大 1.4 倍）；已定位的 type 8 消费者未读 Size。单位/用途未证。",
+      "typical": "35000.0",
+      "edit_tip": "Float32 直改；clone #18575 后改只影响部署。为什么海上是 35000 未知。"
+    },
+    {
+      "name": "EnemyMaritimeCorridorLocationFeedbackDescriptor",
+      "type": "ObjectReference",
+      "prop_id": 383,
+      "exe_offset": "0x38",
+      "fill": "1/1",
+      "meaning": "敌方海上走廊路径 → TGfxDescriptorPath #18587（EnemyGfxMaritimeCorridorLocation；16 字段，入度 2：#18574/#18575；与 #18586 逐字段同值，只有短名/VVD 不同）。已定位的 type 6/7/8 包装函数没有读 +0x38，消费者/显示条件未证。",
+      "typical": "#18587：Color=(0,255,0,64)、Width=1500、ArrowLength/ArrowWidth=2500、EndPathShapeMode=2、Material=TRAN[60]、VVD #18600",
+      "edit_tip": "clone #18587（及 VVD #18600）再重指 g_zm.EnemyMaritimeCorridorLocationFeedbackDescriptor；先做 T-DZONEMGR-10。"
+    },
+    {
+      "name": "EnemyMaritimeCorridorLocationFeedbackSize",
+      "type": "Float32",
+      "prop_id": 384,
+      "exe_offset": "0x3C",
+      "fill": "1/1",
+      "meaning": "敌方海上走廊尺寸参量（35000.0）；已定位消费者未读该字段。",
+      "typical": "35000.0",
+      "edit_tip": "Float32 直改；用途未证，见 T-DZONEMGR-09。"
+    },
+    {
+      "name": "ReinforcementTextLandFeedbackDescriptor",
+      "type": "ObjectReference",
+      "prop_id": 385,
+      "exe_offset": "0x40",
+      "fill": "1/1",
+      "meaning": "陆上增援 3D 文本标签 → TGfxDescriptorRuseChrono #18592 → TRuseChronoLabelDescriptor #18601（11 字段、无 TFSName）。0xBD1950 的 type 6 分支经 0xBC4F20 读 [desc+0x40]。wrapper #18592 入度 1（本对象私有）；label #18601 被 #18574/#18575/#115036 的三个 wrapper 共享（入度 3）。",
+      "typical": "-> #18592 → #18601（与 #18602/#18603 逐字段同值；TextStyleName #18611、TextStyleTimer #18607、LabelReferentiel #18609、ParagraphStyle #18610、VisibilityRange=TRAN[58]、FadeDuration=0.5）",
+      "edit_tip": "clone #18592→g_w、clone #18601→g_land（要改的下游如 #18611/#18607 也要 clone）→ 改样式；g_w.RuseChronoLabelDescriptor=@g_land；clone #18575→g_zm 后 set g_zm.ReinforcementTextLandFeedbackDescriptor=@g_w。不要改共享的 #18601。#18601–#18603 三者字段值相同，只能靠父字段名/type 区分陆/海/空。"
+    },
+    {
+      "name": "ReinforcementTextSeaFeedbackDescriptor",
+      "type": "ObjectReference",
+      "prop_id": 386,
+      "exe_offset": "0x44",
+      "fill": "1/1",
+      "meaning": "海上增援文本标签 → TGfxDescriptorRuseChrono #18593 → TRuseChronoLabelDescriptor #18602（11 字段、无 TFSName）。type 8 分支经 0xBC4A40 读 [desc+0x44]。wrapper #18593 私有；label #18602 入度 3。",
+      "typical": "-> #18593 → #18602（与 #18601/#18603 逐字段同值）",
+      "edit_tip": "同陆上文本的 clone/重指流程；注意 Sea 的 descriptor offset 是 0x44、Offset 是 0x50（Land 是 0x40/0x4C，Air 是 0x48/0x54）。"
+    },
+    {
+      "name": "ReinforcementTextAirFeedbackDescriptor",
+      "type": "ObjectReference",
+      "prop_id": 387,
+      "exe_offset": "0x48",
+      "fill": "1/1",
+      "meaning": "空中增援文本标签 → TGfxDescriptorRuseChrono #18594 → TRuseChronoLabelDescriptor #18603（11 字段、无 TFSName）。type 7 分支经 0xBC4290 读 [desc+0x48]。wrapper #18594 私有；label #18603 入度 3。",
+      "typical": "-> #18594 → #18603（与 #18601/#18602 逐字段同值）",
+      "edit_tip": "同陆上文本的 clone/重指流程；Air 在运行时是 type 7（不是 Sea）。"
+    },
+    {
+      "name": "ReinforcementTextLandOffset",
+      "type": "Float32",
+      "prop_id": 388,
+      "exe_offset": "0x4C",
+      "fill": "1/1",
+      "meaning": "陆上增援文本偏移（5000.0）。0xBD1950 的 type 6 分支经 0xBC4F20 读取 [desc+0x4C] 并传给 0xBC4A80；确认被部署消费者读取。名字叫 Offset，但没有轴/单位/锚点说明（可能是文字相对路径/锚点的偏移）。",
+      "typical": "5000.0",
+      "edit_tip": "clone #18575→g_zm 后只改 g_zm.ReinforcementTextLandOffset（5000→0 / 20000 / -5000），看陆上增援文本移动的方向；测试 T-DZONEMGR-08。不要同时改共享路径。"
+    },
+    {
+      "name": "ReinforcementTextSeaOffset",
+      "type": "Float32",
+      "prop_id": 389,
+      "exe_offset": "0x50",
+      "fill": "1/1",
+      "meaning": "海上增援文本偏移（5000.0）。type 8 分支经 0xBC4A40 读 [desc+0x50] 并传给 0xBC4560；确认被读取。单位/轴/锚点未证。",
+      "typical": "5000.0",
+      "edit_tip": "同陆上 Offset：isolated clone 后单改；测 T-DZONEMGR-08。"
+    },
+    {
+      "name": "ReinforcementTextAirOffset",
+      "type": "Float32",
+      "prop_id": 390,
+      "exe_offset": "0x54",
+      "fill": "1/1",
+      "meaning": "空中增援文本偏移（5000.0）。type 7 分支经 0xBC4290 读 [desc+0x54] 并传给 0xBC3DC0；确认被读取。单位/轴/锚点未证。",
+      "typical": "5000.0",
+      "edit_tip": "同陆上 Offset：isolated clone 后单改；测 T-DZONEMGR-08。"
+    }
+  ],
+  "runtime_fields": [
+    "EXE 的 C++ 类 TDeploiementZoneManagerDescriptor（RTTI：re_rtti.txt:8102；TypeDescriptor 0x1ED8164，COL 0x1BB8CC4，vtable 0x19BB5FC）注册 19 个字段 = NDF 19 个声明（17 个自有 + 2 个基类），无 EXE-only 字段。自有字段注册 @0xBD2BE0–0xBD2D91（0x14..0x54，17 个）：0x14 CommandPointFeedbackDescriptor（helper 0xBBEDF0）、0x18 ReinforcementLocationFeedbackDescriptor（0xA6D400）、0x1C ReinforcementLocationFeedbackSize（0x544860）、0x20 AerialCorridorLocationFeedbackDescriptor（0xA6D400）、0x24 AerialCorridorLocationFeedbackSize（0x544860）、0x28 EnemyAerialCorridorLocationFeedbackDescriptor（0xA6D400）、0x2C EnemyAerialCorridorLocationFeedbackSize（0x544860）、0x30 MaritimeCorridorLocationFeedbackDescriptor（0xA6D400）、0x34 MaritimeCorridorLocationFeedbackSize（0x544860）、0x38 EnemyMaritimeCorridorLocationFeedbackDescriptor（0xA6D400）、0x3C EnemyMaritimeCorridorLocationFeedbackSize（0x544860）、0x40 ReinforcementTextLandFeedbackDescriptor（0xBBEDF0）、0x44 ReinforcementTextSeaFeedbackDescriptor（0xBBEDF0）、0x48 ReinforcementTextAirFeedbackDescriptor（0xBBEDF0）、0x4C ReinforcementTextLandOffset（0x544860）、0x50 ReinforcementTextSeaOffset（0x544860）、0x54 ReinforcementTextAirOffset（0x544860）。",
+    "基类 TZoneManagerDescriptor（RTTI re_rtti.txt:7985；vtable 0x19B9B28）的字段注册 @0xBB97F0–0xBB982A 注册 2 个字段：0x0C AreaDefaultEffect（helper 0xBAF080）、0x10 AreaManagerProxy（helper 0x9A50F0）。两者合计 19，覆盖 0x0C–0x54；对象总大小 0x58（工厂 @0xBD0200 的 push 0x58）。NDF 375 类里没有 TZoneManagerDescriptor 这个类，基类字段被展平到 #18575 的属性表。",
+    "C++ 继承链：TDeploiementZoneManagerDescriptor → TZoneManagerDescriptor → TBaseClass → TAbstractBaseClass → TWeakAndRefCountableWithVirtualDestructor → TWeakAndRefCountable → TSafeCountable → TClassWithVirtualDestructor；运行期 TDeploiementZoneManager → TWargameZoneManager → IZoneManager；TDeploiementGamePhase → IGamePhase + 多个信号监听基类（vtable 0x19BB3A0；次 vtable 0x19BB428 @+0x14、0x19BB434 @+0x18）。",
+    "对象大小 0x58 = 全部 19 字段占满，没有空余槽。TDeploiementGamePhase 是 0xC0 字节（ctor 0xBCF710），TDeploiementZoneManager 是 0x1C 字节（CreateManager 0xBD0360 的 operator new(0x1C)）。"
+  ],
+  "relations": {
+    "references": [
+      "10 条 ObjectReference 出边 → 8 个 distinct 目标：TAreaEffect 1（#18580 AreaDefaultEffect）、TGfxDescriptorRuseChrono 4（#18591 CommandPoint；#18592/#18593/#18594 陆/海/空文本）、TGfxDescriptorPath 5（#18583 ReinforcementLocation；#18584 Aerial；#18585 EnemyAerial；#18586 Maritime；#18587 EnemyMaritime）。另有 1 条 TransTableReference（AreaManagerProxy=TRAN[55] WorldFloorForIAProxy）与 8 条 Float32（25000×3、35000×2、5000×3）——总 19 个属性，0 空值、0 缺失。",
+      "字段级出边：AreaDefaultEffect→#18580；CommandPointFeedbackDescriptor→#18591；ReinforcementLocationFeedbackDescriptor→#18583；AerialCorridorLocationFeedbackDescriptor→#18584；EnemyAerialCorridorLocationFeedbackDescriptor→#18585；MaritimeCorridorLocationFeedbackDescriptor→#18586；EnemyMaritimeCorridorLocationFeedbackDescriptor→#18587；ReinforcementTextLandFeedbackDescriptor→#18592；ReinforcementTextSeaFeedbackDescriptor→#18593；ReinforcementTextAirFeedbackDescriptor→#18594。目标类 idx：#18580=11（TAreaEffect）、#18591–#18594=68（TGfxDescriptorRuseChrono）、#18583–#18587=46（TGfxDescriptorPath）。",
+      "前向闭包（含自身，递归展开全部 List/MapList/Map）= 48 个对象：TDeploiementZoneManagerDescriptor 1、TAreaEffect 1、TGfxDescriptorRuseChrono 4、TRuseChronoLabelDescriptor 4、TGfxDescriptorPath 5、TViewVariantDescriptor 5、TTextStyle 5、TTFSCommand_UISymbol 5、TUIResourceTexture 5、TLabelTransformationComposition 2、TParagraphStyle 2、TTFSCommand_StyleChange 2、TTextFormatScript 1、TLabelTransformVerticalQuantizedOrientation 1、TLabelTransformPostTranslateForArea 1、TGFxInstanceDirectRenderHandler 1、TResourceTexture 1、TPathAndArrowSizeMultiplierHelper 1、THelperVisibility 1。",
+      "下游共享（全库入边）：#18580 TAreaEffect=3（#18574/#18575/#115036 的 AreaDefaultEffect）；#18583=3（#18574/#18575/#115036）；#18584–#18587 各 2（#18574/#18575）；#18591–#18594 各 1（仅 #18575，私有 wrapper）；label #18595/#18601/#18602/#18603 各 3（三个管理器同槽共享）。闭包更深处：#18607=4、#18611=3、#18610=6、#18609=3、#18613=2、#18605=2。",
+      "闭包对比：#18575=48、#18574=49、#115036=40、#18571=61、TWorldInterface #115030=18,364。 #18574∩#18575=43；#18575 独有 5 个=#18575,#18591,#18592,#18593,#18594；#18574 独有 6 个=#18574,#18581,#18582,#18588,#18589,#18590。 #18575∩#115036=35；#18575∩#115030=35；#18575⊂#18571（48<61）；与 T-34 闭包交集 0。",
+      "EXE 静态关系：TZoneManagerDescriptor（C++ 基类）→ 本类；CreateManager（vtable+0x28，#18575 的 0xBD0360）→ TDeploiementZoneManager（vtable 0x19BB4A8）→ TWargameZoneManager（vtable 0x19BDB38）→ IZoneManager（vtable 0x19B9B94）；运行期阶段 TDeploiementGamePhase（vtable 0x19BB3A0）→ 基类 ctor 0xAA0240、ctor 0xBCF710；本类描述符被 TDeploiementZoneManager 的 vtable[12] 0xBD1950 消费，以及被共享的 TCommandementZone 方法 0xBC8660 按 phase/manager 类型读取。"
+    ],
+    "referenced_by": [
+      "全库 ObjectReference 入边 = 1：TDeploiementGamePhaseDescriptor #18573.ZoneManagerDescriptor → #18575（反向闭包 3 = #18575,#18573,#18571）。没有其它类/字段/List 引用它。",
+      "上游链：TGamePhaseManagerDescriptor #18571（EXPR $/GFX/Everything/gamePhaseManagerDescriptor，0 入边）→ GamePhaseDescriptorList[1]=#18573 TDeploiementGamePhaseDescriptor（GamePhaseType=1=DeploiementPhase；GracePeriodForTimer=20；StepList=[#18576–#18579]；自身无 EXPR 名）→ ZoneManagerDescriptor=#18575。",
+      "运行期：IGamePhase 基类 ctor 0xAA0240 接收 (phaseType=1, 本描述符) 存 [phase+4]/[phase+8]，然后读 [descriptor+0x10]（ZoneManagerDescriptor）并 call [vt+0x28]=CreateManager，把返回的 manager 存 [phase+0x10]。CreateManager 0xBD0360 把本描述符存 manager+0x18（并让 [manager+4]=1）。0xAB3EB0 经 [0x202cfa8]+0x38 的 TGamePhaseManager → [manager+8]（current phase）→ [phase+0x10] 返回当前 zone manager；0xBC8660 再据 manager+4 的类型 1 读取 manager+0x18→descriptor+0x14。",
+      "#18575 top=True（在 TOPO 列表内），但被 #18573 引用；top 标记不代表未用。无 _ShortDatabaseName / ClassNameForDebug / EXPR 名。"
+    ],
+    "in_t34": "0。Unit_T34_85M #19914 的 295 对象前向闭包与 #18575 的 48 对象闭包交集 0；反向闭包 3 个全局对象里没有 TUnite* / 模块类；data/editor/project.json 0 命中；core/deep_clone.CLONE_CLASSES 不含。它是全局阶段树，不是单位模块，不能在 /unit 中加/挂。",
+    "not_linked_to": "与 #18574/#115036 共享下游（43/35 个对象）但没有直接 NDF 边：三者只通过共同的 #18580、#18583–#18587、#18595/#18601–#18603 及各自子树耦合。三个管理器互不引用；没有从 TWorldInterface #115030 指向 #18575 的边。"
+  },
+  "distribution": {
+    "count": 1,
+    "where": "TDeploiementGamePhaseDescriptor #18573.ZoneManagerDescriptor（GamePhaseType=1=WargameDeploiementPhase）← TGamePhaseManagerDescriptor #18571.GamePhaseDescriptorList[1]。同类没有其它实例，也没有第二个分支。",
+    "siblings": {
+      "command": "TCommandementZoneManagerDescriptor #18574（#18572 TWargameGamePhaseDescriptor，GamePhaseType=2，20 字段，49 对象闭包）",
+      "script": "TScriptZoneManagerDescriptor #115036（TWorldInterface #115030.ScriptZoneManagerDescriptor，11 字段，40 对象闭包）",
+      "mw": "TStrategicMapZoneManagerDescriptor_MW #115089（4 字段，AreaDefaultEffect→#115090、AreaManagerProxy=TRAN Zoom234 等，不是本类）"
+    },
+    "differences_vs_command": {
+      "own_extra": [],
+      "command_only": [
+        "AreaBlockedZoneEffect → #18581"
+      ],
+      "own_wrappers": "本类 #18591/#18592/#18593/#18594；指挥 #18582/#18588/#18589/#18590（同结构、不同对象，指向同样 4 个 label）",
+      "same_value_fields": 15,
+      "same_value_field_names": [
+        "AreaDefaultEffect",
+        "AreaManagerProxy",
+        "ReinforcementLocationFeedbackDescriptor",
+        "ReinforcementLocationFeedbackSize",
+        "AerialCorridorLocationFeedbackDescriptor",
+        "AerialCorridorLocationFeedbackSize",
+        "EnemyAerialCorridorLocationFeedbackDescriptor",
+        "EnemyAerialCorridorLocationFeedbackSize",
+        "MaritimeCorridorLocationFeedbackDescriptor",
+        "MaritimeCorridorLocationFeedbackSize",
+        "EnemyMaritimeCorridorLocationFeedbackDescriptor",
+        "EnemyMaritimeCorridorLocationFeedbackSize",
+        "ReinforcementTextLandOffset",
+        "ReinforcementTextSeaOffset",
+        "ReinforcementTextAirOffset"
+      ],
+      "note": "指挥描述符多出的 AreaBlockedZoneEffect 在自身字段块里+0x14，导致其后所有字段偏移比本类大 4：CommandPoint 0x18 vs 0x14；ReinforcementLocation 0x1C vs 0x18；Aerial 0x24 vs 0x20；EnemyAerial 0x2C vs 0x28；Maritime 0x34 vs 0x30；EnemyMaritime 0x3C vs 0x38；TextLand/Sea/Air 0x44/0x48/0x4C vs 0x40/0x44/0x48；Offset 0x50/0x54/0x58 vs 0x4C/0x50/0x54。"
+    },
+    "shared_closure": {
+      "with_command": 43,
+      "with_script": 35,
+      "with_game_phase_manager": 48,
+      "with_world_interface": 35,
+      "with_t34": 0
+    },
+    "editable_in_ui": "否：project.json 0 命中、CLONE_CLASSES 无、无 _ShortDatabaseName / ClassNameForDebug / EXPR 名；/unit 不可达，只能按 id 或 class-objs 进入。",
+    "other_ndf_files": "本轮只全量统计 data/ndf/everything.ndfbin；其它 NDF（scenario/mapia、campaign 层等）是否另有同类对象未全扫。"
+  },
+  "instances": [
+    {
+      "id": 18575,
+      "class": "TDeploiementZoneManagerDescriptor",
+      "top": true,
+      "offset": 1256948,
+      "property_count": 19,
+      "fields": {
+        "AreaDefaultEffect": "-> #18580 TAreaEffect (MeshMaterial=TRAN[56] Everything)",
+        "AreaManagerProxy": "TRAN[55] WorldFloorForIAProxy",
+        "CommandPointFeedbackDescriptor": "-> #18591 TGfxDescriptorRuseChrono -> #18595",
+        "ReinforcementLocationFeedbackDescriptor": "-> #18583 TGfxDescriptorPath (GfxReinforcementLocation)",
+        "ReinforcementLocationFeedbackSize": 25000.0,
+        "AerialCorridorLocationFeedbackDescriptor": "-> #18584 TGfxDescriptorPath (GfxAerialCorridorLocation)",
+        "AerialCorridorLocationFeedbackSize": 25000.0,
+        "EnemyAerialCorridorLocationFeedbackDescriptor": "-> #18585 TGfxDescriptorPath (EnemyGfxAerialCorridorLocation)",
+        "EnemyAerialCorridorLocationFeedbackSize": 25000.0,
+        "MaritimeCorridorLocationFeedbackDescriptor": "-> #18586 TGfxDescriptorPath (GfxMaritimeCorridorLocation)",
+        "MaritimeCorridorLocationFeedbackSize": 35000.0,
+        "EnemyMaritimeCorridorLocationFeedbackDescriptor": "-> #18587 TGfxDescriptorPath (EnemyGfxMaritimeCorridorLocation)",
+        "EnemyMaritimeCorridorLocationFeedbackSize": 35000.0,
+        "ReinforcementTextLandFeedbackDescriptor": "-> #18592 TGfxDescriptorRuseChrono -> #18601",
+        "ReinforcementTextSeaFeedbackDescriptor": "-> #18593 TGfxDescriptorRuseChrono -> #18602",
+        "ReinforcementTextAirFeedbackDescriptor": "-> #18594 TGfxDescriptorRuseChrono -> #18603",
+        "ReinforcementTextLandOffset": 5000.0,
+        "ReinforcementTextSeaOffset": 5000.0,
+        "ReinforcementTextAirOffset": 5000.0
+      },
+      "wrappers": {
+        "CommandPointFeedbackDescriptor": 18591,
+        "ReinforcementTextLandFeedbackDescriptor": 18592,
+        "ReinforcementTextSeaFeedbackDescriptor": 18593,
+        "ReinforcementTextAirFeedbackDescriptor": 18594
+      }
+    }
+  ],
+  "exe_evidence": [
+    "只读静态分析：data/orig/WarGame3.exe.orig（30,103,040 B；SHA-256 FE70E785B8961A4F579F49111D3F319863ACE0170395471C984591B50482ECDE），pefile + capstone 5.0.7 + archive/shelved/reverse_engineering/re_xrefs.pkl；未启动游戏、未改 EXE。",
+    "RTTI（archive/shelved/reverse_engineering/re_rtti.txt）：L8102 TDeploiementZoneManagerDescriptor（TypeDescriptor 0x1ED8164，name 0x1ED816C，COL 0x1BB8CC4，vtable 0x19BB5FC）；L8106 TDeploiementZoneManager（vtable 0x19BB4A8）；L8104 TDeploiementGamePhaseDescriptor（vtable 0x19BB478）；L8101 TDeploiementGamePhase（vtable 0x19BB3A0）；L7985 TZoneManagerDescriptor（vtable 0x19B9B28）。用 _RTTIClassHierarchyDescriptor 解出：TDeploiementZoneManagerDescriptor → TZoneManagerDescriptor → …；TDeploiementZoneManager → TWargameZoneManager → IZoneManager；TDeploiementGamePhase → IGamePhase + 信号监听基类。",
+    "类工厂 @0xBD0200–0xBD02A3（参数 xref 0xBD0263）：push 0（flags）/ push 0x58（实例大小）/ push 0x19BB628（'TDeploiementZoneManagerDescriptor'）/ push 0xBD2560（ctor）/ push [0x204B814]（基类元数据 = TZoneManagerDescriptor）→ call 0x54F140 → 存 [0x204BCC0]。基类 TZoneManagerDescriptor 的工厂 @0xBB41F0 以 0x14 大小创建。",
+    "字段注册 @0xBD2BE0–0xBD2D91（读 [0x204BCC0]）依次注册 17 个自有字段，offset 0x14..0x54：0x14 CommandPointFeedbackDescriptor / 0x18 ReinforcementLocationFeedbackDescriptor / 0x1C ReinforcementLocationFeedbackSize / 0x20 AerialCorridorLocationFeedbackDescriptor / 0x24 AerialCorridorLocationFeedbackSize / 0x28 EnemyAerialCorridorLocationFeedbackDescriptor / 0x2C EnemyAerialCorridorLocationFeedbackSize / 0x30 MaritimeCorridorLocationFeedbackDescriptor / 0x34 MaritimeCorridorLocationFeedbackSize / 0x38 EnemyMaritimeCorridorLocationFeedbackDescriptor / 0x3C EnemyMaritimeCorridorLocationFeedbackSize / 0x40 ReinforcementTextLandFeedbackDescriptor / 0x44 ReinforcementTextSeaFeedbackDescriptor / 0x48 ReinforcementTextAirFeedbackDescriptor / 0x4C ReinforcementTextLandOffset / 0x50 ReinforcementTextSeaOffset / 0x54 ReinforcementTextAirOffset。基类注册 @0xBB97F0–0xBB982A：[+0x0C AreaDefaultEffect（helper 0xBAF080）+0x10 AreaManagerProxy（helper 0x9A50F0）]。两者合计正好 19 字段、首尾 0x0C–0x54（0x58 字节对象）。",
+    "构造函数 @0xBD2560：call 基类 ctor 0xBB04F0（写 vtable 0x19B9B28、+0xC=+0x10=0），然后写 vtable 0x19BB5FC 并把 +0x14..+0x54 全部清零（17 个 dword store）；无任何非零默认值。故 NDF 未填时 19 字段全为 null/0。",
+    "CreateManager（vtable 0x19BB5FC 的 +0x28 槽 = 0xBD0360）：operator new(0x1C) → push 1（阶段类型/参数） / push 描述符 / call 0xC17570（TWargameZoneManager ctor：先 call 0xBAFDB0 IZoneManager ctor 写 [this+4]=1、[this+8]=0；再分配 0x70 字节对象存 +8；派生另写 [this+0x18]=descriptor）→ 写 vtable 0x19BB4A8 → 返回。故 manager+4=1（对比指挥版 push 2）、manager+0x18=本描述符。",
+    "TDeploiementGamePhaseDescriptor #18573 的 CreatePhase（TDeploiementGamePhaseDescriptor vtable 0x19BB478 槽 10 = 0xC01380）按 [desc+0x14] GamePhaseType 分支：1 → new 0xC0 并 call 0xBCF710（TDeploiementGamePhase ctor）；2 → new 0x18 并 call 0xBC18B0（TCommandementGamePhase ctor）。TDeploiementGamePhase ctor 0xBCF710 调基类 0xAA0240（push descriptor / push 1）：基类把 phase type=1 存 [phase+4]、descriptor #18573 存 [phase+8]、按 descriptor+0x10 的 vtable+0x28 建 manager 存 [phase+0x10]；本类描述符即经该 CreateManager 进入运行期。另复核 TGamePhaseDescriptor 基类字段注册 @0xAA7EC0–0xAA7F13：0x0C MenuDescriptor（0x19A9124）、0x10 ZoneManagerDescriptor（0x19A9134）、0x14 GamePhaseType（0x19A914C）→ 证实基类 ctor 0xAA0240 读 [descriptor+0x10] 的 vtable+0x28 正是 ZoneManagerDescriptor 的 CreateManager。TDeploiementGamePhase 是 0xC0 字节；TCommandementGamePhase 是 0x18 字节。",
+    "核心消费 0xBD1950（TDeploiementZoneManager vtable 槽 12, 0-based；迭代 zone 并 call [vt+0x3C] 取 zone 类型）：type 6 → 0xBC4F20 读 desc+0x18（ReinforcementLocation）/ +0x40（TextLand）/ +0x4C（LandOffset），再 call 0xBC4A80；type 7 → 0xBC4290 读 desc+0x20（Aerial）/ +0x48（TextAir）/ +0x54（AirOffset），再 call 0xBC3DC0；type 8 → 0xBC4A40 读 desc+0x30（Maritime）/ +0x44（TextSea）/ +0x50（SeaOffset），再 call 0xBC4560。由此直接确定 Land↔ReinforcementLocation、Air↔AerialCorridor、Sea↔MaritimeCorridor 的配对及三个 Offset 的归属。0xBD1950 还处理 type 9（读 zone+0x28/+0x2C 等）与 type 10（读 zone+0x18 的 float → 0x531F80 → 写 +0xE0/+0xE4），这两个分支不读本描述符；type 6/7/8 的包装函数也没有读取 5 个 *Size 与 2 个 Enemy* 路径。",
+    "共享 CommandPoint 消费 0xBC8660（TCommandementZone vtable 0x19BA6F4 的方法）：call 0xAB3EB0 后得到当前 phase 的 zone manager（0xAB3EB0 → [0x202cfa8]+0x38 的 TGamePhaseManager → [manager+8]=current phase → [phase+0x10]=zone manager；0xAA0240 在 [phase+0x10] 存 CreateManager 的返回值）。随后 [manager+4] 判类型：1（部署）→ [manager+0x18]→desc+0x14；2（指挥）→ desc+0x18；非空后 call 0x629440 构造 feedback 并写 [zone+0x28] 等。直接证明本类 +0x14 是 CommandPoint 槽（比指挥 +0x18 少 4）。",
+    "AreaDefaultEffect 读取：TDeploiementZoneManager vtable[13] 0xBC8F10（清理）读 [manager+0x18]→[desc+0x0C]，call 0x960580(this=[manager+8], key, effect)；0xBD2A00（另一函数，疑似清理/释放）同样读 [manager+0x18]→[desc+0x0C] 并 push 1 call 0x956F60。未见读取 AreaManagerProxy 的代码。",
+    "未解：EXE 全文搜不到 'WorldFloorForIAProxy'（0 命中），也没有在反汇编里找到 AreaManagerProxy 的读取点；5 个 *Size 与 2 个 Enemy* path 也没有在已定位的 0xBD1950、0xBC4F20/0xBC4290/0xBC4A40、0xBC8660、0xBC8F10、0xBD2A00 中被读取。type 9/10 的 zone 类型语义、0xBC4A80/0xBC3DC0/0xBC4560 内部细节未继续追。"
+  ],
+  "pitfalls": [
+    "不是单位模块、不在单位链：T-34 #19914 闭包 295 对象与 #18575 闭包 48 交集 0；反向祖先只有 #18571/#18573/#18575 三个全局对象，其中没有 TUnite*；data/editor/project.json 0 命中、CLONE_CLASSES 不含；/unit 没有入口。",
+    "全局单例：全库只 #18575 一个；改任一字段都是全局部署阶段效果，不是某单位/某地图/某玩家私有。它是 1 实例、19 个属性全部 1/1 填充的『全局配置型』对象。",
+    "严格 schema：19 个字段（17 自有 + 2 基类字段展平）全声明全 1/1；不要加第 20 个属性（没有 _ShortDatabaseName / ClassNameForDebug / VVD / VisibilityRange）。对象大小 0x58 正好填满；要扩展只能在 C++ 里注册。NDF 375 类里没有 TZoneManagerDescriptor 这个基类。",
+    "与指挥兄弟只差 1 个字段但偏移整体差 4：本类没有 AreaBlockedZoneEffect；CommandPoint 是 +0x14（指挥 +0x18），ReinforcementLocation 是 +0x18（指挥 +0x1C）……照抄 #18574 的 offset 表会全错。不要给本类加 AreaBlockedZoneEffect。",
+    "共享必须 clone：AreaDefaultEffect #18580 被本类 + #18574 + #115036 共用（3 入边）；ReinforcementLocation path #18583 也是 3 入边；#18584–#18587 各 2 入边（与 #18574 共用）。直接改这些对象会改到指挥阶段/脚本区。本类的 4 个 wrapper #18591–#18594 是私有的（入度 1），但 label #18595/#18601–#18603 各 3 入边。",
+    "wrapper 私有 ≠ label 私有：只 clone wrapper 不改 label/下游等于只换指针，样式仍是共享的；要隔离必须连 label 及要改的下游一起 clone。label 更下游 #18607 (4)、#18611 (3)、#18610 (6)、#18609 (3)、#18613 (2)、#18605 (2) 都共享。",
+    "名字像的字段不是一回事：ReinforcementLocationFeedbackDescriptor（#18583，TGfxDescriptorPath 陆上增援进入点路径）≠ ReinforcementTextLandFeedbackDescriptor（#18592→#18601，TGfxDescriptorRuseChrono 3D 文本）；Aerial/MaritimeCorridor...Descriptor 都是 Path 不是文本。",
+    "字段声明顺序不是运行时 type 顺序：声明中 Land→Sea→Air 三组；0xBD1950 里 type 6=Land、7=Air、8=Sea（7 是 Air、8 是 Sea）。三个 Offset 的偏移也按声明顺序 0x4C/0x50/0x54 对应 Land/Sea/Air，别凭 type 编号错配。",
+    "AreaManagerProxy 是 TransTableReference，不是 ObjectReference：本类值为 TRAN[55] WorldFloorForIAProxy（全库只 #18574/#18575 用）；不能填 @id，也不能写材质字符串路径。EXE 里搜不到这个字符串，消费者/语义未知。",
+    "5 个 *Size 与 2 个 Enemy* path 在已定位的运行期消费者里没被读取：5 个 Size 是 25000（陆/空/敌空）与 35000（海/敌海），是不是像素/世界单位/缩放未知；Enemy* path 只知是 #18585/#18587（敌方的空/海走廊）。不要以为 NDF 里有值就一定会显示；先实测再下结论。",
+    "3 个 Offset 都 5000.0，而且 0xBD1950 的三个包装确实读取它们（+0x4C/+0x50/+0x54）；名称叫 Offset 但没有轴/单位说明，可能用于文字相对锚点的偏移。如果改 5000 看不到变化，先确认该文本在部署阶段是否显示。",
+    "CommandPointFeedbackDescriptor 名字里有 CommandPoint，但它只是 3D 计时标签的句柄（#18591→#18595），不是『命令点数值/收入/花费』的字段——数值由引擎运行态给，NDF 没有数字/文案/本地化 key；不要在本类找收入速率、增援价格或倒计时秒数。",
+    "该标签外观全在共享下游：CommandPoint label #18595 的 TextStyleName #18606（35000 黄，入度 1 可较安全改）、TextStyleTimer #18607（40000，alpha 0/8/8 近透明，4 入边共享）、TFSName→#18608（只有 #18595 有，含 command 图标）、LabelReferentiel→#18604；改 #18595 本身会同时改三个管理器的 CommandPoint 槽。",
+    "文本标签三者同值：#18601/#18602/#18603 逐字段完全相同（11 字段、无 TFSName），只有字段名/父 wrapper 区分 Land/Sea/Air；不要期待从数据中看出陆/海/空区别，也别只改其中一个 label 就以为只改了一个槽（它们各自 3 入边，本就共享）。",
+    "top=True 不等于未使用：#18575 的 top 标志为 True（在 TOPO 列表里），但 #18573.ZoneManagerDescriptor 指向它（1 入边）；#18573/#18575 都不在 EXPR 名下（#18571 有 EXPR）。找本类只能按 id 18575 或 class-objs，不能按名字搜（0 个命名串）。",
+    "不要与 C++ 的 TDeploiementZoneManager / TDeploiementGamePhase / TDeploiementGamePhaseDescriptor / TZoneManagerDescriptor 混：本类只是静态描述符，不是 NDF 实体/模块；RTTI 的 L8101/8102/8104/8106 对应不同层。也不要与 #18574 TCommandementZoneManagerDescriptor 或 #115036 TScriptZoneManagerDescriptor 混。",
+    "部署阶段 CommandPoint 的消费者是共享的 0xBC8660（TCommandementZone vtable 方法），它按当前 zone manager 的 [manager+4] 类型分支；不要把 0xAB3EB0 的返回值当成 phase 对象（它返回 [phase+0x10]=zone manager）。",
+    "没有当前可视化编辑入口；任何整段 NDF 写回要先备份。修改共享下游可能同时影响指挥阶段/脚本区以及 Wargame 全局 UI；是否影响多人同步/存档/回放/反作弊未知。所有测试目前只是规格（not_run）。"
+  ],
+  "evidence": [
+    "只读数据：data/ndf/everything.ndfbin（1,578,004 B；SHA-256 6B829A65C485346A03117F9074B1772198ACC3FC28195ABE923513B8799DC2C8；126,019 对象 / 375 类 / 1,996 属性 / 30,362 strings / 16,219 TRAN / 30,258 top）。class idx 66 的 TDeploiementZoneManagerDescriptor 恰 1 个对象 #18575（offset 1256948，top=True，19 props，无 ClassNameForDebug / _ShortDatabaseName）。",
+    "声明 19 属性 prop_id 372–390，按 n.properties 的类内顺序：AreaDefaultEffect / AreaManagerProxy / CommandPointFeedbackDescriptor / ReinforcementLocationFeedbackDescriptor / ReinforcementLocationFeedbackSize / AerialCorridorLocationFeedbackDescriptor / AerialCorridorLocationFeedbackSize / EnemyAerialCorridorLocationFeedbackDescriptor / EnemyAerialCorridorLocationFeedbackSize / MaritimeCorridorLocationFeedbackDescriptor / MaritimeCorridorLocationFeedbackSize / EnemyMaritimeCorridorLocationFeedbackDescriptor / EnemyMaritimeCorridorLocationFeedbackSize / ReinforcementTextLandFeedbackDescriptor / ReinforcementTextSeaFeedbackDescriptor / ReinforcementTextAirFeedbackDescriptor / ReinforcementTextLandOffset / ReinforcementTextSeaOffset / ReinforcementTextAirOffset。",
+    "值：#18575 = {AreaDefaultEffect→#18580(TAreaEffect), AreaManagerProxy=TRAN[55] WorldFloorForIAProxy, CommandPointFeedbackDescriptor→#18591(TGfxDescriptorRuseChrono), ReinforcementLocationFeedbackDescriptor→#18583(TGfxDescriptorPath), ReinforcementLocationFeedbackSize=25000.0, AerialCorridorLocationFeedbackDescriptor→#18584, AerialCorridorLocationFeedbackSize=25000.0, EnemyAerialCorridorLocationFeedbackDescriptor→#18585, EnemyAerialCorridorLocationFeedbackSize=25000.0, MaritimeCorridorLocationFeedbackDescriptor→#18586, MaritimeCorridorLocationFeedbackSize=35000.0, EnemyMaritimeCorridorLocationFeedbackDescriptor→#18587, EnemyMaritimeCorridorLocationFeedbackSize=35000.0, ReinforcementTextLandFeedbackDescriptor→#18592, ReinforcementTextSeaFeedbackDescriptor→#18593, ReinforcementTextAirFeedbackDescriptor→#18594, ReinforcementTextLandOffset=5000.0, ReinforcementTextSeaOffset=5000.0, ReinforcementTextAirOffset=5000.0}。",
+    "对象引用类型检查：10 条 ObjectReference 的目标类 idx 分别 11（#18580）、68（#18591/#18592/#18593/#18594）、46（#18583–#18587）；全部目标存在；0 个空引用。8 个 Float32 值分三档：25000×3、35000×2、5000×3。TRAN[55] 名字=WorldFloorForIAProxy（全库仅 #18574/#18575 的 AreaManagerProxy 用）。",
+    "入边：递归扫描 126,019 对象所有属性（含 List/MapList/Map 的 key/value）→ 指向 #18575 的 ObjectReference 只有 1 条，来自 TDeploiementGamePhaseDescriptor #18573.ZoneManagerDescriptor。反向闭包 {#18575,#18573,#18571} = 3。没有任何 List/Map 引用。",
+    "前向闭包（递归全部容器、含自身）48 对象；类直方图：TDeploiementZoneManagerDescriptor 1、TAreaEffect 1、TGfxDescriptorRuseChrono 4、TRuseChronoLabelDescriptor 4、TGfxDescriptorPath 5、TViewVariantDescriptor 5、TTextStyle 5、TTFSCommand_UISymbol 5、TUIResourceTexture 5、TLabelTransformationComposition 2、TParagraphStyle 2、TTFSCommand_StyleChange 2、TTextFormatScript 1、TLabelTransformVerticalQuantizedOrientation 1、TLabelTransformPostTranslateForArea 1、TGFxInstanceDirectRenderHandler 1、TResourceTexture 1、TPathAndArrowSizeMultiplierHelper 1、THelperVisibility 1。",
+    "闭包交叉：#18575=48、#18574=49，交集 43（#18575 独有 #18575,#18591–#18594；#18574 独有 #18574,#18581,#18582,#18588–#18590）；#18575∩#115036=35；#18575∩#115030=35；#18575⊂#18571（61）；#18575∩T-34(19914)=0。",
+    "直接目标入度（全库）：#18580=3（#18574/#18575/#115036 的 AreaDefaultEffect）；#18583=3（#18574/#18575/#115036）；#18584–#18587 各 2（#18574/#18575）；#18591–#18594 各 1（仅 #18575 的私有 wrapper）；#18595/#18601/#18602/#18603 各 3（三个管理器同槽共享）。即 #18580 和 5 个 Path 都与指挥共享，#18583 还与脚本区共享。",
+    "字段逐项对比 #18574 vs #18575：仅 #18574 多 AreaBlockedZoneEffect；共有 19 个字段中 15 个值完全相同（AreaDefaultEffect、AreaManagerProxy、5 个 Path、5 个 Size、3 个 Offset）；4 个 wrapper 字段（CommandPoint、TextLand/Sea/Air）类相同但对象不同（#18574 的 #18582/#18588/#18589/#18590 vs #18575 的 #18591–#18594），目标 label 都是 #18595/#18601/#18602/#18603。",
+    "schema 交叉：data/reports/schema_reference.json:5718–5969 → objects 1、19 个 prop，均 used=1/total=1/fill=1.0；data/schema/unit_schema/class_schema_all.json:3264 → objects 1 / property_count 19；docs/UNIT_SCHEMA.md:518 → 1 实例 19 属性；docs/UNIT_SCHEMA.md:516 对 #18573 的 GamePhaseType/GracePeriodForTimer/StepList/ZoneManagerDescriptor 也有交叉。",
+    "EXE 静态（详见 exe_evidence）：RTTI 8101/8102/8104/8106/7985；工厂 0xBD0200（大小 0x58，基类 [0x204B814]）；字段注册 0xBD2BE0（17 字段 +0x14..+0x54）+ 基类 0xBB97F0（+0x0C/+0x10）；构造 0xBD2560（全清 0）；vtable 0x19BB5FC，+0x28 CreateManager 0xBD0360 → TDeploiementZoneManager vtable 0x19BB4A8；消费 0xBD1950（Land/Air/Sea 字段组）、0xBC8660（CommandPoint）、0xBC8F10/0xBD2A00（AreaDefaultEffect）。",
+    "T-34 #19914 闭包 295 与 #18575 闭包交集 0；data/editor/project.json 无 18575/TDeploiementZoneManagerDescriptor；core/deep_clone.py 的 CLONE_CLASSES 无本类；旧 zh_labels.json 只有类翻译『管理器描述符』，无字段级描述。",
+    "查过无果：docs/modules/05-identity-logic.md、00-overview.md 无本类专节（也未提 GamePhase/ZoneManager）；archive/research（WGRD-Mod-Toolkit-src、rd_mod-src）grep TDeploiementZone|ZoneManager|ReinforcementLocationFeedback|CommandPointFeedbackDescriptor 0 命中（只有地图级 DeploymentZone 条目 combat_map_creation.md:58、单位 DeploymentDuration/WithdrawalDuration 的 units.md:98-107、ProductionTime 的 decks.md:14，均非本类字段级）；网络搜索 6 组 query 无类名/字段名命中，只找到 Wargame 官方 Command zones 页面与 Wikipedia 的背景说明。"
+  ],
+  "sources": [
+    "docs/modules/DEEP_PLAN.md §2–§3（深度档案字段 / 验收标准 / tests 只写规格）",
+    "data/reports/schema_reference.json:5718–5969 → TDeploiementZoneManagerDescriptor（objects 1；19 props 全部 used=1/total=1/fill=1.0；samples → TGfxDescriptorPath/TGfxDescriptorRuseChrono/TAreaEffect 等）",
+    "data/schema/unit_schema/class_schema_all.json:3264 → TDeploiementZoneManagerDescriptor {objects:1, property_count:19}",
+    "data/ndf/everything.ndfbin（1,578,004 B；SHA-256 6B829A65C485346A03117F9074B1772198ACC3FC28195ABE923513B8799DC2C8）+ core/ndf.py、core/ndf_explore.py 只读全量重算；本轮 %TEMP% 脚本：dz_a1.py、dz_a2.py、dz_a3.py、dz_vals.py、dz_meta.py、dz_ex3.py（RTTI/工厂/字段注册）、dz_ex4.py、dz_ex5.py、dz_ex6.py（vtable 方法）、dz_ex9.py、dz_ex10.py、dz_ex13.py（Area/CommandPoint 消费）、dz_ex14.py（基类字段注册）、dz_ex16.py（0xBD2A00）、dz_ex28.py（manager 布局）、dz_scan2.py（偏移读取扫描）、dz_ex30.py（type 分支）",
+    "data/orig/WarGame3.exe.orig（30,103,040 B；SHA-256 FE70E785B8961A4F579F49111D3F319863ACE0170395471C984591B50482ECDE）只读：pefile + capstone 5.0.7 + archive/shelved/reverse_engineering/re_xrefs.pkl；关键 VA：0xBD0200（工厂）、0xBD2560（ctor）、0xBD2BE0（字段注册）、0xBB97F0（基类字段注册）、0xBD0360（CreateManager）、0xBD1950/0xBC4F20/0xBC4290/0xBC4A40（Land/Air/Sea 消费）、0xBC4A80/0xBC3DC0/0xBC4560（下层 helper）、0xBC8660（CommandPoint 消费）、0xAB3EB0（取当前 zone manager）、0xAA0240（IGamePhase 基类 ctor）、0xC01380（CreatePhase）、0xBCF710/0xBC18B0（两个 phase ctor）、0xBC8F10/0xBD2A00（AreaDefaultEffect 清理）",
+    "archive/shelved/reverse_engineering/re_rtti.txt:7985（TZoneManagerDescriptor）、8101（TDeploiementGamePhase）、8102（TDeploiementZoneManagerDescriptor）、8104（TDeploiementGamePhaseDescriptor）、8106（TDeploiementZoneManager）",
+    "docs/UNIT_SCHEMA.md:515–518（TWargameGamePhaseDescriptor 1/2、TDeploiementGamePhaseDescriptor 1/4、TCommandementZoneManagerDescriptor 1/20、TDeploiementZoneManagerDescriptor 1/19）、:594（TScriptZoneManagerDescriptor 1/11）、:601（TStrategicMapZoneManagerDescriptor_MW 1/4）",
+    "docs/NDF_DATA_GRAMMAR.md:54–80（严格 schema、稀疏填充、ObjectReference 弱类型、TRAN 显示）",
+    "docs/modules/deep/TCommandementZoneManagerDescriptor.md（姊妹档 batch32：入口树、vtable+0x28 约定、闭包/共享、20 个字段与 EXE 消费者；本档复核了它的 0xBC8660/0xAB3EB0 语义并补正为『0xAB3EB0 返回 [phase+0x10]=zone manager』） + 同 .json",
+    "docs/modules/deep/TGfxDescriptorRuseChrono.md / .json（batch21：12 wrapper→4 label，3 管理器 4 槽，部署槽 #18591–#18594）",
+    "docs/modules/deep/TRuseChronoLabelDescriptor.md / .json（batch26：#18601–#18603 与 #18595 的共享、字段值、3 入边、下游 EXE 字段）",
+    "docs/modules/deep/TGamePhaseManagerDescriptor.md / .json（#18571→#18572/#18573 的入口树；TGamePhaseManager 的 [manager+8]=current phase / [manager+4]=descriptor；0xAB3EB0 的调用链）",
+    "docs/modules/deep/TGfxDescriptorPath.md / .json（#18583–#18587 的路径值、VVD #18596–#18600、入边 3/2/2/2/2、共享规则）",
+    "docs/modules/deep/TAreaEffect.md / .json（#18580 的 MeshMaterial 与 3 管理器入边；本类没有 AreaBlockedZoneEffect）",
+    "docs/modules/deep/TViewVariantDescriptor.md / .json（#18596–#18600 的归属）",
+    "docs/modules/deep/TGracePeriodStepForDeploiementTimer.md（#18573 的 4 个 StepList、CreatePhase 0xC01380 只认 1/2、TDeploiementGamePhase 0xC0 + ctor 0xBCF710）",
+    "docs/modules/deep/TEugBInteger.md:63,110–114,146–150（DeploiementPhase=1 ↔ #18573.GamePhaseType=1；CommandPhase=2 ↔ #18572）",
+    "archive/research/rd_mod-src/development/docs/combat_map_creation.md:58（地图侧的 CommandZone、DeploymentZone、PlayableZone 导出；不是本类的 NDF 字段级文档）；archive/research/WGRD-Mod-Toolkit-src/Mod-SDK-Public/src/content/docs/parameters/units.md:98,107（DeploymentDuration 等是单位行为字段，与本类无关）、decks.md:14（ProductionTime）",
+    "archive/research 全目录 grep TDeploiementZone|ZoneManager|ReinforcementLocationFeedback|CommandPointFeedbackDescriptor → 0 命中；docs/modules/05-identity-logic.md、00-overview.md → 0 命中",
+    "社区机制背景（非字段级）：https://www.wargame-rd.com/en/rd-gameplay-command.html（Command zones / Reinforcement Sectors / Command Points；无本类字段）；https://wargame.fandom.com/wiki/Zones；https://en.wikipedia.org/wiki/Wargame:_Red_Dragon（Deployment phase / reinforcement sectors 背景）",
+    "web_search 2026-12-22 查过：\"TDeploiementZoneManagerDescriptor\"、\"DeploiementZoneManager\" Wargame Red Dragon、\"ReinforcementTextLandFeedbackDescriptor\"、\"AreaManagerProxy\" \"Deploiement\" Wargame、\"WorldFloorForIAProxy\"、Wargame Red Dragon deployment phase reinforcement zones → 无类名/字段级社区命中，只命中 Wargame 机制/百科页面",
+    "data/editor/project.json（0 命中）；core/deep_clone.py 的 CLONE_CLASSES（不含本类）；archive/shelved/projects/editor/zh_labels.json:1539（TDeploiementZoneManagerDescriptor=管理器描述符）、:226–228（字段中文：AreaDefaultEffect=默认效果、AreaManagerProxy=管理器代理、CommandPointFeedbackDescriptor=指挥描述符）；archive/shelved/bigmek_data/schema/component_audit.json:16481 起（旧审计 count 1/sample_ids [18574]，仅姊妹类；本类对应条目未逐字节核对）"
+  ],
+  "tests": [
+    {
+      "id": "T-DZONEMGR-01",
+      "status": "not_run",
+      "what": "不改 NDF：开一局普通遭遇战，分别停在部署阶段与指挥阶段，录屏/截图并记录：部署阶段边界/默认区域叠层、CommandPoint 3D 标签文字与数值、陆/空/海增援入口箭头与文字、部署计时器/进入指挥阶段前后的变化。",
+      "result": "not_run（未启动游戏）。判读：建立基线，确认部署阶段究竟出现哪些反馈；若部署阶段看不到 CommandPoint 标签，记录原因（也许只在指挥阶段显示）并作为后续字段测试的前置。"
+    },
+    {
+      "id": "T-DZONEMGR-02",
+      "status": "not_run",
+      "what": "clone #18575→g_zm，把 #18573.ZoneManagerDescriptor→@g_zm（等价副本，不改任何值），进遭遇战的部署→指挥流程。",
+      "result": "not_run（未启动游戏）。判读：若流程/显示不变 → 说明只换 manager 指针安全、可作为后续所有试验的隔离底座；若异常/崩溃 → 检查是否有隐藏的 id 或对象相等比较。随后 T-DZONEMGR-03 起都可在 g_zm 上改，不影响原 #18575。"
+    },
+    {
+      "id": "T-DZONEMGR-03",
+      "status": "not_run",
+      "what": "在 T-DZONEMGR-02 的 g_zm 上：clone #18580→g_eff，把 g_eff.MeshMaterial 从 Everything 改为醒目材质（如 FX_Fumigene），clone g_zm→g2 并 set g2.AreaDefaultEffect=@g_eff，再把 #18573.ZoneManagerDescriptor→@g2。进部署阶段看默认叠层是否只在部署阶段变；指挥阶段仍用 #18580 原值。",
+      "result": "not_run（未启动游戏）。判读：部署阶段叠层变色、指挥阶段不变 → AreaDefaultEffect 的部署接线成立；两者都变 → 重指没生效或 g_eff 未隔离；部署阶段也不变 → 该叠层可能不在部署阶段显示/被其它字段覆盖。"
+    },
+    {
+      "id": "T-DZONEMGR-04",
+      "status": "not_run",
+      "what": "验证部署阶段的 CommandPoint 槽（+0x14）独立于指挥槽（+0x18）：在 g_zm 上，clone #18595→g_cp，clone #18606→g_nm（染洋红），clone #18607→g_tm（染红、alpha 提到 255），set g_cp.TextStyleName=@g_nm、g_cp.TextStyleTimer=@g_tm；clone #18591→g_w，set g_w.RuseChronoLabelDescriptor=@g_cp，set g_zm.CommandPointFeedbackDescriptor=@g_w。进部署阶段看 CommandPoint 标签；再进指挥阶段看它是否仍是原色（#18574 的 #18582→#18595 未动）。",
+      "result": "not_run（未启动游戏）。判读：只有部署阶段变色 → +0x14 槽被 0xBC8660 的 type 1 分支读取、wrapper/label 隔离成立；两阶段都变 → 共享链未隔离；部署阶段完全不变 → 该槽可能没在部署阶段显示，需换 wrapper/标签查证。"
+    },
+    {
+      "id": "T-DZONEMGR-05",
+      "status": "not_run",
+      "what": "验证 type 6=Land 的配对：在 g_zm 上 clone #18583→g_path（改 Color 鲜红、Width 加大），clone #18592→g_w（私有 wrapper），clone #18601→g_label 并改 TextStyleName 指向 clone 后的 #18611；set g_w.RuseChronoLabelDescriptor=@g_label；set g_zm.ReinforcementLocationFeedbackDescriptor=@g_path、g_zm.ReinforcementTextLandFeedbackDescriptor=@g_w。部署阶段观察哪条箭头/文本变化。",
+      "result": "not_run（未启动游戏）。判读：陆上增援箭头+Land 文本变色而 Air/Sea 不变 → 字段配对与 wrapper 隔离成立；多个一起变 → 共享未 clone 或 wrapper 重指无效。"
+    },
+    {
+      "id": "T-DZONEMGR-06",
+      "status": "not_run",
+      "what": "验证 type 7=Air：在 g_zm 上 clone #18584→g_path（改 Color/Width）、clone #18594→g_w、clone #18603→g_label（TextStyleName 指 clone 后的 #18611）；set g_w.RuseChronoLabelDescriptor=@g_label；set g_zm.AerialCorridorLocationFeedbackDescriptor=@g_path、g_zm.ReinforcementTextAirFeedbackDescriptor=@g_w。部署阶段观察空中走廊箭头/文本。",
+      "result": "not_run（未启动游戏）。判读：只有 Air 路径/文本变化 → type 7=Air 配对成立；若变化的是海上 → 说明 7/8 的映射与静态结论相反，要记录并复核 0xBC4F20/0xBC4290/0xBC4A40。"
+    },
+    {
+      "id": "T-DZONEMGR-07",
+      "status": "not_run",
+      "what": "验证 type 8=Sea：在 g_zm 上 clone #18586→g_path（改 Color/Width）、clone #18593→g_w、clone #18602→g_label（TextStyleName 指 clone 后的 #18611）；set g_w.RuseChronoLabelDescriptor=@g_label；set g_zm.MaritimeCorridorLocationFeedbackDescriptor=@g_path、g_zm.ReinforcementTextSeaFeedbackDescriptor=@g_w。部署阶段观察海上走廊箭头/文本。",
+      "result": "not_run（未启动游戏）。判读：只有 Sea 路径/文本变化 → type 8=Sea 配对成立。"
+    },
+    {
+      "id": "T-DZONEMGR-08",
+      "status": "not_run",
+      "what": "只改 #18575（或 g_zm）的三个 Offset：5000→0、20000、-5000 逐次；保持路径/文本/样式/其它字段不变。部署阶段观察 Land/Sea/Air 增援文本相对路径/锚点是否移动、往哪个方向。",
+      "result": "not_run（未启动游戏）。判读：某一槽文本位置随对应 Offset 变化 → 字段被 0xBD1950 的 type 6/7/8 分支消费且可定轴；无变化 → 先确认该槽文本在部署阶段是否显示，再考虑 Offset 可能需与别的字段联动。"
+    },
+    {
+      "id": "T-DZONEMGR-09",
+      "status": "not_run",
+      "what": "只改 g_zm 的 5 个 *Size（ReinforcementLocation/Aerial/EnemyAerial 25000→0 或 100000；Maritime/EnemyMaritime 35000→0 或 100000），逐组对应字段做；部署阶段观察任何路径长度/箭头大小/可见范围变化。",
+      "result": "not_run（未启动游戏）。判读：出现任何变化 → 找到某个 Size 的消费者；全无变化 → 记录『已定位消费者不读这 5 个字段（当前版本可能闲置或由未定位代码消费）』。"
+    },
+    {
+      "id": "T-DZONEMGR-10",
+      "status": "not_run",
+      "what": "把 #18585（敌方空廊）与 #18587（敌方海廊）各自 clone 后改成鲜红/改大箭头（连同 VVD），只重指 g_zm.EnemyAerialCorridorLocationFeedbackDescriptor / g_zm.EnemyMaritimeCorridorLocationFeedbackDescriptor；部署阶段分别看敌方增援入口是否显示、何时显示（是否需侦察/敌占区/敌方阵营/回放）。",
+      "result": "not_run（未启动游戏）。判读：出现鲜红敌廊 → Enemy* 路径在用并确定显示条件；不出现 → 可能当前版本未用/只由其它代码在特殊模式显示。"
+    },
+    {
+      "id": "T-DZONEMGR-11",
+      "status": "not_run",
+      "what": "clone #18575→g_zm 并只改 g_zm 的 4 个文本 wrapper 分别指向 4 个独立 clone 的 label（分别染成不同颜色），把 #18573.ZoneManagerDescriptor→@g_zm；在部署阶段与指挥阶段分别观察 CommandPoint/Land/Sea/Air 四处标签的颜色，确认部署管理器的 4 个槽各用哪一色、指挥阶段是否仍保持原色。",
+      "result": "not_run（未启动游戏）。判读：部署阶段四槽各自新色、指挥阶段原色 → 4 槽独立且 #18574 与 #18575 的 wrapper 指针彻底隔离；若某槽两阶段同色 → 该槽的 label 被共享改写/重指未生效。"
+    },
+    {
+      "id": "T-DZONEMGR-12",
+      "status": "not_run",
+      "what": "副本上的容错（逐项）：A) g_zm.CommandPointFeedbackDescriptor 置空；B) g_zm.AreaDefaultEffect 置空；C) g_zm.ReinforcementLocationFeedbackDescriptor 置空；D) g_zm.ReinforcementTextLandFeedbackDescriptor 置空；E) 保留 wrapper 但把 label 引用置空/指向 TTextStyle；F) 把一个 Path 字段指向错误类。逐次启动并进部署阶段，记录日志/崩溃/该槽是否消失。",
+      "result": "not_run（未启动游戏）。判读：空值若能安全跳过 → 字段非强制；崩溃/日志 → 强引用/强类型检查存在。为后续安全编辑提供边界。"
+    }
+  ],
+  "open_questions": [
+    "部署阶段 AreaDefaultEffect（Everything）到底显示成什么？是部署区边界/地面叠层还是选区高亮？它是三管理器共享的 #18580，部署阶段何时套用/切换、与指挥区的显示差别未实测。",
+    "5 个 *Size（ReinforcementLocation/Aerial/EnemyAerial 25000；Maritime/EnemyMaritime 35000）到底控制什么？已定位的 0xBD1950 及其 0xBC4F20/0xBC4290/0xBC4A40 包装只传 path/text/Offset，没有读 Size；单位/坐标系/是否闲置不明。为什么海上是 35000、陆/空 25000？",
+    "2 个 Enemy* Path（#18585/#18587）何时显示、由谁读取？0xBD1950 的 type 6/7/8 分支只读己方/增援三条路径（+0x18/+0x20/+0x30），不读 +0x28/+0x38；是否由未定位函数（敌方视角/侦察/回放/type 9/10）消费，或当前版本闲置？",
+    "CommandPointFeedbackDescriptor 在部署阶段具体显示什么：当前 Command Points、收入速率、下一批增援倒计时还是别的？其文字/数字/本地化都在运行态；0xBC8660 只能证明读取与构造，不能证明显示内容。",
+    "ReinforcementText{Land,Sea,Air} 各自实际显示什么、何时显示（部署阶段全程？接近 launch？）？三个 label 字段值完全相同且被三个阶段管理器共享，数据上看不出陆/海/空气差别；为什么 Offset 都是 5000？",
+    "三个 Offset（5000）的单位、轴、参照点：0xBD1950 的包装确实读取并传给 0xBC4A80/0xBC3DC0/0xBC4560，但不知道移动的是 X/Y/Z 哪个轴、是在屏幕像素还是世界坐标、锚点是路径起点/终点/区中心。",
+    "AreaManagerProxy=TRAN[55] WorldFloorForIAProxy：EXE 全文 0 命中，消费者/解析路径未找到；和 TAreaManager/TAreaManagerProxy 的 Lua 绑定是什么关系？为什么 #115036 是 SFX token、#115089 是 Zoom234？是否只是历史名字池？",
+    "0xBD1950 处理的 zone 类型：6/7/8 已由字段组证实是 Land/Air/Sea；9（读 zone+0x28/+0x2C，更新 [obj+0x24] 等）与 10（读 zone+0x18 的 float → 0x531F80 → 写 +0xE0/+0xE4）是什么区？为什么它们不读本描述符字段？这些 zone 对象由谁创建/有多少？",
+    "0xBC4A80 / 0xBC3DC0 / 0xBC4560 内部如何消费传入的 path/text/offset/float？未逐条追；Offset 的最终作用点可能在这些函数内部。",
+    "为什么部署/指挥/脚本三个管理器共享同一组 label、同一组 path、同一个 AreaDefaultEffect，却各建一套 wrapper（12 个 wrapper）？wrapper 是否还有运行态状态（每个 manager 一个 feedback 实例）？",
+    "同套 label 同时被 #18574（#18572 CommandPhase）与 #18575（#18573 DeploiementPhase）使用：两种阶段的显示差异（位置/淡入/数值语义）是什么？为何共用而不分开调？",
+    "删掉/置空某个字段、或指向错误类时引擎如何反应（跳过/日志/崩溃）？本类 19/19 全填 fill=1.0，没有空值样本。",
+    "本轮只统计 data/ndf/everything.ndfbin；其它 NDF（scenario 的 mapia.ndfbin、campaign 层、patch 层）是否另有 TDeploiementZoneManagerDescriptor 或按 id 的引用未全扫。",
+    "改这些字段是否会影响多人同步、存档、回放或反作弊（纯视觉/逻辑边界未知）；是否一定要新开局/读档才生效；T-DZONEMGR-01..12 均未实机。",
+    "TDeploiementGamePhase / TDeploiementZoneManager 的其它非 vtable 方法/消息是否还读本描述符？我只定位了 0xBD1950、0xBC8660、0xBC8F10、0xBD2A00 这几条读取路径，是否有更多（如事件/UI 刷新）未逐方法覆盖。"
+  ],
+  "dossier_author": "deep-deploiementzone",
+  "updated": "2026-12-22",
+  "lead_errata_2026_12_22": "E-001c/E-001d（docs/modules/DEEP_ERRATA.md）：多个旧 TRAN 名是 import 误读，请按 IMPR 重解路径。AreaManagerProxy→$/M3D/Scene/ScriptZoneManagerProxy 或 CommandZoneManagerProxy；#18580.MeshMaterial→Material_AreaFill_Deploiement；THelperVisibility RangeList→$/GFX/Visibility/AllRanges；#94193.Action→Fx_Amphibie_Splash；DeckRulesModifier.Texture→OutgameTexture_DeckBonus*。"
+}

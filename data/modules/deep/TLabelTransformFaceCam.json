@@ -1,0 +1,321 @@
+{
+  "class": "TLabelTransformFaceCam",
+  "title_zh": "标签变换·朝向镜头",
+  "status": "needs_user",
+  "confidence": "确定",
+  "confidence_note": "结构/计数/唯一实例/全部字段值/入边/祖先闭包：data/ndf/everything.ndfbin 全量只读复算，与 schema_reference.json、UNIT_SCHEMA.md 交叉一致，确定。Camera 的 native 偏移 0x10、类注册 0xe61300、构造器 0xe63a90、vtable 0x19dda58、字段注册 0xe65730、apply 0xe66550 的逐条 SSE 指令：WarGame3.exe.orig 只读 pefile+capstone 静态核对，确定。『billboard 后的视觉朝向/正负号在游戏里的观感/换 Camera token 的后果』未实机验证，故 status=needs_test（tests 全部 not_run）。",
+  "summary": "TLabelTransformFaceCam 是 3D 浮动标签变换管线里『朝向镜头』的叶子节点：只声明一个 Camera 字段（TRAN[3] DefaultWorld），apply 0xe66550 把相机矩阵前三列的转置、其中第 2/3 行取负后写入标签 4×4 矩阵的方向行 0..2，平移行原样保留。全库 1 个实例 #113591，被城市与山两套 LabelReferentiel 的 Transformations[0] 共用。",
+  "what_it_does": "它不是单位模块，而是 native 类 TLabelTransformation 的 NDF 子类（TLabelTransformation 本身不在 NDF 375 类里）。3D 标签描述符的 LabelReferentiel 指向 TLabelTransformationComposition；composition.apply（0xe67080）按 Transformations 数组顺序对同一个 4×4 矩阵状态逐项 call [element_vtable+0x28]。本类 apply 0xe66550 从 this+0x10 取 Camera 解析后的相机对象，读 [camera+0x140]/[+0x150]/[+0x160] 三行 4 float（记 A=M[0],B=M[1],C=M[2]），写入 state 行0=(A0,B0,C0,0)、行1=(−A1,−B1,−C1,0)、行2=(−A2,−B2,−C2,0)，行3（state+0x30 的平移）先从栈中原样保存再写回：即前 3×3 转置、后两行取负、行尾 w 置 0，相机矩阵的第 4 列被忽略。若该相机块是常规 world→view 旋转（同一相机对象 +0x188..+0x190 是位置、+0x194..+0x19c 参与缩放、+0x2dc 是视场项，ModernWarfare 在同一块后面继续用它们做缩放），则得到 row0=相机 right、row1=−up（屏幕向下）、row2=−forward（朝向观察者）的完整 view-aligned billboard 基；这不是仅绕 Y 轴旋转，也不做位置/尺寸/文字处理。它不读相机位置、FOV、Scene2D、时间或全局缓存，无分支、无子调用、无缓存；缩放交给同列表的 PixelConstant（0xe66800，读法：把 state 行 0..2 同乘一个标量、行3不变），平移交给 PostTranslate/ScaleAsInterface。当前唯一实例 #113591 同时是 CityLabelReferentiel #113590 与 MountainLabelReferentiel #113602 的 Transformations[0]。城市链的完整调用点已有静态证据：TCityLabelDescriptor update（vtable[3] 0xdee630）在 0xdee78d 取 desc+0x14 的 LabelReferentiel、0xdee793 call [eax+0x28]（参数是栈上拷贝的标签 4×4 矩阵）。",
+  "how_to_use": "入口不是 /unit：城市 TCityLabelDescriptor #113594/#113600 → LabelReferentiel #113590（CityLabelReferentiel）→ Transformations[0] #113591；山 TMountainLabelDescriptor #113604 → LabelReferentiel #113602（MountainLabelReferentiel）→ Transformations[0] #113591。两条 pipeline 都是 [FaceCam #113591 → PixelConstant #113592 → PostTranslate #113593/#113603 → ScaleAsInterface #113494]。① 本类只有一个字段 Camera，数据里唯一合法值是 TRAN[3] DefaultWorld；没有角度/强度/开关字段，想改变朝向只能换 Camera token（未测，且全库 24 个 Camera 字段的 114 次引用全都是 3，没有第二个可用样本）。② 想只影响一个标签：先备份 everything.ndfbin；clone 目标 composition（如 #113590→g_city），clone #113591→g_face（1 个字段），若只是试删 FaceCam 则把 g_city.Transformations 的第 0 项删掉，再改 g_city.Transformations[0] 指向 g_face（保留 FaceCam 时）；最后把目标 descriptor（如 #113594）.LabelReferentiel 重指 g_city，#113600 留在原 #113590 作对照。③ 验证是否生效：clone #113590→g_city，从 g_city.Transformations 删除 [0] 的 #113591，把 #113594.LabelReferentiel 指 g_city，保留 #113600→#113590 与山 #113604→#113602；在战略视图旋转/俯仰镜头，观察是否只有被改的那条城市标签失去朝向镜头的效果。④ 严格 schema 只有 Camera 一个属性：不要给 #113591 或 composition 写 Translation/Scene2D/ScalePerAltitudeConstReso/ConstnessFactor/_ShortDatabaseName。⑤ 顺序不要动：FaceCam 必须放在 PixelConstant 之前（数据两处都是 index 0）；它覆盖行 0..2，任何放在它前面的旋转/缩放都会被抹掉；放在 PixelConstant 后面则会抹掉 PixelConstant 算出的像素恒定量级（静态推断）。⑥ 该类只属于全局 3D 标签链，T-34 前向闭包没有它；RuseChrono 用 VerticalQuantizedOrientation、DebugIA 用 VerticalFollowView、反馈浮字和其余 3 个 debug 标签用 TModernWarfareLabelTransformation，改这里不会影响它们。",
+  "key_fields": [
+    {
+      "name": "Camera",
+      "type": "TransTableReference",
+      "prop_id": 1460,
+      "offset": "0x10（native 对象大小 0x14：vptr @0x0，基类 TLabelTransformation 的 _ShortDatabaseName @0xc 被 ctor 清 0，Camera 字段 @0x10；ctor 0xe63a90 把 +0x10 清 0）",
+      "fill": "1/1 = 100%；唯一值为 TRAN[3] DefaultWorld",
+      "meaning": "相机对象引用（TRAN 下标，不是 ObjectReference）。运行时加载器按 TRAN[3] 解析出相机对象并把指针放进 +0x10；apply 0xe66550 的第一条指令 mov eax,[ecx+0x10]，随后直接读 [eax+0x140]/[eax+0x150]/[eax+0x160] 三行 4 float 来重建标签朝向基。读的是相机矩阵（朝向），不读相机位置 +0x188..（及其后的 +0x194.. 字段），也不读 FOV +0x2dc。与 TCityLabelDescriptor 自己同名的 Camera 字段（pid 1469，+0x24，用于 MaxDistance 距离判定）不是同一个字段。",
+      "typical": "#113591：Camera=TRAN[3] DefaultWorld（全库唯一实例的唯一值，fill 1/1）。全库 24 个类声明名为 Camera 的字段，共 114 个 Camera 值，全部是 TRAN[3] DefaultWorld；没有第二种 token 样本。",
+      "edit_tip": "只能写 TransTableReference：tran: 3 / TRAN[3] DefaultWorld，不是 @id、不是对象引用。改它会同时改城市与山两类标签（#113591 唯一，且两套 composition 的 [0] 都指向它）；要单改先 clone composition + 本对象（见 how_to_use）。不能删掉该字段：ctor 默认 +0x10=0，而 apply 开头没有空指针检查（直接 movups [eax+0x140]），静态推断缺省/NULL 时会在读取相机矩阵时崩溃；未实测。全库没有第二个已验证可用的 Camera token，改 token 属未测实验（T-FC-03）。运行时若 TRAN 解析失败是否会报错而非留 NULL 未知。"
+    }
+  ],
+  "relations": {
+    "references": [
+      "native 父类 TLabelTransformation（不在 NDF 375 类；类注册 0xe61300 以 [0x2053e6c] 为父）。本类与 TLabelTransformationComposition（0xe61eb0）、TModernWarfareLabelTransformation（0xe62170）同父，是 TLabelTransformation 的原生子类；vtable 0x19dda58，apply 是 slot 10（vtable+0x28）。",
+      "ObjectReference 出边 0 条；前向闭包 = {自身 #113591}（1 个对象）。没有子对象、List、MapList、Map。",
+      "TRAN 出边 1 条：Camera → TRAN[3] DefaultWorld（TransTableReference，不是对象引用）。",
+      "容器（2 条）：#113590 CityLabelReferentiel.Transformations[0]（len 4）；#113602 MountainLabelReferentiel.Transformations[0]（len 4）。两者都 top=True。",
+      "同列表兄弟（两条链相同）：#113592 TLabelTransformPixelConstant（index 1；Camera=TRAN[3]、Scene2D=TRAN[192]）；#113593 / #113603 TLabelTransformPostTranslate（index 2；Translation=(0,0,18000) / (0,0,100)）；#113494 TLabelTransformScaleAsInterface（index 3；0 字段，三条链共用）。",
+      "间接使用它的 label descriptor：TCityLabelDescriptor #113594 与 #113600（各 top=True、0 入边，都 LabelReferentiel→#113590）；TMountainLabelDescriptor #113604（top=True、0 入边，LabelReferentiel→#113602）。",
+      "同族『朝向』对照：TLabelTransformVerticalFollowView #113490（DebugIA 链，apply 0xe66ee0）；TLabelTransformVerticalQuantizedOrientation #18612（RuseChrono #18604 链，apply 0xe66f10）；TModernWarfareLabelTransformation #113478/#113484/#113498/#113607（apply 0xe670b0，内联同一套相机朝向块，另带缩放与 Pre/PostTranslate）。本类只出现在城市/山两套 composition 中。"
+    ],
+    "referenced_by": [
+      "全库 126,019 个对象 / 385,812 条 ObjectReference 的递归扫描（含 List、MapList 的 key+value、Map）：#113591 恰 2 条入边，且都来自 TLabelTransformationComposition.Transformations[0]：#113590→#113591、#113602→#113591。无其它入边、无 Map key 入边。",
+      "两来源 composition 的入边：#113590 ← TCityLabelDescriptor #113594.LabelReferentiel、#113600.LabelReferentiel；#113602 ← TMountainLabelDescriptor #113604.LabelReferentiel。",
+      "祖先闭包（反向 BFS，含自身）合并 6 个对象 / 4 个类：TLabelTransformFaceCam ×1 (#113591)、TLabelTransformationComposition ×2 (#113590/#113602)、TCityLabelDescriptor ×2 (#113594/#113600)、TMountainLabelDescriptor ×1 (#113604)。0 入边根 3 个：#113594/#113600/#113604（top=True）；#113590 入边 2、#113602 入边 1。",
+      "没有任何 TUnite* / 单位模块 / TApparenceModelModuleDescriptor / TGfxDescriptor / TLabelManager / TLabelDrawer 直接引用本类；也没有其它 label descriptor 类引用它。"
+    ],
+    "in_t34": "不可达：Unit_T34_85M #19914 的前向闭包（递归展开 List/MapList/Map）= 295 个对象，与 #113591 的交集 = 0；9 个 TLabelTransform* 对象与 4 个 TModernWarfareLabelTransformation 也全部交集 0。core/deep_clone.py 的 CLONE_CLASSES（12 个类）不含任何 TLabel* 类。本类只属于全局 3D 标签系统（城市名/山名），不是任何单位的模块或外观链成员。",
+    "ancestor_closure": "6 对象 / 4 类：{113591 TLabelTransformFaceCam(top=False)} ← {113590 TLabelTransformationComposition, CityLabelReferentiel; 113602 TLabelTransformationComposition, MountainLabelReferentiel} ← {113594, 113600 TCityLabelDescriptor; 113604 TMountainLabelDescriptor}（后三者皆 top=True、0 入边）。"
+  },
+  "pitfalls": [
+    "不是单位模块，不在 T-34 前向闭包里，也不在 core/deep_clone.py 的 CLONE_CLASSES。不要从 /unit 的 Modules、TApparenceModelModuleDescriptor、Depiction 链找它；只能按全局 3D 标签 id 进入。",
+    "严格 schema 只有 1 个字段 Camera（prop 1460）。不要加 Translation/Scene2D/ScalePerAltitudeConstReso/ConstnessFactor/_ShortDatabaseName/ClassNameForDebug；该类 1/1 没有短名与调试名，也非 top。",
+    "全库只有 1 个实例 #113591，它被 #113590（城市）与 #113602（山）的 Transformations[0] 同时引用；经 composition 间接落到 3 个 label descriptor：#113594、#113600（两条城市标签）与 #113604（山）。原地改 Camera 会同时影响三类标签，且『城市/山』名字只是用途标签，不是两份数据。",
+    "FaceCam 是列表第 1 项（index 0），必须排在 PixelConstant 之前。它无条件覆盖 state 的行 0..2：放在它之前的任何旋转/缩放会被抹掉；把它移到 PixelConstant（index 1）之后，则 PixelConstant 算出的像素恒定量级会被 FaceCam 覆盖掉（静态推断，T-FC-02）。",
+    "它保留 state 的平移行（+0x30），但会覆盖方向行 0..2。所以它不改标签位置、不做缩放、不做文字/颜色/时间；PostTranslate 的 z（城市 18000 / 山 100）和 ScaleAsInterface 在其后执行，别把这几个类别的字段混到本类上。",
+    "Camera 是 TransTableReference（TRAN 下标），不是 ObjectReference：写 tran: 3 / TRAN[3] DefaultWorld，不要写 @113591 或 @对象 id。全库 24 个类的 114 个 Camera 字段值全部是 TRAN[3] DefaultWorld，没有第二个 token 样本；换 token 是未测实验。",
+    "apply 0xe66550 开头直接 mov eax,[ecx+0x10] 后就读 [eax+0x140]，没有 NULL 检查；而 ctor 0xe63a90 把 +0x10 清 0。若删掉 Camera 字段、TRAN 解析失败或写成解析不到的值，静态推断会访问 [0x140] 附近并可能崩溃（未实测）。",
+    "不要与 TCityLabelDescriptor.Camera（pid 1469，+0x24）混淆：那个字段被 update 0xdee67e 用来读相机位置 +0x188/+0x18c/+0x190 并算 MaxDistance；本类 Camera（pid 1460，+0x10）只用于读取相机朝向矩阵 +0x140..+0x16f。两者都是 TRAN[3]，但改本类字段不会改距离阈值判定。",
+    "本类不是 RuseChrono（VerticalQuantizedOrientation #18612）、DebugIA（VerticalFollowView #113490）或反馈浮字（TModernWarfareLabelTransformation #113607）的朝向来源。5 条 TFeedbackLabelDescriptor 全部走 #113607；4 个 TDebugLabelDescriptor 中 3 个走 TModernWarfare、1 个走 #113489。改 #113591/Camera 不会影响上述标签。",
+    "TLabelTransformFaceCam 的 Camera 矩阵块是 +0x140/+0x150/+0x160 三行；它只取 3×3 旋转部分，忽略 +0x16c 附近第 4 列，写入 state 时 w=0（来自常量 0x194b300=(0,0,0,1.0) 的 0 lane）。四元数/行向量约定若理解错，很容易把『取反第 2/3 行』当成 bug；本轮只静态证明矩阵元素关系，视觉上的上下/正反未实测。",
+    "该对象是共享节点而不是每标签一份：只看 #113591 的入边是 2，但它还被两条城市 descriptor 通过 #113590 共享（#113594/#113600）。要隔离一条城市标签，必须 clone 目标 composition 并把 #113594 或 #113600 的 LabelReferentiel 重指，而不是只 clone #113591。",
+    "不要因为 #113594/#113600/#113604 是 top=True、0 入边就当成僵尸数据；它们是引擎按类枚举的全局对象，所有测试都依赖它们。",
+    "apply 无时间戳缓存（与 PixelConstant/ModernWarfare 不同）：每次调用都重算并覆盖行 0..2；因此它不能在运行时被『累积』，同一帧多次调用结果相同（除相机变化）。改相机后应在下一帧生效，静态推断，未实测。"
+  ],
+  "evidence": [
+    "data/ndf/everything.ndfbin：1,578,004 B；SHA-256 6B829A65C485346A03117F9074B1772198ACC3FC28195ABE923513B8799DC2C8；375 类 / 126,019 对象 / 1,996 属性 / 30,362 字符串 / 16,219 TRAN / 30,258 top；385,812 条 ObjectReference（递归含 List/MapList/Map）。以上为本轮 core/ndf.py 只读复算。",
+    "TLabelTransformFaceCam 的 classes 0-based 索引 = 253（375 类中 1 个类）；相邻 252 TGfxProperties、254 TLabelTransformPixelConstant、255 TCityLabelDescriptor（与 TGfxProperties 深档 L28 的类索引记录一致）。声明属性恰 1 个：prop_id 1460 Camera（0xAAAAAAAA TransTableReference）。",
+    "实例恰 1 个：#113591，top=False，1 个属性，无 _ShortDatabaseName、无 ClassNameForDebug；字段全值 Camera=TRAN[3] DefaultWorld（3 = 翻译表下标，值为 'DefaultWorld'）。1/1 = 100% 填充。与 data/reports/schema_reference.json L22270–22280 的 objects=1、props=[Camera/TransTableReference/used=1/total=1/fill=1.0/sample 'TRAN DefaultWorld'] 一致；docs/UNIT_SCHEMA.md L558 行『TLabelTransformFaceCam | 1 | 1 | Camera』一致。",
+    "入边：全库扫描得恰 2 条，且全来自 TLabelTransformationComposition.Transformations[0]：#113590→#113591、#113602→#113591；去重来源 2 个对象 / 1 个类。除这两条外无任何入边（含 Map key 入边）。",
+    "出边：ObjectReference 0 条；前向闭包大小 1（自身）；TRAN 1 条（Camera→TRAN[3]）；无 List/Map。",
+    "祖先闭包（反向 BFS 含自身）6 对象 / 4 类：#113591 ← #113590 与 #113602 ← #113594、#113600（city）与 #113604（mountain）；根 3 个（皆 top、0 入边）。",
+    "家族份额：5 个 TLabelTransformationComposition、16 条 Transformations 列表项、11 个目标对象 / 9 个类；本类占 2 条（两份 composition 的 index 0）→ 1 个唯一对象，占列表项 2/16=12.5%、实例 1/11。每份 chain 长度 4：FaceCam → PixelConstant → PostTranslate → ScaleAsInterface。共享对象（2 入边）与 TLabelTransformPostTranslate #113593/#113603、PixelConstant #113592、ScaleAsInterface #113494 的入边数字可相互核对。",
+    "#113590（CityLabelReferentiel）被 TCityLabelDescriptor #113594（TextStyle #113597，FontSize=16，白字无描边，MaxDistance=340000）与 #113600（TextStyle #113601，FontSize=20，灰渐变+描边，MaxDistance=2147483648=2^31）共享；#113602（MountainLabelReferentiel）被 TMountainLabelDescriptor #113604（MinDistance=6000、MaxDistance=270000、SymbolSize=(15,13,0)）单独使用。三个 descriptor 都 top=True、入边 0。",
+    "全库 Camera 字段统计：24 个类声明 Camera 字段，114 个已填 Camera 值全部是 TRAN[3] DefaultWorld（0 个其它 token）→ 这是唯一可参考的 camera token；同库 TCityLabelDescriptor.Camera、TLabelManager.Camera、TModernWarfareLabelTransformation.Camera 等也都是它。",
+    "T-34：Unit_T34_85M #19914 前向闭包 295 对象，∩ 本类 {113591}=0；core/deep_clone.py 的 CLONE_CLASSES 无 TLabel*。",
+    "EXE 静态：类注册 0xe61300 以 [0x2053e6c]（TLabelTransformation）为父、对象大小 0x14、ctor 0xe63a90、类名 VA 0x19dde04（'TLabelTransformFaceCam'）、类描述符 [0x2053e78]；ctor 0xe63a90 设 vtable 0x19dda58、清 +0xc 与 +0x10 为 0。字段注册 0xe65730 给 class desc [0x2053e78] 注册 Camera：offset 0x10、name VA 0x193b5cc（'Camera'）、helper 0x6e7ec0（TransTableReference）。",
+    "EXE vtable 0x19dda58 共 11 项；[2]=0xe678e0（getClass，返回 [0x2053e78]），[10]=0xe66550（apply，vtable+0x28）。apply 0xe66550 无分支、无 call、ret 4，逐条 SSE 读 write 见 exe_evidence。",
+    "EXE 流水线：composition apply 0xe67080 循环 call [elem_vtable+0x28]（同一 state 指针）已复核（0xe67094..0xe670a1: ecx=element; eax=[ecx]; call [eax+0x28]）。其后 PixelConstant 0xe66800 的收尾（0xe66917..0xe66942）把 state 行 0..2 同乘一个标量、行3乘 1.0，故 FaceCam 的方向基被保留、只被整体缩放。",
+    "城市标签调用点：TCityLabelDescriptor update 的 0xdee78d ecx=[desc+0x14] 取 LabelReferentiel，0xdee793 call [eax+0x28]（栈上 4×4 标签矩阵）——见 TCityLabelDescriptor 深档 §4.4；本类 apply 是 vtable+0x28，因此这条链完整闭合到 #113591。山标签 update 的具体指令未单独复核（只有数据与同一 composition 结构证据）。",
+    "文档/社区：docs/modules/03-visual.md、00-overview.md、UNIT_AUTHORING_GUIDE.md 对 FaceCam 0 命中；rd_mod DATA_MODEL.md L285 只列 3D 浮动标签族（未提本类）；WGRD-Mod-Toolkit visuals.md L1–41 通读、全文 grep LabelTransform/FaceCam 0 命中；web_search 的 4 个查询也无相关结果。"
+  ],
+  "sources": [
+    "docs/modules/DEEP_PLAN.md §2（深度档案字段规格与验收标准）",
+    "data/reports/schema_reference.json L22270（TLabelTransformFaceCam：objects=1、Camera 1 prop）",
+    "docs/UNIT_SCHEMA.md L558（TLabelTransformFaceCam | 1 | 1 | Camera）；L559（相邻 PixelConstant）",
+    "data/ndf/everything.ndfbin + core/ndf.py（只读复算；SHA-256 6B829A65C485346A03117F9074B1772198ACC3FC28195ABE923513B8799DC2C8）",
+    "data/orig/WarGame3.exe.orig（30,103,040 B；SHA-256 FE70E785B8961A4F579F49111D3F319863ACE0170395471C984591B50482ECDE；Build 131544，imagebase 0x400000；pefile+capstone 只读静态，未运行/未 patch）",
+    "docs/modules/deep/TLabelTransformationComposition.json / .md（batch25，deep-labeltranscomp；5 个 composition、16 条列表项、9 个元素类与 apply 0xe67080 顺序模型）",
+    "docs/modules/deep/TLabelTransformPostTranslate.json / .md（batch28，deep-posttranslate；3 个 PostTranslate 的 z 与列表 index 2 位置）",
+    "docs/modules/deep/TModernWarfareLabelTransformation.json / .md（batch26；同一相机朝向块 +0x140..+0x160、缩放与 Pre/PostTranslate 的对照）",
+    "docs/modules/deep/TCityLabelDescriptor.json / .md（batch32；L229–235、L320–330：LabelReferentiel #113590、update 0xdee78d/0xdee793 调 vtable+0x28、4 项链与两条城市标签）",
+    "docs/modules/deep/TDebugLabelDescriptor.json / .md（4 个 debug 标签的参照系：3 个 TModernWarfare + 1 个 composition #113489）",
+    "docs/modules/deep/TFeedbackLabelDescriptor.json / .md（5 条反馈全部→#113607，不经过 composition）",
+    "docs/modules/deep/TGfxProperties.md L28（类索引 253 的相邻类核对）",
+    "docs/NDF_DATA_GRAMMAR.md §1.2–1.4（类型表：TransTableReference vs ObjectReference；严格 schema；弱类型指针）",
+    "docs/modules/00-overview.md、docs/modules/03-visual.md、docs/UNIT_AUTHORING_GUIDE.md（grep FaceCam/LabelTransform/LabelReferentiel/标签变换：0 命中）",
+    "archive/research/rd_mod-src/development/docs/DATA_MODEL.md L285（3D 浮动标签族，仅点名 TFeedbackLabelDescriptor/TRuseChronoLabelDescriptor/TModernWarfareLabelTransformation；未点名本类）",
+    "archive/research/WGRD-Mod-Toolkit-src/Mod-SDK-Public/src/content/docs/parameters/visuals.md L1–41（全文；grep FaceCam/LabelTransform/Transformation 0 命中）",
+    "archive/shelved/reverse_engineering/re_rtti.txt L10242（.?AVTLabelTransformFaceCam@Eugen@@；L10239–10258 全族 RTTI）",
+    "core/deep_clone.py（CLONE_CLASSES 无 TLabel* 类）",
+    "web_search 2026-12-22：\"TLabelTransformFaceCam\"、\"LabelTransformFaceCam\" Wargame、Wargame Red Dragon \"LabelReferentiel\" \"Camera\"、\"TLabelTransformFaceCam\" \"Camera\" NDF —— 无相关社区/字段级说明"
+  ],
+  "tests": [
+    {
+      "id": "T-FC-01",
+      "status": "not_run",
+      "what": "验证 FaceCam 是否就是城市/山标签的 billboard 朝向来源及克隆隔离。备份 everything.ndfbin；clone #113590→g_city（保留 Transformations），从 g_city.Transformations 删除第 [0] 项（#113591），得到 [PixelConstant, PostTranslate, ScaleAsInterface]；只把 #113594.LabelReferentiel 从 #113590 重指 g_city，#113600 仍指原 #113590 作对照，山 #113604 不变。进战略视图/大地图，固定镜头把相机水平旋转 45°/90°、再把俯仰压低/抬高，各截图比较 #113594 对应的城市标签（TextStyle #113597，16px 白字）与 #113600 对应的城市标签（#113601，20px 灰渐变描边）。",
+      "result": "not_run（未启动游戏；本档只写实验规格）。判读：若只有 #113594 的标签不再面向镜头（变斜/侧对/消失）而 #113600 正常 → FaceCam 确实是 billboard 步骤，且 clone 隔离（不 clone #113591）成立；若两条行为一致 → 可能初始矩阵已面向镜头、另有朝向步骤，或两条城市标签无法同时显示（先确认 #113594/#113600 的显示条件）。"
+    },
+    {
+      "id": "T-FC-02",
+      "status": "not_run",
+      "what": "验证 FaceCam 会覆盖方向/缩放行、以及列表顺序敏感。备份；clone #113590→g_city；clone #113591→g_face（Camera 原样），把 g_city.Transformations 改成 [#113592 PixelConstant, g_face FaceCam, #113593 PostTranslate, #113494 ScaleAsInterface]（交换原 [0]/[1]）；只把 #113594.LabelReferentiel 重指 g_city，#113600 仍用原 #113590。在战略视图固定相机角度、由近到远 3 档缩放截图；比较 #113594 标签与 #113600 对照的大小随距离变化。",
+      "result": "not_run（未启动游戏）。判读：若交换后 #113594 的标签大小不再随距离/分辨率按 PixelConstant 变化（或明显变大/变小固定为相机基的像素尺度），而 #113600 正常 → 证明 FaceCam 无条件覆盖行 0..2、抹掉前面的 PixelConstant 缩放，排序必须保持 FaceCam 在首位；若大小不变 → 交换对输出无影响，需复查 PixelConstant 的实际写入/是否还叠加其它缩放。"
+    },
+    {
+      "id": "T-FC-03",
+      "status": "not_run",
+      "what": "验证 Camera 字段是必需的相机对象依赖及其 token 解析。备份；clone #113590→g_city，clone #113591→g_face；把 g_face.Camera 从 TRAN[3] DefaultWorld 改成另一个已存在的 TRAN token（例如 TLabelManager.SceneForCallbacks 用的 TRAN[1] M3D；它是非相机 token，仅作阴性对照），把 g_city.Transformations[0] 指 g_face，#113594.LabelReferentiel 指 g_city；#113600/#113604 留原链作对照。带日志启动（提高崩溃原因可读性），进入战略视图。",
+      "result": "not_run（未启动游戏）。判读：若标签消失/游戏崩溃/日志报相机解析失败 → Camera 必须指向相机对象（TRAN[3] 是当前数据里唯一的选择）；若只发生朝向异常 → 该 token 可能也解析成有可读 +0x140 矩阵的其它对象，需记录并重查。该实验可能崩溃，必须先备份，只改副本。"
+    },
+    {
+      "id": "T-FC-04",
+      "status": "not_run",
+      "what": "验证 FaceCam 的『整块覆盖』及能否移植到别的标签链。备份；clone #113489（DebugLabelReferentiel）→g_dbg，在 Transformations 的 #113490 VerticalFollowView 之后插入一份 clone 的 #113591（g_face），即 [VerticalFollowView, g_face, FakePerspective, PostTranslate, PreTranslate, ScaleAsInterface]；把 #113496.LabelReferentiel 重指 g_dbg，开启 debug IA 标签（观察 #113496 的 debug 文本）并旋转相机。另做一组把它放在列表最末（ScaleAsInterface 之后）作对照。",
+      "result": "not_run（未启动游戏）。判读：若 debug 标签改为完全随相机朝向、且前后组表现不同 → FaceCam 能在其它 composition 中工作并覆盖前面所有方向行，且 T-FC-04 顺序敏感；完全无变化/标签消失 → 该链有其它元素或渲染层覆盖了朝向，或 debug 标签本身未开启（先做 TDebugLabelDescriptor 的实验确认可见性）。"
+    },
+    {
+      "id": "T-FC-05",
+      "status": "not_run",
+      "what": "验证缺 Camera 字段时的默认行为。备份；clone #113590→g_city、clone #113591→g_face；从 g_face 删除 Camera 属性（ctor 默认 +0x10=0），把 g_city.Transformations[0] 指 g_face，#113594.LabelReferentiel 指 g_city，带日志启动并进入战略视图。",
+      "result": "not_run（未启动游戏）。判读：若在第一次 update 时崩溃（预期读 [0x140]）→ 证实 apply 无空指针检查、Camera 必须填写且可解析；若不崩溃且标签正常/不朝向 → 加载器或 apply 另有兜底，需记录默认相机对象来源（与静态读法不一致）。"
+    }
+  ],
+  "open_questions": [
+    "Camera 对象 +0x140/+0x150/+0x160 的 3×3 矩阵块是否就是 world→view 视图旋转（row-vector 约定）？本轮只从 apply 的 shuffle/取负读出『方向基 = 该块转置且第 2/3 行取负』；相机类/字段无符号名。若它是别的坐标系，row0=right、row1=−up、row2=−forward 的解释要改。",
+    "写入的行 0..2 的 w=0、行长是否归一（相机 3×3 是否正交）未实测；若相机矩阵含非单位缩放，标签方向基会继承该缩放，这会与 PixelConstant 的缩放相乘。",
+    "删除或禁用 FaceCam 后标签会是什么朝向？初始 4×4 矩阵（TCityLabelDescriptor 的 TCityLabelInstance ctor 从外部拷入 inst+0x20..0x5f，update 再拷到栈）在 apply 前装的是什么变换、是否已含某种朝向，未追清；T-FC-01 才能回答。",
+    "FaceCam 的调用路径只对城市标签逐指令核实了（TCityLabelDescriptor update 0xdee78d/0xdee793）；山标签 #113604 走同一结构，但未单独找到它的 update/调用点；其它 descriptor 是否支持组合参照系也未知。",
+    "把 FaceCam 加入别的 composition（如 DebugIA #113489、RuseChrono #18604）或新建组合，引擎是否接受/是否会被后续 VerticalFollowView/VerticalQuantizedOrientation 等覆盖？数据中没有样本（T-FC-04）。",
+    "Camera token 换值的后果：全库 24 个类 / 114 个 Camera 字段全部只用了 TRAN[3] DefaultWorld，无第二样本；换 token 是崩溃、解析失败还是可用未知（T-FC-03）。",
+    "Camera 字段缺失/解析失败时的实际行为：ctor 置 +0x10=0，apply 没有 NULL 检查；加载器是否可能兜底、是否会在加载阶段就拒绝、崩溃发生点是否就是 [0x140] 读取，均未运行验证（T-FC-05）。",
+    "城市 #113594/#113600 两条标签共用一个 composition 与一个 FaceCam；两者字体/字号/距离不同，实机上是否同时显示、各自何时进入 update 的『alpha>1/255』分支后 FaceCam 才执行（TCityLabelDescriptor 深档的 T-CITYLABEL 实验未跑）。",
+    "视觉上的『完整 billboard』：前 3 行全来自相机，没有 Y-only 锁定或倾斜限制；但具体文本是否会在极端俯仰/滚动下倒置/镜像，动态过渡（无平滑/无量化）是否带来抖动，均未实机确认。",
+    "该类声明为 native TLabelTransformation 子类；NDF 的 _ShortDatabaseName 基类字段没有声明在本类（对象也未填）。如果往本类对象加 _ShortDatabaseName 是否被加载器接受、是否有调试用途未知——严格 schema 不应尝试。"
+  ],
+  "dossier_author": "deep-facelabeltransform",
+  "updated": "2026-12-22",
+  "instances": [
+    {
+      "id": 113591,
+      "class": "TLabelTransformFaceCam",
+      "top": false,
+      "prop_count": 1,
+      "fields": {
+        "Camera": "TRAN[3] DefaultWorld"
+      },
+      "inbound": [
+        {
+          "id": 113590,
+          "class": "TLabelTransformationComposition",
+          "name": "CityLabelReferentiel",
+          "field": "Transformations[0]",
+          "list_index": 0,
+          "list_length": 4,
+          "pipeline": [
+            "113591 TLabelTransformFaceCam",
+            "113592 TLabelTransformPixelConstant",
+            "113593 TLabelTransformPostTranslate",
+            "113494 TLabelTransformScaleAsInterface"
+          ],
+          "used_by": [
+            {
+              "id": 113594,
+              "class": "TCityLabelDescriptor",
+              "label": "city label (TextStyle #113597, FontSize 16, white; MaxDistance 340000)"
+            },
+            {
+              "id": 113600,
+              "class": "TCityLabelDescriptor",
+              "label": "city label (TextStyle #113601, FontSize 20, gradient+stroke; MaxDistance 2^31)"
+            }
+          ]
+        },
+        {
+          "id": 113602,
+          "class": "TLabelTransformationComposition",
+          "name": "MountainLabelReferentiel",
+          "field": "Transformations[0]",
+          "list_index": 0,
+          "list_length": 4,
+          "pipeline": [
+            "113591 TLabelTransformFaceCam",
+            "113592 TLabelTransformPixelConstant",
+            "113603 TLabelTransformPostTranslate",
+            "113494 TLabelTransformScaleAsInterface"
+          ],
+          "used_by": [
+            {
+              "id": 113604,
+              "class": "TMountainLabelDescriptor",
+              "label": "mountain label (MinDistance 6000, MaxDistance 270000, SymbolSize (15,13,0))"
+            }
+          ]
+        }
+      ],
+      "root_chain": "TCityLabelDescriptor #113594 / #113600 → LabelReferentiel #113590 → Transformations[0] #113591；TMountainLabelDescriptor #113604 → LabelReferentiel #113602 → Transformations[0] #113591",
+      "context": "全库唯一 TLabelTransformFaceCam 对象。无 _ShortDatabaseName、无 ClassNameForDebug、top=False。它同时被城市与山两套 LabelReferentiel 的列表第 0 项共享；两条 composition 后面都接同一个 PixelConstant #113592 与 ScaleAsInterface #113494，只有 PostTranslate 不同（city #113593 z=18000；mountain #113603 z=100）。"
+    }
+  ],
+  "distribution": {
+    "instances": 1,
+    "class_id": 253,
+    "declared_props": 1,
+    "prop_ids": [
+      1460
+    ],
+    "total_field_fills": 1,
+    "fill_ratio": 1.0,
+    "field_fill": [
+      {
+        "prop": "Camera",
+        "type": "TransTableReference",
+        "prop_id": 1460,
+        "used": 1,
+        "fill": 1.0,
+        "values": {
+          "TRAN[3] DefaultWorld": 1
+        }
+      }
+    ],
+    "top_true": 0,
+    "all_have_short_database_name": false,
+    "in_edges": 2,
+    "in_edge_source_classes": {
+      "TLabelTransformationComposition": 2
+    },
+    "in_edge_source_objects": 2,
+    "in_edges_by_instance": {
+      "113591": 2
+    },
+    "in_edge_paths": [
+      "113590.Transformations[0]",
+      "113602.Transformations[0]"
+    ],
+    "out_edges_objectref": 0,
+    "out_edges_trans": 1,
+    "trans_by_prop": {
+      "Camera": 1
+    },
+    "forward_closure_objects": 1,
+    "ancestor_closure_objects": 6,
+    "ancestor_closure_classes": {
+      "TLabelTransformFaceCam": 1,
+      "TLabelTransformationComposition": 2,
+      "TCityLabelDescriptor": 2,
+      "TMountainLabelDescriptor": 1
+    },
+    "zero_inbound_roots": [
+      113594,
+      113600,
+      113604
+    ],
+    "t34_closure_objects": 295,
+    "t34_closure_intersection": 0,
+    "shared_instance": {
+      "113591": 2
+    },
+    "compositions_containing": [
+      {
+        "id": 113590,
+        "name": "CityLabelReferentiel",
+        "index": 0,
+        "length": 4
+      },
+      {
+        "id": 113602,
+        "name": "MountainLabelReferentiel",
+        "index": 0,
+        "length": 4
+      }
+    ],
+    "composition_family": {
+      "compositions": 5,
+      "transformations_items": 16,
+      "distinct_target_objects": 11,
+      "distinct_target_classes": 9,
+      "this_class_items": 2,
+      "this_class_objects": 1,
+      "this_class_share_of_items": "2/16 = 12.5%",
+      "this_class_share_of_objects": "1/11"
+    },
+    "camera_fields_global": {
+      "classes_declaring_a_Camera_field": 24,
+      "filled_Camera_properties": 114,
+      "distinct_values": {
+        "TRAN[3] DefaultWorld": 114
+      },
+      "note": "全库唯一被使用的 camera token；本类 Camera 也是它"
+    }
+  },
+  "exe_evidence": [
+    "data/orig/WarGame3.exe.orig（30,103,040 B，SHA-256 FE70E785B8961A4F579F49111D3F319863ACE0170395471C984591B50482ECDE，imagebase 0x400000，Build 131544）；以下均为 VA，pefile+capstone 只读静态，未运行、未 patch。",
+    "类名 ASCII 串 'TLabelTransformFaceCam' @VA 0x19dde04；RTTI 名 .?AVTLabelTransformFaceCam@Eugen@@ @0x1f23e74（re_rtti.txt L10242）。",
+    "类注册 0xe61300：若 [0x2053e6c]（TLabelTransformation）为 NULL 先 call 0xe61e00；分配 0xac 字节的类描述对象；0xe6135f push 0、push 0x14（native 对象大小）、push 0x19dde04（类名）、push 0xe63a90（工厂/构造器）、push [0x2053e6c]（父类描述符）→ call 0x54f140；结果存 [0x2053e78]（类描述符全局）。0xe678e0（vtable[2] getClass）返回 [0x2053e78]。",
+    "构造器 0xe63a90：mov ecx,[0x2053e78]; push 0x14; call 0x556f90（分配 0x14 B）；call 0x54ec90（基类构造）；[esi+0xc]=0；[esi]=0x19dda58（vtable）；[esi+0x10]=0（Camera 缺省 NULL）。对象 0x14 B 只有 vptr + 基类 +0xc 槽 + Camera(+0x10)，没有 NDF 未声明的可填字段。",
+    "字段注册调度 0xe64fc0：call 0xe61300 取类描述符；若基类描述符 [0x2053e6c] 的 +0x80 未初始化则 call 0xe653c0；以 0xe65730 为回调 call 0x56d3c0。字段注册函数 0xe65730：mov esi,[0x2053e78]；push 0x10；push 0；push 0x193b5cc（'Camera'）；call 0x6e7ec0（TransTableReference helper，与 TCityLabelDescriptor.Camera 同一个）；call 0x5658a0（登记）。→ 唯一的字段 offset=0x10、name='Camera'。",
+    "本类 vtable 0x19dda58 的 11 项：0xe5fb20, 0x5690b0, 0xe678e0, 0x557690, 0x55ab50, 0x55ac80, 0x530b30, 0x55d190, 0x55d5d0, 0x563b90, 0xe66550。即 slot 10 = vtable+0x28 = apply = 0xe66550；这与 composition.apply 的 call [vtable+0x28] 对齐。",
+    "apply 0xe66550 完整指令（ret 4）：mov eax,[ecx+0x10]; mov edx,[esp+4]; movups xmm5,[eax+0x140]; movups xmm3,[eax+0x160]; movaps xmm4,xmm5; shufps xmm4,[eax+0x150],0x44; movaps xmm1,xmm3; shufps xmm1,[0x194b300],0x44; movaps xmm0,xmm4; shufps xmm5,[eax+0x150],0xee; shufps xmm3,[0x194b300],0xee; movups xmm6,[edx+0x30]; shufps xmm0,xmm1,0x88; shufps xmm4,xmm1,0xdd; xorps xmm1,xmm1; movups [edx],xmm0; xorps xmm0,xmm0; shufps xmm5,xmm3,0x88; subps xmm0,xmm4; subps xmm1,xmm5; movups [edx+0x30],xmm6; movups [edx+0x10],xmm0; movups [edx+0x20],xmm1; ret 4。无分支、无 call、无缓存/全局写读。",
+    "在线常量 0x194b300 = (0.0, 0.0, 0.0, 1.0)。结合 shufps 语义逐步推导（A=M[0] at +0x140, B=M[1] at +0x150, C=M[2] at +0x160）：xmm4=[A0,A1,B0,B1]、xmm1=[C0,C1,0,0]、xmm5=[A2,A3,B2,B3]、xmm3=[C2,C3,0,1]；row0=shuffle(xmm4,xmm1,0x88)=[A0,B0,C0,0]；xmm4'=shuffle(xmm4,xmm1,0xdd)=[A1,B1,C1,0] → row1=−xmm4'；xmm5'=shuffle(xmm5,xmm3,0x88)=[A2,B2,C2,0] → row2=−xmm5'；保存的 state+0x30 原样写回。相机矩阵第 4 列（A3/B3/C3）从不进入 state。",
+    "与 ModernWarfare 同形：TModernWarfareLabelTransformation apply 0xe670b0 在 0xe671de..0xe6724c 用同一组常量/同一 shufps 序列和同样的行 1/2 取负写 state 行 0..2，然后继续用相机位置 +0x188..+0x190 及其后 +0x194..+0x19c 字段、+0x2dc 与 Scene2D 做缩放和 Pre/PostTranslate。FaceCam 0xe66550 只保留这一朝向块、不读相机位置/FOV、不缩放不平移——是『单体参照系里的 billboard 段』被独立出来的最小版本。",
+    "列表执行语义：TLabelTransformationComposition apply 0xe67080：eax=[ecx+0x20] count；esi=[ecx+0x1c] begin；loop: ecx=[esi]（元素指针）；eax=[ecx]（vtable）；call [eax+0x28]（传入同一 state）；esi+=4；直到 esi==edi。故 FaceCam 在 #113590/#113602 中作为 [0] 最先执行。",
+    "后一项 PixelConstant 的交互：0xe66800 在收尾 0xe66917..0xe66942 把 state 行 0/1/2 各乘一个同一标量（构造 xmm3=[s,s,s,1.0] 后分别广播 lane0/1/2/3 乘 4 行）；行 3 乘 1.0（不变）。因此 FaceCam 的朝向基会保留，只被同向缩放；若把 FaceCam 放在它后面（顺序交换）则会覆盖掉该缩放（静态推断）。",
+    "城市调用链（来自 TCityLabelDescriptor 深档 §4.4，并在本轮复核 0xe67080）：update 0xdee630 在计时器值 >1/255 时 0xdee767..0xdee789 把 4×4 标签矩阵拷到栈；0xdee78d ecx=[desc+0x14]（LabelReferentiel #113590）；0xdee793 call [eax+0x28]（0xe67080）；0xe67080 → 元素[0] 的 vtable+0x28 → 0xe66550。山 #113604 的 update 未单独逐指令确认。",
+    "字段读取点：apply 只读 Camera(+0x10) 并把它直接当相机对象；没有读取 this 的其它字段，也没有调用 0x5a1000（ModernWarfare/PixelConstant 的相机 FOV 辅助）或全局 [0x204b150]。"
+  ],
+  "interaction_with_siblings": {
+    "order_in_both_lists": [
+      "TLabelTransformFaceCam #113591 (index 0)",
+      "TLabelTransformPixelConstant #113592 (index 1)",
+      "TLabelTransformPostTranslate #113593/#113603 (index 2)",
+      "TLabelTransformScaleAsInterface #113494 (index 3)"
+    ],
+    "pixel_constant": "0xe66800 收尾将 state 行 0..2 同乘一个由相机视场/位置与 Scene2D span 算出的标量，行3保持不变（0xe66917..0xe66942 静态读法）。所以 FaceCam 的方向基不会被 PixelConstant 重写，只会被同向缩放。",
+    "post_translate": "0xe66950 把 Translation=(0,0,z) 直接加到 state+0x30 的平移行；不改行 0..2，因此保留 FaceCam 的朝向。",
+    "scale_as_interface": "0xe66b20 在全局 [0x204b150]+0x118 非 1 时把 4 行同乘；不改方向结构。",
+    "no_self_scale": "FaceCam 自己不读相机位置/FOV/Scene2D，也不调用任何辅助函数；因此它不负责标签大小、距离缩放或像素恒定，那些在同列表的 PixelConstant/FakePerspective/ScaleAsInterface 或现代单体类里。"
+  },
+  "lead_errata_2026_12_22": "E-002/E-003（docs/modules/DEEP_ERRATA.md）：ScaleAsInterface 只乘行0-2、行3保持1.0、s==1.0跳过（不是四行同乘）；PostTranslate 的平移广播 lane4 为0不是z；Pre/Post代数可交换。旧档中相关句子以勘误为准。"
+}

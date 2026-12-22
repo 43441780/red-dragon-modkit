@@ -1,0 +1,286 @@
+{
+  "class": "TMimeticWorldDescriptor",
+  "title_zh": "拟态世界描述符（Mimetic World 全局单例）",
+  "status": "needs_user",
+  "confidence": "确定",
+  "confidence_note": "结构性结论（1 实例、3 属性、2 条 import 的 IMPR 重解、Happenings 4 键、闭包 201、入边 0、RTTI 类型、EXE 注册/字段偏移/两处直接消费者）已对 everything.ndfbin、scene.ndfbin、WarGame3.exe 只读复算。『拟态世界供游戏内 HUD 的 3D 选择预览 / TDepictionBatchSystem 使用，Happenings 键按字符串被 WorldImpact / impact 流程查表』是静态证据支持的读法，运行期未实测，相关细节见 open_questions 与 tests。",
+  "summary": "全库唯一实例 #113619 的 TSingleton 描述符：给出『拟态世界』的 World（→ $/M3D/Scene/DefaultWorld 的 TWorld3D #142）、调试用 CameraMoverProxyForDebug（→ $/M3D/Scene/IngameCameraMoverHelperProxy 的 TCameraMoverHelperProxy #882）和 4 条全局 Happenings（impact / impactWithoutSound / Bushmaster / Mitrailleuse）；它没有 ObjectReference 入边，不进任何单位链，改它就是改全局。",
+  "what_it_does": "TMimeticWorldDescriptor 是全库仅 1 个实例（#113619）的全局单例描述符：RTTI 为 Eugen::TMimeticWorldDescriptor，并有 TSingleton<TMimeticWorldDescriptor>::Meta；对象 top=True、全库 0 条 ObjectReference 入边。它声明且只写满 3 个属性：World、Happenings、CameraMoverProxyForDebug。World 是 import（raw u32 0 → IMPR[0] = $/M3D/Scene/DefaultWorld → scene.ndfbin 的 #142 TWorld3D；C++ 属性类型 TPropertyFastAndDumbReadWriteField<PAVTMobileWorld>，TWorld3D 的 RTTI 继承链经过 TWorldWithActions → TWorldWithVisibility → TMobileWorld，类型吻合）。Happenings 是 C++ 的 TVectorMap<TMaxSizedArray<TFastToken<11>,3>, refptr<TAbstractHappening>>；NDF 里 4 项、key 为 1 元素 List<TableString>：['Bushmaster']→TContinuousSoundImpactHappening #113620、['Mitrailleuse']→#113621、['impact']→TCompositeHappening #113622、['impactWithoutSound']→TImpactHappening #113623。CameraMoverProxyForDebug 也是 import（raw 205 → IMPR[205] = $/M3D/Scene/IngameCameraMoverHelperProxy → scene #882 TCameraMoverHelperProxy，0 属性；C++ 类型 const TCameraMoverHelperProxy*）。EXE 静态只有两处直接读这个单例：TUIWargame2InGameHUDSelection3DViewer 构造器把它存到 this+0x100（0x11E52AC），TDepictionBatchSystem 构造器把它存到 this+0xC（0x1488710）——指向『游戏内 HUD 的 3D 选择预览 / depiction 批处理』；其 impact 子树又混有 Typeface3D、Zoom、Scene_3D_Principale 等界面/镜头动作，符合『UI 里的小世界』。运行期触发未测。",
+  "how_to_use": "① 定位：它不是单位模块（无 ControllerName、无 _ShortDatabaseName / ClassNameForDebug），/unit 与 data/editor/project.json 都到不了（全 0 命中）；直接按 id #113619（class_id 262）或类名找，它是 top=True 的单例根，没有父。\n② 下游三条：Happenings['impact'] → #113622（TCompositeHappening = [#113623 画面层, #113629 声音层]）；['impactWithoutSound'] → #113623（同时也是 impact 的 [0]，同一对象）；['Bushmaster'] → #113620、['Mitrailleuse'] → #113621（TContinuousSoundImpactHappening）。改命中表现先 clone 对应子树（happening → select/seq → TActionCall / TSound*），再把 #113619.Happenings 的相应 value 指到 clone；不要原地改共享的 #113623 等。\n③ 改『连发命中声』的键路由：TFiringHappening.WorldImpact 是 1 元素 List<TableString>（161 个 firing 里 104 个有：84 个 ['Bushmaster']、20 个 ['Mitrailleuse']），与 #113619 的两个 map 键逐字相同，但那是字符串软链不是 OREF；要换就连 firing 一起 clone 后改 WorldImpact。'impact' / 'impactWithoutSound' 在 EXE 函数 0xCFF190 里按 [esi+0x64] 的 bit4 二选一（bit4=1 取 impact，否则 impactWithoutSound；[esi+0x64]&6=0 时跳过该段）。\n④ 改 World / CameraMoverProxyForDebug：这两个字段是 import slot，不是 TRAN 下标（E-001）。World 的 raw 0 → IMPR[0] 的 $/M3D/Scene/DefaultWorld 还被全库另外 12 个字段共用（TMetaCircleDrawer×7、TVisionCircle3Renderer、THelperVisibility、TUnitLevelBuildViewDescriptor、TGfxProperties、TWorldInterface.World3D），scene 内另有 7 个 TScene3D.WorldToObserve 指 #142；直接改 #142.LightingEnvironment（→#24）会波及全部引用者。想只给 mimetic 换世界，需要另建/另找导出的世界对象并改 import（现有写回工具把 0xAA 显示成 tran，不能据此写；IMPR ReferenceTree 要同步）。CameraMoverProxyForDebug 的 slot 205 全库只此 1 处，是调试代理，普通 mod 可以不动。\n⑤ 改前备份 everything.ndfbin；这是全局单例，没有『某个单位专用』的版本。MapList 必须整表写回（key 是 List<TableString>、value 是 OREF）；不要只写一个键。clone 整个 #113619 是否会被 TSingleton 认作实例未知（它没有入边可接）。",
+  "key_fields": [
+    {
+      "name": "World",
+      "type": "TransTableReference（import：0x09+0xAAAAAAAA；raw u32=IMPR slot；C++ TPropertyFastAndDumbReadWriteField<PAVTMobileWorld>，字段偏移 +0x30）",
+      "meaning": "拟态世界使用的世界对象（C++ 类型 TMobileWorld*）。本实例 raw 0 → IMPR[0] = $/M3D/Scene/DefaultWorld → scene.ndfbin EXPR #142 TWorld3D（top=True）；#142 的唯一属性是 LightingEnvironment → #24 TLightingEnvironment。TWorld3D 的 RTTI 基链 TWorld3D → TWorldWithActions → TWorldWithVisibility → TMobileWorld，故可赋给 TMobileWorld*。",
+      "typical": "全库唯一写法 raw 0（IMPR[0]）。全库 slot 0 共 13 个字段使用，横跨 7 个类：TMetaCircleDrawer.World ×7（#4/#6/#8/#10/#12/#14/#16）、TVisionCircle3Renderer.World #18552、THelperVisibility.World #18559、TUnitLevelBuildViewDescriptor.World #94082、TGfxProperties.World #113589、TMimeticWorldDescriptor.World #113619、TWorldInterface.World3D #115030。scene 内另有 7 个 TScene3D.WorldToObserve→#142（#42/#45/#46/#147/#231/#635/#820）。",
+      "edit_tip": "不要按旧显示写成 TRAN[0]='$' 或改 n.trans[0]——那是 import 下标误读（E-001）；raw 保持 u32 slot 语义，改引用要同步 IMPR ReferenceTree。注意共享：#142 被很多对象共用，改 #142.LightingEnvironment 会波及它们；换 slot 前先确认目标导出路径存在且类型对。本次未做写回/实机验证。"
+    },
+    {
+      "name": "Happenings",
+      "type": "MapList（key=List<TableString>，实际均 1 元素；value=ObjectReference→TAbstractHappening；C++ TPropertyFastAndDumbReadWriteField<TVectorMap<TMaxSizedArray<TFastToken<11>,3>, refptr<TAbstractHappening>>>，字段偏移 +0x1C）",
+      "meaning": "全局『拟态世界』事件查表：字符串键（C++ key 容量 3 个 FastToken，NDF 实际仅 1 个 token）→ TAbstractHappening 多态对象。4 键分两条消费线：'impact' / 'impactWithoutSound' 进 TImpactHappening 命中矩阵（画面层、声音层）；'Bushmaster' / 'Mitrailleuse' 进 TContinuousSoundImpactHappening（连发命中声，WaitBetweenShotLimit=0.12）。",
+      "typical": "1/1 实例，长度 4。按存储顺序：['Bushmaster']（STRG 20253）→(113620,263) TContinuousSoundImpactHappening；['Mitrailleuse']（STRG 20231）→(113621,263) TContinuousSoundImpactHappening；['impact']（STRG 29424）→(113622,165) TCompositeHappening；['impactWithoutSound']（STRG 29425）→(113623,264) TImpactHappening。key 的每一项都是 List<TableString>（不是标量）。",
+      "edit_tip": "MapList 整表写回；key 是 1 元素 List<TableString>，别写成标量 TableString；value 是 OREF（值对象 class_id 已与目标类对齐）。改一条先 clone 目标 happening 子树再换 value。注意 #113623 同时是 impact 的 [0] 与 impactWithoutSound 的值（改它会同时动两路）；#113620/#113621 各只被本 map 引用。加新 key、多 token key、重复 key 的引擎行为未知（C++ key 容量 3）；WorldImpact 引用的是字符串，不是 OREF。不要重排/去重，保留存储顺序最稳。"
+    },
+    {
+      "name": "CameraMoverProxyForDebug",
+      "type": "TransTableReference（import：0x09+0xAAAAAAAA；raw u32=IMPR slot 205；C++ TPropertyFastAndDumbReadWriteField<PBVTCameraMoverHelperProxy>，即 const TCameraMoverHelperProxy*，字段偏移 +0x34）",
+      "meaning": "调试用相机移动器代理（字段名直译）。raw 205 → IMPR[205] = $/M3D/Scene/IngameCameraMoverHelperProxy → scene.ndfbin EXPR #882 TCameraMoverHelperProxy（top=True，0 个属性）。",
+      "typical": "全库唯一写法 raw 205（IMPR[205]）；全库 slot 205 只有 #113619 这 1 个使用者。目标 #882 无字段，只是类标记；scene 内也没有 OREF 指向它。",
+      "edit_tip": "别按旧档把它当 TRAN[205] UITextureDrawer_ColorMultiply（E-001 误读）。ForDebug 字段，改它对玩法表现预期无影响，普通 mod 不用动；若确实要换，改 raw slot 并保持 IMPR ReferenceTree。"
+    }
+  ],
+  "schema_clarification": "schema_reference.json › TMimeticWorldDescriptor：objects=1，3 props（字母序 CameraMoverProxyForDebug、Happenings、World），每项 used=1/total=1/fill=1.0；samples 是 ['TRAN UITextureDrawer_ColorMultiply']、['Map[4]']、['TRAN $']。两处 TransTableReference 实为 0x09+0xAAAAAAAA 的 IMPR import（E-001），samples 的 TRAN 名字是 core/ndf.py 把 import slot 当 TRAN 下标查出来的误读；本档已用 IMPR ReferenceTree 重解：World raw 0 → $/M3D/Scene/DefaultWorld；CameraMoverProxyForDebug raw 205 → $/M3D/Scene/IngameCameraMoverHelperProxy。PROP/对象内的实际存储顺序是 1507 World → 1508 Happenings → 1509 CameraMoverProxyForDebug。3 属性全填，3/3；无 ClassNameForDebug / _ShortDatabaseName。",
+  "distribution": {
+    "instances": 1,
+    "ids": [
+      113619
+    ],
+    "class_id": 262,
+    "class_id_neighbours": {
+      "261": "TFeedbackLabelDescriptor",
+      "262": "TMimeticWorldDescriptor",
+      "263": "TContinuousSoundImpactHappening",
+      "264": "TImpactHappening",
+      "265": "TSelectHappening"
+    },
+    "top": true,
+    "topo_raw_index_0_based": 11068,
+    "topo_total": 30258,
+    "in_edges_oref": 0,
+    "out_edges_oref": 4,
+    "out_import_slots": [
+      0,
+      205
+    ],
+    "closure_objects": 201,
+    "closure_top_objects": 59,
+    "in_everything_ndfbin": true,
+    "in_other_vfs_ndfbin": 0,
+    "in_t34_closure": false,
+    "in_editor_project_json": false,
+    "has_expr_path": false
+  },
+  "relations": {
+    "references": [
+      "IMPR import（2 条，E-001）：World raw 0 → IMPR[0] = $/M3D/Scene/DefaultWorld（everything 的 IMPR 共 328 slot / 13,043 条引用；该 slot 被 13 个字段/7 个类使用）→ scene.ndfbin EXPR #142 TWorld3D（top=True，字段 LightingEnvironment→#24 TLightingEnvironment：SunLight #37 / BackLight1 #38 / BackLight2 #39 / Ambient(0.2,0.2,0.2) / Haze #40 / EnvMapAmplifier 0.3 / Fog #41 / CreateKeyboardShortcuts True）。CameraMoverProxyForDebug raw 205 → IMPR[205] = $/M3D/Scene/IngameCameraMoverHelperProxy → scene EXPR #882 TCameraMoverHelperProxy（top=True，0 属性）。",
+      "ObjectReference 出边（4 条，全部是 Happenings 的 value）：#113620 TContinuousSoundImpactHappening（['Bushmaster']）、#113621 TContinuousSoundImpactHappening（['Mitrailleuse']）、#113622 TCompositeHappening（['impact']）、#113623 TImpactHappening（['impactWithoutSound']）。对象内 OREF 引用对 (obj, class)：113620/263、113621/263、113622/165、113623/264。",
+      "#113622.SubHappenings = [#113623, #113629]（TImpactHappening×2，全库唯一 [TImpactHappening,TImpactHappening]）；#113629 只从 #113622 来。#113623 同时被 #113619（impactWithoutSound）与 #113622[0] 指（入度 2）；#113629 入度 1。",
+      "下游闭包（BFS，含自身、排除 0xFFFFFFFF 空槽）= 201 个对象 / 15 类：TSoundDescriptor 61、TSoundStream 23、TActionCall 21、TSequencingActionHappening 21、TSoundHappening 21、TSoundDescriptorList 19、TSelectHappening 14、TSoundSettings 7、TPinnableValue 5、TConstantInteger 2、TContinuousSoundImpactHappening 2、TImpactHappening 2、TIntrinsicCall_NParam 1、TMimeticWorldDescriptor 1、TCompositeHappening 1。闭包内 top=True 59 个。",
+      "拆层：['Bushmaster'] #113620 闭包 8；['Mitrailleuse'] #113621 闭包 3；['impact'] #113622 闭包 190（＝自己＋[#113623 55, #113629 134]）；#113623 闭包 55；#113629 闭包 134；并集 8＋3＋190−1（#113621 与 #113622 共享 #113651）＋自身 1 = 201。",
+      "共享点（对改法最重要）：#113623 同时是 impact[0] 和 impactWithoutSound（2 条入边）；#113651（TSoundStream，Bullet/SFX_Impact_Ground_Bullet_1_01.wav）同时属于 #113621 与 #113629 两条闭包（唯一交集）；#113620/#113621 的 TSoundDescriptor（#113624–#113628）在 21 个 TActionCall/14 个 select 的共享 PV（#113703–#113707，每个 42 条入边）旁边，同样是全库共享。",
+      "对照 TGfxProperties 的 World 普查：名为 World 的字段 6 类 12 次使用（均 raw 0），另 TWorldInterface.World3D 1 次也 raw 0 → 全库 TransTableReference=0 的13 处正是这 13 个 import 字段（7 类）；同属共享同一 IMPR[0] 路径。"
+    ],
+    "referenced_by": [
+      "ObjectReference 入边：0 条（全库 126,019 对象 / 385,812 条 OREF 边递归含 List/MapList 键与值），没有 owner；反向祖先闭包 = {#113619} 自己。top=True（TOPO 原始列表 0 基第 11,068 位，共 30,258）。",
+      "单例身份：RTTI .?AVTMimeticWorldDescriptor@Eugen@@（re_rtti L15555；TypeDescriptor 0x1FDA1E8，名称 0x1FDA1F0）＋TSingleton<TMimeticWorldDescriptor>::Meta（L15556，VA 0x1FDA220）。EXE ctor 0x1494EC0 写 [0x205DD70]=Meta 指针（实例在 Meta+0xC）。EXE 中全 .text 只有 7 处立刻数 0x205DD70：2 处读（见下）、4 处单例清理/析构、1 处构造写。",
+      "EXE 直接消费者（读 0x205DD70）：① 0x11E52AC 位于 TUIWargame2InGameHUDSelection3DViewer 构造器（vtable 0x1A0F4E4；mov eax,[0x205DD70]; mov [this+0x100],eax）→ 游戏内 HUD 的 3D 选择预览器；② 0x1488710 位于 TDepictionBatchSystem 构造器函数 0x1488550（vtable 0x1A32648；mov [esi+0xC],eax）→ depiction 批处理系统。两处拿到的都是 TSingleton Meta 指针（+0xC 才是 descriptor）。",
+      "软键入口（不是 OREF）：TFiringHappening.WorldImpact 有 104/161 条 = ['Bushmaster'] 84 + ['Mitrailleuse'] 20，与 #113619 的另外两个 map 键逐字相同；这些连发 firing 经 241 个 TCompositeHappening.SubHappenings[0] 落到 1,159 个 TDepictionTemplate / 单位。",
+      "EXE 字符串键查表线索：push 'impact'（VA 0x19A4CC0）只有 2 处（0xA6E0B1 与 0xCFF660）；push 'impactWithoutSound'（0x19C9764）仅 1 处 0xCFF68C。函数 0xCFF190 先建 'impact' 键（[ebp-0x10C]）再建 'impactWithoutSound' 键（[ebp-0x120]），0xCFF6A4 用 [esi+0x64] 的 bit4 cmove 选键（bit4=1 → impact；=0 → impactWithoutSound）；此前 0xCFF492 作 test [esi+0x64],6，为 0 时跳过整段。与 #113619.Happenings 的两个键逐字对上。",
+      "无 EXPR 导出路径：EXPR 树 15,874 项中没有 #113619（含 'Mimetic' 的路径 0 条）→ 不是按导出路径名寻址的根，靠类/单例机制取。",
+      "无 TDepictionTemplate / TUniteAuSolDescriptor / 单位模块 / TActionCall / TSelectHappening 直接 OREF 指 #113619；0 个单位能沿 OREF 反向到达它。"
+    ],
+    "in_t34": "不进 T-34。Unit_T34_85M #19914 的 295 对象 OREF 闭包里 0 个 #113619 / #113620 / #113621；它 16 个动作/声音走 TDepictionTemplate.Actions → TCompositeHappening。唯一的 T-34 关联是软键：Unit_T34_85M #19914 → Modules['ApparenceModel'] #28611 → Depiction #41578 → DepictionTemplate #53658 → Actions['weapon_effet_tag3','tir_c','1'] → TCompositeHappening #59002 → [0] TFiringHappening #81184（WorldImpact=['Mitrailleuse']，WaitBetweenShot 0.2）→ 字符串查 #113619.Happenings['Mitrailleuse'] → TContinuousSoundImpactHappening #113621 → 四字段都 → TSoundDescriptor #113628 → TSoundStream #113651 → Bullet/SFX_Impact_Ground_Bullet_1_01.wav。这是字符串关联，不是对象引用边。"
+  },
+  "pitfalls": [
+    "E-001：World / CameraMoverProxyForDebug 是 import（0x09+0xAAAAAAAA），不是 TRAN 下标。旧深档/schema_reference 里的 'TRAN[0] $' 与 'TRAN[205] UITextureDrawer_ColorMultiply' 是误读；n.trans[0] 恰好是 '$'（IMPR 路径根 token）、n.trans[205] 恰好是 UITextureDrawer_ColorMultiply，纯属下标巧合。正确是 IMPR[0] → $/M3D/Scene/DefaultWorld、IMPR[205] → $/M3D/Scene/IngameCameraMoverHelperProxy。",
+    "唯一实例、top=True、0 条 OREF 入边：它是 TSingleton 根，不是孤儿。不要因为没有父对象就删掉；也不要试图把它挂到某个单位模块下（没有那个字段）。",
+    "全库唯一，改它就是改全局。EXE 里它被 HUD 3D 选择预览构造器与 TDepictionBatchSystem 读取；测试要 clone 子树做、不要原地改。",
+    "改 #113623 会同时改变 impact（#113622[0]）和 impactWithoutSound（直接值）两路；改 #113622 只影响 impact；#113620/#113621 各只被 map 的对应键引用。",
+    "改 #113622 的某条子链时注意 21 个 TActionCall 共用 5 个 TPinnableValue #113703–#113707（每个 42 条入边）与 2 个常量 #184=5、#160（空）；#113629 的 10 个 parPower select 共享很重（#113654 23 格、#113652 30 格）。改 select/seq/TSound* 前先 clone。",
+    "World 的 import 路径是全库热点：slot 0 被 13 字段/7 类使用，scene #142 又被 7 个 TScene3D.WorldToObserve 引用。直接改 #142 的 LightingEnvironment 或这个导出的世界对象会波及大量非 mimetic 的使用者。",
+    "World 的 C++ 类型声明是 PAVTMobileWorld（TMobileWorld*），而 import 目标 #142 的 NDF 类是 TWorld3D；不是类型错——TWorld3D 的 RTTI 继承链经 TWorldWithActions→TWorldWithVisibility→TMobileWorld。不要因此去找另一个『TMobileWorld』对象。",
+    "Happenings 的 key 是 1 元素 List<TableString>，不是 TableString、也不是 OREF；C++ key 类型是 TMaxSizedArray<TFastToken<11>,3>（容量 3 token）。NDF 只有 1-token 样本；多 token/大小写/未知键的行为未知。value 是 TAbstractHappening 多态指针，别接到无关类。",
+    "MapList 要整表写回。不要按 index 认键、不要排序/去重；不要把 'impact' 等 key 当 TRAN 名或 OREF。",
+    "CameraMoverProxyForDebug 只有本实例 1 处使用、目标是 0 属性的 TCameraMoverHelperProxy，属调试字段；不要把它当玩法相机、也不要因为目标没字段而认为 import 是坏数据。",
+    "schema_reference 的 samples（'TRAN UITextureDrawer_ColorMultiply'、'TRAN $'）是自动工具旧误读的副产物，不能据此下语义结论；同样 core/ndf_explore.py 渲染的 'TRAN[n]'、table_store 的 {'$tran': ...} 对这两个字段都不可用于判断/写回（E-001）。",
+    "RTTI 里另有 IA 命名空间的 TMimeticWorldCompanion、TMouvementHandlerMimeticBattleGroup(Descriptor) 及 MimeticType / BattleGroupMimetic* 字符串；everything.ndfbin 的 STRG/TRAN/属性名里 'imetic' 0 命中，本轮没有证明它们与本类有任何关系。不要混为一谈。",
+    "class_id 262；同区 263 TContinuousSoundImpactHappening、264 TImpactHappening、265 TSelectHappening。不要凭相邻 class_id 推断继承（NDF 没有继承）。"
+  ],
+  "evidence": [
+    "数据指纹：data/ndf/everything.ndfbin 1,578,004 B，SHA-256 6b829a65c485346a03117f9074b1772198acc3fc28195abe923513b8799dc2c8；375 类 / 1,996 属性 / 126,019 对象 / 30,258 top-level；本轮只读重算。",
+    "schema_reference.json › TMimeticWorldDescriptor：objects=1、props=3（CameraMoverProxyForDebug、Happenings、World）、各项 used=1/total=1/fill=1.0；samples 是 ['TRAN UITextureDrawer_ColorMultiply']（CameraMoverProxyForDebug）、['Map[4]']（Happenings）、['TRAN $']（World）——两个 TRAN 样本是 E-001 旧误读。",
+    "唯一实例 #113619，class_id 262（n.classes.index('TMimeticWorldDescriptor')；263 TContinuousSoundImpactHappening / 264 TImpactHappening / 265 TSelectHappening），top=True；解压 OBJE 偏移 0x107BD09（17,284,361），至下一对象 #113620 的偏移 17,284,541 → 记录 180 B。",
+    "原始字节 180 B：06 01 00 00 e3 05 00 00 09 00 00 00 aa aa aa aa 00 00 00 00 e4 05 00 00 12 00 00 00 04 00 00 00 11 00 00 00 01 00 00 00 07 00 00 00 1d 4f 00 00 09 00 00 00 bb bb bb bb d4 bb 01 00 07 01 00 00 11 00 00 00 01 00 00 00 07 00 00 00 07 4f 00 00 09 00 00 00 bb bb bb bb d5 bb 01 00 07 01 00 00 11 00 00 00 01 00 00 00 07 00 00 00 f0 72 00 00 09 00 00 00 bb bb bb bb d6 bb 01 00 a5 00 00 00 11 00 00 00 01 00 00 00 07 00 00 00 f1 72 00 00 09 00 00 00 bb bb bb bb d7 bb 01 00 08 01 00 00 e5 05 00 00 09 00 00 00 aa aa aa aa cd 00 00 00 ab ab ab ab",
+    "PROP id：1507 World、1508 Happenings、1509 CameraMoverProxyForDebug（对象内顺序 World→Happenings→CameraMoverProxyForDebug；schema_reference 按字母序）。3/3 填满；无 ClassNameForDebug/_ShortDatabaseName。三字段原值：World = 0x09+0xAAAAAAAA+u32 0（值 off 0x107BD19）；Happenings = MapList(0x12) count 4（off 0x107BDA9）；CameraMoverProxyForDebug = 0x09+0xAAAAAAAA+u32 205（off 0x107BDB5）。",
+    "IMPR ReferenceTree：328 slot；IMPR[0] = $/M3D/Scene/DefaultWorld；IMPR[205] = $/M3D/Scene/IngameCameraMoverHelperProxy；全库 import 引用 13,043 条。slot 0 共 13 字段/7 类：#4/#6/#8/#10/#12/#14/#16 TMetaCircleDrawer.World、#18552 TVisionCircle3Renderer.World、#18559 THelperVisibility.World、#94082 TUnitLevelBuildViewDescriptor.World、#113589 TGfxProperties.World、#113619 TMimeticWorldDescriptor.World、#115030 TWorldInterface.World3D。slot 205 只有 #113619.CameraMoverProxyForDebug 1 条。",
+    "跨文件落点：pc\\ndf\\nonpatchable\\system3d\\scene.ndfbin（21,943 B；76 类 / 1,061 对象 / 473 top / 397 EXPR / 112 IMPR）EXPR #142 = $/M3D/Scene/DefaultWorld → TWorld3D（top=True；字段 LightingEnvironment→#24 TLightingEnvironment；scene 内 7 个 TScene3D.WorldToObserve→#142）；EXPR #882 = $/M3D/Scene/IngameCameraMoverHelperProxy → TCameraMoverHelperProxy（top=True；0 属性；scene 内 0 个 OREF 指向它）。",
+    "scene #142 TWorld3D 的 #24 TLightingEnvironment 实值：SunLight #37 TDirectionalLight、BackLight1 #38、BackLight2 #39、Ambient (0.2,0.2,0.2)、Haze #40 THaze、EnvMapAmplifier 0.3、Fog #41 TFog、CreateKeyboardShortcuts True。",
+    "EXE 字段类型（字段注册 vtable→COL→TypeDescriptor 反解）：World vtable 0x1A32FCC → TPropertyFastAndDumbReadWriteField<PAVTMobileWorld@Eugen@@>；Happenings vtable 0x1A32F94 → TPropertyFastAndDumbReadWriteField<TVectorMap<TMaxSizedArray<TFastToken<11>,3>, refptr<TAbstractHappening>, less<...>, allocator<...>>>；CameraMoverProxyForDebug vtable 0x1A33004 → TPropertyFastAndDumbReadWriteField<PBVTCameraMoverHelperProxy@Eugen@@>。",
+    "EXE 字段注册函数 0x1497F70（reflected class [0x2188900]）：push 0x30 / 'World'（0x193E77C）→ 0x1481DA0；push 0x1C / 'Happenings'（0x1995A80）→ 0x1481EA0；push 0x34 / 'CameraMoverProxyForDebug'（0x1A32A1C）→ 0x1481E20；各 call 0x5658A0 注册 → 字段偏移 World=+0x30、Happenings=+0x1C、CameraMoverProxyForDebug=+0x34。",
+    "EXE 类注册/构造：类名串 0x1A32A04；注册调用 0x148FE43（push size 0x38、ctor 0x1494EC0）→ call 0x54F140；ctor 分配 0x38 B 并把 [0x205DD70] 指向 Meta（descriptor 在 Meta+0xC）。类 RTTI 基链 = TMimeticWorldDescriptor、TBaseClass@RTTI、TAbstractBaseClass@RTTI、TWeakAndRefCountableWithVirtualDestructor、TWeakAndRefCountable、TSafeCountable、TClassWithVirtualDestructor、TSingleton<TMimeticWorldDescriptor>::Meta、TSingletonBase。re_rtti.txt L15555–15556 是类与 TSingleton 名。",
+    "RTTI 继承复查（COL→ClassHierarchyDescriptor）：TWorld3D #142 的基链 TWorld3D → TWorldWithActions → TWorldWithVisibility → TMobileWorld → TBaseClass@RTTI … → IExecutor；TMobileWorld 自己亦是 TBaseClass 家族。因此 World 的 C++ 类型 TMobileWorld* 能接 TWorld3D 实例。",
+    "闭包（BFS，含自身，剔除 0xFFFFFFFF 空引用后）= 201 对象；类直方图 TSoundDescriptor 61、TSoundStream 23、TActionCall 21、TSequencingActionHappening 21、TSoundHappening 21、TSoundDescriptorList 19、TSelectHappening 14、TSoundSettings 7、TPinnableValue 5、TConstantInteger 2、TContinuousSoundImpactHappening 2、TImpactHappening 2、TIntrinsicCall_NParam 1、TMimeticWorldDescriptor 1、TCompositeHappening 1；闭包 top=59。拆层 #113620=8、#113621=3、#113622=190、#113623=55、#113629=134；8+3+190−1(#113651 交集)+自身=201。",
+    "入边（全库 385,812 条 OREF，含 T_MAP/MapList 的键与值）：#113619 入度 0；#113620 1（#113619）、#113621 1（#113619）、#113622 1（#113619）、#113623 2（#113619 impactWithoutSound + #113622.SubHappenings[0]）、#113629 1（#113622[1]）。闭包内入度分布：0:1、1:121、2:26、3:8、4:14、5:8、7:3、8:5、9:3、13:2、15:1、23:1、30:1、38:1、42:6。",
+    "Happenings 精确内容（存储顺序）：['Bushmaster']（STRG 20253）→(113620,263) TContinuousSoundImpactHappening；['Mitrailleuse']（STRG 20231）→(113621,263)；['impact']（STRG 29424）→(113622,165) TCompositeHappening；['impactWithoutSound']（STRG 29425）→(113623,264) TImpactHappening。四个 key 都是 length=1 的 List<TableString>（内部 TableString 值 20253/20231/29424/29425）。",
+    "字符串出现数：'Bushmaster' 85 = TFiringHappening.WorldImpact 84 + map 键 1；'Mitrailleuse' 21 = 20 + 1；'impactWithoutSound' 只在 STRG 29425 出现 1 次。TFiringHappening 161 个，104 个有 WorldImpact（1 元素 List<TableString>：84 Bushmaster / 20 Mitrailleuse），57 无；这些 firing 全在 TCompositeHappening.SubHappenings[0]。",
+    "TOPO：TOPO 原始列表 0 基第 11,068 位 / 共 30,258（1 基第 11,069）。n.top_objects 是 set，迭代顺序无意义，别用。EXPR 15,874 项里无 #113619（全 VFS 也没有含 'Mimetic' 的 EXPR 路径）→ 无命名导出路径。",
+    "全 VFS：12,093 个 .ndfbin 全解析成功（0 失败），只有 pc\\ndf\\patchable\\gfx\\everything.ndfbin 的 classes 含 TMimeticWorldDescriptor（1 个实例）；其余 12,092 个 0。data/editor/project.json 对 '113619' / 'Mimetic' / 'TMimeticWorldDescriptor' 0 命中 → /unit 到不了。",
+    "T-34 对照：Unit_T34_85M #19914 的 295 对象 OREF 闭包 0 个 #113619/#113620/#113621；唯一关联是软键：Actions['weapon_effet_tag3','tir_c','1'] → TCompositeHappening #59002 → [0] TFiringHappening #81184（WorldImpact=['Mitrailleuse']）→ #113619.Happenings['Mitrailleuse'] → #113621 → #113628 → #113651。",
+    "EXE 消费者：全 .text 中立即数 0x205DD70 仅 7 处；读取 2 处：0x11E52AC（TUIWargame2InGameHUDSelection3DViewer ctor，vtable 0x1A0F4E4，mov [this+0x100],eax）与 0x1488710（TDepictionBatchSystem ctor 0x1488550，vtable 0x1A32648，mov [esi+0xC],eax）；写/清 5 处：0x148B30C、0x148B32D、0x148BEF4、0x148BF15（Meta 析构/单例清理）、0x1494F30（ctor）。",
+    "EXE 字符串键：'impact' 串 VA 0x19A4CC0 的 push 有 2 处（0xA6E0B1、0xCFF660）；'impactWithoutSound' 0x19C9764 只 1 处 push（0xCFF68C）。0xCFF190 的函数先建 'impact' 键（[ebp-0x10C]）再建 'impactWithoutSound' 键（[ebp-0x120]），0xCFF6A4 test [esi+0x64],4 后 cmove 选键；0xCFF492 test [esi+0x64],6 为 0 时跳过整段。函数 0xCFF190 有 3 个 caller（0xC75A45、0xC86148、0xCE2824）；未反编译出它读的 map 属于哪个对象。",
+    "同名 IA 线索（只记录不结论）：re_rtti L7217 TMimeticWorldCompanion@IA@Eugen；L8826–8827 TMouvementHandlerMimeticBattleGroupDescriptor@IA@Eugen / TMouvementHandlerMimeticBattleGroup@IA@Eugen；字符串 MimeticType、BattleGroupMimeticMouvementHandlerControllerName、BattleGroupMimeticPositionControllerName、BattleGroupMimeticMouvementHandlerModuleName。everything.ndfbin 的 STRG/TRAN/属性名中 'imetic' 0 命中。",
+    "旧深档交叉（本档确认的数字）：TContinuousSoundImpactHappening 深档：2 实例 #113620/#113621、闭包 8/3、#113651 是唯一交集；TImpactHappening：2 实例 #113623/#113629、#113622=190；TSelectHappening：16 实例/101 边/祖先闭包 20（含 #113619）；TSequencingActionHappening：21 seq 落在 #113619 子树；TActionCall：21 个 MimeticWorld 调用共用 5 PV #113703–#113707；TIntrinsicCall_NParam：#106161 经 #113706 进入本树。"
+  ],
+  "sources": [
+    "docs/modules/DEEP_PLAN.md §2（深度档案字段与标准）；§3 子 Agent 规则",
+    "docs/modules/DEEP_ERRATA.md E-001（0x09+0xAAAAAAAA=IMPR import，不是 TRAN 下标；本档据此重解两条 TransTableReference）",
+    "docs/NDF_DATA_GRAMMAR.md §1.2–1.4（值类型；其中把 0xAA 称 TransTableReference 的旧表述按 E-001 更正）",
+    "docs/UNIT_SCHEMA.md L565（TMimeticWorldDescriptor | 1 | 3 | CameraMoverProxyForDebug, Happenings, World）",
+    "docs/modules/03-visual.md L179–180（TCompositeHappening 调用关系 ← TMimeticWorldDescriptor.Happenings 1；旧浅层文档）",
+    "docs/modules/deep/TContinuousSoundImpactHappening.json/.md（batch29；#113619.Happenings 4 键、#113620/#113621、WorldImpact 104/161；其中 World=TRAN[0]/Camera=TRAN[205] 的句子按本档 corrections 更正）",
+    "docs/modules/deep/TImpactHappening.json/.md（batch29；#113619 → impact / impactWithoutSound 与两层子树）",
+    "docs/modules/deep/TCompositeHappening.json（#113622=[#113623,#113629]；全库唯一 [TImpactHappening,TImpactHappening]）",
+    "docs/modules/deep/TSelectHappening.json（16 select、101 条入边、20 对象祖先闭包）",
+    "docs/modules/deep/TFiringHappening.json（WorldImpact 104/161：84 + 20；只在 tir_c 链）",
+    "docs/modules/deep/TActionCall.json（21 个 MimeticWorld TActionCall / 5 PV #113703–#113707）",
+    "docs/modules/deep/TIntrinsicCall_NParam.json（#106161 / #113706 / 21 TActionCall）",
+    "docs/modules/deep/TSequencingActionHappening.json（21 seq 在 #113623/#113629 子树）",
+    "docs/modules/deep/TPinnableValue.json / TSoundSettings.json / TSoundDescriptorList.json（同一全局 impact 子树的交叉数字）",
+    "archive/shelved/reverse_engineering/re_rtti.txt L15555–15556（TMimeticWorldDescriptor / TSingleton Meta）；L7217、L8826–8827（IA Mimetic 类名）；L15519–15526 / L15589–15590 / L15587（字段类型 RTTI）",
+    "archive/shelved/reverse_engineering/re_xrefs.pkl（类名/字段名/世界键字符串 push xref）",
+    "data/orig/WarGame3.exe.orig（30,103,040 B，SHA-256 FE70E785B8961A4F579F49111D3F319863ACE0170395471C984591B50482ECDE，imagebase 0x400000）只读 PE/capstone：注册 0x148FE43、ctor 0x1494EC0、字段注册 0x1497F70、消费者 0x11E52AC / 0x1488710、键查表 0xCFF190…；未运行游戏",
+    "data/ndf/everything.ndfbin（1,578,004 B，SHA-256 6b829a65c485346a03117f9074b1772198acc3fc28195abe923513b8799dc2c8）；core/game_data.py 只读 VFS 12,093 个 .ndfbin 全扫；scene.ndfbin（pc\\ndf\\nonpatchable\\system3d\\scene.ndfbin，21,943 B）EXPR/对象",
+    "data/reports/schema_reference.json › TMimeticWorldDescriptor；data/schema/unit_schema/class_schema_all.json › classes.TMimeticWorldDescriptor；data/editor/project.json",
+    "archive/research/rd_mod-src/development/docs/*.md 与 archive/research/WGRD-Mod-Toolkit-src/Mod-SDK-Public/src/content/docs/parameters/*.md：grep 'Mimetic' / 'Happening' / 'impactWithoutSound' 0 命中（2026-12-22）",
+    "web_search / web_fetch：'TMimeticWorldDescriptor'、'MimeticWorld'、'MimeticWorldCompanion'、'MimeticBattleGroup'（2026-12-22）无相关公开资料；grep.app 返回 429（未能搜代码）"
+  ],
+  "tests": [
+    {
+      "id": "MIM-T1",
+      "status": "not_run",
+      "what": "软键路由：备份 everything.ndfbin；以 T-34/85M tag3 连发链为模板（克隆 TDepictionTemplate.Actions→TCompositeHappening→[0] TFiringHappening，或整模板克隆），做两条只差 WorldImpact 的 firing：A=['Mitrailleuse']、B=['Bushmaster']；同一种 12.7mm 连发打地面录音。",
+      "result": "未执行（子 Agent 不启动游戏）。预期 A 走 #113621（Bullet/SFX_Impact_Ground_Bullet_1_01.wav）、B 走 #113620（Autocannon_1/_2 或 Bushmaster 文件）。若 A/B 无差别 → WorldImpact 不是按 #113619.Happenings 查表。"
+    },
+    {
+      "id": "MIM-T2",
+      "status": "not_run",
+      "what": "impact 两半与 impactWithoutSound：clone #113619 的 impact 子树；把 #113619.Happenings['impact'] 分别设为 ① 原 #113622 ② 只含 clone #113629 的 composite（纯声音）③ 只含 clone #113623 的 composite（纯画面）；④ 把 'impactWithoutSound' 也设为无声克隆。在实战命中、游戏内 HUD 3D 选择预览、主菜单/展示三类场景分别比对画面与声音。",
+      "result": "未执行。验证 impact 是否＝画面层+声音层复合、impactWithoutSound 是否真的跳过声音、以及这套树在哪些场景触发。"
+    },
+    {
+      "id": "MIM-T3",
+      "status": "not_run",
+      "what": "World 用途：备份/临时改 scene.ndfbin #142 TWorld3D 的 LightingEnvironment→#24 TLightingEnvironment（如 Ambient=(1,0,0)），或通过 IMPR 把 #113619.World 的 slot 换到另一条存在的世界导出路径；然后打开游戏内 HUD 的 3D 选择预览（选中一个单位）与实战地图，对比光照/世界/是否崩。",
+      "result": "未执行。注意 #142 还被 7 个 TScene3D.WorldToObserve 与全库 12 个其它 World 字段共用；若只有选择预览变，支持『mimetic 世界=预览世界』；若全局变，则共享 #142 影响更广。"
+    },
+    {
+      "id": "MIM-T4",
+      "status": "not_run",
+      "what": "单例解析：复制 #113619 为第二个 top-level 对象（或给 113619 加/去 top 标记），重启后看 TSingleton 取到哪个实例 / 是否报错；若能调试，观察 TUIWargame2InGameHUDSelection3DViewer ctor 的 [this+0x100] 指向谁。",
+      "result": "未执行。验证单例是按类/RTTI+TOPO 选，而不是按对象 id/导出路径；并验证克隆 #113619 是否会被加载。"
+    },
+    {
+      "id": "MIM-T5",
+      "status": "not_run",
+      "what": "新 key 与 key 形态：在 #113619.Happenings 追加 ['TestImpact']→克隆的 TContinuousSoundImpactHappening，把一条克隆 TFiringHappening.WorldImpact 改成 ['TestImpact']；对照组 ['bushmaster']（小写）、['Bushmaster','x']（2 token）、['DoesNotExist']；同时可试给 key 加第 4 个 token。",
+      "result": "未执行。检验 C++ key（TMaxSizedArray<TFastToken,3>）实际容量、大小写敏感性、未知 key 的回落/报错行为。"
+    },
+    {
+      "id": "MIM-T6",
+      "status": "not_run",
+      "what": "缺省/空 WorldImpact：把克隆 firing 的 WorldImpact 删掉或设为 []，看连发命中声是静音、还是回落到 #113622/#113623（impact）或 #113629（声音层）。",
+      "result": "未执行。原版 57/161 个 firing 本就没有 WorldImpact，可用于对照。"
+    },
+    {
+      "id": "MIM-T7",
+      "status": "not_run",
+      "what": "CameraMoverProxyForDebug：若 scene.ndfbin 另有 TCameraMoverHelperProxy 对象/路径，把 #113619.CameraMoverProxyForDebug 的 IMPR slot 换过去（或临时改 #882，若可加字段）；在 HUD 选择 3D 预览里拖动/缩放/旋转并开调试视角，看相机行为是否变化。",
+      "result": "未执行。预期无影响（ForDebug）。scene #882 为 0 属性且无 OREF 入边；仅本 import 指它。"
+    },
+    {
+      "id": "MIM-T8",
+      "status": "not_run",
+      "what": "键选择逻辑：在 EXE 静态已见 0xCFF190 用 [esi+0x64] bit4 选 impact/impactWithoutSound、[esi+0x64]&6=0 跳过。运行期用调试器在 0xCFF6A4 / 0xCFF492 下断点，记录调用栈/对象（多为 TImpactHappening 或 depiction/impact 处理器）与 [esi+0x64] 实际值，确认它查的 map 是否就是 #113619.Happenings、bit4 代表什么（静音/无声模式？）。",
+      "result": "未执行（静态调用栈未解；本轮只读到这 1 个函数）。"
+    }
+  ],
+  "open_questions": [
+    "运行期触发/消费点：EXE 静态证实 TUIWargame2InGameHUDSelection3DViewer（ctor 存 this+0x100）与 TDepictionBatchSystem（ctor 存 this+0xC）拿到该单例，但没证明究竟在 HUD 3D 选择预览、实战命中、还是两者中查 #113619.Happenings。",
+    "『mimetic world』到底是什么世界：World 指向 DefaultWorld TWorld3D；它在预览中如何被使用（是否有独立场景/相机/只做光照）未知。为何叫 mimetic（模仿/拟态）没有公开解释。",
+    "CameraMoverProxyForDebug 的用途与生效条件未知（Debug 字样 + 0 属性代理）；是否只在开发/调试开关下使用未证。",
+    "Happenings 的查找协议：C++ 声明 key=TMaxSizedArray<TFastToken<11>,3>，NDF 实际只有 1-token；WorldImpact 的 List<TableString> 如何转成该 key、大小写/多 token/未知键会怎样、找不到时是否回落，都未测。",
+    "impact vs impactWithoutSound 的选择：EXE 0xCFF190 用 [esi+0x64] 的 bit4 二选一、bit2|bit1 为 0 时跳过整段查表；[esi+0x64] 属于哪个对象、该位代表什么（静音/无声模式？），以及它读的 TVectorMap 是否就是 #113619.Happenings，均未反编译证实。",
+    "impact 画面层的 21 个 TActionCall 里 13 个是 Typeface3D/Zoom/Scene_3D_Principale/LayerArray_Labels/Material*/IngameCameraMoverHelperProxy 等界面/镜头/材质动作，8 个是 Fx_/WorldImpact_ 命中动作；它们究竟在主菜单、HUD 预览还是实战中触发、是否与武器动作同一求值器，未知。",
+    "为什么同一张 map 同时有两条 TContinuousSoundImpactHappening（Bushmaster/Mitrailleuse，由 TFiringHappening.WorldImpact 字符串软链）与两条 impact 树：两套系统是否通过同一个 TVectorMap 查（键不同）还是各读各的，未证。",
+    "TCompositeHappening #113622 的 SubHappenings 顺序/并发与 #113623 被两路共用的后果（impact 与 impactWithoutSound 必然一起变）已由数据确定，但运行时是否缓存/另存未知。",
+    "为什么本类 top=True 且 0 入边：TOPO 里有 30,258 个 top 对象；TSingleton<T> 如何从这些实例里认领它、是否严格只认 1 个实例，未知。clone #113619 是否会被当作第二实例，未测。",
+    "World 的共享边界：slot 0 被 13 个字段/7 类使用，scene #142 又被 7 个 TScene3D.WorldToObserve 用。把 World 换成另一条导出路径时，引擎是否要求类型必须是 TMobileWorld 子类、能否接受未导出 object，未知。",
+    "EXE 的 IA 命名空间有 TMimeticWorldCompanion、TMouvementHandlerMimeticBattleGroup(Descriptor) 及 MimeticType 等字符串；它们与本类/本表有没有关系？everything 里 'imetic' 0 命中，暂无数据联系；可能是 AI 的『mimetic battle group』另一套命名，也可能是同一概念，未知。",
+    "没有 EXPR 路径的 top 对象（#113619 是其中之 一）靠什么注册为单例；TSingleton 加载时是否要求对象的 top 标记/TOPO 位置，未测。",
+    "CameraMoverProxyForDebug 的目标 #882 是 0 属性 TCameraMoverHelperProxy；其 RTTI 类型存在但空对象的作用（是否只作占位/调试句柄）未知。",
+    "schema_reference 的 TransTableReference 名称与用 'TRAN' 显示 import 的问题属 E-001；是否还有别的文件把本类两条 import 当 TRAN 写回，未在其它档逐一勘误（本档已列 corrections_to_prior_dossiers）。"
+  ],
+  "corrections_to_prior_dossiers": [
+    "凡旧深档把 #113619 的 World 写成 'TRAN[0] $'（如 TContinuousSoundImpactHappening、TImpactHappening、TSelectHappening、TSequencingActionHappening、TFiringHappening、TGfxProperties 等）——按 E-001 更正：World 是 import，raw 0 → IMPR[0] = $/M3D/Scene/DefaultWorld → scene.ndfbin EXPR #142 TWorld3D（LightingEnvironment→#24 TLightingEnvironment）。n.trans[0]='$' 只是 IMPR 路径根 token 的巧合（旧显示像对）。",
+    "凡旧深档把 #113619 的 CameraMoverProxyForDebug 写成 'TRAN[205] UITextureDrawer_ColorMultiply'（如 TContinuousSoundImpactHappening、TImpactHappening、TSelectHappening、TSequencingActionHappening 的 '3 属性' 句）——更正：raw 205 → IMPR[205] = $/M3D/Scene/IngameCameraMoverHelperProxy → scene.ndfbin EXPR #882 TCameraMoverHelperProxy（0 属性，top=True）。n.trans[205]=UITextureDrawer_ColorMultiply 纯属下标巧合。",
+    "TGfxProperties 的『全库 World 字段普查』数字（6 类 12 次 + TWorldInterface.World3D 1 次 = 13 次 raw 0）仍正确；但『全部 = TRAN[0] '$'』的语义句应读成『全部 = IMPR[0] → $/M3D/Scene/DefaultWorld』，不是指向 TRAN 的 '$'，也不是对象 #0。不要据此写 @0/str:World。",
+    "TContinuousSoundImpactHappening 等档中 ‘#113619 top=True、0 入边’、4 键及其值、3 属性名、闭包 201 等数字本轮复算一致；唯上述两个 import 字段的显示名需更正。"
+  ],
+  "exe_evidence": {
+    "binary": "data/orig/WarGame3.exe.orig (30,103,040 B, SHA-256 FE70E785B8961A4F579F49111D3F319863ACE0170395471C984591B50482ECDE, imagebase 0x400000) — read-only pefile+capstone",
+    "rtti": [
+      "re_rtti.txt L15555: .?AVTMimeticWorldDescriptor@Eugen@@ (TypeDescriptor 0x1FDA1E8, name 0x1FDA1F0)",
+      "re_rtti.txt L15556: .?AV?$TSingleton@VTMimeticWorldDescriptor@Eugen@@$0A@@Meta@Eugen@@ (0x1FDA220)",
+      "re_rtti.txt L15587/L15589/L15590: field property RTTI; L15519–15526 TMobileWorld traits"
+    ],
+    "registration": {
+      "class_name_string_va": "0x1A32A04",
+      "class_register_call": "0x148FE43",
+      "ctor": "0x1494EC0",
+      "class_size": "0x38",
+      "field_register_fn": "0x1497F70",
+      "fields": {
+        "World": {
+          "offset": "0x30",
+          "name_va": "0x193E77C"
+        },
+        "Happenings": {
+          "offset": "0x1C",
+          "name_va": "0x1995A80"
+        },
+        "CameraMoverProxyForDebug": {
+          "offset": "0x34",
+          "name_va": "0x1A32A1C"
+        }
+      },
+      "field_type_vtables": {
+        "World": "0x1A32FCC -> TPropertyFastAndDumbReadWriteField<PAVTMobileWorld@Eugen@@>",
+        "Happenings": "0x1A32F94 -> TPropertyFastAndDumbReadWriteField<TVectorMap<TMaxSizedArray<TFastToken<11>,3>, refptr<TAbstractHappening>>>",
+        "CameraMoverProxyForDebug": "0x1A33004 -> TPropertyFastAndDumbReadWriteField<PBVTCameraMoverHelperProxy@Eugen@@>"
+      }
+    },
+    "singleton_global": "0x205DD70 (Meta*; descriptor at +0xC)",
+    "reads_of_singleton": [
+      "0x11E52AC in TUIWargame2InGameHUDSelection3DViewer ctor (vtable 0x1A0F4E4) -> [this+0x100]",
+      "0x1488710 in TDepictionBatchSystem ctor fn 0x1488550 (vtable 0x1A32648) -> [esi+0xC]"
+    ],
+    "other_global_refs": [
+      "0x148B30C",
+      "0x148B32D",
+      "0x148BEF4",
+      "0x148BF15 (singleton dtor/cleanup)",
+      "0x1494F30 (ctor write)"
+    ],
+    "key_strings": {
+      "impact": "0x19A4CC0; pushed at 0xA6E0B1 and 0xCFF660",
+      "impactWithoutSound": "0x19C9764; pushed at 0xCFF68C",
+      "lookup_fn": "0xCFF190; 0xCFF492 test [esi+0x64],6 (0 -> skip); 0xCFF6A4 test [esi+0x64],4 + cmove selects key"
+    },
+    "ia_mimetic_names": [
+      "re_rtti L7217 TMimeticWorldCompanion@IA@Eugen",
+      "L8826 TMouvementHandlerMimeticBattleGroupDescriptor@IA@Eugen",
+      "L8827 TMouvementHandlerMimeticBattleGroup@IA@Eugen",
+      "strings MimeticType / BattleGroupMimeticMouvementHandlerControllerName / BattleGroupMimeticPositionControllerName / BattleGroupMimeticMouvementHandlerModuleName"
+    ]
+  },
+  "dossier_author": "deep-mimeticworld",
+  "updated": "2026-12-22",
+  "samples": [
+    "唯一实例 #113619（class_id 262，top=True，0 OREF 入边）：World=import 0→$/M3D/Scene/DefaultWorld；CameraMoverProxyForDebug=import 205→$/M3D/Scene/IngameCameraMoverHelperProxy；Happenings 4 键（见下）。",
+    "#113619.Happenings['impact'] → #113622 TCompositeHappening.SubHappenings=[#113623 画面层 TImpactHappening, #113629 声音层 TImpactHappening]；#113623 同时 = Happenings['impactWithoutSound']。",
+    "#113619.Happenings['Mitrailleuse'] → #113621 TContinuousSoundImpactHappening → 四个字段都 → TSoundDescriptor #113628 → TSoundStream #113651（Bullet/SFX_Impact_Ground_Bullet_1_01.wav）；T-34/85M #19914 的 TFiringHappening #81184（tag3 tir_c）WorldImpact=['Mitrailleuse'] 是它的软键入口。",
+    "#113619.Happenings['Bushmaster'] → #113620 TContinuousSoundImpactHappening（4 声道：#113624–#113627 → #113648/#113649/#113650）；由 WorldImpact=['Bushmaster'] 的 84 条 TFiringHappening 软键进入。",
+    "跨文件落点样本：scene.ndfbin EXPR #142 = $/M3D/Scene/DefaultWorld → TWorld3D，唯一属性 LightingEnvironment→#24 TLightingEnvironment（Ambient 0.2,0.2,0.2；EnvMapAmplifier 0.3）。"
+  ]
+}

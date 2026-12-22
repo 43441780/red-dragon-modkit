@@ -1,0 +1,699 @@
+{
+  "class": "TParamShaderModifierAnimatedDescriptor",
+  "title_zh": "参数着色器修正器动画描述符（时间动画 / 起止四通道值）",
+  "status": "needs_user",
+  "confidence": "推测",
+  "confidence_note": "结构、计数、填充率、值分布、引用关系全部是对 data/ndf/everything.ndfbin 的只读全量重算（确定）；类名/字段名由 data/orig/WarGame3.exe.orig 的字符串与 RTTI 复核（还发现 EXE 有 NDF 未声明的 DureeStay2）。『按时间从 ColorStart 插值到 ColorEnd、DureeIn/DureeOut 为进入/退出段、DureeStay1 为保持、Lissage 为平滑、LoopCount 为循环次数、Priority 为多修正器优先级』只由法文/英文命名、字段组合与值分布推断，未实机验证，故整体置信度记推测。",
+  "summary": "TParamShaderModifierAnimatedDescriptor 是全局视觉状态机的“时间动画参数块”：8 个声明字段只描述一个 4 通道值的起止颜色（ColorStart/ColorEnd）、进入/退出时长、缓动、循环次数与保持时长，没有任何对象出边，也没有参数名字段。12 个实例分别被全局常量 TParamShaderModifier_Constante #18517 的 11 个状态槽（UberstressOn … DeactivateAllMode）和 FOB 残骸模板 #58911.BatimentShader（#18570）1:1 引用；前者不可从任何对象图到达（top=True，按类单例加载），后者覆盖 23 座 FOB。",
+  "what_it_does": "它是一个纯数据的着色器动画“参数曲线描述符”，由别的对象按槽位挂接：全局 TParamShaderModifier_Constante #18517 的 11 个 ObjectReference 字段分别指向 11 个状态（UberstressOn/Off、Forest、Stealth、ForceRevealed、NoMoreAmmoOn/Off、InBuilding、NotRevealed、Cowering、DeactivateAllMode），第 12 个实例 #18570 则由 TModernWarfareCadavreModuleDescriptor #58911.BatimentShader 指向（仅 FOB 残骸）。字段组合（ColorStart/ColorEnd、DureeIn/DureeOut、DureeStay1、Lissage、LoopCount、Priority）加上 EXE 反射名表里多出的 DureeStay2，都指向“按时间插值一个 4 通道着色器参数”的用途：命名上像是进入/退出两段时长 + 保持 + 缓动 + 循环 + 多修正器优先级；没有参数名字段，目标参数由所在槽位决定（如 UberstressOn、BatimentShader）。0 条 ObjectReference 出边，不引用任何子对象/资源，数据上只能从父对象到达。运行时实际插值公式、颜色通道对应的具体 shader uniform、各状态的触发时机都未实测（见 open_questions）。",
+  "how_to_use": "① 不要把它当单位模块：T-34 #19914 的 25 条 Modules 与整条 Cadavre 链里都没有本类（T-34 的 Cadavre 模板是 #47335，没有 BatimentShader）。② 找入口：改“状态外观”看全局 TParamShaderModifier_Constante #18517 的对应槽（如 NoMoreAmmoOn → #18523）；改 FOB 建筑残骸，走 Building_FOB_* #20835–#20857 → Modules['Cadavre'] → TModuleSelector #34315 → Selection[0] TModuleSelectorFilter #47211 → Descriptor #58911 (TModernWarfareCadavreModuleDescriptor).BatimentShader → #18570。③ 数值：ColorStart/ColorEnd 写 4 个 float32（RGBA 形状，但没有 0–1 限制）；DureeIn/DureeOut/DureeStay1 是 Float32（按同引擎惯例为秒，未实机计时）；Lissage 是 Bool，Priority 是 Int32，LoopCount 是 UInt32。④ 克隆：对 #18570，先克隆它再把父 #58911.BatimentShader 改指克隆件——但 #58911 被 23 个 FOB 共用，要只改单个 FOB 必须自底向上克隆 #58911 → filter #47211 → selector #34315 → 该 FOB 的 Modules['Cadavre'] 引用。11 个全局状态描述符各只被 #18517 的 1 个字段引用（彼此不共享），但 #18517 本身是全局单例，改任何一份都会对全局该状态生效。⑤ 本工作区 data/editor/project.json 不含 #18517、#18518–#18528、#18570、#58911（只有 T-34 工程），core/deep_clone.py 的 CLONE_CLASSES 也没有本类；要试只能走 NDF 副本的标量补丁/克隆重建，由 lead 的统一测试通道执行，不要直接改原版 everything.ndfbin。⑥ 新建/改名状态槽要改 TParamShaderModifier_Constante（另一个类的字段，不在本档案范围）。",
+  "key_fields": [
+    {
+      "name": "Priority",
+      "type": "Int32",
+      "prop_id": 223,
+      "fill": "10/12（0.833）",
+      "meaning": "多个参数着色器修正动画同时生效时的仲裁优先级。两处有值：Cowering #18527=−1，BatimentShader #18570=1000；其余状态为 1/2/3/10。方向（大=更优先还是小=更优先）、是否按状态叠加、相同值如何裁决均无文档/实证。",
+      "typical": "1×2（#18521 Stealth、#18522 ForceRevealed）；2×2（#18523 NoMoreAmmoOn、#18524 NoMoreAmmoOff）；3×2（#18518 UberstressOn、#18519 UberstressOff）；10×2（#18526 NotRevealed、#18528 DeactivateAllMode）；−1×1（#18527 Cowering）；1000×1（#18570 BatimentShader）。缺失 2 个：#18520 Forest、#18525 InBuilding（缺省值未知，不要假定 0）。",
+      "edit_tip": "Int32 直接写。只在同一物体同时命中多个状态时可能看出差别；想测方向可在克隆件上把 Cowering −1→100，或 NotRevealed 10→0，与原版对照，别改 #18517 链上的共享原件。BatimentShader=1000 可能是“最后/最优先”，未证。"
+    },
+    {
+      "name": "ColorStart",
+      "type": "Color128",
+      "prop_id": 224,
+      "fill": "11/12（0.917）",
+      "meaning": "动画起点的 4×float32 值。类型名 Color128，但原版出现 −1、−0.05、>1，说明不能当普通 0–1 RGBA；可能是 tint、RGB 倍率/偏移或通用 shader 向量，具体语义未证。唯一缺失 #18528 DeactivateAllMode。",
+      "typical": "(0,0,0,1)×3（#18522 ForceRevealed、#18527 Cowering、#18570 BatimentShader）；(0,0,0,0.6)×2（#18520 Forest、#18525 InBuilding）；其余各 1：(−1,−1,−1,1) #18526 NotRevealed、(0,0,0,0.1) #18521 Stealth、(0.05,0.05,0.05,1) #18518 UberstressOn、(0.2,0.2,0.2,1) #18523 NoMoreAmmoOn、(0.5,0.5,0.5,1) #18519 UberstressOff、(1,1,1,1) #18524 NoMoreAmmoOff。共 8 种不同值。",
+      "edit_tip": "写 4 个 float32，顺序按读取到的 4 通道（记作 RGBA）。先克隆再改；不要归一化或 clamp（原版有 −1/−0.05/>1）。改一端要想到 ColorEnd；alpha 是否真为透明度未知。缺省不等价于 (0,0,0,0)。"
+    },
+    {
+      "name": "ColorEnd",
+      "type": "Color128",
+      "prop_id": 225,
+      "fill": "10/12（0.833）",
+      "meaning": "动画终点的 4×float32 值，与 ColorStart 配对。缺失 #18528 DeactivateAllMode（连 ColorStart 也缺）与 #18570 BatimentShader（只有 ColorStart、DureeIn=6、DureeStay1=10000，未见终点；终点可能取隐式缺省，未知）。",
+      "typical": "(0,0,0,1)×3（#18519 UberstressOff、#18523 NoMoreAmmoOn、#18524 NoMoreAmmoOff）；(0,0,0,0.6)×2（#18520、#18525）；(−0.05,−0.05,−0.05,1) #18518；(−1,−1,−1,1) #18526；(0.1,0.1,0.1,1) #18527；(1,1,1,0.6) #18521；(1,1,1,1) #18522。共 8 种不同值。",
+      "edit_tip": "同 ColorStart。原版 #18518 RGB 为负、#18526 为 −1；若引擎把起止值当加法偏移，效果会与当颜色乘法不同（未测）。想验证 #18570 的隐式终点，可给克隆件补 ColorEnd=(1,1,1,1) 或 (1,0,0,1) 并保持其它字段，对照 FOB 残骸。"
+    },
+    {
+      "name": "DureeIn",
+      "type": "Float32",
+      "prop_id": 226,
+      "fill": "12/12（1.0）",
+      "meaning": "进入/第一段时长，直译“时长入”。按同引擎同类字段的惯例为秒，未实机计时；12/12 全写，是唯一必填字段。0.1–0.5 是常规状态，6.0 只给 FOB 残骸。",
+      "typical": "0.5×7（#18520、#18521、#18522、#18523、#18525、#18526、#18528）；0.1×2（#18519 UberstressOff、#18524 NoMoreAmmoOff）；0.2×1（#18518 UberstressOn）；0.3×1（#18527 Cowering）；6.0×1（#18570 BatimentShader）。",
+      "edit_tip": "Float32，按秒理解（#18570 的 6.0 与 FOB 的 CadavreDuration/FadingDuration=6.0 一致，仅强旁证，未证实严格同步）。先试小改（如 0.5→2.0）；0/负数行为未知。每次只改一个时长，与基线同场对照。"
+    },
+    {
+      "name": "DureeOut",
+      "type": "Float32",
+      "prop_id": 227,
+      "fill": "9/12（0.75）",
+      "meaning": "退出/第二段时长，直译“时长出”，与 DureeIn 成对；确切是回到 ColorStart 还是进入下一阶段未知。缺失 3 个：#18519 UberstressOff 与 #18524 NoMoreAmmoOff 这两个带 LoopCount=1 的单向离场型都没有 DureeOut；#18570 BatimentShader 也没有。",
+      "typical": "0.5×7（#18520、#18521、#18522、#18523、#18525、#18526、#18528）；0.2×1（#18518）；0.3×1（#18527）；缺失 #18519、#18524、#18570。",
+      "edit_tip": "Float32，按秒理解。缺失可能=0、等于 DureeIn 或沿用缺省（未知）。想测回程/闪烁需同时有起止值和 DureeOut；单程 Off 状态不要盲加 0.5，先克隆对照。"
+    },
+    {
+      "name": "Lissage",
+      "type": "Bool",
+      "prop_id": 228,
+      "fill": "10/12（0.833）",
+      "meaning": "法语 lissage＝平滑/缓动。10 个有值实例全是 True，没有 False 样本；缺失 #18526 NotRevealed、#18528 DeactivateAllMode。无法从数据判断 True 是“缓动插值”还是“启用平滑”，也无法判断缺失默认。",
+      "typical": "True×10（#18518、#18519、#18520、#18521、#18522、#18523、#18524、#18525、#18527、#18570）；False×0；缺失 #18526、#18528。",
+      "edit_tip": "Bool 写 true/false。测语义可用某全局状态（如 Forest/Stealth）的克隆件做 True→False 对照，看切换是线性还是缓入缓出；不要改 #18517 链上共享原件。"
+    },
+    {
+      "name": "LoopCount",
+      "type": "UInt32",
+      "prop_id": 229,
+      "fill": "2/12（0.167）",
+      "meaning": "动画循环/重复次数（直译）。只有两个 Off 状态写 1（#18519 UberstressOff、#18524 NoMoreAmmoOff；两者 DureeIn=0.1、无 DureeOut）；其余 10 个未写。可能“未写=持续/无限循环”，1=只播一次，这是按命名与分布的推断，未实证。",
+      "typical": "1×2（#18519、#18524）；其余 10 个缺失。无 0、2 或更大样本。",
+      "edit_tip": "UInt32。要确认缺省语义，可在克隆的 UberstressOn/NoMoreAmmoOn 上写 1、2 或 0，比较是否只播一次/重复；原版从未写 0，别把 0 当已知“无限”。改后需要触发对应状态才看得到。"
+    },
+    {
+      "name": "DureeStay1",
+      "type": "Float32",
+      "prop_id": 343,
+      "fill": "1/12（0.083）",
+      "meaning": "“停留时长 1”。唯一有值的是 #18570 BatimentShader=10000.0 秒（≈2h46m），比 FOB 残骸寿命 6.0 秒大三个数量级，像是让某阶段实际永久保持；其余 11 个缺失。EXE 反射名表还有 DureeStay2（0x1631F1C，NDF schema 未声明、12 实例全无），提示引擎曾有两段 hold 的时间轴阶段；DureeStay1 接在 In 后还是 Out 后未知。",
+      "typical": "10000.0×1（#18570）；其余 11 个缺失。",
+      "edit_tip": "Float32，按秒理解。只出现在 #18570；要测语义先克隆 #18570 再改 DureeStay1=0.2/0/10000，或同时把 DureeIn 6→1，观察 FOB 残骸外观在何时变化。不要给对象添加 DureeStay2：NDF 严格 schema（全库 0 越界属性），未声明属性不能写。"
+    }
+  ],
+  "runtime_fields": [
+    {
+      "name": "DureeStay2",
+      "in_ndf": false,
+      "meaning": "EXE 反射字段名池在 DureeStay1 与 LoopCount 之间还有 `DureeStay2`（offset 0x1631F1C）；NDF 的 PROP 表没有该属性、12 个实例也无一写入。可能是引擎运行时字段、旧版本字段或“第二段停留”，不得当声明属性去写（NDF 严格 schema，只能写 8 个声明属性）。",
+      "evidence": "WarGame3.exe.orig 0x1631F10 DureeStay1、0x1631F1C DureeStay2、0x1631F28 LoopCount、0x1631F34 Lissage；everything.ndfbin 的 1996 个属性名中无 DureeStay2，0 个对象有它。"
+    }
+  ],
+  "instances": [
+    {
+      "id": 18518,
+      "owner": "TParamShaderModifier_Constante #18517.UberstressOn",
+      "props": 6,
+      "Priority": 3,
+      "ColorStart": [
+        0.05,
+        0.05,
+        0.05,
+        1.0
+      ],
+      "ColorEnd": [
+        -0.05,
+        -0.05,
+        -0.05,
+        1.0
+      ],
+      "DureeIn": 0.2,
+      "DureeOut": 0.2,
+      "Lissage": true,
+      "LoopCount": null,
+      "DureeStay1": null
+    },
+    {
+      "id": 18519,
+      "owner": "TParamShaderModifier_Constante #18517.UberstressOff",
+      "props": 6,
+      "Priority": 3,
+      "ColorStart": [
+        0.5,
+        0.5,
+        0.5,
+        1.0
+      ],
+      "ColorEnd": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "DureeIn": 0.1,
+      "DureeOut": null,
+      "Lissage": true,
+      "LoopCount": 1,
+      "DureeStay1": null
+    },
+    {
+      "id": 18520,
+      "owner": "TParamShaderModifier_Constante #18517.Forest",
+      "props": 5,
+      "Priority": null,
+      "ColorStart": [
+        0.0,
+        0.0,
+        0.0,
+        0.6
+      ],
+      "ColorEnd": [
+        0.0,
+        0.0,
+        0.0,
+        0.6
+      ],
+      "DureeIn": 0.5,
+      "DureeOut": 0.5,
+      "Lissage": true,
+      "LoopCount": null,
+      "DureeStay1": null
+    },
+    {
+      "id": 18521,
+      "owner": "TParamShaderModifier_Constante #18517.Stealth",
+      "props": 6,
+      "Priority": 1,
+      "ColorStart": [
+        0.0,
+        0.0,
+        0.0,
+        0.1
+      ],
+      "ColorEnd": [
+        1.0,
+        1.0,
+        1.0,
+        0.6
+      ],
+      "DureeIn": 0.5,
+      "DureeOut": 0.5,
+      "Lissage": true,
+      "LoopCount": null,
+      "DureeStay1": null
+    },
+    {
+      "id": 18522,
+      "owner": "TParamShaderModifier_Constante #18517.ForceRevealed",
+      "props": 6,
+      "Priority": 1,
+      "ColorStart": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "ColorEnd": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "DureeIn": 0.5,
+      "DureeOut": 0.5,
+      "Lissage": true,
+      "LoopCount": null,
+      "DureeStay1": null
+    },
+    {
+      "id": 18523,
+      "owner": "TParamShaderModifier_Constante #18517.NoMoreAmmoOn",
+      "props": 6,
+      "Priority": 2,
+      "ColorStart": [
+        0.2,
+        0.2,
+        0.2,
+        1.0
+      ],
+      "ColorEnd": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "DureeIn": 0.5,
+      "DureeOut": 0.5,
+      "Lissage": true,
+      "LoopCount": null,
+      "DureeStay1": null
+    },
+    {
+      "id": 18524,
+      "owner": "TParamShaderModifier_Constante #18517.NoMoreAmmoOff",
+      "props": 6,
+      "Priority": 2,
+      "ColorStart": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "ColorEnd": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "DureeIn": 0.1,
+      "DureeOut": null,
+      "Lissage": true,
+      "LoopCount": 1,
+      "DureeStay1": null
+    },
+    {
+      "id": 18525,
+      "owner": "TParamShaderModifier_Constante #18517.InBuilding",
+      "props": 5,
+      "Priority": null,
+      "ColorStart": [
+        0.0,
+        0.0,
+        0.0,
+        0.6
+      ],
+      "ColorEnd": [
+        0.0,
+        0.0,
+        0.0,
+        0.6
+      ],
+      "DureeIn": 0.5,
+      "DureeOut": 0.5,
+      "Lissage": true,
+      "LoopCount": null,
+      "DureeStay1": null
+    },
+    {
+      "id": 18526,
+      "owner": "TParamShaderModifier_Constante #18517.NotRevealed",
+      "props": 5,
+      "Priority": 10,
+      "ColorStart": [
+        -1.0,
+        -1.0,
+        -1.0,
+        1.0
+      ],
+      "ColorEnd": [
+        -1.0,
+        -1.0,
+        -1.0,
+        1.0
+      ],
+      "DureeIn": 0.5,
+      "DureeOut": 0.5,
+      "Lissage": null,
+      "LoopCount": null,
+      "DureeStay1": null
+    },
+    {
+      "id": 18527,
+      "owner": "TParamShaderModifier_Constante #18517.Cowering",
+      "props": 6,
+      "Priority": -1,
+      "ColorStart": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "ColorEnd": [
+        0.1,
+        0.1,
+        0.1,
+        1.0
+      ],
+      "DureeIn": 0.3,
+      "DureeOut": 0.3,
+      "Lissage": true,
+      "LoopCount": null,
+      "DureeStay1": null
+    },
+    {
+      "id": 18528,
+      "owner": "TParamShaderModifier_Constante #18517.DeactivateAllMode",
+      "props": 3,
+      "Priority": 10,
+      "ColorStart": null,
+      "ColorEnd": null,
+      "DureeIn": 0.5,
+      "DureeOut": 0.5,
+      "Lissage": null,
+      "LoopCount": null,
+      "DureeStay1": null
+    },
+    {
+      "id": 18570,
+      "owner": "TModernWarfareCadavreModuleDescriptor #58911.BatimentShader",
+      "props": 5,
+      "Priority": 1000,
+      "ColorStart": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "ColorEnd": null,
+      "DureeIn": 6.0,
+      "DureeOut": null,
+      "Lissage": true,
+      "LoopCount": null,
+      "DureeStay1": 10000.0
+    }
+  ],
+  "distribution": {
+    "object_count": 12,
+    "class_id": 41,
+    "declared_prop_count": 8,
+    "prop_ids_in_order": {
+      "Priority": 223,
+      "ColorStart": 224,
+      "ColorEnd": 225,
+      "DureeIn": 226,
+      "DureeOut": 227,
+      "Lissage": 228,
+      "LoopCount": 229,
+      "DureeStay1": 343
+    },
+    "prop_types": {
+      "Priority": "Int32 (0x02)",
+      "ColorStart": "Color128 (0x0C)",
+      "ColorEnd": "Color128 (0x0C)",
+      "DureeIn": "Float32 (0x05)",
+      "DureeOut": "Float32 (0x05)",
+      "Lissage": "Bool (0x00)",
+      "LoopCount": "UInt32 (0x03)",
+      "DureeStay1": "Float32 (0x05)"
+    },
+    "filled_counts": {
+      "Priority": 10,
+      "ColorStart": 11,
+      "ColorEnd": 10,
+      "DureeIn": 12,
+      "DureeOut": 9,
+      "Lissage": 10,
+      "LoopCount": 2,
+      "DureeStay1": 1
+    },
+    "missing_by_prop": {
+      "Priority": [
+        18520,
+        18525
+      ],
+      "ColorStart": [
+        18528
+      ],
+      "ColorEnd": [
+        18528,
+        18570
+      ],
+      "DureeIn": [],
+      "DureeOut": [
+        18519,
+        18524,
+        18570
+      ],
+      "Lissage": [
+        18526,
+        18528
+      ],
+      "LoopCount": [
+        18518,
+        18520,
+        18521,
+        18522,
+        18523,
+        18525,
+        18526,
+        18527,
+        18528,
+        18570
+      ],
+      "DureeStay1": [
+        18518,
+        18519,
+        18520,
+        18521,
+        18522,
+        18523,
+        18524,
+        18525,
+        18526,
+        18527,
+        18528
+      ]
+    },
+    "value_counts": {
+      "Priority": {
+        "1": 2,
+        "2": 2,
+        "3": 2,
+        "10": 2,
+        "-1": 1,
+        "1000": 1
+      },
+      "DureeIn": {
+        "0.1": 2,
+        "0.2": 1,
+        "0.3": 1,
+        "0.5": 7,
+        "6.0": 1
+      },
+      "DureeOut": {
+        "0.2": 1,
+        "0.3": 1,
+        "0.5": 7
+      },
+      "Lissage": {
+        "True": 10
+      },
+      "LoopCount": {
+        "1": 2
+      },
+      "DureeStay1": {
+        "10000.0": 1
+      }
+    },
+    "identical_value_pairs": [
+      "#18520 Forest 与 #18525 InBuilding 五个字段全同（ColorStart=ColorEnd=(0,0,0,0.6)、DureeIn=DureeOut=0.5、Lissage=True、Priority 都缺），但是两个不同对象，不是共享对象"
+    ],
+    "fill_notes": "只有 DureeIn 12/12 必填；其余都有缺失。按属性看：Lissage 10 个值全为 True；LoopCount 只出现过 1；DureeStay1 只出现过 10000.0。"
+  },
+  "relations": {
+    "references": [],
+    "references_detail": "0 个 ObjectReference 出边：12 个对象只有 Int32/Float32/UInt32/Bool/Color128 标量，无 ObjectReference/List/MapList/Map；无资源引用，无 T_REFERENCE 值。",
+    "referenced_by": [
+      "TParamShaderModifier_Constante #18517.UberstressOn → #18518（1 条入边）",
+      "TParamShaderModifier_Constante #18517.UberstressOff → #18519（1 条入边）",
+      "TParamShaderModifier_Constante #18517.Forest → #18520（1 条入边）",
+      "TParamShaderModifier_Constante #18517.Stealth → #18521（1 条入边）",
+      "TParamShaderModifier_Constante #18517.ForceRevealed → #18522（1 条入边）",
+      "TParamShaderModifier_Constante #18517.NoMoreAmmoOn → #18523（1 条入边）",
+      "TParamShaderModifier_Constante #18517.NoMoreAmmoOff → #18524（1 条入边）",
+      "TParamShaderModifier_Constante #18517.InBuilding → #18525（1 条入边）",
+      "TParamShaderModifier_Constante #18517.NotRevealed → #18526（1 条入边）",
+      "TParamShaderModifier_Constante #18517.Cowering → #18527（1 条入边）",
+      "TParamShaderModifier_Constante #18517.DeactivateAllMode → #18528（1 条入边）",
+      "TModernWarfareCadavreModuleDescriptor #58911.BatimentShader → #18570（1 条入边；仅 FOB 模板）"
+    ],
+    "in_t34": "T-34 不经过本类：Unit_T34_85M #19914 → Modules['Cadavre'] → TModuleSelector #20878 → TModuleSelectorFilter #34429 → TModernWarfareCadavreModuleDescriptor #47335（车辆模板）没有 BatimentShader；T-34 的 25 条 Modules 没有本类。全局单例 #18517 不挂在单位对象图上；若引擎在渲染时使用它，T-34 等所有单位都可能间接受这些状态槽影响（运行时假设，数据无引用）。",
+    "breakdown": {
+      "total_inbound_refs": 12,
+      "distinct_source_objects": 12,
+      "source_classes": {
+        "TParamShaderModifier_Constante": 11,
+        "TModernWarfareCadavreModuleDescriptor": 1
+      },
+      "instances_with_inbound": 12,
+      "instances_without_inbound": 0,
+      "max_indegree_per_instance": 1,
+      "outbound_objectrefs": 0,
+      "top_true_instances": [],
+      "top_true_sources": [
+        18517
+      ],
+      "note": "12 条入边 = 11 个状态槽（同一个源对象 #18517）+ 1 条 FOB Cadavre（#58911）。全库递归 List/MapList/Map（含 key 与 value）扫描无其它 ObjectReference 命中。"
+    },
+    "global_constant": {
+      "object": 18517,
+      "class": "TParamShaderModifier_Constante",
+      "class_id": 40,
+      "top": true,
+      "inbound_objectrefs": 0,
+      "field_count": 12,
+      "fields": [
+        "UberstressOn→#18518",
+        "UberstressOff→#18519",
+        "Forest→#18520",
+        "Stealth→#18521",
+        "ForceRevealed→#18522",
+        "NoMoreAmmoOn→#18523",
+        "NoMoreAmmoOff→#18524",
+        "InBuilding→#18525",
+        "NotRevealed→#18526",
+        "Cowering→#18527",
+        "DeactivateAllMode→#18528",
+        "DeactivateAllMultiRenderTypeMaterialPack=TRAN[45] MultiRenderTypeMaterialPack_Forest_Stealth（TransTableReference，不是本类引用）"
+      ],
+      "evidence": "top=True；全库 0 条 ObjectReference 指向 #18517；RTTI 有 TSingleton<TParamShaderModifier_Constante>（re_rtti.txt:6762-6763）；EXE 0x15A3D08 起紧跟其 11 个状态字段名。与 TBase_Apparence_Constante #18515（top=True、0 入边、同为按类单例）同类先例，见 TViewVariantDescriptor.md:121/140/148/277。"
+    },
+    "cadavre_chain": {
+      "top": "#20835–#20857（23 个 TUniteDescriptor，Building_FOB_ANZ…Building_FOB_YUG）→ Modules['Cadavre'] → TModuleSelector #34315 → Selection[0] → TModuleSelectorFilter #47211 → Descriptor → TModernWarfareCadavreModuleDescriptor #58911 → BatimentShader → #18570",
+      "unit_count": 23,
+      "unit_ids": [
+        20835,
+        20836,
+        20837,
+        20838,
+        20839,
+        20840,
+        20841,
+        20842,
+        20843,
+        20844,
+        20845,
+        20846,
+        20847,
+        20848,
+        20849,
+        20850,
+        20851,
+        20852,
+        20853,
+        20854,
+        20855,
+        20856,
+        20857
+      ],
+      "intermediate_indegree": {
+        "#18570": 1,
+        "#58911": 1,
+        "#47211": 1,
+        "#34315": 23
+      },
+      "descriptor_58911_fields": {
+        "ControllerName": "CadavreController",
+        "KillAsBatiment": true,
+        "CadavreDuration": 6.0,
+        "FadingDuration": 6.0,
+        "BatimentShader": "#18570"
+      },
+      "note": "23 个 FOB 全部经 Modules[17]（Cadavre 槽）指向同一 selector #34315；没有任何其它单位走这条链。"
+    },
+    "name_echoes": [
+      "EXE 0x15A3B7C 有 MultiRenderTypeMaterialPack_ForceRevealed，0x15A3C60 MultiRenderTypeMaterialPack_InBuilding，0x15A3C88 MultiRenderTypeMaterialPack_InBuildingStealth，0x15A3CB8 DeactivateAllMultiRenderTypeMaterialPack；与状态槽命名呼应（不是对象引用）。",
+      "TAcknowUnitDescriptor 的 intel 状态枚举有 UberStressed（EXE 0x19937E0）与 OutOfAmmo；UI 语音里也有 HQ_Unit_UberStressed_All。只能说明 Uberstress/NoMoreAmmo 是游戏里确实存在的状态名，不证明本类与该枚举有引用关系。",
+      "TBase_Apparence_Constante #18515 有 Cowering_Show=True、Cowering_SeuilActivation=450.0，以及同名 MultiRenderTypeMaterialPack_* 字段；同属外观状态系统，但 #18515 与本类无 ObjectReference。"
+    ]
+  },
+  "pitfalls": [
+    "不在单位模块表里：T-34 的 25 条 Modules 与 Cadavre 链都没有本类；找它要从 TParamShaderModifier_Constante #18517 或 TModernWarfareCadavreModuleDescriptor.BatimentShader 入手。",
+    "没有“参数名”字段：目标 shader 参数/状态完全由父槽决定（TParamShaderModifier_Constante 的 11 个字段名，或 Cadavre.BatimentShader）。不要臆造参数名属性。",
+    "#18517 是 top=True、0 条 ObjectReference 入边的全局单例（RTTI 有 TSingleton），对象图里找不到它的父；别按“孤儿”处理而删掉/乱接。TBase_Apparence_Constante #18515 同理。",
+    "11 个状态描述符彼此不是同一个对象（各 1 条入边），但都挂在同一个全局单例下：改其中任何一个 = 全局该状态生效，不是只改某个单位。要局部试验只能复制整个 NDF 或在测试通道改。",
+    "#18570 全库只有 #58911 一条入边，而 #58911 被 23 座 FOB 共享（selector #34315）。直接改 #18570 或 #58911 会同时影响 23 座 FOB 的残骸；只改单座 FOB 需克隆 #58911 → filter #47211 → selector #34315 → 该 FOB 的 Modules['Cadavre'] 引用。",
+    "未写字段的缺省值未知：Priority 2 个未写、ColorEnd 2 个未写、DureeOut 3 个未写、Lissage 2 个未写、LoopCount 10 个未写、DureeStay1 11 个未写。不要默认它们等于 0 / False / 无限；尤其 LoopCount 的缺省与“无限循环”只是推测。",
+    "ColorStart/ColorEnd 不是普通 0–1 颜色：原版有 (−1,−1,−1,1)、(−0.05,…)、RGB=1/alpha=0.6 等。不要 clamp、不要归一化、不要断言 alpha 是透明度。",
+    "NDF 严格 schema、没有继承：只能写 8 个声明属性；不要往对象里加 EXE 才有名字的 DureeStay2（全库 0 个越界属性）。",
+    "Duree* 的单位“秒”是同引擎惯例推断（#18570 的 DureeIn=6.0 与 FOB 的 CadavreDuration/FadingDuration=6.0 相同只是旁证）；未实机计时。",
+    "LoopCount=1 的两个实例（UberstressOff、NoMoreAmmoOff）同时没有 DureeOut；不要把这当成所有状态的通用模板；反过来有 DureeOut 的状态也未必不是单次。",
+    "EXE 里有 DureeStay2（0x1631F1C）但 NDF 无此属性；可能是版本差、运行时字段或遗留。不要把 EXE 字段表当成可写 schema。",
+    "别与同名/近名混淆：TParamShaderModifier_Constante.Stealth 是外观 shader 状态，不是 TUniteAuSolDescriptor.UnitStealthBonus 或 TGameplayTerrain.StealthBonus 的数值；Uberstress 与 intel 的 UberStressed、NoMoreAmmo 与 OutOfAmmo 只有命名呼应，无数据引用。",
+    "TParamShaderModifier_Constante.DeactivateAllMultiRenderTypeMaterialPack 是 TransTableReference（TRAN[45] MultiRenderTypeMaterialPack_Forest_Stealth），不是指向本类的 ObjectReference；本类 12 个实例里只有 11 个在该常量里。",
+    "对象 id、prop id、EXE 偏移都对应 Build 131544 / 此份 everything.ndfbin（SHA-256 6b829a65…c2c8）；换版本必须按类名/字段名重新定位。",
+    "data/editor/project.json 目前没有 #18517/#18518–#18528/#18570/#58911；core/deep_clone.CLONE_CLASSES（12 个类）也不含本类。不要以为 clone-module 能直接克隆到它们；本轮没改任何 NDF/工程文件。",
+    "没有实机测试（tests 全部 not_run）：颜色通道、时长、缓动、循环、优先级、状态触发都只是按命名和数据的模型；任何“会闪一下/会变黑 6 秒”的说法都未经证实。"
+  ],
+  "evidence": [
+    "数据基准：data/ndf/everything.ndfbin，1,578,004 B，SHA-256 6b829a65c485346a03117f9074b1772198acc3fc28195abe923513b8799dc2c8；core/ndf.py 重载 126,019 对象 / 375 类 / 1,996 属性 / 30,362 字符串 / 16,219 TRAN。",
+    "TParamShaderModifierAnimatedDescriptor：class_id=41，12 个实例（#18518–#18528 连号 11 个 + #18570），8 个声明属性：Priority(prop 223, Int32)、ColorStart(224, Color128)、ColorEnd(225, Color128)、DureeIn(226, Float32)、DureeOut(227, Float32)、Lissage(228, Bool)、LoopCount(229, UInt32)、DureeStay1(343, Float32)；所有实例只写这 8 个中的属性，越界 0。",
+    "填充率（本轮重算=schema_reference）：Priority 10/12、ColorStart 11/12、ColorEnd 10/12、DureeIn 12/12、DureeOut 9/12、Lissage 10/12、LoopCount 2/12、DureeStay1 1/12。",
+    "值分布：Priority 1×2(#18521,#18522)、2×2(#18523,#18524)、3×2(#18518,#18519)、10×2(#18526,#18528)、−1(#18527)、1000(#18570)，缺 #18520/#18525；DureeIn 0.5×7、0.1×2、0.2(#18518)、0.3(#18527)、6.0(#18570)；DureeOut 0.5×7、0.2(#18518)、0.3(#18527)，缺 #18519/#18524/#18570；Lissage 全 True×10，缺 #18526/#18528；LoopCount 仅 #18519/#18524=1；DureeStay1 仅 #18570=10000.0。",
+    "ColorStart 8 种值、ColorEnd 8 种值（含负数与 >1）；#18520 Forest 与 #18525 InBuilding 五字段全同但为两个对象；#18526 NotRevealed 两个颜色都 (−1,−1,−1,1) 且无 Lissage；#18528 DeactivateAllMode 只有 Priority=10、DureeIn=0.5、DureeOut=0.5。",
+    "入边（全库递归遍历 List/MapList/Map 的 key 与 value，自定义脚本）：12 条、12 个不同源对象、每实例入度 1；#18518←#18517.UberstressOn、#18519←#18517.UberstressOff、#18520←#18517.Forest、#18521←#18517.Stealth、#18522←#18517.ForceRevealed、#18523←#18517.NoMoreAmmoOn、#18524←#18517.NoMoreAmmoOff、#18525←#18517.InBuilding、#18526←#18517.NotRevealed、#18527←#18517.Cowering、#18528←#18517.DeactivateAllMode、#18570←#58911.BatimentShader。",
+    "出边 0；top=True 的实例 0 个；全部实例只带标量/Color128，无 ObjectReference/List/Map/Blob。",
+    "TParamShaderModifier_Constante #18517：class_id=40，唯一实例，top=True，0 条 ObjectReference 入边；12 个字段中 11 个 ObjectReference 指向 #18518–#18528，另 1 个 DeactivateAllMultiRenderTypeMaterialPack 是 TransTableReference TRAN[45]=MultiRenderTypeMaterialPack_Forest_Stealth。RTTI: re_rtti.txt:6762-6763 TParamShaderModifier_Constante / TSingleton；EXE 0x15A3D08 起字段名 UberstressOn…DeactivateAllMode 与 NDF 的 11 个 ObjectReference 字段逐一对应。",
+    "#18570 的唯一父链：#58911 TModernWarfareCadavreModuleDescriptor（CadavreController、KillAsBatiment=True、CadavreDuration=6.0、FadingDuration=6.0、BatimentShader=#18570）← #47211 TModuleSelectorFilter.Descriptor ← #34315 TModuleSelector.Selection[0] ← 23 个 TUniteDescriptor（Building_FOB_ANZ #20835 … Building_FOB_YUG #20857，Modules[17] Cadavre 槽）。#47211/#34315/#58911 各 1 条入边，#34315 被 23 个 FOB 引用。",
+    "T-34: Unit_T34_85M #19914 的 Cadavre 链为 #20878→#34429→#47335，不含 BatimentShader；T-34 的 #34429 等也不指向 #18570。全库 12 个实例没有 top=True，也不在单位 Modules 里。",
+    "EXE 证据（WarGame3.exe.orig，30,103,040 B，SHA-256 fe70e785b8961a4f579f49111d3f319863ace0170395471c984591b50482ecde）：0x1631EBC 'TParamShaderModifierAnimatedDescriptor'；紧接着 0x1631EE4 ColorStart、0x1631EF0 ColorEnd、0x1631EFC DureeIn、0x1631F04 DureeOut、0x1631F10 DureeStay1、0x1631F1C DureeStay2、0x1631F28 LoopCount、0x1631F34 Lissage。NDF 的 PROP 表没有 DureeStay2、12 实例也都没有。",
+    "EXE 0x15A3A98 'TBase_Apparence_Constante' 字段区含 MultiRenderTypeMaterialPack_GhostUnit/GhostBuilding/Forest/ForestStealth/Stealth/ForceRevealed/StealthBuilding/AppearDisappear/AppearDisappearBuilding/Cowering_Show/Cowering_SeuilActivation/InBuilding/InBuildingStealth/DeactivateAllMultiRenderTypeMaterialPack/OnWater（其中 4 个物料名 NDF 没声明）；0x15A3D08 'TParamShaderModifier_Constante' 后即 11 个状态名；0x15A3DAC DeactivateAllMode。0x19937E0 'UberStressed' 落在 TAcknowUnitDescriptor 的 intel 状态词表区，0x15B6555 'ReculeSeulementSiUberstress'。",
+    "RTTI：re_rtti.txt:6714-6717、6783 有 TParamShaderModifierAnimatedDescriptor 的 refptr property traits 与 TPropertyFastAndDumbReadWriteField；:15564 有类名；:6760-6763 有 TBase_Apparence_Constante/TParamShaderModifier_Constante 及各自 TSingleton。",
+    "TBase_Apparence_Constante #18515：top=True、0 条 ObjectReference 入边；Cowering_Show=True、Cowering_SeuilActivation=450.0；同有 Cowering/MultiRenderTypeMaterialPack_* 命名。TViewVariantDescriptor.md:121/140/148/277 已记录 #18515 与 #18529 是零入边、按类加载的全局单例先例（#18515→#18516 Calque_Opaque）。",
+    "shaders.ndfbin（从 data/orig/NDF_Win_131544.orig 用 core/edat.py 解到 %TEMP%，只读）：1,532 对象 / 153 类 / 323 属性 / 1,334 字符串 / 511 TRAN；字符串与 TRAN 中没有 ParamShader/ShaderModifier/Uberstress/Stealth/NoMoreAmmo/Cowering/InBuilding 等，未见与本类的直接链接（不能据此说无关，只是该文件没有这些名字）。",
+    "schema_reference.json › TParamShaderModifierAnimatedDescriptor：objects=12；8 个 props 的 used/total 与上面重算一致（DureeIn 12/12、ColorStart 11/12、ColorEnd 10/12、Lissage 10/12、Priority 10/12、DureeOut 9/12、LoopCount 2/12、DureeStay1 1/12）；samples 是原始预览（如 DureeIn 0.2/0.1/0.5），没有语义。",
+    "旧审计 archive/shelved/bigmek_data/schema/component_audit.json:13118-13311 同记 12 实例 / 8 属性 / 无 documented；旧 UNIT_PROPERTY_SCHEMA.md:244 记 `12 | 23 | 8 | share_optional`，其中 23 与 23 座 FOB 的可达数一致（data/schema/unit_schema/all_units_property_stats.json:260 也为 23），这是对象图里只算到 #18570 的结果，11 个全局槽不可达。",
+    "data/editor/project.json 搜索 18517/18518/18570/58911/ParamShader 均 0 次；core/deep_clone.py:19-32 CLONE_CLASSES 仅 12 个模块类，不含本类。"
+  ],
+  "sources": [
+    "docs/modules/DEEP_PLAN.md §2（深度档案字段与验收标准）",
+    "data/reports/schema_reference.json › TParamShaderModifierAnimatedDescriptor 与 TParamShaderModifier_Constante（objects=12 / 1；8 / 12 个 props 的 used/total）",
+    "data/ndf/everything.ndfbin（1,578,004 B，SHA-256 6b829a65c485346a03117f9074b1772198acc3fc28195abe923513b8799dc2c8；本轮用 core/ndf.py 全库只读重算）",
+    "data/orig/WarGame3.exe.orig（30,103,040 B，SHA-256 fe70e785b8961a4f579f49111d3f319863ace0170395471c984591b50482ecde；只读 ASCII 扫描：0x1631EBC 起本类字段名、0x15A3D08 起常量字段名、0x15A3A98 起外观常量字段名、0x19937E0 UberStressed、RTTI 名称）",
+    "archive/shelved/reverse_engineering/re_rtti.txt:6714-6717、6760-6783、15564（TParamShaderModifierAnimatedDescriptor 与其 refptr trait、TParamShaderModifier_Constante + TSingleton、TBase_Apparence_Constante）",
+    "data/orig/NDF_Win_131544.orig 内 pc\\ndf\\nonpatchable\\system3d\\shaders.ndfbin（用 core/edat.py 解到 %TEMP% 后只读，1,532 对象 / 153 类 / 1,334 字符串；无相关关键字）",
+    "docs/UNIT_SCHEMA.md:388（本类 12 实例 / 8 属性）、:508-509（TBase_Apparence_Constante / TParamShaderModifier_Constante 的字段）",
+    "docs/NDF_DATA_GRAMMAR.md:46-69（类型表、Color128、ObjectReference、严格 schema、无继承、稀疏实例、弱类型指针）",
+    "docs/UNIT_AUTHORING_GUIDE.md:12、408-418、533-547（project.json 只是草稿、不能导出 NDF；共享对象先 clone；克隆模块用法）",
+    "docs/modules/00-overview.md:21-49（T-34 的 25 条模块；第 21 条 Cadavre）、:58-70（共享是常态）",
+    "docs/modules/03-visual.md（全篇 grep ShaderModifier/ParamShader 0 命中，浅层视觉文档未覆盖本类；其 T-34 Cadavre/Stress 行可作为视觉链上下文）",
+    "docs/modules/deep/TModernWarfareCadavreModuleDescriptor.md:38、54、124、190、213 与同目录 TModernWarfareCadavreModuleDescriptor.json（#58911→#18570，23 FOB，FOB 模板五字段）",
+    "docs/modules/deep/TViewVariantDescriptor.md:121、140、148、277、291（TBase_Apparence_Constante #18515 / TBaseUniteConstantes #18529 是零入边按类加载的全局单例）",
+    "docs/modules/deep/TVisibilityModuleDescriptor.md:117、135（TParamShaderModifier_Constante.Stealth 是外观 shader，不是 UnitStealthBonus）",
+    "archive/shelved/bigmek_data/schema/component_audit.json:13118-13311（旧 12/8 审计）、archive/shelved/docs/UNIT_PROPERTY_SCHEMA.md:244（旧 12/23/8/share_optional）、data/schema/unit_schema/all_units_property_stats.json:260（23）",
+    "archive/shelved/projects/editor/zh_labels.json:963-969（旧标签：ColorStart='起步'、LoopCount='数量'；非权威）",
+    "archive/research/WGRD-Mod-Toolkit-src/Mod-SDK-Public/src/content/docs/parameters/visuals.md（通读；无 ParamShader/ShaderModifier/Uberstress/UberstressOn/DureeStay1 等条目）",
+    "archive/research/rd_mod-src/development/docs/*.md（全目录 grep ParamShader/ShaderModifier/Uberstress/NoMoreAmmo/DeactivateAllMode 0 命中）",
+    "data/editor/project.json（搜索 18517/18518/18570/58911/ParamShader 0 次）；core/deep_clone.py:19-32（CLONE_CLASSES 不含本类）",
+    "web_search 关键词：\"TParamShaderModifierAnimatedDescriptor\"、\"ParamShaderModifier_Constante\"、\"UberstressOn\" \"UberstressOff\"、\"DureeStay1\" \"DureeIn\"、\"TParamShaderModifier\"、Wargame Red Dragon NDF shader modifier、Wargame Red Dragon shader modifier animated priority lissage —— 未找到针对本类/字段的社区说明；只有模组工具/NDF 入门/无关结果（如 https://steamcommunity.com/app/251060/discussions/0/558752450924292432 的 NDF 打开教程、https://github.com/is-consulting/moddingSuite 的通用 Wargame 编辑器）"
+  ],
+  "tests": [
+    {
+      "id": "PSM-T1",
+      "status": "not_run",
+      "what": "FOB 残骸 BatimentShader 颜色：备份后克隆 #18570 为 #new70，把 #58911.BatimentShader 由 #18570 改指 #new70（#58911 被 23 座 FOB 共用，本测试是全局改动）；在遭遇战毁掉任一 FOB，观察 6 秒残骸期的外观。分两次：A) 只把 #new70.ColorStart (0,0,0,1)→(1,0,0,1)；B) 只把 #new70.DureeIn 6.0→0.5；每次只动一个克隆字段，与原版录屏对照。可选 C) 在 #new70 补 ColorEnd=(1,1,1,1)（其它不动）。",
+      "result": "not_run（本轮未启动游戏）。判读：A 若残骸变红→ColorStart 是可见的着色参数；B 若变黑/变化提前→DureeIn 以秒计时；C 若与 A/B 不同→隐式 ColorEnd 生效。全无变化→BatimentShader 未被用/通道含义不同，需查 open_questions。"
+    },
+    {
+      "id": "PSM-T2",
+      "status": "not_run",
+      "what": "全局状态槽 Forest 的起止值与时长：克隆 #18520 为 #new20，把 #18517.Forest 改指 #new20；A) ColorStart/ColorEnd 从 (0,0,0,0.6) 改成 (1,0,0,1)/(0,1,0,1)；B) 只把 DureeIn 0.5→2.0 与 DureeOut 0.5→2.0。另选一个未写 Priority 的 Forest/InBuilding，保持 #18517. Forest 单点比较；让一辆地面车进入/离开森林（或选空降/建筑内状态更可控的场景）观察外观过渡。",
+      "result": "not_run（本轮未启动游戏）。判读：能看到颜色→Color 确实推动可见 shader 参数（是否 RGBA 需分通道再测）；只改时长则观察过渡是否变慢；无变化→Forest 可能走 MultiRenderTypeMaterialPack_Forest（外观常量）而非本描述符，或该状态槽未启用。"
+    },
+    {
+      "id": "PSM-T3",
+      "status": "not_run",
+      "what": "Lissage 语义：克隆 #18520（Forest）为 #new20，只把 Lissage True→False（#18517.Forest 指过去）；把 DureeIn/DureeOut 改成容易观察的 2.0/2.0，与原版 True 对照（同单位进/出森林的录屏逐帧）。可在另一个克隆上把 Lissage 删掉（不写）看缺省。",
+      "result": "not_run。判读：False 时过渡线性/瞬变、True 时缓入缓出→Lissage 是缓动开关；两者无差→该字段未被读或极值下看不出。删除后同 True/同 False 哪个就像缺省值。"
+    },
+    {
+      "id": "PSM-T4",
+      "status": "not_run",
+      "what": "LoopCount 语义：克隆 #18519 UberstressOff 为 #new19，把 LoopCount 1→2（另一次 1→0，另一次删掉 LoopCount）；#18517.UberstressOff 指 #new19。用被压制单位恢复（或先试更可控的 NoMoreAmmoOff #18524：让弹药打空后再补弹）触发 Off 过渡，看 0.1 秒的颜色变化是播一次、两次还是持续。",
+      "result": "not_run。判读：N 次重复→LoopCount 是播放次数；0/缺省无限播放→0 或缺失表示持续；无变化→可能状态槽/动画未按预期驱动，或 LoopCount 只在 Loop 模式生效。"
+    },
+    {
+      "id": "PSM-T5",
+      "status": "not_run",
+      "what": "DureeStay1 与隐式 ColorEnd（#18570）：克隆 #18570 为 #new70a（只改 DureeStay1 10000→0.2）与 #new70b（DureeStay1 10000→0.2 且补 ColorEnd=(1,1,1,1)），分别让 #58911.BatimentShader 指过去；在遭遇战毁一座 FOB，与 #18570 原版对照残骸外观随时间的变化（约 6 秒后是否还能看到差异、是否提前恢复）。",
+      "result": "not_run。判读：若 #new70a 在 6.2 秒左右出现变化而原版保持到最后→DureeStay1 是 hold 段；若完全无差→#18570 只用到 DureeIn/ColorStart 或该字段在 6 秒寿命内无可见影响。"
+    },
+    {
+      "id": "PSM-T6",
+      "status": "not_run",
+      "what": "Priority 方向与多状态叠加：在测试副本分别改 #18517.Cowering 的克隆 #18527 把 Priority −1→100，以及 #18517.NotRevealed 的克隆 #18526 把 10→0；在单位同时处于 cowering 与隐蔽/未发现状态时观察哪个 shader 状态占上风。另可在同一槽下放两个只差 Priority 的克隆并制造两个同时激活的状态。",
+      "result": "not_run。判读：数值大的状态覆盖另一个→Priority 大者优先；数值小者优先或无论怎样都相同→方向不同/无仲裁（需看实现）；无变化→同时态很少共存或优先级只影响内部顺序。"
+    }
+  ],
+  "open_questions": [
+    "ColorStart/ColorEnd 到底是什么：字面颜色 tint、加法偏移、RGB 倍率还是通用 float4 shader uniform？负数（−1、−0.05）与 >1 的语义？四通道各对应什么（alpha 是否透明度）？",
+    "时间轴顺序：是否 ColorStart→(DureeIn)→ColorEnd→(DureeStay1)→?→(DureeOut)→?；DureeStay1 待在 In 后还是 Out 后？EXE 有而 NDF 没有的 DureeStay2 是第二个 hold 吗？",
+    "缺失字段的缺省值：Priority、ColorStart/ColorEnd、DureeOut、Lissage、LoopCount、DureeStay1 未写时引擎取什么？LoopCount 未写是否=无限循环（0）？Lissage 未写=False？",
+    "Priority 的方向与生效方式：大=优先？小=优先？同值怎么裁决？为什么 BatimentShader=1000、Cowering=−1、NotRevealed/DeactivateAllMode=10？（是否不同状态族的手工编号？）",
+    "哪些状态触发哪些槽：UberstressOn/Off 是否在单位被压制的 UberStressed 状态；NoMoreAmmo 是否 OutOfAmmo；ForceRevealed/NotRevealed/Forest/Stealth/InBuilding/Cowering 的判定条件是什么？",
+    "全局单例如何被引擎找到：#18517 零入边、top=True、RTTI 有 TSingleton；是否按类名/类 id 直接取？TRAN[382]='ParamShaderModifier_Constante' 是否只是同名池、是否参与查找？EXE 里没有找到该 TRAN 的 TransTableReference 引用。",
+    "TParamShaderModifier_Constante 的 12 个字段与 TBase_Apparence_Constante 的 MultiRenderTypeMaterialPack_* / Cowering_Show / Cowering_SeuilActivation 如何配合：本类只改参数值，材质包由外观常量切换？两者是否必须同时改？",
+    "DeactivateAllMode 的语义：没有 ColorStart/ColorEnd、Priority=10、DureeIn=DureeOut=0.5——是“关闭所有着色器动画/回默认”还是某一种模式名？其无颜色是否走缺省？",
+    "NotRevealed 的 (−1,−1,−1,1) 与无 Lissage、DeactivateAllMode 的无颜色是否特殊编码（-1=禁用/重置标志），还是就是负值偏移？",
+    "为什么两个 Off 状态写 LoopCount=1 且没有 DureeOut，而 On 状态不写 LoopCount 却有两段时长？是否 On=持续循环、Off=单次 0.1s 衰减的约定？",
+    "DureeIn/DureeOut 的单位是否秒？#18570 的 6.0 与 FOB CadavreDuration/FadingDuration=6.0 同值，是巧合、共用常量，还是明确按秒？",
+    "DureeStay1=10000 在 FOB 6 秒残骸期内是否等于“永不离开该状态”？还是 10000 有别的单位（如游戏 tick/帧）？",
+    "从 TParamShaderModifier_Constante 的 11 个状态在对象图上完全不可达（只被 top 单例引用）：是否所有单位都会用这 11 个槽？还是只有某些单位/某些地图/渲染路径才会用？",
+    "EXE 0x1631EBC 的字段块没有紧邻 Priority（通用词被字符串去重到别处/基类？）；TParamShaderModifierAnimatedDescriptor 在 C++ 侧是否有基类带 Priority？未能解析出 RTTI 继承（地址是 type-name 不是 COL），此项待查。",
+    "其他 NDF（shaders.ndfbin 之外，如 scene / 其它 patchable 文件）是否还有本类实例或引用？本轮只扫了 everything.ndfbin 与 shaders.ndfbin；shaders.ndfbin 中未见本类名/状态名。",
+    "若只克隆 #18570 指向 #58911 而不换 #58911/#47211/#34315，会同时影响 23 座 FOB；只改单座 FOB 的 4 层克隆链语法在现有 NDF 编辑/导出链路能否稳定回写？（本轮未跑）"
+  ],
+  "dossier_author": "deep-shadermod",
+  "updated": "2026-12-21",
+  "lead_errata_2026_12_22": "E-001b：按 IMPR 逐字段复核。TBase_Apparence 材质包字段并非全按名对应（raw45→$/M3D/Scene/ShootVideoModeDisabled→scene#1040 TEugBMutableFloat）；TBaseUniteConstantes.VisibilityRangeInfanterie raw47→$/GFX/Visibility/AllRanges/Zoom34_Infanterie_Low。旧 TRAN 名作废，需按 IMPR 重新判语义。"
+}

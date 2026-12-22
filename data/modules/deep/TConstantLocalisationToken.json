@@ -1,0 +1,759 @@
+{
+  "class": "TConstantLocalisationToken",
+  "title_zh": "常量本地化哈希（本地化令牌常量）",
+  "status": "needs_user",
+  "confidence": "确定",
+  "confidence_note": "静态事实（12 实例、唯一 Value=LocalisationHash、12 个 hash/11 个英文文案、30 条入边、.dic 命中、hash→key 解码）确定；『它是 ifte 的 then/else 返回值，UI 按 hash 从 .dic 取文案、部分字段再按 hash 查色阶』由字段名、3Param ifte 结构、.dic 与 RTTI 支持，属高可信推断，未启动游戏实测。",
+  "summary": "TConstantLocalisationToken 是 Evaluable 表达式树里的本地化文本常量叶子：唯一属性 Value 是 64 位 LocalisationHash，经 .dic 解出文案；12 个实例全有值、无出引用，被 25 个 TIntrinsicCall_3Param 节点的 Param1/Param2 引用（30 条边），只服务 TModernWarfareUnitDescriptorResource #113877 的 Size/ECM/Stabilizer/Optics/Sealth 五个 UI 评级 ifte 链。12 个 hash 只对应 11 个英文文案（两个 Medium：NORMAL 与 SIZE_N），不在任何单位模块表、也不在 T-34 闭包里。",
+  "what_it_does": "它是 Eugen::Evaluable 求值树中承载 TLocalisationToken 的常量叶子：类只声明 1 个属性 Value（LocalisationHash，u64），值本身不是文本、也不引用 NDF 对象，显示时才在 .dic 里按 hash 取 UTF-16 文案；RTTI 有 TTypedIfThenElse<TLocalisationToken>（re_rtti.txt:15181）、TFixedTypeConstant<TLocalisationToken>（:15240）、TTypedEvaluableConstant<TLocalisationToken>（:15310）等类型化节点（本类自身无同名 RTTI 符号）。全库 12 个实例，全部被 TIntrinsicCall_3Param 的 Param1/Param2 引用（30 条边 / 25 个不同节点）：这 25 个节点组成 5 条线性 ifte 链，根是 TModernWarfareUnitDescriptorResource #113877 的 5 个直连字段 SizeTokenEvaluable、ECMTokenEvaluable、StabilizerTokenEvaluable、OpticsTokenEvaluable、SealthTokenEvaluable，所以 token 是这些字段的 then/else 返回值（评级文字）。#113877 是唯一实例、32 属性、TOPO 顶层、0 条入边；它的 374 对象闭包包含全部 12 个 token。Stabilizer/Optics/Sealth 还各有 token→色阶映射（#113877 的 MapStabilizerAndOpticsTokenToIndexColor、MapSealthTokenToIndexColor，按原始 hash 键，不是对象引用）；Size/ECM 没有本地 map。除对象引用外，这批 hash 还以裸 LocalisationHash 出现在 TTypeUnitModuleDescriptor.CIWS（32 件，6 个 rating hash）/Training（6 件，仅 NONE）和上述 2 张 map（12 条 key，覆盖 7 个 rating hash）里——那些不是本类对象。它不参与 Modules、TActionCall、TPinnableValue 或任何单位/T-34 闭包；自身 0 个 ObjectReference 出边、全部 top=false。",
+  "how_to_use": "1) 先定位：它不是模块，不在 Modules，/unit 模块表、data/editor/project.json（0 个本类/3Param/#113877）和 core/assemble_model.py 都没它；只能读/改通用 NDF 对象或等后续表达式支持。入口是 #113877 的 5 个字段 → 3Param 链 → Param1/Param2 的 token；例如 Size #113882.Param1 → #113906（Very big），Optics #113964.Param1 → #114012（Poor）。\n2) 先判文本：取 Value（u64）→ 用 core.game_data.GameData() + core.schema_audit.load_dic_index(g,'us') 查 .dic；本机 US 全在 pc/localisation/us/localisation/interface_ingame.dic（909 行 TRAD）。也可按 moddingSuite 的 6-bit 打包法反解 hash：49870→BAD、4072271→EXCE、31466781016→SIZE_N、26196669142→NORMAL。文本是语言相关的：us 'Very good' / tc '極佳'；dev 把两条 Medium 都写 'Normal'。\n3) 只换某一档的显示：克隆叶子（最省事模板是单引用的 #114012 Poor 或 #114046 Very small），改 Value 为目标 hash，再把唯一父 3Param 的 Param1/Param2 指向新 token。这 25 个 3Param 节点每个入度都恰 1、链上无共享，所以只换标签不必克隆整条链。例：克隆 #114012 并把 Value 改 49870（BAD），重指 Optics #113964.Param1 → 只有 Optics 的 60≤p<80 档由 Poor 变 Bad；两个色索引原本都是 1，颜色不变。\n4) 改全局：直接改共享 token 的 Value 会同时影响所有引用（#114097 6 条边/4 节点/4 字段；#113909、#113998、#114049 各 4 字段；#113917、#113949 各 3 字段）；先 clone 再重指才只影响一处。若新 hash 用于 Stabilizer/Optics/Sealth，还要同步 #113877 的 MapStabilizerAndOpticsTokenToIndexColor / MapSealthTokenToIndexColor——它们以原始 hash 为 key，不是 token 对象引用；Size/ECM 没有对应 map。\n5) 改译文而不是改分支：.dic 是 TRAD（u64 hash → UTF-16LE）表，11 个受支持语言各一份（us fr ger ita spa pol ru ukr jpn kor tc）；改已有 hash 的文案会连带 CIWS 32 件、Training 6 件等直接使用同一 hash 的字段。只想改评级文案，就新建唯一 hash（原版这 12 个是 6-bit 打包的旧式短键；rd_mod 的新 token 用 sha256[:8] & ((1<<60)-1)）和 .dic 行，再让 token/分支指向它；新 hash 未登记 map 时的颜色行为未测。\n6) 改的是标签，不是数值：档位阈值在 3Param 条件里的 TConstantFloat/TConstantInteger（例如 Size 的 0.1/0.05 与空 float #194）；改颜色档（0..4）是改 map 的 UInt32 值。unit_editor 的 CLI 有 hash:<u64> 字面量语法，但当前 project 无本类和表达式宿主，不能把本类当模块 new-module 挂到单位。",
+  "key_fields": [
+    {
+      "name": "Value",
+      "type": "LocalisationHash",
+      "meaning": "唯一声明属性（prop_id 1578；class_id 273）：LocalisationHash（NDF 0x1D，8 字节 u64）。它不存文本，而是 .dic 的键：显示文本在 pc/localisation/<lang>/localisation/interface_ingame.dic 的 TRAD 表里（us 路径实测；由 TLocalisationDicoResource #115143 INTERFACE_INGAME.csv 登记）。无 _ShortDatabaseName、ExpectedType 或对象指针；12/12 填充（fill 1.0），没有 0 属性空对象。例：49870 的 us 文案是 Bad；2013873985548 是 Very big。",
+      "typical": "12 个实例、12 个互不相同的 u64：最小 49870（#113909 BAD）～最大 2013873985565（#114046 SIZE_VS）；16–41 bit，均 <2^48。按 moddingSuite 的 6-bit 打包法可全部反解为 ≤8 字符的大写 key，分成两族：SIZE 5 个（SIZE_VB/B/N/S/VS → Very big/Big/Medium/Small/Very small；#113906/#113944/#113994/#114045/#114046）与 rating 7 个（NONE/BAD/POOR/NORMAL/GOOD/VGOOD/EXCE → None/Bad/Poor/Medium/Good/Very good/Exceptional；#113917/#113909/#114012/#113949/#113998/#114049/#114097）。us 只有 11 个不同文案：两个 Medium 来自 #113949=NORMAL（ECM/Stabilizer/Optics 用，且是颜色 map 的 key）与 #113994=SIZE_N（仅 Size 用，不在颜色 map）；dev .dic 两条都写 Normal。11 个受支持语言都是 12/12 命中。",
+      "edit_tip": "先克隆再改（共享叶子）。LocalisationHash 的 CLI 语法是 hash:<十进制 u64>（unit_editor.parse_value），project JSON 用 $hash 字段（u64）——但当前 project/assemble_model 无本类/表达式宿主，不能当模块挂。只改 Value 不会改 .dic 文案，只会换 hash：换到已有 hash 就采用那个 hash 的原文案（颜色 map/CIWS/Training 也可能随之不同）。要改译文，就改 11 个受支持语言 .dic 里同一 hash 的 TRAD 行（u64→UTF-16LE）；这会影响所有同 hash 消费者。只想影响本评级时，新建 hash 的 .dic 行 + 新 token 对象。两个 Medium 不可按文案互换：#113949 NORMAL 与 #113994 SIZE_N 不同 hash，后者不在颜色 map 里。没有 Value 的空 token 样本（与 TConstantFloat/Integer/Bool 不同），不要照搬空常量做法；不要给本类加 ExpectedType 等未声明属性。"
+    }
+  ],
+  "relations": {
+    "references": [
+      "无出引用：本类 0 个 ObjectReference 属性、0 条对象边；12/12 实例都不是 top（TOPO）对象。Value 是 LocalisationHash 标量，不是指针；.dic 不在 NDF 对象图内。",
+      "（不是对象引用）兄弟常量类都只有 Value 一个声明属性：TConstantBool 2（1 值，空 #106674）、TConstantInteger 72（71 值，空 #160）、TConstantFloat 115（114 值，空 #194）、TConstantWideString 9（9 值）；TConstantLocalisationToken 是其中唯一的 LocalisationHash 类型且 12/12 非空。"
+    ],
+    "referenced_by": [
+      "TIntrinsicCall_3Param.Param1：25 条边 / 25 个不同节点 / 11 个不同 token（25 个被引用的 3Param 中每一个的 Param1 都是 token，then 分支）。按 token 的 Param1 边数：#113906 1、#113909 4、#113917 3、#113944 1、#113949 3、#113994 1、#113998 4、#114012 1、#114045 1、#114049 4、#114097 2。",
+      "TIntrinsicCall_3Param.Param2：5 条边 / 5 个不同节点 / 2 个不同 token：#114097 Exceptional ×4（#114050、#114056、#114061、#114102 的 Param2）、#114046 Very small ×1（#113995.Param2）。",
+      "合计 30 条对象引用边，全部来自 TIntrinsicCall_3Param；25 个目标节点 / 25 个不同 3Param；12/12 token 有入边，0 个无引用，0 条出边。按 token 总边数：#114097 6（Param1 2 + Param2 4，4 个不同节点）、#113909 4、#113998 4、#114049 4、#113917 3、#113949 3，其余 6 个各 1。无 TActionCall、TPinnableValue、TIntrinsicCall_2Param、TFunctionDeclaration 等其它类的直接边。",
+      "25 个 3Param 节点全部入度 1：5 个根 ← #113877 的 5 个直连字段（Size #113882 / ECM #113883 / Stabilizer #113886 / Optics #113887 / Sealth #113888），20 个嵌套节点 ← 上一级 Param2；25 个节点彼此不共享。5 个节点 then/else 都指 token：#113995（Small / Very small）、#114050（Exceptional / Exceptional）、#114056（Very good / Exceptional）、#114061（Exceptional / Exceptional）、#114102（Very good / Exceptional）。",
+      "五条链（token 引用数 / 3Param 节点数）：SizeTokenEvaluable 5/4（#113906 Very big、#113944 Big、#113994 Medium(SIZE_N)、#114045 Small、#114046 Very small）；ECMTokenEvaluable 6/5（#113909 Bad、#113949 Medium、#113998 Good、#114049 Very good、#114097 Exceptional×2）；StabilizerTokenEvaluable 6/5（#113917 None、#113909 Bad、#113949 Medium、#113998 Good、#114049 Very good、#114097 Exceptional）；OpticsTokenEvaluable 7/6（#113917 None、#113909 Bad、#114012 Poor、#113949 Medium、#113998 Good、#114049 Very good、#114097 Exceptional）；SealthTokenEvaluable 6/5（#113917 None、#113909 Bad、#113998 Good、#114049 Very good、#114097 Exceptional×2）。",
+      "间接上游：TModernWarfareUnitDescriptorResource #113877（唯一实例，32 属性，TOPO 顶层，0 条对象入边）的 5 个字段；其对象图闭包 374 个对象（TIntrinsicCall_2Param 130、TIntrinsicCall_3Param 114、TConstantFloat 46、TConstantInteger 21、TGetFromContext_Float 17、本类 12、TAlias 9、TConstantWideString 9、TFunctionCall 5、TFunctionDeclaration 5、TGetFromContext_String 3、TGetFromContext_I32 2、TModernWarfareUnitDescriptorResource 1），含全部 12 个 token。此闭包没有单位/TDepictionTemplate 等对象。",
+      "非对象引用的同值使用（不算入边）：#113877 的 MapStabilizerAndOpticsTokenToIndexColor（7 条 key）与 MapSealthTokenToIndexColor（5 条 key）以原始 LocalisationHash 为 key（值 UInt32 0..4）；TTypeUnitModuleDescriptor.CIWS 32 件、Training 6 件也直接用同样的 hash 值。全库这 12 个 hash 共出现 62 次原始 LocalisationHash 值 = 12 个 token.Value + 50 次外部使用（CIWS 32、Training 6、map key 7+5）。"
+    ],
+    "in_t34": "0：Unit_T34_85M #19914 的全对象图 BFS 295 个对象，0 个 TConstantLocalisationToken，且不含宿主 #113877；T-34 的模块表/链不经过本类。宿主是另一个 TOPO 顶层单例资源，与单位图隔离。"
+  },
+  "distribution": {
+    "instances": 12,
+    "class_id": 273,
+    "prop_id": 1578,
+    "fill": "Value 12/12（fill 1.0）；每个实例恰 1 个属性；0 个空对象；无 ClassNameForDebug",
+    "top_level": 0,
+    "id_range": "113906–114097",
+    "distinct_hashes": 12,
+    "distinct_us_texts": 11,
+    "hash_min_max": [
+      49870,
+      2013873985565
+    ],
+    "hash_families": {
+      "size": [
+        "SIZE_VB",
+        "SIZE_B",
+        "SIZE_N",
+        "SIZE_S",
+        "SIZE_VS"
+      ],
+      "rating": [
+        "NONE",
+        "BAD",
+        "POOR",
+        "NORMAL",
+        "GOOD",
+        "VGOOD",
+        "EXCE"
+      ]
+    },
+    "tokens": [
+      {
+        "id": 113906,
+        "value": 2013873985548,
+        "hex_le": "0C583EE4D4010000",
+        "key": "SIZE_VB",
+        "us": "Very big",
+        "tc": "極大",
+        "refs": 1,
+        "param1": 1,
+        "param2": 0,
+        "fields": [
+          "SizeTokenEvaluable"
+        ],
+        "sites": [
+          "SizeTokenEvaluable:#113882.Param1"
+        ]
+      },
+      {
+        "id": 113909,
+        "value": 49870,
+        "hex_le": "CEC2000000000000",
+        "key": "BAD",
+        "us": "Bad",
+        "tc": "不佳",
+        "refs": 4,
+        "param1": 4,
+        "param2": 0,
+        "fields": [
+          "ECMTokenEvaluable",
+          "StabilizerTokenEvaluable",
+          "OpticsTokenEvaluable",
+          "SealthTokenEvaluable"
+        ],
+        "sites": [
+          "ECMTokenEvaluable:#113883.Param1",
+          "StabilizerTokenEvaluable:#113918.Param1",
+          "OpticsTokenEvaluable:#113920.Param1",
+          "SealthTokenEvaluable:#113922.Param1"
+        ]
+      },
+      {
+        "id": 113917,
+        "value": 6395407,
+        "hex_le": "0F96610000000000",
+        "key": "NONE",
+        "us": "None",
+        "tc": "無",
+        "refs": 3,
+        "param1": 3,
+        "param2": 0,
+        "fields": [
+          "StabilizerTokenEvaluable",
+          "OpticsTokenEvaluable",
+          "SealthTokenEvaluable"
+        ],
+        "sites": [
+          "StabilizerTokenEvaluable:#113886.Param1",
+          "OpticsTokenEvaluable:#113887.Param1",
+          "SealthTokenEvaluable:#113888.Param1"
+        ]
+      },
+      {
+        "id": 113944,
+        "value": 31466781004,
+        "hex_le": "4CF9905307000000",
+        "key": "SIZE_B",
+        "us": "Big",
+        "tc": "大",
+        "refs": 1,
+        "param1": 1,
+        "param2": 0,
+        "fields": [
+          "SizeTokenEvaluable"
+        ],
+        "sites": [
+          "SizeTokenEvaluable:#113907.Param1"
+        ]
+      },
+      {
+        "id": 113949,
+        "value": 26196669142,
+        "hex_le": "D672711906000000",
+        "key": "NORMAL",
+        "us": "Medium",
+        "tc": "適中",
+        "refs": 3,
+        "param1": 3,
+        "param2": 0,
+        "fields": [
+          "ECMTokenEvaluable",
+          "StabilizerTokenEvaluable",
+          "OpticsTokenEvaluable"
+        ],
+        "sites": [
+          "ECMTokenEvaluable:#113910.Param1",
+          "StabilizerTokenEvaluable:#113960.Param1",
+          "OpticsTokenEvaluable:#114013.Param1"
+        ]
+      },
+      {
+        "id": 113994,
+        "value": 31466781016,
+        "hex_le": "58F9905307000000",
+        "key": "SIZE_N",
+        "us": "Medium",
+        "tc": "適中",
+        "refs": 1,
+        "param1": 1,
+        "param2": 0,
+        "fields": [
+          "SizeTokenEvaluable"
+        ],
+        "sites": [
+          "SizeTokenEvaluable:#113945.Param1"
+        ]
+      },
+      {
+        "id": 113998,
+        "value": 4560462,
+        "hex_le": "4E96450000000000",
+        "key": "GOOD",
+        "us": "Good",
+        "tc": "優秀",
+        "refs": 4,
+        "param1": 4,
+        "param2": 0,
+        "fields": [
+          "ECMTokenEvaluable",
+          "StabilizerTokenEvaluable",
+          "OpticsTokenEvaluable",
+          "SealthTokenEvaluable"
+        ],
+        "sites": [
+          "ECMTokenEvaluable:#113950.Param1",
+          "StabilizerTokenEvaluable:#114008.Param1",
+          "OpticsTokenEvaluable:#114059.Param1",
+          "SealthTokenEvaluable:#113967.Param1"
+        ]
+      },
+      {
+        "id": 114012,
+        "value": 6919772,
+        "hex_le": "5C96690000000000",
+        "key": "POOR",
+        "us": "Poor",
+        "tc": "差勁",
+        "refs": 1,
+        "param1": 1,
+        "param2": 0,
+        "fields": [
+          "OpticsTokenEvaluable"
+        ],
+        "sites": [
+          "OpticsTokenEvaluable:#113964.Param1"
+        ]
+      },
+      {
+        "id": 114045,
+        "value": 31466781021,
+        "hex_le": "5DF9905307000000",
+        "key": "SIZE_S",
+        "us": "Small",
+        "tc": "小",
+        "refs": 1,
+        "param1": 1,
+        "param2": 0,
+        "fields": [
+          "SizeTokenEvaluable"
+        ],
+        "sites": [
+          "SizeTokenEvaluable:#113995.Param1"
+        ]
+      },
+      {
+        "id": 114046,
+        "value": 2013873985565,
+        "hex_le": "1D583EE4D4010000",
+        "key": "SIZE_VS",
+        "us": "Very small",
+        "tc": "極小",
+        "refs": 1,
+        "param1": 0,
+        "param2": 1,
+        "fields": [
+          "SizeTokenEvaluable"
+        ],
+        "sites": [
+          "SizeTokenEvaluable:#113995.Param2"
+        ]
+      },
+      {
+        "id": 114049,
+        "value": 541431374,
+        "hex_le": "4E96452000000000",
+        "key": "VGOOD",
+        "us": "Very good",
+        "tc": "極佳",
+        "refs": 4,
+        "param1": 4,
+        "param2": 0,
+        "fields": [
+          "ECMTokenEvaluable",
+          "StabilizerTokenEvaluable",
+          "OpticsTokenEvaluable",
+          "SealthTokenEvaluable"
+        ],
+        "sites": [
+          "ECMTokenEvaluable:#113999.Param1",
+          "StabilizerTokenEvaluable:#114056.Param1",
+          "OpticsTokenEvaluable:#114102.Param1",
+          "SealthTokenEvaluable:#114016.Param1"
+        ]
+      },
+      {
+        "id": 114097,
+        "value": 4072271,
+        "hex_le": "4F233E0000000000",
+        "key": "EXCE",
+        "us": "Exceptional",
+        "tc": "非凡",
+        "refs": 6,
+        "param1": 2,
+        "param2": 4,
+        "fields": [
+          "ECMTokenEvaluable",
+          "StabilizerTokenEvaluable",
+          "OpticsTokenEvaluable",
+          "SealthTokenEvaluable"
+        ],
+        "sites": [
+          "ECMTokenEvaluable:#114050.Param1",
+          "ECMTokenEvaluable:#114050.Param2",
+          "StabilizerTokenEvaluable:#114056.Param2",
+          "OpticsTokenEvaluable:#114102.Param2",
+          "SealthTokenEvaluable:#114061.Param1",
+          "SealthTokenEvaluable:#114061.Param2"
+        ]
+      }
+    ],
+    "incoming_object_refs": {
+      "total": 30,
+      "distinct_3param_nodes": 25,
+      "by_param": {
+        "Param1": 25,
+        "Param2": 5
+      },
+      "by_owner_class": {
+        "TIntrinsicCall_3Param": 30
+      },
+      "tokens_referenced": "12/12",
+      "outgoing_object_refs": 0,
+      "nodes_with_both_branches_token": [
+        113995,
+        114050,
+        114056,
+        114061,
+        114102
+      ],
+      "node_indegree": "25/25 恰为 1（5 根 ← #113877 的 5 个字段，20 嵌套 ← 上一级 Param2）；节点之间不共享",
+      "total_token_uses_by_field": {
+        "SizeTokenEvaluable": 5,
+        "ECMTokenEvaluable": 6,
+        "StabilizerTokenEvaluable": 6,
+        "OpticsTokenEvaluable": 7,
+        "SealthTokenEvaluable": 6
+      }
+    },
+    "field_chains": [
+      {
+        "field": "SizeTokenEvaluable",
+        "getter": "parSize #113942",
+        "nodes": 4,
+        "token_refs": 5,
+        "branches": [
+          {
+            "node": 113882,
+            "condition": "parSize >= 0.1",
+            "then": "#113906 Very big",
+            "else": "#113907"
+          },
+          {
+            "node": 113907,
+            "condition": "(0.1 > parSize) & (parSize >= 0.05)",
+            "then": "#113944 Big",
+            "else": "#113945"
+          },
+          {
+            "node": 113945,
+            "condition": "(0.05 > parSize) & (parSize > -0.05)",
+            "then": "#113994 Medium [SIZE_N]",
+            "else": "#113995"
+          },
+          {
+            "node": 113995,
+            "condition": "(-0.05 >= parSize) & (parSize > -0.1)",
+            "then": "#114045 Small",
+            "else": "#114046 Very small"
+          }
+        ],
+        "effective": "p>=0.1 Very big；0.05<=p<0.1 Big；-0.05<p<0.05 Medium；-0.1<p<=-0.05 Small；else Very small（含 p<=-0.1、NaN）"
+      },
+      {
+        "field": "ECMTokenEvaluable",
+        "getter": "parECM #113946",
+        "nodes": 5,
+        "token_refs": 6,
+        "branches": [
+          {
+            "node": 113883,
+            "condition": "parECM >= -0.1",
+            "then": "#113909 Bad",
+            "else": "#113910"
+          },
+          {
+            "node": 113910,
+            "condition": "parECM >= -0.2",
+            "then": "#113949 Medium [NORMAL]",
+            "else": "#113950"
+          },
+          {
+            "node": 113950,
+            "condition": "parECM >= -0.3",
+            "then": "#113998 Good",
+            "else": "#113999"
+          },
+          {
+            "node": 113999,
+            "condition": "parECM >= -0.4",
+            "then": "#114049 Very good",
+            "else": "#114050"
+          },
+          {
+            "node": 114050,
+            "condition": "parECM >= -0.5",
+            "then": "#114097 Exceptional",
+            "else": "#114097 Exceptional"
+          }
+        ],
+        "effective": "p>=-0.1 Bad；-0.2<=p<-0.1 Medium；-0.3<=p<-0.2 Good；-0.4<=p<-0.3 Very good；else（含 p<-0.4、NaN）Exceptional。最后一条 >=-0.5 两分支相同，是冗余守卫"
+      },
+      {
+        "field": "StabilizerTokenEvaluable",
+        "getter": "parPourcentageTirDirectEnMouvement #113958；parStabilizer #114006",
+        "nodes": 5,
+        "token_refs": 6,
+        "branches": [
+          {
+            "node": 113886,
+            "condition": "parPourcentageTirDirectEnMouvement == 0.05f",
+            "then": "#113917 None",
+            "else": "#113918"
+          },
+          {
+            "node": 113918,
+            "condition": "parStabilizer > 2",
+            "then": "#113909 Bad",
+            "else": "#113960"
+          },
+          {
+            "node": 113960,
+            "condition": "parStabilizer >= 1.25",
+            "then": "#113949 Medium [NORMAL]",
+            "else": "#114008"
+          },
+          {
+            "node": 114008,
+            "condition": "parStabilizer >= 1.15",
+            "then": "#113998 Good",
+            "else": "#114056"
+          },
+          {
+            "node": 114056,
+            "condition": "parStabilizer < 1.15",
+            "then": "#114049 Very good",
+            "else": "#114097 Exceptional"
+          }
+        ],
+        "effective": "pct==0.05f → None（精确 float32 相等，优先于 stab）；否则 stab>2 Bad；1.25<=stab<=2 Medium；1.15<=stab<1.25 Good；stab<1.15 Very good；NaN 落到 else Exceptional（对有限实数末尾 Exceptional 不可达）"
+      },
+      {
+        "field": "OpticsTokenEvaluable",
+        "getter": "parOptics #114009（_ShortDatabaseName=parOptics，Name=parStabilizer）",
+        "nodes": 6,
+        "token_refs": 7,
+        "branches": [
+          {
+            "node": 113887,
+            "condition": "(parOptics >= #194 空 float≈0) & (parOptics < 40)",
+            "then": "#113917 None",
+            "else": "#113920"
+          },
+          {
+            "node": 113920,
+            "condition": "parOptics < 60",
+            "then": "#113909 Bad",
+            "else": "#113964"
+          },
+          {
+            "node": 113964,
+            "condition": "parOptics < 80",
+            "then": "#114012 Poor",
+            "else": "#114013"
+          },
+          {
+            "node": 114013,
+            "condition": "parOptics < 120",
+            "then": "#113949 Medium [NORMAL]",
+            "else": "#114059"
+          },
+          {
+            "node": 114059,
+            "condition": "parOptics < 170",
+            "then": "#113998 Good",
+            "else": "#114102"
+          },
+          {
+            "node": 114102,
+            "condition": "parOptics < 220",
+            "then": "#114049 Very good",
+            "else": "#114097 Exceptional"
+          }
+        ],
+        "effective": "若空 #194=0.0：0<=p<40 None；p<60（含 p<0）Bad；p<80 Poor；p<120 Medium；p<170 Good；p<220 Very good；else（p>=220、NaN）Exceptional。首档后的 <T 没有 >=0 下界，负值会落 Bad"
+      },
+      {
+        "field": "SealthTokenEvaluable",
+        "getter": "parSealth #113965（原拼写 Sealth，不是 Stealth）",
+        "nodes": 5,
+        "token_refs": 6,
+        "branches": [
+          {
+            "node": 113888,
+            "condition": "parSealth == 1",
+            "then": "#113917 None",
+            "else": "#113922"
+          },
+          {
+            "node": 113922,
+            "condition": "parSealth == 1.5",
+            "then": "#113909 Bad",
+            "else": "#113967"
+          },
+          {
+            "node": 113967,
+            "condition": "parSealth == 2",
+            "then": "#113998 Good",
+            "else": "#114016"
+          },
+          {
+            "node": 114016,
+            "condition": "parSealth == 2.5",
+            "then": "#114049 Very good",
+            "else": "#114061"
+          },
+          {
+            "node": 114061,
+            "condition": "parSealth == 3",
+            "then": "#114097 Exceptional",
+            "else": "#114097 Exceptional"
+          }
+        ],
+        "effective": "精确 ==：1 None；1.5 Bad；2 Good；2.5 Very good；3 或任何其它值（含 NaN、2.2）Exceptional；没有 Medium 档（原版数据没有）"
+      }
+    ],
+    "color_maps": {
+      "MapStabilizerAndOpticsTokenToIndexColor": {
+        "entries": 7,
+        "map": {
+          "6395407": 0,
+          "49870": 1,
+          "6919772": 1,
+          "26196669142": 2,
+          "4560462": 3,
+          "541431374": 3,
+          "4072271": 4
+        }
+      },
+      "MapSealthTokenToIndexColor": {
+        "entries": 5,
+        "map": {
+          "6395407": 0,
+          "49870": 1,
+          "4560462": 2,
+          "541431374": 3,
+          "4072271": 4
+        }
+      },
+      "note": "两张表在 #113877 上，key 是原始 LocalisationHash（不是 token 对象）；Size/ECM 没有本地 map。GOOD 在 Stab/Optics map=3 而在 Sealth map=2；VGOOD 两边=3。无 POOR→Sealth，无 NORMAL→Sealth。"
+    },
+    "raw_hash_uses_outside_tokens": {
+      "total": 50,
+      "TTypeUnitModuleDescriptor.CIWS": {
+        "total": 32,
+        "by_hash": {
+          "6395407": 15,
+          "26196669142": 6,
+          "4560462": 4,
+          "541431374": 3,
+          "49870": 3,
+          "4072271": 1
+        }
+      },
+      "TTypeUnitModuleDescriptor.Training": {
+        "total": 6,
+        "by_hash": {
+          "6395407": 6
+        }
+      },
+      "MapStabilizerAndOpticsTokenToIndexColor_keys": 7,
+      "MapSealthTokenToIndexColor_keys": 5,
+      "total_including_12_token_values": 62,
+      "note": "同值裸 hash 的其它消费者，不是对本类对象的引用；改 .dic 会牵动它们，改 token.Value 不会。"
+    },
+    "host_closure": {
+      "root": 113877,
+      "class": "TModernWarfareUnitDescriptorResource",
+      "objects": 374,
+      "tokens": 12,
+      "top": true,
+      "incoming_object_refs": 0,
+      "unique_instances": 1
+    },
+    "t34_closure": {
+      "root": 19914,
+      "objects": 295,
+      "tokens": 0,
+      "host_113877_reachable": false
+    },
+    "languages": {
+      "supported_release": 11,
+      "codes": [
+        "us",
+        "fr",
+        "ger",
+        "ita",
+        "spa",
+        "pol",
+        "ru",
+        "ukr",
+        "jpn",
+        "kor",
+        "tc"
+      ],
+      "hits": "11/11 语言 × 12/12 token，全部命中",
+      "us_file": "pc/localisation/us/localisation/interface_ingame.dic（909 个 TRAD 条目）",
+      "dev": "12/12 命中；两个 Medium hash 的 dev 文案都是 'Normal'",
+      "deprecated": "0/12 命中（该目录每语言只有 1 个键）",
+      "no_dic_in_this_install": [
+        "chi",
+        "da",
+        "fin",
+        "nor",
+        "swe",
+        "hol",
+        "anz",
+        "can",
+        "rfa",
+        "isr"
+      ]
+    }
+  },
+  "samples": [
+    "#113906 TConstantLocalisationToken { Value=2013873985548 } —— 按 moddingSuite 6-bit 解码 key=SIZE_VB，us .dic=Very big，tc=極大；唯一的入边是 #113882 SizeTokenEvaluable.Param1（parSize>=0.1 的 then 分支）。",
+    "#114012 { Value=6919772 } —— key=POOR，us=Poor；唯一入边是 #113964 OpticsTokenEvaluable.Param1（Optics 链第 3 条：parOptics<80，且前面 40/60 档不命中）。",
+    "#114046 { Value=2013873985565 } —— key=SIZE_VS，us=Very small；唯一入边是 #113995 SizeTokenEvaluable.Param2（最后一条 else：(-0.05>=p)&(p>-0.1) 不成立后的落点）。",
+    "#113949 { Value=26196669142 } = key=NORMAL，us=Medium；被 ECM #113910.Param1、Stabilizer #113960.Param1、Optics #114013.Param1 三条链共用，且是 MapStabilizerAndOpticsTokenToIndexColor 的 key(→2)。#113994 { Value=31466781016 } = key=SIZE_N，us 同样 Medium，只被 Size #113945.Param1 用；两者不可按文案合并。",
+    "#114097 { Value=4072271 } = key=EXCE，us=Exceptional；6 条入边：ECM #114050.Param1+Param2（同节点两分支都是它）、Stabilizer #114056.Param2、Optics #114102.Param2、Sealth #114061.Param1+Param2。",
+    "host field 例子：SizeTokenEvaluable #113882 = IF(parSize>=0.1){#113906 Very big}ELSE #113907；#113907 = IF((0.1>parSize)&(parSize>=0.05)){#113944 Big}ELSE #113945；……最终 #113995 的 else 是 #114046 Very small。五个字段的完整链见 distribution.field_chains。"
+  ],
+  "pitfalls": [
+    "不是模块：不在任何单位 Modules 表，/unit 模块表看不到；data/editor/project.json 中本类、TIntrinsicCall_3Param、宿主 #113877 均为 0，core/assemble_model.py 无表达式 op。不要试图从单位或模块挂接它；它只是 NDF Evaluable 树叶子。",
+    "Value 是 LocalisationHash（u64），不是字符串/文本。不要写 'Bad'、不要把英文文案塞进去；合法写法是十进制 u64（CLI hash:<u64>，JSON $hash 字段）。要改文字，必须改对应语言的 .dic。",
+    "两个 Medium 不是重复：`#113949` = 26196669142 = key NORMAL（ECM/Stabilizer/Optics 用，在颜色 map 中→2），`#113994` = 31466781016 = key SIZE_N（只 Size 用，不在任何颜色 map）。us 文案都为 Medium、dev 都为 Normal；按文案去重/互换会踩颜色索引。",
+    "共享叶子很热：改 Value 前先克隆。#114097 有 6 条边/4 个节点/4 字段；#113909、#113998、#114049 各 4 字段；#113917、#113949 各 3 字段。改共享 token 会影响多个评级的 all then/else 分支。",
+    "但 25 个 3Param 节点本身全部入度 1，五条链都是线性、两两不共享；只换某一分支的标签时，克隆 token 后重指该唯一父节点的 Param1/Param2 即可，不必克隆整条链。若要改条件阈值，那是 TConstantFloat/TConstantInteger（跨树共享很常见），不是本类。",
+    "颜色索引以 raw hash 为 key：Stabilizer/Optics 用 MapStabilizerAndOpticsTokenToIndexColor（7 条：NORMAL→2、GOOD→3、VGOOD→3、POOR→1、BAD→1、NONE→0、EXCE→4）；Sealth 用 MapSealthTokenToIndexColor（5 条：GOOD→2、VGOOD→3、BAD→1、NONE→0、EXCE→4）。Size/ECM 没有本地 map。换成未登记的新 hash 时颜色行为未测（可能缺失/默认）；换到已有 hash 时按那个 hash 的映射变。改 map 要改 UInt32 值。",
+    "改 .dic 译文是全局的，不是只改本类：7 个 rating hash 全部是 MapStabilizerAndOpticsTokenToIndexColor 的 key（5 个也在 MapSealthTokenToIndexColor 中）；其中 6 个（除 POOR）还以裸 LocalisationHash 出现在 TTypeUnitModuleDescriptor.CIWS（32 件），NONE 还出现在 Training（6 件，None）。例如把 49870 的 US 文案 Bad 改掉，4 个评级字段的 Bad 档和所有 CIWS=Bad 舰的卡面文字会一起变。",
+    "改 token.Value 不会改 CIWS/Training：它们存的是裸 hash 值，不是 token 引用。反过来改 .dic 文案会同时改它们。要单独改评级文案，请新建 hash + .dic 行 + token，再重指分支。",
+    "没有空 token 样本：12/12 都有 Value，0 个 0 属性实例、没有 Value=0。与 TConstantFloat(#194)/TConstantInteger(#160)/TConstantBool(#106674) 的空对象现象不同；不要照搬空常量做法，缺 Value 时行为未测。",
+    "别把本类当通用字符串常量：TConstantWideString 存内联 WideString（可被 2Param 的 == 比较），本类存的是 .dic hash，只当渲染标签用；Value 不能参与常规字符串比较。",
+    "本机真实支持语言是 11 个（us/fr/ger/ita/spa/pol/ru/ukr/jpn/kor/tc），不是旧稿的 21 个或 UNIT_AUTHORING_GUIDE 的 12 个；12 个 token 在 11 语言全命中。dev 另有 325 个 .dic 且也命中（Medium 两条都写 Normal）；deprecated 只有 1 个键，0 命中。chi/da/fin/nor/swe/hol/anz/can/rfa/isr 在本机没有 .dic。",
+    "12 条全在 `pc/localisation/<lang>/localisation/interface_ingame.dic`（US 909 行；由 TLocalisationDicoResource #115143 INTERFACE_INGAME.csv 登记），不是 unites.dic；不要改错文件。改文本后要重打包，且 11 个语言都改（如需要 dev 也改）。",
+    "Stabilizer/Sealth 有反直觉分支：Stabilizer 先精确比较 parPourcentageTirDirectEnMouvement==0.05f→None，否则 >2→Bad（值大反而差），再 >=1.25 Medium、>=1.15 Good、<1.15 Very good；末尾 Exceptional 对有限实数不可达（只有 NaN 等非数落 else）。Sealth 只用精确 ==1/1.5/2/2.5/3，其余（含 2.2）全 Exceptional，**没有 Medium 档**（不是漏 token，原版就没有）。",
+    "Optics 首档是 (parOptics >= #194 空 float≈0) & (parOptics <40)，后续只有 <60/<80/…没有 >=0：负值会落 Bad。另 #114009 的 _ShortDatabaseName=parOptics 而 Name=parStabilizer，若引擎按 Name 读则 Optics 的 7 个比较实际读的是 stabilizer（疑似原版复制 bug，未测）；不要在这两处未测就改。",
+    "Sealth 的拼写在原版数据就是 Sealth（字段 SealthTokenEvaluable、getter parSealth、MapSealthTokenToIndexColor），不是 Stealth；搜索时用原拼写。",
+    "本类没有同名 RTTI 符号；只能由 TTypedIfThenElse<TLocalisationToken>/TTypedEvaluableConstant<TLocalisationToken>/TFixedTypeConstant<TLocalisationToken> 旁证其在 Evaluable 家族。不要把类型化模板类名当作已验证的 NDF 类 C++ 对应。"
+  ],
+  "evidence": [
+    "schema_reference.json · TConstantLocalisationToken：objects=12；唯一 prop `Value` 类型 LocalisationHash，used=12/total=12/fill=1.0，samples ['Very big','Bad','None']。直接读 data/ndf/everything.ndfbin：class_id=273，声明属性仅 prop_id=1578 `Value`；12 个实例每个恰 1 属性，无 ClassNameForDebug，全部 top=false；0 个空对象。",
+    "全部 12 个 Value：113906=2013873985548（0x1D4E43E580C；LE 0C583EE4D4010000）、113909=49870、113917=6395407、113944=31466781004、113949=26196669142、113994=31466781016、113998=4560462、114012=6919772、114045=31466781021、114046=2013873985565、114049=541431374、114097=4072271。12 个 u64 互不相同；min 49870，max 2013873985565；16–41 bit。",
+    "hash→key 解码：按 archive/.../moddingSuite/Util/Utils.cs:112–138 的 CreateLocalisationHash 6-bit 打包（0-9→1..10，A-Z→11..36，_→37，a-z→38..63，最多 8 字符，左到右）反解，12/12 往返一致：SIZE_VB=2013873985548、BAD=49870、NONE=6395407、SIZE_B=31466781004、NORMAL=26196669142、SIZE_N=31466781016、GOOD=4560462、POOR=6919772、SIZE_S=31466781021、SIZE_VS=2013873985565、VGOOD=541431374、EXCE=4072271。这也解释了两个 Medium 是不同 key：NORMAL vs SIZE_N。",
+    ".dic 解析：core.game_data.GameData()+schema_audit.load_dic_index('us') → 325 个 .dic / 11,992 键，12/12 命中；12 条全在 pc\\localisation\\us\\localisation\\interface_ingame.dic（909 行 TRAD）。11 个受支持语言 us/fr/ger/ita/spa/pol/ru/ukr/jpn/kor/tc 各 12/12；dev 12/12（两条 Medium 都='Normal'）；deprecated 0/12。chi 等在本机没有语言目录。TLocalisationDicoResource #115143（DicoToken 20808250831，FileName GameData:/Localisation/INTERFACE_INGAME.csv）登记该词典。",
+    "引用统计（对象引用）：30 条边 / 25 个不同 TIntrinsicCall_3Param；Param1 25 条、Param2 5 条；全部 12/12 token 有入边，0 个无引用；0 条出边；0 个 top。30 条边的所有权类均为 TIntrinsicCall_3Param；其他类为 0。",
+    "按 token 的总入边/节点：113906 1/1、113909 4/4、113917 3/3、113944 1/1、113949 3/3、113994 1/1、113998 4/4、114012 1/1、114045 1/1、114046 1/1、114049 4/4、114097 6/4。5 个 3Param 两个分支都是 token：113995（114045→114046）、114050（114097→114097）、114056（114049→114097）、114061（114097→114097）、114102（114049→114097）。",
+    "25 个 token 相关 3Param 的入边：每个恰 1 条。5 个根由 #113877 字段指入：113882←SizeTokenEvaluable、113883←ECMTokenEvaluable、113886←StabilizerTokenEvaluable、113887←OpticsTokenEvaluable、113888←SealthTokenEvaluable；其余 20 个 ← 上一级 Param2（113907←113882、113945←113907、113995←113945；113910←113883、113950←113910、113999←113950、114050←113999；113918←113886、113960←113918、114008←113960、114056←114008；113920←113887、113964←113920、114013←113964、114059←114013、114102←114059；113922←113888、113967←113922、114016←113967、114061←114016）。无节点共享。",
+    "字段分布（节点 / token 边 / 不同 token）：Size 4/5/5；ECM 5/6/5；Stabilizer 5/6/6；Optics 6/7/7；Sealth 5/6/5。各 token 用到的字段见 distribution.tokens；完整条件链见 distribution.field_chains（由原始 2Param 节点复核：阈值 0.1、0.05、-0.05、-0.1；ECM -0.1/-0.2/-0.3/-0.4/-0.5；Stabilizer 0.05、2、1.25、1.15；Optics 40/60/80/120/170/220；Sealth 1/1.5/2/2.5/3 与 #194 空 float）。",
+    "宿主 #113877（TModernWarfareUnitDescriptorResource）：唯一实例、32 属性、top=true、0 条对象入边；5 个 token 根是它的 5 个直连字段。其对象闭包 374 个 / 13 类：TIntrinsicCall_2Param 130、TIntrinsicCall_3Param 114、TConstantFloat 46、TConstantInteger 21、TGetFromContext_Float 17、TConstantLocalisationToken 12、TAlias 9、TConstantWideString 9、TFunctionCall 5、TFunctionDeclaration 5、TGetFromContext_String 3、TGetFromContext_I32 2、TModernWarfareUnitDescriptorResource 1。全部 12 个 token 在此闭包内。",
+    "T-34 #19914 全对象图 BFS：295 个对象，0 个 TConstantLocalisationToken，且 #113877 不可达。反向闭包：12 个 token 的祖先都只在 #113877 的 374 对象闭包内，没有 TUniteAuSolDescriptor / TDepictionTemplate；因此单位图里看不到它们的引用。",
+    "颜色 map（#113877 的 MapList，key=LocalisationHash，value=UInt32）：MapStabilizerAndOpticsTokenToIndexColor 7 条 = 6395407→0、49870→1、6919772→1、26196669142→2、4560462→3、541431374→3、4072271→4；MapSealthTokenToIndexColor 5 条 = 6395407→0、49870→1、4560462→2、541431374→3、4072271→4。POOR 只在 Stab/Optics map；NORMAL 不在 Sealth map；Size/ECM 无本地 map。",
+    "同一批 hash 的裸 LocalisationHash 使用：TTypeUnitModuleDescriptor.CIWS 32 件（6395407 None×15、26196669142 Medium×6、4560462 Good×4、541431374 Very good×3、49870 Bad×3、4072271 Exceptional×1）；Training 6 件（6395407 None×6）；两张 map 的 key 7+5。总 62 次（含 12 个 token.Value），外部 50 次。它们不是 TConstantLocalisationToken 对象引用。",
+    "RTTI：archive/shelved/reverse_engineering/re_rtti.txt 未检出 TConstantLocalisationToken/TConstantWideString 等 NDF 类同名符号；有 TTypedIfThenElse<TLocalisationToken>（15181）、TFixedTypeConstant<TLocalisationToken>（15240）、TTypedEvaluableConstant<TLocalisationToken>（15310）、TTypedEvaluableMapFromConstants<TLocalisationToken>（14360–14361）等，位于 Evaluable@Eugen。",
+    "兄弟常量类实测：TConstantBool 2（1 值，空 #106674）、TConstantInteger 72（71 值，空 #160）、TConstantFloat 115（114 值，空 #194）、TConstantWideString 9（9 值）、TConstantLocalisationToken 12（12 值，无空对象）；五类都只声明 Value。TConstantLocalisationToken 与 TConstantWideString 的 id 都落在现代战争 UI 区块（本类 113906–114097；WideString 114027–114221）。",
+    "编辑面：data/editor/project.json 对 TConstantLocalisationToken/TIntrinsicCall_3Param/113877/SizeTokenEvaluable 的字符串计数均 0；core/assemble_model.py 无 IntrinsicCall/Evaluable/Localisation 相关 op；core/unit_editor.py parse_value 支持 hash:<u64>（第 51–52 行），但 project 无本类与表达式宿主。",
+    "交叉核对：docs/modules/deep/TConstantFloat.md:254/259 的 TConstantLocalisationToken 12 对象、30 条入引用（Param1 25/Param2 5）与本次复算一致；TIntrinsicCall_3Param.md 附录 B（491–509 行）的 12 个 hash/文案与两张 map 值一致；TGetFromContext_Float.md 附录 A（415–419 行）的 5 字段公式一致；TTypeUnitModuleDescriptor.md:75–76/232 的 CIWS 32 件/6 种 hash 与本次一致（Good=4E96450000000000、Medium=D672711906000000）。",
+    "社区/文档：WGRD Mod Toolkit parameters/text-settings.md、interface.md、guides/translations.md 只讲翻译字段/语言行，无本类或 Evaluable 条目；rd_mod 的 docs 与 Toolkit 全文 grep TConstantLocalisationToken/EvaluableIntrinsics/SizeTokenEvaluable/ECMTokenEvaluable = 0。web_search（TConstantLocalisationToken、EvaluableIntrinsics、SIZE_VB、LocalisationToken Wargame、Wargame Red Dragon token modding）无字段级结果；TK3600 cheat sheet 的 CIWS 原始 hash（Good=4E96450000000000、Medium=D672711906000000）与本库一致。"
+  ],
+  "sources": [
+    "docs/modules/DEEP_PLAN.md §2（深度档案字段/验收标准）",
+    "data/reports/schema_reference.json · TConstantLocalisationToken（objects=12, Value LocalisationHash used=12/12 fill=1.0, samples [Very big,Bad,None]）与 TModernWarfareUnitDescriptorResource（objects=1, 32 属性）",
+    "data/ndf/everything.ndfbin（只读解析；126,019 对象 / 375 类；本档全部计数/闭包/入边均出自此库，core/ndf.py）",
+    "data/reports/schema_classes.json（375 类含本类）与 data/reports/ndf_dictionary.json（n=TConstantLocalisationToken, o=12, p[0]=Value/LocalisationHash/100%, curated meaning `值`）",
+    "docs/UNIT_SCHEMA.md:394（TConstantLocalisationToken 12 / 1 属性 / Value）、:411（TConstantWideString 9）",
+    "docs/modules/03-visual.md:246–259（旧浅层仅借 TConstantFloat 节提到本类 12/30；无本类专节）",
+    "docs/modules/00-overview.md §3（T-34 链、共享与单位化总则）",
+    "docs/NDF_DATA_GRAMMAR.md §1.2–1.4（LocalisationHash=0x1D/u64；.dic TRAD；五种标识）与 §5.1",
+    "docs/UNIT_AUTHORING_GUIDE.md §1.4（LocalisationHash 与 WideString 的区别）、§2.2（everything 规模）、§3.8（.dic 文本层/改法；旧稿此处称 12 种语言，实测 11 受支持语言+dev/deprecated）",
+    "docs/modules/deep/TIntrinsicCall_3Param.md / .json（ifte 解码、124 节点/21 根字段、§2.3–2.5 的 Param1/Param2 类型、§3.2 的 5 个 TokenEvaluable 字段、§5.3 五字段公式、附录 B 12 token 文案与两张 map）",
+    "docs/modules/deep/TGetFromContext_Float.md §3.2、附录 A（415–419 行；5 个 token 字段的 getter 与 8 个 UI 字段公式）、#114009 名称冲突",
+    "docs/modules/deep/TConstantFloat.md:246–259、TConstantInteger.md:278–280 等兄弟常量档案（12 对象/30 边、各常数类计数及空对象）",
+    "docs/modules/deep/TTypeUnitModuleDescriptor.md:75–76, 226–232（Training/CIWS 为显示标签；CIWS 32 件分布；同一批 hash）",
+    "docs/modules/deep/TLocalisationDicoResource.md:48–57, 160–166, 206（11 个受支持语言、3,575 个 .dic、TRAD 结构、翻译改法、新 token 的 sha256/extend_dictionary 指引）",
+    "docs/modules/deep/TWargameLabelModuleDescriptor.md §7.2（304–309 行；rd_mod token(name)=sha256[:8]&((1<<60)-1) 生成新 hash 并 extend_dictionary）",
+    "archive/shelved/reverse_engineering/re_rtti.txt:15181,15240,15310,14360–14361（TLocalisationToken 的类型化 Evaluable 模板；无同名 NDF 类符号）",
+    "archive/shelved/projects/_ref/moddingSuite-master/moddingSuite/Util/Utils.cs:112–138（CreateLocalisationHash 6-bit 打包；本档据此反解出 SIZE_*/BAD/NORMAL/EXCE 等 key）",
+    "archive/research/WGRD-Mod-Toolkit-src/Mod-SDK-Public/src/content/docs/parameters/text-settings.md:6–13、parameters/interface.md:35、guides/translations.md:22–26（译文按语言行编辑；无 Evaluable/token 专条）",
+    "https://github-wiki-see.page/m/TK3600/Wargame-Red-Dragon-modding-wiki/wiki/TK3600's-cheat-sheets （社区 cheat sheet；CIWS hash Good=4E96450000000000、Medium=D672711906000000，与本库 #113998/#113949 的 LE 字节一致）",
+    "archive/shelved/bigmek_data/schema/class_schema_all.json（TConstantLocalisationToken objects=12, property_count=1, Value LocalisationHash occurrences=12）",
+    "data/editor/project.json（本类/TIntrinsicCall_3Param/#113877 均 0）与 core/unit_editor.py:33–69（hash: 语法）、core/assemble_model.py（无表达式 op）",
+    "pc/localisation/{us,fr,ger,ita,spa,pol,ru,ukr,jpn,kor,tc}/localisation/interface_ingame.dic（只读 .dic；US 909 行）+ dev 目录 325 个 .dic；core.schema_audit.load_dic_index 解出 12/12",
+    "web_search 关键词：TConstantLocalisationToken、EvaluableIntrinsics、SIZE_VB、Wargame Red Dragon token modding、LocalisationToken Wargame —— 无该类字段级公开文档；archive/research/rd_mod-src 与 WGRD-Mod-Toolkit-src 全文 grep 相关类名/Evaluable 均 0"
+  ],
+  "tests": [
+    {
+      "id": "T-CLT-01",
+      "status": "not_run",
+      "what": "单档换标签（Value 决定文案）：测试副本克隆 #114012（Poor，Value=6919772；仅被 Optics #113964.Param1 引用），把克隆 Value 改成 49870（BAD），只把 #113964.Param1 指向克隆；向 OpticsTokenEvaluable #113887 的上下文喂 parOptics=70（60≤p<80 档）。",
+      "result": "未运行。预期 Optics 该档由 Poor 变 Bad；两份色索引都是 1（POOR→1、BAD→1），颜色应不变。验证显示由 Value hash 经 .dic 决定、单档可改而不动其它字段。"
+    },
+    {
+      "id": "T-CLT-02",
+      "status": "not_run",
+      "what": "共享叶子全局 + CIWS 不联动：测试副本只把 #113909.Value 从 49870 改成 4560462（GOOD；不 clone token、不改分支）；分别喂命中首档 Bad 的输入：ECM parECM=0、Stabilizer parStabilizer=2.5 且 Pourcentage≠0.05、Optics parOptics=50、Sealth parSealth=1.5。同时查一艘原版 CIWS=Bad 的舰。",
+      "result": "未运行。预期四个字段的 Bad 档都变成 Good（Stabilizer/Optics 色索引可能 1→3、Sealth 1→2；ECM 无 map 待观察）；CIWS=Bad 的舰仍显示 Bad（它存裸 hash 49870，不是 token 引用）。验证共享 token 与裸 hash 消费的分离。"
+    },
+    {
+      "id": "T-CLT-03",
+      "status": "not_run",
+      "what": "两个 Medium 的 hash 区别：把 Stabilizer #113960.Param1 的 #113949（NORMAL，26196669142，色 map→2）改成克隆的 #113994（SIZE_N，31466781016，us 同为 Medium，不在 map）；向 StabilizerTokenEvaluable #113886 喂 parStabilizer=1.3（1.25≤p≤2，pct≠0.05）。",
+      "result": "未运行。预期文案仍 Medium（同 .dic 文本）；若色索引从 2 变缺失/默认，则证实颜色按 raw hash 查 map；若仍 2，需查是否按文案/其它键。无论结果都说明不能按文案把两个 Medium 合并。"
+    },
+    {
+      "id": "T-CLT-04",
+      "status": "not_run",
+      "what": ".dic 文案影响全局：在测试副本的 US interface_ingame.dic 里只把 hash=49870 的文本 Bad 改成 TESTBAD（不动 NDF）；看 ECM/Stabilizer/Optics/Sealth 的 Bad 档、32 艘 CIWS 里 Bad 的 3 艘，以及另一种语言（如 tc）。",
+      "result": "未运行。预期四字段的 Bad 与 3 艘 CIWS=Bad 都显示 TESTBAD（共用一个 .dic 键）；tc 仍显示原 Bad；不见其它文案变。验证 .dic 是全局文本层、不是 token 对象专属。"
+    },
+    {
+      "id": "T-CLT-05",
+      "status": "not_run",
+      "what": "新 hash/新 token 链路：用 6-bit 打包生成新 key TESTBAD = 2078184882894（0x1E3DD78C2CE）；在 US（及 tc）interface_ingame.dic 加一行该 hash→`Test label`；克隆 #114012 并把 Value=2078184882894、把 Optics #113964.Param1 指向它；喂 parOptics=70。另做 B：同步在 #113877.MapStabilizerAndOpticsTokenToIndexColor 加 2078184882894→1。",
+      "result": "未运行。预期 A 显示 Test label，色索引因 map 无该键而缺失/默认（结果记录）；B 显示同文案且色索引为 1。验证新建本地化键/新 token 路径及 map 是否必须同步。"
+    },
+    {
+      "id": "T-CLT-06",
+      "status": "not_run",
+      "what": "缺 Value 与 Value=0：克隆 #114012（或 #114049）成两个变体：A 删除 Value（0 属性）；B Value=0（无 .dic 条目）。分别把 #113964.Param1（Optics 60–80）或 #114013.Param1（Optics 80–120）指过去，喂相应 p。",
+      "result": "未运行。原版 12/12 有值且无空对象/0 值样本；观察显示为空白、回退原 token、报错还是崩溃，决定新建 token 能否省略 Value（不要在原版共享对象上做）。"
+    },
+    {
+      "id": "T-CLT-07",
+      "status": "not_run",
+      "what": "边界 token 流向验证（按本档 field_chains）：Size 喂 -0.1、-0.05、0.05、0.1；Optics 喂 -1、0、39.99、40、59.99、60、80、120、170、220；Sealth 喂 1、1.5、2、2.2、2.5、3；Stabilizer 喂 pct=0.05 与 stab=1.0/1.15/1.25/2.0/2.5/NaN。",
+      "result": "未运行。预期 Size：Very small/Small/Big/Very big；Optics：-1→Bad、0与39.99→None、40→Bad、60→Poor、80→Medium、120→Good、170→Very good、220→Exceptional；Sealth：None/Bad/Good/Exceptional/Very good/Exceptional；Stabilizer：None/Very good/Good/Medium/Medium/Bad/Exceptional。若边界不符则修 field_chains。"
+    }
+  ],
+  "open_questions": [
+    "NDF 类 TConstantLocalisationToken 与 C++ RTTI 的精确对应：re_rtti 无同名符号；同类型有 TFixedTypeConstant<TLocalisationToken>（15240）与 TTypedEvaluableConstant<TLocalisationToken>（15310）两种候选，另有 TTypedIfThenElse<TLocalisationToken>（15181）。哪一个是本类的运行时类型、是否继承 Evaluable，需二进制/反编译证据。",
+    "运行时显示路径未测：是否 UI 直接把 token.Value 当 LocalisationHash 查 .dic；颜色是否按 raw hash 查 #113877 的 MapStabilizerAndOpticsTokenToIndexColor / MapSealthTokenToIndexColor（而不是按 token 对象/文案）。静态上 key 类型是 LocalisationHash、map 无对象引用，但没有执行证据。",
+    "Size/ECM 的颜色从哪里来？#113877 只有 Stabilizer/Optics 与 Sealth 两张 map；Size/ECM 的 token 无本地 map，可能由 UI 代码硬编码或用别处的规则；未找到。",
+    "Value 缺失/非法/未在 .dic 登记的新 hash 的默认行为：12/12 都有 Value，原版无空 token、无 Value=0 样本；新 hash 查不到文案时是空白、回退、报错还是取 hash 本身未知（T-CLT-05/06）。",
+    "两个 Medium 的语义：6-bit 解码给出 key NORMAL（rating）与 SIZE_N（size），dev 文案都为 Normal、正式 us 都为 Medium；引擎是否只按 hash 查文案与 map，是否会区分这两个 key 的语义，未知。",
+    "#113877 是 TOPO 顶层、0 入边的单例资源；UI 在哪些界面/模式下读取它的 5 个 TokenEvaluable（单位信息面板？军械库？是否只现代战争模式？）未验证；#113877 的同名资源是否由引擎按类扫描加载亦未知。",
+    "#114009 的 _ShortDatabaseName=parOptics 与 Name=parStabilizer 冲突：Optics 的 7 个比较都指它；若引擎读 Name，整条 Optics 链实际用的是 parStabilizer，上述 Optics 阈值表要换输入。TGetFromContext_Float 的 gfcf_t01 已列，本类无法自证。",
+    "改标签是否绝对只影响显示？#113877 是 UI 资源、字段名是 *TokenEvaluable，像是纯显示；但并未运行验证它不参与任何逻辑/排序/评分。CIWS/Training 的标签性有文档旁证，本类没有。",
+    "原版 5 条链的不对称是设计还是残留？Stabilizer 的 Exceptional else 对有限实数不可达、>2→Bad 的反向档位、pct==0.05f 精确比较；Sealth 没有 Medium 档且只接受精确 1/1.5/2/2.5/3（2.2→Exceptional）；ECM 最后一档两分支同 token、>=-0.5 冗余。是否另有运行时特例未知。",
+    "本档只统计 data/ndf/everything.ndfbin；全 VFS 有 12,093 个 .ndfbin（含 271 张场景脚本等），是否还有别的 TConstantLocalisationToken 实例/宿主未扫描；同时未解析可能在 EXE 里硬编码的 token 或颜色。",
+    "新建 token 是否需要加入 TOPO 或注册表：原版 12 个 token 均 top=false、只靠对象引用到达；直接新建 leafless/未引用对象是否会被引擎接受、是否必须重指分支，未测。",
+    "不同语言缺条目时回退到哪种语言：11 个受支持语言都命中 12/12；dev 命中；若只改一个语言或新 hash 只加一种语言，实际显示什么未测。",
+    "hash 生成依据：原版 12 个 hash 与 moddingSuite 的 6-bit 打包（CreateLocalisationHash）完全吻合；但游戏是否只按一张 .dic 表查（与生成算法无关）以及 6-bit 短键将来是否仍允许新增，未知；rd_mod 的新 token 用 sha256[:8]&((1<<60)-1)，与旧键命名空间可能并存。"
+  ],
+  "dossier_author": "deep-constloc",
+  "updated": "2026-12-21"
+}

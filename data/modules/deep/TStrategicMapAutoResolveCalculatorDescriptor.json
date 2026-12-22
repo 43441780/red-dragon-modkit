@@ -1,0 +1,292 @@
+{
+  "class": "TStrategicMapAutoResolveCalculatorDescriptor",
+  "title_zh": "战略地图自动解析计算器描述符",
+  "status": "needs_user",
+  "confidence": "确定",
+  "confidence_note": "实例数/声明属性/引用图/94 对象闭包/7 条公式 = 确定（everything.ndfbin 只读全量重算，schema 一致）；类名语义来自 schema/reference 字段名、EXE 字符串与 RTTI TSingleton；引擎何时调用、结果怎么消费、round 行为是推断/未实测。",
+  "summary": "战略地图自动结算（Army General auto-resolve）的评分公式单例：全库只有 1 个实例 #113，top-level、0 入边；7 个 `*Evaluable` 字段全部指向 `TFunctionCall`，闭包 94 个对象。它把两营的 morale / cohesion / deckValue / typeValue / 支援 pawn 数合成 5 项 partial，再 `clamp(round(p), −5, 5)`。当前实际权重：morale ×1、cohesion ×1、deckValue ×3、typeValue 恒 0（Code 是空常量）、supportBonus ±1。不是单位模块；/unit 不可达，仅经 3 个共享常量与 T-34 闭包相交。",
+  "what_it_does": "它是战略地图（Army General）自动结算的评分计算器描述符，不是单位模块：全库只有 #113 一个实例，位于 TOPO 顶层、0 条对象入边；RTTI 把类标为 `Eugen::IA::TStrategicMapAutoResolveCalculatorDescriptor` 并带 `Eugen::Meta::TSingleton<...>`（re_rtti.txt:9046–9047），EXE 字符串里紧邻类名/字段名的还有 `AutoResolveBattleResolutionTable`、`AutoResolveBattleKillRatio` 等自动结算常量（仅语境旁证，schema 中找不到这些字段）。7 个只读 ObjectReference 字段各接一个 `TFunctionCall`（#114–#120），经各自的 `TFunctionDeclaration`（MoralEvaluator / CohesionEvaluator / DeckValueEvaluator / TypeValueEvaluator / SupportBonusEvaluator / PartialResultEvaluator / TotalEvaluator）的 `Code` 求值：先算 `(first − second) × (max == 0 ? 0 : 1.0 / max)` 的士气 / 凝聚力 / 牌组值（权重 1 / 1 / 3），TypeValue 恒 0、SupportBonus 按支援 pawn 数比较给 ±1 或 0，`PartialResult` 五项相加，`Total` 对 partial 先 round 再夹到 [−5, 5]（IF 链，round 节点 #196）。全部公式由 everything.ndfbin 的 AST 只读重算；引擎何时调用、结果如何进入战斗未实测。",
+  "how_to_use": "不是单位模块，不能 add_unit_module：T-34-85M #19914 闭包 295 对象里 0 个本类 / 0 个 TFunctionCall / TFunctionDeclaration / TAlias；data/editor/project.json 只有 1 unit + 206 modules，没有本类与这些表达式类（但它经 T-34 的 TPinnableValue 引用了 3 个共享常量 #102 / #160 / #180，见 pitfalls）。当前 /unit 看不到也改不了本类，只能用通用 NDF 表编辑器 / `core/ndf_edit.py` 的 NdfEditor（标量同尺寸）或 lead 的测试副本写回通道（结构改动用 `core/deep_clone.py`、`core/ndf_build.py`；写回容器见 `core/edat_write.py`）。\n读法：`#113.TotalEvaluable` → `#120 TFunctionCall` → `Function` → `#147 TFunctionDeclaration 'TotalEvaluator'` → `Code` → `#173 TIntrinsicCall_3Param`（ifte）→ `#183/#185` 分支 → `#196 TIntrinsicCall_1Param` round（Intrinsic IMPR[37] = $/System/EvaluableIntrinsics/round）→ `#174 TAlias partialEvaluation`。\n改法（先 clone 再只重接目标槽）：① 改权重只改各 Evaluator 公式末尾的乘数常量：#148.Param1 / #152.Param1 都是 #102=1（36 条入边 / 34 父，不能原地动）；#156.Param1 = #178=3（39 父）。② 改限幅：#184=5（15 父）与 #198=−5（2 父，均在 TotalEvaluator 内）必须先 clone，且 #198 同时是阈值与分支返回值。③ 改输入：TGetFromContext_*.Name 是上下文键文本（FirstBattalionMoral…PartialEvaluation，EXE 字符串里同名）；改 Name 前先 clone getter。④ 换公式：改 TFunctionCall.Function 指向另一个 TFunctionDeclaration 时必须 Arity / 类型匹配（原版无错配样本）。⑤ TypeValue 是空 TConstantInteger #160（默认 0）且 3 个 float 参数是死参数——改那 3 个 getter 不影响结果；要启用必须换 #136.Code（未验证）。\n写回只改测试副本，原版 everything.ndfbin 不要动；改完先重新解析验证 7 条 OREF 与闭包。",
+  "key_fields": [
+    {
+      "name": "MoralEvaluable",
+      "type": "ObjectReference（0xBBBBBBBB；目标类 TFunctionCall）",
+      "meaning": "士气评分项。→ TFunctionCall #114 → Function #124 `MoralEvaluator` → Code #148。公式：`((firstBattalionMoral − secondBattalionMoral) × IF(maxBattalionMoral == 0){0} ELSE {1.0 / maxBattalionMoral}) × 1`。三个 I32 getter：FirstBattalionMoral / SecondBattalionMoral / MaxBattalionMoral（#121/#122/#123；Variability 是 IMPR[29] = $/Variability/Fx，不是 TRAN[29]）。",
+      "typical": "唯一值 → #114（_ShortDatabaseName = `BinopCall_\"[]\"`；函数 MoralEvaluator；Code #148 2Param；末尾权重 #102=1）。7/7 字段全填（fill 1.0），无 Unset。",
+      "edit_tip": "字段名/类型不能改。换权重：clone #102（TConstantInteger 1）后只重接 #148.Param1——#102 全库 36 条边 / 34 个不同父（含 #96/#100 等），不能原地改。换输入键：clone 后改 #121–#123 的 Name，不要改别名 #149–#151（它们同时被 #124.Params 与 Code 引用）。max == 0 的守卫把除零变 0；max 为负的语义未验证。"
+    },
+    {
+      "name": "CohesionEvaluable",
+      "type": "ObjectReference（0xBBBBBBBB；目标类 TFunctionCall）",
+      "meaning": "凝聚力评分项。→ TFunctionCall #115 → Function #128 `CohesionEvaluator` → Code #152。与 Moral 同形：`((firstBattalionCohesion − secondBattalionCohesion) × IF(maxBattalionCohesion == 0){0} ELSE {1.0 / maxBattalionCohesion}) × 1`。三个 I32 getter #125/#126/#127：First/Second/MaxBattalionCohesion。",
+      "typical": "唯一值 → #115（CohesionEvaluator；Code #152 2Param；权重 #102=1）。闭包 17 对象（与 Moral 同形）。",
+      "edit_tip": "同 Moral：权重槽是 #152.Param1 → #102（共享 34 父），必须 clone。输入/别名 #153–#155；getter #125–#127。max == 0 守卫在 #189 → #201/#202。"
+    },
+    {
+      "name": "DeckValueEvaluable",
+      "type": "ObjectReference（0xBBBBBBBB；目标类 TFunctionCall）",
+      "meaning": "牌组值（DeckValue）评分项。→ TFunctionCall #116 → Function #132 `DeckValueEvaluator` → Code #156。与 Moral 同形但末尾乘 **3**：`((firstBattalionDeckValue − secondBattalionDeckValue) × IF(maxBattalionDeckValue == 0){0} ELSE {1.0 / maxBattalionDeckValue}) × 3`。三个 I32 getter #129/#130/#131：First/Second/MaxBattalionDeckValue。",
+      "typical": "唯一值 → #116（DeckValueEvaluator；Code #156；权重 #178=3）。是三项归一化差里唯一有放大系数的一项（理论上 ±3）。",
+      "edit_tip": "权重 #178=3 是全局热常量（39 条入边 / 39 父、882 个 TOP 根可达），不能原地改；先 clone 再只重接 #156.Param1。别名 #157–#159；getter 改名可换键（clone 后）。守卫在 #191 → #203/#204。"
+    },
+    {
+      "name": "TypeValueEvaluable",
+      "type": "ObjectReference（0xBBBBBBBB；目标类 TFunctionCall）",
+      "meaning": "类型价值评分项。→ TFunctionCall #117 → Function #136 `TypeValueEvaluator`。Code = #160（**空 TConstantInteger**，无 Value 属性 → 默认 0）；3 个 float 形参 #161/#162/#163（first/second/maxBattalionTypeValue:float）只出现在 Params，不在 Code 里（死参数）。3 个 float getter #133/#134/#135（First/Second/MaxBattalionTypeValue）仍被 #117.EffectiveParams 引用，但不参与求值 → 该项当前恒 0。",
+      "typical": "唯一值 → #117（TypeValueEvaluator；**17 个 TFunctionDeclaration 中唯一 Code 根不是 TIntrinsicCall 的**：Code=#160 空 TConstantInteger）。",
+      "edit_tip": "改 #133–#135 的 Name 不改变结果（Code 不读 TAlias）。要启用类型值，得给 #136 换 Code（可参照 Moral 的归一化公式克隆一棵 AST，3 个 float 参数对得上）——未验证。绝不要改 #160 的 Value：它是 38 条边 / 36 个不同父的全局 0 常量（含本闭包 7 条边）。"
+    },
+    {
+      "name": "SupportBonusEvaluable",
+      "type": "ObjectReference（0xBBBBBBBB；目标类 TFunctionCall）",
+      "meaning": "支援奖励项。→ TFunctionCall #118 → Function #139 `SupportBonusEvaluator` → Code #164（3Param ifte）：`IF(firstBattalionSupportPawnNumber > secondBattalionSupportPawnNumber){1.0} ELSE IF(firstBattalionSupportPawnNumber < secondBattalionSupportPawnNumber){−1.0} ELSE {0.0}`。两个 U32 getter：#137/#138 First/SecondBattalionSupportPawnNumber。只按大小给符号：多者 +1，少者 −1，相等 0；不按数量比例。",
+      "typical": "唯一值 → #118（SupportBonusEvaluator；Code #164 3Param ifte；+1.0=#180、−1.0=#193、0.0=#194 空 float）。闭包 13 对象。",
+      "edit_tip": "改幅度：#164 的 +1.0 用 #180（20 父共享，必须 clone）；−1.0 用 #193（单父，可原地改）；0.0 用 #194（19 父共享，不能动）。改比较方向：交换 #179 的 Param0/Param1（#165/#166 是形参别名）。"
+    },
+    {
+      "name": "PartialResultEvaluable",
+      "type": "ObjectReference（0xBBBBBBBB；目标类 TFunctionCall）",
+      "meaning": "中间合计项。→ TFunctionCall #119 → Function #145 `PartialResultEvaluator` → Code #167：2Param `+` 的左结合链，`((((moralEvaluation + cohesionEvaluation) + deckValueEvaluation) + typeValueEvaluation) + supportBonusEvaluation)`。5 个 float getter #140–#144：MoralEvaluation / CohesionEvaluation / DeckValueEvaluation / TypeValueEvaluation / SupportBonusEvaluation。",
+      "typical": "唯一值 → #119（PartialResultEvaluator；Code #167 2Param '+'；5 个别名 #168–#172；5 个 TGetFromContext_Float 实参）。无权重，纯相加。",
+      "edit_tip": "这里只是加法，没有权重；加权要改上游 Evaluator 或重写这棵树（先 clone）。上下文键带 'Evaluation' 后缀，不是 'Evaluator'，别拼错。"
+    },
+    {
+      "name": "TotalEvaluable",
+      "type": "ObjectReference（0xBBBBBBBB；目标类 TFunctionCall）",
+      "meaning": "最终限幅项。→ TFunctionCall #120 → Function #147 `TotalEvaluator` → Code #173（3Param ifte）：`IF(5 < round(partialEvaluation)){5} ELSE IF(round(partialEvaluation) < −5){−5} ELSE {round(partialEvaluation)}` = clamp(round(p), −5, 5)。p 来自 #146 TGetFromContext_Float `PartialEvaluation`；round 是 #196 TIntrinsicCall_1Param（Intrinsic 是 IMPR[37] = $/System/EvaluableIntrinsics/round，Param → #174 partialEvaluation:float），同一 #196 在公式里被引用 3 次。",
+      "typical": "唯一值 → #120（TotalEvaluator；Code #173 3Param ifte → #183/#184/#185）。结果范围 [−5, 5] 的整数（推測：round 返整数）；若 partial 超出则饱和。",
+      "edit_tip": "改限幅边界：5 = #184（15 父，其中 13 条在公式外，不能原地改）；−5 = #198（2 父，均本公式 #185.Param1 与 #197.Param1，同一对象既是阈值又是分支返回值，改一处两边都变，要分离就 clone）。改 round 要改 #196（3 个落点）或换节点；round 的具体取整模式未验证。"
+    }
+  ],
+  "relations": {
+    "references": [
+      "7 条出边 → 7 个不同 TFunctionCall：#114 MoralEvaluable、#115 CohesionEvaluable、#116 DeckValueEvaluable、#117 TypeValueEvaluable、#118 SupportBonusEvaluable、#119 PartialResultEvaluable、#120 TotalEvaluable。0 悬空。属性 prop_id 151–157 与名字一一对应。",
+      "7 个 TFunctionCall 各自 → TFunctionDeclaration（#124 / #128 / #132 / #136 / #139 / #145 / #147）→ Code（#148 / #152 / #156 / #160 / #164 / #167 / #173）→ 内建调用 / 常量 / 别名组成的 AST。",
+      "闭包 94 对象（含 #113），129 条引用边。构成：TIntrinsicCall_2Param 23、TAlias 20、TGetFromContext_I32 9、TGetFromContext_Float 9、TFunctionCall 7、TFunctionDeclaration 7、TIntrinsicCall_3Param 7、TConstantInteger 5、TConstantFloat 3、TGetFromContext_U32 2、TStrategicMapAutoResolveCalculatorDescriptor 1、TIntrinsicCall_1Param 1。",
+      "各根闭包大小：114=17、115=17、116=17、117=9、118=13、119=16、120=11（均含 TFunctionCall 本身）。",
+      "共享：跨 7 个 call 的共享仅靠 6 个全局常量 —— TConstantInteger #102=1（闭包内 2 条：148/152）、#160=空（7：136/187/189/191/199/201/203）、#178=3（1：156）、TConstantFloat #180=1.0（4：164/200/202/204）、TConstantInteger #184=5（2：173/183）、#194=空 float（1：181）；另 #196 round 只在本 Total 公式内 3 处共享，#198=−5 2 处，#193=−1.0 1 处。",
+      "外部共享度（全库 OREF 入边，边/不同父）：#102 36/34（7715 个 TOP 根可达）、#160 38/36（7242）、#178 39/39（882）、#180 20/20（6012）、#184 15/15（731）、#194 19/19（22）、#193 1、#198 2、#196 3（后三者 TOP 根只有 #113）。",
+      "闭包内除上述共享常量与 TAlias 外，每个节点都只有 1 个父；TAlias 的 2–3 个父是本函数的 Params + Code 内部正常复用（#174 2 父：147.Params[0] 与 196.Param）。"
+    ],
+    "referenced_by": [
+      "全库 126,019 个对象的全部 ObjectReference（含 List / MapList / Map 递归）有 0 条指向 #113。",
+      "#113 在 TOPO 顶层集合中（top=True；全库 30,258 个顶层对象之一），也是闭包内唯一 top-level 对象。",
+      "RTTI 旁证：Eugen::IA::TStrategicMapAutoResolveCalculatorDescriptor 与 Eugen::Meta::TSingleton<...>（re_rtti.txt:9046–9047）说明它是元数据单例，由引擎按单例定位而不是靠对象引用。",
+      "闭包内 #114–#120 的入边分别只有 #113 一条，无第二宿主。",
+      "T-34 等 units：0 个本类对象；T-34-85M #19914 闭包 295 里只有共享常量 #102 / #160 / #180 3 个交集，不含本类任何表达式节点。"
+    ],
+    "in_t34": "无。T-34-85M #19914 的 295 对象闭包 0 个本类 / 0 个这 7 个 TFunctionCall / 0 个 TFunctionDeclaration / TAlias；仅因共享常量 #102（1）、#160（空）、#180（1.0）与本闭包有 3 个交集。data/editor/project.json（1 unit + 206 modules）0 个本类 / TFunctionCall / TFunctionDeclaration / TIntrinsicCall / TAlias / TGetFromContext（但含这 3 个共享常量，来自 T-34 动作模块的 TPinnableValue）。core/assemble_model.py 的 op 没有表达式构造；/unit 当前看不到也改不了。"
+  },
+  "distribution": {
+    "instances": 1,
+    "ids": [
+      113
+    ],
+    "class_id": 26,
+    "property_ids": {
+      "MoralEvaluable": 151,
+      "CohesionEvaluable": 152,
+      "DeckValueEvaluable": 153,
+      "TypeValueEvaluable": 154,
+      "SupportBonusEvaluable": 155,
+      "PartialResultEvaluable": 156,
+      "TotalEvaluable": 157
+    },
+    "props_fill": {
+      "MoralEvaluable": 1.0,
+      "CohesionEvaluable": 1.0,
+      "DeckValueEvaluable": 1.0,
+      "TypeValueEvaluable": 1.0,
+      "SupportBonusEvaluable": 1.0,
+      "PartialResultEvaluable": 1.0,
+      "TotalEvaluable": 1.0
+    },
+    "top_level": 1,
+    "top_level_total": 30258,
+    "incoming_edges": 0,
+    "outgoing_edges": 7,
+    "closure_size": 94,
+    "closure_edges": 129,
+    "closure_by_class": {
+      "TIntrinsicCall_2Param": 23,
+      "TAlias": 20,
+      "TGetFromContext_I32": 9,
+      "TGetFromContext_Float": 9,
+      "TFunctionCall": 7,
+      "TFunctionDeclaration": 7,
+      "TIntrinsicCall_3Param": 7,
+      "TConstantInteger": 5,
+      "TConstantFloat": 3,
+      "TGetFromContext_U32": 2,
+      "TStrategicMapAutoResolveCalculatorDescriptor": 1,
+      "TIntrinsicCall_1Param": 1
+    },
+    "root_closure_sizes": {
+      "114": 17,
+      "115": 17,
+      "116": 17,
+      "117": 9,
+      "118": 13,
+      "119": 16,
+      "120": 11
+    },
+    "top_level_roots_containing_class": 1,
+    "t34_closure_size": 295,
+    "t34_closure_has_class": 0,
+    "t34_intersection_ids": [
+      102,
+      160,
+      180
+    ],
+    "object_counts": {
+      "classes": 375,
+      "properties": 1996,
+      "objects": 126019,
+      "top_level": 30258,
+      "strings": 30362,
+      "trans": 16219,
+      "impr_slots": 328
+    },
+    "pre_restore_snapshot_same": true
+  },
+  "samples": [
+    "唯一实例 #113 的 7 个字段：MoralEvaluable → #114、CohesionEvaluable → #115、DeckValueEvaluable → #116、TypeValueEvaluable → #117、SupportBonusEvaluable → #118、PartialResultEvaluable → #119、TotalEvaluable → #120（全是 TFunctionCall；每个字段全库只有这 1 个值）。",
+    "MoralEvaluable：#114 → #124 MoralEvaluator → Code #148 `(((@firstBattalionMoral − @secondBattalionMoral) × IF((@maxBattalionMoral == 0)){0}ELSE{(1.0 / @maxBattalionMoral)}) × 1)`；getter #121/#122/#123 I32：First/Second/MaxBattalionMoral。CohesionEvaluator #128/#152 同形（First/Second/MaxBattalionCohesion），DeckValueEvaluator #132/#156 同形但末尾 ×3（First/Second/MaxBattalionDeckValue）。",
+    "SupportBonusEvaluable：#118 → #139 → #164 `IF((@firstBattalionSupportPawnNumber > @secondBattalionSupportPawnNumber)){1.0}ELSE{IF((@firstBattalionSupportPawnNumber < @secondBattalionSupportPawnNumber)){−1.0}ELSE{0.0}}`；getter #137/#138 U32：First/SecondBattalionSupportPawnNumber。",
+    "TypeValueEvaluable：#117 → #136 TypeValueEvaluator；Code = #160 空 TConstantInteger（无 Value）；Params = #161/#162/#163（float）；EffectiveParams = #133/#134/#135 Float：First/Second/MaxBattalionTypeValue → 不参与求值（死参数），该项恒 0（推断）。",
+    "PartialResultEvaluable：#119 → #145 → #167 2Param `+` 左结合链，5 个 float getter #140–#144：MoralEvaluation / CohesionEvaluation / DeckValueEvaluation / TypeValueEvaluation / SupportBonusEvaluation。",
+    "TotalEvaluable：#120 → #147 TotalEvaluator → #173 3Param ifte `IF(5 < round(@partialEvaluation)){5}ELSE{IF(round(@partialEvaluation) < −5){−5}ELSE{round(@partialEvaluation)}}` = clamp(round(p), −5, 5)；#196 1Param round（Intrinsic IMPR[37] = $/System/EvaluableIntrinsics/round；Param → #174 partialEvaluation:float），同一 #196 被引用 3 次；getter #146 Float：PartialEvaluation（大写 E）。",
+    "数值推演（假定 round = 四舍五入到最近整数，未实测）：Moral 60/40/100 → (60−40)×(1/100)×1 = 0.20；Cohesion 45/55/100 → −0.10；DeckValue 80/40/100 → (80−40)×(1/100)×3 = 1.20；TypeValue = 0；SupportPawn 3/1 → +1.00；partial = 2.30 → round = 2 → Total = 2（在 [−5, 5] 内）。",
+    "边界推演：partial=4.6 → round 5 → 5<5 假 → 5；5.6 → 6 → 5<6 真 → 5；−4.6 → −5 → 不下于 −5 → −5；−5.6 → −6 → −6<−5 真 → −5。夹在 [−5, 5] 内闭合。",
+    "共享：闭包 94 对象、129 条边；7 棵公式只共用 6 个全局常量（#102/#160/#178/#180/#184/#194）与本公式内的 #196/#198/#193；无第二个宿主。",
+    "T-34-85M #19914 闭包 295 对象 0 个本类；与 #113 闭包交集 3 个：#102(1)、#160(空)、#180(1.0)——来自 T-34 动作 TPinnableValue（parTerrain/parScale/parInitialShotDelay/parShotCount/parWaitBetweenShot）。"
+  ],
+  "pitfalls": [
+    "**不是单位模块，也不在 /unit**：全库 1 个实例、top-level、0 入边；不是 module、不在任何 Modules；T-34-85M 闭包 0 个本类 / TFunctionCall / TFunctionDeclaration / TIntrinsicCall / TAlias。data/editor/project.json 无本类与这些表达式类；core/assemble_model.py 无表达式构造 op。别用 add_unit_module 挂它。",
+    "**共享常量是最大坑**：本闭包跨 7 个公式共享 6 个全局常量：#102=1（36 边 / 34 父，7715 个 TOP 根可达）、#160=空（38 / 36，7242 根）、#178=3（39 / 39，882 根）、#180=1.0（20 / 20，6012 根）、#184=5（15 / 15，731 根）、#194=空 float（19 / 19，22 根）。这些都不是本类私有；原地改会波及全库其它公式 / 动作 / 单位字段。先 clone 再重接本公式槽。",
+    "**#102 / #160 / #180 还在 /unit 的 T-34-85M 派生 TPinnableValue 里**（project.json 已导入）：#102 经 tpinnablevalue_102825 parTerrain / 94124 parScale 等；#160 经 102822 parInitialShotDelay / 102840 parShotCount 等；#180 经 102820 parShotCount / 102833 parWaitBetweenShot 等（在 tactiondescriptorlauncheffetonsousmobile_94119 / 94121 / 94674、tactioncall_102835 / 103352 等下方）。在 /unit 顺手改这些常量会静默地改自动结算权重（以及 T-34 动作参数）。",
+    "**Intrinsic / Variability 不是 TRAN 下标，是 IMPR import slot**：本闭包全部 Variability raw 29 → $/Variability/Fx（不是旧档 TRAN[29] 'System'）；Intrinsic raw 30–38 → $/System/EvaluableIntrinsics/{ifte, IntrinsicOperatorMul, IntrinsicOperatorGreater, IntrinsicOperatorAdd, IntrinsicOperatorSub, IntrinsicOperatorDiv, IntrinsicOperatorLesser, round, IntrinsicOperatorEqual}。n.trans[30]='EvaluableIntrinsics'、n.trans[31]='ifte' 等是错位一格的假名（E-004）。写回要保留 raw slot，n.trans 字面仅 display。",
+    "**#198=−5 同一对象同时当比较阈值和 THEN 分支的返回值**（#197.Param1 与 #185.Param1）；改它会同时改阈值与饱和值，要分离必须 clone。#184=5 同理（#183.Param0 阈值 + #173.Param1 返回值），且 #184 还有 13 条公式外入边。",
+    "**#196 round 在同一 Total 公式里被引用 3 次**（#183.Param1 / #197.Param0 / #185.Param2），改 #196 的 Param / Intrinsic 会三处同变。round 的取整模式、负数 / NaN 行为、输出类型未知（半走离零 vs 半到偶）；不要假设 0.5→1。",
+    "**TypeValueEvaluator 的 Code 是空 TConstantInteger #160，3 个 float 形参是死参数**：#133/#134/#135（First/Second/MaxBattalionTypeValue）虽还在 #117.EffectiveParams 里，但 Code 不读别名 → 恒 0（推断）。改它们不改结果；想把 typeValue 打开必须换 #136.Code；不要把 #160 的 Value 设成数（38 条入边）。",
+    "**#117 → #136 Code 根类型是 TConstantInteger；#136 是 17 个函数中唯一非 TIntrinsicCall 的 Code**；别按其它 6 个的函数模板假设它的结构。",
+    "**#114–#120 各自只有一个父 #113，但共享本闭包内常量；#174 是总函数的形参（#147.Params[0] 与 #196.Param 2 父），#149–#172 是各函数 Params 与公式里的别名（2–3 父），不是可随便改的常量。**",
+    "**TFunctionCall._ShortDatabaseName 全是 `BinopCall_\"[]\"`（STRG 13），不是函数名；真名在 TFunctionDeclaration._ShortDatabaseName（MoralEvaluator / … / TotalEvaluator）**。",
+    "**别把 schema 的自动中文释义当铁证**：Cohesion / DeckValue / Moral 的“直译”来自字段名；PartialResult / SupportBonus 标 auto-partial，unknown_tokens 非空。字段名、EXE 字符串与公式才是证据；TypeValueEvaluator 是唯一没有公式证据（恒 0）的一个。",
+    "**max == 0 → 0 的除零守卫**在三处（#187 → #199/#200、#189 → #201/#202、#191 → #203/#204）。max=0 时结果 0；若 max 为负，1.0/max 会得负，公式没防——未验证 max 的合法范围。",
+    "**乘数常量是 TConstantInteger 1 和 3（非 float）**：float 公式里乘 int 常量，原版接受；别按“类型不一致”去改。",
+    "**空 TConstant 无 Value 属性**：#160（TConstantInteger）与 #194（TConstantFloat）是 0 属性空对象，按其它公式用法推断为 0 / 0.0；这是结构推断，没有直接 runtime 证据。",
+    "**0 入边 + 单例意味着没有别的对象 / 宿主指向它**：任何“找所有引用者”的搜索都会得 0；引擎靠 TSingleton 元数据（推断）。若复制一份新对象，可能不会有人调用（没有引用链），需运行期验证。",
+    "**跨字段共用 / 间接受影响**：改任意上游参数都会影响 Partial / Total 的最终值；Total 的限幅值来自 #184 / #198。不要只看一个字段。",
+    "**不要改 _ShortDatabaseName**：TFunctionCall / TFunctionDeclaration 的名字是标签；无证据表明引擎按名字查找（EXE 里 MoralEvaluator 等函数名 0 命中，仅 NDF STRG 有）。原版无改名样本。",
+    "**别混淆**：TStrategicMapEventPopupDescriptor、TStrategicMapZoneManagerDescriptor_MW 只是同前缀的别类，与本类无关；TModernWarfarePlayerXPCalculatorDescriptor #50、TModernWarfareUnitDescriptorResource #113877 是另两个 Evaluable 宿主，本类不引用它们（但 #50 也共享 #102=1）。",
+    "**没有实测**：所有调用时机、消费方式、UI / 交互、权重调整的实际效果都是推断；见 tests 与 open_questions。"
+  ],
+  "evidence": [
+    "schema_reference.json L2189–2289 → TStrategicMapAutoResolveCalculatorDescriptor：objects=1；7 props 全 used=1 / total=1 / fill=1.0，samples 全 ['-> TFunctionCall']；释义：CohesionEvaluable=凝聚力可评估项、DeckValueEvaluable=牌组值可评估项、MoralEvaluable=士气可评估项、PartialResultEvaluable=partialresult可评估项（auto-partial）、SupportBonusEvaluable=support加成可评估项（auto-partial）、TotalEvaluable=总评分项、TypeValueEvaluable=类型价值评分项。",
+    "data/ndf/everything.ndfbin（1,578,004 B；SHA-256 6B829A65C485346A03117F9074B1772198ACC3FC28195ABE923513B8799DC2C8）只读解析：375 类 / 1,996 属性 / 126,019 对象 / 30,258 TOPO / 30,362 STRG / 16,219 TRAN / 328 IMPR slot；class_id=26。",
+    "#113（TStrategicMapAutoResolveCalculatorDescriptor）：top=True；7 个属性恰是 151 MoralEvaluable→(114,16)、152 CohesionEvaluable→(115,16)、153 DeckValueEvaluable→(116,16)、154 TypeValueEvaluable→(117,16)、155 SupportBonusEvaluable→(118,16)、156 PartialResultEvaluable→(119,16)、157 TotalEvaluable→(120,16)；无缺属性、无 ClassNameForDebug、无未解析。",
+    "全量入边枚举（每个对象的 ObjectReference / List / MapList / Map 递归展开，全库 385,391 条有效 OREF 引用边）：指向 #113 的 0 条；30,258 个顶层对象里含本类的 top 根只有 #113 自己（1 个）。",
+    "闭包 BFS：#113 可达 94 对象、129 条边；类构成 TIntrinsicCall_2Param 23、TAlias 20、TGetFromContext_I32 9、TGetFromContext_Float 9、TFunctionCall 7、TFunctionDeclaration 7、TIntrinsicCall_3Param 7、TConstantInteger 5、TConstantFloat 3、TGetFromContext_U32 2、TStrategicMapAutoResolveCalculatorDescriptor 1、TIntrinsicCall_1Param 1；各根闭包 114=17、115=17、116=17、117=9、118=13、119=16、120=11。",
+    "公式由 Code AST 逐节点重读（不依赖旧档）：MoralEvaluator #124 Code #148 = ((firstBattalionMoral − secondBattalionMoral) × IF(maxBattalionMoral == 0){0}ELSE{1.0 / maxBattalionMoral}) × 1；CohesionEvaluator #128 Code #152 同形；DeckValueEvaluator #132 Code #156 同形但末尾 ×3；TypeValueEvaluator #136 Code #160 = 空 TConstantInteger（0）；SupportBonusEvaluator #139 Code #164 = if(first>second, 1.0, if(first<second, −1.0, 0.0))；PartialResultEvaluator #145 Code #167 = 5 个 Evaluation 的 + 链；TotalEvaluator #147 Code #173 = IF(5 < round(p)){5} ELSE IF(round(p) < −5){−5} ELSE {round(p)}。",
+    "20 个 getter 的 Name：I32 → First/Second/MaxBattalionMoral (#121–123)、First/Second/MaxBattalionCohesion (#125–127)、First/Second/MaxBattalionDeckValue (#129–131)；Float → First/Second/MaxBattalionTypeValue (#133–135)、Moral/Cohesion/DeckValue/TypeValue/SupportBonusEvaluation (#140–144)、PartialEvaluation (#146)；U32 → First/SecondBattalionSupportPawnNumber (#137/#138)。全部 getter 只有 Name + Variability 2 个属性（无 _ShortDatabaseName）。",
+    "IMPR 全量解析（ReferenceTree：off/size = n.section('IMPR')；节点 token, slot, count；子偏移 = node+12+rel；共 328 slot）：IMPR[29] = $/Variability/Fx；IMPR[30..38] = $/System/EvaluableIntrinsics/{ifte, IntrinsicOperatorMul, IntrinsicOperatorGreater, IntrinsicOperatorAdd, IntrinsicOperatorSub, IntrinsicOperatorDiv, IntrinsicOperatorLesser, round, IntrinsicOperatorEqual}；IMPR[182] = .../ToVector；266–268 = And/GreaterEqual/Or。本闭包 Variability 全为 raw 29、Intrinsic raw ∈ {30,31,32,33,34,35,36,37,38}，与上表一一对应 → 旧 n.trans[29]='System'、n.trans[30]='EvaluableIntrinsics' 等是错位读法（E-004）。",
+    "共享统计（全库 OREF 入边，边/不同父）：#102 TConstantInteger=1 → 36/34（闭包内 2：148,152；7715 个 TOP 根可达）；#160 空 TConstantInteger → 38/36（闭包内 7：136,187,189,191,199,201,203；7242 根）；#178 TConstantInteger=3 → 39/39（闭包内 1：156；882 根）；#180 TConstantFloat=1.0 → 20/20（闭包内 4：164,200,202,204；6012 根）；#184 TConstantInteger=5 → 15/15（闭包内 2：173,183；731 根）；#194 空 TConstantFloat → 19/19（闭包内 1：181；22 根）；#193=−1.0 1 父；#198=−5 2 父（185,197）；#196 round 3 父（183,185,197）。#193 / #196 / #198 的 TOP 根只有 #113。",
+    "T-34-85M #19914（TUniteAuSolDescriptor）闭包 295 对象：0 个 TStrategicMapAutoResolveCalculatorDescriptor、0 个 TFunctionCall / TFunctionDeclaration / TAlias / TIntrinsicCall；与 #113 闭包交集只有 [102, 160, 180] 3 个共享常量。data/editor/project.json（1 unit + 206 modules）不含本类 / TFunctionCall / TFunctionDeclaration / TIntrinsicCall / TAlias / TGetFromContext，但含这些常量（tconstantinteger_160、tconstantinteger_102、tconstantfloat_180）：来自 T-34 动作模块的 TPinnableValue —— tactiondescriptorlauncheffetonsousmobile_94119 / 94121 / 94674 与 tactioncall_102835 / 103352 等，字段如 parShotCount(#180)、parWaitBetweenShot(#180)、parInitialShotDelay(#160)、parTerrain(#102)、parScale(#102)。",
+    "EXE 字符串（data/orig/WarGame3.exe.orig，30,103,040 B，SHA-256 FE70E785B8961A4F579F49111D3F319863ACE0170395471C984591B50482ECDE）：类名 @22850080；字段 MoralEvaluable@22850128、CohesionEvaluable@22850144、DeckValueEvaluable@22850164、TypeValueEvaluable@22850184、SupportBonusEvaluable@22850204、PartialResultEvaluable@22850228、TotalEvaluable@22850252；上下文键 FirstBattalionMoral@22848696 … PartialEvaluation@22849152；附近（22832732–22833010）有 AutoResolveBattleFightingTypeValueTable / AutoResolveBattleResolutionTable / AutoResolveBattleKillRatio / AutoResolveBattleKillRatioForUC / AutoResolveBattleWinnerKilledUnitRatio（schema 0 命中，只是自动结算语境旁证）。",
+    "RTTI：archive/shelved/reverse_engineering/re_rtti.txt L9046 `.?AVTStrategicMapAutoResolveCalculatorDescriptor@IA@Eugen@@`，L9047 `.?AV?$TSingleton@VTStrategicMapAutoResolveCalculatorDescriptor@IA@Eugen@@$0A@@Meta@Eugen@@` → 类在 Eugen::IA，带 TSingleton 元数据（单例由引擎定位）。",
+    "快照：archive/builds/pre-restore/everything_live.ndfbin 同样是 1 个 #113、top=True、7 个 OREF (114..120)；旧 archive/shelved/bigmek_data/schema/component_audit.json count=1 / sample_ids=[113] / 7 props 各 count=1，class_schema_all.json L11260 同记录；archive/shelved/projects/editor/zh_labels.json L1755 标签就是英文类名（无中文名）。",
+    "IMPR 格式口径（E-001）：archive/research/WRG-Patcher-src/src/ndf/composition/wire/NativeValueLayout.h L94–99 判 0x09+0xaaaa 为 IMPORT；ReferenceTree.h L88–117 用 token/slot/count 遍历，子偏移 = offset+12+relative。本次独立解析与 328 slot 一致。",
+    "vfs_index.json：pc\\ndf\\patchable\\gfx\\everything.ndfbin 1,578,004 B（容器 131544\\NDF_Win.dat；md5 0f653347ca8b414c48162e294360810a）。",
+    "相关深档数字交叉一致：TIntrinsicCall_1Param 说 #113 闭包 94；TFunctionCall 说 7 call / 20 槽；TFunctionDeclaration 说 7 声明 / 20 槽（float 9、int 9、unsigned 2）；TAlias 说 20 别名 / 22 表达式边；TGetFromContext_* 说 9/9/2；TConstantInteger 说 #160 是 38 条入边的最强空常量。"
+  ],
+  "sources": [
+    "docs/modules/DEEP_PLAN.md §2（深度档案字段标准）",
+    "data/reports/schema_reference.json L2189–2289 → TStrategicMapAutoResolveCalculatorDescriptor（objects 1；7 props；used/total=1/1，fill=1.0；samples 全 '-> TFunctionCall'）",
+    "docs/UNIT_SCHEMA.md L501（TStrategicMapAutoResolveCalculatorDescriptor | 1 | 7 | 属性名列表）",
+    "docs/NDF_DATA_GRAMMAR.md §1.2–1.4（值类型、ObjectReference、TOPO、层级）",
+    "docs/modules/DEEP_ERRATA.md E-001 / E-004（0x09+0xAAAAAAAA = IMPR；Intrinsic / Variability 是 import slot，不是 TRAN 下标）",
+    "docs/modules/deep/TIntrinsicCall_1Param.json/.md（batch41：唯一 #196 round；#113→#120→#147→#173→#196；clamp(round(p),−5,5)；闭包 94）",
+    "docs/modules/deep/TIntrinsicCall_2Param.json/.md、TIntrinsicCall_3Param.json/.md（raw 30=ifte … 38=Equal 枚举模型；3Param ifte）",
+    "docs/modules/deep/TFunctionCall.json/.md、TFunctionDeclaration.json/.md、TAlias.json/.md（#113 的 7 call / 20 槽 / 闭包分解）",
+    "docs/modules/deep/TGetFromContext_Float.json/.md、TGetFromContext_I32.json/.md、TGetFromContext_U32.json/.md（#113 的 9/9/2 getter 与 Name 列表）",
+    "docs/modules/deep/TConstantInteger.json/.md、TConstantFloat.json/.md（#160/#102/#178/#184/#198 与 #180/#193/#194 的共享统计、空对象疑为 0）",
+    "data/ndf/everything.ndfbin（1,578,004 B；SHA-256 6B829A65…C2C8；375 类 / 1,996 属性 / 126,019 对象 / 30,258 TOPO / 328 IMPR slot）只读解析：core/ndf.py + 自写 BFS / AST / IMPR 脚本",
+    "data/reports/vfs_index.json（pc\\ndf\\patchable\\gfx\\everything.ndfbin，1,578,004 B，md5 0f653347ca8b414c48162e294360810a）",
+    "archive/builds/pre-restore/everything_live.ndfbin（同 1 个 #113，7 个 OREF 无差异）",
+    "archive/shelved/reverse_engineering/re_rtti.txt L9046–9047（TStrategicMapAutoResolveCalculatorDescriptor@IA@Eugen + TSingleton<...>）",
+    "data/orig/WarGame3.exe.orig（30,103,040 B；SHA-256 FE70…CDE）字符串：类名 @22850080；字段名 22850128 / 144 / 164 / 184 / 204 / 228 / 252；上下文键 22848696–22849152；AutoResolveBattle* @22832732–22833010",
+    "archive/research/WRG-Patcher-src/src/ndf/composition/wire/NativeValueLayout.h L94–99（0x09→0xaaaaaaaa 为 IMPORT）；.../ReferenceTree.h L88–117（IMPR / EXPR 树结构）",
+    "archive/shelved/bigmek_data/schema/component_audit.json（count=1、sample_ids=[113]、7 props）；class_schema_all.json L11260；archive/shelved/projects/editor/zh_labels.json L1755（无中文别名）",
+    "data/editor/project.json（1 unit + 206 modules；无本类 / TFunctionCall / TFunctionDeclaration / TIntrinsicCall / TAlias / TGetFromContext；含 6 条 T-34 动作 TPinnableValue 引用 #102/#160/#180）",
+    "core/assemble_model.py（op 只有 clone_unit / clone_module / add_ref / add_unit_module / set_prop / remove_unit_module / remove_ref / check，无表达式构造 op）",
+    "docs/modules/05-identity-logic.md、docs/modules/00-overview.md：查过，无本类相关（旧浅层未覆盖）；docs/modules/DEEP_COVERAGE.md L358 / L374（batch43 派工）",
+    "社区：archive/research/WGRD-Mod-Toolkit-src、rd_mod-src、WRG-Patcher-src 全树检索 AutoResolve / TFunctionCall / EvaluableIntrinsics / TIntrinsicCall / TotalEvaluator / StrategicMapAutoResolve 0 命中；GitHub wiki cheat sheet 无相关条目；web_search 三组关键词只返回通用攻略 / 无关结果。"
+  ],
+  "tests": [
+    {
+      "id": "TSARC-T01",
+      "status": "not_run",
+      "what": "基线与调用身份：在 Army General 选一场可自动结算的战斗前，用调试器在 #113 单例的 7 个 TFunctionCall 求值处（或 #147 TotalEvaluator 的 #173）设断点；跑一次自动结算，记录 7 个 Evaluable 是否被读、读取顺序、partial 与 Total 的值；另在非自动结算的战斗里观察是否不触发。",
+      "result": "未执行（不启动游戏）。预期：自动结算时该单例被调用，Total 落在 [−5,5]；若从不触发 → 可能仅某些战役/模式用，或另有消费路径。"
+    },
+    {
+      "id": "TSARC-T02",
+      "status": "not_run",
+      "what": "Moral 权重：在独立 mod clone #102（TConstantInteger 1）为新的 TConstantInteger=2，只把 #148.Param1 指向新对象（Moral 权重 ×2），其余不动；调试器读 MoralEvaluation 与 Partial/Total。同样再做一次只改 #152.Param1（Cohesion）。",
+      "result": "未执行。预期 Moral 的归一化差翻倍（如 0.2→0.4），partial/Total 相应变化；若不变 → 引擎不读这条槽、或读取了缓存/别的路径。先确认 #102 没被同闭包其它槽共享（闭包内只有 148/152 两处）。"
+    },
+    {
+      "id": "TSARC-T03",
+      "status": "not_run",
+      "what": "限幅范围：在测试副本把 #173 / #183 引用的 #184 克隆成 50、#185 / #197 的 #198 克隆成 −50（分别接回只属于本公式的槽）；制造 partial > 5 与 < −5 的对局，读 Total。",
+      "result": "未执行。预期 Total 从 [−5,5] 变 [−50,50]、round 仍在；若不变 → 夹取可能发生在别处或结果未被消费。注意 #184 原对象有 13 条公式外入边，不可原地改。"
+    },
+    {
+      "id": "TSARC-T04",
+      "status": "not_run",
+      "what": "TypeValue 恒 0 与启用：先读 #136.TypeValueEvaluator 的返回是否为 0（对应 #160 空常量）；再把 #136.Code 指向按 Moral 归一化公式克隆的 float 版 AST（保留 #161–#163 的 3 个 float 形参与 #133–#135 getter 绑定），重跑 auto-resolve。",
+      "result": "未执行。预期改前 TypeValueEvaluation=0 且改 3 个 type getter 无效；改 Code 后该项读取 getter 并影响 partial。若改 Code 后仍 0 → 可能 context 没填 type 键，或 Code 需要别的形状。"
+    },
+    {
+      "id": "TSARC-T05",
+      "status": "not_run",
+      "what": "SupportBonus 的 ±1：找两场只差支援 pawn 数（相等 / 一方多 1）的存档或调试器改上下文，读 SupportBonusEvaluation / Partial / Total；预期 first > second → +1.0，first < second → −1.0，相等 → 0.0（再经 round/clamp）。",
+      "result": "未执行。若相等时变成 0.0 且差 1 时 ±1.0，说明比的是数量符号而非比例；若数值级联（如差值/10）则说明读的是别的键。"
+    },
+    {
+      "id": "TSARC-T06",
+      "status": "not_run",
+      "what": "共享常量副作用（重要）：在 /unit 的 T-34 动作模块 TPinnableValue（如 parShotCount → tconstantfloat_180、parInitialShotDelay → tconstantinteger_160、parTerrain → tconstantinteger_102、parScale → #94124→#102）处改这些常量的值，观察 T-34 动作参数与 auto-resolve 的指标是否同时变化。",
+      "result": "未执行。预期两边同变（因为它们就是同一对象）：确认 /unit 中修改共享常量会静默影响自动结算；以此验证必须先 clone。"
+    },
+    {
+      "id": "TSARC-T07",
+      "status": "not_run",
+      "what": "round 取整模式：调试器在 #173 调用 / #196 处注入 partialEvaluation ∈ {0.5, 1.5, 2.5, −0.5, −1.5, −2.5, 4.5, 5.5}，读 Total；比较半走离零 / 半到偶 / floor / trunc 的预测。",
+      "result": "未执行。若 0.5→1、1.5→2、2.5→3 → 半离零；若 0.5→0、1.5→2、2.5→2 → 半到偶；若 0.5→0、−0.5→0（向零）→ trunc。同时确认输出是 int 还是 float、是否出现 −0。"
+    },
+    {
+      "id": "TSARC-T08",
+      "status": "not_run",
+      "what": "除零守卫：调试器把 MaxBattalionMoral / MaxBattalionCohesion / MaxBattalionDeckValue 传 0，确认 Moral / Cohesion / DeckValue 返回 0 而不崩溃；再传 −1、−100 看 1.0/max 是否得负值（守卫只判 ==0）。",
+      "result": "未执行。预期 max=0 → 0；负数若未被上游保证，可能出现负的归一化项（−1 / max 为负）。记录引擎是否 clamp 上下文值。"
+    }
+  ],
+  "open_questions": [
+    "何时 / 如何被调用：静态只有 1 个 top-level 单例、0 入边，未见 spawn / 脚本 / UI 引用。引擎是否在 Army General 的 auto-resolve 时调用？是否只在某些战役 / 模式调用？没有静态证据，需要断点 / 日志 / 运行期观察。",
+    "结果如何被消费：TotalEvaluator 返回 −5..5（推断）之后进哪里？是胜负概率、伤亡倍率、显示分值还是其它？EXE 里的 AutoResolveBattleResolutionTable / KillRatio 等常量只是相邻出现，没有找到 NDF 字段与 #113 的连接（schema 0 命中）。",
+    "上下文键的来源与语义：First / Second / MaxBattalion* 怎么算？First 是攻方还是玩家方？Max 是两者最大值还是编制上限？五个 *Evaluation 键是否由引擎先调用对应 Evaluator 算出再注入？是否按名字注入（像 #146 PartialEvaluation 与 #174 partialEvaluation 那样只差大小写）未验证。",
+    "TypeValue 恒 0 是否有意：Code=空 #160，3 个 float 形参 / 3 个 getter 都留着但未用。是未完成 / 禁用功能，还是本来想返回常数 0？空 TConstantInteger 是否确定=0（没有显式 Value）？三个 type 键有没有被引擎填入值？",
+    "round 的语义：沿用 TIntrinsicCall_1Param 的开放问题——取整模式（0.5 / 1.5 / 2.5、负数）、输出类型（int / float）、NaN / Inf、−0；Intrinsic raw 37 依据 IMPR 路径 round 可确定，但 evaluator 是否使用该字段 / 如何取整未实测。",
+    "权重 ×1 / ×3 的意图：#102=1 被 Moral / Cohesion 末尾各乘一次（且它还与全库 34 个父共享）；#178=3 被 DeckValue 乘。它们是设计权重（可调）还是残留的占位乘数？",
+    "没有第二样本：全库仅此 1 个 #113、7 个 TFunctionCall 仅 1 个父。无法对比不同版本 / 战役是否用过别的公式。是否 world.ndfbin 或运行期另有实例（本次仅 everything.ndfbin + pre-restore 快照）未知。",
+    "First / Second 与 max == 0 守卫：max=0 分支判断的是 `max == 0`（int 0），若 max 为负不会守；max 是否可能 < 0、是否可能为 0 未验证。",
+    "改 #113 是否真的影响自动结算：公式指针都被 1 个父独占，改后是否即时生效（缓存、哈希、启动读取）？无运行期证据。",
+    "引用是否只靠 TSingleton：RTTI 有 TSingleton 元数据，但未见 #113 的注册 / 查找代码；EXE 字符串如何与对象绑定（GUID？类名？）未知。",
+    "_ShortDatabaseName 是否参与查找：TFunctionDeclaration 的函数名（MoralEvaluator…）在 EXE 字符串里 0 命中（仅 NDF STRG 有），可能是纯标签；改函数名 / 类名是否影响引擎查表，未知。",
+    "TFunctionDeclaration.Params 的 3 个死参数（TypeValue 的 #161–163）是有意留空还是遗漏？为什么 Code 是 TConstantInteger #160 而不是某个 zero evaluator？"
+  ],
+  "dossier_author": "deep-autoresolvec",
+  "updated": "2026-12-22"
+}

@@ -1,0 +1,267 @@
+{
+  "class": "TLinkToDistrictModuleDescriptor",
+  "title_zh": "城镇街区链接模块描述符（District link module）",
+  "status": "needs_user",
+  "confidence": "确定",
+  "confidence_note": "结构、实例/属性计数、全部入/出边、372 家公司集合与步兵能力集合的相等关系，均由 data/ndf/everything.ndfbin 全库只读重算（2026-12-22）= 确定；跨文件的注册/常量（gameplay/world.ndfbin、gfx/gdconstanteoriginal.ndfbin、ui/components.ndfbin、271 个 scenario/mapia.ndfbin、271 个 districtzone/leveldesign.kdt）和全 VFS 12093 个 ndfbin 扫描也是确定数据。运行期语义（district=战术地图城镇驻军区、RelativeScanningPosition 是扫描/判定点、进入/离开 IA 消息链）是名字+数值模式+RTTI+社区玩法描述的强推断，未实测；故 tests 全为 not_run。",
+  "summary": "步兵公司（Company_*，实际类 TUniteDescriptor）的 Modules['LinkToDistrict'] 直挂描述符：全库只有 1 个共享实例 #59208，只声明 ControllerName='LinkToDistrictController' 与 RelativeScanningPosition=(0.0,0.0,520.0) 两个标量、0 条对象出边；被 372 家步兵公司直接引用，372 家恰等于全部 372 个步行单位（UnitMovingType=1），也恰等于有 GroupeCombat 的单位与 CanEnterDistrict=True 的公司。它不指向任何 district 对象，运行期应是把公司挂到其扫描点所在城镇街区（district / urban sector）的链接模块；未实测。",
+  "what_it_does": "TLinkToDistrictModuleDescriptor 是公司层（TUniteDescriptor 的 Company_* 对象）的直挂模块描述符，不是单位（TUniteAuSolDescriptor）上的槽，也不是 TModuleSelector。它只有两列：ControllerName 把公司交给运行期控制器 LinkToDistrictController（RTTI 对应运行期类 TLinkToDistrictModule）；RelativeScanningPosition 给出一个相对实体原点的三维扫描点，全库唯一值 (0,0,520)（约 7 m 高，与 TPositionModuleDescriptor 的同名“扫描点”同值同词，不是飞行高度）。本类没有 district id、ObjectReference、半径或距离字段，所以它不可能静态指向某张地图的某个 district；最合理的读法是运行期由 TLinkToDistrictModule 用该扫描点判断/附着公司所在的城镇街区，并处理进入/准备离开/离开街区的 IA 异步消息（RTTI 同段有 TIADistrictEnteredMessage、TIAPrepareToLeaveDistrictMessage、TIADistrictLeaveMessage，以及 TTaskIADeterministeCallbackItem<TLinkToDistrictModule,OnTimeBeforeLeaveOver> 回调项）。游戏里 district 指战术地图上的城镇驻军区（urban sector）：社区指南说“区可以是一栋大楼、马路一侧或整个街区；一个步兵组最多占一个区；把步兵组搬到附近就会自动进入”，游戏特性转载（Slickdeals）说步兵进入 district 后班组成员会自动分散到区域内各建筑。数据侧“能力三件套完全相等”支持这一点：372 家带 LinkToDistrict 的步兵公司 = 372 个带 GroupeCombat 的步行单位 = 372 家 ModernWarfareOrderable.CanEnterDistrict=True 的公司。所有引用都在 everything.ndfbin；district 的另一半（地图几何与运行时世界管理器）在 scenario 文件：271 个 mapia.ndfbin 各有一个 TWorldDistrictModernWarfare（共 271 个），271 个地图目录有 districtzone/leveldesign.kdt（183 个非空），与 #59208 没有 NDF 引用边。",
+  "how_to_use": "【选模板】从任意步兵单位/公司对复制：例如 Unit_2eme_REP_FAMAS #18649 + Company_2eme_REP_FAMAS #47441（非指挥、24 槽）或 Unit_2eme_REP #18648 + Company_2eme_REP #47431（指挥步兵、25 槽，含 CommandManager）。这些公司均为 9 槽直挂：UnitListCompany, Label, TargetManager, LinkToDistrict, StateEngine, ModernWarfareOrderable, GroupableUnit, IAStratModule, Selection；LinkToDistrict 的值直接是 #59208，不要包 TModuleSelector。\n【默认共享】复制单位/公司/克隆公司时保留 LinkToDistrict→#59208 即可（372 家原本就共用 1 个对象）；#59208 没有 DescriptorId、没有 _ShortDatabaseName，clone 只需新对象 id。要每家公司独立调扫描点，再显式克隆 #59208，改 RelativeScanningPosition，然后把新公司 Modules 里 key 'LinkToDistrict' 的 ObjectReference 指向克隆；不要原地改 #59208（会改全部 372 家）。\n【放槽/删槽】Modules 是“若干单键 Map 的 List”（NDF 文本习惯叫 MapList），按 key 'LinkToDistrict' 找，不按 index 写死；本批 372 家恰好都在 0 基 index 3，但其它公司槽序会变。加槽必须按原二进制形态加一条 name→ObjectReference 条目；没有原版样本可证明只靠加这个槽就能让非步兵进街区——同时需要单位有 GroupeCombat、公司 Orderable 的 CanEnterDistrict=True（相关但非因果；见 LTD-T3）。\n【要禁用】先试：只删/改目标公司的 LinkToDistrict 槽（公司 1:1 私有，先克隆整套 unit 或备份 everything.ndfbin）；或克隆公司 ModernWarfareOrderable selector→Default 把 CanEnterDistrict 改掉（共享对象先克隆），这只应去掉命令入口，自动进入/占位是否仍发生未知。不要改 ControllerName。\n【克隆工具注意】core/deep_clone.py 的 CLONE_CLASSES 不含本类，所以深度克隆后仍共享原 #59208；要独立值请手动 clone+重指。NDF 的 Vector 是 3 个 float32；520/7≈74.29 raw/m（同 TPosition 档案口径，rd_mod FPV 实测 80×520/7≈80 m AGL），x/y 水平偏移也用同一 raw 单位。",
+  "key_fields": [
+    {
+      "name": "ControllerName",
+      "type": "TableString（字符串表下标；非 TRAN、非 ObjectReference、非 import）",
+      "group": "分派键",
+      "confidence": "结构/唯一值确定；运行时分派语义由 world.ndfbin 注册表 + RTTI 佐证，未实测",
+      "meaning": "模块控制器分派名。它是内联 TableString：everything.ndfbin 的字符串表下标 19824 = 'LinkToDistrictController'，全库仅 #59208 用这个字符串做属性值。注意它与公司 Modules 的槽键名 'LinkToDistrict' 不是一回事。gameplay/world.ndfbin 里：TControllerNamesManager #0.LinkToDistrictControllerName = 'LinkToDistrictController'；TModuleNamesManager #2.LinkToDistrictModuleName = 'LinkToDistrict'；TGameWorldDescriptor #3.Controllers[41] → TEugGameModuleInstanceWorldControllerDescriptor #45 { Name='LinkToDistrictController', NeedIndexedModules=True, NeedUnitIds=True }。RTTI 有 TLinkToDistrictModuleDescriptor / TLinkToDistrictModule；引擎按该字符串匹配控制器/运行期模块（与其它直挂描述符一样，形如名字+Controller）。",
+      "typical": "唯一值 'LinkToDistrictController'（1/1；字符串下标 19824）。不是随机、不是多态：该串在 everything 中只出现为 #59208 的属性值一次；同串在 world.ndfbin 的注册表也出现一次。",
+      "edit_tip": "不要改。它是描述符→运行期控制器的分派键，且 world.ndfbin 的控制器注册表已写这个字符串；改成不存在的名字或借用别的 controller 名没有原版样本，预期模块不实例化/报错/错派发（LTD-T4）。要复制功能就 clone #59208 并保持字符串不变。不要写 'LinkToDistrictControllerName'（那是 world.ndfbin 注册表的属性名）或 'LinkToDistrict'（那是槽键）。"
+    },
+    {
+      "name": "RelativeScanningPosition",
+      "type": "Vector（x,y,z；3×float32）",
+      "group": "扫描点偏移",
+      "confidence": "数值/唯一确定；语义强推测（字段名 + 同名 TPosition 字段 + 社区 district 行为）",
+      "meaning": "唯一可调的几何字段：相对实体原点的扫描点偏移。1/1 用 (0.0, 0.0, 520.0)。同名字段只在另一个类 TPositionModuleDescriptor 声明（61 实例、40 有值：38× (0,0,520)、2× (0,0,1560) 是两艘舰船；其深档 §6.2 的判断是“扫描点，不是高度”，具体机制也未实测）。本类无半径/朝向/距离字段，所以它很可能只是 TLinkToDistrictModule 在运行期做 district 空间查询（找出/判定公司所在或可进入的城镇街区）时用的采样点；是 raycast、球形查询还是多边形命中，未验证。z=520 与几乎所有地面单位 Position 的扫描点同值，支持“实体上方约 7 m”的读法。",
+      "typical": "唯一值 (0.0, 0.0, 520.0)：x=y=0，z=520。按 TPosition 深档与 rd_mod FPV 的换算 520 raw ≈ 7 m（520/7≈74.29 raw/m；FPV 的 80×520/7 实测约 80 m AGL 是支持该比例的最佳实测）。舰船 TPosition 用 1560，但本类没有舰船样本。该值全库 1/1，无第二种。",
+      "edit_tip": "只有这个数是可调几何量；改前先 clone #59208。x/y/z 都是 float32，单位约 raw/74.3 = m（x=74≈1 m；z=520≈7 m，z=1560≈21 m）。可试 (0,0,0)、(0,0,1560)、(74,0,520) 等看“步兵组靠近街区自动进入/占位”是否受影响（LTD-T1）。不要把它当飞行高度或命中点：它属于 LinkToDistrict 描述符，本类没有 Effect/Damage。若改了毫无反应，可能是该字段未被扫描逻辑读，或查询的形状不吃这个高度。"
+    }
+  ],
+  "relations": {
+    "references": [
+      "0 条 ObjectReference 出边。两个声明属性都是标量：ControllerName 是 TableString（下标 19824），RelativeScanningPosition 是 Vector（0,0,520）；无 List/Map/MapList 子对象、无 ObjectReference、无 DescriptorId。",
+      "没有隐式的 NDF 对象边（无 _ShortDatabaseName、ClassNameForDebug、DescriptorId，top=False）。非 NDF 的关联（不是对象引用，不要混进 /unit 的子模块树）：gameplay/world.ndfbin 的 TControllerNamesManager #0.LinkToDistrictControllerName / TModuleNamesManager #2.LinkToDistrictModuleName / TGameWorldDescriptor #3.Controllers[41]→#45 LinkToDistrictController；gfx/gdconstanteoriginal.ndfbin 的 TModernWarfareTunableConstante #1 三个 district 常量；ui/components.ndfbin #2202 TGfxDescriptorCompanyInfoLabel.UI3DTransformationInDistrict→#2206。"
+    ],
+    "referenced_by": [
+      "372 条入边，全部是 TUniteDescriptor（ClassNameForDebug='Company_*'、DescriptorId 第 3 个 u32=3 的公司对象；不是 TUniteAuSolDescriptor）的 Modules 条目，路径 372/372 都是 Modules[3]{'LinkToDistrict'} → #59208，直挂（槽值是 #59208 本身，不是 TModuleSelector）。",
+      "372 家公司的 Modules 模式完全一致（9 槽）：('UnitListCompany','Label','TargetManager','LinkToDistrict','StateEngine','ModernWarfareOrderable','GroupableUnit','IAStratModule','Selection')；LinkToDistrict 都在 0 基 index 3。全集 2,227 家公司里只有这 372 家有此槽。",
+      "没有其它入边：TModuleSelector.Default=0、TModuleSelectorFilter.Descriptor=0、TUniteAuSolDescriptor=0、UI/战略层对象=0；对 126,019 个对象的所有属性递归（含 List/Map/MapList）只得到这 372 条。",
+      "372 家 = 全部 372 个 UnitMovingType=1 的 TUniteAuSolDescriptor = 有 GroupeCombat 槽的 372 个单位 = 公司 ModernWarfareOrderable.CanEnterDistrict=True 的 372 家公司。349 家非指挥（24 个模块；Factory 6:294、10:55）+ 23 家指挥步兵（25 个模块，有 CommandManager；Factory 3 = 23 家全部）。覆盖 23 个国家；ProductionYear 1962–1995（12 家无值）；CoutEtoile 277 家有值（1:187 / 2:62 / 3:21 / 4:7；95 家缺）。",
+      "公司←单位的链路（唯一）：TUniteAuSolDescriptor.Modules['CompanyUnit'] → TModuleSelector → Default TCompanyUnitModuleDescriptor.CompanyDescriptor → Company_*（TUniteDescriptor）。每个公司恰被 1 个 TCompanyUnitModuleDescriptor 引用；372 家公司的 owner 单位各 1 个（合计 372 个 TUniteAuSolDescriptor，id 18648–20211）。",
+      "合集口径提醒：旧 TUniteDescriptor 文档把“TUniteDescriptor.Modules 有 LinkToDistrict 372 条”写成公司槽；真正持有者是 372 个 TUniteDescriptor 公司对象（DescriptorId kind=3），不是 TUniteAuSolDescriptor 单位对象（它们没有该槽）。"
+    ],
+    "in_t34": "不可达。Unit_T34_85M #19914（TUniteAuSolDescriptor）无 GroupeCombat，其公司 Company_T34_85M #53657（经 Modules['CompanyUnit'] → selector #28610 → TCompanyUnitModuleDescriptor #41577.CompanyDescriptor → 53657）的 8 槽 Modules 是 UnitListCompany, Label, TargetManager, StateEngine, ModernWarfareOrderable, GroupableUnit, IAStratModule, Selection，没有 LinkToDistrict。T-34 子图里没有到 #59208 的路径，它也不是 372 家步兵公司之一。"
+  },
+  "pitfalls": [
+    "共享单例：唯一对象 #59208 被 372 家公司直接引用。原地改 ControllerName 或 RelativeScanningPosition 会同时改全部 372 家（全部国家、所有步兵）；要只改一个原型先 clone 再让该公司的 Modules['LinkToDistrict'] 指向克隆。",
+    "持有者是公司，不是单位，也不是 TCompanyUnitModuleDescriptor：LinkToDistrict 槽在 TUniteDescriptor 的 Company_* 对象上；TCompanyUnitModuleDescriptor 是单位 Modules['CompanyUnit'] 指向的模块，它只有 ControllerName 与 CompanyDescriptor。不要因为 TUniteDescriptor 里出现“LinkToDistrict 372”就去找单位上的同名槽。",
+    "它不指向 district 对象：本类只有 ControllerName + RelativeScanningPosition，没有 district id/名字/ObjectReference。想“把某个单位绑到某张战役省/城市”不能改这里；要有区域几何必须在对应地图的 districtzone/leveldesign.kdt 与 scenario/mapia.ndfbin 的 TWorldDistrictModernWarfare 体系里做，而当前没有证据表明本类能指定 district 身份。",
+    "District ≠ Army General 战略战役的省/战区：这里的 district 是战术地图上的城镇驻军区（urban sector）；gameplay 有 CanEnterDistrict、ColorDistrictHighlight/ColorDistrictAssault、MinimumStayInDistrict，地图有 districtzone/leveldesign.kdt，社区指南把它描述为“一个 sector，可是一栋楼/路一侧/整个街区，一组步兵最多占一个，搬到附近自动进”。不要把它的 372 家公司与 Army General 的 934 个预置战斗群/战略地区混为一谈。",
+    "直挂、不是 selector：372/372 条入边都是 Modules[...] 直接指向 #59208，0 条 TModuleSelector.Default。不要给它包 TModuleSelector（无原版样本），也不要期待 Selection 条件能按 P11 切换它。",
+    "没有隐藏字段：无 _ShortDatabaseName、ClassNameForDebug、DescriptorId、Radius、DistrictId；top=False。不要为“补全”而加字段。也没必要从别的 class 抄 DescriptorId。",
+    "名字三件套别写错：槽键 'LinkToDistrict'（Modules 的 key，也是 world.ndfbin TModuleNamesManager.LinkToDistrictModuleName 的值）；控制器名 'LinkToDistrictController'（本对象 ControllerName 的值，也是 world.ndfbin TControllerNamesManager.LinkToDistrictControllerName 的值及 world 控制器 #45 的 Name）；C++ 运行期类 TLinkToDistrictModule / RTTI 也有带 ControllerName/ModuleName 后缀的符号。不要写 'LinkToDistrictControllerName' 进本字段。",
+    "RelativeScanningPosition 不是飞行高度：它和 TPosition 的同名字段同值 (0,0,520) 不是巧合——两边都是“扫描点”语义；本类没有弹道/装甲/伤害。520 raw≈7 m（520/7≈74.29 raw/m；FPV 80×520/7 实测约 80m）。改 z 到 1560 只应按“更高扫描点”解释，不能宣称提高飞行高度。",
+    "E-001 不适用本类：没有 0x09/0xAAAAAAAA 的 TransTableReference/import 字段；ControllerName 是 TableString（字符串下标 19824）。不要把 19824 当作 TRAN 下标，也不要去 n.trans[19824] 找它。",
+    "真正生效的配套在别的 NDF 文件：world.ndfbin 的 controller/module 注册、gdconstanteoriginal.ndfbin 的 district 常量、components.ndfbin 的 district 标签变换、271 个 scenario mapia 的 TWorldDistrictModernWarfare 与 districtzone/leveldesign.kdt。只改 everything 的 #59208 不会改地图几何或颜色；反过来改地图也不会改这个共享描述符。",
+    "克隆工具盲区：core/deep_clone.py 的 CLONE_CLASSES 不包含 TLinkToDistrictModuleDescriptor（也不含许多其它描述符），深度克隆整单位后 LinkToDistrict 仍共享 #59208。若测试要独立扫描点，必须显式克隆 #59208 并把公司 Modules 的槽值重指；不要把“已 deep clone”当“值已独立”。",
+    "相关性≠因果：三件套集合 372 完全相等（GroupeCombat 单位 / LinkToDistrict 公司 / CanEnterDistrict 公司），原始数据只说明它们总一起出现。只把 LinkToDistrict 加到非步兵（如 T-34 公司 #53657）不保证有 EnterDistrict 能力或能占街区；同时需要 GroupeCombat 与 CanEnterDistrict（猜测，LTD-T3）。",
+    "Modules 是按 key 的列表，不是索引表：虽然这 372 家 LinkToDistrict 全部在 index 3，但不能写死；其它公司的槽序（如含 TransporterCompany 的 9 槽）会移位。添加条目时保持 list(17)+item map(34) 的原结构，不要写成 T_MAP 整体。"
+  ],
+  "evidence": [
+    "schema_reference.json：TLinkToDistrictModuleDescriptor objects=1；ControllerName type=TableString used=1/total=1 fill=1.0 samples=['19824'] meaning='模块控制器名'；RelativeScanningPosition type=Vector used=1/1 fill=1.0 samples=['(0.0, 0.0, 520.0)'] meaning='相对扫描位置'。",
+    "data/schema/unit_schema/class_schema_all.json：objects=1, property_count=2；ControllerName occurrences=1, RelativeScanningPosition occurrences=1。docs/UNIT_SCHEMA.md:541 同：1 实例/2 属性。data/reports/schema_classes.json 的 375 类清单包含本类。",
+    "data/ndf/everything.ndfbin 只读重算（core/ndf.py + ndf_explore.Model）：375 类 / 126,019 对象；TLinkToDistrictModuleDescriptor class_idx=184；恰 1 个对象 #59208（top=False）。两个声明属性：prop_id 1103 ControllerName（type 7 TableString，raw value 19824 → n.strings[19824]='LinkToDistrictController'），prop_id 1104 RelativeScanningPosition（type 11 Vector，raw (0.0,0.0,520.0)）；两个都 1/1 填满；无其它属性。",
+    "字符串：everything 的 'LinkToDistrictController' 只作为 #59208.ControllerName 出现 1 次；'LinkToDistrict' 作为公司 Modules 的键出现 372 次（还有一个字符串条目 15284）。n.strings[19824] 是本类唯一取值；不是 TRAN。",
+    "全对象递归扫描（所有 126,019 个对象的全部属性，含 List/Map/MapList）：指向 #59208 的 ObjectReference 入边共 372 条，且全部是 TUniteDescriptor.Modules[3]{'LinkToDistrict'}（372/372 同一路径）；0 条 TModuleSelector.Default / Filter.Descriptor，0 条其它类；0 条出边（本类属性全是标量）。",
+    "372 家公司的结构：全部 5 个字段（DescriptorId, Modules, _ShortDatabaseName, ClassNameForDebug, UnitMovingType）；ClassNameForDebug 全部 'Company_*'；DescriptorId 第 3 个 u32 全 = 3（单位对应 0）；Modules 都是同一 9 槽模式，LinkToDistrict 0 基 index 3；UnitMovingType 全 1。公司 id 范围 47431–55055。",
+    "去重映射：公司←TCompanyUnitModuleDescriptor.CompanyDescriptor←TModuleSelector.Default←TUniteAuSolDescriptor.Modules['CompanyUnit']，372 条链路各 1:1，无孤儿/无共享。映射出的 372 个 TUniteAuSolDescriptor（id 18648–20211）恰等于 UnitMovingType=1 单位全集（372），也等于有 GroupeCombat 的单位全集（372），也等于其公司 Orderable Descriptor.CanEnterDistrict=True 的集合（372）。全部 TUniteAuSolDescriptor；Category 全 3；23 国有值；ProductionYear 360 家有值 1962–1995，12 家缺；Factory 6:294、10:55、3:23；CoutEtoile 277 家有值（1:187/2:62/3:21/4:7；95 家缺）。",
+    "372 个步兵的细分：349 个非指挥（24 个模块），23 个指挥步兵（25 个模块，多 CommandManager；正好 Factory=3 的 23 个）；23 个名字包括 Unit_2eme_REP #18648、Unit_ANZ_CMD_Squad、Unit_URSS_CMD_squad、Unit_US_CMD_squad 等。23 个指挥家也全部有 LinkToDistrict（无缺失）。",
+    "样例 #47441 Company_2eme_REP_FAMAS（TUniteDescriptor）：Modules[3] LinkToDistrict→#59208；接入 TCompanyUnitModuleDescriptor 的 CompanyDescriptor 后，上一级 selector 的 Default，再上一级 Unit_2eme_REP_FAMAS #18649 的 Modules['CompanyUnit']；该单位 Factory=10（侦察步兵）、24 模块、无 CommandManager、MotherCountry='FR'、UnitMovingType=1、无 ProductionYear。样例 #47431 Company_2eme_REP：同链，上级 Unit_2eme_REP #18648 是 25 模块的指挥步兵（Factory=3、有 CommandManager）。",
+    "反向样本 T-34：Unit_T34_85M #19914 没有 GroupeCombat，其公司 #53657 的 8 槽无 LinkToDistrict；链 Unit_T34_85M.Modules['CompanyUnit']→selector #28610→TCompanyUnitModuleDescriptor #41577.CompanyDescriptor→Company_T34_85M #53657。T-34 不参与本类（不在 372 家）。",
+    "全 VFS 扫描（12,093 个 ndfbin，core.game_data.GameData + ndf.Ndf，12.6 s）：含 TLinkToDistrictModuleDescriptor 的文件只有 pc/ndf/patchable/gfx/everything.ndfbin，共 1 实例；无 UI/场景/其他文件副本。含 TWorldDistrictModernWarfare 的文件 271 个，全部是 scenario/.../mapia.ndfbin 各 1 个（271 实例）；全 VFS 的类名中带 district 的只有这两个类。属性名带 district 的：TControllerNamesManager.LinkToDistrictControllerName、TModuleNamesManager.LinkToDistrictModuleName、TBaseUniteConstantes.GfxPorteur_DistrictPointDeTir、TModernWarfareOrderableModuleDescriptor.CanEnterDistrict、TModernWarfareTunableConstante.ColorDistrictHighlight/ColorDistrictAssault/MinimumStayInDistrict、TGfxDescriptorCompanyInfoLabel.UI3DTransformationInDistrict。",
+    "gameplay/world.ndfbin（137 对象）：TControllerNamesManager #0.LinkToDistrictControllerName='LinkToDistrictController'；TModuleNamesManager #2.LinkToDistrictModuleName='LinkToDistrict'；TGameWorldDescriptor #3.Controllers（56 条）[41] → object #45 TEugGameModuleInstanceWorldControllerDescriptor，Name='LinkToDistrictController'，NeedIndexedModules=True，NeedUnitIds=True。证明这是引擎注册的模块 controller，但与本文件 #59208 无 ObjectReference 边。",
+    "gfx/gdconstanteoriginal.ndfbin：TModernWarfareTunableConstante #1（101 字段、top=True）含 ColorDistrictHighlight=(125,125,125,255)、ColorDistrictAssault=(235,67,205,255)、MinimumStayInDistrict=6.0。ui/components.ndfbin：TGfxDescriptorCompanyInfoLabel #2202.UI3DTransformationInDistrict → #2206 TModernWarfareLabelTransformation（另一个是 #2205 UI3DTransformation）。两者是 district 在其它系统的配套，不是本类的引用者。",
+    "地图层：data/reports/vfs_index.json 中 271 个路径匹配 districtzone/leveldesign.kdt（183 个非空、88 个 0 字节）；271 个 scenario mapia.ndfbin 有 TWorldDistrictModernWarfare。抽看 _2x2_port_wonsan/scenario/mapia.ndfbin #30 TWorldDistrictModernWarfare：GameDesignDatabase→#4、AreaManagerProxy=TRAN 'Shader'、WorldFloor=TRAN '$'、GameDesignPointSubType=1、DefaultEffect→#31 TAreaEffect{MeshMaterial=TRAN[22] 'DistrictZoneManagerProxy'}。全部是文件局部 id，与 everything #59208 无引用关系。",
+    "RTTI（archive/shelved/reverse_engineering/re_rtti.txt:8576-8599）：TLinkToDistrictModuleDescriptor、TLinkToDistrictModule、TIAAsynchronousMessageHelperForDebug<TIADistrictEnteredMessage / TIAPrepareToLeaveDistrictMessage / TIADistrictLeaveMessage>、TMethodCallbackHolder<TLinkToDistrictModule>、TTaskIADeterministeCallbackItem<TLinkToDistrictModule,OnTimeBeforeLeaveOver>；另 9181–9183 TWorldDistrictModernWarfare/TSelectionnableObjectProxyDistrictUnits，10098 TGameDesignAddOn_District，11732 TActionIA_EnterIntoDistrict@IAStrat，11792 TCondition_DistrictChoosen@IAStrat，11955 TDistrictAssigner@IAStrat，8943–8948/… TEnterDistrictCustomData、TEnterDistrictPointerCustomData、TLeaveDistrictCustomData。这些是名字级 RTTI 证据，不是引用。",
+    "社区对照：Steam《Большой гайд по Wargame: Red Dragon》(id=589975255) “Что такое квартал?” 节：‘Это сектор… Пехота занимает весь сектор, а не какое-то одно здание. Сектором может быть одно большое здание, сторона дороги, или весь квартал. Одна группа пехоты (вплоть до 4 отрядов) может одновременно занимать лишь один сектор.’ 另一版本接着说 ‘Для занятия сектора, нужно всего лишь переместить группу куда-нибудь рядом, она “впрыгнет” автоматически’；《200-Page Guide to Wargame: Red Dragon》(id=247884292) 说 ‘one infantry group can fit in an urban sector at a time’；Slickdeals 转载游戏特性说 ‘When you send an infantry squad into a district, squad members automatically deploy to all buildings in the area in order to cover the maximum area while being sheltered.’ WARNO 地图制作笔记（combat_map_creation.md:28）也把可驻军营区称为 district tag / 驻军多边形。注意：这些是玩法描述，没有提到 TLinkToDistrictModuleDescriptor 或 RelativeScanningPosition 字段。",
+    "ResidentMario《Wargame: Red Dragon Internal Mechanics Manual》全文 fetch：只在 TPositionModuleDescriptor 的章节列 RelativeScanningPosition 为 Unknown，没有 LinkToDistrict* 章节/字段；rd_mod-src 全库 grep 只有 DATA_MODEL.md:100 「LinkToDistrict | TLinkToDistrictModuleDescriptor | 372 | 绑定地形区」与 :231 CanEnterDistrict；WGRD-Mod-Toolkit-src 全库 district 0 命中；本仓库 05-identity-logic.md:263 只把 CanEnterDistrict 归为“进镇”，:122 的 RelativeScanningPosition 是通用猜测。",
+    "旧档案：archive/shelved/bigmek_data/schema/component_audit.json:35336-35387（count=1, sample_ids=[59208], ControllerName sample='LinkToDistrictController'）；archive/shelved/tools_legacy/editor_zh_labels.py:320 与 zh_labels.json:1635 把类名标为“区域连接模块”；旧 docs/modules/05-identity-logic.md 只提到 CanEnterDistrict。",
+    "方法/校验：用 core/ndf.py 读取 data/ndf/everything.ndfbin；自写递归引用扫描覆盖所有对象属性的 List/Map/MapList；对 372 家公司逐条做 unit↔company↔TCompanyUnitModuleDescriptor↔TModuleSelector 的链式核对；与 schema_reference/class_schema_all/UNIT_SCHEMA 对账；全 VFS 扫描 12,093 个 ndfbin（12.6 s）和 271 个地图的 districtzone 文件；未改任何数据、未启游戏。"
+  ],
+  "sources": [
+    "docs/modules/DEEP_PLAN.md §2（深度档案标准）",
+    "docs/modules/DEEP_ERRATA.md E-001（0x09+0xAAAAAAAA 是 IMPR import；本类无该型字段，ControllerName 是 TableString 不是 TRAN）",
+    "data/reports/schema_reference.json → TLinkToDistrictModuleDescriptor（objects=1；ControllerName / RelativeScanningPosition 各 1/1）",
+    "data/schema/unit_schema/class_schema_all.json（objects=1，property_count=2）；docs/UNIT_SCHEMA.md:541",
+    "docs/NDF_DATA_GRAMMAR.md:229-248（Modules 是 key→value 的 MapList；有 TModuleSelector 与直挂描述符两种形态）",
+    "docs/UNIT_AUTHORING_GUIDE.md:201-259（模块槽形态表、GroupeCombat 372；LinkToDistrict 属于公司槽，见 TCompanyUnit 深档）",
+    "docs/modules/deep/TCompanyUnitModuleDescriptor.md:233-260, 297（LinkToDistrict 372 直挂 #59208；= 有 GroupeCombat 的 372 单位）；同 .json",
+    "docs/modules/deep/TGroupeCombatModuleDescriptor.md（步兵班 372 个；T-34 无 GroupeCombat；selector 形态）",
+    "docs/modules/deep/TModernWarfareOrderableModuleDescriptor.md:18,159,199（CanEnterDistrict 集合=GroupeCombat=LinkToDistrict=372）",
+    "docs/modules/deep/TPositionModuleDescriptor.md:198-203, 338（同名字段语义；520≈7m；不是高度）",
+    "docs/modules/deep/TAreaEffect.md:223-249（271 个 mapia 的 TWorldDistrictModernWarfare/DefaultEffect/DistrictZoneManagerProxy）；同 .json",
+    "docs/modules/05-identity-logic.md:122（RelativeScanningPosition 泛化直译）, :263（CanEnterDistrict 归为进镇）",
+    "archive/research/rd_mod-src/development/docs/DATA_MODEL.md:100（LinkToDistrict=绑定地形区；372 家）, :231（CanEnterDistrict）",
+    "archive/research/rd_mod-src/development/docs/combat_map_creation.md:28（WARNO 的驻军多边形 + district tag）",
+    "data/reports/vfs_index.json（271 条 districtzone/leveldesign.kdt，183 非空；31263 个 VFS 文件）；本次全 VFS ndfbin 扫描（12093 个）",
+    "archive/shelved/reverse_engineering/re_rtti.txt:8576-8599（TLinkToDistrictModuleDescriptor/TLinkToDistrictModule/IADistrict*/OnTimeBeforeLeaveOver）；9181-9183, 10098, 11732, 11792, 11955（其他 district 类）",
+    "archive/shelved/bigmek_data/schema/component_audit.json:35336-35387",
+    "https://steamcommunity.com/sharedfiles/filedetails/?id=589975255 （Большой гайд по Wargame: Red Dragon；Что такое квартал? 节。搜索摘要；直连 fetch 超时）",
+    "https://steamcommunity.com/sharedfiles/filedetails/?id=247884292 （200-Page Guide to Wargame: Red Dragon；urban warfare/buildings 节。搜索摘要；直连 fetch 超时）",
+    "https://slickdeals.net/e/7891701-in-depth-military-tactical-rts-wargame-red-dragon-9-99-from-39-99-steam-for-2-days-only （转载官方游戏特性：步兵进 district 自动部署到所有建筑。fetch 403，搜索摘要）",
+    "https://raw.githubusercontent.com/ResidentMario/wargame/master/Wargame_Internal_Values_Manual.tex （full fetch；TPosition.RelativeScanningPosition=Unknown；无 LinkToDistrict 节）",
+    "https://forum.quartertothree.com/t/wargame-red-dragon-fighting-a-land-war-in-asia/74089/612 （town 'box' 内 infantry positions；搜索摘要）",
+    "查看但未获字段级资料的检索词：TLinkToDistrictModuleDescriptor / LinkToDistrictController / RelativeScanningPosition Wargame / LinkToDistrictControllerName / TWorldDistrictModernWarfare / CanEnterDistrict mod / Wargame district data；WGRD-Mod-Toolkit-src 与 rd_mod-src 全库 grep。"
+  ],
+  "tests": [
+    {
+      "id": "LTD-T1-scan-offset",
+      "status": "not_run",
+      "what": "只克隆 #59208 为 #59208s（RelativeScanningPosition 从 (0,0,520)→(0,0,0)），把 Unit_2eme_REP_FAMAS #18649 的公司 Company_2eme_REP_FAMAS #47441 的 Modules['LinkToDistrict'] 改为指向 #59208s；进有城镇街区的遭遇战（如 _2x2_port_wonsan），对比未改副本：把公司移到街区附近/边界，记录自动进入、占位、离开。再做 z=1560、x=+74（≈1m）两个变体。",
+      "result": "未执行（不启动游戏）。判读：若 (0,0,0) 导致该班不再自动进街区、进入触发距离改变或占位点改变 → 向量是 district 扫描点且 z 参与判定；三组完全无差别 → 该字段在 district 进入逻辑中可能未读，或 x/y/z 被其它系统消费。加载报错 → 字段有校验。"
+    },
+    {
+      "id": "LTD-T2-shared-inplace",
+      "status": "not_run",
+      "what": "在副本里原地把 #59208.RelativeScanningPosition 从 (0,0,520) 改成 (0,0,0)，不动任何引用。选两家不同国家、不同工厂的普通步兵公司（#47441 Unit_2eme_REP_FAMAS 与 #47448 Unit_75_Highlanders）进带城镇的图，看两家是否同时受影响；再观察 23 家指挥步兵之一 #18648 Unit_2eme_REP。",
+      "result": "未执行。若所有 372 家步兵都出现同样变化 → 验证 1 个共享对象覆盖 372 家的范围；若只有部分变化 → 与数据矛盾（还有未发现的实例/覆盖），需重查。"
+    },
+    {
+      "id": "LTD-T3-remove-and-add-slot",
+      "status": "not_run",
+      "what": "A：副本只对 Company_2eme_REP_FAMAS #47441 的 Modules 删除 'LinkToDistrict' 槽（保留其余 8 槽、单位 GroupeCombat、公司 CanEnterDistrict=True），进游戏看 EnterDistrict 命令/自动进街区/占位是否失效、是否报错或崩溃。B：给 T-34 公司 Company_T34_85M #53657 加入克隆的 'LinkToDistrict' 槽（它无 GroupeCombat、无 CanEnterDistrict），看是否有变化；C：在 B 基础上克隆其 ModernWarfareOrderable 的 selector→Default 并开 CanEnterDistrict=True，再试。",
+      "result": "未执行。A 若失效 → LinkToDistrict 是 district 行为必需件；A 无变化 → 有其它等价路径或纯遗留。B 无变化 → 还需 GroupeCombat/CanEnterDistrict 配合；B/C 出现命令或异常 → 说明模块单独能触发更多状态，或证实 CanEnterDistrict 只是命令门。"
+    },
+    {
+      "id": "LTD-T4-controller-name",
+      "status": "not_run",
+      "what": "克隆 #59208 → 把 ControllerName 改成 (A) 不存在字符串 'LinkToDistrictControllerX'；(B) 另一个已注册控制器 'LinkTeamController'；只把 #47441 公司的 Modules['LinkToDistrict'] 指到克隆。启动遭遇战，记录加载日志、该步兵公司的模块是否仍工作/崩溃、是否仍能选区。",
+      "result": "未执行。预期 A → 模块不实例化/日志报错/功能缺失；B → 类型错配或错误绑定（大概率崩溃或异常）；若全无影响 → ControllerName 不是直接分派键（与其它 ControllerName 的同名匹配读法需复测）。"
+    },
+    {
+      "id": "LTD-T5-runtime-message-probe",
+      "status": "not_run",
+      "what": "不改数据，用调试器/运行期探针：在 TLinkToDistrictModule 构造/析构或回调处下断点（RTTI 名 .?AVTLinkToDistrictModule@IA@Eugen@@），让一个步兵公司进入、停留、离开城镇街区，观察是否触发 TIADistrictEnteredMessage、TIAPrepareToLeaveDistrictMessage、TIADistrictLeaveMessage 及 TTaskIADeterministeCallbackItem<TLinkToDistrictModule,OnTimeBeforeLeaveOver>；并确认 'LinkToDistrictController' 字符串被 controller 注册表消费。",
+      "result": "未执行。若命中 → 直接证实本类的运行期消费者与三阶段 district 消息/延时离开回调；若不命中 → 模块可能未实例化、类名仅调试符号、或这条代码路径不在该对局模式。"
+    },
+    {
+      "id": "LTD-T6-district-constants-context",
+      "status": "not_run",
+      "what": "只改 gfx/gdconstanteoriginal.ndfbin 的 TModernWarfareTunableConstante #1：MinimumStayInDistrict 6.0→30.0（另组 1.0），观察步兵进/离城镇街区的自动进入、滞留与 AI 离开是否变化；另改 ColorDistrictHighlight=(125,125,125,255)、ColorDistrictAssault=(235,67,205,255) 观察选中/强攻时的 district 高亮/覆盖色。",
+      "result": "未执行。这些是同一 district 系统的其它常量，改它们不改 #59208。若 MinimumStayInDistrict 改变停留/离开时机 → 可以量出 6.0 的单位并帮助解释 OnTimeBeforeLeaveOver；颜色若变 → 证实 ColorDistrict* 是区高亮/强攻颜色。无变化 → 常量可能在特定 AI/渲染路径才用。"
+    }
+  ],
+  "open_questions": [
+    "RelativeScanningPosition 的准确算法：运行期是 raycast、球形查询还是点在多边形内？半径/高度从哪来？为什么取 (0,0,520)（≈7 m）而不是原点？本类与 TPosition 的同名字段是否共用一个扫描器？无源码/反汇编指令级证据，未实测（LTD-T1）。",
+    "TLinkToDistrictModule 的完整行为：RTTI 只给类名与消息/回调名。何时发 DistrictEntered / PrepareToLeaveDistrict / DistrictLeave？OnTimeBeforeLeaveOver 是延迟多少？TIAAsynchronousMessageHelperForDebug 只是 debug 辅助还是实际消息通路？需要运行期断点（LTD-T5）。",
+    "模块对步兵是否必需：删掉一家公司的 LinkToDistrict 槽后，EnterDistrict 命令/自动进入/占位是否失效？不知道。同样，只给非步兵加这个槽是否危险/无效（LTD-T3）。",
+    "三件套的因果关系：GroupeCombat（单位）/ LinkToDistrict（公司）/ CanEnterDistrict（公司 Orderable）集合完全相等，但不知道哪一个开/关会导致另一个行为变化；CanEnterDistrict 是否只是命令按钮许可，GroupeCombat 是否只给班模型/武器，LinkToDistrict 是否提供实际区域绑定。",
+    "为什么是公司而不是单位：Wargame 的步兵“公司”是一组（最多 4 个班）；一个组只能占一个 district，是否就是这个模块在公司层的原因？还是因为公司是玩家选择/命令的单位？无直接证据。",
+    "整个 district 的 id 与几何从哪来：TWorldDistrictModernWarfare 只给了 GameDesignDatabase/AreaManagerProxy/WorldFloor/GameDesignPointSubType/DefaultEffect（材质），实际区多边形应在 districtzone/leveldesign.kdt；是空间查询直接找多边形，还是先按点找区 id？游戏如何把多班放到区内各建筑位置？Open。",
+    "MinimumStayInDistrict=6.0 的单位与消费者（秒？AI 停留？自动离开？）；ColorDistrictHighlight (125,125,125,255) 用于什么状态（选中/悬停？），ColorDistrictAssault (235,67,205,255) 是进攻高亮吗？它们与本类有何运行期联动？",
+    "TBaseUniteConstantes.GfxPorteur_DistrictPointDeTir（GfxPorteurDistrictPointDeTir #18547）是否与 district 有关、是否是另一个“district 射击点”视觉常量？名字很像但与本类无引用；尚未查清。",
+    "为什么唯一实例没有 _ShortDatabaseName/DescriptorId，却在 TControllerNamesManager 注册；其它直挂描述符（如 TAirplaneModuleDescriptor）是否也都这样？clone 后只换对象 id 是否足够被运行时认到（无 DescriptorId/短名）——未实测。",
+    "适用范围：只在有 districtzone 的地图/模式（遭遇战 vs Army General 战术战斗）生效吗？271 张地图有 TWorldDistrictModernWarfare，但 88 个 districtzone/leveldesign.kdt 是 0 字节，这些地图上步兵进街区能力会怎样？Static 无法回答。",
+    "为什么所有 372 家公司都把 LinkToDistrict 放在 Modules[3] 且槽序完全相同？是公司槽生成器的固定顺序，还是作者按模板复制？引擎按 key 还是 index 找？无测试；本档案建议一律按 key 操作。"
+  ],
+  "dossier_author": "deep-linktodistrict",
+  "updated": "2026-12-22",
+  "coverage": {
+    "instances": 1,
+    "declared_properties": 2,
+    "fill": {
+      "ControllerName": "1/1",
+      "RelativeScanningPosition": "1/1"
+    },
+    "in_edges": {
+      "total": 372,
+      "by_owner_class": {
+        "TUniteDescriptor": 372
+      },
+      "all_via": "Modules[3]{'LinkToDistrict'}（直挂，非 selector）",
+      "other_sources": 0
+    },
+    "out_edges": {
+      "total": 0
+    },
+    "owner_units": {
+      "TUniteAuSolDescriptor": 372
+    },
+    "equal_sets": {
+      "UnitMovingType=1": 372,
+      "GroupeCombat_units": 372,
+      "CanEnterDistrict_true_companies": 372
+    },
+    "shared": "#59208 x372",
+    "vfs": {
+      "ndfbin_scanned": 12093,
+      "files_with_class": 1,
+      "instances": 1
+    }
+  },
+  "instances": [
+    {
+      "id": 59208,
+      "class": "TLinkToDistrictModuleDescriptor",
+      "class_idx": 184,
+      "top": false,
+      "props": {
+        "ControllerName": "LinkToDistrictController (TableString idx 19824)",
+        "RelativeScanningPosition": "(0.0, 0.0, 520.0) (Vector)"
+      },
+      "declared_prop_ids": {
+        "ControllerName": 1103,
+        "RelativeScanningPosition": 1104
+      },
+      "inbound": 372,
+      "inbound_classes": {
+        "TUniteDescriptor": 372
+      },
+      "outbound": 0,
+      "shared_by": "372 家 Company_* 公司（全部步行单位对应的公司，DescriptorId kind=3）",
+      "owner_slot": "TUniteDescriptor.Modules[3]{'LinkToDistrict'}（372/372；不要写死 index，按 key）"
+    }
+  ],
+  "runtime_semantics": {
+    "verdict": "步兵公司（group）到战术地图城镇街区（district / urban sector）的运行时链接模块；不是到 Army General 战略省份的链接，也不是静态 district id。",
+    "evidence_level": "结构/计数/引用 = 确定（everything 全库重算 + 全 VFS 扫描）；district 玩法语义 = 社区玩法描述 + 字段名 + 数值模式 + RTTI 的强推断；本档案无实测、无源码指令级证据。",
+    "runtime_module": "TLinkToDistrictModule（RTTI .?AVTLinkToDistrictModule@IA@Eugen@@），描述符类为 TLinkToDistrictModuleDescriptor（RTTI .?AVTLinkToDistrictModuleDescriptor@IA@Eugen@@）",
+    "controller_registration": [
+      "gameplay/world.ndfbin TControllerNamesManager #0.LinkToDistrictControllerName = 'LinkToDistrictController'",
+      "gameplay/world.ndfbin TModuleNamesManager #2.LinkToDistrictModuleName = 'LinkToDistrict'",
+      "gameplay/world.ndfbin TGameWorldDescriptor #3.Controllers[41] → TEugGameModuleInstanceWorldControllerDescriptor #45 {Name='LinkToDistrictController', NeedIndexedModules=True, NeedUnitIds=True}"
+    ],
+    "rtti_neighbors": [
+      "TIAAsynchronousMessageHelperForDebug<TIADistrictEnteredMessage>",
+      "TIAAsynchronousMessageHelperForDebug<TIAPrepareToLeaveDistrictMessage>",
+      "TIAAsynchronousMessageHelperForDebug<TIADistrictLeaveMessage>",
+      "TMethodCallbackHolder<TLinkToDistrictModule>",
+      "TTaskIADeterministeCallbackItem<TLinkToDistrictModule, OnTimeBeforeLeaveOver>",
+      "TWorldDistrictModernWarfare / TSelectionnableObjectProxyDistrictUnits（world 层）",
+      "TActionIA_EnterIntoDistrict@IAStrat / TCondition_DistrictChoosen@IAStrat / TDistrictAssigner@IAStrat（AI 战略层）",
+      "TEnterDistrictCustomData / TEnterDistrictPointerCustomData / TLeaveDistrictCustomData（state@IA）"
+    ],
+    "district_context": "district = 战术地图 urban sector。社区：‘区可以是一栋大楼、马路一侧或整个街区；一个步兵组（最多4个班）只能占一个；搬到附近自动进入’；游戏特性转载：‘步兵进 district 后班组成员自动分散到区域内各建筑’。游戏常量 MinimumStayInDistrict=6.0；地图层有 271 个 TWorldDistrictModernWarfare 与 271 个 districtzone/leveldesign.kdt（183 非空）。",
+    "what_is_not": [
+      "不是 Army General 战略地图省/战区（那用 strategic region/sector；本类 372 家是步兵公司，不是 934 个预置战斗群）。",
+      "不是指向某个 district 数据对象的 ObjectReference（本类没有 ObjectReference，0 出边）。",
+      "不是 TModuleSelector（372/372 直挂）；不是单位 TUniteAuSolDescriptor 的槽（在 Company_* 上）。",
+      "不是高度/命中/视野字段：同名字段与 TPosition 的扫描点同值，但本类没有 Effect/Damage。"
+    ]
+  },
+  "related_classes": [
+    "TCompanyUnitModuleDescriptor（单位上 CompanyUnit→selector→默认；CompanyDescriptor→Company_* 公司；其本身没有 LinkToDistrict 字段）",
+    "TGroupeCombatModuleDescriptor（单位侧 GroupeCombat，372 个；与 LinkToDistrict 公司集合相同）",
+    "TModernWarfareOrderableModuleDescriptor（公司 Orderable，CanEnterDistrict=True 的 372 家；命令门）",
+    "TPositionModuleDescriptor（同名字段 RelativeScanningPosition 的另一个声明类；40/61 有值）",
+    "TModuleSelector（其它公司槽的 selector 壳；本类不用）",
+    "TWorldDistrictModernWarfare（scenario mapia，271 个；district 世界层；无 OREF）",
+    "TModernWarfareTunableConstante（gdconstanteoriginal #1；ColorDistrictHighlight/Assault、MinimumStayInDistrict）",
+    "TGfxDescriptorCompanyInfoLabel（components #2202.UI3DTransformationInDistrict）",
+    "TControllerNamesManager / TModuleNamesManager（gameplay/world.ndfbin；本类 controller/slot 名注册）",
+    "TLinkToDistrictModule（RTTI 运行期类）"
+  ],
+  "related_district_system": {
+    "world_manager": "271 个 scenario/.../mapia.ndfbin 各 1 个 TWorldDistrictModernWarfare；抽看 _2x2_port_wonsan #30：GameDesignDatabase→#4, AreaManagerProxy=TRAN 'Shader', WorldFloor=TRAN '$', GameDesignPointSubType=1, DefaultEffect→TAreaEffect #31{MeshMaterial=TRAN[22] 'DistrictZoneManagerProxy'}。",
+    "district_geometry": "data/reports/vfs_index.json 有 271 个 map/scenario/*/districtzone/leveldesign.kdt（183 非空，88 个 0 字节）；level-design 文件，非 NDF；内容未解析。",
+    "constants": "gfx/gdconstanteoriginal.ndfbin TModernWarfareTunableConstante #1：ColorDistrictHighlight=(125,125,125,255)、ColorDistrictAssault=(235,67,205,255)、MinimumStayInDistrict=6.0。",
+    "ui": "ui/components.ndfbin TGfxDescriptorCompanyInfoLabel #2202.UI3DTransformationInDistrict → #2206 TModernWarfareLabelTransformation；UI3DTransformation→#2205。",
+    "order_flag": "TModernWarfareOrderableModuleDescriptor.CanEnterDistrict（372/372 True；与 LinkToDistrict 公司集合相同）。",
+    "no_oref_link": "上述对象都不引用 #59208，且 #59208 不引用它们；跨文件 id/对象空间不同，只有名字/运行期关联。"
+  },
+  "method": {
+    "data": "data/ndf/everything.ndfbin（126,019 对象 / 375 类 / 1,996 属性；Build 131544）用 core/ndf.py + core/ndf_explore.py 只读解析；对每个对象所有属性递归扫描（List/Map/MapList）；另用 core/game_data.GameData + ndf.Ndf 扫全 VFS 12,093 个 ndfbin（12.6 s）并查 districtzone 索引。",
+    "validation": "与 schema_reference.json / class_schema_all.json / UNIT_SCHEMA.md 的 objects=1, props=2 对账一致；公司-单位-CompanyUnit 链逐条核对（372/372）；集合相等（UnitMovingType=1 / GroupeCombat / CanEnterDistrict / LinkToDistrict = 372）逐条核对；无外部写入。",
+    "tools_note": "临时分析脚本写在 %TEMP%（link_district_*.py），只读；未改除本档案外的任何仓库文件；未启动游戏。"
+  }
+}

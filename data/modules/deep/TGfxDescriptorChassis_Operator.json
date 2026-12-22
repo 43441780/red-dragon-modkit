@@ -1,0 +1,509 @@
+{
+  "class": "TGfxDescriptorChassis_Operator",
+  "title_zh": "图形描述符·车体悬挂算子（三通道 行程/吸引/阻尼）",
+  "status": "needs_user",
+  "confidence": "确定",
+  "confidence_note": "数据、引用图、计数、EXE 注册字段均为全量只读重算/静态反汇编直接证据（确定）。4 个字段的精确公式、量纲和运行时行为为强推断（法文词义 + EXE 同类 TGfxDescriptorBoneOperator 的同名字段族 + chassis 的 3 个通道路由），尚未实测。",
+  "summary": "TGfxDescriptorChassis_Operator 是 TGfxDescriptorChassis 的“单通道姿态参数块”：每个对象只有 4 个 Float32（行程下限/上限、回中吸引、阻尼），被 chassis 的 3 个字段分别用来设定车体骨垂向位移、纵倾、侧倾三路程序化摆动的幅度与回稳；全库仅 4 个实例，全部匿名、全部被引用、自身不引用任何对象，间接覆盖 1,260 个地面单位。",
+  "what_it_does": "TGfxDescriptorChassis_Operator 是 TGfxDescriptorChassis 的“单通道姿态参数块”：每个对象只有 4 个 Float32（Debattement_Min/Max、Attraction、Amortissement），没有任何 ObjectReference，也没有名字。TGfxDescriptorChassis 用 3 个 ObjectReference（Operator_Translate_Vertical / Operator_Rotate_Pente / Operator_Rotate_Roulis）把车体骨 'Chassis' 的垂向位移、纵倾、侧倾三路输出分别绑定到一个算子；全库 4 个 chassis 共发出 12 条入边（4 个实例的入度为 4/6/1/1）。按法文词义（débattement=行程、attraction=吸引/回中、amortissement=阻尼）与 EXE 中同名字段近亲 TGfxDescriptorBoneOperator 的字段集，Debattement_* 是允许的行程/摆幅上下限（clamp），Attraction 是回中强度，Amortissement 是阻尼；精确公式和单位未知。它是运行时由 chassis 的程序化外观姿态逻辑消费的纯视觉参数（推测；可能仅 high LOD），不在模块表里，也不定义逐轮悬挂。",
+  "how_to_use": "定位：Unit（TUniteAuSolDescriptor）→ Modules['ApparenceModel']（TApparenceModelModuleDescriptor）→ Depiction（TTimelyReceiverFactoryCarrier）→ DepictionTemplate → Operators[] 中 OperatorId='Chassis' 的 TCosmeticChassisPortingDesc → ChassisDescriptor（TGfxDescriptorChassis）→ 3 个算子字段（Operator_Translate_Vertical / Operator_Rotate_Pente / Operator_Rotate_Roulis）。只改一个单位：clone 该 cport 并把 template.Operators[i] 指过去 → clone chassis 并改 clone cport.ChassisDescriptor 指过去 → clone 要动的 operator，并改 clone chassis 的对应字段指过去；其余未动的 operator 可继续共享。只改某一组：clone chassis；#94114 必须 clone；若要动 pitch/roll 则 clone #94115（必要时为两个通道各 clone 一份、分别填 Pente/Roulis）或 #81244 组的 #94185/#94186。先只改 Amortissement（原版 5/5/6/8，是唯一有原生差异的调参维度）做幅度扫描；再试 Debattement_Min/Max 改摆幅；Attraction 全库恒 10，可试 0/1/100。一次只改一个字段、改前备份、进高 LOD（近景）对照。不要直接编辑共享对象；不要把本类直接放进 TDepictionTemplate.Operators（那里必须放 TCosmeticChassisPortingDesc）；不要写 NDF 不认识的 Debattement_Center/Offset。",
+  "key_fields": [
+    {
+      "name": "Debattement_Min",
+      "type": "Float32",
+      "meaning": "débattement（行程/摆幅）下限：该算子所驱动通道的负向最大位移或转角的 clamp 下界。依据法文词义 + EXE 同名近亲 TGfxDescriptorBoneOperator 的 Debattement_Min/Center/Max/Offset 字段族强推断；引擎公式与单位未实测。",
+      "typical": "4/4 填充。−10.0（仅 #94114，垂直通道）；−5.0（#94115/#94185/#94186，俯仰/侧倾通道）。2 个不同值，1:3。",
+      "edit_tip": "与 Debattement_Max 成对改，原版四例全是 Min<0<Max 的对称区间。不要写出 Min>Max；非对称（如 [−1,+2]）与区间不含 0 的后果未测。改 #94114 前必须 clone（4 个 chassis 共用、覆盖全部 1,260 单位）；改 #94115 注意它同时被 3 个 chassis 当成 pitch 与 roll（6 入边、760 单位）。旋转 ±5 是否等于 5°、垂向 ±10 是否等于 10 cm 都未知，别把两路当同一量纲换算。"
+    },
+    {
+      "name": "Debattement_Max",
+      "type": "Float32",
+      "meaning": "débattement（行程/摆幅）上限：该通道正向最大位移或转角的 clamp 上界（推断，同上）。",
+      "typical": "4/4 填充。10.0（#94114 垂直）；5.0（#94115/#94185/#94186 旋转）。2 个不同值，1:3；四例都等于 −Min。",
+      "edit_tip": "若只想“少晃一点”，先把 Max 与 Min 成对缩到 ±1 或 ±2 做对照；这是否真的收紧摆幅需要实验（GCO-T1）。单改 Max 会变成非对称区间。别因 #94114 的 10 比 #94185 的 5 大就认为垂向通道“更松”——两路可能量纲不同。"
+    },
+    {
+      "name": "Attraction",
+      "type": "Float32",
+      "meaning": "attraction = 吸引/回中强度：弹簧把通道从偏移状态拉回静止位的恢复项强度（强推测）。四实例 4/4 全等于 10.0，原版没有第二个取值可对照。",
+      "typical": "4/4 = 10.0（唯一取值；distinct=1）。",
+      "edit_tip": "先 clone 再试 0 / 1 / 100 三档；预期 0 会失去回中（或发散/慢回）、100 会更快更硬地回正甚至过冲。若改了没可见变化，不能立刻判“字段无用”——可能只是单改它不够，需与 Amortissement 配合观察。不要与 chassis 的 SpringX/Y/Z（上一层）混淆。"
+    },
+    {
+      "name": "Amortissement",
+      "type": "Float32",
+      "meaning": "amortissement = 阻尼：衰减该通道往复振荡、决定回稳快慢的项（强推测）。这是 4 个实例之间唯一有原生差异的调参维度（5/5/6/8）。",
+      "typical": "4/4 填充。#94114=5.0（垂直）；#94115=5.0（3 个 chassis 的 pitch+roll）；#94185=6.0（#81244 的 pitch）；#94186=8.0（#81244 的 roll）。3 个不同值；5 出现 2 次，6/8 各 1 次。",
+      "edit_tip": "增大预期回稳更快/抖动更短，减小预期更弹/振荡更久（未验）。#81244 把 pitch/roll 拆成两个独立算子，且 roll 阻尼(8) > pitch 阻尼(6)，是全库唯一可对照“按通道调阻尼”的原生样本；clone #94186 后试 8→0 / 8→40 最安全。改 #94114(覆盖 1260 单位) 或 #94115(760 单位) 前必须 clone。"
+    }
+  ],
+  "instance_stats": {
+    "objects": 4,
+    "ids": [
+      94114,
+      94115,
+      94185,
+      94186
+    ],
+    "properties_declared": 4,
+    "properties_used": 4,
+    "property_ids": {
+      "Debattement_Min": 1299,
+      "Debattement_Max": 1300,
+      "Attraction": 1301,
+      "Amortissement": 1302
+    },
+    "fill": "4 props × 4 objects = 16/16 values；0 missing，0 Unset；每个对象恰好同样的 4 个属性",
+    "type_counts": {
+      "Float32": 4
+    },
+    "all_top": false,
+    "all_anonymous": true,
+    "has_class_name_for_debug": false,
+    "has_short_database_name": false,
+    "outgoing_object_references": 0,
+    "incoming_object_references": 12,
+    "incoming_sources": {
+      "TGfxDescriptorChassis.Operator_Translate_Vertical": 4,
+      "TGfxDescriptorChassis.Operator_Rotate_Pente": 4,
+      "TGfxDescriptorChassis.Operator_Rotate_Roulis": 4
+    },
+    "in_degree_by_object": {
+      "94114": 4,
+      "94115": 6,
+      "94185": 1,
+      "94186": 1
+    },
+    "distinct_full_signatures": 4,
+    "templates": 1260,
+    "units": 1260,
+    "units_total_TUniteAuSolDescriptor": 2204,
+    "units_with_apparence_module": 1832
+  },
+  "value_matrix": {
+    "_order": [
+      "#94114",
+      "#94115",
+      "#94185",
+      "#94186"
+    ],
+    "Debattement_Min": [
+      -10.0,
+      -5.0,
+      -5.0,
+      -5.0
+    ],
+    "Debattement_Max": [
+      10.0,
+      5.0,
+      5.0,
+      5.0
+    ],
+    "Attraction": [
+      10.0,
+      10.0,
+      10.0,
+      10.0
+    ],
+    "Amortissement": [
+      5.0,
+      5.0,
+      6.0,
+      8.0
+    ],
+    "_distinct_counts": {
+      "Debattement_Min": 2,
+      "Debattement_Max": 2,
+      "Attraction": 1,
+      "Amortissement": 3
+    },
+    "_in_degree": [
+      4,
+      6,
+      1,
+      1
+    ],
+    "_out_degree": [
+      0,
+      0,
+      0,
+      0
+    ]
+  },
+  "operator_profiles": [
+    {
+      "profile": "VERTICAL_ALL",
+      "object": 94114,
+      "role": "垂直位移（Operator_Translate_Vertical）",
+      "values": {
+        "Debattement_Min": -10.0,
+        "Debattement_Max": 10.0,
+        "Attraction": 10.0,
+        "Amortissement": 5.0
+      },
+      "used_by_chassis": [
+        81179,
+        81215,
+        81229,
+        81244
+      ],
+      "templates": 1260,
+      "units": 1260,
+      "share": "4/4 chassis 共用 → 全部 1,260 个用户单位"
+    },
+    {
+      "profile": "ROTATE_SHARED_LIGHT",
+      "object": 94115,
+      "role": "纵倾 + 侧倾（同一对象同时填入 Pente 与 Roulis）",
+      "values": {
+        "Debattement_Min": -5.0,
+        "Debattement_Max": 5.0,
+        "Attraction": 10.0,
+        "Amortissement": 5.0
+      },
+      "used_by_chassis": [
+        81179,
+        81215,
+        81229
+      ],
+      "templates": 760,
+      "units": 760,
+      "share": "3/4 chassis × 2 个字段 = 6 条入边 → 760 个单位（303+222+235）"
+    },
+    {
+      "profile": "PITCH_HEAVY",
+      "object": 94185,
+      "role": "纵倾（仅 Operator_Rotate_Pente）",
+      "values": {
+        "Debattement_Min": -5.0,
+        "Debattement_Max": 5.0,
+        "Attraction": 10.0,
+        "Amortissement": 6.0
+      },
+      "used_by_chassis": [
+        81244
+      ],
+      "templates": 500,
+      "units": 500,
+      "share": "仅 #81244 → 500 个单位（含全部 T-34 变体）"
+    },
+    {
+      "profile": "ROLL_HEAVY",
+      "object": 94186,
+      "role": "侧倾（仅 Operator_Rotate_Roulis）",
+      "values": {
+        "Debattement_Min": -5.0,
+        "Debattement_Max": 5.0,
+        "Attraction": 10.0,
+        "Amortissement": 8.0
+      },
+      "used_by_chassis": [
+        81244
+      ],
+      "templates": 500,
+      "units": 500,
+      "share": "仅 #81244 → 同 500 个单位（与 #94185 同集合）"
+    }
+  ],
+  "instances": [
+    {
+      "id": 94114,
+      "name": null,
+      "top": false,
+      "has_class_name_for_debug": false,
+      "Debattement_Min": -10.0,
+      "Debattement_Max": 10.0,
+      "Attraction": 10.0,
+      "Amortissement": 5.0,
+      "in_degree": 4,
+      "out_degree": 0,
+      "roles": [
+        "Vertical"
+      ],
+      "in_edges": [
+        "#81179.Operator_Translate_Vertical",
+        "#81215.Operator_Translate_Vertical",
+        "#81229.Operator_Translate_Vertical",
+        "#81244.Operator_Translate_Vertical"
+      ],
+      "chassis": [
+        81179,
+        81215,
+        81229,
+        81244
+      ],
+      "templates": 1260,
+      "units": 1260,
+      "examples": [
+        "Unit_M998_Humvee",
+        "Unit_BMP1",
+        "Unit_Marder_1",
+        "Unit_T34_85M"
+      ]
+    },
+    {
+      "id": 94115,
+      "name": null,
+      "top": false,
+      "has_class_name_for_debug": false,
+      "Debattement_Min": -5.0,
+      "Debattement_Max": 5.0,
+      "Attraction": 10.0,
+      "Amortissement": 5.0,
+      "in_degree": 6,
+      "out_degree": 0,
+      "roles": [
+        "Pitch",
+        "Roll"
+      ],
+      "in_edges": [
+        "#81179.Operator_Rotate_Pente",
+        "#81179.Operator_Rotate_Roulis",
+        "#81215.Operator_Rotate_Pente",
+        "#81215.Operator_Rotate_Roulis",
+        "#81229.Operator_Rotate_Pente",
+        "#81229.Operator_Rotate_Roulis"
+      ],
+      "chassis": [
+        81179,
+        81215,
+        81229
+      ],
+      "templates": 760,
+      "units": 760,
+      "examples": [
+        "Unit_M998_Humvee",
+        "Unit_BMP1",
+        "Unit_Marder_1"
+      ]
+    },
+    {
+      "id": 94185,
+      "name": null,
+      "top": false,
+      "has_class_name_for_debug": false,
+      "Debattement_Min": -5.0,
+      "Debattement_Max": 5.0,
+      "Attraction": 10.0,
+      "Amortissement": 6.0,
+      "in_degree": 1,
+      "out_degree": 0,
+      "roles": [
+        "Pitch"
+      ],
+      "in_edges": [
+        "#81244.Operator_Rotate_Pente"
+      ],
+      "chassis": [
+        81244
+      ],
+      "templates": 500,
+      "units": 500,
+      "examples": [
+        "Unit_T34_85M"
+      ]
+    },
+    {
+      "id": 94186,
+      "name": null,
+      "top": false,
+      "has_class_name_for_debug": false,
+      "Debattement_Min": -5.0,
+      "Debattement_Max": 5.0,
+      "Attraction": 10.0,
+      "Amortissement": 8.0,
+      "in_degree": 1,
+      "out_degree": 0,
+      "roles": [
+        "Roll"
+      ],
+      "in_edges": [
+        "#81244.Operator_Rotate_Roulis"
+      ],
+      "chassis": [
+        81244
+      ],
+      "templates": 500,
+      "units": 500,
+      "examples": [
+        "Unit_T34_85M"
+      ]
+    }
+  ],
+  "relations": {
+    "references": [
+      "出边 0：4 个字段全是 Float32 标量，没有任何 ObjectReference/List/Map；本类不引用任何对象。",
+      "NDF 上无父子层级：本类不是任何类的子对象包装，只是被 3 个字段直接指向的普通对象。",
+      "EXE 侧基类是 TBaseClass（getter 0x557e30）；TGfxDescriptorBoneOperator / TGfxDescriptorBoneOperatorBase 只是 EXE 中的同族/近亲类，NDF 里没有实例，也没有引用边。"
+    ],
+    "referenced_by": [
+      "TGfxDescriptorChassis 的 3 个 ObjectReference 字段，共 12 条入边：Operator_Translate_Vertical 4/4 → #94114；Operator_Rotate_Pente 4/4 → #94115×3（#81179/#81215/#81229）+ #94185×1（#81244）；Operator_Rotate_Roulis 4/4 → #94115×3 + #94186×1（#81244）。",
+      "全库 126,019 个对象的所有属性（含 List/MapList/Map 内嵌引用）扫描后，除 TGfxDescriptorChassis 外没有任何其它类/字段引用这 4 个对象；入度 4/6/1/1，全部来源如上。",
+      "间接层：4 个 TGfxDescriptorChassis ← TCosmeticChassisPortingDesc.ChassisDescriptor（#58995→#81179、#59041→#81215、#59060→#81229、#59083→#81244）← TDepictionTemplate.Operators（303/222/235/500 个模板，共 1,260 个模板）← TTimelyReceiverFactoryCarrier.DepictionTemplate（1,260）← TApparenceModelModuleDescriptor.Depiction（1,260）← TUniteAuSolDescriptor.Modules['ApparenceModel']（1,260 个不同单位）。",
+      "按算子统计的间接用户： #94114 → 1,260 模板/1,260 单位；#94115 → 760/760；#94185 → 500/500；#94186 → 500/500（#94185 与 #94186 的用户集合相同）。"
+    ],
+    "in_t34": "Unit_T34_85M #19914 → Modules['ApparenceModel'] #28611 → Depiction #41578 → DepictionTemplate #53658 → Operators[4] #59083（TCosmeticChassisPortingDesc，OperatorId='Chassis'）→ ChassisDescriptor #81244 → Operator_Translate_Vertical #94114（−10/+10、A10、D5）、Operator_Rotate_Pente #94185（−5/+5、A10、D6）、Operator_Rotate_Roulis #94186（−5/+5、A10、D8）。#53658 的 high 描述符 #70657 不屏蔽 'Chassis'，mid #70658 / low #70659 / wrecked #70660–#70662 的 DisabledOperators 都含 'Chassis'。"
+  },
+  "pitfalls": [
+    "共享第一：#94114 被 4/4 个 TGfxDescriptorChassis 的 Operator_Translate_Vertical 引用，间接覆盖全部 1,260 个单位。原地改它会影响所有走本类悬挂的载具；单改先 clone operator + clone chassis + clone cport 三层。",
+    "共享第二：#94115 同时是 #81179/#81215/#81229 的 Operator_Rotate_Pente 与 Operator_Rotate_Roulis（6 入边、760 单位）。原地改 = 同时改 3 个 chassis 的俯仰与侧倾；想只改一路，需要 clone 两份 operator 并分别回填 Pente 与 Roulis。",
+    "只 clone operator 不生效：必须有某个 chassis 的字段指向它；只 clone chassis 而不把 clone cport 的 ChassisDescriptor 改过去、或不把 template.Operators[i] 改指 clone cport，都切不断共享。cport → chassis → operator 三层缺一不可。",
+    "4 个算子全部 top=False 且匿名（无 ClassNameForDebug、无 _ShortDatabaseName），只能按对象 id 认；不要企图按 debug 名搜索或把它当模块挂进单位。",
+    "Debattement_Center (+0x10) 与 Offset (+0x18) 是 EXE 已注册但 NDF 完全没有的属性：1,996 个 NDF 属性名里 0 命中，实例也不含它们；NDF 严格 schema 写不进去，不要加到 JSON/编辑器。EXE 注册顺序是 Min / Center / Max / Offset / Attraction / Amortissement。",
+    "不要与 TGfxDescriptorBoneOperator 混淆：它在 EXE 注册了同名 Debattement_*/Attraction/Amortissement，另有 Elastic/Operation/Axe/Bruit 与 Center/Offset，但 NDF 无实例、无引用；本类基类是 TBaseClass，二者没有继承或引用关系。",
+    "单位未知：旋转 ±5 是否就是 5°、垂直 ±10 是否就是 10 cm 或引擎单位，都未验证；不要拿这两路数值直接互换算。",
+    "原版四例全部 Min<0<Max 且对称（±10 / ±5）；非对称（如 [−1,+2]）、区间不含 0、Min>Max 的行为未测，不要在没备份时做反转实验。",
+    "Attraction 4/4 都等于 10.0，没有原版第二个取值可对照；改了看不到变化不代表字段无效（可能需要与 Amortissement 联动或该通道在低 LOD 被禁用）。Amortissement 是唯一有原生差异的旋钮（5/5/6/8）。",
+    "原版只有 high LOD 启用本链：1,260 个模板中 1,259 个各有 6 个 DepictionAlternatives（1 个 high 不含 'Chassis'，5 个 mid/low/wrecked* 含）；另 1 个模板只有 1 个 high 描述符且不含。缩到中/低模看不到变化是预期的；要低 LOD 生效需改 TDepictionDescriptor.DisabledOperators（另一层，未测）。",
+    "这是外观姿态层，不定义逐轮悬挂：T-34 的逐轮绑定由骨架父子关系决定（docs/T34_SUSPENSION_ANALYSIS.md）；改这些数值不会让轮子获得独立行程。是否影响 GameplayBBox/命中判定未验证。",
+    "旧资料过时：docs/modules/deep/TGfxDescriptor.md L231 把本类列入“只在 RTTI、NDF 375 类里没有”，当前 NDF 有 4 实例（反证）；旧 archive/shelved editor map 与 UNIT_PROPERTY_SCHEMA 的 units_using=1621 与当前全量重算的 1,260 不一致，旧数已作废。",
+    "schema_reference 的 meaning 是 auto-partial 直译（amortissement/attraction/debattement 都标“未确认词”），不能当定义；旧 zh_labels 把 Debattement_Min/Max 只译成“最小/最大”，Attraction/Amortissement 保持法文。",
+    "四个实例的完整签名两两不同（4 distinct signatures），不要以为 #94115 与 #94114 共享数值（它们只是 D 都=5）；#94114 一定是垂直通道，其余三例是旋转通道。",
+    "改完要验证引用：clone operator 后若忘改 clone chassis 的字段，旧字段仍指着共享算子，实验结果会被误判成“字段无效”。",
+    "无样本：某个 chassis 的 operator 字段缺失/为空（3 条引用是否必填）从未出现，删除或置空引用的后果未知；不要用空引用做实验。"
+  ],
+  "exe_evidence": {
+    "binary": "data/orig/WarGame3.exe.orig（30,103,040 B，PE32 i386，imagebase 0x400000；本轮只读 pefile + capstone 反汇编，未启动游戏）",
+    "class_string": "TGfxDescriptorChassis_Operator：VA 0x19900f4（file 0x158f4f4）；re_xrefs.pkl 唯一 xref 0x9587d3（push 类名进类注册调用）。",
+    "getter": "0x958770：开头 0x95879c call 0x557e30（TBaseClass）；0x9587d1 push 0x24（对象大小 0x24 B）；0x9587d3 push 类名；0x9587d8 push 0x95e0d0（0x95e0d0 是再用 0x556f90 分配 0x24 B 的构造/工厂）；0x9587e5 call 0x54f140 注册类，结果写 [0x202ce0c]。",
+    "registration": "0x9603c0–0x96045e：每个属性 = push 偏移、push 0、push 字段名、call 0x544860（Float32 属性 helper）、mov ecx,esi、push eax、call 0x5658a0。顺序/偏移：Debattement_Min@0x0c、Debattement_Center@0x10、Debattement_Max@0x14、Offset@0x18、Attraction@0x1c、Amortissement@0x20。0x24 B = 0x0c 头 + 6×4。",
+    "field_offsets": {
+      "Debattement_Min": "0x0c",
+      "Debattement_Center": "0x10（EXE-only，NDF 0 使用）",
+      "Debattement_Max": "0x14",
+      "Offset": "0x18（EXE-only，NDF 0 使用）",
+      "Attraction": "0x1c",
+      "Amortissement": "0x20"
+    },
+    "ndf_visible_fields": [
+      "Debattement_Min",
+      "Debattement_Max",
+      "Attraction",
+      "Amortissement"
+    ],
+    "exe_only_fields": [
+      "Debattement_Center",
+      "Offset"
+    ],
+    "vtable": "batch25 记录 vtable 0x199009c；本轮读到 10 个代码指针（首项 0x956ca0 … 末项 0x563b90），与记录一致。RTTI 名见 archive/shelved/reverse_engineering/re_rtti.txt L5661（0x1E8AB6C）、L5687（TPropertyFastAndDumbReadWriteField 特化）等。",
+    "analogy": "EXE 的 TGfxDescriptorBoneOperator（NDF 0 实例）注册函数 0x960010 注册 Elastic/Operation/Axe/Debattement_Min/Center/Max/Offset/Bruit/Attraction/Amortissement；本类是同名字段族的精简版（无 noise/axis/operation），支持“Debattement=行程、Attraction=回中、Amortissement=阻尼”的词义判断，但不是继承/引用关系。",
+    "note": "NDF 的 1,996 个属性名中没有 Debattement_Center 或 Offset（0 个对象使用）；它们只在 EXE 注册表里。严格 NDF schema 不能写。"
+  },
+  "evidence": [
+    "全量只读重算 data/ndf/everything.ndfbin（126,019 对象 / 375 类 / 1,996 属性 / 30,362 字符串）：TGfxDescriptorChassis_Operator 恰 4 个对象 #94114/#94115/#94185/#94186；4 个声明属性（property id 1299–1302，全部 Float32）；4 对象 × 4 属性 = 16/16 全填，无缺失/Unset；无 ClassNameForDebug、无 _ShortDatabaseName；全部 top=False。与 schema_reference.json 的 objects=4、每属性 used=4/total=4/fill=1.0 完全一致。",
+    "取值矩阵（按 #94114/#94115/#94185/#94186）：Debattement_Min=[−10,−5,−5,−5]；Debattement_Max=[10,5,5,5]；Attraction=[10,10,10,10]；Amortissement=[5,5,6,8]。distinct 数 2/2/1/3；4 个完整签名两两不同。schema_reference 的 samples 为 [−10,−5]、[10,5]、[10]、[5,6,8]，吻合。",
+    "入边全量扫描（遍历所有对象所有属性，含 List/MapList/Map 内嵌引用）：共 12 条，全部来自 TGfxDescriptorChassis 的 3 个 ObjectReference 字段——Operator_Translate_Vertical→#94114 ×4（#81179/#81215/#81229/#81244）；Operator_Rotate_Pente→#94115 ×3 + #94185 ×1；Operator_Rotate_Roulis→#94115 ×3 + #94186 ×1。入度 4/6/1/1；出边 0；全库没有其它类引用本类。",
+    "共享/覆盖重算：4 个 chassis 的 cport 映射 #58995→#81179、#59041→#81215、#59060→#81229、#59083→#81244；对应 TDepictionTemplate 数 303/222/235/500（合计 1,260），每模板恰 1 个 carrier → 1 个 TApparenceModelModuleDescriptor → 1 个 TUniteAuSolDescriptor，共 1,260 个不同单位（全库 TUniteAuSolDescriptor 2,204，其中有外观模块的 1,832 个；57.2% / 68.8%）。4 组单位集合两两不相交。",
+    "按算子覆盖： #94114 = 1,260 模板/1,260 单位（4 个 chassis）；#94115 = 760 模板/760 单位（303+222+235，3 个 chassis 的 pitch+roll）；#94185 = 500/500；#94186 = 500/500（两者都只在 #81244，用户集合相同）。",
+    "典型链复核：Unit_T34_85M #19914 → app #28611 → Depiction #41578 → template #53658，Operators[4]=#59083→#81244→(#94114 垂直, #94185 pitch, #94186 roll)；Unit_M998_Humvee #19487→app #26098→carrier #39315→template #51545 Operators[3]=#58995→#81179→#94114+#94115(pitch&roll)；Unit_BMP1 #18750→#21706→#35207→#47932 Operators[3]=#59041→#81215→同上；Unit_Marder_1 #19521→#26286→#39494→#51701 Operators[3]=#59060→#81229→同上。",
+    "LOD 全量复核：1,260 个 ChassisPorting 模板中 1,259 个各有 6 个 DepictionAlternatives，其中 1 个描述符的 DisabledOperators 不含 'Chassis'、5 个含；另 1 个模板只有 1 个描述符且不含 'Chassis'。即原版仅 high 档运行这组算子。T-34 的 high #70657 不含 Chassis，mid #70658/low #70659/wrecked #70660–#70662 均含。",
+    "EXE 静态（只读，data/orig/WarGame3.exe.orig）：类名字符串 VA 0x19900f4；re_xrefs.pkl 中唯一 xref 0x9587d3；getter 0x958770（基类 getter 0x557e30=TBaseClass；push 0x24 对象大小；0x95e0d0 构造）；注册函数 0x9603c0–0x96045e 连续注册 6 个 Float32：Min@0x0c、Center@0x10、Max@0x14、Offset@0x18、Attraction@0x1c、Amortissement@0x20（helper 0x544860）。",
+    "EXE-only 核对：NDF 属性名表 1,996 项中 Debattement_Center/Offset 均 0 命中，4 个实例只有 4 字段。对照 TGfxDescriptorBoneOperator 的注册（0x960010）含 Elastic/Operation/Axe/Debattement_Min/Center/Max/Offset/Bruit/Attraction/Amortissement，说明字段名来自同一 bone-spring 参数族，但该 EXE 类在 NDF 中 0 实例、0 引用。",
+    "旧资料对账：archive/shelved/bigmek_data/schema/editor_property_map.json 与 archive/shelved/docs/UNIT_PROPERTY_SCHEMA.md 记 units_using=1621，与本轮全量重算 1,260 不符（旧统计）；docs/modules/deep/TGfxDescriptor.md L231 称本类“只在 RTTI、NDF 375 类里没有”，与本轮 4 实例矛盾（batch25 的 TCosmeticChassisPortingDesc 档案已指出）。以 schema_reference.json + everything.ndfbin 为准。",
+    "旧中文标签：archive/shelved/projects/editor/zh_labels.json 给本类名“图形底盘操作符”，Debattement_Min/Max 只译“最小/最大”，Attraction/Amortissement 未翻译。"
+  ],
+  "sources": [
+    "docs/modules/DEEP_PLAN.md §2（深度档案结构/验收标准）",
+    "data/reports/schema_reference.json#TGfxDescriptorChassis_Operator（objects=4；4 个 Float32 均 used=4/total=4/fill=1.0）",
+    "data/ndf/everything.ndfbin（core/ndf.py 全量只读重算；统计脚本在 %TEMP%，未入库）",
+    "data/orig/WarGame3.exe.orig（PE32 i386；只读 pefile + capstone 静态反汇编，未运行游戏）",
+    "archive/shelved/reverse_engineering/re_rtti.txt L5596–5599、L5661、L5687、L9759–9761（TGfxDescriptorChassis_Operator 的 RTTI/traits）",
+    "archive/shelved/reverse_engineering/re_xrefs.pkl（类名字符串 0x19900f4 → xref 0x9587d3；注册字段名 xref 0x9603cb 等）",
+    "docs/UNIT_SCHEMA.md L443（<Class> | 4 | 4 | 4 字段）",
+    "docs/modules/00-overview.md L14、L35、L55（外观链总览；grep 'Chassis_Operator' 无命中）",
+    "docs/modules/03-visual.md L25–34、L59、L121（T-34 外观链、Operators[8] 含 ChassisPorting、DisabledOperators 含 'Chassis'；grep 'Chassis_Operator' 无命中，该旧文档未单列本类）",
+    "docs/UNIT_AUTHORING_GUIDE.md §3.7 L360–381（T-34 ApparenceModel→…→Operators[8]、GameplayBBoxBoneName='Chassis'）",
+    "docs/NDF_DATA_GRAMMAR.md §1/§4（严格 schema、值类型、ObjectReference 弱类型）",
+    "docs/modules/deep/TGfxDescriptorChassis.json / .md（batch25；§4.1–4.6、§6 EXE 证据、§7 怎么改）",
+    "docs/modules/deep/TCosmeticChassisPortingDesc.json / .md（batch25；§3.3 算子表、§4.3 T-34 链、§4.4 EXE）",
+    "docs/T34_SUSPENSION_ANALYSIS.md L17–29、L33–77（T-34 的 Chassis 链；逐轮悬挂由骨架决定，NDF 无逐轮定义）",
+    "archive/research/rd_mod-src/development/docs/DATA_MODEL.md L219、L270、L273（TGfxDescriptorChassis=弹簧/阻尼/噪声网格纯表现；Chassis 骨名硬约束）",
+    "archive/research/WGRD-Mod-Toolkit-src/Mod-SDK-Public/src/content/docs/parameters/visuals.md（全文 1,399 B；搜 Chassis/Spring/Suspension/Debattement/Attraction/Amortissement 无命中——查过，无本类文档）",
+    "archive/research/rd_mod-src/.../*.unit.wsd（8 个 WSD 只出现外部名 GfxDescriptorChassis_HeavyTank，不是 NDF 对象名）",
+    "archive/shelved/projects/editor/zh_labels.json（类名“图形底盘操作符”；Debattement_Min='最小'、Debattement_Max='最大'）",
+    "archive/shelved/bigmek_data/schema/editor_property_map.json + archive/shelved/docs/UNIT_PROPERTY_SCHEMA.md L228（旧 units_using=1621，与当前 1,260 不符，已作废）",
+    "archive/shelved/reverse_engineering/re_hits.txt（搜 Debattement_/Amortissement/Attraction 无命中）",
+    "web_search 2026-12-22：\"TGfxDescriptorChassis_Operator\"、\"GfxDescriptorChassis\" WarGame Red Dragon、\"Debattement_Min\" \"Attraction\" \"Amortissement\"、WarGame Red Dragon chassis suspension modding —— 无相关结果"
+  ],
+  "tests": [
+    {
+      "id": "GCO-T1",
+      "status": "not_run",
+      "what": "垂直摆幅限幅（#94114，必须 clone）。在 Unit_T34_85M 链上做：clone #81244→D、clone #94114→O、D.Operator_Translate_Vertical=O；clone #59083→C、C.ChassisDescriptor=D、#53658.Operators[4]=C。只把 O.Debattement_Min/Max 从 −10/+10 改为 −1/+1。高 LOD 过坎/行驶对照原版，比较车体上下起伏幅度。",
+      "result": "未执行（不启动游戏）。预期摆幅明显减小 → 证实 Debattement 是行程/摆幅限幅；无变化 → 可能不是 clamp 或垂直通道不读这两个字段。"
+    },
+    {
+      "id": "GCO-T2",
+      "status": "not_run",
+      "what": "pitch 与 roll 独立限幅（#94185/#94186）。clone #81244→D，#94185→Op、#94186→Or，D.Pente=Op、D.Roulis=Or；clone #59083→C、C.ChassisDescriptor=D、#53658.Operators[4]=C。A 组只把 Op.Min/Max 从 ±5 改 ±1；B 组只把 Or.Min/Max 改 ±1。高 LOD 刹车看点头（pitch）、转弯看侧倾（roll）。",
+      "result": "未执行。预期 A 组只影响俯仰、B 组只影响侧倾 → 证实两算子按字段独立接线；若 A/B 都影响两轴 → 说明另有耦合。"
+    },
+    {
+      "id": "GCO-T3",
+      "status": "not_run",
+      "what": "#94115 双角色解耦（共享 pitch+roll）。以 Unit_BMP1 链为例：clone #81215→D；clone #94115 两份→O1、O2；D.Operator_Rotate_Pente=O1、D.Operator_Rotate_Roulis=O2；clone #59041→C、C.ChassisDescriptor=D、#47932.Operators[3]=C。只改 O1.Min/Max 为 ±1。",
+      "result": "未执行。预期只有俯仰摆幅变化、侧倾仍按 O2 原值 → 证明同一 #94115 可被两路共享，也可用两份 clone 拆开；若两轴都变说明还存在共享副作用。"
+    },
+    {
+      "id": "GCO-T4",
+      "status": "not_run",
+      "what": "Attraction 扫描。沿用 GCO-T1 的 clone 链（#81244→D）与 #94185 的 clone O；分三组 O.Attraction 10→0、10→1、10→100（每次只改这一项，分别用独立 clone）。高 LOD 刹停后看车体回中速度/稳态偏置/是否过冲。",
+      "result": "未执行。预期 0 → 回中变弱/不回正、100 → 回正更快更硬（若它是回中弹簧刚度）；无变化 → Attraction 可能只参与特定状态或与其它字段组合才显现。"
+    },
+    {
+      "id": "GCO-T5",
+      "status": "not_run",
+      "what": "Amortissement 扫描（T-34 的独立 roll 算子最干净）。clone #94186→Or（经 GCO-T2 的 clone 链）；三组 Or.Amortissement 8→0、8→20、8→40；另用 clone #94185 做 6→0/6→20 对照。过坎或转弯后录屏数振荡次数与回稳时间。",
+      "result": "未执行。预期 0 → 振荡更久/更弹，增大 → 更快回稳；若非单调或某项无变化，记录阻尼的实际效应区间。"
+    },
+    {
+      "id": "GCO-T6",
+      "status": "not_run",
+      "what": "非对称 / 反转边界（探索，须备份）。clone #94185→O（GCO-T1 链）。A 组 [−1,+2]；B 组 [0,+5]；C 组 [+5,−5]（Min>Max）。高 LOD 静止与行驶看静止姿态是否偏置、是否只朝一侧摆、是否穿模/抖动。",
+      "result": "未执行。预期 A/B 出现非对称钳制或静止偏置（若 0/中心仍固定）；C 可能变成单侧钳制或异常，出现异常即回退。"
+    },
+    {
+      "id": "GCO-T7",
+      "status": "not_run",
+      "what": "EXE-only Debattement_Center/Offset（不在 NDF 测试通道）。NDF 严格 schema 不能写这两个字段，本轮只做静态核对。若将来有 EXE 内存补丁，可在运行中的 clone operator 对象上把 +0x10 / +0x18 从默认值改为非 0，看静止中点/摆幅区间是否平移。",
+      "result": "未执行；NDF 路径不可达。默认值与语义未知。"
+    },
+    {
+      "id": "GCO-T8",
+      "status": "not_run",
+      "what": "LOD 门控。在 GCO-T2 的 T-34 clone 链上把 clone #94186 的 Amortissement 8→0：先在近景（高 LOD）看侧倾回稳，再拉远到中/低 LOD 看是否仍能看出差异。附加：clone mid/low 的 TDepictionDescriptor（#70658/#70659），从 DisabledOperators 列表删掉 'Chassis'，再看中/低模是否出现同样差异。",
+      "result": "未执行。预期原版只在高 LOD 有变化；删除 DisabledOperators 的 'Chassis' 后中/低模也生效（若低模有可动的 Chassis 骨与相应算子求值）。"
+    }
+  ],
+  "open_questions": [
+    "Attraction / Amortissement 的精确公式：是否形如 F = Attraction·(rest − x) − Amortissement·ẋ 的弹簧-阻尼？时间基/单位是什么？是否与 TGfxDescriptorChassis 的 SpringX/Y/Z、DamperX/Y/Z、SpringDamperMultiplier 串联或叠加（两层参数谁主导）？",
+    "Debattement 的量纲：旋转通道的 ±5 是度、弧度还是归一化？垂直通道的 ±10 是厘米、引擎长度单位还是归一化？两路是否同一量纲、是否被引擎按通道分别解释？",
+    "Attraction=10 是 4/4 唯一值，无法判断其可调范围与是否“越大越硬”；改成 0 后是否完全不回中/发散？",
+    "EXE-only 的 Debattement_Center(+0x10) / Offset(+0x18) 默认值是否为 0（分配 0x24B 后是否清零）？其用途是平移中点、偏置输出还是保留给旧版？为何 NDF schema 不暴露？",
+    "为什么 #81244 把 pitch/roll 拆成 #94185(6)/#94186(8)，而其余 3 个 chassis 共用 #94115(5)？是“重型载具阻尼更大”的设计，还是从旧版本继承的偶然？",
+    "原版四例都是对称区间、且不可见 Center/Offset 大概率=0：引擎是否假定区间关于 0 对称？非对称/不含 0/Min>Max 时如何 clamp 或是否出现 NaN/抖动？",
+    "Attraction / Amortissement 为 0、负数或极大值时是否有运行时校验？会不会导致姿态过冲、穿模、抖动卡死？",
+    "3 个 operator 字段对 chassis 是否必填？缺失或置空引用的后果；只 clone operator 而不接线时是否被当作垃圾对象/卸载？",
+    "中/低 LOD 的 'Chassis' 被 DisabledOperators 屏蔽是纯性能原因，还是低模网格没有可动 Chassis 骨？把 'Chassis' 从 DisabledOperators 删掉后算子数值是否在低模同样生效？",
+    "这些参数是否 100% 只影响视觉姿态？会不会改变 GameplayBBox（TApparenceModelModuleDescriptor.GameplayBBoxBoneName='Chassis'）、命中判定或底盘物理？",
+    "共享算子是否按 chassis 独立求值（同一对象被多辆载具引用是否无状态）？能否在运行时热替换 operator 引用而不重建模板？",
+    "同名近亲 TGfxDescriptorBoneOperator 的字段（Elastic/Operation/Axe/Bruit/Center/Offset）能否用来推断本类的公式与中心/偏移默认语义？",
+    "旧表 units_using=1621 的统计口径/游戏版本是什么，为何与当前全量 1,260 差 361？旧文档是否应整体废弃？",
+    "旧 zh_labels 未翻译 Attraction/Amortissement、Debattement 仅译“最小/最大”；官方中文 UI 是否有更准确的术语？"
+  ],
+  "coverage": {
+    "objects": 4,
+    "declared_props": 4,
+    "used_props": 4,
+    "all_filled": true,
+    "outgoing_object_references": 0,
+    "incoming_object_references": 12,
+    "templates": 1260,
+    "units": 1260,
+    "units_total": 2204,
+    "in_t34": true,
+    "exe_static_checked": true
+  },
+  "dossier_author": "deep-chassisop",
+  "updated": "2026-12-22"
+}

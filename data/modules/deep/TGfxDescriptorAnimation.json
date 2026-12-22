@@ -1,0 +1,198 @@
+{
+  "class": "TGfxDescriptorAnimation",
+  "title_zh": "图形描述符动画（GDC 步兵动画片段描述符）",
+  "status": "needs_user",
+  "confidence": "确定",
+  "summary": "《红龙》步兵/乘员 GDC 动画链最底层的片段描述符：309 个对象，每个声明 6 个字段（FileName、FastAccesKey、Mask、UsefulnessMask、PlayInLoop、ForceDuree），把一个动画状态绑定到一个步兵剪辑名、一套骨骼 Mask、一个快速查找键以及循环/强制时长。它们是 TResourceAnimationMapHolder.ResourceAnimations（t_/b_ 状态键 MapList）的值（70,598 条、273 个 gfx），另有 36 个只被未接线的 TDepictionAnimationTreeNode 用、2 个两边共用；单位可达 194/309、1122/2204 个单位，T-34 等载具不用。",
+  "what_it_does": "无逻辑、无名字（没有 ClassNameForDebug/_ShortDatabaseName）的数据叶子：全类只有 6 个声明属性（类索引 229；属性 id 1398–1403）。它把『动画状态 → 视觉片段』的最后一跳描述完整：FileName 指定 clip 资源（46 个 .baf 的 .Ase2NdfBin 逻辑名）、Mask 指定骨骼权重/槽位（上半身 #108520 / 下半身 #108522 / 全身 #112363）、FastAccesKey 给出 (Key, 上下身, Variant, Version) 快速键、PlayInLoop 控制循环、ForceDuree 只在 8 个 special 过渡强制 1.0、UsefulnessMask 固定 81920。\n它被 TResourceAnimationMapHolder.ResourceAnimations 的 MapList 当作值（t_<state>/b_<state> → gfx，70,598 条，1,149 个 holder），也被 30 个 TDepictionAnimationTreeNode 的 Animations list 引用（49 条；整棵树无外部入边、0 单位可达）。\n推断的运行时含义（无源码/未实测）：步兵班状态切换时按 t_/b_ 或 FastAccesKey 选取片段，用 Mask 做上/下半身分层混合，FileName 载入动画，PlayInLoop/ForceDuree 控制循环与时长。\n可达性：1,122/2,204 个 TUniteAuSolDescriptor 能沿 GroupeCombat 或外观 operator 链走到它（G0–G3 共 194 个 gfx；188 个×372 单位 + 2 个×9 + 2 个×506 + 2 个×511）；T-34 等载具子图里 0 个。",
+  "how_to_use": "① 查现有：Unit_CHI_85_Riflemen #18880 → Modules['GroupeCombat'] 的 TModuleSelector #22496 → TGroupeCombatModuleDescriptor #35973 → Behaviour #48544 → AnimationFastAccessor #61446 → TMultipleResourceAnimationMapHolder #82687（list [NULL,#95221(62键),#95222(110键),#95223(16键)]）→ 叶子 #95221.ResourceAnimations 的 t_stand → #102977（Fusilier_stand.Ase2NdfBin；FastAccesKey #108562 STAND/TOP；Mask #108520；PlayInLoop=True）；同叶 b_stand → #102978。特殊组 #95223 的 t_stand_vise_special → #103109（Fusilier_bazooka_vise）、t_transition_to_special → #103121（ForceDuree=1.0）。乘员样本 #111301 的 t_stand → #111976（Driver_Stand；Mask #112363；PlayInLoop=True）。\n② 只换状态对应的片段（不动任何 gfx 字段）：clone TResourceAnimationMapHolder 叶子（要只影响一个单位，更稳的是 Behaviour→accessor→multiple→leaf 整链或 clone 单位），把 MapList 的某个 value 指到库中已有的 TGfxDescriptorAnimation。\n③ 改片段字段（FileName/UsefulnessMask/PlayInLoop/ForceDuree，或换 Mask/FastAccesKey 指针）：先 clone 该 TGfxDescriptorAnimation（172 个各被 375 个 holder 用，15 个×373 等，见 relations.shared_objects），再改副本；要改 FastAccesKey 的四个字段或 Mask 的权重也先 clone 对应对象。\n④ 配对：地图键 t_ ↔ FastAccesKey.Mask=TOP（一般配 Mask #108520），b_ ↔ BOTTOM（+#108522）；course2/course3 等后缀 ↔ Variant=1/2；_replace ↔ Version=2；_special 保留在 Key 名内；乘员 t_/b_ 都用全身 Mask #112363。改 Key/Version/Variant 必须同步改 MapList 键（或反之），数据上 70,598/70,598 条完全一致。\n⑤ FileName 用 GameData:/Assets/3D/Units/Common/Fusilier_*.Ase2NdfBin 或 .../Common/Driver/{Driver_Stand,Tireur_Debout,Pilot_Stand}.Ase2NdfBin（46 个合法值，保持原大小写与 .Ase2NdfBin 后缀）；它们对应 gfxdescriptor_common.apk 的 46 个 .baf，mesh_all/skeleton_all.spk 里没有这些名字，不能靠换 spk 条目换动画。\n⑥ 隔离单位：core/deep_clone.py 的 CLONE_CLASSES 不含本类及 TResourceAnimationMapHolder/TMultiple/TUnite_Gdc_AnimationFastAccessor/TUniteBehaviourDescriptor，用 deep_clone 克隆单位不会自动复制这条动画链，仍需手动逐层 clone 并重接。\n⑦ 未接入对象（G4 孤叶 #114363 的 80 键、TDepictionAnimationTreeNode 全树）不要当模板；是否可用要看 tests/open_questions，未验证。",
+  "key_fields": [
+    {
+      "name": "FastAccesKey",
+      "type": "ObjectReference → TGdcFastAccessKey",
+      "meaning": "快速访问键对象（字段名拼写 FastAccesKey，一个 s）。它给出 Key（TableString 状态名，如 STAND/COURSE/TIR_SECONDAIRE/TRANSITION_TO_SPECIAL/KEY）、Mask（TOP/BOTTOM）、Variant（Int32 可选）、Version（Int32 可选）。与叶表 MapList 的 TableString 键严格平行：70,598/70,598 条可由 t_/b_→TOP/BOTTOM、数字 2/3 后缀→Variant=1/2、_replace→Version=2、其余 stem.upper()=Key 复现。运行时究竟用 MapList 键还是 FastAccesKey 查找未实测。",
+      "typical": "309/309 填充；254 个 distinct TGdcFastAccessKey，全部被用（无孤立 key），254 个 (Key,Mask,Variant,Version) 签名互不重复。Key 89 种（88 个真实状态名 + KEY 占位；KEY 只给树上的 36 个 gfx）；Mask TOP 127/BOTTOM 127；Variant 1 有 6 个、2 有 6 个；Version=2 有 64 个。引用次数 235×1、15×2、2×4、1×19、1×17：#108562/#108563（STAND/TOP、BOTTOM）各被 4 个 gfx 用（Fusilier+Driver+Tireur+Pilot）；#114534/#114535（KEY/TOP、BOTTOM）分别被 19/17 个 gfx 用。样本 #102977→#108562；#103121→#108706(TRANSITION_TO_SPECIAL/TOP)；#103112→#108697(COURSE_VISE_SPECIAL/BOTTOM)。",
+      "edit_tip": "只改 gfx 的 FileName/PlayInLoop 等不必碰 key；要改 Key/Mask/Variant/Version 或给新状态配 key 时先 clone key（很多 key 共享），并同步 MapList 键的 t_/b_ 前缀、2/3 后缀、_replace 后缀与 Key 名（70,598 条零例外是硬约束）。不要把 Key=KEY 的 #114534/#114535 占位当真实状态键，也不要只改 MapList 键名而不改 key 的 Key。"
+    },
+    {
+      "name": "FileName",
+      "type": "TableStringFile（资源路径，非 ObjectReference）",
+      "meaning": "逻辑动画 clip 文件名，.Ase2NdfBin。实际动画数据是 pc\\animation\\pack\\gfxdescriptor_common.apk 里的 46 个 .baf（该 APK 1,089,536 字节，是唯一非空的动画包；另 48 个 .apk 是空容器），NDF 路径改用 .Ase2NdfBin 逻辑名，按 Common 子目录/basename 与 .baf 同名。社区工具书：Animation binding (FileName) selects the clip asset for that entry。",
+      "typical": "309/309 填充；46 个 distinct：43 个 Fusilier_* + Common/Driver/{Driver_Stand,Tireur_Debout,Pilot_Stand}。常见：Fusilier_accroupi 24、Fusilier_stand_vise 20、Fusilier_stand_pinned 18、Fusilier_deroute 14、Fusilier_grenade/hit/hit_dos/marche 各 12。例 #102977=…/Fusilier_stand.Ase2NdfBin；#103121=…/Fusilier_bazooka_transition1.Ase2NdfBin；#111976=…/Common/Driver/Driver_Stand.Ase2NdfBin。46/46 与 APK 内 .baf 一一对应；BAF 头全 version=15，n2=41（步兵）/37（乘员），帧数 25–152，f4(时长) 0.8–5.033 秒；transition1/2 为 2.1 秒。46/46 满足 f4=(n1−1)/30（30 fps 帧间隔；25 帧→0.8 秒、91→3.0、64→2.1），进一步支持 f4 是时长（秒）。",
+      "edit_tip": "只改副本的 FileName；只能填 46 个既有 clip 之一，保持原大小写和 .Ase2NdfBin 后缀（不能写 .baf；也不去 mesh_all/skeleton_all.spk 加载）。换成不存在的路径后果未测；真正新增/替换 clip 必须改 apk（未验证）。换 clip 后检查 PlayInLoop/ForceDuree 是否仍合理（例如把循环姿态换成一次性 clip）。"
+    },
+    {
+      "name": "Mask",
+      "type": "ObjectReference → THierarchicalASEModelSkeletonMask",
+      "meaning": "该片段作用/混合的骨骼权重集（上半身、下半身或全身），决定动画覆盖哪些骨骼；与 FastAccesKey.Mask 的 TOP/BOTTOM 相关但不一一对应（6 个乘员 gfx 的 KeyMask 有 TOP/BOTTOM，却都用全身 mask）。",
+      "typical": "309/309；3 个 distinct：① #108520 = TOP 上半身（153 个 gfx；Weights 31 对，MaskUnionCode 65280=0xFF00，AnimationSlot=1；Pelvis/Spine/Neck/Head/Clavicle/UpperArm/Forearm/Hand/Finger/Arme_1/2/FX_Tir_01/02=1.0、Bip01=0、Xtra01=0.5，腿骨不在）② #108522 = BOTTOM 下半身（150 个 gfx；Weights 14 对，MaskUnionCode 255=0x00FF，AnimationSlot 缺省；Bip01/Thigh/Calf/Foot/Toe0/Footsteps=1.0，Pelvis/Spine/Spine1=0、Xtra01=0.5）③ #112363 = 全身（6 个 gfx：Driver_Stand/Tireur_Debout/Pilot_Stand 的 t_stand 与 b_stand；无 Weights，MaskUnionCode 65535=0xFFFF，DefaultWeight=1.0）。全库另 3 个 #114614/#114615/#114616 无入边。",
+      "edit_tip": "只换 gfx 的 Mask 指针也先 clone gfx；要改权重/MaskUnionCode/AnimationSlot 先 clone mask（#108520 被 153 个 gfx 共享、#108522 150、#112363 6；无引用的 #114614 有 40 对全 1 权重等）。乘员不要改成半身 mask。MaskUnionCode 与 AnimationSlot 的混合公式未证，别凭猜改。"
+    },
+    {
+      "name": "UsefulnessMask",
+      "type": "UInt32",
+      "meaning": "引擎级『资源用途』位掩码（同名字段用于 TResourceMultiMaterialMesh、TUIResourceTexture、TResourceTexture、TResourceDescriptorTextureAnimation；同字段在 TResourceMultiMaterialMesh 的运行时对象 +0x10 有拷贝该值的证据）。本类 309/309 全为 81920 = 0x14000 = bit14+bit16；不是 LOD/质量/权重。",
+      "typical": "309/309 = 81920（0x14000）；无空、无 0。对照：TResourceMultiMaterialMesh 有 10 种值（81920 组为弹药/挂架/空模型等低位为 0 的资产），TResourceDescriptorTextureAnimation 10/10 = 4210688；属全引擎位制，但官方无位名。",
+      "edit_tip": "原样抄，不要改（未知位义，仅 T-GFXA-06 试验性验证）。它不参与上下半身分层（那是 Mask）；换供体动画时保留本类的 81920，不要混搭网格的 mask 值。"
+    },
+    {
+      "name": "PlayInLoop",
+      "type": "Bool",
+      "meaning": "循环播放开关。仅 177 个实例显式写了 True；没有显式 False，132 个实例没有这个属性（Bool 缺省=不循环的推断，未实测）。",
+      "typical": "177 True / 132 缺省。holder 用的 273 个：168 True / 105 缺省；tree-only 36 个：9 True / 27 缺省。循环的是站/蹲/移动/瞄准/受压制姿态等（t_stand、course、accroupi、…_suppressed 等，G0/G1 多数）；不循环的是 TIR/RECHARGE/HIT/MORT_*/GRENADE/LOOK_AROUND/TRANSITION_* 和 KEY 占位。没有实例同时有 PlayInLoop 和 ForceDuree。",
+      "edit_tip": "要让一次性片段循环或反之：先 clone gfx，再写 True 或删除字段/设 False；缺省与显式 False 是否等价未测。不要在 #102977 这类 375 个 holder 共享的 gfx 上直接改。"
+    },
+    {
+      "name": "ForceDuree",
+      "type": "Float32",
+      "meaning": "强制时长（Force + Durée『时长』）。按字段名和 BAF 头的时长字段推断是覆盖 clip 播放时长的秒数；仅 8 个 special 过渡 gfx 有，全部 1.0。引擎是否把它当秒、是否只对 transition 生效，未实测。",
+      "typical": "8/309 全是 1.0，分两组：G2 的 #103121–#103124（TRANSITION_TO/FROM_SPECIAL × TOP/BOTTOM；Fusilier_bazooka_transition1/2）和 G4 孤叶里的 #114441–#114444（同名字段；Fusilier_stand_vise）。对应 .baf 头 f4 时长=2.1 秒，1.0 很可能是覆盖值（不是 clip 原时长）。其余 301 个缺省，且这 8 个都没有 PlayInLoop。",
+      "edit_tip": "只在过渡/一次性 gfx 上设置；clone 后再改。#103121–#103124 各被 373 个 holder 用，不能原地改。试 0.2、0（或删）对照 BAF 原 2.1 秒来验证单位和覆盖范围（T-GFXA-03）；不要给普通循环姿态加。"
+    }
+  ],
+  "relations": {
+    "references": [
+      "FastAccesKey → TGdcFastAccessKey：309/309，254 个 distinct 目标（每 gfx 1 个）。全库扫：254 个 key 的全部 309 条入边只来自本字段；没有其它类/字段用它们。",
+      "Mask → THierarchicalASEModelSkeletonMask：309/309，3 个 distinct 目标（全库 6 个）；另外 3 个 mask（#114614/#114615/#114616）0 入边。",
+      "FileName 是 TableStringFile，不是对象引用：46 个 distinct 的 GameData:/Assets/3D/Units/Common/... .Ase2NdfBin 路径（43 Fusilier + Driver_Stand/Tireur_Debout/Pilot_Stand）。只读核验 gfxdescriptor_common.apk：46 个 .baf（43 fusilier、Driver_Stand、Tireur_Debout、Pilot_Stand），46/46 与 NDF 的 basename 小写/子目录一致（.Ase2NdfBin→.baf）。",
+      "UsefulnessMask/PlayInLoop/ForceDuree 是标量，无出边；本类没有别的 ObjectReference。",
+      "RTTI 旁证（archive/shelved/reverse_engineering/re_rtti.txt）：L5540–5551 有 TDepictionAnimationTreeNode 的 evector/refptr 与 TGfxDescriptorAnimation 的 refptr/evector traits；L5561–5568 有 THierarchicalASEModelSkeletonMask、TGfxDescriptorAnimationFastAccesKey 的属性 traits 名（RTTI 的单 s 拼法，NDF 目标类是 TGdcFastAccessKey）；L7910 TGdcFastAccessKey@IA@Eugen、L15353 THierarchicalASEModelSkeletonMask@Eugen。"
+    ],
+    "referenced_by": [
+      "全库 385,763 条 ObjectReference 边全扫：指向 309 个 TGfxDescriptorAnimation 的入边 70,647 条 / 1,179 个源对象，只有两类：TResourceAnimationMapHolder.ResourceAnimations 70,598 条（1,149 个 holder 的全部 MapList 值；0 其它类型）与 TDepictionAnimationTreeNode.Animations 49 条（30 个 tree 节点；evector<refptr<TGfxDescriptorAnimation>>）。0 个其它类/字段；309/309 都有入边（最小 1）。",
+      "Holder 侧：273 个 distinct gfx。引用数 375×172（64,500 条=91.4%）、373×15、374×1（#103112）、17×2、7×2、1×2（Pilot）、1×79（G4）。375 = 372 个 Behaviour 的 3 个叶（372×3=1,116 个 holder）+ 2 个共享 cosmetic operator 的 5 个叶（62×2、110×2、16×1）+ 未接线 multiple #114362 的 3 个叶（80、62、110）。25 个乘员 holder 为 17 Driver + 7 Tireur + 1 Pilot。",
+      "Tree 侧：39 个 TDepictionAnimationTreeNode（114509–114581；根 #114509），47 条 Childs→38 个节点、49 条 Animations（30 个节点→38 个 distinct gfx）；38 个 gfx 中 36 个只被 tree 用（全部 Key=KEY；19 TOP/17 BOTTOM；27 不循环/9 循环），另 2 个是与 holder 共用的 #102977/#102978（节点 #114513）。tree 用到的 FileName 有 20 个。整棵树 0 外部入边（根也无）→ 0 单位可达。",
+      "单位可达：1,122 / 2,204 个 TUniteAuSolDescriptor 可沿全 ObjectReference 链 BFS 到至少 1 个本类；194/309 个 gfx 可达——372 单位×188（=G0 62 + G1 110 + G2 16）、9×2（Tireur）、506×2（Pilot）、511×2（Driver）。不可达 115 个 = 36 tree-only + 79 G4。",
+      "反向全扫还确认：本类引用的 254 个 key、3 个 mask 没有其它类使用；本类 309 个 gfx 也没有第 3 个引用类。整库无裸 gfx 引用以外的数据入口。"
+    ],
+    "in_t34": "不用。Unit_T34_85M #19914 的 BFS（295 个对象）中 TGfxDescriptorAnimation、TGdcFastAccessKey、THierarchicalASEModelSkeletonMask、TResourceAnimationMapHolder、TMultipleResourceAnimationMapHolder、TUnite_Gdc_AnimationFastAccessor、TDepictionAnimationTreeNode 均为 0；T-34B #19913 / T-34_85M1 #19915 同。载具动画不走这条步兵链。",
+    "shared_objects": [
+      "gfx 共享（holder 入边）：172 个各被 375 个 holder 引用（64,500/70,598=91.4% 条；62 个 G0 + 110 个 G1）；15 个 G2 ×373；#103112 ×374；6 个 crew gfx（Driver 2×17、Tireur 2×7、Pilot 2×1）；79 个 G4 ×1。",
+      "两个来源都引用：2 个 gfx（#102977/#102978，t_stand/b_stand）各 375 holders + tree 节点 #114513，总入度 376；其余 307 个只属一侧。",
+      "Key 共享：235 个只被 1 个 gfx 用、15×2、2×4（#108562/#108563 各 4）、1×19（#114534 KEY/TOP）、1×17（#114535 KEY/BOTTOM）；254 个签名各不相同。",
+      "Mask 共享：#108520 被 153 个 gfx 用、#108522 被 150、#112363 被 6。",
+      "影响半径：改 #102977 的任一字段，375 个 holder（372 个 Behaviour+2 个共享 operator 叶+1 个未接线 orphan 叶）都会变，372 个单位可达；任何原地改都可能波及数百班。"
+    ],
+    "similar_classes": [
+      "TGdcFastAccessKey：254 个 key 对象（Key/Mask/Variant/Version），单向被 gfx 引用；THierarchicalASEModelSkeletonMask：6 个（Weights/MaskUnionCode/AnimationSlot/DefaultWeight），3 个被用。",
+      "TResourceAnimationMapHolder：1,149 个（ResourceAnimations MapList）；TMultipleResourceAnimationMapHolder：400；TUnite_Gdc_AnimationFastAccessor：399；TDepictionAnimationTreeNode：39（orphan）。",
+      "TResourceDescriptorTextureAnimation（10 个，UI 帧动画 FileNameList + UsefulnessMask 4210688）等也含 UsefulnessMask，但与单位动画无关，别混。"
+    ],
+    "clone_policy": "对象按 id 使用、无名字；任何字段改都在 clone 后进行。只换 MapList value 可只 clone 叶子 holder（更稳是 Behaviour→accessor→multiple→leaf→gfx 整链）；要改 gfx 字段先 clone gfx；要改 FastAccesKey/Mask 字段也 clone 对应对象。core/deep_clone.py 的 CLONE_CLASSES 不含本类、TGdcFastAccessKey、THierarchicalASEModelSkeletonMask 与动画链容器，需手动扩白名单。"
+  },
+  "pitfalls": [
+    "硬共享：172 个 gfx 各被 375 个 holder 用（64,500/70,598 条）；#102977/#102978 还被 tree 节点 #114513 引用（总入度 376）；直接改 #102977 的 FileName/PlayInLoop 会波及 372 个单位的 stand 动画。任何字段修改先 clone（至少 clone gfx；要改其引用 key/mask 再 clone 它们）。",
+    "字段名就是 FastAccesKey（一个 s，不是 FastAccessKey）；目标类名是 TGdcFastAccessKey（Access 两个 s）。搜索/脚本别拼错。",
+    "没有 ClassNameForDebug / _ShortDatabaseName：309 个对象都无名，只能按 id 或所在 holder 的 t_ 状态键定位；别指望按名字 find。",
+    "FastAccesKey 与 MapList 键必须同步：t_→TOP、b_→BOTTOM、后缀 2/3→Variant=1/2、_replace→Version=2、_special 保留在 Key 内；70,598/70,598 零例外。只改其中一边可能直接查不到片段。Key=KEY 的 #114534/#114535 是树占位，不是真状态。",
+    "Mask ≠ KeyMask：6 个乘员 gfx（Driver/Tireur/Pilot 的 stand TOP/BOTTOM）的 FastAccesKey.Mask 有 TOP/BOTTOM，Mask 却都是全身 #112363；不要按 KeyMask 推导 Mask，不要把乘员换成 #108520/#108522。",
+    "FileName 写 .Ase2NdfBin，实际动画是 pc\\animation\\pack\\gfxdescriptor_common.apk 里 46 个 .baf（不是 mesh_all/skeleton_all.spk；也不要写 .baf 路径）；仅 46 个合法值，保持大小写。新增/替换剪辑要动 APK，未验证。",
+    "PlayInLoop 没有显式 False；ForceDuree 只在 8 个过渡有且都 1.0；缺省/覆盖语义未实测，别批量加。两者在样本中互斥（8 个 ForceDuree 都没有 PlayInLoop）。",
+    "UsefulnessMask 全 81920（0x14000），不是质量/LOD/权重；不要把它和 Mask（骨骼）或 3D 网格的 LOD 位混淆；原样保留。",
+    "TDepictionAnimationTreeNode 是未接线的树：39 节点，根 #114509 无入边，全树 0 单位可达；36 个 KEY gfx 只被它引用。不要改它来影响单位动画，也不要当模板；只有 #102977/#102978 是它和 holder 表共用的。",
+    "G4 孤叶 #114363（80 键；#114362 的 3 叶 [80,62,110,NULL]，无 accessor）里的 79 个新 gfx（64 个 _replace Version=2 + 15 个 special），以及 3 个晚出乘员叶 #114623/#114629/#114635 不可达；没有单位/accessor 使用。不要接进正式表，除非按测试验证。",
+    "共享 key/mask 也要 clone：#108520 153 个 gfx、#108522 150、#112363 6；key #108562/#108563 各 4 个 gfx、#114534/#114535 19/17。",
+    "deep_clone 白名单不含动画类；按 TUniteBehaviourDescriptor 档案，整单位深克隆不会自动复制 Behaviour→accessor→multiple→leaf→gfx；要独立动画必须手工扩白名单/逐层克隆重接。"
+  ],
+  "evidence": [
+    "全量只读重算 data/ndf/everything.ndfbin（126,019 objects / 375 classes / 385,763 ObjectReference edges）：TGfxDescriptorAnimation 309 个，class index 229，类声明属性 id 1398–1403（UsefulnessMask、FileName、PlayInLoop、Mask、FastAccesKey、ForceDuree 六项）；无 ClassNameForDebug/_ShortDatabaseName；实例 id 102937–114585（不连续）。",
+    "实例属性组合：4 个字段 ×124（无 PlayInLoop 无 ForceDuree）、5 个字段 ×185（177 个 PlayInLoop + 8 个 ForceDuree）；没有实例同时有两者。读取的原始类型：UsefulnessMask=UInt32(3)、FileName=TableStringFile(28)、Mask=ObjectReference、FastAccesKey=ObjectReference、PlayInLoop=Bool(0)、ForceDuree=Float32(5)。",
+    "data/reports/schema_reference.json 的 TGfxDescriptorAnimation 与本轮逐条一致：objects 309；FastAccesKey 309/309、FileName 309/309、Mask 309/309、UsefulnessMask 309/309、PlayInLoop 177/309 (fill 0.573、samples True)、ForceDuree 8/309 (fill 0.026、sample 1.0)。",
+    "入边全扫（递归 List/MapList/Map）：共 70,647 条 / 1,179 个 distinct 源对象。TResourceAnimationMapHolder.ResourceAnimations 70,598 条 / 1,149 个 holder（每 holder 全部 MapList 值都指向本类） + TDepictionAnimationTreeNode.Animations 49 条 / 30 个节点。distinct 目标 309；273 被 holder 用、38 被 tree 用、36 只 tree、2 两边（#102977/#102978；节点 #114513）。",
+    "出边全扫：共 618 条 = FastAccesKey 309（→254 个 distinct TGdcFastAccessKey）+ Mask 309（→3 个 distinct THierarchicalASEModelSkeletonMask）。再全扫：TGdcFastAccessKey 的入边 309/309 全部来自本类 FastAccesKey；THierarchicalASEModelSkeletonMask 的入边 309/309 全部来自本类 Mask。254 个 key 全被用；6 个 mask 中 3 个被用（另 #114614/#114615/#114616 零入边）。",
+    "值分布：FileName 46 distinct（43 Fusilier_* + Driver_Stand/Tireur_Debout/Pilot_Stand；全部在 GameData:/Assets/3D/Units/Common/），309/309 是 .Ase2NdfBin；UsefulnessMask 309/309 = 81920；PlayInLoop 177 True / 132 缺省（holder 用 273 中 168/105；tree-only 36 中 9/27）；ForceDuree 8/309 全 1.0（#103121–#103124、#114441–#114444）；ForceDuree 与 PlayInLoop 无交集；无显式 False。",
+    "309 个 gfx 分组的全量集合（不重不漏）：G0 102937–102998（62，base）、G1 102999–103108（110，suppressed/pinned/cowering 等）、G2 103109–103124（16，bazooka special）、G3 {111976,111977,112042,112043,112160,112161}（6，crew stand）、G4 114366–114444（79，orphan 新对象 = 114366–114429 的 64 个 _replace[全是 Version=2] + 114430–114444 的 15 个 special）、tree-only 36（114517,114518,114521,114522,114530–114533,114540,114542–114549,114552–114558,114564,114569–114572,114575–114577,114582–114585；全部 Key=KEY）。",
+    "holder 引用次数直方图：375×172、373×15、374×1、17×2、7×2、1×81（其中 79 个 G4 + 2 个 Pilot）；tree 引用次数：0×271、1×29、2×8、4×1；总入度直方图：1×108、2×8、4×1、7×2、17×2、373×15、374×1、375×170、376×2。",
+    "单位可达（2,204 个 TUniteAuSolDescriptor 各做 BFS，沿全部 ObjectReference）：有 gfx 的单位 1,122/2,204；可达 gfx 194/309（188×372 单位、2×9 Tireur、2×506 Pilot、2×511 Driver）；115 不可达 = 36 tree-only + 79 G4。可达容器：holders 1,143/1,149（未达 6 = 114363/114364/114365/114623/114629/114635）、multiple 396/400、accessor 396/399、key 188/254、mask 3/6、tree 节点 0/39。3 个 T-34 单位（#19913/#19914/#19915，各 295 个对象）全 0。",
+    "键-字段一致性：70,598/70,598 条 holder MapList 键可由 FastAccesKey 复现（t_→TOP、b_→BOTTOM；2/3→Variant=1/2；_replace→Version=2；其余 stem.upper()→Key）；0 例外。FastAccesKey：254 个对象，Key 89 种（含 KEY）、Mask TOP 127/BOTTOM 127、Variant 1×6/2×6、Version=2×64；254 个四元组签名 distinct；被 gfx 引用 235×1、15×2、2×4、1×19、1×17。",
+    "Mask 数据：全库 6 个 THierarchicalASEModelSkeletonMask（108520/108522/112363/114614/114615/114616）；被用 3 个——#108520（153 个 gfx，Weights 31 对，MaskUnionCode 65280，AnimationSlot 1）、#108522（150 个 gfx，Weights 14 对，MaskUnionCode 255）、#112363（6 个 crew gfx，无 Weights，MaskUnionCode 65535，DefaultWeight 1.0）。#112363 只被 6 个乘员 STAND gfx 用（KeyMask 仍 TOP/BOTTOM）。",
+    "APK 只读核验（data/reports/vfs_index.json → pc\\animation\\pack\\gfxdescriptor_common.apk，48574\\ZZ_1.dat 层；core/game_data.py→edat）：APK 1,089,536 字节、46 个 .baf；另 2 个 gfxdescriptor_*.apk（all_butcommon/dlc）都是 8,192 字节空容器。46 个 .baf = 43 fusilier + driver_stand/pilot_stand/tireur_debout；与 46 个 FileName 的 basename/子目录小写后 46/46 匹配（.Ase2NdfBin→.baf）。逐条读 BAF 头：version 全 15；n2=41（步兵）/37（乘员）；n1 帧数 25–152；f4 0.8–5.033 秒（fusilier_course 0.8、fusilier_stand 2.0、fusilier_stand_vise 2.0、Driver_Stand 2.5、bazooka_transition1/2 2.1）；f4 在 46/46 个 .baf 上等于 (n1−1)/30（30 fps 帧间隔），进一步支持 f4 是时长（秒）；mesh/skeleton spk 里搜不到 fusilier_stand/Driver_Stand。",
+    "Tree 结构：39 个 TDepictionAnimationTreeNode（114509–114581），fields IAStates(32)、Animations(30)、Childs(19)；47 条 Childs 边到 38 个节点（共享节点导致非严格树），49 条 Animations 到 38 个 distinct gfx（36 个 KEY-only + #102977/#102978）；根 #114509 无外部入边，全部 39 节点 0 单位可达；IAStates 有 17 个 distinct 的 2 的幂（1..16777216，另有 7 个节点无该字段）。没有类声明引用 TDepictionAnimationTreeNode 的字段，全部 47 条入边来自 Childs 自身。"
+  ],
+  "sources": [
+    "data/ndf/everything.ndfbin + core/ndf.py / core/ndf_explore.py（全量只读重算：126,019 对象 / 375 类 / 385,763 条 ObjectReference；类索引 229；统计脚本在 %TEMP%，未入仓库）",
+    "data/reports/schema_reference.json → TGfxDescriptorAnimation（objects 309；6 个 prop 的 used/total 与本轮逐条一致）",
+    "docs/modules/DEEP_PLAN.md §2（深度档案必需键；key_fields 覆盖全部声明属性）",
+    "docs/modules/03-visual.md（旧浅层底稿；grep Animation/GfxDescriptorAnimation 未覆盖本类；只提 TDepictionTemplate.Operators 的动画 operator）",
+    "docs/modules/deep/TResourceAnimationMapHolder.json + docs/modules/deep/TResourceAnimationMapHolder.md（值对象与共享统计；本轮独立重算 70,647 入边）",
+    "docs/modules/deep/TMultipleResourceAnimationMapHolder.json + .md；docs/modules/deep/TUnite_Gdc_AnimationFastAccessor.json + .md；docs/modules/deep/TUniteBehaviourDescriptor.json（375/373、400/399、1122 单位、clone_policy 旁证）",
+    "docs/modules/deep/TResourceMultiMaterialMesh.md §3.2（UsefulnessMask 同字段、运行时 +0x10、全引擎位制证据）",
+    "docs/UNIT_AUTHORING_GUIDE.md §3.7、§4.5（GroupeCombat 链与『先 clone 再改』）",
+    "docs/NDF_DATA_GRAMMAR.md §1.2–1.4（TableStringFile/ObjectReference/MapList 的值模型）",
+    "docs/UNIT_SCHEMA.md（TGfxDescriptorAnimation 309/6 行；TGdcFastAccessKey 254/4；THierarchicalASEModelSkeletonMask 6/4；TDepictionAnimationTreeNode 39/3）",
+    "archive/research/WGRD-Mod-Toolkit-src/Mod-SDK-Public/src/content/docs/parameters/visuals.md §Animation（L37–41：Animation binding (FileName) selects the clip asset for that entry）",
+    "archive/research/rd_mod-src/development/docs/DATA_MODEL.md L266–274（27 个 TCosmeticSkeletalAnimationOperatorDesc / 1149 holder / 状态键）",
+    "docs/MODEL_FORMAT_REFERENCE.md §6（L224–241：46 个 .baf 都在 gfxdescriptor_common.apk，全是步兵）",
+    "docs/SKELETON_SKINNING.md §9（L161–184：.apk 是 edat 容器、.baf 头 version 15/时长）",
+    "archive/shelved/docs/archive/research/ANIMATION_STATUS.md §1/§12（L586–621：46 个 .baf、NDF 状态机接线）",
+    "archive/shelved/reverse_engineering/re_rtti.txt L5540–5568 / L7910 / L15353（evector<refptr<TGfxDescriptorAnimation>>、TGdcFastAccessKey@IA@Eugen、THierarchicalASEModelSkeletonMask@Eugen）",
+    "archive/shelved/docs/archive/handover/HANDOVER.md §9.2.34（L1976+：旧调查路径缺失不崩；46 条步兵动画路径不在 mesh/skeleton 包）",
+    "本轮 APK 只读核验：data/reports/vfs_index.json（pc\\animation\\pack\\gfxdescriptor_common.apk 的层/偏移）+ core/game_data.py→core/edat.py 列出 46 个 .baf、逐条读 header（未改任何文件）",
+    "web_search 2026-12-21：关键词 TGfxDescriptorAnimation / TGdcFastAccessKey / FastAccesKey / PlayInLoop+ForceDuree → 无相关社区命中（仅无关的 TouchGFX/通用动画文档）；本类仅见仓库内文档与数据"
+  ],
+  "tests": [
+    {
+      "id": "T-GFXA-01",
+      "status": "not_run",
+      "what": "FileName 换 clip（只改克隆 gfx）：克隆 Unit_CHI_85_Riflemen #18880 的 Behaviour #48544→accessor #61446→multiple #82687→叶 #95221 与 gfx #102977；把克隆 gfx 的 FileName 改成 GameData:/Assets/3D/Units/Common/Fusilier_course.Ase2NdfBin（其余 FastAccesKey #108562 STAND/TOP、Mask #108520、PlayInLoop=True 原样），把克隆叶的 t_stand 指到克隆 gfx；重接回单位，进游戏看站立时上半身。",
+      "result": "未执行。预期该班站立时上半身循环播放 running clip（Fusilier_course），下半身 b_stand 仍 #102978；其它单位不变。若无变化/崩，说明 FileName→APK 资源解析另有映射或该 clip 不能直接换。"
+    },
+    {
+      "id": "T-GFXA-02",
+      "status": "not_run",
+      "what": "PlayInLoop 缺省语义：克隆 #102977（STAND/TOP，PlayInLoop=True，BAF Fusilier_stand 2.0 秒）与 #102978；一组保留 PlayInLoop=True，一组删除该字段、一组写 False；都让克隆 unit 的 t_stand/b_stand 指向克隆 gfx；进游戏看站立 idle 是否每秒循环或停在最后姿态。",
+      "result": "未执行。预期 True 循环；删除和 False 都只播一次（~2 秒后停住）→ 若删除后仍循环，说明缺省不是 false；若两种情况不同，记录差异。不要把删字段与写 False 视为等价，除非实测。"
+    },
+    {
+      "id": "T-GFXA-03",
+      "status": "not_run",
+      "what": "ForceDuree 时长/单位：克隆 #95223 的 t_transition_to_special 目标 #103121（Fusilier_bazooka_transition1；BAF f4=2.1 秒；ForceDuree=1.0；PLAYINLOOP 缺省），克隆 gfx 分别设 ForceDuree=0.2 / 1.0 / 删掉，再让克隆叶指向；测切换瞄准时过渡动画时长。",
+      "result": "未执行。预期 1.0→约 1.0 秒、0.2→约 0.2 秒、删掉→约 2.1 秒（按 BAF 原时长）→ 若成立则证明 ForceDuree 是秒级覆盖；若不随值变化或崩溃，说明是别的单位/只影响编辑器预览/必须配合 PlayInLoop。"
+    },
+    {
+      "id": "T-GFXA-04",
+      "status": "not_run",
+      "what": "Mask 分层和全身例外：克隆 #102977（STAND/TOP，#108520，上半身权重）为 gfx A/B；A 的 Mask 改为 #108522（下半身），B 保持 #108520；分别接入克隆的 t_stand；另做一组克隆 #108520 并把 AnimationSlot 1→0。进游戏看站立上半身/腿部。再克隆乘员 gfx #111976（#112363 全身）把 Mask 改成 #108520，看 Driver 是否只剩上半身动。",
+      "result": "未执行。预期 A 让站立上半身动画『作用到腿/不再驱动上身』（或视混合规则出现错位），B 正常；AnimationSlot 改动会破坏分层；乘员换半身 mask 后腿部停住/上半身异常。若完全无变化，说明 Mask 是预计算缓存或只在加载时读。"
+    },
+    {
+      "id": "T-GFXA-05",
+      "status": "not_run",
+      "what": "查找键权威（两臂）：(A) 克隆 #102977 + key #108562；把克隆 key 的 Key 从 STAND 改为 COURSE（MapList 键仍 t_stand），接入克隆叶；(B) 克隆 #95221 叶子，只把 MapList 的 t_stand 键改为 t_zz_test，value 仍 #102977（key 仍 STAND/TOP），接入。分别进游戏看站立上半身。",
+      "result": "未执行。预期 A/B 至少一个失效：若 B 失效而 A 正常→运行时用 MapList 键；若 A 失效而 B 正常→用 FastAccesKey；若都失效→两边都要匹配；若都正常→键不入运行时（可能另有缓存/只按 gfx 顺序）。据此决定是否必须保持 70,598 条平行。"
+    },
+    {
+      "id": "T-GFXA-06",
+      "status": "not_run",
+      "what": "UsefulnessMask：克隆 #102977 为 U0/U1，U0 把 UsefulnessMask 81920→0，U1 改成 262146（或 4210688）；接入克隆的 t_stand，进游戏看 stand 是否缺动画/报错/被预载跳过（可在启动后看日志）。",
+      "result": "未执行、低优先。预期若它是资源预载/用途位，改 0 可能不加载 clip 或没有影响；若完全无变化，说明动画路径不走该 mask。不要用于正式内容。"
+    },
+    {
+      "id": "T-GFXA-07",
+      "status": "not_run",
+      "what": "共享爆炸半径确认（仅在实验副本、不要保留）：不 clone，直接把 #102977 的 FileName 改成 Fusilier_course.Ase2NdfBin；看两个不同国家的步兵班（如 #18880 与另一个）站立上半身，并检查 tree 节点 #114513 仍指向它。",
+      "result": "未执行、破坏性强。预期所有 372 个可达步兵班的 stand 上半身一起变成跑步 clip（375 holder = 372 Behaviour + 2 shared operator 叶 + 1 orphan 叶；tree 也引用），验证必须 clone；若只有部分单位变，说明有缓存/另路资源，需记录。"
+    },
+    {
+      "id": "T-GFXA-08",
+      "status": "not_run",
+      "what": "G4 孤叶的 _replace/Version=2：克隆一个 Behaviour 的 accessor（如 #61446）并让 ResourceAnimationHolder 指向克隆的 multiple，其 list 用 #114362 的布局 [#114363(80 键),#114364(62),#114365(110),NULL]（或直接克隆 #114362），接回克隆的 Behaviour/单位；观察正常与 suppressed/pinned/cowering 状态。参考 T-RAMH-05。",
+      "result": "未执行、高风险。预期要么无变化（引擎不读未接线的 list 布局）、要么某些状态改用 _replace 的 Version=2 片段（Fusilier_stand/course 等），也可能崩溃；只用于验证 Version=2 的语义与 G4 是否死数据，不要合入正式内容。"
+    }
+  ],
+  "open_questions": [
+    "运行时到底以 MapList 的 TableString 键（t_stand 等）还是 FastAccesKey（Key/Mask/Variant/Version）为主查找？数据上 70,598/70,598 条完全平行，静态无法判定；需 T-GFXA-05 或引擎反汇编。",
+    "Version=2 / _replace 的语义：64 个 _replace 键全部在唯一 80 键叶 #114363（挂在无 accessor 的 #114362）里；它是否表示『替换/备用/新版本』、是不是某次 DLC 的二版动画、是否被引擎按 Version 优先读取未知。为什么它们不接线、为什么 special 用 Fusilier_* 而非 bazooka 文件？",
+    "ForceDuree 的精确语义与单位：1.0 是秒还是帧？是否对所有片段生效、还是仅 transition？它和 BAF 头 f4（2.1 秒）的覆盖关系需 T-GFXA-03 验证；为什么只有 G2/G4 的 8 个 special transition 有、而其它过渡/一次性动作没有。",
+    "UsefulnessMask 全部 81920（0x14000，bit14+bit16）的位义；它与 TResourceMultiMaterialMesh 里 81920 组（弹药/挂架/空模型）是否同一套预载/分类位？为什么 309 个动画全同一个值；改位会否让 clip 不被加载或只影响某种平台。",
+    "THierarchicalASEModelSkeletonMask 的 MaskUnionCode（0xFF00 / 0x00FF / 0xFFFF）与 AnimationSlot=1 的精确混合算法；Weights 数值（多数 1.0、Xtra01 0.5、Biped 根 0/1）如何归一/相加；为何乘员 6 个 gfx 的 KeyMask 是 TOP/BOTTOM、Mask 却是全身 #112363（不用半身）；无引用的 #114614/#114615/#114616 原本给谁用。",
+    "TDepictionAnimationTreeNode 树（39 节点/1 根 #114509）全是死数据吗？0 外部入边、0 单位可达、没有类声明引用它；是旧版 AI 状态动画系统、被裁内容，还是通过硬编码名字/资源 id 加载（NDF 找不到入口）？IAStates 的 17 个 2 的幂位（1..16777216）各代表什么状态？为什么 36 个 gfx 用 Key=KEY 占位而节点 #114513 用真实 #102977/#102978？",
+    "G4 孤叶（multiple #114362，#114363 80 键）的 79 个新 gfx 与 3 个晚出乘员叶 #114623/#114629/#114635 都无单位可达；它们是未完成的 DLC/被裁内容还是未来改版残留？#114362 的 80 键布局 [80,62,110,NULL] 是否应接为第 1 槽？若可用，是否提供压缩/压制状态的 _replace 二版动画？",
+    "FileName 的 .Ase2NdfBin 逻辑名如何解析到 gfxdescriptor_common.apk 的 .baf：本轮证明 46 个 basename/子目录小写后 46/46 匹配，但 NDF 路径有 GameData:/Assets/3D/Units/Common/（无 15 层）；中间是否还有资源表/哈希/扩展名规则？是运行时解析、包加载时改写，还是仅名字巧合；引擎找不到 clip 时会静默用什么？",
+    "GDC 是什么的缩写未证（最可能 Groupe de Combat，但 'GDC' 也可能是通用图形描述符缩写）；FastAccesKey 只在命名上像『快速查找』，其值是否用于内存缓存/哈希表、与 MapList 键谁优先未证。",
+    "PlayInLoop 缺省（字段没写）与显式 False 是否等价；ForceDuree 与 PlayInLoop 从不同时出现的约束是引擎要求还是内容创作巧合；同一 clip 在 t_/b_ 两半使用同一文件时，两套 Mask 是否真的做权重混合（data 一致但无逐帧结果）。",
+    "309 个 gfx 没有 ClassNameForDebug/_ShortDatabaseName；是否意味着它们全部由编辑器/生成器按固定顺序生成（id 与状态顺序相关），以及引擎内是否存在按索引或固定 id 访问的硬编码路径？"
+  ],
+  "dossier_author": "deep-gfxanim",
+  "updated": "2026-12-21"
+}

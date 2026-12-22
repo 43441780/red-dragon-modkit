@@ -1,0 +1,628 @@
+{
+  "class": "TWorldConstantes",
+  "title_zh": "世界常量",
+  "status": "needs_user",
+  "confidence": "确定",
+  "confidence_note": "结构与静态证据确定：everything.ndfbin（126,019 对象 / 375 类）全量重算，class 296 只有 1 个实例 #115029，top=True、5/5 属性全填、0 条入边、正向闭包 27 个对象；T-34 #19914 的 295 对象闭包命中 0；TWorldInterface #115030 的 18,365 对象闭包只共享 #18548/#18559；5 个构建（48574/58710/116084/130278/131544）结构一致。EXE 的 TWorldConstantes 类工厂/构造器/字段注册 0xBB9530、7 处 [0x2036854] 数据引用与两处读点（+0x1c、+0x2c）已复核。四个 GfxText* 对应的触发事件与画面效果、其余三个字段是否被间接消费、clone/top 行为未实测，故 status=needs_test。",
+  "summary": "TWorldConstantes 是全局世界视觉常量单例：唯一的 #115029 是 5 个 ObjectReference 的指针桶——4 个 GfxText* 各挂一条全局 3D 调试浮字描述符（AdjustedArtilleryShot / Critic / DebugIA / Stun），HelperVisibility 挂 5 家共用的 THelperVisibility #18559；它本身没有数值、文字或样式，不是单位模块，也没有任何 NDF 对象指向它（引擎经 TSingleton 全局 [0x2036854] 取用）。",
+  "what_it_does": "TWorldConstantes 不是玩法数值表，而是全局“世界视觉常量”的指针桶：everything.ndfbin 的 class_id 296 只有 1 个对象 #115029，top=True、0 入边，5 个声明属性全是 ObjectReference，没有 Int/Float/字符串/List。4 个 GfxText* 字段分别指向 4 个 top=True 的 TGfxDescriptorDebugLabel（GfxTextAdjustedArtilleryShot→#113479、GfxTextCritic→#113485、GfxTextDebugIA→#113495、GfxTextStun→#113499），它们各自再经 DebugLabelDescriptor→TDebugLabelDescriptor 指向 TextStyle / ParagraphStyle / 背景贴图 / 3D 锚点变换；第 5 个字段 HelperVisibility 指向 #18559 THelperVisibility，其三个子字段是 World / Camera / RangeList 的 import。EXE 证实它是 TSingleton<TWorldConstantes>：类工厂 0xBB3F30（大小 0x30），构造器 0xBB7620 把 this 写入 [0x2036854]，字段注册 0xBB9530 的 5 个偏移 +0x1c / +0x20 / +0x24 / +0x28 / +0x2c 与 NDF 字段的声明顺序一一对应。静态只找到两个原生读点：0xA98E54→0xA98E5E 读 +0x1c=HelperVisibility 并调用 0x71D190（经 0x5A3860 做 4×4 投影与四个边界的布尔判定）；0xBDBC21→0xBDBC2D 读 +0x2c=GfxTextAdjustedArtilleryShot，非空则用 0x629440 创建实例并随后使用 CORRE_SHOT 字符串；+0x20 / +0x24 / +0x28 没有直读指令。它被 0 条 NDF ObjectReference 指向（反向闭包只有自身），T-34 #19914 的 295 对象前向闭包命中 0，也不在 data/editor/project.json 里；它的前向闭包 27 个对象中 #18548（47 入边）与 #18559（5 入边）与 TWorldInterface #115030 的闭包共享。",
+  "how_to_use": "① 定位：它不是单位模块，/unit 的 T-34 页和 data/editor/project.json 都找不到（搜 115029 / WorldConstantes / GfxText / HelperVisibility 均 0 命中），core/deep_clone.py 的 CLONE_CLASSES 也不含它。只读用 `python core/ndf_explore.py object 115029 --depth 2` 或按类名筛（class_index 296）。对象 id 跨构建会变（48574→104436、58710→109508、116084→109711、130278/131544→115029），请按类名 + EXPR 路径定位，不要硬编码 id。② 本类只有 5 个指针，没有可调数值或文字；要改“长什么样”要沿 GfxText* → TGfxDescriptorDebugLabel → DebugLabelDescriptor → TDebugLabelDescriptor（→ TextStyle / ParagraphStyle / TextureBG / LabelReferentiel / …）改，或沿 HelperVisibility → #18559。③ 只改某一条标签：clone 该 TGfxDescriptorDebugLabel（以及要改的 TDebugLabelDescriptor / TextStyle 等子对象），接好 clone 的 DebugLabelDescriptor，再把 #115029 的对应 GfxText* 字段指到 clone。4 个目标对象本身都 top=True、入度 1；但下游共享 #18548 handler（47 入边）、#113482 ParagraphStyle（4）、#113487 蓝色 TTextStyle（3 用）、#113494 ScaleAsInterface（3 用）等，原地改会波及别的标签。④ 只想改“标签在哪些 zoom 档可见”：不动字段名，改 TGfxDescriptorDebugLabel.VisibilityRange 的 import——#113479 / #113495 用 slot 4 → $/GFX/Visibility/AllRanges/Zoom1234；#113485 / #113499 用 slot 195 → $/GFX/Visibility/AllRanges/Zoom34（旧显示 JustAfterShadingScene / FX_Binder_Avion_Reacteur_NoFlameNoSmoke 都是 n.trans 误读）。单改先 clone 描述符并 patch 4 字节 import slot，不要写 `tran:` 名字。⑤ HelperVisibility 指向的 #18559 是 5 家共享件（还有 #18551、#115030、#115039、#115102）；不要就地改。要只影响本类：clone #18559→hv1，只把 #115029.HelperVisibility 改指 hv1（同 THelperVisibility 的 T-HV-01/04 规格）。#18559 的 World / Camera / RangeList 也都是 import：slot 0 → $/M3D/Scene/DefaultWorld（scene #142 TWorld3D）、slot 3 → $/M3D/Scene/CameraPrincipale（scene #1 TCameraWithMover）、slot 53 → $/GFX/Visibility/AllRanges（visibility.ndfbin #0 TVisibilityRangeContainer，56 项），不是旧 TRAN 名。⑥ 改文本颜色/字号/背景/偏移不在本类：按 TDebugLabelDescriptor 深档操作（#113481 黑、19、独享；#113487 蓝、19、3 用共享；#113482 共用；DebugIA 的 #113489 是 5 项 TLabelTransformationComposition；其余 3 条用 TModernWarfareLabelTransformation）。⑦ 编辑前备份 everything.ndfbin；本类、目标和深层均不在 core/deep_clone.py 的 CLONE_CLASSES 里，克隆与 top=True 对象的接受度未实测（T-WC-05 / T-WC-06）。⑧ 不要与 TBaseUniteConstantes #18529.VisibilityRangeInfanterie（pid 246，IMPR 47→$/GFX/Visibility/AllRanges/Zoom34_Infanterie_Low）或 TWorldInterface #115030.FeedbackTextManager（5 条屏幕反馈浮字）混淆。",
+  "key_fields": [
+    {
+      "name": "HelperVisibility",
+      "type": "ObjectReference",
+      "pid": 1634,
+      "exe_offset": "+0x1c",
+      "target_class": "THelperVisibility",
+      "target_id": 18559,
+      "meaning": "指向全局 3D helper 可见性上下文 THelperVisibility #18559 的指针。EXE 在函数 0xA98E00 内 0xA98E54 取 TWorldConstantes 单例、0xA98E5E 读 [eax+0x1c]，0xA98E61 调 0x71D190（经 0x5A3860 做 4×4 投影+四边界布尔判定）；返回 false 走 0xA99370(tag=0x17)，true 继续 0xBB6430。",
+      "typical": "→ #18559 THelperVisibility（class 54，top=True、3 字段、入度 5）。#18559 不是普通 TRAN：World import slot 0 → $/M3D/Scene/DefaultWorld → scene.ndfbin #142 TWorld3D；Camera slot 3 → $/M3D/Scene/CameraPrincipale → scene.ndfbin #1 TCameraWithMover；RangeList slot 53 → $/GFX/Visibility/AllRanges → visibility.ndfbin #0 TVisibilityRangeContainer（56 项 TVisibilityRange；其中 Zoom34 #12 的 AltitudeMax=420000，Zoom1234 #15 的 AltitudeMax=15,000,000）。",
+      "edit_tip": "不要就地改 #18559：它还被 #18551、#115030、#115039、#115102 引用（#18551 又覆盖 13 条 TGfxDescriptorPath + 4 条 TGfxDescriptorPathZonePortee）。要只影响本类：clone #18559→hv1，只改 #115029.HelperVisibility 指针；#18559 的三个字段本身是 0x09+0xAAAAAAAA 的 IMPR import slot，写回必须保留 raw u32 slot（或按 IMPR 重指向），不能把旧 `tran:` 名当语义。"
+    },
+    {
+      "name": "GfxTextDebugIA",
+      "type": "ObjectReference",
+      "pid": 1635,
+      "exe_offset": "+0x20",
+      "target_class": "TGfxDescriptorDebugLabel",
+      "target_id": 113495,
+      "meaning": "全局 3D 调试浮字“AI 调试”的 GFx 描述符槽（事件语义由字段名推断；本链没有文字/触发字段）。只存一个 TGfxDescriptorDebugLabel 指针，不是字符串。",
+      "typical": "→ #113495（top=True、入度 1、_ShortDatabaseName='GfxDescriptorDebugLabel'，与类名同名）→ DebugLabelDescriptor #113496 TDebugLabelDescriptor。样式：TextStyle→#113487（蓝色 19）；ParagraphStyle→#113482；LabelReferentiel→#113489 TLabelTransformationComposition（5 项：#113490 VerticalFollowView、#113491 FakePerspective、#113492 PostTranslate z=1000、#113493 PreTranslate、#113494 ScaleAsInterface）；TextureBG→#113497（positive_warning_bg.png）；UI3DLayer import 61→$/UserInterface/UI3DLayer_Wargame；Typeface import 194→$/M3D/Typefaces/Typeface3D_Default；TextureDrawer import 193→$/UserInterface/UITextureDrawer_ColorMultiply；DefaultColor=(128,128,128,128)；DefaultLineColor=(255,255,255,255)；Margins=(5,3)。VisibilityRange import 4→$/GFX/Visibility/AllRanges/Zoom1234。分支闭包 12 对象（4 条标签中最大）。",
+      "edit_tip": "静态 xref 没有 [0x2036854]+0x20 的直读点——是否/何时显示未证，先做 T-WC-02。改外观按链：clone #113495→clone #113496（及必要子对象）→ 改 clone 的 DebugLabelDescriptor→把本字段指 clone；不要改共享 #18548 / #113482 / #113487 / #113494，也不要给本类新增字段。"
+    },
+    {
+      "name": "GfxTextStun",
+      "type": "ObjectReference",
+      "pid": 1636,
+      "exe_offset": "+0x24",
+      "target_class": "TGfxDescriptorDebugLabel",
+      "target_id": 113499,
+      "meaning": "全局 3D 调试浮字“压制/眩晕（Stun）”的 GFx 描述符槽（语义由字段名推断；具体触发未证）。",
+      "typical": "→ #113499（top=True、入度 1、_ShortDatabaseName='GfxDescriptorStunLabel'）→ #113500 TDebugLabelDescriptor；TextStyle→#113487（蓝 19，共享）；ParagraphStyle→#113482；LabelReferentiel→#113498 TModernWarfareLabelTransformation（PreTranslate=(0,-50,0)，PostTranslate=(0,0,200)，ScalePerAltitudeConstReso=1.5，ConstnessFactor=0.5，Camera import 3，Scene2D import 192）；TextureBG→#113501（Texture_Label_BG_Stun.png）；VisibilityRange import 195→$/GFX/Visibility/AllRanges/Zoom34。",
+      "edit_tip": "静态 xref 没有 [0x2036854]+0x24 的直读点（先做 T-WC-02）。要单独改它的青/蓝字或背景：clone 它的 TDebugLabelDescriptor #113500（必要时再 clone TextStyle #113487 / TModernWarfareLabelTransformation #113498），改 clone 的指针，最后改 #115029.GfxTextStun 指 clone；不要改共享 #113487 / #113482 / #18548。"
+    },
+    {
+      "name": "GfxTextCritic",
+      "type": "ObjectReference",
+      "pid": 1637,
+      "exe_offset": "+0x28",
+      "target_class": "TGfxDescriptorDebugLabel",
+      "target_id": 113485,
+      "meaning": "全局 3D 调试浮字“Critic”的 GFx 描述符槽（Critic 的具体触发/含义未证；不应把它当作玩法上的暴击数值）。",
+      "typical": "→ #113485（top=True、入度 1、_ShortDatabaseName='GfxDescriptorCriticLabel'）→ #113486 TDebugLabelDescriptor；TextStyle→#113487（蓝 19，共享）；ParagraphStyle→#113482；LabelReferentiel→#113484 TModernWarfareLabelTransformation（PreTranslate=(0,-50,0)，PostTranslate=(0,0,800)，ScalePerAltitudeConstReso=1.5，ConstnessFactor=0.5）；TextureBG→#113488（Texture_Label_BG_Critic.PNG）；VisibilityRange import 195→$/GFX/Visibility/AllRanges/Zoom34。",
+      "edit_tip": "静态 xref 没有 [0x2036854]+0x28 的直读点。换/克隆时注意它与 Stun 都用蓝色 #113487，但 #113484 与 #113498 是两个独立参考系（z=800 vs z=200）；改 z 只改对应一个即可。要单独改外观：clone #113485→#113486→必要子对象，再把本字段指 clone。"
+    },
+    {
+      "name": "GfxTextAdjustedArtilleryShot",
+      "type": "ObjectReference",
+      "pid": 1638,
+      "exe_offset": "+0x2c",
+      "target_class": "TGfxDescriptorDebugLabel",
+      "target_id": 113479,
+      "meaning": "全局 3D 调试浮字“校正/校射炮击（AdjustedArtilleryShot）”的 GFx 描述符槽；是 4 个 GfxText* 中唯一被原生代码直接读的：共享初始化器 0xBDBAB0 在 0xBDBC21 取单例、0xBDBC2D 读 [eax+0x2c]，非空→0x629440 创建实例并存到反馈管理器 [edi+0x50]，0xBDBC67 随后使用 CORRE_SHOT 字符串（0x19bb8f8）。",
+      "typical": "→ #113479（top=True、入度 1、_ShortDatabaseName='GfxDescriptorAdjustedArtilleryShotLabel'）→ #113480 TDebugLabelDescriptor；TextStyle→#113481（19、黑色，独享）；ParagraphStyle→#113482；LabelReferentiel→#113478 TModernWarfareLabelTransformation（PreTranslate=(0,-50,0)，PostTranslate=(0,0,200)）；TextureBG→#113483（Texture_Label_BG_AdjustedArtilleryShot.PNG）；VisibilityRange import 4→$/GFX/Visibility/AllRanges/Zoom1234。",
+      "edit_tip": "这个字段的确被原生代码读；要验证读点可把它临时指向 #113495（DebugIA 描述符）或置空（0xBDBC2D 后 test esi,esi / je 0xbdbcfe 会跳过实例创建），看“CORRE_SHOT”反馈对象的外观或是否消失（T-WC-03）。改子样式时 #113481 黑字独享、#113482/#18548 共享；clone 顺序 #113479→#113480→#113481/#113478。"
+    }
+  ],
+  "relations": {
+    "references": [
+      "TGfxDescriptorDebugLabel ×4（ObjectReference）：GfxTextAdjustedArtilleryShot→#113479、GfxTextCritic→#113485、GfxTextDebugIA→#113495、GfxTextStun→#113499；4 个目标 top=True、入度各 1。",
+      "THelperVisibility ×1（ObjectReference）：HelperVisibility→#18559（top=True、3 字段、入度 5）。",
+      "无 List / Map / 数值 / 字符串字段；TWorldConstantes 自身没有 import 字段（5/5 都是 0x09+0xBBBBBBBB ObjectReference）。",
+      "正向闭包 27 个对象、34 条对象边（含 #113489.Transformations 列表的 5 条）；深度 0..4 直方图 {0:1,1:5,2:5,3:11,4:5}；类直方图见 distribution。"
+    ],
+    "references_detail": "5 条 ObjectReference 的目标类只有两个：TGfxDescriptorDebugLabel（class 241，4 条）与 THelperVisibility（class 54，1 条）。NDF 记录序与 EXE 偏移一致：HelperVisibility(1634,+0x1c) → GfxTextDebugIA(1635,+0x20) → GfxTextStun(1636,+0x24) → GfxTextCritic(1637,+0x28) → GfxTextAdjustedArtilleryShot(1638,+0x2c)。#115029 自身 0 导入字段；其闭包另有 33 个 import 字段、11 个 IMPR slot，全部按 IMPR 解析，见 closure_import_resolution。",
+    "referenced_by": [
+      "0 条 ObjectReference 入边：对 everything.ndfbin 的 126,019 个对象、385,812 个 ObjectReference 槽位（含 List / MapList / Map 的键与值）递归扫描，没有任何目标为 #115029；反向闭包只有自身，in_degree=0。",
+      "0 条 IMPR 路径指向它：everything 的 328 个 IMPR slot 没有含 World_Constante 的路径；全 VFS 12,093 个 .ndfbin 的 IMPR 扫描（2,109 个有非空 IMPR，9,984 个 IMPR 为空）也 0 条 import $/GFX/Everything/World_Constante。",
+      "唯一“名字登记”是 EXPR 导出：$/GFX/Everything/World_Constante → #115029（不是 ObjectReference，也不是 import）。",
+      "EXE 直接读点（唯一两个）：0xA98E54/0xA98E5E 读 +0x1c HelperVisibility → 调 0x71D190；0xBDBC21/0xBDBC2D 读 +0x2c GfxTextAdjustedArtilleryShot（0xBDBAB0 共享初始化器）。+0x20 / +0x24 / +0x28 无直接 xref。",
+      "RTTI：.?AVTWorldConstantes@IA@Eugen@@ 在 VA 0x01ED1018，其后 0x01ED1040 是 .?AV?$TSingleton@VTWorldConstantes@IA@Eugen@@$0A@@Meta@Eugen@@（re_rtti.txt:7982-7983）；构造器写 [0x2036854]（0xBB768E），是引擎按类单例取用的强证据，而不是被别的 NDF 对象引用。"
+    ],
+    "in_t34": "不可达。Unit_T34_85M #19914 的前向闭包 295 个对象（含自身）与 TWorldConstantes #115029 的 27 对象闭包交集 0；T-34 的 25 条 Modules 也没有本类。也不在 data/editor/project.json（115029 / WorldConstantes / GfxText / HelperVisibility 全 0 命中），core/deep_clone.py 的 CLONE_CLASSES 不含它。",
+    "inbound_objectref": 0,
+    "outbound_objectref": 5,
+    "outbound_class_counts": {
+      "TGfxDescriptorDebugLabel": 4,
+      "THelperVisibility": 1
+    },
+    "expr_export": "$/GFX/Everything/World_Constante",
+    "shared_objects": [
+      "#18548 TGFxInstanceDirectRenderHandler（闭包内；入度 47、5 个来源类；4 个 TGfxDescriptorDebugLabel 都指向它；TWorldInterface 的闭包也含它）",
+      "#18559 THelperVisibility（入度 5：TPathAndArrowSizeMultiplierHelper #18551、TWorldConstantes #115029、TWorldInterface #115030、TDynamicPathDrawerDescriptor #115039、TPathGroupManager #115102；经 #18551 再间接覆盖 13 条 TGfxDescriptorPath + 4 条 TGfxDescriptorPathZonePortee）",
+      "#113482 TParagraphStyle（入度 4：4 个 TDebugLabelDescriptor 的 ParagraphStyle 全指向它）",
+      "#113487 TTextStyle（入度 3：Critic / DebugIA / Stun 共用蓝色 19；Adjusted 用独享的 #113481）",
+      "#113494 TLabelTransformScaleAsInterface（入度 3：DebugIA 的 #113489 与城市 #113590、山 #113602 共用）"
+    ],
+    "closure_import_resolution": [
+      "闭包 27 个对象里共 33 个 0x09+0xAAAAAAAA import 字段、11 个 IMPR slot；无一个直接属于 #115029 的 5 个属性。",
+      "slot 0 → $/M3D/Scene/DefaultWorld（1 用：THelperVisibility #18559.World）→ scene.ndfbin #142 TWorld3D",
+      "slot 1 → $/M3D/Scene/JustAfterShadingScene（1 用：TGFxInstanceDirectRenderHandler #18548.Scene）→ scene.ndfbin",
+      "slot 3 → $/M3D/Scene/CameraPrincipale（6 用：THelperVisibility.Camera、3 个 TModernWarfareLabelTransformation.Camera、#113490 TLabelTransformVerticalFollowView.Camera、#113491 TLabelTransformFakePerspective.Camera）→ scene #1 TCameraWithMover",
+      "slot 4 → $/GFX/Visibility/AllRanges/Zoom1234（2 用：#113479 与 #113495 的 VisibilityRange）→ visibility.ndfbin #15 TVisibilityRange（AltitudeMax=15,000,000）",
+      "slot 53 → $/GFX/Visibility/AllRanges（1 用：THelperVisibility.RangeList）→ visibility.ndfbin #0 TVisibilityRangeContainer（ItemList 56 项）",
+      "slot 61 → $/UserInterface/UI3DLayer_Wargame（4 用：4 个 TDebugLabelDescriptor.UI3DLayer）",
+      "slot 66 → $/M3D/Divers/TextureSourceCaracChooser/TextureType_TextureAnimationUnitIcone_Asynchrone（4 用：4 个 TUIResourceTexture.AsynchronousTextureSourceCarac）",
+      "slot 192 → $/M3D/Scene/Scene_2D_Interface（4 用：3 个 TModernWarfareLabelTransformation.Scene2D、#113491 TLabelTransformFakePerspective.Scene2D）",
+      "slot 193 → $/UserInterface/UITextureDrawer_ColorMultiply（4 用：4 个 TDebugLabelDescriptor.TextureDrawer）",
+      "slot 194 → $/M3D/Typefaces/Typeface3D_Default（4 用：4 个 TDebugLabelDescriptor.Typeface）",
+      "slot 195 → $/GFX/Visibility/AllRanges/Zoom34（2 用：#113485 与 #113499 的 VisibilityRange）→ visibility.ndfbin #12 TVisibilityRange（AltitudeMax=420,000）"
+    ],
+    "impr_slot_field_usage_everything": {
+      "0": {
+        "path": "$/M3D/Scene/DefaultWorld",
+        "fields": 13,
+        "classes": 7
+      },
+      "3": {
+        "path": "$/M3D/Scene/CameraPrincipale",
+        "fields": 114,
+        "classes": 24
+      },
+      "4": {
+        "path": "$/GFX/Visibility/AllRanges/Zoom1234",
+        "fields": 33,
+        "classes": 5
+      },
+      "53": {
+        "path": "$/GFX/Visibility/AllRanges",
+        "fields": 1,
+        "classes": 1
+      },
+      "61": {
+        "path": "$/UserInterface/UI3DLayer_Wargame",
+        "fields": 13,
+        "classes": 3
+      },
+      "193": {
+        "path": "$/UserInterface/UITextureDrawer_ColorMultiply",
+        "fields": 5,
+        "classes": 2
+      },
+      "194": {
+        "path": "$/M3D/Typefaces/Typeface3D_Default",
+        "fields": 5,
+        "classes": 2
+      },
+      "195": {
+        "path": "$/GFX/Visibility/AllRanges/Zoom34",
+        "fields": 2,
+        "classes": 1
+      }
+    },
+    "cross_file_imports": {
+      "World_Constante": "0 条 import：全 VFS 12,093 个 .ndfbin，2,109 个有非空 IMPR — 扫描 IMPR ReferenceTree，无任何路径含 World_Constante；其它文件不能按 $/GFX/Everything/World_Constante 直接引用本单例。",
+      "HelperVisibility": "2 个文件 import $/GFX/Everything/HelperVisibility（slot 0）：pc/ndf/patchable/gfx/debug.ndfbin（TPathAndArrowSizeMultiplierHelper #2.HelperVisibility，1 条）与 pc/ndf/patchable/ia/launcher.ndfbin（11 个 TLauncherItemVisibility.Visibility）。它们指向 #18559，不是 #115029。"
+    }
+  },
+  "distribution": {
+    "class_index": 296,
+    "object_ids": [
+      115029
+    ],
+    "count": 1,
+    "top_true": 1,
+    "has_class_name_for_debug": 0,
+    "has_short_database_name": 0,
+    "property_count_groups": {
+      "5": [
+        115029
+      ]
+    },
+    "by_id": [
+      {
+        "id": 115029,
+        "name": null,
+        "top": true,
+        "offset": 17382449,
+        "record_size_bytes": 108,
+        "props": 5,
+        "in_degree": 0,
+        "out_degree": 5,
+        "note": "全库唯一实例；无 ClassNameForDebug、无 _ShortDatabaseName；object chunk offset 17382449，下个对象 #115030 从 17382557 开始；top=True 且入度 0。"
+      }
+    ],
+    "value_counts": [
+      {
+        "field": "HelperVisibility",
+        "filled": 1,
+        "values": {
+          "#18559 THelperVisibility": 1
+        }
+      },
+      {
+        "field": "GfxTextDebugIA",
+        "filled": 1,
+        "values": {
+          "#113495 TGfxDescriptorDebugLabel": 1
+        }
+      },
+      {
+        "field": "GfxTextStun",
+        "filled": 1,
+        "values": {
+          "#113499 TGfxDescriptorDebugLabel": 1
+        }
+      },
+      {
+        "field": "GfxTextCritic",
+        "filled": 1,
+        "values": {
+          "#113485 TGfxDescriptorDebugLabel": 1
+        }
+      },
+      {
+        "field": "GfxTextAdjustedArtilleryShot",
+        "filled": 1,
+        "values": {
+          "#113479 TGfxDescriptorDebugLabel": 1
+        }
+      }
+    ],
+    "field_fill": {
+      "declared": 5,
+      "filled": 5,
+      "empty": 0
+    },
+    "duplicate_configs": [],
+    "unique_config_count": 1,
+    "forward_closure_size": 27,
+    "forward_closure_class_counts": {
+      "TWorldConstantes": 1,
+      "THelperVisibility": 1,
+      "TGfxDescriptorDebugLabel": 4,
+      "TDebugLabelDescriptor": 4,
+      "TGFxInstanceDirectRenderHandler": 1,
+      "TTextStyle": 2,
+      "TParagraphStyle": 1,
+      "TUIResourceTexture": 4,
+      "TModernWarfareLabelTransformation": 3,
+      "TLabelTransformationComposition": 1,
+      "TLabelTransformVerticalFollowView": 1,
+      "TLabelTransformFakePerspective": 1,
+      "TLabelTransformPostTranslate": 1,
+      "TLabelTransformPreTranslate": 1,
+      "TLabelTransformScaleAsInterface": 1
+    },
+    "forward_closure_depth_histogram": {
+      "0": 1,
+      "1": 5,
+      "2": 5,
+      "3": 11,
+      "4": 5
+    },
+    "forward_closure_internal_edges": 34,
+    "forward_closure_ids": [
+      18548,
+      18559,
+      113478,
+      113479,
+      113480,
+      113481,
+      113482,
+      113483,
+      113484,
+      113485,
+      113486,
+      113487,
+      113488,
+      113489,
+      113490,
+      113491,
+      113492,
+      113493,
+      113494,
+      113495,
+      113496,
+      113497,
+      113498,
+      113499,
+      113500,
+      113501,
+      115029
+    ],
+    "forward_closure_top_true": 15,
+    "reverse_closure_size": 1,
+    "reverse_closure_object_ids": [
+      115029
+    ],
+    "in_degree": 0,
+    "in_degree_sources": [],
+    "out_degree": 5,
+    "in_degree_zero_objects": 5448,
+    "top_objects": 30258,
+    "all_classes": 375,
+    "all_objects": 126019,
+    "objectref_edges_scanned": 385812,
+    "rank_by_instance_count": "232/375（144 个单实例类并列）",
+    "t34_bfs_size": 295,
+    "t34_has_world_constantes": false,
+    "tworldinterface_bfs_size": 18365,
+    "tworldinterface_closure_intersection": [
+      18548,
+      18559
+    ],
+    "tworldinterface_closure_intersection_note": "交集只有 #18548 TGFxInstanceDirectRenderHandler 与 #18559 THelperVisibility；TWorldInterface 的闭包不含 4 个 TGfxDescriptorDebugLabel、4 个 TDebugLabelDescriptor 或 4 条调试标签链。"
+  },
+  "instance": {
+    "id": 115029,
+    "class": "TWorldConstantes",
+    "class_id": 296,
+    "top": true,
+    "offset": 17382449,
+    "record_size_bytes": 108,
+    "next_object_id": 115030,
+    "next_object_offset": 17382557,
+    "expr": "$/GFX/Everything/World_Constante",
+    "prop_count": 5,
+    "prop_ids": [
+      1634,
+      1635,
+      1636,
+      1637,
+      1638
+    ],
+    "prop_order_ndf_and_exe": [
+      {
+        "name": "HelperVisibility",
+        "pid": 1634,
+        "exe_offset": "+0x1c",
+        "value": [
+          18559,
+          54
+        ]
+      },
+      {
+        "name": "GfxTextDebugIA",
+        "pid": 1635,
+        "exe_offset": "+0x20",
+        "value": [
+          113495,
+          241
+        ]
+      },
+      {
+        "name": "GfxTextStun",
+        "pid": 1636,
+        "exe_offset": "+0x24",
+        "value": [
+          113499,
+          241
+        ]
+      },
+      {
+        "name": "GfxTextCritic",
+        "pid": 1637,
+        "exe_offset": "+0x28",
+        "value": [
+          113485,
+          241
+        ]
+      },
+      {
+        "name": "GfxTextAdjustedArtilleryShot",
+        "pid": 1638,
+        "exe_offset": "+0x2c",
+        "value": [
+          113479,
+          241
+        ]
+      }
+    ],
+    "record_prefix_hex": "28 01 00 00 62 06 00 00 09 00 00 00 bb bb bb bb 7f 48 00 00 36 00 00 00 63 06 00 00 09 00 00 00",
+    "record_suffix_hex": "66 06 00 00 09 00 00 00 bb bb bb bb 47 bb 01 00 f1 00 00 00 ab ab ab ab",
+    "declared_props_filled": "5/5（每个 1/1，fill 1.0；没有缺省字段样本）"
+  },
+  "exe_evidence": [
+    "对象：data/orig/WarGame3.exe.orig（30,103,040 B，SHA-256 fe70e785b8961a4f579f49111d3f319863ace0170395471c984591b50482ecde）。RTTI：re_rtti.txt:7982-7983 的 .?AVTWorldConstantes@IA@Eugen@@（VA 0x01ED1018）与 .?AV?$TSingleton@VTWorldConstantes@IA@Eugen@@$0A@@Meta@Eugen@@（0x01ED1040）。",
+    "类工厂 0xBB3F30（0xBB3F91 push 0x30 = 对象大小；0xBB3F93 push 0x19B9E64 = 'TWorldConstantes'；0xBB3F98 push 0xBB7620 = 构造器；经 [0x204B808] 的 class descriptor）。0xBB9380 的包装函数调 0xBB3F30 并用 0xBB9530 注册字段。",
+    "构造器 0xBB7620：0xBB768E `mov dword ptr [0x2036854], edi` 把 this 写入单例全局；对 +0x1c(0xBB76AA)、+0x20(0xBB76B1)、+0x24(0xBB76B8)、+0x28(0xBB76BF)、+0x2c(0xBB76C6) 逐个清零——正好 5 个成员，+0x18 未初始化。",
+    "字段注册 0xBB9530（对应 class descriptor [0x204B808]）：+0x1c 名 0x1993E00 'HelperVisibility'；+0x20 名 0x19B9E78 'GfxTextDebugIA'；+0x24 名 0x19B9E88 'GfxTextStun'；+0x28 名 0x19B9E94 'GfxTextCritic'；+0x2c 名 0x19B9EA4 'GfxTextAdjustedArtilleryShot'。与 NDF 的 5 个字段、顺序、类型完全吻合。",
+    "重要更正：0xBB9500 注册的 +0x18 'UnitStealthBonus' 不属于 TWorldConstantes。0xBB9500 是 TVisibilityModuleDescriptor 的注册函数：它的工厂 0xBB3E80 用类名串 0x19B9AB8='TVisibilityModuleDescriptor'、class descriptor [0x204B80C]；0xBB9500 里 0xBB9507 push 0x18、0xBB950B push 0x19B9AD4='UnitStealthBonus'。TWorldConstantes 自己的注册函数 0xBB9530 从 +0x1c 开始，没有 +0x18。TDebugLabelDescriptor 旧档“EXE 侧还注册了未导出的 0x18 UnitStealthBonus”应作废。",
+    "对 .text 的字节扫描：小端 32 位地址 0x2036854 共出现 7 次，VA 为 0xA98E55、0xBB115D、0xBB117E、0xBB1A8C、0xBB1AAD、0xBB7690、0xBDBC22（即指令 `mov eax,[0x2036854]`/`mov dword ptr [0x2036854],edi` 的立即数；用 capstone 反汇编确认正是这些指令）。其中 0xBB7690 在构造器 0xBB7620 内（store）；0xBB115D/0xBB117E 与 0xBB1A8C/0xBB1AAD 是两对“读指针→清零”的生命周期/清理代码；真正的读取点只有 0xA98E54 与 0xBDBC21。",
+    "读取点 A（HelperVisibility，+0x1c）：函数 0xA98E00 内 0xA98E54 `mov eax,[0x2036854]`，0xA98E59 取 [esp+0x24] 的三维点，0xA98E5E `mov ecx,[eax+0x1c]`，0xA98E61 `call 0x71D190`；返回 al==0 → 0xA99370(tag=0x17)，非 0 → 0xBB6430。0x71D190 读 helper +0x2c 缓存并转 0x5A3860（4×4 投影 + 4 边界布尔比较，内部 0x5A77B0）。re_xrefs.pkl 中 0x71D190 的唯一 call 是 0xA98E61；0xA98E00 的唯一调用者是 0xA7C327（函数所属类/语义未由符号确认）。",
+    "读取点 B（GfxTextAdjustedArtilleryShot，+0x2c）：共享初始化函数 0xBDBAB0 的 0xBDBC21 `mov eax,[0x2036854]`、0xBDBC2D `mov esi,[eax+0x2c]`；0xBDBC30 test esi,esi / je 0xBDBCFE（空则不创建）；非空 0xBDBC40 call 0x629440 创实例 → [edi+0x50]，0xBDBC67 push 0x19BB8F8 = 'CORRE_SHOT' 串。0xBDBAB0 被 TCurrentSelectionFeedbackManager 的 vtable（0xBDBD10 在 0xBDBD36 call 0xBDBAB0）与 TCurrentProductionFeedbackManager / TCurrentElementFeedbackManager 的共享初始化路径使用（见对应深档）。",
+    "另外 3 个 GfxText 字段（+0x20 GfxTextDebugIA、+0x24 GfxTextStun、+0x28 GfxTextCritic）：全 .text 的绝对地址数据引用中找不到 `[0x2036854]+0x20/+0x24/+0x28` 的读取指令。不能因此断言它们未使用（可能经指针传递/反射/脚本/其它构建），但静态上只有 GfxTextAdjustedArtilleryShot 有直接读点。",
+    "属性 RTTI 与类型（re_rtti.txt）：TPropertyTraits<refptr<THelperVisibility>> 0x01EBC9F8，TPropertyFastAndDumbReadWriteField<refptr<THelperVisibility>> 0x01EBE488（line 7487）；TPropertyTraits<refptr<TGfxDescriptorDebugLabel>> 0x01ECF7F0，TPropertyFastAndDumbReadWriteField<refptr<TGfxDescriptorDebugLabel>> 0x01ED1408（line 7996）。与 4 个 GfxText+1 个 HelperVisibility 的字段类型对应。"
+  ],
+  "corrections_to_prior_dossiers": [
+    "任务派工提示与旧 TWorldConstantes 草表把 `VisibilityRangeInfanterie → IMPR 47 → $/GFX/Visibility/AllRanges/Zoom34_Infanterie_Low` 放在 TWorldConstantes 名下，但 schema、data/schema/unit_schema/class_schema_all.json 与 NDF 都显示 TWorldConstantes 只有 5 个字段（HelperVisibility + 4 个 GfxText*）；VisibilityRangeInfanterie 是 TBaseUniteConstantes #18529 的第 17 个字段（pid 246），真值仍为 import slot 47 → $/GFX/Visibility/AllRanges/Zoom34_Infanterie_Low（5 个构建一致）。不要把它加进 TWorldConstantes。",
+    "TDebugLabelDescriptor 深档（JSON exe_evidence / MD §4.3 L322）称 TWorldConstantes 字段注册 0xBB9530 还有 +0x18 UnitStealthBonus。更正：+0x18 UnitStealthBonus 属于 TVisibilityModuleDescriptor（注册函数 0xBB9500、类工厂 0xBB3E80、类名串 0x19B9AB8）；TWorldConstantes 的字段注册 0xBB9530 只注册 +0x1c..+0x2c 五个，构造器也只清零这 5 个偏移。TWorldConstantes 无隐藏字段，也没有 UnitStealthBonus 槽。",
+    "TGfxDescriptorDebugLabel 深档称 VisibilityRange 为 `TRAN[4] JustAfterShadingScene` / `TRAN[195] FX_Binder_Avion_Reacteur_NoFlameNoSmoke`；按 E-001 这是 import：raw 4 → IMPR[4] = $/GFX/Visibility/AllRanges/Zoom1234（#113479、#113495）；raw 195 → IMPR[195] = $/GFX/Visibility/AllRanges/Zoom34（#113485、#113499）。旧 n.trans 名是巧合诱饵。",
+    "TDebugLabelDescriptor 深档称三个 TransTableReference 是 `Typeface=TRAN[194] ToVector`、`UI3DLayer=TRAN[61] Zoom12bis`、`TextureDrawer=TRAN[193] Fx_Deplacement_Boat_Center`，并说“写 tran:<token>”。更正为 IMPR：slot 194→$/M3D/Typefaces/Typeface3D_Default；slot 61→$/UserInterface/UI3DLayer_Wargame；slot 193→$/UserInterface/UITextureDrawer_ColorMultiply。`tran:`/n.trans 只是旧显示层，不是可写的语义值；写回需保持 4 字节 import slot。",
+    "TGfxDescriptorDebugLabel 档（及 TGFxInstanceDirectRenderHandler 档）把 #18548 Scene 写成 `TRAN[1] M3D`：按 IMPR 是 slot 1 → $/M3D/Scene/JustAfterShadingScene。闭包里还有 33 个 import 字段要按 IMPR 读（见 relations.closure_import_resolution），包括 TModernWarfareLabelTransformation / TLabelTransformVerticalFollowView 的 Camera(3)、Scene2D(192) 与 TUIResourceTexture.AsynchronousTextureSourceCarac(66)。",
+    "TBaseUniteConstantes / TParamShaderModifier_Constante 档已记录的 E-001b/E-001d 更正（VisibilityRangeInfanterie: TRAN[47] ShootVideoModeDisabled → IMPR[47] Zoom34_Infanterie_Low；#18517 raw45 → $/M3D/Scene/ShootVideoModeDisabled 而非材质包）在本轮重算中再次复核成立；TWorldConstantes 本身没有 import 字段。",
+    "THelperVisibility 旧档/旧 errata 中以旧 TRAN 名描述 #18559 的三个字段：“World=TRAN[0] $、Camera=TRAN[3] DefaultWorld、RangeList=TRAN[53] UILayer_3D_Label”。按 E-001c：IMPR[0]=$/M3D/Scene/DefaultWorld（scene #142 TWorld3D）、IMPR[3]=$/M3D/Scene/CameraPrincipale（scene #1 TCameraWithMover）、IMPR[53]=$/GFX/Visibility/AllRanges（visibility #0 TVisibilityRangeContainer）。"
+  ],
+  "reproduction": [
+    "import sys, struct; sys.path.insert(0,'core'); import ndf; n=ndf.load('data/ndf/everything.ndfbin')",
+    "cid=n.classes.index('TWorldConstantes'); print(cid)  # 296",
+    "print([(o.id,o.top,o.offset,len(o.props)) for o in n.objects if o.class_id==cid])  # [(115029, True, 17382449, 5)]",
+    "o=n.objects[115029]; print([(n.properties[pid].name,hex(v.type),v.value) for pid,v in o.props])  # HelperVisibility(0xbbbbbbbb,(18559,54)) ... GfxTextAdjustedArtilleryShot(...,(113479,241))",
+    "# IMPR ReferenceTree: nodes are 3×u32 = token, slot, childCount; child offsets relative to node+12; slot != 0xffffffff → imp[slot] = '/'.join(path).",
+    "off,size=n.section('IMPR'); blob=n.data[off:off+size]; imp={}",
+    "def walk(o,path,vis):",
+    "    if o in vis: return",
+    "    vis.add(o); tok,slot,count=struct.unpack_from('<III',blob,o)",
+    "    if tok!=0xffffffff: path=path+[n.trans[tok]]",
+    "    if slot!=0xffffffff: imp[slot]='/'.join(path)",
+    "    for j in range(count): walk(o+12+struct.unpack_from('<I',blob,o+12+4*j)[0],path,vis)",
+    "walk(0,[],set()); print(imp[4],imp[195],imp[3],imp[53],imp[61],imp[193],imp[194])  # Zoom1234 / Zoom34 / CameraPrincipale / AllRanges / UI3DLayer_Wargame / UITextureDrawer_ColorMultiply / Typeface3D_Default",
+    "# EXPR: same walker as above; slot = object id; exp[115029] == '$/GFX/Everything/World_Constante'.",
+    "# EXE: search .text for struct.pack('<I',0x2036854) → 7 raw occurrences at VA 0xa98e55,0xbb115d,0xbb117e,0xbb1a8c,0xbb1aad,0xbb7690,0xbdbc22; capstone from aligned start confirms the 5 field reads/registration and the store at 0xbb768e.",
+    "# All-NDF import scan: 12093 .ndfbin; 2109 have non-empty IMPR; 9984 have IMPR size 0; no IMPR path contains World_Constante; HelperVisibility appears in gfx/debug.ndfbin and ia/launcher.ndfbin."
+  ],
+  "pitfalls": [
+    "【不是模块】TWorldConstantes 的 5 个字段都不是 ControllerName/InitStage/模块槽；不能挂进任何单位的 Modules。T-34 #19914 的 295 对象闭包 0 命中；data/editor/project.json 0 命中；core/deep_clone.py 的 CLONE_CLASSES 不含它。入口是全局对象/TWorldConstantes #115029，不是 /unit 的单位页。",
+    "【0 入边不等于死数据，top=True 不等于可删】#115029 是 top=True、0 入边、被 EXE 构造器写入 [0x2036854] 的 TSingleton；全库 top 对象 30,258 个、入度 0 的对象 5,448 个。它是引擎按类单例取用的全局对象；删除/置空会断掉全局标签与可见性上下文，不要按“孤儿”处理。",
+    "【字段名 GfxText* 不是文本】4 个 GfxText* 都是 ObjectReference，指向 TGfxDescriptorDebugLabel；全链没有文字/本地化/触发字段（文字可能由运行时提供）。修改文本内容不能在这里改；改字号/颜色/背景/偏移要按 TDebugLabelDescriptor 与其下游深档操作。",
+    "【5 个字段的类型】5/5 都是 0x09+0xBBBBBBBB ObjectReference（8 字节 id+classid），不是 0x09+0xAAAAAAAA import。TWorldConstantes 自身 0 条 import；下游 33 个 TransTableReference 才是 import，必须按 IMPR ReferenceTree 读，不可用 n.trans 名。",
+    "【旧 TRAN 名是诱饵】闭包里 n.trans[4]='JustAfterShadingScene'、n.trans[195]='FX_Binder_Avion_Reacteur_NoFlameNoSmoke'、n.trans[61]='Zoom12bis'、n.trans[193]='Fx_Deplacement_Boat_Center'、n.trans[194]='ToVector'、n.trans[1]='M3D'、n.trans[192]='Fx_Deplacement_Boat_Front'、n.trans[66]='Typeface3D_Title_CompensatePostProcess' 与真语义完全不符；IMPR 依序是 Zoom1234/Zoom34/UI3DLayer_Wargame/UITextureDrawer_ColorMultiply/Typeface3D_Default/JustAfterShadingScene/Scene_2D_Interface/TextureSourceCaracChooser。",
+    "【别把 VisibilityRangeInfanterie 算进本类】它属于 TBaseUniteConstantes #18529（pid 246），IMPR[47]=$/GFX/Visibility/AllRanges/Zoom34_Infanterie_Low；TWorldConstantes 的 5 个属性只有 HelperVisibility + 4 个 GfxText*，没有这个字段。",
+    "【别把 UnitStealthBonus 算进本类】TWorldConstantes 的 EXE 字段注册 0xBB9530 没有 +0x18；+0x18 UnitStealthBonus 属于 TVisibilityModuleDescriptor（注册 0xBB9500、类工厂 0xBB3E80）。报错时不要往 #115029 加 UnitStealthBonus。",
+    "【共享下游】4 个 TGfxDescriptorDebugLabel 共享 #18548 handler（47 入边/5 来源类）；4 个 TDebugLabelDescriptor 共享 #113482 ParagraphStyle（4 入边）；Critic/DebugIA/Stun 共用蓝色 TTextStyle #113487（3 入边）；DebugIA 的 #113489 composition 与城市 #113590、山 #113602 共享 #113494 ScaleAsInterface（3 入边）；Adjusted 的黑字 #113481 独享。改任一共享对象前先 clone 并重指对应槽。",
+    "【HelperVisibility 是 5 家共享件】#18559 有 5 条直接入边（#18551、#115029、#115030、#115039、#115102）；#18551 还覆盖 13 Path + 4 ZonePortee。不要就地改 #18559 的 World/Camera/RangeList；要只动本类先 clone #18559 并只改 #115029.HelperVisibility。沿 #18551 改还要 clone #18551。",
+    "【只有 2 个原生读点】静态只找到 HelperVisibility(+0x1c)→0xA98E5E→0x71D190 和 GfxTextAdjustedArtilleryShot(+0x2c)→0xBDBC2D→0x629440；另外 3 个 GfxText* 没有 [0x2036854]+0x20/+0x24/+0x28 的直接读。不要假设 4 条标签都在游戏里显示；改 GfxTextCritic/DebugIA/Stun 后看不到变化可能只是该字段未被消费，而不是改错地址。",
+    "【写 import 要 raw patch】NdfEditor.set_scalar 不支持 0xAAAAAAAA（按 TParamShaderModifier_Constante 档会抛 TypeError）；table_store 的 tran:... 文本是 display-only，按旧名写回会改错 slot。改 VisibilityRange/UI3DLayer/Typeface/TextureDrawer/World/Camera/RangeList 必须 patch 原始 4 字节 slot，或按 IMPR 重设到合法路径。",
+    "【对象 id 跨构建会变】5 个构建里 class_id=296 与 5 个 prop 结构稳定，但 TWorldConstantes 的对象 id 是 104436→109508→109711→115029；目标 id 也随之顺移。不要硬编码 #115029 或目标 id；用类名 + EXPR $/GFX/Everything/World_Constante + 字段名定位。",
+    "【别与 TWorldInterface / TFeedback 混】TWorldInterface #115030 另有 HelperVisibility→#18559 和 FeedbackTextManager→#115033（5 条屏幕反馈浮字，TFeedbackLabelDescriptor 体系）；它没有 4 个 GfxText*；本类的闭包与 TWorldInterface 只共享 #18548、#18559 两个对象。",
+    "【跨文件】全 VFS 扫描：没有任何 ndfbin 的 IMPR 路径 import $/GFX/Everything/World_Constante；但有 2 个文件 import $/GFX/Everything/HelperVisibility（gfx/debug.ndfbin 的 TPathAndArrowSizeMultiplierHelper #2；ia/launcher.ndfbin 的 11 个 TLauncherItemVisibility.Visibility）。别把“HelperVisibility 被 import”误当成“TWorldConstantes 被 import”。",
+    "【VisibilityRange 的 2+2 分档是命名推断】Adjusted 与 DebugIA 用 Zoom1234，Critic 与 Stun 用 Zoom34；这只是 import 值事实，是否真的控制显示缩放档位要实测（T-WC-04）。画面上是否可见不能单凭字段名判断。",
+    "【EXE 只读结论范围】以上 EXE 证据来自 WarGame3.exe.orig 的 .text 绝对地址引用扫描与 capstone 反汇编；未覆盖非绝对寻址/间接调用，也没有运行游戏；所有 tests 都是 not_run。"
+  ],
+  "evidence": [
+    "全量只读重算 data/ndf/everything.ndfbin（1,578,004 B，SHA-256 6b829a65c485346a03117f9074b1772198acc3fc28195abe923513b8799dc2c8；126,019 对象 / 375 类 / 602,046 次属性使用 / 385,812 条 ObjectReference 边）：class_index 296 = TWorldConstantes，只有 #115029 一个对象，top=True，object chunk offset 17382449，记录 108 B，5 个声明属性（pid 1634–1638），5/5 填充，无 ClassNameForDebug / _ShortDatabaseName。",
+    "字段值：HelperVisibility=(18559,54) THelperVisibility；GfxTextDebugIA=(113495,241)、GfxTextStun=(113499,241)、GfxTextCritic=(113485,241)、GfxTextAdjustedArtilleryShot=(113479,241) 全是 TGfxDescriptorDebugLabel；记录前 32 字节 `28 01 00 00 62 06 00 00 09 00 00 00 bb bb bb bb 7f 48 00 00 36 00 00 00 63 06 00 00 09 00 00 00`，末尾 `...66 06 00 00 09 00 00 00 bb bb bb bb 47 bb 01 00 f1 00 00 00 ab ab ab ab`。",
+    "入边：全对象递归扫（含 List / MapList / Map 值及键）385,812 条边中指向 #115029 的 0 条；其反向闭包=1（自身），in_degree=0；#115029 在 top 集合（30,258 个）中。EXPR 绑定 15,874 条里 #115029 的导出是 $/GFX/Everything/World_Constante。",
+    "正向闭包（含自身，沿全部 OREF，含 #113489.Transformations 的 List 项）：27 个对象 / 34 条边；深度 {0:1,1:5,2:5,3:11,4:5}；类直方图：TWorldConstantes 1、THelperVisibility 1、TGfxDescriptorDebugLabel 4、TDebugLabelDescriptor 4、TGFxInstanceDirectRenderHandler 1、TTextStyle 2、TParagraphStyle 1、TUIResourceTexture 4、TModernWarfareLabelTransformation 3、TLabelTransformationComposition 1、TLabelTransformVerticalFollowView 1、TLabelTransformFakePerspective 1、TLabelTransformPostTranslate 1、TLabelTransformPreTranslate 1、TLabelTransformScaleAsInterface 1。",
+    "4 条分支闭包大小：GfxTextAdjustedArtilleryShot（#113479）7、GfxTextCritic（#113485）7、GfxTextStun（#113499）7、GfxTextDebugIA（#113495）12；前三者各走 TModernWarfareLabelTransformation，DebugIA 走 TLabelTransformationComposition 的 4 个 TLabelTransform 节点（5 项列表）。4 个 TGfxDescriptorDebugLabel 的入度各 1（只剩本类字段）；4 个 TDebugLabelDescriptor 的入度各 1。",
+    "共享入度：#18548 TGFxInstanceDirectRenderHandler 47（覆盖 5 个来源类）；#18559 THelperVisibility 5（#18551、#115029、#115030、#115039、#115102，反向闭包 33 对象）；#113482 TParagraphStyle 4（4 个 TDebugLabelDescriptor）；#113487 TTextStyle 3（Critic/DebugIA/Stun）；#113494 TLabelTransformScaleAsInterface 3（DebugIA / 城市 #113590 / 山 #113602）。#113481 TTextStyle（Adjusted 黑字）独享。",
+    "可达性：Unit_T34_85M #19914 的闭包 295（含自身）∩ 27 = 0；TWorldInterface #115030 的闭包 18,365（含自身）∩ 27 = {18548,18559}（不含 4 个标签 descriptor / 4 个 TDebugLabelDescriptor）；全库无 TUnite* 类到达它。data/editor/project.json 对 115029/WorldConstantes/GfxText/HelperVisibility 都是 0 命中。",
+    "IMPR：#115029 自身 0 个 import；闭包 33 个 import 字段 / 11 个 slot 的解析见 relations.closure_import_resolution。字段级用量（everything）：slot 4=33 字段/5 类、slot 195=2/1、slot 3=114/24、slot 0=13/7、slot 53=1/1、slot 61=13/3、slot 193=5/2、slot 194=5/2（绝对字段数，不是对象数）。old n.trans 名全部对不上语义。",
+    "跨构建：data/orig/_ndfL_{48574,58710,116084,130278,131544}.orig 的 everything.ndfbin 都是 class 296、单实例、top=True、5 props（HelperVisibility、GfxTextDebugIA、GfxTextStun、GfxTextCritic、GfxTextAdjustedArtilleryShot）；实例 id 依次 104436 / 109508 / 109711 / 115029 / 115029；目标 id 顺移（例如 HelperVisibility 目标 16480 / 17419 / 17620 / 18559）；IMPR slot 0→DefaultWorld、3→CameraPrincipale、53→AllRanges 在 5 个构建一致。",
+    "全 VFS 只读扫描：12,093 个 .ndfbin，2,109 个有非空 IMPR、9,984 个 IMPR size=0；`World_Constante` 0 条 import；`HelperVisibility` 2 个文件（gfx/debug.ndfbin 1 条 + ia/launcher.ndfbin 11 条）。source 文件在 VFS 的 `pc/ndf/...` 下；data/ndf/everything.ndfbin 与当前 pc/ndf/patchable/gfx/everything.ndfbin 同源（1,578,004 B）。",
+    "EXE 地址/字节事实：0x2036854 的 32 位小端字节 54 68 03 02 在 .text 出现 7 次（0xA98E55、0xBB115D、0xBB117E、0xBB1A8C、0xBB1AAD、0xBB7690、0xBDBC22）；capstone 反汇编确认 0xA98E54 读单例、0xA98E5E 读 +0x1c、0xA98E61 call 0x71D190；0xBDBC21 取单例、0xBDBC2D 读 +0x2c、0xBDBC40 call 0x629440、0xBDBC67 CORRE_SHOT；0xBB768E 写入单例；0xBB76AA..0xBB76C6 清零 5 个字段；0xBB9530 的 5 次注册与 NDF 5 字段对齐；+0x18 UnitStealthBonus 归 TVisibilityModuleDescriptor（0xBB9500 / 0xBB3E80 / 0x19B9AB8）。",
+    "RTTI/交叉深档：TDebugLabelDescriptor 的 4 个 debug label → 4 个 descriptor 的结论、THelperVisibility 的 5 入边与 0xA98E5E 读点、TBaseUniteConstantes 的 VisibilityRangeInfanterie=IMPR[47]、TParamShaderModifier_Constante 的 import 修正，与本轮重算互相一致（除本档 corrections 列出的旧 TRAN 名与 UnitStealthBonus 归属问题）。"
+  ],
+  "sources": [
+    "docs/modules/DEEP_PLAN.md §2（深度档案结构）",
+    "docs/modules/DEEP_ERRATA.md E-001 / E-001c / E-001d（0x09+0xAAAAAAAA 是 IMPR import；THelperVisibility 3 字段、#94193.Action 等修正；TBaseUniteConstantes.VisibilityRangeInfanterie 修正）",
+    "data/reports/schema_reference.json → TWorldConstantes：objects=1；5 props：GfxTextAdjustedArtilleryShot / GfxTextCritic / GfxTextDebugIA / GfxTextStun / HelperVisibility，均 ObjectReference、used=total=1、fill=1.0",
+    "data/schema/unit_schema/class_schema_all.json → TWorldConstantes：objects 1 / property_count 5",
+    "docs/UNIT_SCHEMA.md:587（TWorldConstantes 1 / 5：GfxTextAdjustedArtilleryShot, GfxTextCritic, GfxTextDebugIA, GfxTextStun, HelperVisibility）；:512-514（TPathAndArrowSizeMultiplierHelper、THelperVisibility）",
+    "data/modules/deep/TDebugLabelDescriptor.json 与 docs/modules/deep/TDebugLabelDescriptor.md（4 个 GfxText* → 4 个 TGfxDescriptorDebugLabel → 4 个 TDebugLabelDescriptor；0xBDBAB0 / 0xA98E5E 读点；其中 UnitStealthBonus 与旧 TRAN 名由本档 corrections 修正）",
+    "data/modules/deep/TGfxDescriptorDebugLabel.json 与 docs/modules/deep/TGfxDescriptorDebugLabel.md（4 个 descriptor、_ShortDatabaseName、VisibilityRange；旧 TRAN 名由本档修正）",
+    "data/modules/deep/THelperVisibility.json 与 docs/modules/deep/THelperVisibility.md（#18559、3 字段、5 入边、反向闭包 33、0xA98E5E 读点；E-001c 已更正）",
+    "data/modules/deep/TBaseUniteConstantes.json（#18529、19 字段、VisibilityRangeInfanterie=pid246 / IMPR47→Zoom34_Infanterie_Low）",
+    "data/modules/deep/TParamShaderModifier_Constante.json（#18517 的 import slot 45、#18529 VisibilityRangeInfanterie 的 IMPR47 交叉验证）",
+    "data/modules/deep/TVisibilityRangeContainer.json（#115031、$/GFX/Visibility/AllRanges 56 项、Zoom 名称/AltitudeMax 语义、IMPR 更正）",
+    "data/modules/deep/TCurrentSelectionFeedbackManager.json 与 TCurrentProductionFeedbackManager.json（0xBDBAB0 共享初始化器读 +0x2c、CORRE_SHOT、selection/production vtable）",
+    "archive/shelved/reverse_engineering/re_rtti.txt:7982-7983（TWorldConstantes RTTI 与 TSingleton）、7487 / 7938-7940 / 7996（属性类型 RTTI）",
+    "archive/shelved/reverse_engineering/re_xrefs.pkl（0x71D190 唯一 call 0xA98E61；0x5A3860、0x629440、0xBB9530/0xBB9500 的 xref；0x2036854 需字节扫描，不是 pickle 的绝对 xref 项）",
+    "archive/shelved/projects/editor/zh_labels.json:1423-1426、1822（旧中文字典：TWorldConstantes='世界'、GfxTextDebugIA='图形调试'，其余保留英文；仅参考，不作为语义证据）",
+    "archive/research/WGRD-Mod-Toolkit-src/Mod-SDK-Public/src/content/docs/parameters/visuals.md、text-settings.md、interface.md（通读：只讲材质/文本翻译/界面尺寸，grep TWorldConstantes / GfxText / DebugLabel / HelperVisibility 0 命中）",
+    "archive/research/rd_mod-src/development/docs/*.md（grep TWorldConstantes / GfxText / DebugLabel / HelperVisibility 0 命中）",
+    "web_search 2026-12-22：'TWorldConstantes' Wargame Red Dragon、'GfxTextAdjustedArtilleryShot'、'GfxDescriptorDebugLabel' Wargame、'VisibilityRangeInfanterie' Wargame Red Dragon、'THelperVisibility' Wargame Red Dragon — 无相关字段级命中（返回的是其它游戏/通用页面，未采信）"
+  ],
+  "tests": [
+    {
+      "id": "T-WC-01",
+      "status": "not_run",
+      "what": "GfxText* 四个入口是否都由字段指针驱动（静态只见 Adjusted 被直读）：备份 everything.ndfbin；只在 #115029 上交换 GfxTextCritic 与 GfxTextStun（→#113499 / #113485），保留原 descriptor 不动；分别触发 Critic / Stun 对应事件（由场景/回放中已知能出现相应调试浮字的情形定位），对照基线比较文字颜色（均为蓝 19，相同）、背景图（Critic.PNG vs Texture_Label_BG_Stun.png）与 z（800 vs 200）。另做 GfxTextDebugIA ↔ GfxTextAdjustedArtilleryShot 交换（#113495 ↔ #113479）看 Adjusted 是否改用 DebugIA 的 5 段 composition（蓝色/positive_warning_bg.png）。",
+      "result": "not_run（未启动游戏）。判读：外观随字段指向变 → 该字段是真实入口；无论怎么交换都不变 → 该槽未被消费或事件未触发。注意 4 个描述符共享蓝色 #113487，#113481 黑字只有 Adjusted 用，换指针时要挑能区分的视觉差（背景图/偏移/transform）。"
+    },
+    {
+      "id": "T-WC-02",
+      "status": "not_run",
+      "what": "没有直读 xref 的 3 个槽是否在运行期被间接消费：分别仅把 #115029.GfxTextDebugIA、GfxTextStun、GfxTextCritic 置空（写前备份、每次一个并还原），进一局可观察战斗/回放，尝试触发相应事件；与基线比较是否有标签消失、崩溃、日志报错，或完全无变化。",
+      "result": "not_run。判读：置空后对应标签消失/行为变化 → 该字段确实被消费（间接读取路径存在）；完全无变化 → 可能只被脚本/反射访问或此构建无该事件；加载崩溃/空指针日志 → 不可置空。若三项均无变化，也不能仅凭这一点断言死字段。"
+    },
+    {
+      "id": "T-WC-03",
+      "status": "not_run",
+      "what": "验证 0xBDBC2D→0x629440 的 Adjusted 读点与 CORRE_SHOT：备份后把 #115029.GfxTextAdjustedArtilleryShot 临时改为 #113495（DebugIA 的 TGfxDescriptorDebugLabel，蓝/positive_warning_bg/5 段 composition）或置空；进战斗制造炮兵校射/落点校正相关反馈（与 TCurrentSelectionFeedbackManager / TCurrentProductionFeedbackManager 关联的反馈对象），观察 CORRE_SHOT 浮字的外观是否随指针改变；对照基线为 #113479 黑字/Texture_Label_BG_AdjustedArtilleryShot.PNG/z=200。",
+      "result": "not_run。判读：改了指针后 CORRE_SHOT 浮字外观变 → 0xBDBC2D 确实读该槽；置空后不出现实例且不崩 → 空指针有保护（0xBDBC30 test esi,esi / 0xBDBC32 je 0xBDBCFE）；若置空仍出旧字或崩溃，记录为反例。事件名称/进入方式未证，需由 lead 的统一通道按已有反馈测试用例协助。"
+    },
+    {
+      "id": "T-WC-04",
+      "status": "not_run",
+      "what": "验证 VisibilityRange 的 IMPR 语义（Zoom1234 vs Zoom34）：clone #113479→g_dbgdesc，只把 g_dbgdesc.VisibilityRange 的 raw import slot 从 4 改成 195（$/GFX/Visibility/AllRanges/Zoom34），再让 #115029.GfxTextAdjustedArtilleryShot 指 g_dbgdesc；在正常战斗/回放里逐个切换 zoom 档，观察该标签在哪些档位可见；做反向对照：clone #113485→g_critic，把 slot 195 改成 4（Zoom1234），让 GfxTextCritic 指 clone。每轮备份、还原。",
+      "result": "not_run。判读：Adjusted 由全 zoom 档可见变成只在 Zoom34 档（或反向）→ import 语义与可见档位过滤成立；完全无变化 → 可能该字段没被消费或该标签的可见性不由 VisibilityRange 控制。此实验同时检验改 import 的正确 patch 方式：不要用 n.trans 名（旧名是诱饵）。"
+    },
+    {
+      "id": "T-WC-05",
+      "status": "not_run",
+      "what": "只改本类的 HelperVisibility 指向 clone 是否安全：clone #18559→hv1（World/Camera/RangeList 的 import 原样保留）；只把 #115029.HelperVisibility 改为 hv1（其它 4 个消费者仍指 #18559）；进战斗/回放触发 4 条调试浮字，与基线比较是否仍出现、是否消失/报错/崩溃。随后再把 hv1.Camera 的 import slot 3 改成另一个合法相机候选（若找到）或保持原样看加载，观察对应标签的可见性差异。",
+      "result": "not_run。判读：hv1 后行为不变 → top=True 的 THelperVisibility clone 可以被普通字段引用，可做隔离；标签消失/报错 → 运行时依赖 top/注册/单例身份，clone 路线失效，只能接受 #18559 的 5 家共享。本实验与 THelperVisibility 档的 T-HV-01/04 同源，本类是 +0x1c 这一消费边。"
+    },
+    {
+      "id": "T-WC-06",
+      "status": "not_run",
+      "what": "克隆 top=True 的调试标签描述符链是否被接受：clone #113479→g_dbg、clone #113480→g_style、clone #113481→g_text（黑字独享），令 g_dbg.DebugLabelDescriptor=g_style、g_style.TextStyle=g_text，把 g_text 的 ColorUp/ColorBottom 改洋红 (255,0,255,255)；把 #115029.GfxTextAdjustedArtilleryShot 指 g_dbg；触发 Adjusted 事件，观察是否显示洋红标签、其余 3 条是否仍为原蓝/黑；再分别只 clone 顶层描述符不 clone 子对象作对照。",
+      "result": "not_run。判读：洋红只出现在 Adjusted → top=True 描述符 clone 可被 GfxText* 引用，克隆链隔离可行；不显示/崩溃 → top=True 对象或 clone 的注册有额外要求；全变洋红 → 没改到 clone 或改到了共享件（需检查指针）。"
+    },
+    {
+      "id": "T-WC-07",
+      "status": "not_run",
+      "what": "共享 TextStyle 的单变量拆分：clone #113487→g_blue；把 Critic 的 TDebugLabelDescriptor #113486.TextStyle 改指 g_blue（不改 #115029 字段），g_blue.ColorUp/ColorBottom 改洋红；触发 Critic、DebugIA、Stun，确认只有 Critic 变洋红（DebugIA/Stun 仍蓝）；另 clone #113482→g_para 并只把 #113500.ParagraphStyle 指 g_para，改 Alignment/VerticalAlignment，观察是否只影响 Stun。",
+      "result": "not_run。判读：只目标标签变化 → 共享件拆分有效；三家全变 → 未接对指针；(不触发时)无法判断。此实验与 T-DBG 系列测试重合时记录实际执行方与结果即可，不要重复计分。"
+    }
+  ],
+  "open_questions": [
+    "4 条调试浮字各自何时触发、显示什么文字？NDF 整条链（TWorldConstantes→TGfxDescriptorDebugLabel→TDebugLabelDescriptor）没有文字/本地化/触发字段；AdjustedArtilleryShot / Critic / DebugIA / Stun 只是字段名推断，未实测。",
+    "只有 GfxTextAdjustedArtilleryShot 有原生直接读点（0xBDBC2D），另外 3 个字段（+0x20/+0x24/+0x28）没有找到 [0x2036854] 的直读；它们是被间接指针、脚本、反射消费，还是此构建的死字段？",
+    "0xA98E00 属于什么系统/类？0xA99370(tag=0x17) 与 0xBB6430 的语义是什么？它只用于 TWorldConstantes 的 4 条标签，还是被别的 3D helper / 反馈系统共用？0xA98E00 的唯一 caller 是 0xA7C327，符号未证。",
+    "0x71D190→0x5A3860→0x5A77B0 的谓词：四边界阈值的具体来源（NDC/屏幕像素/相机视锥？），RangeList（$/GFX/Visibility/AllRanges 56 项）在谓词里如何起作用，以及 0x71D190 读的 helper +0x2c 缓存仅由 Camera 生成（THelperVisibility 深档）时 World/RangeList 是否参与，未知。",
+    "4 条标签的 VisibilityRange 有 2+2 分档（Zoom1234 vs Zoom34）；是否按相机高度/缩放档位精确过滤、是否还受 HelperVisibility 的 RangeList 二次过滤，需 T-WC-04。",
+    "0xBDBAB0 的开场逻辑用 CORRE_SHOT 字符串与 GfxTextAdjustedArtilleryShot 创建的对象（存 [edi+0x50]）：这个对象的类型/用途、对应哪类反馈（selection/production 的哪个槽）、CORRE_SHOT 是否是该反馈的本地化 key，都未从符号证明；TCurrentSelectionFeedbackManager 的 vtable 调用链也只是静态。",
+    "TWorldConstantes.HelperVisibility 与 TWorldInterface / TDynamicPathDrawerDescriptor / TPathGroupManager / TPathAndArrowSizeMultiplierHelper 的 HelperVisibility 是否共享同一个运行时实例（结构上是同一个 #18559，但读取时是否缓存/复制未知）；只有一个读点 0xA98E5E 来自本类。",
+    "TWorldConstantes 的 5 个字段全是 OREF、5/5 填充，没有缺省样本；删除某字段或置空会怎样（加载报错/跳过/崩溃）、是否可只留 4 个 GfxText* 或只留 HelperVisibility，未知。",
+    "clone top=True 的 TGfxDescriptorDebugLabel / TDebugLabelDescriptor 及相关子对象能否被引擎接受（T-WC-06）；top=True 是否意味着按类枚举/启动时注册（而不是仅数据标志），clone 后是否会因 TOPO 缺失而不生效，未知。",
+    "EXE 构造器把 this 写入 [0x2036854] 后，有没有别的 TSingleton 注入/复位流程会在场景切换/重载时重建 TWorldConstantes（除 0xBB115D/0xBB1A8C 两对清理外）？静态只看到 7 处地址引用，运行时语义未跑。",
+    "跨构建只验证了 5 个 _ndfL_*.orig（48574/58710/116084/130278/131544）；其它 NDF 包（Ndf_Win_131544.orig 等）与热更层是否另有 TWorldConstantes 实例/不同值未扫；本构念、路径、slot 映射在 5 个构建一致。",
+    "`$/GFX/Everything/World_Constante` 的 EXPR 导出名没有被任何其它 ndfbin import；是否有代码/脚本按资源路径或对象 id 查它（而不是 [0x2036854]）未证。",
+    "`GfxText*` 是否真的只对应 4 种调试浮字，还是 3D 反馈也可复用同一 descriptor；GfxTextCritic（Critic）的确切含义（critical hit? critique?）、GfxTextStun 对应的 Wargame 状态名是什么，未有社区/本地化文献。"
+  ],
+  "dossier_author": "deep-worldconstantes",
+  "updated": "2026-12-22",
+  "class_id": 296,
+  "declared_property_ids": [
+    1634,
+    1635,
+    1636,
+    1637,
+    1638
+  ],
+  "property_ids": [
+    1634,
+    1635,
+    1636,
+    1637,
+    1638
+  ],
+  "instance_id": 115029,
+  "instance_count": 1,
+  "rank_by_instance_count": "232/375（144 个单实例类并列）",
+  "cross_build": {
+    "method": "从 data/orig/_ndfL_{48574,58710,116084,130278,131544}.orig 用 core/edat.py 读 pc/ndf/patchable/gfx/everything.ndfbin，用 core/ndf.py + IMPR ReferenceTree 解析。",
+    "builds": [
+      {
+        "build": 48574,
+        "class_id": 296,
+        "object_id": 104436,
+        "top": true,
+        "props": 5,
+        "helper_target": 16480,
+        "gfx_ids": [
+          102869,
+          102875,
+          102885,
+          102889
+        ],
+        "same_slots": true
+      },
+      {
+        "build": 58710,
+        "class_id": 296,
+        "object_id": 109508,
+        "top": true,
+        "props": 5,
+        "helper_target": 17419,
+        "gfx_ids": [
+          107959,
+          107965,
+          107975,
+          107979
+        ],
+        "same_slots": true
+      },
+      {
+        "build": 116084,
+        "class_id": 296,
+        "object_id": 109711,
+        "top": true,
+        "props": 5,
+        "helper_target": 17620,
+        "gfx_ids": [
+          108162,
+          108168,
+          108178,
+          108182
+        ],
+        "same_slots": true
+      },
+      {
+        "build": 130278,
+        "class_id": 296,
+        "object_id": 115029,
+        "top": true,
+        "props": 5,
+        "helper_target": 18559,
+        "gfx_ids": [
+          113479,
+          113485,
+          113495,
+          113499
+        ],
+        "same_slots": true
+      },
+      {
+        "build": 131544,
+        "class_id": 296,
+        "object_id": 115029,
+        "top": true,
+        "props": 5,
+        "helper_target": 18559,
+        "gfx_ids": [
+          113479,
+          113485,
+          113495,
+          113499
+        ],
+        "same_slots": true
+      }
+    ],
+    "conclusion": "5 个构建里 TWorldConstantes 都是 class 296、单实例、top=True、5 个属性（HelperVisibility、GfxTextDebugIA、GfxTextStun、GfxTextCritic、GfxTextAdjustedArtilleryShot）；对象 id 会变（104436→109508→109711→115029），目标 id 随对象 id 顺移；IMPR slot 0/3/53 的路径在 5 个构建一致；TBaseUniteConstantes.VisibilityRangeInfanterie 在 5 构念都是 slot 47 → $/GFX/Visibility/AllRanges/Zoom34_Infanterie_Low（同时验证旧 TRAN 名在构建间也不变：n.trans[47]='ShootVideoModeDisabled'）。"
+  },
+  "lead_errata_2026_12_22": "E-001 / E-001c / E-001d 已复核：本类 5 个字段全是 ObjectReference，无直接 import；下游 33 个 import 字段按 IMPR 解析（VisibilityRange 4→Zoom1234、195→Zoom34；UI3DLayer 61→UI3DLayer_Wargame；TextureDrawer 193；Typeface 194；HelperVisibility 0/3/53→DefaultWorld/CameraPrincipale/AllRanges）。另纠 TDebugLabelDescriptor 档的 +0x18 UnitStealthBonus（实为 TVisibilityModuleDescriptor）与任务提示把 VisibilityRangeInfanterie 放在 TWorldConstantes 名下（实为 TBaseUniteConstantes #18529）。"
+}

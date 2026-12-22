@@ -1,0 +1,243 @@
+{
+  "class": "TModernWarfareCommonDamageDescriptor",
+  "title_zh": "伤害公共参数表（受击规则公共容器：四向装甲·掉血档·压制档与恢复·眩晕·士气）",
+  "status": "needs_user",
+  "confidence": "确定",
+  "summary": "每个 Damage 模块经 CommonDamageDescriptor 指向的“受击后规则包”：四向装甲组、3 档掉血减益、4 档压制减益、压制容量与恢复曲线、眩晕阈值/恢复、士气测试规则。152 个实例全部在用；T-34 用 #47511。",
+  "what_it_does": "它是 TModernWarfareDamageModuleDescriptor.CommonDamageDescriptor 的直指对象，决定单位“挨打以后”怎么算，本身不直接扣血、也不直接加压制。① BlindageProperties → TBlindageProperties → 前/侧/后/顶 4 个 TArmorDescriptor.BaseBlindage：命中方向决定用哪一面的装甲值进入伤害矩阵（本对象只存引用，不存数值）。② 已损失生命比例对照 PaliersPhysicalDamages 的档位，按相同下标取 PhysicalDamagesEffects 减益包：T-34 掉 50%/75% 血后，车辆速度、车体转向、炮塔转向 ×0.9/×0.8。③ 压制值除以有效容量 floor(MaxSuppressionDamages×MaxSuppressionDamagesMultiplier) 的比例对照 PaliersSuppressDamages，按相同下标取 SuppressDamagesEffects（散布、射速、速度、命中惩罚）；停火后由 SuppressDamagesRegenRatio 的（经过时间→恢复系数）曲线与经验等级的 Suppression_Regeneration 共同决定恢复，newSuppression=max(0, oldSuppression − updateDelta×recoveryFactor×Suppression_Regeneration)。④ 旧 Wargame Values Manual 给出：默认在 1 秒内累积 300 压制会眩晕 8 秒；StunDamagesToGetStunned 是眩晕累积阈值，StunDamagesRegen 只在非眩晕时削减累积。⑤ TestMoralRollRule 指向士气测试规则：伤害、连续测试、空武器扣成功概率，附近合格友军加成，ChanceReussite_Min 是下限；初始 ChanceReussite_TestMoral 来自当前经验等级。WGRD Toolkit 的 units.md 给出档位选择、恢复与士气公式；装甲—伤害矩阵与 BaseBlindage−4 的卡面换算见 rd_mod 的 COMBAT_MODEL / CLU_DAMAGE_RESEARCH。",
+  "how_to_use": "① 定位：从单位的 Damage 模块（T-34 #34656）→ CommonDamageDescriptor → #47511；在 /unit 对象页里逐层点进去。只改 HP 不用动 Common。② 模板：普通地面/空中单位克隆 T-34 的 #47511（clone-module tmodernwarfarecommondamagedescriptor_47511 --id g_cd）。舰船不要照抄它：32 艘船由 5 个特化 Common（#55284/#55313/#55322/#55357/#55391）覆盖；FOB/反舰弹的 #58906/#111318 只有 9 个属性，不做通用模板。③ 逐层克隆：改装甲先 clone #59365（TBlindageProperties）及要改的 TArmorDescriptor；改掉血/压制倍率就整组 clone #59021–#59023 / #59016–#59019，再把新引用写回列表；改士气 clone #59024 等规则对象。效果对象与装甲对象被全库共享，只 clone Common 不会复制它们。④ 改标量字段（如 MaxSuppressionDamages 800→100、StunDamagesToGetStunned 300→50、StunDamagesRegen 5→10）可直接在克隆 Common 上 set；改写列表时保留原升序与长度（Paliers 3/4 项与 Effects 3/4 项逐项同下标）。⑤ 回接：把克隆 Common 写进（克隆的）Damage 模块的 CommonDamageDescriptor，再把 TModuleSelector.Default 指到新 Damage 模块；T-34 链是 selector #21116 → #34656 → #47511（#47511 被 #34656 与 #34677 两个模块、33 单位共用）。⑥ 校验：python core/unit_editor.py check；别直接改 #47511/#59365/#59016–#59024 等共享原对象。",
+  "key_fields": [
+    {
+      "name": "PaliersSuppressDamages",
+      "type": "List<Float32>（4 项）",
+      "meaning": "压制档位阈值：用 压制值 ÷ 有效容量 的比例分档（0.25=25%），与 SuppressDamagesEffects 逐项同下标配对。第 0 项 0.0 是无压制时的基准档。WGRD Toolkit：suppression bands select penalties from suppression divided by effective capacity。",
+      "typical": "152/152 全为 [0.0, 0.25, 0.5, 0.75]（唯一取值）。默认容量 800 时对应 200/400/600 的 Worried/Shaken/Panicked 门槛（旧 Values Manual 的 0/200/400/600 表）。T-34 #47511 同值。",
+      "edit_tip": "写比例不写百分数，保持升序。要改某个单位的档位，clone Common 后改它的内联列表；必须与 SuppressDamagesEffects 同长同序（4 项）。低于 0 或高于 1 的后果未验证。"
+    },
+    {
+      "name": "PaliersPhysicalDamages",
+      "type": "List<Float32>（3 项）",
+      "meaning": "掉血档位阈值：按已损失生命比例分档（WGRD Toolkit：fraction of health lost；旧 Internal Manual 只说 physical health total，措辞有歧义）。与 PhysicalDamagesEffects 同下标配对；第 0 项 0.0 表示未掉血也取第 0 档。",
+      "typical": "152/152 全为 [0.0, 0.5, 0.75]（唯一取值）。默认效果：0 档 #59021 无减益；已损 50% → #59022（速度/转向 ×0.9）；已损 75% → #59023（×0.8）。T-34 同值。",
+      "edit_tip": "比例不是百分数，升序，与 PhysicalDamagesEffects 同长（3 项）。要验证阈值可只改副本的 Paliers；要改倍率则 clone #59021–#59023 并替换列表。不要直接改这三个共享效果。"
+    },
+    {
+      "name": "SuppressDamagesRegenRatio",
+      "type": "List<EugFloat2>（(时间, 恢复系数) 对）",
+      "meaning": "压制恢复曲线：上一次受压后经过的时间选出一个恢复系数 recoveryFactor（WGRD Toolkit），进入 newSuppression=max(0, oldSuppression − updateDelta×recoveryFactor×Suppression_Regeneration)。旧手册说它像恢复倍率但“数值看着不对”；WARNO 同名字段是 [时间, 恢复量]，只能作旁证。",
+      "typical": "145/152 默认 [(1,0.2),(10,0.5),(30,1),(40,2),(50,3)]；5 个舰船 Common 特化：2×[(1,4),(10,8),(30,12),(40,18),(50,28)]（#55284/#55322）、2×[(1,2),(10,4),(30,8),(40,12),(50,18)]（#55313/#55391）、1×[(1,8),(10,12),(30,18),(40,28),(50,42)]（#55357）；2 个 FOB/导弹 Common #58906/#111318 仅 [(10,1)]。T-34 用默认曲线。",
+      "edit_tip": "保持 (x,y) 升序；x 推断为秒，y 是乘在 Suppression_Regeneration 上的恢复系数；取整/插值/阶跃规则未实测。改船用曲线前 clone 对应舰船 Common；普通陆地单位别抄 [(10,1)]。"
+    },
+    {
+      "name": "SuppressDamagesRegenRatioOutOfRange",
+      "type": "Float32",
+      "meaning": "曲线范围外/脱离压制状态的恢复系数；152/152 恒 20.0。旧 Internal Values Manual 称它是“How quickly the unit recovers from suppression when not actively receiving suppression damage；除舰船/补给外为20”，但本数据所有舰船与 FOB/导弹也都是 20.0。WARNO 同名字段是“开始恢复前要等的秒数”，不能当作 WGRD 证据。最合理读法：时间超过曲线末点 50 s 后改用系数 20（推测，未验证）。",
+      "typical": "152/152 = 20.0，无例外；T-34 20.0。",
+      "edit_tip": "不要当秒数直接写。做实验才改，克隆 Common 后改 0 / 1 / 20，比较停火 50 s 之后的压制条恢复速度。该字段对所有 152 个对象相同，但没有被别处共享（每个对象各自的值）。"
+    },
+    {
+      "name": "StunDamagesRegen",
+      "type": "Float32",
+      "meaning": "眩晕累积的衰减/恢复：WGRD Toolkit 说它“Reduces accumulation while not actively stunned”。不是压制条恢复，也不是眩晕持续时间。旧 Values Manual 的眩晕来自压制累积（默认约 1 秒内 300 压制→8 秒眩晕）；本字段疑为每个更新步的削减量，单位未文档化。",
+      "typical": "152/152：5.0×147；10.0×2（#55313、#55391）；20.0×2（#55284、#55322）；40.0×1（#55357）。T-34=5.0。与 MaxSuppressionDamages、StunDamagesToGetStunned 成组放大（1000→10、2000→20、4000→40）。",
+      "edit_tip": "改大 → 眩晕更难维持/累积更易消退；改 0 可能让累积永不衰减。和 StunDamagesToGetStunned 配套改，先 clone Common。不要和 SuppressDamagesRegenRatio 混。"
+    },
+    {
+      "name": "StunDamagesToGetStunned",
+      "type": "Float32",
+      "meaning": "触发眩晕所需的压制累积阈值（WGRD Toolkit：Accumulation needed to trigger stun）。旧 Values Manual：单位在 1 秒内受到 300 压制会眩晕 8 秒（默认；老兵眩晕时长更短）。没有 TAmmunition.StunDamages 这种独立伤害字段：Stun 由压制累积而来。经验等级的 StunDamagesToGetStunnedMultiplier 本数据六档全为 1.0。",
+      "typical": "152/152：300.0×145；200.0×2（#58906/#111318）；600.0×2（#55313/#55391）；1200.0×2（#55284/#55322）；2400.0×1（#55357）。T-34=300.0。舰船按 MaxSuppressionDamages 的 0.6 倍设阈值（1000→600、2000→1200、4000→2400）；陆用默认 300/800=0.375。",
+      "edit_tip": "改 300→50 会显著更易眩晕（旧待测 D4）；改大更抗眩晕。只影响眩晕阈值，不改变压制档位。要试就先 clone Common，不要直接改 #47511。"
+    },
+    {
+      "name": "SuppressDamagesEffects",
+      "type": "List<ObjectReference → TSuppressDamagesEffects>（4 项）",
+      "meaning": "压制各档的减益包列表，与 PaliersSuppressDamages 按相同下标配对。每个元素是 TSuppressDamagesEffects（散布/射速/速度/命中倍率等）。",
+      "typical": "152/152 有 4 项：150 个 Common（145 个默认 + 5 个舰船）用 [59016,59017,59018,59019]；2 个 FOB/导弹用 [81090,81091,81092,81093]。T-34 #47511 → #59016–#59019：第 0 档全 1.0；最高档 #59019 的 InfAndCanonDispersionMultiplier=VehiculeDispersionMultiplier=2.5、ArtilleryDispersionMultiplier=3.0、InfFiringRateMultiplier=VehiculeFiringRateMultiplier=0.33、HitModifier=−0.30（无 CanonFiringRateMultiplier/InfAndCanonSpeedModifier）。",
+      "edit_tip": "按 Paliers 下标逐个替换引用，保持 4 项。要改倍率先 clone 对应 TSuppressDamagesEffects（#59016–#59019 每个被 150 个 Common 共用），再在 Common 列表里换成新引用。别抄旧 4 件套 #81090–#81093：FOB/导弹在用，但字段不全。"
+    },
+    {
+      "name": "BlindageProperties",
+      "type": "ObjectReference → TBlindageProperties",
+      "meaning": "四向装甲组的唯一入口：TBlindageProperties → 前/侧/后/顶 4 个 TArmorDescriptor（BaseBlindage）。本对象不含数值；命中方向决定用哪一面进入伤害矩阵。",
+      "typical": "152/152 有值；152 条 → 144 个不同 TBlindageProperties，138 个只被 1 个 Common 引用，6 个共享（#59253×3、#73936×3、#59020×2、#60457×2、#61115×2、#73882×2）。T-34 #47511 → #59365（仅它用）：前 #81262=7、侧 #81198=6、后 #81199=5、顶 #81199=5；卡面 = max(0, BaseBlindage−4) → 3/2/1/1。",
+      "edit_tip": "换装甲引用 clone #59365 改 4 个引用；要改值再 clone 对应 TArmorDescriptor 改 BaseBlindage。四个 armor 对象大量共享（#81198 126 次、#81262 96 次），不要改原对象。后/顶可同对象；#81094 指向缺 BaseBlindage 的 #94080（FOB 在用），别当通用模板。"
+    },
+    {
+      "name": "PhysicalDamagesEffects",
+      "type": "List<ObjectReference → TPhysicalDamagesEffects>（3 项）",
+      "meaning": "掉血各档的减益包列表，与 PaliersPhysicalDamages 按相同下标配对。元素是 TPhysicalDamagesEffects（车辆速度/车体转向/炮塔转向/射速倍率；Inf* 不在这里）。",
+      "typical": "152/152、每份恰 3 项，全部 = [59021,59022,59023]；这 3 个对象每个被 152 个 Common 引用（456 条）。T-34 同：59021 全 1.0；59022 的 VehiculeSpeedModifier、VehiculeChassisRotationSpeedModifier、VehiculeTurretRotationSpeedModifier 均 0.9；59023 均 0.8；CanonFiringRateMultiplier 与 VehiculeFiringRateMultiplier 都是 1.0。",
+      "edit_tip": "整组 clone #59021–#59023（即使只改一档也保持 3 项），按 PaliersPhysicalDamages 顺序放。原 3 个对象被 152 个 Common 共享，直接改会波及全库；主炮射速到底读 CanonFiringRateMultiplier 还是 VehiculeFiringRateMultiplier 待 D8/CMD-07 验证。"
+    },
+    {
+      "name": "MaxSuppressionDamages",
+      "type": "Float32",
+      "meaning": "压制容量上限（raw）。WGRD Toolkit：effectiveCapacity=floor(MaxSuppressionDamages×MaxSuppressionDamagesMultiplier)；乘数在 TModernWarfareExperienceLevelDescriptor 上，本数据六个经验等级全为 1.0，所以当前 effectiveCapacity 就等于该值。压制档位比例 = 当前压制 ÷ 有效容量。缺失的 2 个对象（FOB/导弹）行为未知，不等于 0。",
+      "typical": "150/152 有值：800.0×145、1000.0×2（#55313、#55391）、2000.0×2（#55284、#55322）、4000.0×1（#55357）；缺 #58906、#111318。T-34=800.0。800 那 145 个 Common 服务全部 2,172 个非舰 AuSol 单位；5 个舰船 Common 覆盖 32 艘船。",
+      "edit_tip": "改小 → 更快到高档（旧 D3：800→100）；改大更抗压。先 clone #47511 等 Common，不动原对象。别把缺省当 0，也不要用 #58906/#111318 做普通单位模板；舰船按吨位分组 1000/2000/4000。"
+    },
+    {
+      "name": "TestMoralRollRule",
+      "type": "ObjectReference → TModernWarfareTestMoralRollRule",
+      "meaning": "士气测试规则引用。规则对象给出 ChanceReussite_Min（成功概率下限）、MalusPhysicalDamage（每点已受物理伤害的惩罚）、MalusTestsSuccessifs（连续测试）、MalusArmeVide（未就绪武器）、BonusUniteCommandement（附近合格友军/指挥加成）、FrequenceTestMoral（测试间隔；15 → floor(15×5)=75 ticks）。初始 ChanceReussite_TestMoral 来自经验等级。WGRD Toolkit 公式：score=ChanceReussite_TestMoral − floor(damageTaken)×MalusPhysicalDamage − previousAttempts×MalusTestsSuccessifs − unreadyWeapons×MalusArmeVide + nearbyQualifyingUnits×BonusUniteCommandement；chance=max(ChanceReussite_Min,score)，无上限。",
+      "typical": "150/152 有值 → 7 个规则：#59024×138、#74524×3、#77147×3、#59214×1 都是默认值（FrequenceTestMoral 15、ChanceReussite_Min 0.10、MalusPhysicalDamage 0.10、MalusTestsSuccessifs −0.20、MalusArmeVide 0.10、BonusUniteCommandement 1.0）；5 个舰船 Common 用 #73883×2、#73905×2、#73974×1（只写 ChanceReussite_Min=1.0 与 BonusUniteCommandement=1.0，没有 FrequenceTestMoral → 永不士气失败）。缺 #58906/#111318；第 8 个对象 #115168 全库 0 入边（数值同默认）。T-34 → #59024。",
+      "edit_tip": "要改概率/惩罚先 clone #59024（被 138 个 Common 共用）；要“永不溃散”可改用 #73883/#73905/#73974，或 clone #59024 后把 ChanceReussite_Min 设 1.0。注意舰用规则没有 FrequenceTestMoral。缺省行为未知；FOB/导弹没有此引用。"
+    }
+  ],
+  "relations": {
+    "references": [
+      "TBlindageProperties（BlindageProperties，152 条 → 144 个对象；T-34 #59365，含 4 个 TArmorDescriptor）",
+      "TPhysicalDamagesEffects（PhysicalDamagesEffects[3]，456 条 → 3 个对象：#59021–#59023）",
+      "TSuppressDamagesEffects（SuppressDamagesEffects[4]，608 条 → 8 个对象：#59016–#59019、#81090–#81093）",
+      "TModernWarfareTestMoralRollRule（TestMoralRollRule，150 条 → 7 个在用规则；另有 #115168 无引用）",
+      "间接常量：TModernWarfareExperienceLevelDescriptor（MaxSuppressionDamagesMultiplier=1.0、StunDamagesToGetStunnedMultiplier=1.0、Suppression_Regeneration=1..6；6 个对象无 ObjectReference 入边，按字段名/Level 对应的全局表）"
+    ],
+    "referenced_by": [
+      "TModernWarfareDamageModuleDescriptor.CommonDamageDescriptor（唯一直接入边：209 条 → 152 个 Common；209/209 个 Damage 模块、152/152 个 Common 全部在用）",
+      "间接：TModuleSelector.Default → TModernWarfareDamageModuleDescriptor → TUniteAuSolDescriptor / TUniteDescriptor 的 Modules[\"Damage\"]（2,259 条单位槽：2,204 个 AuSol + 55 个非 AuSol）"
+    ],
+    "in_t34": "Unit_T34_85M #19914 → Modules[12]{\"Damage\"} → TModuleSelector #21116（ControllerName=DamageController；Selection=[#34410]）→ Default → TModernWarfareDamageModuleDescriptor #34656（MaxDamages=10.0、MaxHPForHUD=10、AutoOrientation=True）→ CommonDamageDescriptor → TModernWarfareCommonDamageDescriptor #47511。 #47511 的 11 个属性：PaliersSuppressDamages=[0.0,0.25,0.5,0.75]；PaliersPhysicalDamages=[0.0,0.5,0.75]；PhysicalDamagesEffects=[#59021,#59022,#59023]；SuppressDamagesEffects=[#59016,#59017,#59018,#59019]；SuppressDamagesRegenRatio=[(1,0.2),(10,0.5),(30,1),(40,2),(50,3)]；SuppressDamagesRegenRatioOutOfRange=20.0；StunDamagesRegen=5.0；StunDamagesToGetStunned=300.0；MaxSuppressionDamages=800.0；BlindageProperties=#59365 → 前 #81262（BaseBlindage 7 → 卡面 3）、侧 #81198（6 → 2）、后 #81199（5 → 1）、顶 #81199（5 → 1）；TestMoralRollRule=#59024（默认规则：FrequenceTestMoral=15、ChanceReussite_Min=0.1、MalusPhysicalDamage=0.1、MalusTestsSuccessifs=−0.2、MalusArmeVide=0.1、BonusUniteCommandement=1.0）。 #47511 被 #34656（28 单位）与 #34677（5 单位：Unit_AMX13_VTT、Unit_AMX_10_P、Unit_AMX_PRI_NL、Unit_BMP1D、Unit_BTR90_URSS）共 2 个模块 / 33 个单位引用；#59365 仅被 #47511 引用。"
+  },
+  "pitfalls": [
+    "共享先克隆：#47511 被 2 个 Damage 模块、33 个单位使用；最热的 Common #47434 服务 372 单位、#56854 273、#47463 241、#55621 226、#47365 220。直接改会让许多单位同时变。",
+    "152/152 个 Common 都在用，不能再沿用“2 个未用 Common”的旧结论：只从 2,204 个 TUniteAuSolDescriptor 可达的是 150 个；#58906 被 23 个 FOB 建筑、#111318 被 32 个反舰弹（均为 TUniteDescriptor）使用。",
+    "#58906/#111318 只有 9 个属性，缺 MaxSuppressionDamages 与 TestMoralRollRule；它们的运行时 fallback 未知，不要假设缺省=0，更不要用它们做普通单位模板。",
+    "两个 Paliers 与各自的 Effects 列表按同下标配对：PaliersPhysicalDamages 3 项 ↔ PhysicalDamagesEffects 3 项；PaliersSuppressDamages 4 项 ↔ SuppressDamagesEffects 4 项。改阈值、增删项或换顺序必须同步；列表长度不等/空列表的后果没有任何样本。",
+    "档位值是比例不是百分数：0.25 表示 25%，0.75 表示 75%。写成 25/75 会得到坏数据。",
+    "PaliersPhysicalDamages 的基准有措辞歧义：WGRD Toolkit 明说 fraction of health lost（已损失），旧 Internal Manual 只说 percentage of physical health total。本档案采纳“已损失”，需要 CMD-07 实机确认。",
+    "列表项只是引用：152 个 Common 的 PhysicalDamagesEffects 全指同一组 #59021–#59023；SuppressDamagesEffects 的 #59016–#59019 被 150 个 Common 共用。只 clone Common 不会得到新倍率；要连效果对象一起 clone。",
+    "5 个舰船 Common 是成组特化（MaxSuppressionDamages、StunDamagesToGetStunned、StunDamagesRegen、恢复曲线、永不失败的士气规则全部一起变），不是只改一个字段；陆用 #47511 是 800/300/5/默认曲线，别拿来做舰船。",
+    "SuppressDamagesRegenRatio 是 List<EugFloat2>（时间,系数）不是标量；在用的共有 5 种值（145 默认 + 5 个舰船特例覆盖 3 种曲线 + 2 个 FOB/导弹只有 [(10,1)]）。旧手册说“数值看着不对”，WARNO 同名字段是 [时间,恢复量] 的另一套系统。",
+    "SuppressDamagesRegenRatioOutOfRange 在全部 152 个对象都是 20.0（含舰船、FOB、导弹）；旧 Internal Manual 的“部分舰船/补给例外”说法不符合本数据集。它更像恢复系数（曲线外 fallback），WARNO 同名字段才是“等待秒数”，不要把两者混为一谈。",
+    "Stun 不是独立伤害字段：弹药没有 StunDamages；眩晕来自短时间内累积的压制（旧 Values Manual：默认 300 压制/1 秒 → 8 秒眩晕）。StunDamagesRegen 是眩晕累积的衰减，和 SuppressDamagesRegenRatio（压制条恢复）不是一回事；WGRD Toolkit 提到的 StunFreezesUnits 在 everything.ndfbin 的 1,996 个属性里不存在。",
+    "6 个 TModernWarfareExperienceLevelDescriptor 的 MaxSuppressionDamagesMultiplier 与 StunDamagesToGetStunnedMultiplier 全是 1.0，Suppression_Regeneration 是 1..6（按等级）；别以为改 Common 能设老兵倍率。这些对象没有任何 ObjectReference 入边，按名字/Level 假定为全局表，改它们是全局风险。",
+    "BlindageProperties 有 6 个共享目标（#59253/#73936 各 3 个 Common；#59020/#60457/#61115/#73882 各 2）；#81198 被 126 处、#81262 96 处引用。改装甲要先 clone TBlindageProperties 与 TArmorDescriptor，只换引用不改别人的对象。",
+    "TestMoralRollRule 有 4 个数值相同的“默认”规则（#59024×138、#74524×3、#77147×3、#59214×1）和一个无入边的 #115168；只改 #59024 不会覆盖全部 145 个非舰 Common。3 个舰用规则只写 ChanceReussite_Min=1.0 与 BonusUniteCommandement=1.0，缺 FrequenceTestMoral。",
+    "#47511 同时挂在 #34656（28 单位）与 #34677（5 单位）；只 clone #47511 并改 #34656.CommonDamageDescriptor 只能影响前者，其他 5 个单位仍用旧 Common。",
+    "Unset 与 0/False/空串不同（WGRD Toolkit values-and-ownership.md）；本类只有 #58906/#111318 的 2 个缺失字段，没有 T_UNSET 或显式 0 的样本。",
+    "Float32 尾数不是设计值：0.899999976… / 0.2000000029… 是 0.9 / 0.2 的 Float32 存储结果，写入时用 0.9 / 0.2 即可；不要当平衡参数去写长小数。",
+    "T-34 的 selector #21116 还有 Selection=[#34410] 与 ControllerName=DamageController；换 Default 时保留这两者。编辑器 link 的 controller 参数用 DamageController，而 NDF 的 Modules 槽键是 \"Damage\"。"
+  ],
+  "evidence": [
+    "类声明/填充：TModernWarfareCommonDamageDescriptor 声明 11 个属性（prop id 774–784）：PaliersSuppressDamages、PaliersPhysicalDamages、SuppressDamagesRegenRatio、SuppressDamagesRegenRatioOutOfRange、StunDamagesRegen、StunDamagesToGetStunned、SuppressDamagesEffects、BlindageProperties、PhysicalDamagesEffects、MaxSuppressionDamages、TestMoralRollRule。everything.ndfbin 中 152 个实例：150 个写满 11 属性，2 个只有 9 个（#58906、#111318，缺 MaxSuppressionDamages/TestMoralRollRule）；9 个字段 152/152，MaxSuppressionDamages 与 TestMoralRollRule 150/152；无 T_UNSET。",
+    "在用性（全库口径）：209 个 TModernWarfareDamageModuleDescriptor.CommonDamageDescriptor 引用 → 152 个 Common。用 Modules['Damage'] → selector.Default → Damage 模块遍历：2,204 个 TUniteAuSolDescriptor + 55 个 TUniteDescriptor（23 个 Building_FOB_* + 32 个反舰弹）= 2,259 个 Damage 槽；209/209 个 Damage 模块、152/152 个 Common 全部被用到。只按 2,204 个 AuSol 计才是 150 个（2,172 个非舰 AuSol 用 145 个默认 Common + 32 艘船用 5 个船用 Common）；#58906 与 #111318 由 TUniteDescriptor 使用，因此旧 02-defense/00-overview 的“2 个未用 Common”是只算 AuSol 的口径错误。",
+    "入边全扫描：对全部 126,019 个对象的嵌套引用只找到 209 条指向本类，全部来自 TModernWarfareDamageModuleDescriptor.CommonDamageDescriptor；没有别的类直接引用 Common。",
+    "Common 共享：152 个 Common 共被 209 个 Damage 模块引用；按模块数：123 个 Common 只被 1 个模块用、17 个 2 个、4 个 3 个、5 个 4 个、2 个 6 个、1 个 8 个（#55621）。按 2,259 个单位覆盖：#47434 372、#56854 273、#47463 241、#55621 226、#47365 220、#47331 111、#47751 83、#48058 82；#47511 33（#34656 28 + #34677 5）。",
+    "出边：BlindageProperties 152 条 → 144 个 TBlindageProperties（138 个只有 1 个引用；共享 6 个：#59253×3、#73936×3、#59020×2、#60457×2、#61115×2、#73882×2）；PhysicalDamagesEffects 152×3=456 条 → 3 个 TPhysicalDamagesEffects；SuppressDamagesEffects 152×4=608 条 → 8 个 TSuppressDamagesEffects；TestMoralRollRule 150 条 → 7 个在用 TModernWarfareTestMoralRollRule；本类出边对象引用合计 1,366 条。",
+    "Paliers：152/152 的 PaliersSuppressDamages 都恰为 [0.0,0.25,0.5,0.75]；152/152 的 PaliersPhysicalDamages 都恰为 [0.0,0.5,0.75]。它们是内联 List<Float32>（每个对象各自一份），不是共享列表对象。",
+    "PhysicalDamagesEffects：152/152 都是 [59021,59022,59023]；#59021 全 1.0；#59022 的 VehiculeSpeedModifier / VehiculeChassisRotationSpeedModifier / VehiculeTurretRotationSpeedModifier = 0.9；#59023 同三项 = 0.8；两者的 vehicule/canon 射速均 1.0。",
+    "SuppressDamagesEffects：150 个 Common 都是 [59016,59017,59018,59019]（每个对象被 150 个 Common 用）；另 2 个 #58906/#111318 是 [81090,81091,81092,81093]（每个对象被 2 个 Common 用）。#59019 的代表值：InfAndCanonDispersionMultiplier=2.5、VehiculeDispersionMultiplier=2.5、ArtilleryDispersionMultiplier=3.0、InfFiringRateMultiplier=VehiculeFiringRateMultiplier=0.33、HitModifier=−0.30；无 CanonFiringRateMultiplier / InfAndCanonSpeedModifier。",
+    "MaxSuppressionDamages 分布（150 个有值）：800.0×145、1000.0×2（#55313、#55391）、2000.0×2（#55284、#55322）、4000.0×1（#55357）；#58906/#111318 缺。StunDamagesToGetStunned（152）：300.0×145、200.0×2（#58906/#111318）、600.0×2（#55313/#55391）、1200.0×2（#55284/#55322）、2400.0×1（#55357）。StunDamagesRegen（152）：5.0×147、10.0×2、20.0×2、40.0×1（同上三组）。三字段成组放大：1000/600/10、2000/1200/20、4000/2400/40。",
+    "SuppressDamagesRegenRatio 的 5 种取值：145 默认 [(1,0.2),(10,0.5),(30,1),(40,2),(50,3)]；2×[(1,4),(10,8),(30,12),(40,18),(50,28)]（#55284/#55322）；2×[(1,2),(10,4),(30,8),(40,12),(50,18)]（#55313/#55391）；1×[(1,8),(10,12),(30,18),(40,28),(50,42)]（#55357）；2×[(10,1)]（#58906/#111318）。前五个特例是 5 个舰船 Common（3 种船用曲线），不是“1 种同形放大”。",
+    "五个舰船 Common 的 32 个单位全是 Factory=12、UnitMovingType=9：#55284(5)=Chamsuri/Fremantle/Osa/Paek_Ku_52/Pegasus；#55313(10)=Combat_Boat/Howitzer/Komar/LCM_8/PC_Chong_ju/Shantou/Shmel/Type_068_Yuqing/Type_62_Shangai/Zippo；#55322(5)=Donghae/Nanuchka_III/Pohang/Tarantul_III/Type_037_II；#55357(10)=Hatsuyuki/Kongo/Lafayette/Najin/Oliver_Hazard_Perry/Sovremenny/Type_051_Luda/Type_053HT_Jianghu_III/Type_21_Frigate/Udaloy_II；#55391(2)=LCU1610/Muna。全部 2,172 个非舰 AuSol 单位都用默认那 145 个 Common。",
+    "SuppressDamagesRegenRatioOutOfRange：152/152 全 20.0（含 5 个舰船 Common 与 2 个 FOB/导弹 Common），与旧 Internal Values Manual 的“除某些舰船/补给外为20”不符；本数据没有例外。",
+    "TestMoralRollRule：150 条 → 7 个规则：138×#59024、3×#74524、3×#77147、1×#59214（这 4 个是同一套默认值：FrequenceTestMoral=15、ChanceReussite_Min=0.10、MalusPhysicalDamage=0.10、MalusTestsSuccessifs=−0.20、MalusArmeVide=0.10、BonusUniteCommandement=1.0）；5 个舰船 Common 用 3 个舰用规则：#73883×2、#73905×2、#73974×1（只写 ChanceReussite_Min=1.0、BonusUniteCommandement=1.0，无 FrequenceTestMoral）；#115168 不在任何 Common 引用中（数值同默认规则，全库 0 入边）。合计 138+3+3+1+2+2+1=150。",
+    "经验等级常量：6 个 TModernWarfareExperienceLevelDescriptor 的值：Suppression_Regeneration = Fatigue_1 1.0、Bleu 2.0、Regular 3.0、Veteran 4.0、Crack 5.0、Elite 6.0（与旧 Values Manual 的 20/30/40/50/60 每秒恢复成 ×10 对应）；ChanceReussite_TestMoral = 0.6、0.6、0.8、1.0、1.2、1.4；MaxSuppressionDamagesMultiplier=1.0×6；StunDamagesToGetStunnedMultiplier=1.0×6。6 个对象均无 ObjectReference 入边（全库扫描），只能按字段名/Level 推断是引擎全局表。",
+    "T-34 完整链（全部实读）：#19914 → Modules[12] {'Damage'} → selector #21116（DamageController；Selection #34410）→ #34656 → #47511。#47511 的 11 属性：PaliersSuppressDamages=[0,.25,.5,.75]、PaliersPhysicalDamages=[0,.5,.75]、SuppressDamagesRegenRatio=[(1,.2),(10,.5),(30,1),(40,2),(50,3)]、SuppressDamagesRegenRatioOutOfRange=20.0、StunDamagesRegen=5.0、StunDamagesToGetStunned=300.0、SuppressDamagesEffects=[#59016,#59017,#59018,#59019]、BlindageProperties=#59365、PhysicalDamagesEffects=[#59021,#59022,#59023]、MaxSuppressionDamages=800.0、TestMoralRollRule=#59024。#59365 → 前 #81262=7、侧 #81198=6、后 #81199=5、顶 #81199=5（卡面 3/2/1/1）。#47511 被 #34656（28 单位）与 #34677（5 单位：Unit_AMX13_VTT、Unit_AMX_10_P、Unit_AMX_PRI_NL、Unit_BMP1D、Unit_BTR90_URSS）共 2 模块 / 33 单位引用；#59365 仅被 #47511 引用。",
+    "缺字段 / 旧对象：#58906 被 #47204 引用 → 23 个 Building_FOB_*（TUniteDescriptor）；#111318 被 #108789/#109238/#109370 引用 → 32 个反舰弹。两者都只有 9 属性（缺 MaxSuppressionDamages/TestMoralRollRule），Stun=200、StunRegen=5、curve=[(10,1)]、effects=[#81090–#81093]、physical=[#59021–#59023]；#58906 的 Blindage=#81094（四向 #94080，只有 Name 没有 BaseBlindage）；#111318 的 Blindage=#59253（四向 #81311，BaseBlindage=4 → 卡面 0）。#115168 是无入边的 TModernWarfareTestMoralRollRule（与默认规则值相同，全库 0 入边）。这些对象里只有 #115168 真正无引用。",
+    "社区公式：WGRD Toolkit units.md — effectiveCapacity=floor(MaxSuppressionDamages*MaxSuppressionDamagesMultiplier)；newSuppression=max(0, oldSuppression − updateDelta*recoveryFactor*Suppression_Regeneration)；firingDelay=baseDelay/(suppressionFiringFactor*damageFiringFactor)；score=ChanceReussite_TestMoral − floor(damageTaken)*MalusPhysicalDamage − previousAttempts*MalusTestsSuccessifs − unreadyWeapons*MalusArmeVide + nearbyQualifyingUnits*BonusUniteCommandement；chance=max(ChanceReussite_Min,score)。",
+    "社区眩晕/压制：Wargame Values Manual（ResidentMario）— 单位初始压制 0、最大 800；0/200/400/600 对应 Fine/Worried/Shaken/Panicked；恢复基础 20/s、按老兵 20/30/40/50/60；“If a unit takes 300 suppression damage within the space of a second it will be stunned for 8 seconds”；眩晕时长随老兵递减。这些 2016 左右数值没有覆盖当前舰船 1000/2000/4000 的例外。",
+    "装甲/伤害矩阵的边界：WGRD Internal Values Manual 的 CommonDamageDescriptor 节给出每字段英文语义（PaliersSuppressDamages/PaliersPhysicalDamages 为比例档位，SuppressDamagesRegenRatio 为 [时间,倍率]，StunDamagesToGetStunned 为一定时间内要积累的压制量、MaxSuppressionDamages 默认 800）；Wargame Values Manual 补充 1 秒内 300 压制→8 秒眩晕。rd_mod COMBAT_MODEL.md §2 给出 KE/HEAT/HE 对装甲档的伤害公式与阈值，CLU_DAMAGE_RESEARCH.md 记 TGameplayArmeArmureContainer 65×30 与 BaseBlindage→装甲档。Common 只提供装甲值引用与档位，不实现矩阵乘算。",
+    "状态：所有 tests 尚未执行（子 Agent 不启动游戏）；上述“确定”是静态结构 + 社区资料互证，动态行为（比较符、插值、眩晕窗口、缺省 fallback）见 open_questions。"
+  ],
+  "sources": [
+    "docs/modules/DEEP_PLAN.md §2（深度档案字段规格）",
+    "data/reports/schema_reference.json › TModernWarfareCommonDamageDescriptor（objects=152，11 个 props 的 fill/samples）",
+    "data/ndf/everything.ndfbin（152 个实例逐项重算；类声明、引用、单位/模块覆盖；只读临时脚本在 %TEMP%）",
+    "docs/modules/02-defense.md › TModernWarfareCommonDamageDescriptor（63–70 行；旧浅层节，数据已全部复核；其“2 个未用 Common/5 个同形特例”口径由本档案更正）",
+    "docs/modules/00-overview.md › 防护链与旧“未用 Common”说明（已由 batch1 的 TModernWarfareDamageModuleDescriptor 档案与本档案更正）",
+    "docs/UNIT_AUTHORING_GUIDE.md §3.5 伤害与护甲（316–339）、§4.4 clone-module/set/link 用法（455–486）",
+    "docs/NDF_DATA_GRAMMAR.md §1.2–1.3（List/ObjectReference/稀疏实例/没有继承）",
+    "docs/UNIT_SCHEMA.md › TModernWarfareCommonDamageDescriptor（152 实例 / 11 属性）",
+    "archive/research/WGRD-Mod-Toolkit-src/Mod-SDK-Public/src/content/docs/parameters/units.md › Suppression and stun on the receiving unit / Applied effect fields / Actual morale calculation（effectiveCapacity、newSuppression、firingDelay、士气公式）",
+    "archive/research/WGRD-Mod-Toolkit-src/Mod-SDK-Public/src/content/docs/parameters/weapons.md › Damage and suppression（SuppressDamages、RadiusSplashSuppressDamages）",
+    "archive/research/WGRD-Mod-Toolkit-src/Mod-SDK-Public/src/content/docs/parameters/values-and-ownership.md（Unset 与 0/False 不同）",
+    "archive/research/rd_mod-src/development/docs/DATA_MODEL.md §5（CommonDamageDescriptor 树、BaseBlindage−4、压制/耐久是两套量）",
+    "archive/research/rd_mod-src/development/docs/CLU_DAMAGE_RESEARCH.md（TGameplayArmeArmureContainer 65×30、BaseBlindage→装甲档、伤害矩阵倍率）",
+    "archive/research/rd_mod-src/modern data/COMBAT_MODEL.md §2（KE/HEAT/HE 伤害公式、装甲阈值）",
+    "https://raw.githubusercontent.com/ResidentMario/wargame/master/Wargame_Internal_Values_Manual.tex（CommonDamageDescriptor 各字段英文说明；旧版）",
+    "https://raw.githubusercontent.com/ResidentMario/wargame/master/Wargame_Values_Manual.tex（Morale → Suppression / Suppression Cooldown / Stunning / Veterancy against Stun Time）",
+    "https://www.wargame-rd.com/en/rd-gameplay-damage.html（Eugen 官方 Damage 页：四向装甲/暴击；无 Common 字段公式）",
+    "https://github.com/ResidentMario/wargame-data（数据导出与 README 字段词典）",
+    "https://github.com/dreamfarer/WARNO-DATA/wiki/In-Depth-Guide（WARNO 同名字段的旁证：OutOfRange=恢复开始前等待秒数；不同作品，只用于对照、不作 WGRD 证据）",
+    "https://steamcommunity.com/sharedfiles/filedetails/?id=247884292（200-Page Guide：suppression 是 morale damage，越高越易 stun）",
+    "web_search / grep 关键词：\"TModernWarfareCommonDamageDescriptor\" \"SuppressDamagesRegenRatioOutOfRange\" \"StunDamagesToGetStunned\" \"PaliersPhysicalDamages\" \"PaliersSuppressDamages\" \"MaxSuppressionDamages\" \"TestMoralRollRule\"；未找到 WGRD 的逐字段官方说明或源码级注释，均以社区手册+数据反查互证"
+  ],
+  "tests": [
+    {
+      "id": "CMD-01",
+      "status": "not_run",
+      "what": "复制 Unit_T34_85M；克隆 #47511 为 g_cd、克隆 #34656 为 g_dmg，把 g_dmg.CommonDamageDescriptor 指向 g_cd，selector #21116 的 Default 指向 g_dmg；只改 g_cd.MaxSuppressionDamages 800→100。用同一门迫击炮/机炮先打原版 T-34、再打克隆，做短点射，记录压制条到 25%/50%/75% 所需弹数/时间与减速、散布、射速减益出现的时点（旧 D3）。",
+      "result": "not_run。预期：到各档所需压制值降为 1/8，更快顶满/出现减益；若有效容量仍为 800，则说明该字段未读或有 fallback。"
+    },
+    {
+      "id": "CMD-02",
+      "status": "not_run",
+      "what": "两个子实验：(a) 克隆 #47511 + #34656，只把 g_cd.PaliersSuppressDamages 的 0.25/0.5/0.75 改成 0.05/0.10/0.15，看压制减益是否在更低压制值提前出现；(b) 另建副本，只交换 SuppressDamagesEffects 下标 1 与 2 的引用（保持 Paliers 和效果对象不变），在 25–50% 压制档比较散布/射速，看是否按列表下标取效果。",
+      "result": "not_run。预期：(a) 档位门槛=比例×effectiveCapacity；(b) 同下标配对，交换后 25–50% 档应出现原第 3 档 #59018 的更大减益；可顺带确认列表长度不匹配时是否报错/跳过（只做副本）。"
+    },
+    {
+      "id": "CMD-03",
+      "status": "not_run",
+      "what": "克隆 #47511 + #34656，StunDamagesToGetStunned 300→50（其余不动）；用能快速造成压制的机炮/火箭炮短点射，记录是否更易被眩晕（旧 D4）。",
+      "result": "not_run。预期：约 1 秒内累计 50 压制即可眩晕（默认 300），同时观察到眩晕对行动/瞄准的影响。"
+    },
+    {
+      "id": "CMD-04",
+      "status": "not_run",
+      "what": "克隆 #47511 + #34656，StunDamagesRegen 5→0 与 5→50 两个副本；用间歇短 burst 制造低于阈值的压制，观察累积是否衰减、眩晕是否更难/更易触发。",
+      "result": "not_run。预期：5→0 时累积不消退（相同强度多次打击更易眩晕）；50 时消退更快。可确认该字段是眩晕累积的衰减，而非压制条恢复。"
+    },
+    {
+      "id": "CMD-05",
+      "status": "not_run",
+      "what": "克隆 #47511 + #34656，把默认 SuppressDamagesRegenRatio 的 5 个 y 全改为 0.1（另一副本全改 10）；给一次刚好 50% 压制的点射后停火，每 1 秒采样压制条（或观察何时退回 0 档）。",
+      "result": "not_run。预期：恢复速度随 y 增大而变快；可测出 (1,0.2)/(10,0.5)/(30,1)/(40,2)/(50,3) 的生效时间点是分段、插值还是阶跃，以及时间单位是否为秒。"
+    },
+    {
+      "id": "CMD-06",
+      "status": "not_run",
+      "what": "克隆 #47511 + #34656，把 SuppressDamagesRegenRatioOutOfRange 20→0 与 20→1 两个副本；用一次点射把压制打到高档后停火，持续采样 60–90 秒，比较 50 秒附近之后的恢复速度。",
+      "result": "not_run。预期：若它是曲线末点(50s)之后的恢复系数，改 0 会卡住末尾、改 1 变慢；若它是开始恢复前的等待秒数（WARNO 式）则改小会让恢复更早开始。结果将决定字段含义。"
+    },
+    {
+      "id": "CMD-07",
+      "status": "not_run",
+      "what": "复制 T-34，克隆 #47511 + #34656；① 默认阈值下用受控伤害把目标分别打到剩 75%、50%、25% HP，测最高车速/炮塔转速，验证阈值按“已损失”还是“剩余”以及 >=/> 边界；② 副本把 PaliersPhysicalDamages 改 [0,0.25,0.5]，看减益是否提前到 25%/50% 损失；③ 可选：clone #59023 改 VehiculeSpeedModifier 0.8→0.2，验证列表引用（旧 D7/D8）。",
+      "result": "not_run。预期：默认在已损 50% 时进入 0.9 档、已损 75% 时进入 0.8 档；改低阈值会提前；实际档位由 Paliers 与同下标效果同取。"
+    },
+    {
+      "id": "CMD-08",
+      "status": "not_run",
+      "what": "克隆 #47511 + #34656，把 TestMoralRollRule 从 #59024 换成 #73883（舰用：ChanceReussite_Min=1.0，无 FrequenceTestMoral），或克隆 #59024 把 ChanceReussite_Min 0.10→1.0；用持续炮击把士气打到最低，看是否永不溃散（旧 D28），并记录士气测试是否仍有发生。",
+      "result": "not_run。预期：换成舰用规则/下限 1.0 后士气不会崩；若替换无效果，说明该引用不是该字段的唯一入口。"
+    },
+    {
+      "id": "CMD-09",
+      "status": "not_run",
+      "what": "克隆 #47511 + #34656，删掉副本的 MaxSuppressionDamages（另建一个删掉 TestMoralRollRule 的副本）；用整轮 800 压制值的炮击测压制档位是否仍出现、士气是否仍判定。",
+      "result": "not_run。预期：确认缺省是 fallback 默认值、0 还是功能关闭；只读数据不能回答。结果也会解释 #58906/#111318 能否给普通单位用。"
+    },
+    {
+      "id": "CMD-10",
+      "status": "not_run",
+      "what": "隔离测试环境里把 TModernWarfareExperienceLevelDescriptor 的 Regular (#115163) 的 MaxSuppressionDamagesMultiplier 从 1.0 改为 0.5（另一次把 Suppression_Regeneration 3→30）；让一辆 Regular T-34 与同型单位对照：有效压制容量是否减半／压制恢复是否明显变快。",
+      "result": "not_run。这些 6 个等级对象没有任何 ObjectReference 入边，改动可能全局影响所有同等级单位，只能在隔离环境做。预期若 Toolkit 公式与字段名对得上，乘数/恢复常量直接进入公式。"
+    }
+  ],
+  "open_questions": [
+    "Paliers 的精确比较符与基准：WGRD Toolkit 说 PhysicalDamagesEffects 按 fraction of health lost 选档，旧 Internal Manual 只说 percentage of physical health total；是“已损失”还是“剩余”、>= 还是 >、边界取哪一档，未进游戏验证（CMD-07）。",
+    "Paliers 与 Effects 的同下标配对在运行时有多严格：长度不等、空列表、阈值重复/乱序时是跳过、回退到默认还是报错，没有任何样本（CMD-02）。",
+    "SuppressDamagesRegenRatio 的 x 是否确为秒、是否在键间插值或取阶跃、按“上一次受压后经过的时间”还是别的计时；超出最后一项（50 s）之后是否由 OutOfRange=20 接管，未验证（CMD-05/06）。",
+    "SuppressDamagesRegenRatioOutOfRange=20.0 的真实语义：旧手册把它描述为“不再受压时的恢复速度（除舰船/补给例外）”，但数据 152/152 全 20.0；WARNO 同名/近似字段是“恢复开始前的等待秒数”。它可能是曲线外的恢复系数、脱离交战状态的系数或别的东西，尚无定论（CMD-06）。",
+    "Stun 的完整机制：旧 Values Manual 只说默认约 1 秒内累计 300 压制→8 秒眩晕，且老兵眩晕时长更短；StunDamagesRegen 的单位、每步/每秒的衰减公式、眩晕累积的滑动窗口长度，以及 StunDamagesToGetStunnedMultiplier 如何参与，均未实测（CMD-03/04）。",
+    "MaxSuppressionDamagesMultiplier、StunDamagesToGetStunnedMultiplier 在六个经验等级上全为 1.0；WGRD Toolkit 说“Suppression capacity adjusted by veterancy”，可能是通用说明或旧版本数据——本数据中看不出容量/阈值随老兵变化。Suppression_Regeneration 1..6 与旧手册恢复 20..60/s 成 ×10 的关系、以及这些无入边经验等级对象如何被引擎全局选择，未证实。",
+    "#58906/#111318 缺 MaxSuppressionDamages 与 TestMoralRollRule 时的运行时 fallback：可能是默认 800/默认规则、0/不做士气测试、或按类型特判；无数据可证（CMD-09）。",
+    "两个 FOB/导弹 Common 的 Stun=200、curve=[(10,1)]、legacy 压制效果 #81090–#81093、#81094→#94080（无 BaseBlindage）是“有意为之的低配占位”还是旧版本残留？#94080 缺 BaseBlindage 是否按 0 处理？",
+    "BlindageProperties 的 6 个共享目标与 5 个舰船特化之间为何如此分配（#73882/#73936 的组合、5 个船用 Common 为何拆成 3 个数值档）没有设计文档；推断是按舰种/吨位手工分组，未验证。",
+    "本档案的运行时结论都基于社区手册/英文 Tooltip 的静态互证；“确定”仅指结构、计数与取值；所有动态行为（比较符、插值、窗口、fallback）须等统一测试通道（tests 全部 not_run）。"
+  ],
+  "dossier_author": "deep-commondamage",
+  "updated": "2026-12-21"
+}

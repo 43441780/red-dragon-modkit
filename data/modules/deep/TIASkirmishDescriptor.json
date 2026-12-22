@@ -1,0 +1,1963 @@
+{
+  "class": "TIASkirmishDescriptor",
+  "title_zh": "AI 反回归测试描述符（IA_Test / AI 遭遇战描述符）",
+  "status": "needs_user",
+  "confidence": "推测",
+  "confidence_note": "结构、计数、引用、字节布局、EXE 反射全部由 data/ndf/everything.ndfbin + data/orig/WarGame3.exe.orig 只读全量验证（2026-12-22），为确定事实；但『它做什么』的运行时部分——IA_Test 的触发入口、NeverMiss/NoCrit 真实作用、TEnumTestType 15 个 key 的成员名与 n↔n 映射、MapList 迭代顺序——没有源码/文档/实测，仅靠命名链 + RTTI/EXE 旁证，属强推断。故 status=needs_test、confidence=推测。",
+  "summary": "TIASkirmishDescriptor 是 IAStrat 的唯一描述符实例 #119948（EXPR $/GFX/Everything/IA_Test）：把测试策略 TIAGeneralStrategy #120254（→ #120500 的 14 个 Test 宏）与三张按 TEnumTestType（强推断，key 1..15）分组的 TUnitSpawnInfos 名单绑在一起——MissionAndUnitList（15 key / 98 组 / 150 引用 / 115 不同 spawn）、MissionAndTargetList（7 key / 54 组 / 61 / 26）、MissionAndFriendList（1 key / 2 组 / 3 / 3）——并置 NeverMiss=True、NoCrit=True。它唯一被 TIASkirmishList #119925.IATestAntiRegressionDescriptor 引用，是 AI 反回归测试的数据，不是单位模块。",
+  "what_it_does": "它属于 Eugen 的 IAStrat（AI 战略）命名空间：RTTI 名 TIASkirmishDescriptor@IAStrat@IA@Eugen（re_rtti.txt:11987），是 TIASkirmishList（class 327，TSingleton；re_rtti.txt:12003–12004）的字段 IATestAntiRegressionDescriptor 唯一指向的对象。数据层的作用是把『一套 AI 测试怎么跑』写死为一个描述符：GeneralStrategy → TIAGeneralStrategy #120254（全 41 个策略中唯一 non-top；没有 TransitionList；FirstGenerator #120500 的 GeneratorList = 14 个 TMacroActionDescriptor_Test，TestType=1..14），三张 Mission*_OnlyForTest 表按 TEnumTestType 给每个测试场景列出 TUnitSpawnInfos（单位、数量、位置、运输、油弹比），NeverMiss 与 NoCrit 两个 Bool 均为 True。命名链（IATestAntiRegressionDescriptor → IA_Test → *_OnlyForTest → SKIRMISH_TEST_* → TMacroAction_Test/TTreeGenerator_Test/TActionIA_DumpTestResult）一致指向『AI 反回归（anti-regression）测试』，不是普通遭遇战 AI 配置。引擎何时/如何读它未定位：#119925 是 top、无 EXPR、0 ObjectReference 入边；#119948 有 EXPR IA_Test，但 EXE 中搜 IA_Test / SKIRMISH_TEST / Test_MissionAndUnitList 为 0 命中，只有 TAbstractIABenchmarkManager / TGDActionLaunchTestIABenchmark 等测试框架类名。",
+  "how_to_use": "【定位】不是单位模块：没有 ControllerName、模块槽，data/editor/project.json 对 TIASkirmishDescriptor / 119948 / TIASkirmishList 均 0 命中；T-34 #19914 不可达（反图闭包只有 #119925）。只读定位（已验证）：\n    import sys; sys.path.insert(0, 'core'); import ndf\n    n = ndf.load('data/ndf/everything.ndfbin'); o = next(x for x in n.objects if x.id == 119948)\n    p = dict(o.props)  # p[1817] Unit / p[1818] Friend / p[1819] Target / p[1820] NeverMiss / p[1821] NoCrit / p[1822] GeneralStrategy\n    v = p[1817]; [(k.value, len(outer.items)) for k, outer in v.items]  # key Int32，value=List<List<OREF>>\n    # EXPR 名：解析 EXPR 树（token/oid/child_count/relative offsets）→ #119948 的 $/GFX/Everything/IA_Test\n  读法：MapList.items → (key, List Value)；List Value.items → 每组 List Value；最内层 Value.type==0xBBBBBBBB、Value.value==(oid,cid)，cid 必须是 332（TUnitSpawnInfos）。注意 Value.items 是属性（list），不是方法。\n【改两个 Bool（最容易，也是唯一有现成写入器的路径）】在副本上用 core.ndf_edit.NdfEditor(raw)：ed.set_scalar(ed.doc.objects[119948], 'NeverMiss', False) 或 'NoCrit'；ed.to_bytes() 写回后用 ndf.load 回读。Ndf.data 当前：NeverMiss 值字节 17882428（body=17882388，NdfEditor 的 base=40）、NoCrit 值字节 17882437（body=17882397）；各 1 字节。改之前先确认目标确实是副本、不是共享文件。\n【等长换指针】GeneralStrategy 是 16B OREF：Ndf.data 17882442 起 0x09、0xBBBBBBBB、oid@17882450、cid@17882454（#120254 / class 328）。内层 spawn 引用同样 16B：如 UnitList key1 第 0 组唯一引用的 oid 在 17877404（cid 332 在 17877408；组/表头与其它字节见 raw_layout）。改 oid 必须保证 cid 与目标 class_id 一致；先查目标是否被多个槽/其它对象复用。\n【改长度/增删】三张 MapList 与所有内层 List 全部内联在 #119948 的 5106B 记录里（Ndf.data 17877356..17882462）。增删 entry/group/ref 会改变记录长度，必须重写 OBJE、CHNK 计数不变、并经 core.ndf_build.rebuild 重排 TOC；对象数不变时 TOPO 不用动。core/ndf_edit.set_scalar 只支持标量（含 Bool），不支持 MapList/List；仓库没有 List/MapList 写入器，要自写序列化器并先做 round-trip（IAS-T7）。entry 布局：MapList 头 8B；每个 entry = 8B key（类型 0x02 + Int32）+ value List（8B 头 + 每组 8B 头 + 每 spawn 16B OREF）。\n【改测试内容】改兵种/数量/位置优先改 TUnitSpawnInfos（7 字段，见 TUnitSpawnInfos 深档）；但这些是共享叶子：166 个 spawn 每个都被恰好 1 个 SKIRMISH_TEST_* wrapper 引用，其中 144 个也被本描述符三表引用（115 Unit / 26 Target / 3 Friend，三集合互不相交）。要只改某一次出现：用 ndf_build.clone_object 克隆 TUnitSpawnInfos，再只替换那一格 OREF。要同步 dico #125932 镜像，只需保持那 115 个 TUnitSpawnInfos 叶子不变（结构不共享）；只改 dico 的 wrapper 槽不会影响 #119948，反之亦然。\n【改策略】#119948.GeneralStrategy → #120254 → #120500 → 14×TMacroActionDescriptor_Test；要改测试宏顺序/TestType 改 #120500.GeneratorList（List[14]）或各 Test 对象，不要拿普通 Attack/Defense 策略套这个入口。\n【新增 key】MapList 的 key 是 TEnumTestType 值域（强推断）；仅加 key 不会增加枚举成员，也不会生成 Test 宏。不知道触发入口和枚举时不要扩充 key。",
+  "key_fields": [
+    {
+      "name": "MissionAndUnitList_OnlyForTest",
+      "prop_id": 1817,
+      "type": "MapList (0x12) — key Int32（RTTI: TEnumTestType）→ List (0x11) → List (0x11) → ObjectReference (0x09→0xBBBBBBBB) → TUnitSpawnInfos (class 332)",
+      "meaning": "AI 反回归测试的『任务/测试单位名单』：15 个 TEnumTestType key（1..15）各对应一个测试场景；每个 key 先是一层 List（group），每个 group 再是一层 List（若干 TUnitSpawnInfos）。15 个 key 的主题由 wrapper 名可见：防空/攻击直升机、炮兵、坦克森林走位、运输选择、补给、FOB、MoveSafely、MixedCompanies。这是测试场景名单，不是常规单位的模块或牌组。",
+      "typical": "唯一实例 #119948：MapList[15]；key 存储序 [1,2,3,4,5,6,7,8,9,10,11,14,12,13,15]（集合=1..15，唯一）；按 key 1..15 的（组数, 引用数, 不同 spawn）：1(6,7,7) 2(8,8,3) 3(5,5,5) 4(9,9,4) 5(9,9,2) 6(18,18,15) 7(11,37,37) 8(8,16,16) 9(5,8,8) 10(6,7,7) 11(3,8,8) 12(3,8,8) 13(4,4,4) 14(2,2,2) 15(1,4,4)；合计 98 组 / 150 条 OREF / 115 个不同 spawn / 66 个不同 wrapper 序列（48×1、9×2、6×3、2×4、1×6）。样本：key1 组0=[#120110] → Unit_ZSU_23_4V1_Shilka #20198，NbUnitByLevel [1,0,0,0,0]；key15 唯一组 4 个 spawn：120196 PZRK_Strela_3、120197 Rangers、120198 M1_Abrams、120199 ZSU_23_4V1_Shilka。",
+      "edit_tip": "只读：dict(o.props)[1817].items 的 key 是 Int32 Value（.value）；value 是 List，.items 是各组；每组 .items 是 TUnitSpawnInfos OREF（.value==(oid,cid)，cid 应为 332）。不要对 Value 调 .items()。改结构必须重写 OBJE 并 rebuild；ndf_edit.set_scalar 不支持 MapList/List。等长换指针：例 key1 组0 的 OREF 起 17877396，oid@17877404、cid@17877408（Ndf.data，含 40B 头）。不要为了数值序重排存储顺序（1..11,14,12,13,15）；不要把 15 个 key 与 14 个 Test 宏一一对应。"
+    },
+    {
+      "name": "MissionAndFriendList_OnlyForTest",
+      "prop_id": 1818,
+      "type": "MapList (0x12) — 与 UnitList 同型：Int32 key（TEnumTestType）→ List → List → ObjectReference → TUnitSpawnInfos",
+      "meaning": "AI 反回归测试的『友军/己方（Friend）单位名单』，类型同 UnitList，但只写了 key 14。2 个组、3 个 TUnitSpawnInfos；按原始序列可匹配到两个仅本表使用的 wrapper：Friends_DispatchSupply（AH-64A Apache ×2 = #120225,#120226）与 Friends_DispatchSupply_Tank（M1_Abrams #120227）。与 key14 的 UnitList（Supply_Helico、Supply_Tank）和 TargetList（Target_DispatchSupply → #120253 2K22 Tunguska）同主题，强推断是补给派遣测试里的友军。",
+      "typical": "MapList[1]，唯一 key 14；外层 2 组、组长度 [2,1]；3 条 OREF、3 个不同 spawn；value 起 17880800、entry 17880808、key@17880812、外层 List@17880816。",
+      "edit_tip": "同 UnitList 的内联 MapList 写法。只有一个 key；改 key/组长度会改变记录长度。没有其它 key 的项，不要把『缺失 key』当成空列表默认值（行为未知）。序列与 wrapper 相等，但 #119948 不引用这些 wrapper（对象身份不同）。"
+    },
+    {
+      "name": "MissionAndTargetList_OnlyForTest",
+      "prop_id": 1819,
+      "type": "MapList (0x12) — 与 UnitList 同型：Int32 key（TEnumTestType）→ List → List → ObjectReference → TUnitSpawnInfos",
+      "meaning": "AI 反回归测试的『目标（Target）单位名单』：7 个 key [2,3,4,5,6,13,14]，按值序列匹配到 21 个 target-only wrapper（未被 UnitList/dico 引用）：Target_NoWeaponGround / _Light / _Heavy、Target_NoWeaponGroundAndAir、Target_NoWeaponAir、Target_Empty、Target_MoveSafely1–3、Target_DispatchSupply、ATInfantry_NoTransport_LowLvl_*、Tank_LowLvl_* 等。key13 的第 0 组是空 List[]。强推断用于目标选择/威胁判定测试。",
+      "typical": "MapList[7]、keys [2,3,4,5,6,13,14]、54 组 / 61 条 OREF / 26 个不同 spawn；按 key 的（组数, 引用数, 不同）：2(8,8,3) 3(5,5,2) 4(9,13,4) 5(9,9,6) 6(18,19,7) 13(4,6,6) 14(1,1,1)。组长度：key2 全 1；key3 全 1；key4 [1,1,1,1,2,2,2,2,1]；key5 全 1；key6 [1×15,2,1,1]；key13 [0,1,2,3]；key14 [1]。共享：Target_Empty #125900（spawn #120240）在 key6 出现 13 次；Target_NoWeaponGround #125902（#120228）在 key2/3/4 共 10 次；#120230 4 次；#125906（#120231,#120232）4 次。",
+      "edit_tip": "value @17880892；entry 起始：2:17880900、3:17881108、4:17881244、5:17881540、6:17881772、13:17882236、14:17882380。key13 组0 的空 List 是真实数据（1 个空组，其它表/键无空组），不要擅自补。改 #120240/#120228 会分别影响 13/10 处；要单改先克隆 spawn。"
+    },
+    {
+      "name": "NeverMiss",
+      "prop_id": 1820,
+      "type": "Bool (NDF 0x00，1 字节；EXE 注册偏移 +0x2d，bool 工厂 0x545460)",
+      "meaning": "『永不未命中 / 必中』开关（字段名直译）。强推断是 AI 反回归测试的确定性开关：让攻击不因命中随机性落空。唯一实例为 True。没有源码/运行时证据，实际作用面未证。",
+      "typical": "True（唯一实例；全库只有本类声明此属性、只有这一处）",
+      "edit_tip": "core.ndf_edit.NdfEditor(raw) → ed.set_scalar(ed.doc.objects[119948], 'NeverMiss', False)（唯一现成支持的改动路径之一）；值字节在 Ndf.data 17882428（body 17882388），5 字节的 Bool 记录是 4B 类型 0x00 + 1B 值。改副本后用 ndf.load 回读。不要用 EXE 的 +0x2d 来写 NDF。"
+    },
+    {
+      "name": "NoCrit",
+      "prop_id": 1821,
+      "type": "Bool (NDF 0x00，1 字节；EXE 注册偏移 +0x2c，bool 工厂 0x545460)",
+      "meaning": "『无暴击』开关（字段名直译）。强推断：反回归测试中禁用 critical hit，令伤害与结果可复现。唯一实例为 True；实际机制未证。",
+      "typical": "True（唯一实例）",
+      "edit_tip": "ed.set_scalar(ed.doc.objects[119948], 'NoCrit', False)；值字节 Ndf.data 17882437（body 17882397）。与 NeverMiss 是两个独立 Bool，编译布局相邻字节，但在 NDF 记录里分处两个属性（各有自己的 type 字）。"
+    },
+    {
+      "name": "GeneralStrategy",
+      "prop_id": 1822,
+      "type": "ObjectReference (0xBBBBBBBB via 0x09 wrapper, 16B) → TIAGeneralStrategy (class 328)",
+      "meaning": "反回归测试要跑的 AI 通用策略：指向 TIAGeneralStrategy #120254。它是 41 个 TIAGeneralStrategy 中唯一 non-top 的一个；StrategyName=776944135737（LocalisationHash，未解析）；FirstGenerator→#120500（non-top），没有 TransitionList 属性（不是空 List）。#120500 的 GeneratorList[14] = #120639–#120652 共 14 个 TMacroActionDescriptor_Test（TestType 1..14 各一次，槽序 [1,2,3,4,6,7,10,8,9,5,13,11,12,14]；GenerationType=3、ProdProperties=[1,7]、TargetSelection=2）。",
+      "typical": "OREF (oid=120254, cid=328)；16B 存储（4B 0x09 + 4B 0xBBBBBBBB + oid + cid）；#120254 的唯一入边来自此处。#120254 → #120500 → 14 Test 是全库唯一到 TMacroActionDescriptor_Test 的链。",
+      "edit_tip": "Ndf.data 17882442 起 0x09；oid@17882450、cid@17882454。等长换目标必须保持 cid=328。测试顺序/类型改 #120500.GeneratorList（List[14]）或各 Test 对象；换整套策略先 clone #120254/#120500 再改此处。不要把它当普通 AI 策略模板。"
+    }
+  ],
+  "relations": {
+    "references": [
+      "GeneralStrategy → TIAGeneralStrategy #120254：1 条 OREF → 1 个对象（class 328，non-top）。后者 FirstGenerator #120500 → GeneratorList[14] → #120639–#120652 TMacroActionDescriptor_Test（TestType 1..14，各一次）。",
+      "MissionAndUnitList_OnlyForTest → TUnitSpawnInfos：150 条 OREF → 115 个不同对象（class 332）；分 15 key / 98 个内层组。",
+      "MissionAndTargetList_OnlyForTest → TUnitSpawnInfos：61 条 OREF → 26 个不同对象；7 key / 54 组，其中 1 个空组（key13 组0）。",
+      "MissionAndFriendList_OnlyForTest → TUnitSpawnInfos：3 条 OREF → 3 个不同对象；1 key / 2 组。",
+      "合计 215 条 OREF 槽 → 145 个不同对象 = 144 个 TUnitSpawnInfos + 1 个 TIAGeneralStrategy；全部目标存在，215/215 的 cid 与目标 class_id 相等，0 个 0xFFFFFFFF 空引用。",
+      "不引用任何 TEugBListPBaseClass（wrapper） / 外层 list / TEugBDicoPBaseClass #125932；与 #125932 只共享 115 个 TUnitSpawnInfos 叶子（值相等且对象同一，不是结构共享）。"
+    ],
+    "referenced_by": [
+      "唯一 ObjectReference 入边：TIASkirmishList #119925.IATestAntiRegressionDescriptor（property 1812，class 327）→ #119948（1 条 OREF，cid 329）。全库 126,019 个对象 / 385,812 个 OREF 槽递归扫描确认无其它入边。",
+      "EXPR 旁路：top-level 对象 #119948 有唯一路径 $/GFX/Everything/IA_Test（全 EXPR 15,874 条路径全部唯一）；该路径不是 OREF 边。EXE 中 IA_Test 字符串 0 命中，读取代码点未定位。",
+      "反向闭包（沿 OREF 反图，含自身）= 2 个对象：{#119948 TIASkirmishDescriptor, #119925 TIASkirmishList}。#119925 自身 top=True、无 EXPR、0 入边。T-34 #19914 不在此列。"
+    ],
+    "in_t34": "无。T-34 #19914 的引用闭包（前档 295 对象 / 107 类）不含本类；本类的反向闭包只有 #119925（0 入边），因此任何单位都到不了它。反向也不成立：本类的前向闭包 3,295 对象 / 173 类（经 144 个 TUnitSpawnInfos.Descriptor → 49 TUniteDescriptor + 33 TUniteAuSolDescriptor 等）不含 #19914。data/editor/project.json 对 TIASkirmishDescriptor / 119948 / TIASkirmishList / IATestAntiRegression / MissionAndUnitList / NeverMiss 均 0 命中，/unit 当前操作不到它。",
+    "outbound_edges": {
+      "total_slots": 215,
+      "distinct_targets": 145,
+      "by_property": {
+        "MissionAndUnitList_OnlyForTest": 150,
+        "MissionAndTargetList_OnlyForTest": 61,
+        "MissionAndFriendList_OnlyForTest": 3,
+        "GeneralStrategy": 1
+      },
+      "by_target_class": {
+        "TUnitSpawnInfos": 214,
+        "TIAGeneralStrategy": 1
+      },
+      "distinct_spawn_infos": 144,
+      "class_index_check": "215/215 与目标 class_id 相等（spawn=332，strategy=328）；0 个空引用",
+      "by_path": "全部是属性值内顶层/嵌套 ObjectReference：3 张 MapList 的 List<List<OREF>> + 1 个顶层 OREF（GeneralStrategy）；没有任何 List/MapList 对象被引用（全内联）。"
+    },
+    "inbound_edges": {
+      "total": 1,
+      "sources": [
+        "119925 TIASkirmishList.IATestAntiRegressionDescriptor (prop 1812)"
+      ],
+      "by_source_class": {
+        "TIASkirmishList": 1
+      },
+      "scan": "全库 126,019 个对象 props 递归（List / MapList 的 key+value / Map，含顶层 OREF 字段），共 385,812 个 OREF 槽位；到 #119948 的入边 1 条。",
+      "note": "唯一另一个『名字入口』是 EXPR $/GFX/Everything/IA_Test（旁路，不是 OREF）。"
+    },
+    "parent_list": {
+      "id": 119925,
+      "class": "TIASkirmishList",
+      "class_id": 327,
+      "top_level": true,
+      "expr": null,
+      "inbound_oref": 0,
+      "props": {
+        "IAStrategyListForSoloCampaign": {
+          "prop_id": 1811,
+          "type": "List",
+          "length": 22,
+          "id_range": [
+            119926,
+            119947
+          ],
+          "note": "22 个 TIAGeneralStrategy，id 119926–119947 按序"
+        },
+        "IATestAntiRegressionDescriptor": {
+          "prop_id": 1812,
+          "type": "ObjectReference",
+          "target": 119948,
+          "target_class": 329
+        },
+        "IAStrategyConfiguration": {
+          "prop_id": 1813,
+          "type": "MapList",
+          "outer_keys": [
+            0,
+            1,
+            2
+          ],
+          "shape": "外层 3 key × 内层 4 key（1..4）→ List<TIAGeneralStrategy>",
+          "slots": 18,
+          "distinct_strategies": 10,
+          "note": "outer0/inner1 有 7 个槽：[119949×3,119927×3,119929]；outer0/2=[119930]，outer0/3=[119950]，outer0/4=[119951]；outer1/inner1..3=[119952]，outer1/4=[119953]；outer2/inner1..3=[119954]，outer2/4=[119955]"
+        }
+      },
+      "outbound": "3 个属性合计 41 条 OREF → 30 个不同 TIAGeneralStrategy + 1 个 TIASkirmishDescriptor（22 solo + 18 config 槽 / 10 config distinct）；TIASkirmishList 自身 top、无 EXPR、0 入边。",
+      "note": "TIASkirmishList 是对应 Class 声明 RTTI 的 TSingleton（re_rtti.txt:12003–12004）；#119925 是唯一实例。"
+    },
+    "strategy_chain": {
+      "120254": {
+        "class": "TIAGeneralStrategy",
+        "class_id": 328,
+        "top_level": false,
+        "props": {
+          "StrategyName": "LocalisationHash 776944135737（未解析）",
+          "FirstGenerator": 120500
+        },
+        "TransitionList": "属性不存在（不是 []）",
+        "inbound": "仅 #119948.GeneralStrategy（1 条）"
+      },
+      "120500": {
+        "class": "TSequenceGeneratorDescriptor_Wargame",
+        "class_id": 330,
+        "top_level": false,
+        "props": {
+          "GeneratorList": "List[14] → ids 120639..120652（全部 TMacroActionDescriptor_Test）"
+        },
+        "inbound": "仅 #120254.FirstGenerator（1 条）"
+      },
+      "test_macros": {
+        "ids": "120639–120652",
+        "count": 14,
+        "class": "TMacroActionDescriptor_Test",
+        "class_id": 348,
+        "fields": "GenerationType=3, ProdProperties=[1,7], TargetSelection=2, TestType=1..14 各一次",
+        "test_type_slot_order": [
+          1,
+          2,
+          3,
+          4,
+          6,
+          7,
+          10,
+          8,
+          9,
+          5,
+          13,
+          11,
+          12,
+          14
+        ],
+        "note": "全库唯一能到达 TMacroActionDescriptor_Test 的链；详见 TMacroActionDescriptor_Test 深档"
+      }
+    },
+    "reachability": {
+      "reverse_closure": {
+        "objects": 2,
+        "classes": [
+          "TIASkirmishDescriptor",
+          "TIASkirmishList"
+        ],
+        "note": "反向只到 #119925，然后终止（0 入边）"
+      },
+      "forward_closure": {
+        "objects": 3295,
+        "classes": 173,
+        "notable": {
+          "TUnitSpawnInfos": 144,
+          "TUniteDescriptor": 49,
+          "TUniteAuSolDescriptor": 33,
+          "TIAGeneralStrategy": 1,
+          "TSequenceGeneratorDescriptor_Wargame": 1,
+          "TMacroActionDescriptor_Test": 14,
+          "TEugBListPBaseClass": 0,
+          "TEugBDicoPBaseClass": 0
+        },
+        "note": "BFS 只走 OREF；跳过 0xFFFFFFFF 空引用。包含 144 个可达 spawn 的 Descriptor 链，但不含 T-34 #19914。前向闭包中的 TUnitSpawnInfos 数=144（与三表 union 相同）。"
+      },
+      "note": "该图不含任何 TEugB* 镜像对象：本类与 #125932 的值镜像不出现在闭包里（只共享叶子）。"
+    },
+    "sharing": {
+      "with_dico_125932": {
+        "unit_list_equality": "逐 key 15/15 相同：外层组数、每组 TUnitSpawnInfos 对象 id 序列（150 条）与 dico 的 outer wrapper 展开完全相同；dico 98 wrapper 槽 / 66 个不同 wrapper / 150 spawn 引用 / 115 个不同 spawn。",
+        "shared_objects": {
+          "TUnitSpawnInfos": 115,
+          "TEugBListPBaseClass": 0,
+          "outer_list_objects": 0,
+          "TEugBInteger_keys": 0
+        },
+        "note": "dico 不镜像 Target/Friend；IAS 不引用 wrapper/外层 list/dico。两边只共享 115 个叶子（同一对象）。"
+      },
+      "with_wrappers": {
+        "unit_list_wrappers": 66,
+        "unit_list_wrapper_slots": 98,
+        "target_list_wrappers": 21,
+        "target_list_groups": 54,
+        "target_empty_group": 1,
+        "friend_list_wrappers": 2,
+        "friend_list_groups": 2,
+        "note": "三个表按值序列匹配（不是 OREF）到 89/102 个 SKIRMISH_TEST_* unit wrapper：66 U + 21 T + 2 F；三类互不重叠。13 个 wrapper（22 spawn）不被三表引用，只作为 top-level EXPR 列表存在。"
+      },
+      "spawn_occurrences_inside_descriptor": {
+        "histogram": {
+          "1": 114,
+          "2": 15,
+          "3": 7,
+          "4": 5,
+          "6": 1,
+          "10": 1,
+          "13": 1
+        },
+        "top": [
+          [
+            120240,
+            13
+          ],
+          [
+            120228,
+            10
+          ],
+          [
+            120125,
+            6
+          ],
+          [
+            120118,
+            4
+          ],
+          [
+            120122,
+            4
+          ],
+          [
+            120230,
+            4
+          ],
+          [
+            120231,
+            4
+          ],
+          [
+            120232,
+            4
+          ],
+          [
+            120110,
+            3
+          ],
+          [
+            120115,
+            3
+          ],
+          [
+            120120,
+            3
+          ],
+          [
+            120121,
+            3
+          ],
+          [
+            120123,
+            3
+          ],
+          [
+            120126,
+            3
+          ],
+          [
+            120229,
+            3
+          ]
+        ]
+      },
+      "spawn_inbound_global": {
+        "total_slots": 380,
+        "breakdown": {
+          "TEugBListPBaseClass.Value (102 wrappers)": 166,
+          "TIASkirmishDescriptor.MissionAndUnitList_OnlyForTest": 150,
+          "TIASkirmishDescriptor.MissionAndTargetList_OnlyForTest": 61,
+          "TIASkirmishDescriptor.MissionAndFriendList_OnlyForTest": 3
+        },
+        "distinct_spawns_used": 166,
+        "spawns_with_no_inbound": 0,
+        "note": "166 个 TUnitSpawnInfos 都至少被一个 wrapper 引用一次；三表又引用其中 144 个（互斥 115+26+3）。"
+      }
+    }
+  },
+  "data_snapshot": {
+    "database": "data/ndf/everything.ndfbin",
+    "file_size_bytes": 1578004,
+    "sha256": "6b829a65c485346a03117f9074b1772198acc3fc28195abe923513b8799dc2c8",
+    "objects": 126019,
+    "classes": 375,
+    "properties": 1996,
+    "strings": 30362,
+    "trans": 16219,
+    "top_level": 30258,
+    "expr_paths": 15874,
+    "expr_unique_paths": 15874,
+    "oref_slots_scanned": 385812,
+    "class_id": 329,
+    "class_name": "TIASkirmishDescriptor",
+    "declared_property_ids": [
+      1817,
+      1818,
+      1819,
+      1820,
+      1821,
+      1822
+    ],
+    "instances": 1,
+    "instance_ids": [
+      119948
+    ],
+    "top_level_instances": 1,
+    "non_top_instances": 0,
+    "all_declared_props_used": true,
+    "fill_fraction": 1.0,
+    "single_instance_classes": 144,
+    "rank_by_instance_count": "并列 232–375 / 375（144 个单实例类）",
+    "record_offset_ndfdata": 17877356,
+    "record_offset_body": 17877316,
+    "record_length_bytes": 5106,
+    "next_object_id": 119949,
+    "next_object_offset_ndfdata": 17882462,
+    "header_size": 40,
+    "computed": "2026-12-22 只读全量重算（%TEMP%\\ias_*.py）；未启动游戏、未改 NDF"
+  },
+  "identity": {
+    "class_name": "TIASkirmishDescriptor",
+    "namespace": "IAStrat@IA@Eugen",
+    "class_id": 329,
+    "rtti": "re_rtti.txt:11987 .?AVTIASkirmishDescriptor@IAStrat@IA@Eugen@@",
+    "expr_exports": {
+      "119948": "$/GFX/Everything/IA_Test"
+    },
+    "top_level": true,
+    "holder": "TIASkirmishList #119925.IATestAntiRegressionDescriptor (prop 1812)",
+    "title_from_state": "AI遭遇战描述符",
+    "name_chain": "TIASkirmishList.IATestAntiRegressionDescriptor → TIASkirmishDescriptor #119948 → EXPR IA_Test / fields *_OnlyForTest → SKIRMISH_TEST_* wrappers → TMacroActionDescriptor_Test / TActionIA_DumpTestResult",
+    "id_neighbourhood": "119948 的前后邻居都是 TIAGeneralStrategy（119926–119955 这一段里除 #119948 外全是策略；119947/119949 都是策略）；#119948 像被插在这个策略 id 段里（生成顺序未知）。"
+  },
+  "raw_layout": {
+    "note": "偏移均为 Ndf.data（Ndf.load 解压后的数据，含 40 字节头）的绝对字节偏移；NdfEditor 的 body 偏移 = Ndf.data 偏移 − 40（doc.header_size）。记录从 17877356 到 17882462，共 5106 B；结束标记 0xABABABAB 在 17882458。",
+    "record_start": 17877356,
+    "record_end": 17882462,
+    "class_id_at": 17877356,
+    "props": [
+      {
+        "prop_id": 1817,
+        "name": "MissionAndUnitList_OnlyForTest",
+        "prop_id_offset": 17877360,
+        "value_start": 17877364,
+        "value_end": 17880796,
+        "value_bytes": 3432,
+        "type": "0x12 MapList",
+        "value_off": 17880796
+      },
+      {
+        "prop_id": 1818,
+        "name": "MissionAndFriendList_OnlyForTest",
+        "prop_id_offset": 17880796,
+        "value_start": 17880800,
+        "value_end": 17880888,
+        "value_bytes": 88,
+        "type": "0x12 MapList",
+        "value_off": 17880888
+      },
+      {
+        "prop_id": 1819,
+        "name": "MissionAndTargetList_OnlyForTest",
+        "prop_id_offset": 17880888,
+        "value_start": 17880892,
+        "value_end": 17882420,
+        "value_bytes": 1528,
+        "type": "0x12 MapList",
+        "value_off": 17882420
+      },
+      {
+        "prop_id": 1820,
+        "name": "NeverMiss",
+        "prop_id_offset": 17882420,
+        "value_start": 17882424,
+        "value_end": 17882429,
+        "value_bytes": 5,
+        "type": "0x00 Bool",
+        "value_off": 17882428,
+        "value_byte_offset": 17882428
+      },
+      {
+        "prop_id": 1821,
+        "name": "NoCrit",
+        "prop_id_offset": 17882429,
+        "value_start": 17882433,
+        "value_end": 17882438,
+        "value_bytes": 5,
+        "type": "0x00 Bool",
+        "value_off": 17882437,
+        "value_byte_offset": 17882437
+      },
+      {
+        "prop_id": 1822,
+        "name": "GeneralStrategy",
+        "prop_id_offset": 17882438,
+        "value_start": 17882442,
+        "value_end": 17882458,
+        "value_bytes": 16,
+        "type": "0xBBBBBBBB (via 0x09)",
+        "value_off": 17882450,
+        "oid_offset": 17882450,
+        "cid_offset": 17882454,
+        "oid": 120254,
+        "cid": 328
+      }
+    ],
+    "maplist_entry_offsets": {
+      "MissionAndUnitList_OnlyForTest": [
+        [
+          1,
+          17877372
+        ],
+        [
+          2,
+          17877548
+        ],
+        [
+          3,
+          17877756
+        ],
+        [
+          4,
+          17877892
+        ],
+        [
+          5,
+          17878124
+        ],
+        [
+          6,
+          17878356
+        ],
+        [
+          7,
+          17878804
+        ],
+        [
+          8,
+          17879500
+        ],
+        [
+          9,
+          17879836
+        ],
+        [
+          10,
+          17880020
+        ],
+        [
+          11,
+          17880196
+        ],
+        [
+          14,
+          17880364
+        ],
+        [
+          12,
+          17880428
+        ],
+        [
+          13,
+          17880596
+        ],
+        [
+          15,
+          17880708
+        ]
+      ],
+      "MissionAndFriendList_OnlyForTest": [
+        [
+          14,
+          17880808
+        ]
+      ],
+      "MissionAndTargetList_OnlyForTest": [
+        [
+          2,
+          17880900
+        ],
+        [
+          3,
+          17881108
+        ],
+        [
+          4,
+          17881244
+        ],
+        [
+          5,
+          17881540
+        ],
+        [
+          6,
+          17881772
+        ],
+        [
+          13,
+          17882236
+        ],
+        [
+          14,
+          17882380
+        ]
+      ]
+    },
+    "example_inner_path": {
+      "path": "MissionAndUnitList_OnlyForTest key1 group0 spawn0",
+      "key_offset": 17877376,
+      "entry_value_list_start": 17877380,
+      "group0_start": 17877388,
+      "group0_count_at": 17877392,
+      "oref_start": 17877396,
+      "oref_type": "0x09",
+      "inner_type_at": 17877400,
+      "oid_at": 17877404,
+      "cid_at": 17877408,
+      "oid": 120110,
+      "cid": 332,
+      "note": "16B OREF；oid=120110（TUnitSpawnInfos）→ Descriptor → Unit_ZSU_23_4V1_Shilka #20198。"
+    }
+  },
+  "mission_lists": {
+    "schema": "三个属性都是内联 MapList〈Int32 key → List〈List〈ObjectReference→TUnitSpawnInfos〉〉〉（NDF 0x12 / 0x11 / 0x11 / 0x09→0xBBBB）。RTTI 里对应 traits 只有一个 COMDAT 实例：TPropertyTraits<TFastHashMap<TEnumTestType@IAStrat@IA@Eugen, evector<evector<refptr<TUnitSpawnInfos>>>>>（re_rtti.txt:11848–11851；TPropertyFastAndDumbReadWriteField ... :12082；同 enum 的 :12102）。EXE 注册函数把三个属性都用同一工厂 0xff9d30 创建（+0x30 Unit、+0x38 Target、+0x40 Friend），所以三张表同型是硬证据；key 的类型是 TEnumTestType 强推断（NDF 中是 Int32）。",
+    "unit": {
+      "storage_key_order": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        14,
+        12,
+        13,
+        15
+      ],
+      "by_key": {
+        "1": {
+          "groups": 6,
+          "group_lens": [
+            1,
+            1,
+            1,
+            2,
+            1,
+            1
+          ],
+          "refs": 7,
+          "distinct": 7,
+          "wrapper_ids": [
+            125810,
+            125814,
+            125816,
+            125874,
+            125854,
+            125822
+          ],
+          "wrapper_names": [
+            "AA_LowLvl_Simple",
+            "AttackHelo_LowLvl_Simple",
+            "AttackHelo_LowLvl_Company",
+            "AttackHeloAndAA_LowLvl",
+            "TransportAAInfantry_LowLvl_Company",
+            "TransportHeloRecon_LowLvl_Simple"
+          ]
+        },
+        "2": {
+          "groups": 8,
+          "group_lens": [
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1
+          ],
+          "refs": 8,
+          "distinct": 3,
+          "wrapper_ids": [
+            125807,
+            125808,
+            125808,
+            125809,
+            125807,
+            125808,
+            125808,
+            125809
+          ],
+          "wrapper_names": [
+            "Buratino_HighLvl_Simple",
+            "Artillery_HighLvl_Simple",
+            "Artillery_HighLvl_Simple",
+            "Howitzer_HighLvl_Simple",
+            "Buratino_HighLvl_Simple",
+            "Artillery_HighLvl_Simple",
+            "Artillery_HighLvl_Simple",
+            "Howitzer_HighLvl_Simple"
+          ]
+        },
+        "3": {
+          "groups": 5,
+          "group_lens": [
+            1,
+            1,
+            1,
+            1,
+            1
+          ],
+          "refs": 5,
+          "distinct": 5,
+          "wrapper_ids": [
+            125815,
+            125811,
+            125830,
+            125833,
+            125853
+          ],
+          "wrapper_names": [
+            "AttackHelo_HighLvl_Simple",
+            "AA_HighLvl_Simple",
+            "Tank_HighLvl_Simple",
+            "Tank_HighLvl_Company",
+            "TransportAAInfantry_HighLvl_Simple"
+          ]
+        },
+        "4": {
+          "groups": 9,
+          "group_lens": [
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1
+          ],
+          "refs": 9,
+          "distinct": 4,
+          "wrapper_ids": [
+            125815,
+            125811,
+            125830,
+            125833,
+            125815,
+            125811,
+            125830,
+            125833,
+            125830
+          ],
+          "wrapper_names": [
+            "AttackHelo_HighLvl_Simple",
+            "AA_HighLvl_Simple",
+            "Tank_HighLvl_Simple",
+            "Tank_HighLvl_Company",
+            "AttackHelo_HighLvl_Simple",
+            "AA_HighLvl_Simple",
+            "Tank_HighLvl_Simple",
+            "Tank_HighLvl_Company",
+            "Tank_HighLvl_Simple"
+          ]
+        },
+        "5": {
+          "groups": 9,
+          "group_lens": [
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1
+          ],
+          "refs": 9,
+          "distinct": 2,
+          "wrapper_ids": [
+            125904,
+            125904,
+            125904,
+            125904,
+            125904,
+            125904,
+            125851,
+            125851,
+            125851
+          ],
+          "wrapper_names": [
+            "Target_NoWeaponGround_Solo",
+            "Target_NoWeaponGround_Solo",
+            "Target_NoWeaponGround_Solo",
+            "Target_NoWeaponGround_Solo",
+            "Target_NoWeaponGround_Solo",
+            "Target_NoWeaponGround_Solo",
+            "TransportATInfantry_HighLvl_Company",
+            "TransportATInfantry_HighLvl_Company",
+            "TransportATInfantry_HighLvl_Company"
+          ]
+        },
+        "6": {
+          "groups": 18,
+          "group_lens": [
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1
+          ],
+          "refs": 18,
+          "distinct": 15,
+          "wrapper_ids": [
+            125850,
+            125847,
+            125849,
+            125848,
+            125834,
+            125837,
+            125838,
+            125844,
+            125839,
+            125840,
+            125841,
+            125842,
+            125843,
+            125845,
+            125846,
+            125838,
+            125842,
+            125843
+          ],
+          "wrapper_names": [
+            "Tank_MixedLvl_NoCompanies_NextToForestTop1",
+            "Tank_MixedLvl_Companies_NextToForestTop1",
+            "Tank_MixedLvl_HeavyNotCompanies_NextToForestTop1",
+            "Tank_MixedLvl_HeavyCompanies_NextToForestTop1",
+            "Tank_LowLvl_Simple_InForestTop1",
+            "Tank_LowLvl_Simple_NextToForestTop2",
+            "Tank_LowLvl_Simple_NextToForestTopLight",
+            "Tank_LowLvl_Simple_Bridge",
+            "Tank_LowLvl_Simple_AlphaInZoneOutForest",
+            "Tank_LowLvl_Simple_AlphaInZoneInForest",
+            "Tank_LowLvl_Simple_AlphaOutZoneInForest",
+            "Tank_LowLvl_Simple_AlphaOutZoneOutForest",
+            "Tank_LowLvl_Simple_BravoNextToOutZoneForest",
+            "Tank_HighLvl_Company_NextToForestTop1",
+            "Tank_HighLvl_Company_NextToForestTop2",
+            "Tank_LowLvl_Simple_NextToForestTopLight",
+            "Tank_LowLvl_Simple_AlphaOutZoneOutForest",
+            "Tank_LowLvl_Simple_BravoNextToOutZoneForest"
+          ]
+        },
+        "7": {
+          "groups": 11,
+          "group_lens": [
+            1,
+            2,
+            2,
+            2,
+            2,
+            8,
+            3,
+            3,
+            8,
+            3,
+            3
+          ],
+          "refs": 37,
+          "distinct": 37,
+          "wrapper_ids": [
+            125810,
+            125860,
+            125861,
+            125825,
+            125826,
+            125864,
+            125866,
+            125865,
+            125867,
+            125863,
+            125862
+          ],
+          "wrapper_names": [
+            "AA_LowLvl_Simple",
+            "TransportAAInfantry_LowLvl_SeparatedSimple",
+            "TransportAAInfantry_LowLvl_SeparatedCompany",
+            "TransportHeloRecon_LowLvl_SeparatedSimple",
+            "TransportHeloRecon_LowLvl_SeparatedCompany",
+            "TransportAAInfantry_PickTransportEqual",
+            "TransportAAInfantry_PickTransportExcessInfantry",
+            "TransportAAInfantry_PickTransportExcessTransport",
+            "TransportAAInfantry_PickTransportMixCompanies",
+            "TransportAAInfantry_LowLvl_CompanyMatchMoreInfantry",
+            "TransportAAInfantry_LowLvl_CompanyMatchMoreTransport"
+          ]
+        },
+        "8": {
+          "groups": 8,
+          "group_lens": [
+            1,
+            1,
+            1,
+            1,
+            2,
+            2,
+            4,
+            4
+          ],
+          "refs": 16,
+          "distinct": 16,
+          "wrapper_ids": [
+            125832,
+            125857,
+            125817,
+            125824,
+            125890,
+            125891,
+            125892,
+            125889
+          ],
+          "wrapper_names": [
+            "Tank_LowLvl_NoCompany",
+            "TransportAAInfantry_LowLvl_NoCompany",
+            "AttackHelo_LowLvl_NoCompany",
+            "TransportHeloRecon_LowLvl_NoCompany",
+            "SameTransportDifferentInfantry",
+            "SameInfantryDifferentTransport",
+            "MixedTransports",
+            "MixedNoCompanies"
+          ]
+        },
+        "9": {
+          "groups": 5,
+          "group_lens": [
+            1,
+            1,
+            1,
+            1,
+            4
+          ],
+          "refs": 8,
+          "distinct": 8,
+          "wrapper_ids": [
+            125831,
+            125854,
+            125816,
+            125823,
+            125888
+          ],
+          "wrapper_names": [
+            "Tank_LowLvl_Company",
+            "TransportAAInfantry_LowLvl_Company",
+            "AttackHelo_LowLvl_Company",
+            "TransportHeloRecon_LowLvl_Company",
+            "MixedCompanies"
+          ]
+        },
+        "10": {
+          "groups": 6,
+          "group_lens": [
+            1,
+            1,
+            1,
+            1,
+            1,
+            2
+          ],
+          "refs": 7,
+          "distinct": 7,
+          "wrapper_ids": [
+            125810,
+            125852,
+            125854,
+            125822,
+            125823,
+            125875
+          ],
+          "wrapper_names": [
+            "AA_LowLvl_Simple",
+            "TransportAAInfantry_LowLvl_Simple",
+            "TransportAAInfantry_LowLvl_Company",
+            "TransportHeloRecon_LowLvl_Simple",
+            "TransportHeloRecon_LowLvl_Company",
+            "Transports_Company_MixedLvl"
+          ]
+        },
+        "11": {
+          "groups": 3,
+          "group_lens": [
+            2,
+            3,
+            3
+          ],
+          "refs": 8,
+          "distinct": 8,
+          "wrapper_ids": [
+            125876,
+            125877,
+            125878
+          ],
+          "wrapper_names": [
+            "Supply_Simple1",
+            "Supply_ChooseBestUnit",
+            "Supply_ChooseNearest"
+          ]
+        },
+        "14": {
+          "groups": 2,
+          "group_lens": [
+            1,
+            1
+          ],
+          "refs": 2,
+          "distinct": 2,
+          "wrapper_ids": [
+            125879,
+            125880
+          ],
+          "wrapper_names": [
+            "Supply_Helico",
+            "Supply_Tank"
+          ]
+        },
+        "12": {
+          "groups": 3,
+          "group_lens": [
+            2,
+            3,
+            3
+          ],
+          "refs": 8,
+          "distinct": 8,
+          "wrapper_ids": [
+            125881,
+            125883,
+            125882
+          ],
+          "wrapper_names": [
+            "FOB_Simple1",
+            "FOB_ChooseNearest",
+            "FOB_ChooseNotEmpty"
+          ]
+        },
+        "13": {
+          "groups": 4,
+          "group_lens": [
+            1,
+            1,
+            1,
+            1
+          ],
+          "refs": 4,
+          "distinct": 4,
+          "wrapper_ids": [
+            125884,
+            125885,
+            125886,
+            125887
+          ],
+          "wrapper_names": [
+            "MoveSafely_WithoutEnemies",
+            "MoveSafely_Simple1",
+            "MoveSafely_Simple2",
+            "MoveSafely_Complexe"
+          ]
+        },
+        "15": {
+          "groups": 1,
+          "group_lens": [
+            4
+          ],
+          "refs": 4,
+          "distinct": 4,
+          "wrapper_ids": [
+            125888
+          ],
+          "wrapper_names": [
+            "MixedCompanies"
+          ]
+        }
+      },
+      "total_groups": 98,
+      "total_refs": 150,
+      "distinct": 115,
+      "spawn_occurrence_hist": {
+        "3": 6,
+        "1": 94,
+        "2": 12,
+        "4": 2,
+        "6": 1
+      },
+      "top_reused": [
+        [
+          120125,
+          6
+        ],
+        [
+          120118,
+          4
+        ],
+        [
+          120122,
+          4
+        ],
+        [
+          120110,
+          3
+        ],
+        [
+          120115,
+          3
+        ],
+        [
+          120120,
+          3
+        ],
+        [
+          120121,
+          3
+        ],
+        [
+          120123,
+          3
+        ]
+      ],
+      "keys_sorted": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15
+      ],
+      "distinct_wrappers": 66,
+      "distinct_spawns": 115,
+      "wrapper_slots": 98
+    },
+    "target": {
+      "storage_key_order": [
+        2,
+        3,
+        4,
+        5,
+        6,
+        13,
+        14
+      ],
+      "by_key": {
+        "2": {
+          "groups": 8,
+          "group_lens": [
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1
+          ],
+          "refs": 8,
+          "distinct": 3,
+          "wrapper_ids": [
+            125902,
+            125902,
+            125903,
+            125902,
+            125901,
+            125901,
+            125901,
+            125901
+          ],
+          "wrapper_names": [
+            "Target_NoWeaponGround",
+            "Target_NoWeaponGround",
+            "Target_NoWeaponGround_Light",
+            "Target_NoWeaponGround",
+            "Target_NoWeaponGround_Heavy",
+            "Target_NoWeaponGround_Heavy",
+            "Target_NoWeaponGround_Heavy",
+            "Target_NoWeaponGround_Heavy"
+          ]
+        },
+        "3": {
+          "groups": 5,
+          "group_lens": [
+            1,
+            1,
+            1,
+            1,
+            1
+          ],
+          "refs": 5,
+          "distinct": 2,
+          "wrapper_ids": [
+            125902,
+            125903,
+            125902,
+            125902,
+            125903
+          ],
+          "wrapper_names": [
+            "Target_NoWeaponGround",
+            "Target_NoWeaponGround_Light",
+            "Target_NoWeaponGround",
+            "Target_NoWeaponGround",
+            "Target_NoWeaponGround_Light"
+          ]
+        },
+        "4": {
+          "groups": 9,
+          "group_lens": [
+            1,
+            1,
+            1,
+            1,
+            2,
+            2,
+            2,
+            2,
+            1
+          ],
+          "refs": 13,
+          "distinct": 4,
+          "wrapper_ids": [
+            125902,
+            125902,
+            125902,
+            125902,
+            125906,
+            125906,
+            125906,
+            125906,
+            125905
+          ],
+          "wrapper_names": [
+            "Target_NoWeaponGround",
+            "Target_NoWeaponGround",
+            "Target_NoWeaponGround",
+            "Target_NoWeaponGround",
+            "Target_NoWeaponGroundAndAir",
+            "Target_NoWeaponGroundAndAir",
+            "Target_NoWeaponGroundAndAir",
+            "Target_NoWeaponGroundAndAir",
+            "Target_NoWeaponAir"
+          ]
+        },
+        "5": {
+          "groups": 9,
+          "group_lens": [
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1
+          ],
+          "refs": 9,
+          "distinct": 6,
+          "wrapper_ids": [
+            125868,
+            125869,
+            125870,
+            125827,
+            125828,
+            125829,
+            125868,
+            125827,
+            125869
+          ],
+          "wrapper_names": [
+            "ATInfantry_NoTransport_LowLvl_Simple",
+            "ATInfantry_NoTransport_LowLvl_Double",
+            "ATInfantry_NoTransport_LowLvl_Triple",
+            "Tank_LowLvl_Simple",
+            "Tank_LowLvl_Double",
+            "Tank_LowLvl_Triple",
+            "ATInfantry_NoTransport_LowLvl_Simple",
+            "Tank_LowLvl_Simple",
+            "ATInfantry_NoTransport_LowLvl_Double"
+          ]
+        },
+        "6": {
+          "groups": 18,
+          "group_lens": [
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            2,
+            1,
+            1
+          ],
+          "refs": 19,
+          "distinct": 7,
+          "wrapper_ids": [
+            125900,
+            125900,
+            125900,
+            125900,
+            125900,
+            125900,
+            125900,
+            125900,
+            125900,
+            125900,
+            125900,
+            125900,
+            125900,
+            125913,
+            125915,
+            125914,
+            125923,
+            125924
+          ],
+          "wrapper_names": [
+            "Target_Empty",
+            "Target_Empty",
+            "Target_Empty",
+            "Target_Empty",
+            "Target_Empty",
+            "Target_Empty",
+            "Target_Empty",
+            "Target_Empty",
+            "Target_Empty",
+            "Target_Empty",
+            "Target_Empty",
+            "Target_Empty",
+            "Target_Empty",
+            "Target_NoWeaponGround_InForestTop1",
+            "Target_WeaponGround_Heavy_ForestTop2",
+            "Target_WeaponGround_Heavy_InBothForestTop",
+            "Target_WeaponGround_Heavy_ForestAlpha",
+            "Target_WeaponGround_Heavy_OutZoneForest"
+          ]
+        },
+        "13": {
+          "groups": 4,
+          "group_lens": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "refs": 6,
+          "distinct": 6,
+          "wrapper_ids": [
+            "empty",
+            125926,
+            125927,
+            125928
+          ],
+          "wrapper_names": [
+            "<EMPTY>",
+            "Target_MoveSafely1",
+            "Target_MoveSafely2",
+            "Target_MoveSafely3"
+          ]
+        },
+        "14": {
+          "groups": 1,
+          "group_lens": [
+            1
+          ],
+          "refs": 1,
+          "distinct": 1,
+          "wrapper_ids": [
+            125929
+          ],
+          "wrapper_names": [
+            "Target_DispatchSupply"
+          ]
+        }
+      },
+      "total_groups": 54,
+      "total_refs": 61,
+      "distinct": 26,
+      "spawn_occurrence_hist": {
+        "10": 1,
+        "3": 1,
+        "4": 3,
+        "1": 17,
+        "2": 3,
+        "13": 1
+      },
+      "top_reused": [
+        [
+          120240,
+          13
+        ],
+        [
+          120228,
+          10
+        ],
+        [
+          120230,
+          4
+        ],
+        [
+          120231,
+          4
+        ],
+        [
+          120232,
+          4
+        ],
+        [
+          120229,
+          3
+        ],
+        [
+          120234,
+          2
+        ],
+        [
+          120235,
+          2
+        ]
+      ],
+      "keys_sorted": [
+        2,
+        3,
+        4,
+        5,
+        6,
+        13,
+        14
+      ],
+      "distinct_wrappers": 21,
+      "distinct_spawns": 26,
+      "empty_groups": 1
+    },
+    "friend": {
+      "storage_key_order": [
+        14
+      ],
+      "by_key": {
+        "14": {
+          "groups": 2,
+          "group_lens": [
+            2,
+            1
+          ],
+          "refs": 3,
+          "distinct": 3,
+          "wrapper_ids": [
+            125930,
+            125931
+          ],
+          "wrapper_names": [
+            "Friends_DispatchSupply",
+            "Friends_DispatchSupply_Tank"
+          ]
+        }
+      },
+      "total_groups": 2,
+      "total_refs": 3,
+      "distinct": 3,
+      "spawn_occurrence_hist": {
+        "1": 3
+      },
+      "top_reused": [
+        [
+          120225,
+          1
+        ],
+        [
+          120226,
+          1
+        ],
+        [
+          120227,
+          1
+        ]
+      ],
+      "keys_sorted": [
+        14
+      ],
+      "distinct_wrappers": 2,
+      "distinct_spawns": 3
+    },
+    "cross_list": {
+      "sets": {
+        "unit": 115,
+        "target": 26,
+        "friend": 3,
+        "pairwise_intersections": {
+          "unit&target": 0,
+          "unit&friend": 0,
+          "target&friend": 0
+        },
+        "union": 144,
+        "total_refs": 214
+      },
+      "wrapper_membership": {
+        "unit_only": 66,
+        "target_only": 21,
+        "friend_only": 2,
+        "unused_by_all_lists": 13,
+        "total_wrappers": 102
+      },
+      "unused_wrappers": [
+        [
+          125812,
+          "AA_HighLvl_Company",
+          [
+            125813
+          ]
+        ],
+        [
+          125818,
+          "AttackHelo_HighLvl_Company",
+          [
+            125819
+          ]
+        ],
+        [
+          125820,
+          "TransportHeloAT_HighLvl_Company",
+          [
+            125821
+          ]
+        ],
+        [
+          125835,
+          "Tank_LowLvl_Simple_NextToForestTop1",
+          [
+            125836
+          ]
+        ],
+        [
+          125855,
+          "TransportAAInfantry_HighLvl_Company",
+          [
+            125856
+          ]
+        ],
+        [
+          125858,
+          "TransportAAInfantry_HighLvl_NoCompany",
+          [
+            125859
+          ]
+        ],
+        [
+          125871,
+          "TransportMixed_HighLvl_Company",
+          [
+            125872,
+            125873
+          ]
+        ],
+        [
+          125893,
+          "CommandementList01",
+          [
+            125894,
+            125895,
+            125896,
+            125897,
+            125898,
+            125899
+          ]
+        ],
+        [
+          125907,
+          "Target_NoWeaponAir_CloseToSpawn",
+          [
+            125908
+          ]
+        ],
+        [
+          125909,
+          "Target_NoWeaponGroundAndAirCloseToSpawn",
+          [
+            125910,
+            125911,
+            125912
+          ]
+        ],
+        [
+          125916,
+          "Target_WeaponGround_VeryLight_ThreatenRoad",
+          [
+            125917
+          ]
+        ],
+        [
+          125918,
+          "Target_WeaponGround_VeryLightWithAir_ThreatenRoad",
+          [
+            125919,
+            125920
+          ]
+        ],
+        [
+          125921,
+          "Target_WeaponGround_Light_ThreatenRoad",
+          [
+            125922
+          ]
+        ]
+      ],
+      "unused_summary": "13 个 wrapper / 22 个 spawn 不被三张表引用（只以 top-level EXPR 列表存在）：AA_HighLvl_Company、AttackHelo_HighLvl_Company、TransportHeloAT_HighLvl_Company、Tank_LowLvl_Simple_NextToForestTop1、TransportAAInfantry_HighLvl_Company、TransportAAInfantry_HighLvl_NoCompany、TransportMixed_HighLvl_Company、CommandementList01、Target_NoWeaponAir_CloseToSpawn、Target_NoWeaponGroundAndAirCloseToSpawn、Target_WeaponGround_VeryLight_ThreatenRoad、Target_WeaponGround_VeryLightWithAir_ThreatenRoad、Target_WeaponGround_Light_ThreatenRoad",
+      "empty_groups": "全三表只有 1 个空组：Target key13 组0（List[]，0 个 spawn）；它没有对应 wrapper OREF。强关联：#125925 SKIRMISH_TEST_NoTarget_MoveSafely 也是一个 props=[] 的空 TEugBListPBaseClass（top-level EXPR，0 入边），可能是其编译残留，未证。",
+      "wrapper_reuse_top": {
+        "unit": {
+          "AA_LowLvl_Simple": 3,
+          "TransportAAInfantry_LowLvl_Company": 3,
+          "Tank_HighLvl_Simple": 4,
+          "Artillery_HighLvl_Simple": 4,
+          "Target_NoWeaponGround_Solo": 6
+        },
+        "target": {
+          "Target_Empty": 13,
+          "Target_NoWeaponGround": 10,
+          "Target_NoWeaponGround_Heavy": 4,
+          "Target_NoWeaponGroundAndAir": 4,
+          "Target_NoWeaponGround_Light": 3
+        },
+        "friend": {
+          "Friends_DispatchSupply": 1,
+          "Friends_DispatchSupply_Tank": 1
+        }
+      }
+    }
+  },
+  "scenario_themes": [
+    {
+      "key": 1,
+      "unit": "低阶 AA / 攻击直升机 / 运输混编（AA_LowLvl_Simple、AttackHelo_LowLvl_*、TransportAAInfantry_LowLvl_Company、TransportHeloRecon_LowLvl_Simple 等）",
+      "target": null,
+      "friend": null
+    },
+    {
+      "key": 2,
+      "unit": "高阶炮兵（Buratino / Artillery / Howitzer_HighLvl_Simple）",
+      "target": "Target_NoWeaponGround/Light/Heavy（无武器地面目标）",
+      "friend": null
+    },
+    {
+      "key": 3,
+      "unit": "高阶攻击直升机 / 防空 / 主战坦克（Simple 与 Company）",
+      "target": "同 2 的 Target 主题序列（复用）",
+      "friend": null
+    },
+    {
+      "key": 4,
+      "unit": "高阶混编（AttackHelo_HighLvl_Simple×2, AA_HighLvl_Simple×2, Tank_HighLvl_Simple×3, Tank_HighLvl_Company×2）",
+      "target": "Target_NoWeaponGround / GroundAndAir / Air（13 条）",
+      "friend": null
+    },
+    {
+      "key": 5,
+      "unit": "Target_NoWeaponGround_Solo×6 + TransportATInfantry_HighLvl_Company×3",
+      "target": "ATInfantry_NoTransport_LowLvl_Simple/Double/Triple + Tank_LowLvl_Simple/Double/Triple",
+      "friend": null
+    },
+    {
+      "key": 6,
+      "unit": "坦克森林/区域走位：Tank_MixedLvl_*NextToForestTop1、LowLvl_Simple_InForest/NextToForest/Bridge/Alpha/Bravo、HighLvl_Company_NextToForestTop1/2（18 组）",
+      "target": "Target_Empty×13 + InForestTop1/ForestTop2/InBothForestTop/ForestAlpha/OutZoneForest + Heavy（18 组）",
+      "friend": null
+    },
+    {
+      "key": 7,
+      "unit": "运输选择（SeparatedSimple/Company、PickTransportEqual/ExcessInfantry/ExcessTransport/MixCompanies、CompanyMatchMoreInfantry/Transport）",
+      "target": null,
+      "friend": null
+    },
+    {
+      "key": 8,
+      "unit": "NoCompany 与同/不同运输配对：SameTransportDifferentInfantry、SameInfantryDifferentTransport、MixedTransports、MixedNoCompanies",
+      "target": null,
+      "friend": null
+    },
+    {
+      "key": 9,
+      "unit": "连级混编：Tank/TransportAAInfantry/AttackHelo/TransportHeloRecon_LowLvl_Company + MixedCompanies",
+      "target": null,
+      "friend": null
+    },
+    {
+      "key": 10,
+      "unit": "运输连：AA_LowLvl_Simple、TransportAAInfantry_LowLvl_Simple/Company、TransportHeloRecon_LowLvl_Simple/Company、Transports_Company_MixedLvl",
+      "target": null,
+      "friend": null
+    },
+    {
+      "key": 11,
+      "unit": "补给：Supply_Simple1、Supply_ChooseBestUnit、Supply_ChooseNearest",
+      "target": null,
+      "friend": null
+    },
+    {
+      "key": 12,
+      "unit": "FOB：FOB_Simple1、FOB_ChooseNearest、FOB_ChooseNotEmpty",
+      "target": null,
+      "friend": null
+    },
+    {
+      "key": 13,
+      "unit": "MoveSafely：WithoutEnemies、Simple1、Simple2、Complexe",
+      "target": "空组 + Target_MoveSafely1/2/3",
+      "friend": null
+    },
+    {
+      "key": 14,
+      "unit": "补给直升机/坦克：Supply_Helico、Supply_Tank",
+      "target": "Target_DispatchSupply（→ #120253 Unit_2K22_Tunguska）",
+      "friend": "Friends_DispatchSupply（AH-64A×2）+ Friends_DispatchSupply_Tank（M1_Abrams）"
+    },
+    {
+      "key": 15,
+      "unit": "MixedCompanies（唯一组 4 个 spawn：PZRK_Strela_3、Rangers、M1_Abrams、ZSU_23_4V1_Shilka）",
+      "target": null,
+      "friend": null
+    }
+  ],
+  "exe_analysis": {
+    "file": "data/orig/WarGame3.exe.orig",
+    "size_bytes": 30103040,
+    "sha256": "fe70e785b8961a4f579f49111d3f319863ace0170395471c984591b50482ecde",
+    "class_string_offset": "0x15f2d88 (TIASkirmishDescriptor)",
+    "field_name_region": "0x15f2d88–0x15f2f38（ASCII 反射名字块）",
+    "all_registered_names_in_block": [
+      "TIASkirmishDescriptor",
+      "LimitationsByMission",
+      "MissionAndUnitList_OnlyForTest",
+      "MissionAndFriendList_OnlyForTest",
+      "MissionAndTargetList_OnlyForTest",
+      "IgnoredVersions",
+      "NeverMiss",
+      "NoCrit",
+      "GeneralStrategy",
+      "NationDeck"
+    ],
+    "class_descriptor_ctor_xref": "0x1046ad3 push 0x19f3988 ('TIASkirmishDescriptor'), ctor 0x1066c70 → global [0x2058cbc]; class object alloc 0xac bytes",
+    "registration_function": "0x1073e40–0x1073f29：mov esi,[0x2058cbc] 后依次注册 9 个字段；NDF 只声明 6 个",
+    "fields_registered_in_exe": [
+      {
+        "name": "LimitationsByMission",
+        "offset": "+0x0c",
+        "factory": "0xff9cb0",
+        "in_ndf": false
+      },
+      {
+        "name": "GeneralStrategy",
+        "offset": "+0x14",
+        "factory": "0xffa130",
+        "in_ndf": true
+      },
+      {
+        "name": "NationDeck",
+        "offset": "+0x18",
+        "factory": "0xffa230",
+        "in_ndf": false
+      },
+      {
+        "name": "IgnoredVersions",
+        "offset": "+0x1c",
+        "factory": "0xff9fb0",
+        "in_ndf": false
+      },
+      {
+        "name": "NoCrit",
+        "offset": "+0x2c",
+        "factory": "0x545460",
+        "in_ndf": true,
+        "note": "1 字节 Bool"
+      },
+      {
+        "name": "NeverMiss",
+        "offset": "+0x2d",
+        "factory": "0x545460",
+        "in_ndf": true,
+        "note": "1 字节 Bool"
+      },
+      {
+        "name": "MissionAndUnitList_OnlyForTest",
+        "offset": "+0x30",
+        "factory": "0xff9d30",
+        "in_ndf": true
+      },
+      {
+        "name": "MissionAndTargetList_OnlyForTest",
+        "offset": "+0x38",
+        "factory": "0xff9d30",
+        "in_ndf": true
+      },
+      {
+        "name": "MissionAndFriendList_OnlyForTest",
+        "offset": "+0x40",
+        "factory": "0xff9d30",
+        "in_ndf": true
+      }
+    ],
+    "extra_exe_only_fields": [
+      "LimitationsByMission",
+      "IgnoredVersions",
+      "NationDeck"
+    ],
+    "extra_note": "这 3 个字段只在 EXE 反射里存在，不在 NDF 的 CLAS（本类 6 属性）里，#119948 也没有写它们；类型/默认/语义未知。TIASkirmishList 也有一个 EXE-only 属性 IAStrategyOverrideByMap（NDF 3 属性之外）。可能是 schema 版本差/未用残留，别往 NDF 对象盲目加属性（NDF 严格 schema）。",
+    "rtti_rows": [
+      "11848–11851: TPropertyTraits<TFastHashMap<TEnumTestType@IAStrat@IA@Eugen, evector<evector<refptr<TUnitSpawnInfos>>>>> 及其 TTypedPropertyTraitsDico / TPropertyTraits<enum> / TAbstractTypedPropertyTraits<…,TEnumTestType>",
+      "11870–11873: TPropertyTraits<refptr<TIASkirmishDescriptor>> 家族（#119925.IATestAntiRegressionDescriptor 指向它）",
+      "11987: .?AVTIASkirmishDescriptor@IAStrat@IA@Eugen@@",
+      "12003–12004: .?AVTIASkirmishList@IAStrat@IA@Eugen@@ / TSingleton<TIASkirmishList>",
+      "12082: TPropertyFastAndDumbReadWriteField<TFastHashMap<TEnumTestType, evector<evector<refptr<TUnitSpawnInfos>>>>>",
+      "12087: TPropertyFastAndDumbReadWriteField<refptr<TIASkirmishDescriptor>>",
+      "12102: TPropertyFastAndDumbReadWriteField<TEnumTestType>（TMacroActionDescriptor_Test.TestType 同枚举）"
+    ],
+    "string_counts_ascii": {
+      "NeverMiss": 1,
+      "NoCrit": 1,
+      "IA_Test": 0,
+      "IATestAntiRegressionDescriptor": 1,
+      "MissionAndUnitList_OnlyForTest": 1,
+      "MissionAndFriendList_OnlyForTest": 1,
+      "MissionAndTargetList_OnlyForTest": 1,
+      "GeneralStrategy": 115,
+      "TEnumTestType": 17,
+      "SKIRMISH_TEST": 0,
+      "Test_MissionAndUnitList": 0,
+      "LimitationsByMission": 1,
+      "IgnoredVersions": 1,
+      "IAStrategyOverrideByMap": 1
+    },
+    "test_framework_strings": [
+      "TGDActionLaunchTestIABenchmark (0x199d8c0 / RTTI 0x1a9ea04)",
+      "TAbstractIABenchmarkManager (0x198f424 / 0x1a9fe50)",
+      "TActionIA_DumpTestResult (0x1b5ef38)",
+      "TActionIA_TargetAttack_ForTest (0x1b5fb24)",
+      "TCondition_AllUnitsInTestAreSupplied (0x1b600b8)",
+      "Benchmark_IA_WAB (0x153a87c)"
+    ],
+    "french_source_file_message": "0x15f2f50–0x15f3000:『Campagne Stratégique : L'indice de stratégie IA Strat demandé n'est pas valide. … Nombre de stratégies disponibles (cf. IASkirmishDescriptors.ndf) : …』——EXE 明说这类数据来自 IASkirmishDescriptors.ndf。",
+    "semantic_note": "EXE 注册把 NeverMiss/NoCrit 放在相邻的 1 字节 slot（+0x2d / +0x2c），且用同一个 bool 工厂；GeneralStrategy 用独立工厂 +0x14。未找到这两个 byte 的读取调用点。"
+  },
+  "community_search": "2026-12-22 本地：archive/research/{WGRD-Mod-Toolkit-src,rd_mod-src,WRG-Patcher-src,WGRD-Mod-Manager-src} 对 TIASkirmishDescriptor / IATestAntiRegressionDescriptor / TIASkirmishList / NeverMiss / NoCrit / TEnumTestType / MissionAndUnitList / IA_Test / SKIRMISH_TEST / IASkirmishDescriptors 全 0 命中（与 AI 相关的文件名只是 air/airborne）；docs/modules/05-identity-logic.md、00-overview.md 也 0 命中。web_search 本轮对 \"TIASkirmishDescriptor\" / \"IATestAntiRegressionDescriptor\" / \"IASkirmishDescriptors.ndf\" / \"MissionAndUnitList_OnlyForTest\" / Wargame Red Dragon NeverMiss NoCrit AI test 无相关结果（仅无关噪声）。",
+  "pitfalls": [
+    "不是单位模块：没有 ControllerName、模块槽或 _ShortDatabaseName；不在任何 TUniteAuSolDescriptor.Modules，不在 T-34 闭包（295 对象）内；data/editor/project.json 0 命中，/unit 操作不到它。",
+    "三张 Mission 表是内联 MapList<Int32, List<List<OREF>>〉，key 是内联 Int32（不是 TEugBInteger 对象），值是内联 List（不是 TEugBListPBaseClass wrapper）。不要套用 #125932 dico 的『key/value 是 OREF』结构；也别说 #119948 引用了 66 个 wrapper——它一个 wrapper 都不引用。",
+    "三份表示只值相等、不共享结构：#119948 内联 List<List<OREF>>、#125932 的 generic dico（TEugBInteger→TEugBList outer→wrapper→spawn）、102 个 SKIRMISH_TEST_* wrapper。改任何一边的列表结构不会传播；唯一共享的是 115 个 TUnitSpawnInfos 叶子（UnitList 与 dico）。",
+    "Target/Friend 与 UnitList 的 spawn 集合两两不相交（115/26/3，union 144）；三个表用到 89/102 个 wrapper（66+21+2，互斥）；剩 13 个 wrapper / 22 个 spawn 不被三表引用，但有 EXPR 名，可能是其它测试入口/遗留数据，别删。",
+    "同一个 spawn 可在一张表里出现多次：#120240 Target_Empty 在 Target key6 出现 13 次，#120228 在 Target key2/3/4 共 10 次，#120125 在 Unit key5 出现 6 次；#120118/#120122/#120230/#120231/#120232 各 4 次。改一个叶子会让多处同时变；要单改先 clone TUnitSpawnInfos 并换 OREF。",
+    "UnitList 很多 key 的 distinct spawn 远小于引用数（key2 8 引用/3 不同、key4 9/4、key5 9/2、key6 18/15），因为相同 wrapper 序列在多个槽里重复；不是解析错误，也不代表可以删重复。",
+    "Target key13 的组0 是空 List[]（全三表唯一空组）；没有 wrapper OREF、没有 spawn。强关联 #125925 SKIRMISH_TEST_NoTarget_MoveSafely（props=[]，top-level EXPR，0 入边），但无直接边；不要擅自填一个 spawn，也不要以为空组是坏数据。",
+    "缺 key ≠ 空列表：MissionAndFriendList 只有 key14（1 个 entry），TargetList 只有 [2,3,4,5,6,13,14]；引擎对缺失 key 的默认行为未知。不要为『补全』复制默认值。",
+    "MapList 的 key 存储顺序是 1..11,14,12,13,15（不是数值序）；dico 也是这个顺序；不要为了排序重排。RTTI 是 TFastHashMap；遍历顺序是否有语义（顺序、生成顺序、hash 顺序）未知。",
+    "15 个 key 与 14 个 Test 宏不是一一对应：#120500.GeneratorList 只有 TestType=1..14（#120639–#120652 各一次），且槽序不是 [1..14]（是 [1,2,3,4,6,7,10,8,9,5,13,11,12,14]）；Mission key 有 15 个，key15=MixedCompanies 没有对应 Test。TEnumTestType 的枚举成员名在 NDF/EXE 里没有。",
+    "TEnumTestType 的存在是 RTTI 证据；MapList 的 key 在 NDF 里只是 Int32。可以有『key=TestType』的强推断，但没有源码或实测证明 TestType n 就用 Mission key n 的名单（TMT-T1/IAS-T2 未跑）。",
+    "NeverMiss/NoCrit 只是按名字直译推断（必中/无暴击），没有读到消费者代码；改它们可能只影响 IA_Test，也可能这个构建根本不读。不要在普通对局里用『没变化』来判定数据无效。",
+    "整个入口是孤根：#119925 top=True、0 OREF 入边、无 EXPR；#119948 是 top-level 且有 EXPR IA_Test。EXE 中 IA_Test / SKIRMISH_TEST / Test_MissionAndUnitList 都 0 命中（有 TAbstractIABenchmarkManager / TGDActionLaunchTestIABenchmark 等框架类名，但触发点未定位）。可能是 QA/开发构建专用。",
+    "别把 #120254 当普通策略：#120254 是 TIAGeneralStrategy 里唯一 non-top、唯一没有 TransitionList 属性的（不是空 List），FirstGenerator #120500 是 14×Test；它只被本描述符的 GeneralStrategy 指向。改普通 AI 攻/守/占/买兵不要改这里。",
+    "dico 与描述符不是共享结构：dico 的 66 个 wrapper 只镜像 UnitList；Target/Friend 的 21+2 个 wrapper 不在 dico；dico 0 入边只有 EXPR Test_MissionAndUnitList。运行读哪份（#119948 还是 dico）未知（EDC-T1/IAS-T4 未跑）。",
+    "EXE 有 9 个字段而 NDF 类只声明 6 个：LimitationsByMission(+0x0c)、NationDeck(+0x18)、IgnoredVersions(+0x1c) 只存在于 EXE 反射；NDF 是严格 schema（对象只能带类声明过的属性），不要直接往 #119948 丢这些属性。TIASkirmishList 的 IAStrategyOverrideByMap 同理。",
+    "ndf_edit.set_scalar 只支持标量（Bool/数值）；MapList/List 没有写入器。对 Value 调 .items() 会报 TypeError（.items 是属性）；T_LIST 的 v.off 是值的 END（不是开头），不要拿它当 patch 位置；按 raw_layout 的显式偏移或自写序列化器。",
+    "OREF 的真实字节是 16B（0x09 4B + 0xBBBBBBBB 4B + oid 4B + cid 4B），不是 8B；cid 必须等于目标 class_id（TUnitSpawnInfos 332；TIAGeneralStrategy 328）。若用 cid 328 但目标不是 strategy → 读回/加载异常。",
+    "只 clone 不命名：ndf_build.clone_object(cont,doc,119948) 会生成新对象（并入 TOPO），但不生成 EXPR/TRAN，也不会改 #119925 的指针；要让 #119925 指过去必须自己 patch 它的 OREF。",
+    "不要被 schema_reference 的 samples 迷惑：MissionAndFriendList 的 sample 写 'Map[1]'，raw type 是 0x12 MapList[1]（不是 0x22 Map）；schema 自动标签里的『任务friend列表仅判定』等是机器直译，不是官名。",
+    "改 #119948 的 GeneralStrategy 或 #120254/#120500 会动整条反回归测试链；测试类型只 1..14，slot 序不是数值序。不同时改 #120500 的 GeneratorList，就不要换 key 的期望。",
+    "145 个目标 / 215 条出边 vs 144 spawn？别漏掉 GeneralStrategy #120254（1 个非 spawn 目标）；也别把反向闭包只有 2 个对象误读为『前向闭包小』：前向 3,295/173（经 spawn 到 49 TUniteDescriptor+33 TUniteAuSolDescriptor），但不含 T-34 #19914。",
+    "本类只有 1 个实例，且全库有 144 个单实例类；『1 实例』不是唯一特征，不能据此认为它是某单位的专属描述符。"
+  ],
+  "evidence": [
+    "数据指纹：data/ndf/everything.ndfbin = 1,578,004 B；SHA-256 6b829a65c485346a03117f9074b1772198acc3fc28195abe923513b8799dc2c8；126,019 对象 / 375 类 / 1,996 属性 / 30,362 STRG / 16,219 TRAN / 30,258 top-level；全库 385,812 个 OREF 槽位；EXPR 15,874 条路径全部唯一。",
+    "schema_reference.json:27251–27342（TIASkirmishDescriptor）：objects 1；6 props 全部 used 1 / total 1 / fill 1.0：GeneralStrategy(OREF→TIAGeneralStrategy), MissionAndFriendList_OnlyForTest(MapList sample 'Map[1]'), MissionAndTargetList_OnlyForTest(MapList[7]), MissionAndUnitList_OnlyForTest(MapList[15]), NeverMiss(Bool True), NoCrit(Bool True)。UNIT_SCHEMA.md:612 同（1 实例 / 6 属性），:611 是 TIASkirmishList。",
+    "class_id=329（n.classes[329]）；类声明 6 个属性：1817 MissionAndUnitList_OnlyForTest、1818 MissionAndFriendList_OnlyForTest、1819 MissionAndTargetList_OnlyForTest、1820 NeverMiss、1821 NoCrit、1822 GeneralStrategy。唯一实例 #119948，top=True；Ndf.data 偏移 17,877,356（body 17,877,316），记录长 5,106 B（下一对象 #119949 offset 17,882,462）；6/6 属性写了，0 缺失。",
+    "原始布局（Ndf.data 偏移，40B 头）：value 起/止 1817=17,877,364–17,880,796（3,432B，0x12）、1818=17,880,800–17,880,888（88B）、1819=17,880,892–17,882,420（1,528B）、1820=17,882,424–17,882,429（0x00 + 1B True）、1821=17,882,433–17,882,438（0x00 + 1B True）、1822=17,882,442–17,882,458（0x09,0xBBBBBBBB,120254,328）；END=17,882,458。",
+    "UnitList：MapList[15]；存储 key 序 [1,2,3,4,5,6,7,8,9,10,11,14,12,13,15]（sorted 1..15）；按 key 的组数 [6,8,5,9,9,18,11,8,5,6,3,3,4,2,1]；引用 [7,8,5,9,9,18,37,16,8,7,8,8,4,2,4]；合计 98 组 / 150 条 OREF / 115 个不同 spawn；66 个不同 wrapper 序列；复用分布 {1:48,2:9,3:6,4:2,6:1}（18 个 wrapper 复用、32 个额外槽）。例：key1 第 0 组 = [#120110]（ZSU-23-4V1 Shilka）；key15 唯一组 = [#120196,#120197,#120198,#120199]（PZRK_Strela_3、Rangers、M1_Abrams、ZSU_23_4V1_Shilka）。",
+    "TargetList：MapList[7]，keys [2,3,4,5,6,13,14]；按 key 的（组数, 引用, distinct）=[8,8,3],[5,5,2],[9,13,4],[9,9,6],[18,19,7],[4,6,6],[1,1,1]；合计 54 组 / 61 引用 / 26 distinct。key13 组0 = 空 List[]（全三表唯一空组）。21 个 target-only wrapper：Target_NoWeaponGround、_Light、_Heavy、Target_NoWeaponGroundAndAir、Target_NoWeaponAir、Target_Empty、Target_MoveSafely1–3、Target_DispatchSupply、ATInfantry_NoTransport_LowLvl_Simple/Double/Triple、Tank_LowLvl_Simple/Double/Triple、Target_NoWeaponGround_InForestTop1、Target_WeaponGround_Heavy_ForestTop2、…InBothForestTop、…ForestAlpha、…OutZoneForest。",
+    "FriendList：MapList[1]，key=14；组长 [2,1]；3 引用 / 3 distinct；wrapper = Friends_DispatchSupply → [#120225,#120226]（AH-64A Apache）、Friends_DispatchSupply_Tank → [#120227]（M1_Abrams）。",
+    "集合关系：Unit 115 / Target 26 / Friend 3 个 spawn，两两交集 0，union 144；三表 214 条引用。102 个 SKIRMISH_TEST_* unit wrapper（166 spawn refs，166 个 spawn 各被 1 个 wrapper 引用）中：66 只被 Unit 用、21 只被 Target 用、2 只被 Friend 用、13 不被任何表用（22 个 spawn）；13 个未用 wrapper 名字见 mission_lists.cross_list.unused_wrappers。",
+    "spawn 在描述符内的出现次数：共 214 条引用 / 144 不同 → 直方图 {1:114,2:15,3:7,4:5,6:1,10:1,13:1}；最高 #120240 13 次（全部 Target key6 = Target_Empty）、#120228 10 次（Target key2/3/4）、#120125 6 次（Unit key5）、#120118/#120122/#120230/#120231/#120232 各 4 次。",
+    "TUnitSpawnInfos 全库入边（385,812 OREF 槽扫描）：166 条来自 102 个 TEugBListPBaseClass.Value；150 条来自本类 UnitList；61 来自 TargetList；3 来自 FriendList；合计 380 条 / 166 个不同 spawn，全部 166 个 spawn 至少有 1 条入边。没有其它来源。",
+    "dico 镜像：TEugBDicoPBaseClass #125932 的 Value MapList[15] 逐 key 展开（TEugBInteger key → 外层 TEugBList → 66 个 wrapper → spawn）与 #119948.MissionAndUnitList 在 15/15 key 上外层组数与 TUnitSpawnInfos id 序列全相同（150 条 / 115 不同）；98 槽 / 66 wrapper；与 #119948 共享 115 个 TUnitSpawnInfos 叶子，wrapper/外层 list/key 对象共享 0。dico 的 EXPR $/GFX/Everything/Test_MissionAndUnitList，0 入边。",
+    "入边：全库 126,019 对象的 props 递归（List / MapList key+value / Map，含顶层 OREF）共 385,812 槽，到 #119948 仅 1 条：TIASkirmishList #119925.IATestAntiRegressionDescriptor（prop 1812）。#119925：class 327、唯一实例、top=True、无 EXPR、0 入边；属性 1811 List[22]（119926–119947 TIAGeneralStrategy）、1812 → #119948、1813 MapList[3]（outer 0/1/2 × inner 1..4，18 槽、10 个不同策略）。#119925 出边 41 → 40 条 TIAGeneralStrategy（30 个不同策略）+ 1 条 TIASkirmishDescriptor。",
+    "出边：本对象 215 条 OREF 槽 → 145 个不同 = 144 TUnitSpawnInfos（214 槽）+ 1 TIAGeneralStrategy #120254（1 槽）；分属性 [150,3,61,1]；215/215 cid = 目标 class_id；无空引用。反向闭包={#119948,#119925}；前向闭包=3,295 对象 / 173 类（含 TUnitSpawnInfos 144、TUniteDescriptor 49、TUniteAuSolDescriptor 33、TMacroActionDescriptor_Test 14；不含任何 TEugB*；不含 T-34 #19914）。",
+    "策略链：GeneralStrategy → #120254（TIAGeneralStrategy，class 328，non-top；只有 StrategyName=776944135737、FirstGenerator=120500；无 TransitionList 属性）；#120500（TSequenceGeneratorDescriptor_Wargame，class 330，non-top）的 GeneratorList List[14] = 120639..120652（TMacroActionDescriptor_Test）；TestType 槽序 [1,2,3,4,6,7,10,8,9,5,13,11,12,14]（1..14 各一次），GenerationType=3、ProdProperties=[1,7]、TargetSelection=2；#120254 唯一入边来自 #119948.GeneralStrategy，#120500 唯一入边来自 #120254.FirstGenerator。",
+    "RTTI：re_rtti.txt:11848–11851 是 TPropertyTraits<TFastHashMap<TEnumTestType@IAStrat@IA@Eugen, evector<evector<refptr<TUnitSpawnInfos>>>>>（含 TTypedPropertyTraitsDico / TPropertyTraits<enum> / TAbstractTypedPropertyTraits<…,TEnumTestType>）；:12082 是 TPropertyFastAndDumbReadWriteField<同 map>；:12102 的 TestType 字段 trait 是 TPropertyFastAndDumbReadWriteField<W4Type@TEnumTestType@IAStrat@IA@Eugen>。:11987 是 TIASkirmishDescriptor；:12003–12004 是 TIASkirmishList / TSingleton；:11870–11873/:12087 是对 TIASkirmishDescriptor 的 refptr traits。",
+    "EXE 反射名字块（0x15f2d88–0x15f2f38）里 TIASkirmishDescriptor 的字段一共 9 个（NDF 6 个 + LimitationsByMission / IgnoredVersions / NationDeck）；TIASkirmishList 的 4 个字段中 NDF 少 IAStrategyOverrideByMap。注册函数 0x1073e40（对象 [0x2058cbc]）登记：LimitationsByMission +0x0c、GeneralStrategy +0x14、NationDeck +0x18、IgnoredVersions +0x1c、NoCrit +0x2c、NeverMiss +0x2d、UnitList +0x30、TargetList +0x38、FriendList +0x40；三张表用同一个工厂 0xff9d30，两个 Bool 用同一个 0x545460。类名 ctor xref 0x1046ad3。",
+    "EXE 只读字符串：NeverMiss 1、NoCrit 1、IATestAntiRegressionDescriptor 1、MissionAndUnitList_OnlyForTest 1、MissionAndFriendList_OnlyForTest 1、MissionAndTargetList_OnlyForTest 1、TEnumTestType 17、GeneralStrategy 115、LimitationsByMission 1、IgnoredVersions 1、IAStrategyOverrideByMap 1；IA_Test 0、SKIRMISH_TEST 0、Test_MissionAndUnitList 0（ASCII/UTF-16LE 均如此）。0x15f2f50 起的法文消息引用 『cf. IASkirmishDescriptors.ndf』。EXE 还有 TGDActionLaunchTestIABenchmark / TAbstractIABenchmarkManager / TActionIA_DumpTestResult / TCondition_AllUnitsInTestAreSupplied / TMacroAction_Test / TTreeGenerator_Test 等测试框架类名。",
+    "前档佐证：TUnitSpawnInfos 深档已验证 166 个 TUnitSpawnInfos、7 属性、唯一上游 TIASkirmishDescriptor 三表 + TEugBList；TMacroActionDescriptor_Test 深档已用 EXE 证明 TestType 是 TEnumTestType（1..14 各一次，#120500.GeneratorList 槽序）；TIAGeneralStrategy 深档确认 41 个策略中只有 TIASkirmishList/TIASkirmishDescriptor 是直接拥有者（22+18+1 槽）、#120254 是唯一 non-top；TEugBDico/TEugBList 深档确认 dico 镜像。",
+    "data/editor/project.json 对 TIASkirmishDescriptor、119948、TIASkirmishList、IATestAntiRegression、MissionAndUnitList、NeverMiss 均 0 命中；docs/modules/05-identity-logic.md、00-overview.md 0 命中；archive/research 4 个社区工具仓库 0 命中；web_search 无相关结果。"
+  ],
+  "sources": [
+    "docs/modules/DEEP_PLAN.md §2（深度档案必含字段；key_fields 必须覆盖全部声明属性）§1–§3",
+    "data/reports/schema_reference.json:27251–27342（TIASkirmishDescriptor）、:27150–27198（TIASkirmishList）；docs/UNIT_SCHEMA.md:611–612；docs/NDF_DATA_GRAMMAR.md:39–84, 229–248（对象/值类型、MapList、ObjectReference 弱指针）",
+    "core/ndf.py:238–310（对象读法、T_REFERENCE 折叠成目标类型、List/MapList 内联解析、Value.off 语义）；core/ndf_edit.py:18–89（NdfEditor.set_scalar：Bool/数值，不支持 MapList/List）；core/ndf_build.py:52–136（rebuild/clone_object）；core/ndf_explore.py:55–96（render）",
+    "docs/modules/deep/TEugBDicoPBaseClass.json 与 .md（§3 镜像、§4 入边、§6 编辑；15 key 与 dico 展开）",
+    "docs/modules/deep/TEugBListPBaseClass.md:129–131, 173–175, 199–202（102 个 unit wrapper / 166 spawn / #125925 空对象；三表与 dico 值相等；IAS 三表 214 条 / 144 distinct / 22 个只用 wrapper）",
+    "docs/modules/deep/TUnitSpawnInfos.json 与 .md:211–222, 325–328（166 spawn、7 属性、三表引用 150/61/3、144 distinct；TEnumTestType；dico；EXE 额外字段）",
+    "docs/modules/deep/TMacroActionDescriptor_Test.md:29–31, 57–61, 142–166（#120500 14×Test、TestType 1..14、TEnumTestType RTTI、14 Test 唯一链）与同 JSON 的 exe_analysis",
+    "docs/modules/deep/TIAGeneralStrategy.md:12, 30, 56, 127, 184–195, 297, 494（41 策略 / 30 distinct / #120254 唯一 non-top / 直接拥有者）；docs/modules/deep/TIAGeneralStrategyTransition.md:217–231, 306",
+    "docs/modules/deep/TSequenceGeneratorDescriptor_Wargame.md:251, 309, 345（#120500 唯一 non-top = 14×Test；#120254 的 FirstGenerator）",
+    "archive/shelved/reverse_engineering/re_rtti.txt:11848–11851, 11870–11873, 11987, 12003–12004, 12082, 12087, 12102（RTTI/traits/单例）",
+    "data/orig/WarGame3.exe.orig（只读，30,103,040 B，SHA-256 fe70e785b8961a4f579f49111d3f319863ace0170395471c984591b50482ecde）：名字块 0x15f2d88–0x15f2f38；注册函数 0x1073e40–0x1073f29；类名 ctor xref 0x1046ad3；法文串 0x15f2f50–0x15f3000；RTTI 串 0x1b61bc0 等 / 0x1b6e410–0x1b6e480",
+    "社区检索（2026-12-22）：archive/research 的 WGRD-Mod-Toolkit-src、rd_mod-src、WRG-Patcher-src、WGRD-Mod-Manager-src 对 TIASkirmishDescriptor/IATestAntiRegressionDescriptor/TIASkirmishList/NeverMiss/NoCrit/TEnumTestType/MissionAndUnitList/IA_Test/SKIRMISH_TEST/IASkirmishDescriptors 均 0 命中；docs/modules/05-identity-logic.md、00-overview.md 0 命中；web_search 上述关键词无 WGRD 相关结果",
+    "data/editor/project.json（TIASkirmishDescriptor / 119948 / TIASkirmishList / IATestAntiRegression / MissionAndUnitList / NeverMiss 均 0 命中）"
+  ],
+  "tests": [
+    {
+      "id": "IAS-T1-entry-and-scope",
+      "status": "not_run",
+      "what": "验证 #119948/#119925 是否只在 IA 反回归测试路径被读取。A=原版；B=clone_object(#119948) 得 D*，把 #119925.IATestAntiRegressionDescriptor 指向 D*，并在 D* 的 MissionAndUnitList key1 组0 中把 #120110 换成另一个合法 TUnitSpawnInfos（等长 OREF，保持结构；或 clone 一个 spawn）；C=不动 D*，只把 #119925.IATestAntiRegressionDescriptor 置空/换成无列表对象；分别跑（i）启用 IA_Test / IATestAntiRegression 的 AI 对 AI 固定地图/种子/难度 ≥3 次（ii）普通 AI vs AI skirmish。记录首波单位、测试输出/日志、崩溃。",
+      "result": "未执行（不启动游戏）。判读：B 的 IA_Test 行为变而普通对局不变 → 该支路专用于 IA 测试；C 在 IA_Test 下报错/变行为 → 入口经过 #119925；两个场景都不变 → 当前构建不读该支路或入口未触发。"
+    },
+    {
+      "id": "IAS-T2-testtype-mission-key-map",
+      "status": "not_run",
+      "what": "验证 TEnumTestType 的 key n 是否对应 TestType n。A=原版；B=clone #119948 为 D* 并接回 #119925，仅互换 D* 中 MissionAndUnitList 的 key1 与 key2 整个 value（List 层；如长度不同也可用结构相同的小 key 组，或重建 MapList 交换 entry），其余不动；C=clone #120500+相关 Test，把 GeneratorList 槽0 的 TestType 1→2，并让它与 B 独立；D=B+C。分别跑 IA_Test，观察 14 个 Test 结果/兵种名单是否跟着 key 走。",
+      "result": "未执行。判读：B 变 → key 选定场景；C 变 → TestType 决定场景；只有 B 有效而 C 无效 → TestType 不参与选表或另有映射；D 双向验证；都不变 → 读 dico/wrapper 或测试未跑。"
+    },
+    {
+      "id": "IAS-T3-nevermiss-nocrit",
+      "status": "not_run",
+      "what": "在副本分别把 NeverMiss=False、NoCrit=False、两者=False（用 ndf_edit.set_scalar，3 个副本），其余不动（不动 #119925、dico、spawn）；跑 IA_Test（固定地图/种子/难度）与普通 AI vs AI，各 ≥3 次；记录命中率（射击数 vs 命中数）、暴击事件/伤害分布、测试结果/日志。",
+      "result": "未执行。判读：只在 IA_Test 下命中率/暴击变化 → 确定是测试确定性开关；普通对局也变 → 常规读；完全不观察变化 → 当前构建不读或该字段另有语义（不能仅凭此否定）。"
+    },
+    {
+      "id": "IAS-T4-ias-vs-dico-read",
+      "status": "not_run",
+      "what": "验证运行时读 #119948 的三张表还是读 dico #125932（对应 TEugBDico 的 EDC-T1，但这次以本类为主体）。A=只在 #119948.MissionAndUnitList 的 key1 组0 OREF 上把 #120110 改成另一个等长合法 spawn（dico 不动；可用只被未用 wrapper 引用的 #125813 来避免其它表的连锁）；B=只改 #125932 的 key1 外层列表 #125933 槽0 的 wrapper #125810→#125808（IAS 不动；EDC-T1 同款）；C=原版。固定 IA_Test 运行对照。",
+      "result": "未执行。判读：A 变 B 不变 → 读 #119948；B 变 A 不变 → 读 dico；都变 → 两处都读或经过共享叶子（本实验不改共享 spawn，所以都变更可能是两处都读）；都不变 → 这套 OnlyForTest 在该运行路径未被读。"
+    },
+    {
+      "id": "IAS-T5-target-friend-role",
+      "status": "not_run",
+      "what": "验证 TargetList/FriendList 的用途与缺 key 行为。A=原版；B=在克隆描述符 D* 中把 MissionAndTargetList 的 key2 整条 value 置为空/删除，并接回 #119925；C=把 MissionAndFriendList 的 key14 删除；D=同时删 Target 与 Friend；分别跑 IA_Test，观察哪个 Test/阶段（例如 TestType=2 或 14）的兵种、目标选择、补给派遣结果改变。",
+      "result": "未执行。判读：B 只影响 key2 对应测试 → TargetList 是场景目标名单；C 影响 key14 测试 → FriendList 是友军名单；缺 key 被容忍/崩溃/回退空 → 说明默认缺省。若删了无变化 → 可能读 wrapper/dico 或引擎忽略。"
+    },
+    {
+      "id": "IAS-T6-empty-target-group",
+      "status": "not_run",
+      "what": "验证 Target key13 组0 空 List[] 的语义是否与 #125925 SKIRMISH_TEST_NoTarget_MoveSafely 对应。A=原版；B=克隆描述符 D*，把 Target key13 组0 由 [] 改为 [#125813]（取未用 wrapper AA_HighLvl_Company 的 spawn，等长扩 1 个 OREF）；C=仅把 #125925 克隆成带 Value 的 wrapper 并把它接入 dico key13（不改 #119948），跑 IA_Test MoveSafely 场景（TestType≈13）看是否无目标/是否报错。",
+      "result": "未执行。判读：B 改变结果 → 空组是有意义的 '无目标' 占位；C 影响 → wrapper/dico 的 NoTarget 测试路径也被读。若 B 引起崩溃/找不到目标 → 空组可能必须为空。二者都不变 → 数据未被该路径消费或该场景不走 key13。"
+    },
+    {
+      "id": "IAS-T7-maplist-writer-roundtrip",
+      "status": "not_run",
+      "what": "验证内联 MapList<List<List<OREF>>> 写入器与重建。写副本级序列化器：解析 #119948 的 6 属性记录（从 Ndf.data 17877356 起），对 MissionAndUnitList 删一个不关键 key（如 key15）或复制一个组；按 NDF 规则重写 OBJE（MapList 8B、entry key 8B、List 8B+items、OREF 16B、END 0xABABABAB），用 core.ndf_build.rebuild 替换 OBJE（其余 section 不改）生成整包；ndf.load 回读对象数/类/六属性/所有指针 cid；再跑一次空改动 round-trip 逐字节对照原记录。",
+      "result": "未执行。期望：序列化/重建可行且回读一致；再走游戏仅做加载校验（若不能触发测试）。注意现有 ndf_edit/NdfEditor 不支持 MapList/List，需自己写。"
+    },
+    {
+      "id": "IAS-T8-generalstrategy-required",
+      "status": "not_run",
+      "what": "验证 GeneralStrategy 的不可替代性。A=原版；B=克隆 #119948 为 D* 并把 GeneralStrategy 改指向一个普通策略（如 #119926 AI Attack，cid 仍 328；或 clone 一个普通策略）；C=在 D* 中把 GeneralStrategy 设为无效/null，看 IA_Test 加载行为；D=仅改 #120254.FirstGenerator 指向普通生成器或空 GeneratorList[0]（看 Test 链是否可缺）。各接回 #119925 跑 IA_Test 与普通 skirmish 对照。",
+      "result": "未执行。判读：B 普通策略能跑 IA_Test → GeneralStrategy 只负责策略选择，不是测试专属；C 崩溃/报错 → 字段必填；D 无 Test → 反回归依赖这 14 个 Test 宏。若都不变 → 该描述符未在当前构建读取。"
+    }
+  ],
+  "open_questions": [
+    "NeverMiss / NoCrit 的实际语义与消费者在哪里？仅有字段名和 Bool=True；未定位读取 offset +0x2c/+0x2d 的代码。是『所有攻击必中/无暴击』，还是别的测试开关？",
+    "IA_Test / IA 反回归测试怎么触发？#119925 是 top、0 入边、无 EXPR 的孤根；#119948 有 EXPR IA_Test，但 EXE 中 IA_Test / SKIRMISH_TEST / Test_MissionAndUnitList 均 0 命中；EXE 只有 TAbstractIABenchmarkManager / TGDActionLaunchTestIABenchmark 等框架类名。是否只存在于 QA/内部构建？命令行、菜单、脚本入口在哪？",
+    "TEnumTestType 的 15 个 key（1..15）各自代表什么测试组/地图/场景？NDF 与 EXE 没有枚举成员名；TestType 只有 1..14（#120500.GeneratorList），key15=MixedCompanies 没有对应 Test。TestType n ↔ Mission key n 是否成立（IAS-T2 未跑）？",
+    "三张表是否都真的用 TEnumTestType 作 key？RTTI 里只有一个 TFastHashMap<TEnumTestType, evector<evector<refptr<TUnitSpawnInfos>>>> trait；NDF 的 key 都是 Int32；EXE 对三属性用同一个工厂（强旁证但非逐字段 RTTI）。",
+    "MapList 的遍历顺序有无语义？存储序 1..11,14,12,13,15（dico 相同）既非数值序也非 TestType 槽序；是生成/插入顺序、hash 顺序，还是作者手动排序？",
+    "为什么 TargetList 只覆盖 [2,3,4,5,6,13,14]，FriendList 只有 key14？缺 key 是默认空、报错，还是这些测试不需要？",
+    "Target key13 组0 的空 List[] 是什么？是否就是 #125925 SKIRMISH_TEST_NoTarget_MoveSafely（props=[]，top-level EXPR，0 入边）被压缩掉后的占位？",
+    "为什么只用了 89/102 个 unit wrapper（66+21+2，互不重叠），剩 13 个 / 22 个 spawn 无任何表引用（只用 EXPR 名存在）？它们是给其它未在 NDF 定义的测试用、还是废弃数据？",
+    "为什么三表的值序列与 wrapper 完全相同，却不直接引用 wrapper？是谁生成的（工具/手写）？为什么只有 MissionAndUnitList 有 TEugBDicoPBaseClass #125932（Test_MissionAndUnitList）镜像，而 Target/Friend 没有？",
+    "运行时读 #119948 的三张表，还是读 dico #125932 的 wrapper 展开（两者结构不同、只共享 115 叶子）？还是两者都读？",
+    "EXE 注册了 9 个字段而 NDF 只有 6 个：LimitationsByMission(+0x0c)、IgnoredVersions(+0x1c)、NationDeck(+0x18)（以及 TIASkirmishList.IAStrategyOverrideByMap）是什么类型/默认/语义？是 schema 版本差、未来字段还是另一平台/另一版本的残留？",
+    "EXE 法文消息引用的 IASkirmishDescriptors.ndf 是否是这些对象的原始 NDF 源文件？源码里的字段/注释/枚举名已丢失，能否从其它版本/平台的文件反推？",
+    "为什么 #119948 的 id 落在 TIAGeneralStrategy 119926–119955 的连续区间内（119947/119949 都是策略）？它是被插进这个策略块的（生成/导入顺序）？",
+    "前向闭包看到 49 个 TUniteDescriptor + 33 个 TUniteAuSolDescriptor + 大量模块/资源（3,295 对象 / 173 类）；但这些只是 TUnitSpawnInfos.Descriptor 的间接可达对象。有没有单位或单位模板反过来引用 #119948 的路径？目前反图闭包只有 #119925，看起来没有。",
+    "dico 的 15 个 TEugBInteger key 与 #119948 的 Int32 key 同值同序，但类型系统不同；如果运行时按 enum 查找，多出来的 key15/某些 key 或重复 key 如何处理？",
+    "MissionAnd* 的『Mission』部分具体指什么（MissionAndUnitList 是『mission + unit』还是『mission units』的断词）？字段命名之外没有注释，是否存在更精确的语义（如 mission 关卡 vs target/friend 角色）？",
+    "NDF 只有 everything.ndfbin 这一个数据库；其它 DLC/平台/旧版本是否还有 TIASkirmishDescriptor 实例或不同的三表内容？"
+  ],
+  "dossier_author": "deep-ia-skirmishdesc",
+  "updated": "2026-12-22"
+}

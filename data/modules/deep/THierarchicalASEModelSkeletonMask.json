@@ -1,0 +1,612 @@
+{
+  "class": "THierarchicalASEModelSkeletonMask",
+  "title_zh": "层级 ASE 模型骨架掩码（GDC 动画分层骨骼蒙版）",
+  "status": "needs_user",
+  "confidence": "确定",
+  "confidence_note": "6 个对象的 id、字段、类型、值分布、入边/出边、可达性均从 data/ndf/everything.ndfbin 全量只读重算，并与 data/reports/schema_reference.json 逐条一致；『上/下半身两层 + 乘员全身』的用途由 Mask 边 × FastAccesKey.Mask 交叉、Weights 互补数值、AnimationSlot=1 只在 TOP 三个独立事实共同支持。MaskUnionCode 的具体位义及其与 AnimationSlot/Weights/DefaultWeight 的精确混合公式是从数据推断，未实机验证，见 open_questions。",
+  "class_index": 234,
+  "declared_property_ids": {
+    "Weights": 1412,
+    "MaskUnionCode": 1413,
+    "AnimationSlot": 1414,
+    "DefaultWeight": 1418
+  },
+  "summary": "THierarchicalASEModelSkeletonMask 是 GDC 步兵/乘员动画的分层骨骼蒙版：6 个顶层对象，用 MaskUnionCode（0xFF00 上体 / 0x00FF 下体 / 0xFFFF 全身）选域，用 Weights（骨名→Float32 权重 MapList）或 DefaultWeight=1.0 决定一条 clip 对骨架各节的影响。它只被 TGfxDescriptorAnimation.Mask 引用（309 条边，3 个被用，另 3 个零入边），是 1,122/2,204 个单位动画的共享资源。",
+  "what_it_does": "THierarchicalASEModelSkeletonMask 是 GDC 步兵/乘员动画链里的『分层骨骼蒙版』资源，本身不是模块、不被单位直接引用，也没有任何出向 ObjectReference。每个 TGfxDescriptorAnimation 的 Mask 字段指向它：上半身 clip（FastAccesKey.Mask=TOP，153 个 gfx）用 #108520（MaskUnionCode=0xFF00、AnimationSlot=1、31 个上半身骨权重），下半身 clip（BOTTOM，150 个 gfx）用 #108522（0x00FF、14 个下半身骨权重），6 个乘员 STAND clip（Driver/Tireur/Pilot 的 TOP+BOTTOM）不分上下都指向全身 #112363（0xFFFF、DefaultWeight=1.0、无 Weights）。两组半身权重只在 5 个中轴骨上重叠但数值互补（Bip01 0 vs 1；Pelvis/Spine/Spine1 1 vs 0；Xtra01 0.5 vs 0.5），加上 0xFF00/0x00FF 与只有 #108520 写出 AnimationSlot=1，构成『槽 0 下半身 + 槽 1 上半身叠加』两层动画分工的直接数据证据。引擎播放时按这些蒙版/权重把上、下两条 clip 混合到骨架；具体位运算与归一化未实测（推断）。",
+  "how_to_use": "① 定位：步兵班走 Unit_CHI_85_Riflemen #18880 → Modules['GroupeCombat'] → TModuleSelector #22496 → TGroupeCombatModuleDescriptor #35973 → Behaviour #48544 → AnimationFastAccessor #61446 → TMultipleResourceAnimationMapHolder #82687 → TResourceAnimationMapHolder #95221 → t_course → gfx #102937 → Mask #108520（同叶 b_course #102938 → #108522）。乘员走 Unit_AR59_M40A1_ITA #18699 → ApparenceModel #21385 → carrier #34902 → template #47706 → SubDepiction #59727 → template #81681 → operator #94634 → accessor #103331 → multiple #108768 → leaf #111301 → t_stand → gfx #111976 → Mask #112363。\n② 只换动画片段/状态：不要动本类（直接改叶子 TResourceAnimationMapHolder 的 MapList 值或换 TGfxDescriptorAnimation 指针即可）。要改某条动画的蒙版/权重：先 clone 该 TGfxDescriptorAnimation（很多被数百 holder 共享），再 clone 想改的 mask 对象，改 clone 的字段，令 clone gfx.Mask 指向 clone mask，最后让目标叶 MapList 值指向 clone gfx；要只影响一个单位还需 clone 整条行为→accessor→multiple→叶或 clone 单位。\n③ 改上/下半身：三个字段成套改。上半身 = #108520 模式（MaskUnionCode 0xFF00 + AnimationSlot 1 + 31 个上体权重）；下半身 = #108522 模式（0x00FF + 不写 AnimationSlot + 14 个下体权重）；全身 = #112363 模式（0xFFFF + DefaultWeight 1.0 + 不写 Weights）或 #114614 模式（0xFFFF + 显式 40 个骨权重全 1.0、不写 DefaultWeight；该对象原版无入边）。只改其中一项预计会半失效或破坏混合。\n④ 权重：Weights 是 MapList（TableString 骨名 → Float32），键要逐字等于骨架节点名（如 'Bip01 L UpperArm'，大小写/空格敏感），1.0 全驱动、0.5 半权重、0.0 屏蔽。TOP 原版为 29×1.0、1×0.0、1×0.5；BOTTOM 为 10×1.0、3×0.0、1×0.5。优先只改已有键的值；要加/删键时同时考虑未列骨的 DefaultWeight（原版未见显式 0.0，语义见 open_questions）。\n⑤ 共享与克隆：#108520 被 153 个 gfx 用、#108522 150、#112363 6；影响 1,124+25 个 holder（并集 1,149 = 全库）与 1,122 个单位。原版 3 个零入边对象（#114614/#114615/#114616）可当作全身 mask 的写法模板，但引擎是否接受未验证。\n⑥ 本类没有 ClassNameForDebug/_ShortDatabaseName，只能按 id 或上游 gfx 文件名/状态键定位；core/deep_clone.py 的 CLONE_CLASSES 不含本类及动画链，需要手工逐层 clone 并重接。\n⑦ 实验/验证走 lead 的统一测试通道；子 Agent 不启动游戏。",
+  "key_fields": [
+    {
+      "name": "Weights",
+      "type": "MapList（键 TableString 骨名 → 值 Float32）",
+      "meaning": "逐骨动画混合权重：骨名是骨架 pivot 名（如 'Bip01 Pelvis'、'Bip01 L UpperArm'）；0.0=这条 clip 不驱动该骨，1.0=全驱动，0.5=半权重（用于过渡/共享中轴）。TOP 与 BOTTOM 权重表在 5 个中轴骨上重叠但数值互补，是把一条全身 clip 拆成上、下两层并叠加的关键。Weights 的键不是 ObjectReference（无出边）。",
+      "typical": "3/6 填充：仅 #108520（31 对）、#108522（14 对）、#114614（40 对）；其余 3 个不写。值全为 Float32：TOP 31 对 = 29×1.0 + 1×0.0（Bip01）+ 1×0.5（Bip01 Xtra01）；BOTTOM 14 对 = 10×1.0 + 3×0.0（Bip01 Pelvis、Bip01 Spine、Bip01 Spine1）+ 1×0.5（Bip01 Xtra01）；#114614 40 对全 1.0，且 40 个键恰为 TOP∪BOTTOM（31+14−5 交集=40）。",
+      "edit_tip": "先 clone mask 再改。骨名严格用带空格的 'Bip01 ...' 形式（全库 40 个 distinct 键；'Arme_1/Arme_2'、'FX_Tir_01/02'、'Bip01 Footsteps' 是挂点/特效/脚步骨），不要写 index 或 transform 名。改 TOP 时别遗漏 'Bip01'=0.0 与 'Bip01 Xtra01'=0.5 的意图；改 BOTTOM 时 Pelvis/Spine/Spine1=0.0。删除 Weights 之前先设 DefaultWeight，否则未列骨当前推断为 0（见 open_questions）。"
+    },
+    {
+      "name": "MaskUnionCode",
+      "type": "UInt32（原版只用低 16 位）",
+      "meaning": "上半身/下半身/全身的蒙版域码。原版只有三种：0xFF00=上半身、0x00FF=下半身、0xFFFF=全身。它与 Weights 配套：MaskUnionCode 选择动画层/域，Weights 决定域内每骨的实际权重。0xFF00 总是与 AnimationSlot=1 同现（TOP），0x00FF/0xFFFF 则不写槽位；可推测低字节是槽 0（下半身）的域、高字节是槽 1（上半身）的域，但每个 bit 对应哪些骨没有公开资料。",
+      "typical": "6/6 填充，无缺省：#108520=65280（0xFF00）；#108522=255（0x00FF）；#112363/#114614/#114615/#114616=65535（0xFFFF）。除此之外全库无第四种值。",
+      "edit_tip": "不要把它当成『骨骼数』或骨骼 ID 列表，也别写超出 0xFFFF 的高位。改它必须与 AnimationSlot、Weights/DefaultWeight 成套：例如把 #108520 的 0xFF00 改成 0x00FF 但保留上半身权重与槽 1，预期会选错层或失效（未实测）。最稳是整对象 clone 并只改 gfx.Mask 指针；原地改会波及 153 个 gfx。"
+    },
+    {
+      "name": "AnimationSlot",
+      "type": "UInt32",
+      "meaning": "动画层/槽位号。缺省（不写）按 0 理解；原版只有上半身 #108520 显式写 1。这是『下半身在槽 0 打底、上半身 clip 在槽 1 叠加』的最直接数据证据。是否只有 0/1 两槽、槽 1 是覆盖还是加权叠加，均未实测。",
+      "typical": "1/6 填充：#108520=1；其余 5 个不写（#108522、#112363、#114614/#114615/#114616，按 UInt32 缺省=0 读）。",
+      "edit_tip": "只应给『要作为上层叠加的上半身 mask』写 1。克隆 #108520 后把它 1→0（或删掉）是验证点 T-MASK-04；不要给下半身/全身 clip 随意加 1（可能抢槽/覆盖）。"
+    },
+    {
+      "name": "DefaultWeight",
+      "type": "Float32",
+      "meaning": "没有在 Weights 中列出的骨的默认权重。三个写了它的对象都没有 Weights：0xFFFF + DefaultWeight=1.0 表示全身所有骨（含未列名者）都按 1.0 驱动；TOP/BOTTOM 不写 DefaultWeight 且不驱动未列骨，即缺省推断为 0。也可视为 Weights 缺失时的回退权重，具体是『Weights 不存在时全用默认』还是『Weights 未列骨用默认』，静态数据无法区分。",
+      "typical": "3/6 填充且全部 = 1.0：#112363、#114615、#114616。其余 3 个（#108520、#108522、#114614）缺省。",
+      "edit_tip": "全身蒙版才写 1.0；半身 mask 别加（否则未列出的腿/上身会被意外打开）。原版没有 0.0 的显式先例；若确实要显式关闭未列骨，可测 DefaultWeight 0.0（T-MASK-05）。同时保留半身 Weights 与 DefaultWeight=1.0 的组合原版不存在。"
+    }
+  ],
+  "distribution": {
+    "objects": 6,
+    "declared_properties": 4,
+    "fill": {
+      "MaskUnionCode": "6/6",
+      "DefaultWeight": "3/6",
+      "Weights": "3/6",
+      "AnimationSlot": "1/6"
+    },
+    "property_combos": {
+      "Weights + MaskUnionCode + AnimationSlot (#108520)": 1,
+      "Weights + MaskUnionCode (#108522, #114614)": 2,
+      "MaskUnionCode + DefaultWeight (#112363, #114615, #114616)": 3
+    },
+    "mask_union_code_values": {
+      "65280 (0xFF00)": 1,
+      "255 (0x00FF)": 1,
+      "65535 (0xFFFF)": 4
+    },
+    "animation_slot_values": {
+      "1": 1,
+      "absent": 5
+    },
+    "weights_lengths": {
+      "31": "#108520",
+      "14": "#108522",
+      "40": "#114614",
+      "absent": "#112363, #114615, #114616"
+    },
+    "all_top_level": "6/6（TOPO 标记均为 toplevel；编译库共 30,258/126,019 个 top-level 对象）",
+    "debug_name": "6/6 无 ClassNameForDebug、无 _ShortDatabaseName",
+    "id_contiguity": "6 个 id = 108520/108522/112363/114614/114615/114616，不连续。邻接：108519 TTimelyReceiverFactoryCarrier，108521/108523 TGdcFastAccessKey（与 mask 成对交替），112362 TActionCall，112364 TResourceMultiMaterialMesh，114613 TResourceMultiMaterialMesh，114617 TSubDepiction。"
+  },
+  "instances": [
+    {
+      "id": 108520,
+      "role": "上半身 TOP 蒙版（被用）",
+      "mask_union_code": 65280,
+      "mask_union_code_hex": "0xFF00",
+      "animation_slot": 1,
+      "default_weight": null,
+      "weights_count": 31,
+      "weights_values": "29×1.0, 1×0.0 (Bip01), 1×0.5 (Bip01 Xtra01)",
+      "in_degree": 153,
+      "gfx_context": "holder 134（133 仅 holder + 1 与 orphan tree 共用）；tree-only 19",
+      "reachable_holders": 1124,
+      "reachable_units": 372,
+      "reachable_tree_nodes": 39,
+      "examples": "#102977 t_stand (STAND/TOP, Fusilier_stand); #102937 t_course (COURSE/TOP, Fusilier_course); gfx 114366-114444 中的 _replace/_special 也多有引用"
+    },
+    {
+      "id": 108522,
+      "role": "下半身 BOTTOM 蒙版（被用）",
+      "mask_union_code": 255,
+      "mask_union_code_hex": "0x00FF",
+      "animation_slot": null,
+      "default_weight": null,
+      "weights_count": 14,
+      "weights_values": "10×1.0, 3×0.0 (Bip01 Pelvis/Spine/Spine1), 1×0.5 (Bip01 Xtra01)",
+      "in_degree": 150,
+      "gfx_context": "holder 133（132 仅 holder + 1 与 orphan tree 共用）；tree-only 17",
+      "reachable_holders": 1124,
+      "reachable_units": 372,
+      "reachable_tree_nodes": 25,
+      "examples": "#102978 b_stand (STAND/BOTTOM, Fusilier_stand); #102938 b_course (COURSE/BOTTOM, Fusilier_course)"
+    },
+    {
+      "id": 112363,
+      "role": "乘员全身蒙版（被用；6 个乘员 STAND gfx 共用）",
+      "mask_union_code": 65535,
+      "mask_union_code_hex": "0xFFFF",
+      "animation_slot": null,
+      "default_weight": 1.0,
+      "weights_count": null,
+      "weights_values": "缺省 Weights → DefaultWeight=1.0 覆盖全身",
+      "in_degree": 6,
+      "gfx_context": "holder 6（全部；无 tree 引用）",
+      "reachable_holders": 25,
+      "reachable_units": 962,
+      "reachable_tree_nodes": 0,
+      "examples": "#111976/#111977 Driver_Stand；#112042/#112043 Tireur_Debout；#112160/#112161 Pilot_Stand（三对均 FastAccesKey #108562 TOP / #108563 BOTTOM、Key STAND）"
+    },
+    {
+      "id": 114614,
+      "role": "未引用：显式全骨权重的全身蒙版",
+      "mask_union_code": 65535,
+      "mask_union_code_hex": "0xFFFF",
+      "animation_slot": null,
+      "default_weight": null,
+      "weights_count": 40,
+      "weights_values": "40×1.0；40 个键恰为 #108520 ∪ #108522 的全部键",
+      "in_degree": 0,
+      "gfx_context": "无",
+      "reachable_holders": 0,
+      "reachable_units": 0,
+      "reachable_tree_nodes": 0,
+      "examples": "无；可当『显式权重版全身 mask』写法模板（未接入）"
+    },
+    {
+      "id": 114615,
+      "role": "未引用：DefaultWeight 全身蒙版（与 #112363 同形）",
+      "mask_union_code": 65535,
+      "mask_union_code_hex": "0xFFFF",
+      "animation_slot": null,
+      "default_weight": 1.0,
+      "weights_count": null,
+      "weights_values": "缺省 Weights，DefaultWeight=1.0",
+      "in_degree": 0,
+      "gfx_context": "无",
+      "reachable_holders": 0,
+      "reachable_units": 0,
+      "reachable_tree_nodes": 0,
+      "examples": "无"
+    },
+    {
+      "id": 114616,
+      "role": "未引用：DefaultWeight 全身蒙版（与 #112363 同形）",
+      "mask_union_code": 65535,
+      "mask_union_code_hex": "0xFFFF",
+      "animation_slot": null,
+      "default_weight": 1.0,
+      "weights_count": null,
+      "weights_values": "缺省 Weights，DefaultWeight=1.0",
+      "in_degree": 0,
+      "gfx_context": "无",
+      "reachable_holders": 0,
+      "reachable_units": 0,
+      "reachable_tree_nodes": 0,
+      "examples": "无"
+    }
+  ],
+  "weight_analysis": {
+    "raw_types": "Weights 每个实例都是 MapList，键 TableString（STRG 下标）→ 值 Float32；解析后 31/14/40 对均无其它类型。RTTI 旁证：THierarchicalASEModelSkeletonMask 后面的 ITypedProperty 是 TContiguousVectorWithInSituStorage<EugPair<TEugString,float>>（re_rtti.txt L15354 附近，MSVC 名尾 'M' = float）",
+    "top_108520": {
+      "Bip01": 0.0,
+      "Bip01 Pelvis": 1.0,
+      "Bip01 Spine": 1.0,
+      "Bip01 Spine1": 1.0,
+      "Bip01 Xtra01": 0.5,
+      "Bip01 Neck": 1.0,
+      "Bip01 Head": 1.0,
+      "Bip01 L Clavicle": 1.0,
+      "Bip01 R Clavicle": 1.0,
+      "Bip01 L UpperArm": 1.0,
+      "Bip01 R UpperArm": 1.0,
+      "Bip01 L Forearm": 1.0,
+      "Bip01 R Forearm": 1.0,
+      "Bip01 L Hand": 1.0,
+      "Bip01 R Hand": 1.0,
+      "Bip01 L Finger0": 1.0,
+      "Bip01 L Finger1": 1.0,
+      "Bip01 L Finger2": 1.0,
+      "Bip01 R Finger0": 1.0,
+      "Bip01 R Finger1": 1.0,
+      "Bip01 R Finger2": 1.0,
+      "Arme_1": 1.0,
+      "Arme_2": 1.0,
+      "Bip01 L Finger01": 1.0,
+      "Bip01 L Finger11": 1.0,
+      "Bip01 L Finger21": 1.0,
+      "Bip01 R Finger01": 1.0,
+      "Bip01 R Finger11": 1.0,
+      "Bip01 R Finger21": 1.0,
+      "FX_Tir_01": 1.0,
+      "FX_Tir_02": 1.0
+    },
+    "bottom_108522": {
+      "Bip01": 1.0,
+      "Bip01 Pelvis": 0.0,
+      "Bip01 Spine": 0.0,
+      "Bip01 Spine1": 0.0,
+      "Bip01 Xtra01": 0.5,
+      "Bip01 Footsteps": 1.0,
+      "Bip01 L Thigh": 1.0,
+      "Bip01 R Thigh": 1.0,
+      "Bip01 L Calf": 1.0,
+      "Bip01 R Calf": 1.0,
+      "Bip01 L Foot": 1.0,
+      "Bip01 R Foot": 1.0,
+      "Bip01 L Toe0": 1.0,
+      "Bip01 R Toe0": 1.0
+    },
+    "union_114614_keys_40_all_1.0": [
+      "Arme_1",
+      "Arme_2",
+      "Bip01",
+      "Bip01 Footsteps",
+      "Bip01 Head",
+      "Bip01 L Calf",
+      "Bip01 L Clavicle",
+      "Bip01 L Finger0",
+      "Bip01 L Finger01",
+      "Bip01 L Finger1",
+      "Bip01 L Finger11",
+      "Bip01 L Finger2",
+      "Bip01 L Finger21",
+      "Bip01 L Foot",
+      "Bip01 L Forearm",
+      "Bip01 L Hand",
+      "Bip01 L Thigh",
+      "Bip01 L Toe0",
+      "Bip01 L UpperArm",
+      "Bip01 Neck",
+      "Bip01 Pelvis",
+      "Bip01 R Calf",
+      "Bip01 R Clavicle",
+      "Bip01 R Finger0",
+      "Bip01 R Finger01",
+      "Bip01 R Finger1",
+      "Bip01 R Finger11",
+      "Bip01 R Finger2",
+      "Bip01 R Finger21",
+      "Bip01 R Foot",
+      "Bip01 R Forearm",
+      "Bip01 R Hand",
+      "Bip01 R Thigh",
+      "Bip01 R Toe0",
+      "Bip01 R UpperArm",
+      "Bip01 Spine",
+      "Bip01 Spine1",
+      "Bip01 Xtra01",
+      "FX_Tir_01",
+      "FX_Tir_02"
+    ],
+    "value_counts": {
+      "108520": {
+        "1.0": 29,
+        "0.0": 1,
+        "0.5": 1
+      },
+      "108522": {
+        "1.0": 10,
+        "0.0": 3,
+        "0.5": 1
+      },
+      "114614": {
+        "1.0": 40
+      }
+    },
+    "set_relations": {
+      "intersection_top_bottom": [
+        "Bip01",
+        "Bip01 Pelvis",
+        "Bip01 Spine",
+        "Bip01 Spine1",
+        "Bip01 Xtra01"
+      ],
+      "only_top": 26,
+      "only_bottom": 9,
+      "union_count": 40,
+      "unused_114614_equals_union": true
+    },
+    "reading": "TOP 独有 26 骨=颈/头/锁骨/上臂/前臂/手/手指/Arme_1/2/FX_Tir_01/02；BOTTOM 独有 9 骨=Footsteps/大腿/小腿/脚/脚趾；5 个交集骨是躯干中轴，按 0/0.5/1 的互补权重切分。这个模式与『上、下半身两层共享一根骨架并按骨权重混合』完全吻合。"
+  },
+  "relations": {
+    "references": [],
+    "reference_note": "本类无任何 ObjectReference 出边：6/6 对象扫描出 0 条。Weights 的键是 TableString（STRG 下标）不是引用；MaskUnionCode/AnimationSlot/DefaultWeight 是标量。",
+    "referenced_by": [
+      "TGfxDescriptorAnimation.Mask：全库唯一引用者，309 条入边（309 个源对象）= #108520 153 + #108522 150 + #112363 6；#114614/#114615/#114616 0 入边。全库没有其它类/字段指向本类。"
+    ],
+    "inbound": {
+      "total_edges": 309,
+      "distinct_sources": 309,
+      "by_source_class": {
+        "TGfxDescriptorAnimation": 309
+      },
+      "by_target": {
+        "108520": 153,
+        "108522": 150,
+        "112363": 6,
+        "114614": 0,
+        "114615": 0,
+        "114616": 0
+      }
+    },
+    "outbound_edges": 0,
+    "chains": {
+      "standard_infantry": "Unit_CHI_85_Riflemen #18880 → Modules['GroupeCombat'] → TModuleSelector #22496 → TGroupeCombatModuleDescriptor #35973 → BehaviourDescriptor #48544 → AnimationFastAccessor #61446 → ResourceAnimationHolder #82687 (TMultipleResourceAnimationMapHolder) → ResourceAnimationsList[1] #95221 → ResourceAnimations['t_course'] #102937 → Mask #108520；同叶 'b_course' #102938 → #108522。t_stand #102977 → #108520，b_stand #102978 → #108522。",
+      "crew": "Unit_AR59_M40A1_ITA #18699 → ApparenceModel #21385 → carrier #34902 → DepictionTemplate #47706 → SubDepictions[0] #59727 → Depiction #81681 → Operators[0] #94634 (biped/STAND) → AnimationFastAccessor #103331 → Multiple #108768 → ResourceAnimationsList[0] #111301 → t_stand #111976 → Mask #112363。",
+      "runtime_rtti": "archive/shelved/reverse_engineering/re_rtti.txt 里另有引擎类 THierarchicalASEModelSkeleton（L15352）、THierarchicalASEModelController（L1970）以及 TPropertyTraits<refptr<const THierarchicalASEModelSkeleton>>（L15331）；它们不是 NDF 类。"
+    },
+    "reachability": {
+      "unit_total": 2204,
+      "units_reaching_any_used_mask": 1122,
+      "by_mask": {
+        "108520": {
+          "units": 372,
+          "holders": 1124,
+          "tree_nodes": 39,
+          "objects_that_reach": 7024
+        },
+        "108522": {
+          "units": 372,
+          "holders": 1124,
+          "tree_nodes": 25,
+          "objects_that_reach": 7007
+        },
+        "112363": {
+          "units": 962,
+          "holders": 25,
+          "tree_nodes": 0,
+          "objects_that_reach": 5949
+        },
+        "114614": {
+          "units": 0,
+          "holders": 0,
+          "tree_nodes": 0,
+          "objects_that_reach": 1
+        },
+        "114615": {
+          "units": 0,
+          "holders": 0,
+          "tree_nodes": 0,
+          "objects_that_reach": 1
+        },
+        "114616": {
+          "units": 0,
+          "holders": 0,
+          "tree_nodes": 0,
+          "objects_that_reach": 1
+        }
+      },
+      "unit_set_notes": "#108520 与 #108522 可达的单位集合完全相同（各 372）。与 #112363（962）交集 212；只用 #112363 的 750；372+750=1122。",
+      "holder_notes": "#108520/#108522 各可达 1,124 个不同 TResourceAnimationMapHolder；#112363 可达 25 个；三者的并集 = 1,149 = 全库全部 holder。",
+      "tree_notes": "39 个 TDepictionAnimationTreeNode 全部是未接线孤儿：无 TUniteAuSolDescriptor / TDepictionTemplate 祖先，根 #114509 无入边。它们还会让 #108520 可达 39 个节点、#108522 可达 25 个节点。",
+      "t34": "Unit_T34B #19913 / Unit_T34_85M #19914 / Unit_T34_85M1 #19915 各自 295 个可达对象中，本类、TGfxDescriptorAnimation、TGdcFastAccessKey 均为 0（gfx 0 个）；载具完全不走这条 GDC 步兵/乘员动画链。"
+    }
+  },
+  "gfx_mask_cross_table": {
+    "TOP × #108520": 153,
+    "TOP × #108522": 0,
+    "TOP × #112363": 3,
+    "BOTTOM × #108520": 0,
+    "BOTTOM × #108522": 150,
+    "BOTTOM × #112363": 3,
+    "other": 0,
+    "note": "由 309 个 TGfxDescriptorAnimation 的 Mask 目标 × FastAccesKey.Mask（TOP/BOTTOM）交叉得出。乘员 6 个 gfx 的 FastAccesKey.Mask 仍是 TOP/BOTTOM（按 Key=STAND 查找），但 Mask 指针用了全身 #112363。"
+  },
+  "sharing": {
+    "rule": "全局共享对象；没有原地安全修改。改字段前先 clone 并重接指针。",
+    "mask_usage": {
+      "108520": "153 gfx = holder-used 134（133 仅 holder + 1 与树共用）+ tree-only 19；可达 1,124 holder / 372 单位 / 39 tree 节点",
+      "108522": "150 gfx = holder-used 133（132 仅 holder + 1 与树共用）+ tree-only 17；可达 1,124 holder / 372 单位 / 25 tree 节点",
+      "112363": "6 gfx（全部 holder-used）；可达 25 holder / 962 单位",
+      "114614_114615_114616": "0 gfx / 0 holder / 0 单位 / 0 tree"
+    },
+    "gfx_use_context_totals": {
+      "holder_only": 271,
+      "holder_and_tree_shared": 2,
+      "tree_only": 36,
+      "holder_used_total": 273
+    },
+    "gfx_share_note": "309 个 gfx 中 273 个在 holder 链上被单位间接使用，36 个只在未接线 tree 中，2 个（#102977/#102978）两边共用。原地改 #108520 的 153 个 gfx 全部受影响：#108520 反图内 1,124 个 holder 与 372 个单位；#108522 同理；#112363 波及 25 holder / 962 单位。",
+    "unit_overlap": "用上/下半身的 372 单位中 212 也同时有乘员链（#112363）；另有 750 单位只到 #112363。",
+    "orphan_note": "3 个未引用 mask 不是真实使用的配置；#114614 的 40 键是全骨权重枚举，#114615/#114616 与 #112363 的字段完全同形。"
+  },
+  "samples": [
+    {
+      "mask": 108520,
+      "gfx": 102977,
+      "holder": 95221,
+      "map_key": "t_stand",
+      "file": "GameData:/Assets/3D/Units/Common/Fusilier_stand.Ase2NdfBin",
+      "fastacceskey": 108562,
+      "fk_key": "STAND",
+      "fk_mask": "TOP",
+      "play_in_loop": true
+    },
+    {
+      "mask": 108522,
+      "gfx": 102978,
+      "holder": 95221,
+      "map_key": "b_stand",
+      "file": "GameData:/Assets/3D/Units/Common/Fusilier_stand.Ase2NdfBin",
+      "fastacceskey": 108563,
+      "fk_key": "STAND",
+      "fk_mask": "BOTTOM",
+      "play_in_loop": true
+    },
+    {
+      "mask": 108520,
+      "gfx": 102937,
+      "holder": 95221,
+      "map_key": "t_course",
+      "file": "GameData:/Assets/3D/Units/Common/Fusilier_course.Ase2NdfBin",
+      "fastacceskey": 108521,
+      "fk_key": "COURSE",
+      "fk_mask": "TOP",
+      "play_in_loop": true
+    },
+    {
+      "mask": 108522,
+      "gfx": 102938,
+      "holder": 95221,
+      "map_key": "b_course",
+      "file": "GameData:/Assets/3D/Units/Common/Fusilier_course.Ase2NdfBin",
+      "fastacceskey": 108523,
+      "fk_key": "COURSE",
+      "fk_mask": "BOTTOM",
+      "play_in_loop": true
+    },
+    {
+      "mask": 112363,
+      "gfx": 111976,
+      "holder": 111301,
+      "map_key": "t_stand",
+      "file": "GameData:/Assets/3D/Units/Common/Driver/Driver_Stand.Ase2NdfBin",
+      "fastacceskey": 108562,
+      "fk_key": "STAND",
+      "fk_mask": "TOP",
+      "play_in_loop": true
+    },
+    {
+      "mask": 112363,
+      "gfx": 111977,
+      "holder": 111301,
+      "map_key": "b_stand",
+      "file": "GameData:/Assets/3D/Units/Common/Driver/Driver_Stand.Ase2NdfBin",
+      "fastacceskey": 108563,
+      "fk_key": "STAND",
+      "fk_mask": "BOTTOM",
+      "play_in_loop": true
+    }
+  ],
+  "evidence": [
+    "schema 对照：data/reports/schema_reference.json → THierarchicalASEModelSkeletonMask = objects 6；4 个 prop：MaskUnionCode(UInt32, used 6/6, samples 65280/255/65535)、DefaultWeight(Float32, 3/6, 1.0)、Weights(MapList, 3/6, MapList[31]/[14]/[40])、AnimationSlot(UInt32, 1/6, 1)。本轮从 everything.ndfbin 重算 126,019 对象 / 375 类 / 1,996 properties / 30,362 strings / 385,763 条 ObjectReference，逐条一致；类索引 234，属性 id 1412 Weights、1413 MaskUnionCode、1414 AnimationSlot、1418 DefaultWeight（1415–1417 是 TGdcFastAccessKey 的 Key/Mask/Variant，说明类边界）。",
+    "对象全集与形态：仅 6 个，#108520、#108522、#112363、#114614、#114615、#114616；6/6 top-level，无 ClassNameForDebug、无 _ShortDatabaseName、无额外字段。字段组合：3 字段 ×1（#108520: Weights+MaskUnionCode+AnimationSlot）；2 字段 ×5（#108522/#114614: Weights+MaskUnionCode；#112363/#114615/#114616: MaskUnionCode+DefaultWeight）。全部字段都属声明属性（越界 0）。原始类型：Weights=MapList(键 TableString、值 Float32)、MaskUnionCode=UInt32、AnimationSlot=UInt32、DefaultWeight=Float32。",
+    "Weights 全量：3 个实例共 85 对；31 对（#108520）=29×1.0 + Bip01=0.0 + Bip01 Xtra01=0.5；14 对（#108522）=10×1.0 + Bip01 Pelvis/Spine/Spine1=0.0 + Bip01 Xtra01=0.5；40 对（#114614）全 1.0 且键集合恰等于前两者并集（交集 5：Bip01、Bip01 Pelvis、Bip01 Spine、Bip01 Spine1、Bip01 Xtra01；只有 TOP 26、只有 BOTTOM 9；全部 distinct 键 40）。#112363/#114615/#114616 不写 Weights。",
+    "出边/入边：全库 385,763 条 ObjectReference 递归扫描（List/MapList/Map）后，6 个对象的出边 0。反向扫描入边 309 条、309 个源对象，100% 来自 TGfxDescriptorAnimation.Mask；按目标 153/150/6/0/0/0。TGfxDescriptorAnimation 全 309 个对象 309/309 都有 Mask；其它类 0 引用。schema 的 309 个 gfx 也由本轮独立求交验证。",
+    "gfx 用法上下文：309 = #108520 153 + #108522 150 + #112363 6；直接 owner 统计 #108520 为 holder-only 133 / tree-only 19 / 两边 1，#108522 为 132 / 17 / 1，#112363 为 holder-only 6。holder-used 合计 273（271 仅 holder + 2 共用），tree-only 36；全部 gfx 至少被用 1 次。",
+    "FastAccesKey.Mask 交叉：309 gfx 的 FastAccesKey.Mask 中 TOP 156 / BOTTOM 153；与 gfx.Mask 交叉 = TOP×#108520 153、BOTTOM×#108522 150、TOP×#112363 3、BOTTOM×#112363 3，其余 0。即 3 对乘员 gfx 的 FastAccesKey.Mask 仍分别 TOP/BOTTOM（Key=STAND，#108562/#108563），但他们的 gfx.Mask 都用 #112363。",
+    "可达性（反图 BFS，仅沿 ObjectReference）：#108520 反图 7,024 个对象，含 1,124 TResourceAnimationMapHolder / 372 TUniteAuSolDescriptor / 39 TDepictionAnimationTreeNode；#108522 7,007 / 1,124 / 372 / 25；#112363 5,949 / 25 / 962 / 0；#114614/#114615/#114616 仅自身（1）。三者并集覆盖 11,861 个对象、1,122/2,204 个 TUniteAuSolDescriptor。单位集合：TOP/BOTTOM 的 372 个完全相同；与 #112363 交集 212；仅 #112363 的有 750。1,149 个 holder 全部被 3 个已用 mask 覆盖（1,124 + 25）。",
+    "T-34 对照：Unit_T34B #19913、Unit_T34_85M #19914、Unit_T34_85M1 #19915 的正向可达对象各 295 个，其中 TGfxDescriptorAnimation、TGdcFastAccessKey、THierarchicalASEModelSkeletonMask 的计数均为 0；载具没有 GDC 步兵动画链。",
+    "同批深度档案交叉（本轮重算一致）：TGfxDescriptorAnimation 309 个、Mask 3 distinct；TGdcFastAccessKey 254 个（TOP 127/BOTTOM 127），#108562/#108563 是 4 个 gfx 共用的 STAND 键；TResourceAnimationMapHolder 1,149 个；反图可达中分别有 375 个 TMultipleResourceAnimationMapHolder、374 个 TUnite_Gdc_AnimationFastAccessor（全库总数 400 / 399）；25 个 TCosmeticSkeletalAnimationOperatorDesc 的 6 个乘员 gfx 指向 #112363（Driver/Tireur/Pilot 各 2）。",
+    "RTTI（archive/shelved/reverse_engineering/re_rtti.txt）：L15352 `THierarchicalASEModelSkeleton@Eugen`，L15353 `THierarchicalASEModelSkeletonMask@Eugen`，L15354 紧随一个 `ITypedProperty<TContiguousVectorWithInSituStorage<EugPair<TEugString,float>>>`（Weights 的运行时类型旁证）；L5561–5568 `TPropertyTraits<refptr<THierarchicalASEModelSkeletonMask>>` 等 4 条 traits；L5676 `TPropertyFastAndDumbReadWriteField<refptr<THierarchicalASEModelSkeletonMask>>`；L15331 `TPropertyTraits<refptr<$$CBVTHierarchicalASEModelSkeleton>>`；L1970 `THierarchicalASEModelController@Eugen`。",
+    "唯一 WSD 实例（archive/research/rd_mod-src/.../XJU9_J20_CHI.unit.wsd L401–423）：t_stand 的 gfx 内联 `@object_70 THierarchicalASEModelSkeletonMask toplevel ( MaskUnionCode : t03 = 65535u; DefaultWeight : t05 = 1.0 )`，b_stand 用 `&object_70` 共享同一 mask；两边的 FastAccesKey.Mask 仍分别 TOP/BOTTOM。证明『全身 0xFFFF + DefaultWeight 1.0』是社区作者实际使用的写法；WSD 里没有 Weights/AnimationSlot 实例可参考格式。",
+    "社区/仓库文档：grep 全库 `MaskUnionCode|THierarchicalASEModelSkeletonMask|AnimationSlot`（md）只命中 docs/UNIT_SCHEMA.md L422、DEEP_COVERAGE 与 deep 档案（TGfxDescriptorAnimation/TGdcFastAccessKey/TResourceAnimationMapHolder/TMultipleResourceAnimationMapHolder/TUnite_Gdc_AnimationFastAccessor/TCosmeticSkeletalAnimationOperatorDesc）；旧浅层 docs/modules/03-visual.md 无本类。WGRD Mod Toolkit visuals.md §Animation 只讲 FileName 选 clip；rd_mod DATA_MODEL.md L265–274 只列 animation operator/holder 数量，无 mask 说明。",
+    "骨骼名核验尝试（负结果）：用 core/skeleton_lookup.py 扫 skeleton_all.spk 的 3,540 个骨架块（仅 17 块能解出名字，如 'chassis'），并对 skeleton_all/us/ger/common 与 mesh_all.spk 的原始字节搜 'Bip01'（ASCII/UTF-16）及 'FX_Tir_01'/'Xtra01'/'Pelvis'，均 0 命中。因此 Weights 的 40 个键是否为某具体动画骨架的 pivot 名、或骨架上还有未列出的骨，无法用现有 SPK 解析器确认。"
+  ],
+  "sources": [
+    "data/ndf/everything.ndfbin + core/ndf.py / core/ndf_explore.py：本轮全量只读重算（126,019 对象 / 375 类 / 385,763 条 ObjectReference；类索引 234；统计脚本只在 %TEMP%，未入仓库）",
+    "data/reports/schema_reference.json → THierarchicalASEModelSkeletonMask（objects 6；4 个 prop 的 used/total 逐条一致）",
+    "docs/modules/DEEP_PLAN.md §2（deep 档案必需键；key_fields 必须覆盖全部声明属性）",
+    "docs/UNIT_SCHEMA.md L422（THierarchicalASEModelSkeletonMask | 6 | 4 | MaskUnionCode, DefaultWeight, Weights, AnimationSlot）",
+    "docs/modules/03-visual.md（旧浅层底稿；grep SkeletonMask/ASE/AnimationSlot 无本类，只有 TResourceMultiMaterialMesh/Depiction 的 .ase2ndfbin 说明）",
+    "docs/modules/deep/TGfxDescriptorAnimation.json + .md（309 gfx、Mask→3 个 mask、FastAccesKey 交叉；本轮重算一致）",
+    "docs/modules/deep/TGdcFastAccessKey.json + .md（254 个 key、TOP/BOTTOM 各 127、#108520/#108522 属 mask 类的纠错）",
+    "docs/modules/deep/TResourceAnimationMapHolder.json + .md；TMultipleResourceAnimationMapHolder.md；TUnite_Gdc_AnimationFastAccessor.md；TCosmeticSkeletalAnimationOperatorDesc.md；TSubDepiction.json；TDepictionTemplate.md（动画链、25 个乘员 operator、6 个乘员 gfx、#112363）",
+    "docs/NDF_DATA_GRAMMAR.md §1.2–1.4（MapList / TableString / ObjectReference 值模型；引用是 (对象 id, 类 id)）",
+    "docs/UNIT_AUTHORING_GUIDE.md §3.7/§4.5（模块/行为链与『先 clone 再改』的一般约定）",
+    "docs/UNIT_SCHEMA.md 的 THierarchicalASEModelSkeletonMask 行（6 实例 / 4 属性 / 1122 单位，旧 schema 表旁证）",
+    "archive/research/WGRD-Mod-Toolkit-src/Mod-SDK-Public/src/content/docs/parameters/visuals.md §Animation（L37–41：Animation binding (FileName) selects the clip asset for that entry；未提 mask）",
+    "archive/research/rd_mod-src/development/docs/DATA_MODEL.md L265–274（TCosmeticSkeletalAnimationOperatorDesc 27 个；TResourceAnimationMapHolder 1,149 个以键值挂载 t_course/b_course…）",
+    "archive/research/rd_mod-src/development/mod/model_sources/ztz99a_chi/source/units/XJU9_J20_CHI.unit.wsd L401–423（唯一 WSD 实例：全身 mask=0xFFFF + DefaultWeight=1.0，t_stand/b_stand 共享 &object_70；MaskUnionCode t03、DefaultWeight t05）",
+    "archive/shelved/reverse_engineering/re_rtti.txt L15331、L15352–15354、L5561–5568、L5676、L1970（THierarchicalASEModelSkeletonMask、THierarchicalASEModelSkeleton、THierarchicalASEModelController 的 RTTI；EugPair<TEugString,float> 类型旁证）",
+    "archive/shelved/bigmek_data/schema/property_classification.json → classes.THierarchicalASEModelSkeletonMask（objects 6, units_using 1122, clone_policy share_optional, occurrences Weights 3/MaskUnionCode 6/AnimationSlot 1/DefaultWeight 3）；class_schema_all.json；component_audit.json；archive/shelved/docs/UNIT_PROPERTY_SCHEMA.md L236（6/1122/4/share_optional）",
+    "data/reports/vfs_index.json + core/game_data.py + core/skeleton_lookup.py 的只读尝试：skeleton_all/us/ger/common 与 mesh_all.spk 未搜到 'Bip01' 等骨名（见 evidence 的负结果）；未修改游戏文件",
+    "web_search 2026-12-21：\"THierarchicalASEModelSkeletonMask\"、\"MaskUnionCode\" Eugen Wargame、Wargame Red Dragon NDF \"AnimationSlot\" skeleton mask、rd_mod \"THierarchicalASEModelSkeletonMask\" → 无相关社区命中（返回的都是无关的论文/通用动画/其它游戏文档）；本类只见仓库内文档与数据",
+    "仓库搜索关键词：HierarchicalASEModel / SkeletonMask / MaskUnionCode / AnimationSlot（全库 grep；仅本任务相关档案与一个 WSD 实例）"
+  ],
+  "tests": [
+    {
+      "id": "T-MASK-01",
+      "status": "not_run",
+      "what": "Weights 是否真被运行时消费（全零法）：在实验副本克隆 Unit_CHI_85_Riflemen #18880 的动画链（或最小 clone 叶 #95221 → t_stand gfx #102977 → mask #108520 并重接克隆单位）；克隆 #108520 为 W0，把 31 对权重值全部改 0.0（另组删掉 Weights 并写 DefaultWeight 0.0），令克隆 t_stand gfx.Mask→W0，b_stand 仍用 #108522。进游戏看站立 idle。",
+      "result": "未执行（子 Agent 不启动游戏）。预期：上半身停住/不随原动画（可能停在绑定姿态或残留上一姿态），下半身继续动 → Weights 有效；若上半身仍照常动，说明权重不在该路径生效、或 MaskUnionCode/AnimationSlot 覆盖了权重。"
+    },
+    {
+      "id": "T-MASK-02",
+      "status": "not_run",
+      "what": "单骨权重与未列骨成员：克隆 #108520 为 W1，只把 'Bip01 L UpperArm' 从 1.0 改 0.0（其余 30 对不动）；另克隆 W2 只在 Weights 追加 'Bip01 L Thigh'=1.0（该骨不在原 TOP 表）；分别经克隆的 t_stand gfx 接回实验单位。看站立时左臂、左腿是否变化。",
+      "result": "未执行。预期 W1 左臂不再被上半身片段驱动（下垂/不动）而右臂正常 → 权重逐骨生效；W2 若上半身 clip 含腿轨，则左腿开始被上层 clip 拉走（出现错位）。若无变化，说明引擎不按名称逐骨读 Weights，或该 clip 无对应轨道。"
+    },
+    {
+      "id": "T-MASK-03",
+      "status": "not_run",
+      "what": "MaskUnionCode 是否选层/选域：克隆 #108520 为 W3a，只把 MaskUnionCode 0xFF00→0x00FF（Weights 31 对与 AnimationSlot=1 保持）；另克隆 W3b 只改 0xFFFF（其余同）。分别经克隆 #102977（t_stand TOP）接回实验单位，看站立上半身/腿。",
+      "result": "未执行。预期 W3a 选错层：上半身不再被驱动、或上半身权重被作用到低层与下半身 clip 冲突；W3b 行为可能接近全身。若两种都不变 → MaskUnionCode 只在特定缓存/预载时读，或根本不是运行时过滤位（只是描述/预计算哈希）。"
+    },
+    {
+      "id": "T-MASK-04",
+      "status": "not_run",
+      "what": "AnimationSlot 是否分层开关：克隆 #108520 为 W4a，AnimationSlot 1→0（或删字段）；克隆 #108522 为 W4b，追加 AnimationSlot=1。分别配克隆的 TOP(#102977)/BOTTOM(#102978) gfx 接回实验单位，看站立时上半身是否还叠在腿上，或腿是否被上层覆盖。",
+      "result": "未执行。预期 W4a 上半身失去上层叠加（或与下半身互相抢骨/抖动）；W4b 可能让下半身 clip 反向盖住上半身。若都无变化 → AnimationSlot 不入运行时混合（可能仅供编辑器或影响过渡时长）。"
+    },
+    {
+      "id": "T-MASK-05",
+      "status": "not_run",
+      "what": "DefaultWeight 缺省与回退：① 克隆 #112363 为 W5a，删 DefaultWeight、加空 Weights（或写 DefaultWeight=0.0），令克隆乘员 gfx #111976（Driver_Stand,STAND/TOP）的 Mask→W5a，看乘员是否完全不动；② 克隆 #108520 为 W5b，删 Weights、写 DefaultWeight=1.0，经克隆 t_stand TOP gfx 接回，看是否变成全身（腿开始跟随上半身 clip）。",
+      "result": "未执行。预期 W5a 乘员僵住 → 证明 DefaultWeight 缺省按 0（或空 Weights 无骨可驱动）；W5b 腿开始被上层 clip 驱动 → 证明 DefaultWeight 是未列骨/无表时的回退且 1.0 会打开全部。若 W5a 仍动或 W5b 无变化，缺省语义与推断不符。"
+    },
+    {
+      "id": "T-MASK-06",
+      "status": "not_run",
+      "what": "三个未引用 mask 的真实语义：#112363（0xFFFF, DefaultWeight 1.0, 无 Weights）的 6 个乘员 gfx 中克隆 #111976 为 G6a/G6b/G6c，分别把 Mask 指向 #114614（显式 40 骨全 1.0）、#114615、#114616（0xFFFF+DefaultWeight 1.0），接回同一乘员模板，比较 Driver_Stand 播放是否与原 #112363 完全一致。",
+      "result": "未执行。预期 #114615/#114616 与 #112363 等效（字段同形）；#114614 若 40 个键覆盖了该乘员骨架的全部变形骨则等效、否则未被列出的骨权重 0 导致缺动 → 可区分『显式全骨权重』与『DefaultWeight=1 兜底』。若三者都正常，说明未引用对象可当模板；若异常，不可用。"
+    },
+    {
+      "id": "T-MASK-07",
+      "status": "not_run",
+      "what": "权重范围/钳制：克隆 #108520 → W7，将 'Bip01 Spine' 1.0 依次改 0.5 / 2.0 / −1.0，各经克隆 t_stand 接回；看站立上半身是半混合、过度变形、反向还是被钳到 [0,1]；同时记录是否报错。",
+      "result": "未执行、低优先。预期 0.5 部分混合，>1 或 <0 被钳制或出扭曲；用于确认编辑器是否需要阻止越界值。原版没有负值/>1 的先例，正式内容不要使用。"
+    }
+  ],
+  "open_questions": [
+    "MaskUnionCode 的精确位义：0xFF00 / 0x00FF / 0xFFFF 是「低字节=槽 0 域、高字节=槽 1 域」吗？每一位是否对应一组骨骼（如 bit0–7 下半身、bit8–15 上半身），还是只是 0/1/2 三个枚举值？为何每半是 8 位（至少 8 个可分组域）？无公开资料、也无反编译符号，需 T-MASK-03 或引擎反汇编。",
+    "MaskUnionCode、AnimationSlot、Weights、DefaultWeight 四者在运行时的精确合成公式：AnimationSlot 是否只选 base/overlay 两槽（缺省 0）？MaskUnionCode 是过滤/准入位还是 layer mask？Weights 是直接乘、归一化后乘、还是只对重叠骨插值？0.5 是逐 clip 权重还是最终骨权重（Xtra01 两边都 0.5 会相加成 1？）？未测。",
+    "DefaultWeight 的语义：只在 Weights 整个缺失时生效，还是作为 Weights 未列骨的兜底？缺省 DefaultWeight 是否=0（从 #108520/#108522 排除腿/上身推断）？#114614 与 #112363 是否等价（除了 40 个权重键外还有没有未列的骨，无法从 SPK 验证）？",
+    "AnimationSlot 缺省值是否为 0；显式写 0 与不写是否等价；合法范围是否只有 0/1；若多个 clip 同为槽 1 如何合并；#112363 全身 clip 不写槽位到底以 base 还是同时覆盖两层？",
+    "3 个无引用 mask 的来源和用途：#114614（40 骨全 1.0，恰好是 TOP∪BOTTOM）、#114615/#114616（与 #112363 同形）从未被任何对象引用，是制作组遗留、给被裁内容/其它乘员预留、还是编辑器模板？#114614 是否本意用于『全身显式权重』但被 #112363 的 DefaultWeight 方案取代？",
+    "乘员为何用全身 #112363 而不是上/下半身：6 个乘员 STAND gfx 的 FastAccesKey.Mask 仍 TOP/BOTTOM（Key STAND），与 Fusilier 共用 #108562/#108563 键；这是否导致同 key 的查找冲突，还是由持有者/operator 上下文区分？若是全身 clip，同一文件被 t_stand 与 b_stand 各播一次是否重复驱动？",
+    "Weights 的 40 个键是否逐字等于真实骨架 pivot 名（大小写/空格）：本轮尝试用 core/skeleton_lookup.py 解 skeleton_all.spk 的 3,540 个块只成功解出 17 块名，且 skeleton_* 与 mesh_all.spk 的原始字节找不到 'Bip01'/'Xtra01'/'Pelvis'（可能被压缩/哈希）。无法确认 40 个键之外是否还有未列出的骨，也无法确认改键名/大小写是否会导致静默忽略。",
+    "ASE 与 MaskUnionCode 的命名来源：THierarchicalASEModelSkeleton 是引擎运行时类（RTTI L15352；模型来自 .Ase2NdfBin + skeleton spk），与 3ds Max ASCII (.ase) 导出链的关系没有一手文档；MaskUnionCode 也未见任何社区/工具文档解释。",
+    "本类的修改是否需要重新打包/重新加载资源（如 mask 是否在动画 clip 加载时预处理成权重缓存）：若运行时不热读，数据改后需重启或 repack 才生效；原版无测试先例。",
+    "为何 114614 用 40 个显式权重而 112363 用 DefaultWeight=1.0 两条路线并存；原版其它动画类（如 TDepictionAnimationTreeNode 孤儿树）是否也用这些蒙版——当前只确认 tree 的 39 个节点经 gfx.Mask 指向 108520/108522，且无单位可达。"
+  ],
+  "pitfalls": [
+    "共享极广、禁止原地改：#108520 被 153 个 gfx、#108522 150、#112363 6 引用；反图可达 1,124+25 个 holder（并集全部 1,149）与 1,122/2,204 个单位。改一个字段就会改所有引用它的动画；先 clone mask，再 clone/重接 gfx（很多 gfx 也被数百 holder 共享）。",
+    "#108520/#108522 是本类，不是 TGdcFastAccessKey：本类字段是 MaskUnionCode/Weights/AnimationSlot/DefaultWeight；TGdcFastAccessKey 的 Mask 是 TableString 'TOP'/'BOTTOM'，不要把 0xFF00/0x00FF 写进 key；AnimationSlot 只在本类声明（used 1/6）。",
+    "6 个对象都无名：没有 ClassNameForDebug/_ShortDatabaseName；不能 ndf_explore 按名字 find。按 id（108520/108522/112363…）或上游 gfx 的 FileName/状态键定位。",
+    "MaskUnionCode 不是骨骼计数/ID 列表：UInt32 但原版只用低 16 位，三值 0xFF00/0x00FF/0xFFFF；不要写到 >0xFFFF 或随意写零散位。必须与 AnimationSlot、Weights/DefaultWeight 成套改。",
+    "Weights 的键是 TableString 骨名，不是 ObjectReference：全库 40 个 distinct 键，带空格/大小写/下划线和数字后缀（'Bip01 L Finger01' 与 'Bip01 L Finger0' 并存，'Bip01 Xtra01'、'Bip01 Footsteps'、'Arme_1/2'、'FX_Tir_01/02'）。写错一个字被静默忽略/未验证；不要按索引顺序写。",
+    "缺 Weights ≠ 没有动画：#112363（及 #114615/#114616）故意不写 Weights，靠 DefaultWeight=1.0 让全身每骨权重 1.0；相反 #108520/#108522 不写 DefaultWeight 且未列骨按 0。不要用半身误套 '#112363 式空表 + 默认 1.0'，也不要给半身 mask 加 DefaultWeight=1.0。",
+    "中轴骨不要删：TOP/BOTTOM 共享 Bip01、Bip01 Pelvis、Bip01 Spine、Bip01 Spine1、Bip01 Xtra01 五个键，数值按 0/0.5/1 互补（Bip01 0 vs 1；Pelvis/Spine/Spine1 1 vs 0；Xtra01 0.5/0.5）。删掉某一边会破坏混合层的分工，不能当作重复键清理。",
+    "乘员 gfx 不可按 FastAccesKey.Mask 换回半身：6 个乘员 STAND gfx 的 FastAccesKey.Mask 是 TOP/BOTTOM，但 gfx.Mask 全是全身 #112363；若把 Driver/Tireur/Pilot 的 gfx.Mask 改成 #108520/#108522 预期只剩上半身/腿动。反过来，普通 Fusilier TOP/BOTTOM clip 也不要用 #112363（会全身被同一 clip 驱动）。",
+    "3 个无引用 mask 不要当现有资源：#114614（40 个显式权重全 1.0）、#114615、#114616 的入边/可达单位均 0；只能当格式模板，是否等效 #112363 需 T-MASK-06。不要把它们的 id 写进正式 gfx.Mask 除非实测。",
+    "孤儿 tree 也引用已用 mask：TDepictionAnimationTreeNode（39 节点，根 #114509 无入边，0 单位可达）经 gfx 的 Mask 引用 #108520（39 节点）/#108522（25 节点）；直接改共享 mask 也会改变这些孤儿节点里的 clip（虽然它们当前不影响单位）。",
+    "deep_clone 白名单不含本类及动画链：core/deep_clone.py 的 CLONE_CLASSES 不含 THierarchicalASEModelSkeletonMask、TGfxDescriptorAnimation、TGdcFastAccessKey、TResourceAnimationMapHolder、TMultipleResourceAnimationMapHolder、TUnite_Gdc_AnimationFastAccessor、TUniteBehaviourDescriptor；用 deep_clone 克隆单位不会复制动画链，需手工逐层 clone 且重接。",
+    "不要在正式内容里使用超出原版的值（DefaultWeight 只有 1.0；Weights 只有 0/0.5/1；MaskUnionCode 只有 0xFF00/0x00FF/0xFFFF；AnimationSlot 只有 1），原版缺省（字段不写）与显式 0/False 的差异未测；实验之外不要引入新值。"
+  ],
+  "semantic_hypotheses": [
+    {
+      "id": "H1",
+      "confidence": "强推断（数据一致，未实测）",
+      "text": "GDC 骨架动画采用两层：槽 0 打底放下半身，槽 1 叠加上半身。证据：0xFF00 只在 #108520 且它唯一的 AnimationSlot=1；0x00FF 的 #108522 不写槽位；TOP/BOTTOM 权重 5 个交集骨互补（Bip01=0/1，Pelvis/Spine/Spine1=1/0，Xtra01=0.5/0.5），独有骨分别是上体（颈/头/双臂/手指/Arme/FX_Tir）和腿脚脚步声。"
+    },
+    {
+      "id": "H2",
+      "confidence": "推测",
+      "text": "MaskUnionCode 是 16 位『域位集合』，低字节给槽 0、高字节给槽 1（0xFF00=槽 1 全开、0x00FF=槽 0 全开、0xFFFF=两层全开）。8 bit/层可能对应 8 个骨组/通道；具体位→骨无资料。"
+    },
+    {
+      "id": "H3",
+      "confidence": "强推断（未实测）",
+      "text": "Weights 未列的骨默认权重为 0；DefaultWeight 是未列骨/无表时的统一默认（#112363 用 1.0、无 Weights → 全身全驱动；#108520/#108522 不写 → 未列骨关闭）。#114614 以显式枚举 40 骨全 1.0 替代这一兜底。"
+    },
+    {
+      "id": "H4",
+      "confidence": "推测",
+      "text": "3 个未引用 mask 是遗留/备用：#114614（40 骨全 1.0）是写死全身权重的实验或早期方案；#114615/#114616 是 #112363 的复制品，可能给被裁剪的乘员/动画或模板占位。无内容引用，勿作正式资源。"
+    }
+  ],
+  "negative_checks": [
+    "skeleton 包骨名核验未成功：core/skeleton_lookup.py 扫 skeleton_all.spk 3,540 个块，仅 17 块 name 非空（如 'chassis'）；对 skeleton_all/us/ger/common 与 mesh_all.spk 原始字节搜 'Bip01'（ASCII/UTF-16）、'FX_Tir_01'、'Xtra01'、'Pelvis' 均 0 命中。无法验证 40 个权重键与具体骨架 pivot 的对应，也不能排除还有未列出的骨。",
+    "旧浅层 docs/modules/03-visual.md 与 00-overview.md 没有本类/AnimationSlot/SkeletonMask 内容（grep 0 命中）；旧 84 类分析未覆盖。",
+    "web_search 4 组关键词无相关命中（见 sources）；公开社区没有 THierarchicalASEModelSkeletonMask/MaskUnionCode 的解释文档。",
+    "全库只有 1 个 WSD 实例（XJU9_J20_CHI.unit.wsd）且只用了 MaskUnionCode+DefaultWeight，没有 Weights/AnimationSlot 源文本实例。"
+  ],
+  "community_search": "2026-12-21 web_search：\"THierarchicalASEModelSkeletonMask\"、\"MaskUnionCode\" Eugen Wargame、Wargame Red Dragon NDF \"AnimationSlot\" skeleton mask、rd_mod \"THierarchicalASEModelSkeletonMask\" → 无相关社区命中。仓库内 grep：docs 只有 UNIT_SCHEMA.md L422 与同批 deep 档案；archive 只有 re_rtti、bigmek_data 统计、rd_mod 的一个 WSD 实例。WGRD Mod Toolkit visuals.md §Animation 与 rd_mod DATA_MODEL.md 只提到 FileName/动画 operator/holder，未解释 mask。",
+  "timeline": {
+    "tree": "tree-e9f89db125b1e7f9",
+    "task": "deep-375"
+  },
+  "dossier_author": "deep-skeletonmask",
+  "updated": "2026-12-21"
+}

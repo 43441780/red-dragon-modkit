@@ -1,0 +1,473 @@
+{
+  "class": "TLabelTransformPixelConstant",
+  "title_zh": "标签变换·像素恒定缩放（City/Mountain 3D 标签的屏幕像素缩放节点）",
+  "status": "needs_user",
+  "confidence": "确定",
+  "confidence_note": "结构、唯一实例、2 个声明属性及其值、入边 / 共享 / T-34 不可达：data/ndf/everything.ndfbin 全量只读复算，并与 schema_reference.json / UNIT_SCHEMA.md / class_schema_all.json 交叉核对，确定。E-001 更正：Camera / Scene2D 的 import 路径用 everything.ndfbin 的 IMPR ReferenceTree 重解，并在 scene.ndfbin 的 EXPR 树验证到具体对象（CameraPrincipale → #1 TCameraWithMover；Scene_2D_Interface → #776 TSceneInterface2D），确定。apply 0xe66800–0xe6694a、构造器 0xe63c60、字段注册 0xe65860、类注册 / vtable：data/orig/WarGame3.exe.orig 只读静态反汇编，确定。实际视觉大小、span 的精确符号名 / 单位、分辨率响应未实测，故 status=needs_test。",
+  "summary": "TLabelTransformPixelConstant 是 3D 浮动标签变换管线里只做“屏幕像素恒定”缩放的叶子节点：只声明两个 import 引用 Camera 与 Scene2D（没有任何数值字段），apply 0xe66800 由相机 FOV / 位置 / 近裁与 Scene_2D_Interface 的跨度算出 s = 2·tan(FOV/2)·max(near, depth)/span，把标签 4×4 矩阵的行 0–2 同乘 s、行 3 保持；全库唯一实例 #113592，被城市 CityLabelReferentiel #113590 与山 MountainLabelReferentiel #113602 的 Transformations[1] 共用（2 条入边）。",
+  "what_it_does": "它不是标签描述符也不是单位模块，而是 TLabelTransformationComposition.Transformations 弱类型列表里的一个 TLabelTransformation 子类元素（native 基类 TLabelTransformation 不在 NDF 375 类里；类注册以 [0x2053e6c] 为父）。全库唯一实例 #113592 位于两条有序列表的 index 1：城市 #113590（由 TCityLabelDescriptor #113594、#113600 的 LabelReferentiel 指向）与山 #113602（TMountainLabelDescriptor #113604 → LabelReferentiel），两条列表都是 [0] FaceCam #113591 → [1] 本类 #113592 → [2] PostTranslate #113593 / #113603 → [3] ScaleAsInterface #113494。apply 0xe66800（vtable 0x19ddb18 第 10 项，0-based；ret 4）先按全局 [0x1fddd68] 做每对象缓存：cache = 2·tan(0.5·Camera[+0x2e4]) / (Scene2D[+0x12c] − Scene2D[+0x124])，写 this+0x1c；每次调用再拿 state 平移行算 depth = dot(state.translation.xyz − Camera[+0x188..+0x190], Camera[+0x194..+0x19c])，然后 s = cache · max(Camera[+0x2dc], depth)。最后把 state 的行 0..2 同乘 s、行 3 乘 1.0（平移行不变，不重建朝向，不做平移）。因为没有数值字段，PixelConstant 不是可调的常量：s 完全由相机（FOV、位置 / 朝向、近裁下界；E-001 更正后 Camera 目标是 $/M3D/Scene/CameraPrincipale → scene.ndfbin #1 TCameraWithMover，其 InitialDataRecord #2 有 Fov=0.785398、FrontClipping=1000、Position=(-1.01,-1.01,200000)、Direction=(0.7071,0.7071,0)）与 Scene2D 对象（$/M3D/Scene/Scene_2D_Interface → scene.ndfbin #776 TSceneInterface2D）决定。若 span 是 2D 界面视口的像素高度，s 就是该深度上 1 像素对应的世界尺寸——把按像素建的标签局部几何换算成世界尺寸后，屏幕像素大小不随距离变；这是类名与公式最合理的读法（未实测）。它与 TLabelTransformFakePerspective 的候选 A 使用完全相同的缩放代码；后者另加候选 B 与 ConstnessFactor，本类没有 RefResolution（对比 TModernWarfareLabelTransformation 的隐藏 +0x44）。",
+  "how_to_use": "① 入口不是 /unit：T-34 #19914 前向闭包 295 个对象与本类交集 0；它属于全局 3D 标签链。按 id 或链进入：TCityLabelDescriptor #113594 / #113600 → LabelReferentiel #113590 → Transformations[1] #113592；TMountainLabelDescriptor #113604 → LabelReferentiel #113602 → Transformations[1] #113592。② 本类没有可调数值字段（只有两个 import 引用），所以不能像 FakePerspective 一样改 float。要感受它的作用 / 隔离：先备份 everything.ndfbin，clone #113590→g_city 并 clone #113592→g_px，把 g_city.Transformations[1] 换成 g_px，再把 #113594.LabelReferentiel 重指 g_city，保留 #113600→#113590、#113604→#113602 作对照（T-PXC-02/03）。③ 想验证“像素恒定”可直接比较：原样链下把镜头从近拉到远，城市标签屏幕字高应近似不变；把克隆列表第 [1] 项删掉（只剩 [0][2][3]）再看，字高应随距离改变（T-PXC-01/02）。④ 想改大小 / 曲线：由于无字段，只能 (a) 删除 / 增删列表项、改顺序（顺序=执行顺序），(b) 往列表里放其它 TLabelTransform* 节点（如克隆 #113491 FakePerspective，调它的 ScalePerAltitudeConstReso=1.5 / ConstnessFactor=0.5），或 (c) 换 Camera / Scene2D 的 import 引用（高风险，见坑与 T-PXC-06）。不要给本类加 ScalePerAltitudeConstReso / ConstnessFactor / Translation / _ShortDatabaseName——严格 schema 只有 Camera、Scene2D。⑤ 共享：只克隆 composition 而不克隆 #113592 仍会改到山（#113602 与城市共用同一 #113592）；#113590 本身又被两个城市描述符共用。⑥ 写回：Camera / Scene2D 是 0x09+0xAAAAAAAA import 引用（E-001），必须保留 raw u32 slot 3 / 192 并维护 IMPR 引用树；不要按旧档写 tran: 名字（那是 n.trans 的误显示），也不要写成 @对象 id。⑦ 改后回归：其余标签（DebugIA 链 #113489、反馈浮字 #113607、RuseChrono #18604 / #18609）不经过本类，不应变化；城市/山两条链共用 #113592，应一起变。",
+  "key_fields": [
+    {
+      "name": "Camera",
+      "type": "Reference (IMPR import; 旧工具显示 'TransTableReference')",
+      "prop_id": 1461,
+      "offset": "0x14（ctor 0xe63c60 清零；字段注册 0xe65860 → helper 0x6e7ec0 → 名字串 0x193b5cc 'Camera'）",
+      "fill": "1/1（100%，唯一实例 #113592）",
+      "meaning": "主相机 import 引用。raw u32 = 3 → everything 的 IMPR[3] = $/M3D/Scene/CameraPrincipale（不是旧显示 TRAN[3] DefaultWorld；见 E-001）。目标为 scene.ndfbin 导出 #1 TCameraWithMover（EXPR slot 1），其 InitialDataRecord → #2 TCameraDataRecordRTTI：Position=(-1.01,-1.01,200000)、Direction=(0.7071,0.7071,0)、Up=(0,0,1)、Fov=0.785398、FrontClipping=1000、BackClipping=5,000,000、Aspect=1.0。apply 把解析出的对象当指针读：+0x2e4（float，先 ×0.5 再 tan，极可能是垂直 FOV 弧度）、+0x188/+0x18c/+0x190（位置 xyz）、+0x194/+0x198/+0x19c（方向 / 前向 xyz，depth 点积用）、+0x2dc（depth 下界，极可能是 FrontClipping / 近裁距）。这些偏移读法与 NDF 相机记录的字段值相合（强旁证，非符号级证实）。",
+      "typical": "raw 3 → $/M3D/Scene/CameraPrincipale（唯一值）。全库 24 个类 114 个 Camera 字段全部 raw 3（全库同值，无第二个样本）。",
+      "edit_tip": "只能写 import 槽（raw u32=3；同时 IMPR 槽 3 必须保持指向 CameraPrincipale），不是 @id、不是字符串、不是旧的 tran 名字。换别的槽未实测：slot 0（$/M3D/Scene/DefaultWorld → scene.ndfbin #142 TWorld3D）布局不同会崩溃 / 不可见（T-PXC-06 有风险）。想调缩放不要先动 Camera；本类没有直接参数时改列表组合。"
+    },
+    {
+      "name": "Scene2D",
+      "type": "Reference (IMPR import; 旧工具显示 'TransTableReference')",
+      "prop_id": 1462,
+      "offset": "0x18（ctor 0xe63c60 清零；字段注册 0xe65860 → helper 0x6f1950 → 名字串 0x1969944 'Scene2D'）",
+      "fill": "1/1（100%，唯一实例 #113592）",
+      "meaning": "2D 场景 import 引用。raw u32 = 192 → everything 的 IMPR[192] = $/M3D/Scene/Scene_2D_Interface（不是旧显示 TRAN[192] Fx_Deplacement_Boat_Front）。目标 scene.ndfbin #776 TSceneInterface2D（EXPR slot 776；_ShortDatabaseName=Scene_2D_Interface；top=True；6 字段：SceneFournisseurList、RenderLayers[29]、WorldToObserve→#10 TWorld3D、RenderType、PreserveRatioForViewPort2D=True）。apply 只读它两个 float：+0x12c 与 +0x124，并把差作为 span 直接做除数（cache = 2tan/span）。从 Scene_2D_Interface 的 2D 场景身份、PreserveRatioForViewPort2D=True，以及相邻代码 0x78d2c9.. 把 +0x120/+0x124/+0x128/+0x12c 四个 float 当屏幕矩形（cvttss2si 变 int）来看，+0x124/+0x12c 极可能是矩形 y0/y1，span=视口高度（像素）；未实测。",
+      "typical": "raw 192 → $/M3D/Scene/Scene_2D_Interface（唯一值）。全库 6 个 Scene2D 字段（本类 1 + FakePerspective 1 + ModernWarfareLabelTransformation 4）全部 raw 192。",
+      "edit_tip": "只能写 import 槽 192（保持 IMPR[192]→Scene_2D_Interface）；不是 @id。span 是除数，换成 +0x12c==+0x124 的布局会除零 / INF；换槽未实测（T-PXC-06 有风险）。要改变“像素恒定”的基准，优先考虑改列表组成 / 分辨率，而不是乱换场景。"
+    }
+  ],
+  "relations": {
+    "references": [
+      "ObjectReference 出边 0 条；前向闭包仅自身（1 个对象）。本类没有子对象。",
+      "2 条 Reference（0x09+0xAAAAAAAA import，旧工具名 TransTableReference）：Camera raw 3 → IMPR[3] $/M3D/Scene/CameraPrincipale → scene.ndfbin #1 TCameraWithMover；Scene2D raw 192 → IMPR[192] $/M3D/Scene/Scene_2D_Interface → scene.ndfbin #776 TSceneInterface2D。指向 scene.ndfbin 对象，不是 everything 里的 ObjectReference 边（不进入 OREF 闭包）。",
+      "native 父类 TLabelTransformation（NDF 375 类里没有）：class 注册 0xe6151a..0xe615b3 以 [0x2053e6c] 为父；vtable 0x19ddb18，apply 0xe66800。",
+      "同族字段同名关系：TLabelTransformFakePerspective #113491 与 TModernWarfareLabelTransformation 4 个实例也有 Camera / Scene2D 两字段（同样 raw 3 / 192）；但静态上没有 ObjectReference 互指，只是同一套相机 / 场景引用与数学的不同封装。",
+      "同列表兄弟节点（不是本类字段）：#113591 TLabelTransformFaceCam（index 0，同在 #113590 / #113602）、#113593 / #113603 TLabelTransformPostTranslate（index 2）、#113494 TLabelTransformScaleAsInterface（index 3）。"
+    ],
+    "referenced_by": [
+      "#113590 TLabelTransformationComposition.Transformations[1]（CityLabelReferentiel，长度 4）",
+      "#113602 TLabelTransformationComposition.Transformations[1]（MountainLabelReferentiel，长度 4）",
+      "全库 126,019 对象递归扫描（List / MapList / Map 的 key+value）本类入边恰 2 条，无其他引用。",
+      "#113590 被 #113594、#113600 两个 TCityLabelDescriptor.LabelReferentiel 共用；#113602 只被 #113604 TMountainLabelDescriptor.LabelReferentiel 指向。反向闭包（含自身）6 对象 / 4 类。",
+      "同链共享：本类 #113592 ×2（城市+山）；#113591 FaceCam 也是 ×2；#113494 ScaleAsInterface ×3（#113489 Debug / #113590 / #113602）；#113593 仅 city、#113603 仅 mountain。"
+    ],
+    "in_t34": "不可达。Unit_T34_85M #19914 前向闭包 295 个对象 ∩ 本类 = 0；core/deep_clone.py 的 CLONE_CLASSES 不含本类。不要从 /unit 的 Modules 或 Depiction 链找它，也不要在单位上挂本类。",
+    "ancestor_closure": "反向 BFS（含自身）6 个对象 / 4 类：#113592 TLabelTransformPixelConstant（top=False）；#113590 TLabelTransformationComposition（top=True）；#113602 TLabelTransformationComposition（top=True）；#113594 TCityLabelDescriptor（top=True、0 入边）；#113600 TCityLabelDescriptor（top=True、0 入边）；#113604 TMountainLabelDescriptor（top=True、0 入边）。"
+  },
+  "pitfalls": [
+    "不是单位模块：不在 T-34 前向闭包（295 对象交集 0），没有 controller / Modules 字段；core/deep_clone.py 的 CLONE_CLASSES 也不含本类。只能从全局标签链按对象 id 进入。",
+    "严格 schema 只有 2 个属性：Camera、Scene2D（prop 1461 / 1462）。不要加 ScalePerAltitudeConstReso、ConstnessFactor、Translation、_ShortDatabaseName、RefResolution、ClassNameForDebug 等别的类字段；本类 native 对象 0x20 B，没有其它注册字段。",
+    "E-001 更正：不要把 Camera 写成 `TRAN[3] DefaultWorld`、Scene2D 写成 `TRAN[192] Fx_Deplacement_Boat_Front`——那是 n.trans 误显示。正确 import 目标：Camera → $/M3D/Scene/CameraPrincipale（scene.ndfbin #1 TCameraWithMover，相机记录 Fov=0.785398、FrontClipping=1000、Position z=200000、Direction=(0.7071,0.7071,0)）；Scene2D → $/M3D/Scene/Scene_2D_Interface（scene.ndfbin #776 TSceneInterface2D）。其它旧档里的同名字样也按 E-001 重读；写回要保留 raw slot 3 / 192 与 IMPR 引用树，tran: 只是显示。",
+    "Scene2D 不是船特效。Scene_2D_Interface 是 2D 界面场景（TSceneInterface2D，PreserveRatioForViewPort2D=True，RenderLayers 29，首项 SetBackBuffer→BackBuffer 工厂 #627）；CameraPrincipale 是主 3D 相机（TCameraWithMover→TCameraDataRecordRTTI）。名字与 EXPR / IMPR 都对上后语义自洽。",
+    "唯一实例但两路共享：本对象 #113592 被 #113590（两个城市标签 #113594 / #113600 共用）和 #113602（山 #113604）的 Transformations[1] 共用。原地改 / 删会影响 2 个城市标签 + 1 个山标签；只 clone composition 不 clone #113592 仍然共享。要隔离实际要克隆 composition + #113592（再重指一个 descriptor）。",
+    "顺序敏感：列表是 [FaceCam, PixelConstant, PostTranslate, ScaleAsInterface]。apply 每条对同一个矩阵顺序调用；本类在 index 1，若把 PostTranslate 提前到它前面，depth 会变（当前 PostTranslate 的 z=18000 / 100 在 s 之后才加，不进这一次 s）；移走 FaceCam 则朝向行不是相机基。不要排序 / 交换。",
+    "只缩放行 0–2，行 3（平移行）按 1.0 保留：不改朝向基，不做平移；若前面 FaceCam 没跑，缩放的是原矩阵方向，不是 billboard。它也不算最终屏幕像素，最终还受后续 #113494 ScaleAsInterface（读全局 [0x204b150]+0x118 的界面系数，乘 4 行）影响。",
+    "缓存：apply 用全局 [0x1fddd68] 与 this+0x10 比较（帧戳候选），不同则重算 cacheA=2tan(0.5·Camera[+0x2e4])/span 存 this+0x1c；相同就复用。+0x10 / +0x1c 是运行时缓存，不是 NDF 字段；+0x14 / +0x18 才是 Camera / Scene2D。深度 dot 每次调用都用 state 平移行重算，因此共享 #113592 对两条链不会以 cache 串台（cache 只含相机 / 场景项）。",
+    "无空指针检查：Camera / Scene2D 为 0 或指向布局不同对象 → apply 直接 deref；span=0 除零得 inf / NaN。换槽 / 删字段前必须备份，仅在统一测试通道做（T-PXC-06）。",
+    "Camera / Scene2D 是 import 引用不是 ObjectReference：0 条 OREF 出边、前向闭包=自身。不要用 @id / JSON $ref 写它们；不要把它们计入 OREF 图或当对象引用传递。",
+    "max(Camera[+0x2dc], depth) 把深度下界钳到约 FrontClipping（NDF 相机记录 1000）；标签在相机后方 / 近处时 s 不会变负。FOV 项在 tan 前乘 0.5（半角）；常量 [0x194a07c]=0.5、[0x19407b8]=1.0。",
+    "本类不是 TLabelTransformFakePerspective：后者 4 字段（ScalePerAltitudeConstReso=1.5、ConstnessFactor=0.5、Camera、Scene2D），公式是 A 与 B 的 min+blend；它只用于 DebugIA #113489[1]。本类只有 A。两条容易误连；改 FakePerspective 不影响城市 / 山，反之亦然。",
+    "没有 _ShortDatabaseName / ClassNameForDebug（native 基类 +0xc 槽 ctor 清零但本类未注册）→ 对象无名字，不能按名搜；定位用 id #113592 或列表下标。top=False。不要因为 top / 没名字当垃圾数据删。",
+    "4 个 debug 标签中只有 #113496 用组合链（#113489，经 FakePerspective 而非本类）；反馈 5 条全部用 TModernWarfareLabelTransformation #113607；RuseChrono #18604 / #18609 也不经过本类。改本类应只影响城市 / 山标签。",
+    "全 2,664 个解包 NDF（NDF_Win_131544.orig）里只有 everything.ndfbin 有 TLabelTransformPixelConstant 这 1 个对象；地图局部 mapconstante 有 TLabelTransformationComposition + VerticalFollowView + FakePerspective（走 FakePerspective，不走本类）。不要到 map 文件找 / 克隆本类。",
+    "scale 不是可调常量：没有数值字段；“想调大小”只能改组合 / 加节点 / 换 import。若只测常量像素性，不要改数据，直接多距离截图做 T-PXC-01 的基线即可。",
+    "字段 apply 读的 +0x2e4 / +0x2dc / +0x188..+0x19c 与 Scene2D +0x124 / +0x12c 是 C++ 运行时偏移的静态读数，未符号化；NDF CameraDataRecord 的 Fov / FrontClipping / Position 与它们数值用法吻合，但不能据此保证换 build / 换对象仍安全。"
+  ],
+  "evidence": [
+    "data/ndf/everything.ndfbin 1,578,004 B; SHA-256 6B829A65C485346A03117F9074B1772198ACC3FC28195ABE923513B8799DC2C8；375 类 / 126,019 对象 / 1,996 属性 / 30,362 字符串 / 16,219 TRAN token / 30,258 top / 602,046 次属性使用 / 385,812 条 ObjectReference 边（含 List、MapList、Map 键）。",
+    "TLabelTransformPixelConstant class index 254；2 个声明属性：prop 1461 Camera、1462 Scene2D（均为 0x09+0xAAAAAAAA import 引用）；实例 1 个：#113592，top=False，2/2 字段填充 100%（raw 3、192）；无 _ShortDatabaseName / ClassNameForDebug；ObjectReference 出边 0；前向闭包 1。",
+    "入边 2 条（全量递归扫）：#113590.Transformations[1]（CityLabelReferentiel）、#113602.Transformations[1]（MountainLabelReferentiel）。反向闭包 6 对象：113590, 113592, 113594, 113600, 113602, 113604。",
+    "两条 composition 列表（len 4）：[FaceCam #113591, PixelConstant #113592, PostTranslate #113593 / #113603, ScaleAsInterface #113494]；#113590 被 #113594 / #113600 共用，#113602 被 #113604 指向；#113594 / #113600 / #113604 都 top=True、0 入边。",
+    "共享：本类 #113592 ×2；#113591 ×2；#113494 ×3；#113593 1；#113603 1。家族 5 个 composition / 16 条列表项 / 11 个不同对象 / 9 个类 → 本类占列表项 2/16 = 12.5%、对象 1/11。",
+    "全库 24 类 114 个 Camera 字段全部 raw 3；全库 3 类 6 个 Scene2D（本类 1 + FakePerspective 1 + ModernWarfare 4）全部 raw 192。",
+    "T-34 #19914 前向闭包 295 对象；与本类交集 0。core/deep_clone.py 的 CLONE_CLASSES 不含本类。",
+    "解包 NDF_Win_131544.orig 的 2,664 个 ndfbin 逐个 ndf.load 扫描：只有 everything.ndfbin 含 TLabelTransformPixelConstant（1 个，id 113592）；地图 mapconstante 只有 TLabelTransformationComposition + VerticalFollowView + FakePerspective。",
+    "IMPR E-001：n.section('IMPR') off=20928498 size=5884，328 slots；walk ReferenceTree（节点 token,slot,childCount；子偏移相对 node+12）→ imp[3]='$/M3D/Scene/CameraPrincipale', imp[192]='$/M3D/Scene/Scene_2D_Interface'。scene.ndfbin EXPR → slot 1 CameraPrincipale (#1 TCameraWithMover)、slot 776 Scene_2D_Interface (#776 TSceneInterface2D)、slot 142 DefaultWorld (#142 TWorld3D)、slot 42 Scene_3D_Principale (#42 TScene3D)。",
+    "scene.ndfbin #2 TCameraDataRecordRTTI 字段：Position (-1.01,-1.01,200000)、Direction (0.7071068,0.7071068,0)、Up (0,0,1)、Fov 0.785398、FrontClipping 1000、BackClipping 5000000、Aspect 1.0；#1 TCameraWithMover.InitialDataRecord→#2。",
+    "scene.ndfbin #776 TSceneInterface2D：SceneFournisseurList=[#779 TSceneChooser]、RenderLayers 29（[0] #780 TRenderLayerSetRenderSurface _ShortDatabaseName='SetBackBuffer' → #627 TRenderSurfaceFactory BackBuffer=True）、_ShortDatabaseName='Scene_2D_Interface'、WorldToObserve→#10 TWorld3D、RenderType import、PreserveRatioForViewPort2D=True。",
+    "scene.ndfbin #42 TScene3D Scene_3D_Principale：Camera→#1 TCameraWithMover、WorldToObserve→#142 TWorld3D、RenderLayers 78、SynchronizeViewPort2D→#17 TRenderSurfaceFactory；说明 CameraPrincipale 是主 3D 相机。",
+    "EXE：类名字符串 0x19ddf18（xref push 0xe61573）；类注册 0xe6151a..0xe615b3：alloc 0xac；push 0 / 0x20 / 0x19ddf18 / ctor 0xe63c60 / parent [0x2053e6c]；call 0x54f140；store [0x2053e88]。RTTI `.?AVTLabelTransformPixelConstant@Eugen@@` @0x1f23f50，COL 0x1be96e0，vtable 0x19ddb18。",
+    "ctor 0xe63c60：alloc [0x2053e88] size 0x20；call 0x54ec90；[esi+0xc]=0；vtable 0x19ddb18；[esi+0x10]=[+0x14]=[+0x18]=[+0x1c]=0。vtable 0x19ddb18 共 11 项：0xe5fd60, 0x5690b0, 0xe67910 (getClass→[0x2053e88]), 0x557690, 0x55ab50, 0x55ac80, 0x530b30, 0x55d190, 0x55d5d0, 0x563b90, 0xe66800 (apply)；下一 dword 0x1be9744 是 COL。",
+    "字段注册 0xe65860：[0x2053e88]；push 0x14, 0, 0x193b5cc('Camera') → 0x6e7ec0 → 0x5658a0；push 0x18, 0, 0x1969944('Scene2D') → 0x6f1950 → 0x5658a0；pop esi; ret。只有这两个字段。",
+    "apply 0xe66800–0xe6694a（ret 4；下一函数 0xe66950 PostTranslate）：tick 比较 [0x1fddd68] vs [esi+0x10]；重算时 ecx=Camera、eax=Scene2D；span=eax[+0x12c]−eax[+0x124]；call 0x5a1000 (fld [ecx+0x2e4]) → ×[0x194a07c]=0.5 → 0x1816270 tan → ×2 → /span → store [esi+0x1c]。随后 depth = dot([edi+0x30]−Camera[+0x188..+0x190], Camera[+0x194..+0x19c])；maxss Camera[+0x2dc]；s=cache*depth；构造 [s,s,s,1.0]；row0/1/2 *= s，row3 *= 1.0；store。",
+    "常量 [0x19407b8]=1.0f、[0x194a07c]=0.5f；0x5a1000 = fld dword [ecx+0x2e4]; ret；0x1816270 = jmp [0x1921a0c]，IAT 0x1921a0c = api-ms-win-crt-math-l1-1-0!_libm_sse2_tan_precise。",
+    "调用链：TCityLabelDescriptor::update 0xdee630 → 0xdee78d ecx=[desc+0x14] LabelReferentiel → 0xdee793 call [eax+0x28] apply（栈上 4×4 矩阵）；TLabelTransformationComposition::apply 0xe67080 逐项 call [elem_vtable+0x28] 同一 state；列表 index 1 → #113592 → 0xe66800（TLabelTransformationComposition / TCityLabelDescriptor / FaceCam 深档复核）。",
+    "data/reports/schema_reference.json L22288–22318：objects=1；Camera TransTableReference used 1/total 1 fill 1.0 samples 'TRAN DefaultWorld'；Scene2D same samples 'TRAN Fx_Deplacement_Boat_Front'（samples 的显示名是 E-001 误读，不能当语义）。UNIT_SCHEMA.md L559：| TLabelTransformPixelConstant | 1 | 2 | Camera, Scene2D |。",
+    "schema_classes.json 含 TLabelTransformPixelConstant；deep_state count=1；archive/shelved/bigmek_data/schema/component_audit.json count=1 sample_ids [113592] prop_count 2 missing ['Camera','Scene2D']；class_schema_all.json objects=1 2 props；zh_labels.json L1623 '标签常量'（机器直译，语义不采用）。"
+  ],
+  "sources": [
+    "docs/modules/DEEP_PLAN.md §2（深度档案格式）",
+    "docs/modules/DEEP_ERRATA.md L6–52（E-001 import 口径；本档 Camera / Scene2D 已按此重解）",
+    "data/reports/schema_reference.json L22288–22318（schema 条目）",
+    "docs/UNIT_SCHEMA.md L559（1 实例 / 2 属性）",
+    "docs/modules/deep/TLabelTransformationComposition.md §1.1、§4.1–4.2、§5、§6.1–6.3（列表顺序、共享、EXE apply 循环）",
+    "docs/modules/deep/TLabelTransformFakePerspective.md L127–138、L210（候选 A 与 PixelConstant 完全相同）",
+    "docs/modules/deep/TLabelTransformFaceCam.md §1.2、§1.3（FaceCam 在 index 0 写朝向；PixelConstant 在 index 1 只缩放）",
+    "docs/modules/deep/TModernWarfareLabelTransformation.md §6.3–6.5（同一段 A/B 缩放块，MW 附加 RefResolution）",
+    "docs/modules/deep/TCityLabelDescriptor.md L227–231、L320–330（update → LabelReferentiel apply；两个城市描述符共享 #113590）",
+    "docs/modules/deep/TGFxInstanceDirectRenderHandler.md L122–129（旧 Scene2D=TRAN[192] 的 7 次共用；应按 E-001 重读）",
+    "docs/modules/deep/TLabelRenderLayersManager.md L196（scene.ndfbin 的 Scene_2D_Interface #776 / CalqueArray_Labels）",
+    "docs/NDF_DATA_GRAMMAR.md §1.3–1.4（严格 schema / 弱类型引用 / 五种标识）",
+    "archive/research/rd_mod-src/development/docs/DATA_MODEL.md L285（3D 浮动标签族，未列本类）",
+    "archive/research/WRG-Patcher-src/src/ndf/composition/wire/NativeValueLayout.h L94–99；ReferenceTree.h（IMPR / EXPR 读取；E-001）",
+    "archive/shelved/reverse_engineering/re_rtti.txt L10246（TLabelTransformPixelConstant RTTI）",
+    "archive/shelved/bigmek_data/schema/class_schema_all.json（TLabelTransformPixelConstant objects=1, 2 props）；component_audit.json（sample 113592）；zh_labels.json L1623 '标签常量'（机器直译，不采用为语义）",
+    "查过但无命中：archive/research/WGRD-Mod-Toolkit-src/Mod-SDK-Public/src/content/docs/parameters/*.md、archive/research/rd_mod-src/development/docs/* 的 'TLabelTransformPixelConstant'/'PixelConstant'/'Scene2D'；web_search 三组关键词（含加引号的类名）无相关社区资料（只有同名 TLabel / LibGDX 噪声）。",
+    "data/orig/WarGame3.exe.orig 只读静态（pefile + capstone）；data/orig/NDF_Win_131544.orig 解包 2,664 个 ndfbin 的只读扫描；scene.ndfbin（pc\\ndf\\nonpatchable\\system3d\\scene.ndfbin，经 vfs_index/game_data）。"
+  ],
+  "tests": [
+    {
+      "id": "T-PXC-01",
+      "status": "not_run",
+      "what": "基线：不改数据。在战略视图/大地图找可见的城市标签（#113594 / #113600 链）与山标签（#113604 链），固定角度、UI 缩放、分辨率，把相机从近到远至少 3 档（都在 MaxDistance 内）截图，量文字像素高度。另取一条不用本类的标签（DebugIA #113489 或反馈浮字 #113607）作行为对照。",
+      "result": "not_run（未启动游戏；本档只写实验规格）。判读：原样链下城市/山标签屏幕字高近似不随距离变 → 支持 PixelConstant 的“像素恒定”作用；随距离明显缩放 → 可能另有覆盖或本类未生效。对照标签若也恒定 → 可能是全局 UI 机制，不能归因于本类。"
+    },
+    {
+      "id": "T-PXC-02",
+      "status": "not_run",
+      "what": "验证本类就是城市链的像素恒定缩放来源（克隆隔离）：备份 everything.ndfbin；clone #113590→g_city（4 项副本），从 g_city.Transformations 删除 index 1（#113592），列表=[#113591,#113593,#113494]；#113594.LabelReferentiel→g_city，#113600 留原 #113590、#113604 留 #113602 作对照。固定镜头/分辨率，在近/中/远 3 档截图，量 #113594（16px 白字）与 #113600（20px 灰渐变描边）的屏幕尺寸。",
+      "result": "not_run（未启动游戏）。判读：若 #113594 的标签在远距离相对 #113600 明显变小（或近距离变大），而 #113600 维持像素恒定 → #113592 就是让 #113594 链保持像素恒定的节点；若两者都不变 → #113592 未生效或有其它缩放路径；若 #113594 消失/异常 → 删除该项破坏链（改试别的顺序或占位节点）。"
+    },
+    {
+      "id": "T-PXC-03",
+      "status": "not_run",
+      "what": "验证克隆隔离与 #113592 的两路共享。A 组：clone #113590→g_city、clone #113592→g_px；g_city.Transformations[1]=g_px；#113594.LabelReferentiel→g_city；#113600 保原 #113590、#113604 保原 #113602。再做一次可观测改动（例如从 g_city 列表删 [1]，或把 g_city.Transformations[1] 换成克隆 #113491 FakePerspective 并调 ScalePerAltitudeConstReso=3.0）。B 组（恢复备份后）：直接原地从 #113590.Transformations 删除 #113592（不 clone）。两组都看 #113594、#113600、#113604 三处标签。",
+      "result": "not_run（未启动游戏）。判读：A 组只有 #113594 变化 → clone composition + clone #113592 + 重指 LabelReferentiel 的隔离流程可行；B 组 #113594 与 #113600 一起变化、山 #113604 不变 → 证实 #113592 由 #113590/#113602 两路共享；若山也变 → 另有共享或缓存串台。"
+    },
+    {
+      "id": "T-PXC-04",
+      "status": "not_run",
+      "what": "验证 span 与分辨率/UI 缩放的联动及 #113494 的后续作用。clone #113590→g_city，从 g_city.Transformations 删除 index 1（不 clone #113592），#113594.LabelReferentiel→g_city；#113600 仍原 #113590。分别用 1920×1080 与 2560×1440（或 UI scale 100% / 150%）截图，量 #113594 与 #113600 的屏幕字高（以及 #113600 有 #113494、#113594 链也有 #113494 的参照）。",
+      "result": "not_run（未启动游戏）。判读：若两分辨率下 #113594 的屏幕字高变化而 #113600 不变 → #113592 的 span 随屏幕尺寸联动，支持 Scene_2D_Interface 视口高度假设；若两者的相对比例不变 → span 可能不是像素高度或另有全局换算；若 #113600 随 UI scale 变 → 那是后续 #113494 的界面系数，不能归因于本类。"
+    },
+    {
+      "id": "T-PXC-05",
+      "status": "not_run",
+      "what": "严格 schema 负向验证（离线优先）：clone #113592→g_px，给它加不属于本类的字段（ScalePerAltitudeConstReso=1.5、ConstnessFactor=0.5、Translation=(0,0,0) 逐个试），并尝试把 Camera / Scene2D 写成 @对象 id 或字符串而非 import 槽；用 ndf 回读 + 校验器/游戏载入。",
+      "result": "not_run。判读：校验器拒绝/游戏加载失败，或对象仍只回读出 2 个属性 → 严格 schema 只有 Camera、Scene2D；若额外字段被接受并回读 → 说明 schema 宽松，需要补记（但 EXE 只注册 2 个字段的静态事实不变）。不要在主库上做；只 clone。"
+    },
+    {
+      "id": "T-PXC-06",
+      "status": "not_run",
+      "what": "低优先级/有风险：验证 Camera / Scene2D 的 import 槽不是可随意互换。仅在统一测试通道、备份后：clone #113590→g_city、clone #113592→g_px，g_city.Transformations[1]=g_px，#113594.LabelReferentiel→g_city；A 组把 g_px.Camera 的 raw import 槽 3→0（$/M3D/Scene/DefaultWorld → scene.ndfbin #142 TWorld3D，布局不是相机）；B 组把 g_px.Scene2D 槽 192→3（→ CameraPrincipale）。带日志启动、触发城市标签。",
+      "result": "not_run（未启动游戏；有崩溃风险，需 lead 统一测试通道决定）。判读：崩溃/不可见 → import 槽受目标类的运行时布局约束，不能凭名字换；若正常且尺寸变化 → 说明 apply 只按偏移读、可换（可能性低）。没有备份不要执行。"
+    },
+    {
+      "id": "T-PXC-07",
+      "status": "not_run",
+      "what": "验证列表顺序影响 depth（本类在 index 1 用的 state 平移行）。备份；clone #113590→g_city，把列表改成 [FaceCam #113591, PostTranslate #113593, PixelConstant #113592, ScaleAsInterface #113494]（PostTranslate 提前到本类之前）；#113594.LabelReferentiel→g_city，#113600 留原 #113590。在多个俯仰/倾斜视角（相机 Direction 的 z 分量非 0 的状态）截图量 #113594 与 #113600 的尺寸。",
+      "result": "not_run（未启动游戏）。判读：若 #113594 的尺寸随视角改变而原链 #113600 不变 → depth 确实取 state 平移行，PostTranslate 的 z=18000 提前后会进入 s（当前顺序下它在 s 之后才加，不进入）；若完全一样 → 这些视角下 z 对 depth 贡献≈0（默认相机记录 Direction.z=0）或另有原因。"
+    }
+  ],
+  "open_questions": [
+    "span 的物理含义 / 单位未实测：apply 用 Scene_2D_Interface[+0x12c]−[+0x124] 做分母。scene.ndfbin 的 #776 TSceneInterface2D 支持它是 2D 界面场景；邻近代码 0x78d2c9 起把 +0x120/+0x124/+0x128/+0x12c 四个 float 当屏幕矩形（cvttss2si 后再用），所以 +0x124→+0x12c 很可能是视口 y0→y1（像素高度）。但这两个偏移没有符号名，且那个函数是否属于 TSceneInterface2D 未逐条确认；若 span 不是像素高度，“像素恒定”的解释要改。",
+    "s=2tan(0.5FOV)·max(near,depth)/span 是否就是“世界单位 / 像素”；标签局部几何是否按像素建（例如文字 16/20）未实测。仅从公式推：若 span=像素高，乘 s 后屏幕字高与距离无关。",
+    "Camera 的 +0x2e4/+0x2dc/+0x188..+0x19c 偏移语义是静态读法；NDF 相机记录 Fov=0.785398、FrontClipping=1000、Position z=200000、Direction=(0.707,0.707,0) 与用法吻合，但没有 class layout / RTTI 证明偏移一一对应；+0x2dc 是 FrontClipping 还是其它 depth 下界？",
+    "Scene2D 指向 TSceneInterface2D #776（6 字段、RenderLayers 29、PreserveRatioForViewPort2D=True、首层 SetBackBuffer→#627 BackBuffer）。+0x124/+0x12c 与它的哪个运行时成员对应未知；换分辨率 / UI 缩放的行为未测。",
+    "为什么用 CameraPrincipale（主 3D 相机）的 FOV / 位置，却把 span 取自 Scene_2D_Interface？可能是 3D 标签最终按 2D 界面像素尺寸绘制；也可能是历史遗留。未证 label 实例进入的 render layer 是哪个。",
+    "帧戳缓存 [0x1fddd68] 是什么（帧号 / 更新计数）以及缓存刷新频率未证；改 NDF 后的热加载 / 重新加载时机未知。",
+    "无 RefResolution（对比 MW 隐藏 +0x44）：分辨率的补偿是否完全由 Scene2D 的视口跨度承担？为何三条路线（PixelConstant / FakePerspective / ModernWarfare）不统一？",
+    "真实视觉：城市 / 山标签在默认数据下的实际屏幕大小、随距离的恒定程度、FOV 改变时的响应，未实测。默认相机 FOV 45° / 近裁 1000 下 s 的数值量级未知（取决于 state 深度与 span）。",
+    "为何城市 PostTranslate z=18000、山 z=100（差 180 倍）；虽然它们在同一 PixelConstant 之后加，但若顺序不同会改变 s。山标签的缩放看起来是否合理未测。",
+    "TLabelTransformFakePerspective 的候选 A 与本类同公式：FakePerspective 的 min/blend 在 A≤B 时等价；能否在 DebugIA 链用本类替换 FakePerspective 来得到纯像素恒定（弱类型列表是否接受）无样本、未测。",
+    "除 city / mountain 之外，是否可以 / 应该把本类插入其它 composition（例如删除 FakePerspective、插入 PixelConstant 克隆）？列表元素弱类型，数据无样本，未测。",
+    "本类没有 _ShortDatabaseName：是设计如此（组合内部匿名节点），还是数据省略？native +0xc 槽存在但未注册；运行时是否读名字未知。",
+    "在 2,664 个解包 NDF（NDF_Win_131544.orig）中只有 everything 有本类；为何地图标签组合只带 VerticalFollowView+FakePerspective 而不带 PixelConstant？是否说明地图标签不需要“像素恒定”或是旧版本数据？"
+  ],
+  "dossier_author": "deep-pixelconstant",
+  "updated": "2026-12-22",
+  "instances": [
+    {
+      "id": 113592,
+      "class": "TLabelTransformPixelConstant",
+      "class_id": 254,
+      "top": false,
+      "prop_count": 2,
+      "fields": {
+        "Camera": "IMPR[3] $/M3D/Scene/CameraPrincipale → scene.ndfbin #1 TCameraWithMover",
+        "Scene2D": "IMPR[192] $/M3D/Scene/Scene_2D_Interface → scene.ndfbin #776 TSceneInterface2D"
+      },
+      "fields_raw": {
+        "Camera": 3,
+        "Scene2D": 192
+      },
+      "inbound": [
+        {
+          "id": 113590,
+          "class": "TLabelTransformationComposition",
+          "name": "CityLabelReferentiel",
+          "field": "Transformations",
+          "index": 1,
+          "length": 4,
+          "list": [
+            "113591 TLabelTransformFaceCam",
+            "113592 TLabelTransformPixelConstant",
+            "113593 TLabelTransformPostTranslate",
+            "113494 TLabelTransformScaleAsInterface"
+          ],
+          "used_by": [
+            113594,
+            113600
+          ]
+        },
+        {
+          "id": 113602,
+          "class": "TLabelTransformationComposition",
+          "name": "MountainLabelReferentiel",
+          "field": "Transformations",
+          "index": 1,
+          "length": 4,
+          "list": [
+            "113591 TLabelTransformFaceCam",
+            "113592 TLabelTransformPixelConstant",
+            "113603 TLabelTransformPostTranslate",
+            "113494 TLabelTransformScaleAsInterface"
+          ],
+          "used_by": [
+            113604
+          ]
+        }
+      ],
+      "context": "城市：TCityLabelDescriptor #113594 / #113600 → LabelReferentiel #113590 → Transformations[1] #113592；山：TMountainLabelDescriptor #113604 → LabelReferentiel #113602 → Transformations[1] #113592。无 _ShortDatabaseName、无 ClassNameForDebug、top=False。"
+    }
+  ],
+  "distribution": {
+    "instances": 1,
+    "class_id": 254,
+    "declared_props": 2,
+    "prop_ids": [
+      1461,
+      1462
+    ],
+    "total_field_fills": 2,
+    "fill_ratio": 1.0,
+    "field_fill": [
+      {
+        "prop": "Camera",
+        "type": "Reference (IMPR import; old display TransTableReference)",
+        "prop_id": 1461,
+        "used": 1,
+        "fill": 1.0,
+        "import_slot": 3,
+        "import_path": "$/M3D/Scene/CameraPrincipale",
+        "old_display_misread": "TRAN[3] DefaultWorld"
+      },
+      {
+        "prop": "Scene2D",
+        "type": "Reference (IMPR import; old display TransTableReference)",
+        "prop_id": 1462,
+        "used": 1,
+        "fill": 1.0,
+        "import_slot": 192,
+        "import_path": "$/M3D/Scene/Scene_2D_Interface",
+        "old_display_misread": "TRAN[192] Fx_Deplacement_Boat_Front"
+      }
+    ],
+    "top_true": 0,
+    "all_have_short_database_name": false,
+    "all_have_class_name_for_debug": false,
+    "in_edges": 2,
+    "in_edge_source_classes": {
+      "TLabelTransformationComposition": 2
+    },
+    "in_edge_source_objects": 2,
+    "in_edges_by_instance": {
+      "113592": 2
+    },
+    "in_edge_paths": [
+      "113590.Transformations[1]",
+      "113602.Transformations[1]"
+    ],
+    "out_edges_objectref": 0,
+    "import_reference_edges": 2,
+    "import_slots": {
+      "Camera": 3,
+      "Scene2D": 192
+    },
+    "import_paths": {
+      "Camera": "$/M3D/Scene/CameraPrincipale",
+      "Scene2D": "$/M3D/Scene/Scene_2D_Interface"
+    },
+    "forward_closure_objects": 1,
+    "ancestor_closure_objects": 6,
+    "ancestor_closure_classes": {
+      "TLabelTransformPixelConstant": 1,
+      "TLabelTransformationComposition": 2,
+      "TCityLabelDescriptor": 2,
+      "TMountainLabelDescriptor": 1
+    },
+    "zero_inbound_roots": [
+      113594,
+      113600,
+      113604
+    ],
+    "t34_closure_objects": 295,
+    "t34_closure_intersection": 0,
+    "shared_instance": {
+      "113592": 2
+    },
+    "compositions_containing": [
+      {
+        "id": 113590,
+        "name": "CityLabelReferentiel",
+        "index": 1,
+        "length": 4
+      },
+      {
+        "id": 113602,
+        "name": "MountainLabelReferentiel",
+        "index": 1,
+        "length": 4
+      }
+    ],
+    "composition_family": {
+      "compositions": 5,
+      "transformations_items": 16,
+      "distinct_target_objects": 11,
+      "distinct_target_classes": 9,
+      "this_class_items": 2,
+      "this_class_objects": 1,
+      "this_class_share_of_items": "2/16 = 12.5%",
+      "this_class_share_of_objects": "1/11"
+    },
+    "camera_fields_global": {
+      "classes_declaring_a_Camera_field": 24,
+      "filled_Camera_properties": 114,
+      "distinct_raw_values": {
+        "3": 114
+      },
+      "resolved_import": "$/M3D/Scene/CameraPrincipale",
+      "note": "全库所有 Camera 字段都是同一个 import 槽 3；旧显示 'TRAN[3] DefaultWorld' 是 E-001 误读。"
+    },
+    "scene2d_fields_global": {
+      "classes_declaring_a_Scene2D_field": 3,
+      "filled_Scene2D_properties": 6,
+      "distinct_raw_values": {
+        "192": 6
+      },
+      "resolved_import": "$/M3D/Scene/Scene_2D_Interface",
+      "by_class": {
+        "TLabelTransformPixelConstant": 1,
+        "TLabelTransformFakePerspective": 1,
+        "TModernWarfareLabelTransformation": 4
+      },
+      "note": "旧显示 'TRAN[192] Fx_Deplacement_Boat_Front' 是 E-001 误读。"
+    },
+    "ndf_all_files_scan": {
+      "files_scanned": 2664,
+      "source": "data/orig/NDF_Win_131544.orig 解包（pc\\ndf\\... 全部 ndfbin）",
+      "TLabelTransformPixelConstant_objects": 1,
+      "only_file": "pc\\ndf\\patchable\\gfx\\everything.ndfbin (#113592)",
+      "map_local_note": "地图 mapconstante 只有 TLabelTransformationComposition + TLabelTransformVerticalFollowView + TLabelTransformFakePerspective；无本类。"
+    }
+  },
+  "apply_model": {
+    "function": "TLabelTransformPixelConstant::apply @0xe66800（vtable 0x19ddb18 第 10 项，ret 4；函数到 0xe6694a，下一函数 0xe66950 TLabelTransformPostTranslate）",
+    "state": "4×4 float 矩阵（state+0x00/+0x10/+0x20 为方向行 0–2，state+0x30 为平移行 xyz,w）",
+    "cache": "if global[0x1fddd68] != this+0x10: this+0x10=tick; this+0x1c = 2*tan(0.5*Camera[+0x2e4]) / (Scene2D[+0x12c] - Scene2D[+0x124]); else reuse this+0x1c",
+    "cache_a": "2 * tan(0.5 * Camera[+0x2e4]) / span（存 this+0x1c；仅依赖 Camera 与 Scene2D，不含标签 state）",
+    "span": "Scene2D[+0x12c] − Scene2D[+0x124]（Scene_2D_Interface 的两个 float；疑为视口矩形 y0/y1 → 像素高度）",
+    "depth": "dot(state.translation.xyz − Camera[+0x188..+0x190], Camera[+0x194..+0x19c])（每次调用都算，不缓存）",
+    "scale": "s = cache * max(Camera[+0x2dc], depth)",
+    "writes": "state.row0 *= s; row1 *= s; row2 *= s; row3 *= 1.0（平移行不变）",
+    "does_not_do": "不重建朝向基（index 0 的 FaceCam #113591 做）、不做平移（index 2 PostTranslate #113593/#113603 做 z=18000/100；index 3 ScaleAsInterface #113494 再把 4 行乘界面系数）；不读文字 / 颜色 / 时间；无 RefResolution。",
+    "constants": {
+      "[0x19407b8]": "1.0f（row3 的缩放因子）",
+      "[0x194a07c]": "0.5f（乘在 Camera[+0x2e4] 后 tan）",
+      "0x5a1000": "fld dword [ecx+0x2e4]; ret（相机 FOV 访问器候选）",
+      "0x1816270": "jmp [0x1921a0c] → api-ms-win-crt-math-l1-1-0!_libm_sse2_tan_precise"
+    },
+    "equivalence_note": "与 TLabelTransformFakePerspective 的候选 A 完全同一段：2*tan(0.5*Camera[0x2e4])*max(Camera[0x2dc],depth)/span。FakePerspective 再算候选 B=ScalePerAltitudeConstReso*Camera[0x190]/span 并用 s=min(A,B)+(A−min)*ConstnessFactor 混合；本类只有 A（等价于 ConstnessFactor=1 且 A≥B 的 FakePerspective）。ModernWarfareLabelTransformation 也是同一 A/B/blend，且多 RefResolution、朝向重建与 Pre/PostTranslate。",
+    "sharing_note": "#113592 被 #113590/#113602 共用；缓存只是相机/场景项，depth 每次按 state 重算，所以两条链共享同一对象不会因缓存错算。两条链的 state（标签世界平移）不同，s 仍各自算对。"
+  },
+  "exe_evidence": [
+    "data/orig/WarGame3.exe.orig: 30,103,040 B; SHA-256 FE70E785B8961A4F579F49111D3F319863ACE0170395471C984591B50482ECDE; imagebase 0x400000; Build 131544; 只读 pefile+capstone，未执行。",
+    "RTTI: archive/shelved/reverse_engineering/re_rtti.txt L10246 `.?AVTLabelTransformPixelConstant@Eugen@@` @0x1f23f50；COL 0x1be96e0；vtable 0x19ddb18 共 11 项。",
+    "类注册 0xe6151a–0xe615b3：检查 [0x2053e6c] 为 0 则 call 0xe61e00（注册 TLabelTransformation）；alloc 0xac；push 0, 0x20, 0x19ddf18('TLabelTransformPixelConstant'), 0xe63c60(ctor), [0x2053e6c]; call 0x54f140；store [0x2053e88]。",
+    "ctor 0xe63c60：mov ecx,[0x2053e88]; push 0x20; call 0x556f90 → esi；call 0x54ec90（base init）；[esi+0xc]=0；[esi]=0x19ddb18；[esi+0x10]=0；[esi+0x14]=0；[esi+0x18]=0；[esi+0x1c]=0。对象 0x20 B，无其它字段。",
+    "vtable 0x19ddb18: 0xe5fd60, 0x5690b0, 0xe67910 (mov eax,[0x2053e88]; ret), 0x557690, 0x55ab50, 0x55ac80, 0x530b30, 0x55d190, 0x55d5d0, 0x563b90, 0xe66800 (apply)。其下一 dword 0x1be9744 = COL。",
+    "字段注册 0xe65860–0xe6589a：mov esi,[0x2053e88]; push 0x14; push 0; push 0x193b5cc('Camera'); call 0x6e7ec0; ... call 0x5658a0; push 0x18; push 0; push 0x1969944('Scene2D'); call 0x6f1950; ... call 0x5658a0; pop esi; ret。仅 2 字段；无 +0xc 名字注册。",
+    "apply 0xe66800–0xe6694a：开头 mov eax,[0x1fddd68]; cmp eax,[esi+0x10]; je 0xe66876（复用 [esi+0x1c]）；重算时 ecx=[esi+0x14] (Camera); eax=[esi+0x18] (Scene2D); [esi+0x10]=eax(tick)；span=[Scene2D+0x12c]−[Scene2D+0x124]; call 0x5a1000 → fld [ecx+0x2e4]; fmul [0x194a07c]=0.5; fstp qword; movsd; call 0x1816270; cvtsd2ss; addss(×2); divss span; store [esi+0x1c]。",
+    "apply 深度段 0xe6687b–0xe668f8：eax=Camera; xmm4 由 [eax+0x188/+0x18c/+0x190] 与常数 1.0 组合为 [x,y,z,1]；xmm3 由 [eax+0x194,+0x198,+0x19c] 组成方向；xmm0=state[edi+0x30]−CamPos；mulps 后 shufps/addss 水平求和得 depth；xmm1=[eax+0x2dc]（movss）→ `maxss xmm1,xmm0`（xmm0=depth）→ `mulss xmm7,xmm1` 得 s。",
+    "apply 写回 0xe668fc–0xe66942：用 s 与 [0x19407b8]=1.0 构造 [s,s,s,1.0]（shufps 分别取 0x00/0x55/0xaa/0xff 广播）→ mulps state 行 3/2/1/0，再 movups 写回 state+0x30/+0x20/+0x10/+0x00。ret 4。",
+    "常量/调用：0x5a1000 = fld dword ptr [ecx+0x2e4]; ret；0x1816270 = jmp dword ptr [0x1921a0c]，IAT 0x1921a0c 属于 api-ms-win-crt-math-l1-1-0.dll 的 _libm_sse2_tan_precise；[0x19407b8]=1.0f；[0x194a07c]=0.5f。",
+    "调用链复核：TCityLabelDescriptor::update 0xdee630 在 0xdee78d 取 desc+0x14（LabelReferentiel）、0xdee793 调 [eax+0x28]（apply）；composition apply 0xe67080 按列表逐项 call [elem_vtable+0x28] 同一个 state 指针；#113590/#113602 的 index 1 为 #113592 → 0xe66800。"
+  ],
+  "errata_e001": {
+    "status": "applied",
+    "what": "0x09+0xAAAAAAAA 是 import 引用（IMPR slot），不是 TRAN 字符串表下标；旧显示把 raw 值直接当 n.trans 下标。",
+    "old_display": {
+      "Camera": "TRAN[3] DefaultWorld",
+      "Scene2D": "TRAN[192] Fx_Deplacement_Boat_Front"
+    },
+    "correct": {
+      "Camera": {
+        "raw": 3,
+        "impr_path": "$/M3D/Scene/CameraPrincipale",
+        "scene_object": "scene.ndfbin #1 TCameraWithMover (EXPR slot 1)"
+      },
+      "Scene2D": {
+        "raw": 192,
+        "impr_path": "$/M3D/Scene/Scene_2D_Interface",
+        "scene_object": "scene.ndfbin #776 TSceneInterface2D (EXPR slot 776)"
+      }
+    },
+    "how": "everything.ndfbin n.section('IMPR') → off 20928498 / size 5884 / 328 slots；ReferenceTree 节点 (token, slot, childCount)，子偏移相对 node+12；imp[3]='$/M3D/Scene/CameraPrincipale'，imp[192]='$/M3D/Scene/Scene_2D_Interface'。scene.ndfbin 的 EXPR 树确认 slot1→#1、slot776→#776。",
+    "impact": "同 raw 3/192 的 114 个 Camera 字段（24 类）与 6 个 Scene2D 字段（本类 1 + FakePerspective 1 + ModernWarfare 4）都应按此重读；其它深档（FakePerspective / FaceCam / ModernWarfare / 城市描述符 / LabelRenderLayersManager 等）的 TRAN[...] 字样是显示层误读，语义结论应改用 import 路径。写回须保留 raw u32 slot 与 IMPR 引用树，不能用 tran: 名字。",
+    "note": "E-001 的示例也说明 n.trans[3]='DefaultWorld' 只是同名噪声；不要据它判断相机对象。"
+  },
+  "sibling_comparison": {
+    "TLabelTransformFakePerspective": {
+      "instances": 1,
+      "id": 113491,
+      "fields": "ScalePerAltitudeConstReso=1.5, Camera=IMPR[3] CameraPrincipale, Scene2D=IMPR[192] Scene_2D_Interface, ConstnessFactor=0.5",
+      "relation": "apply 0xe665c0 的候选 A 与本类 0xe66800 相同；另有候选 B 与 ConstnessFactor 的 min/blend；只用于 DebugIA #113489[1]。"
+    },
+    "TModernWarfareLabelTransformation": {
+      "instances": 4,
+      "ids": [
+        113478,
+        113484,
+        113498,
+        113607
+      ],
+      "fields": "ScalePerAltitudeConstReso=1.5, Camera=IMPR[3], Scene2D=IMPR[192], ConstnessFactor=0.5, _ShortDatabaseName, PreTranslate(3/4), PostTranslate, 隐藏 RefResolution @+0x44",
+      "relation": "同一套 A/B/blend 再附加朝向重建、Pre/PostTranslate、RefResolution；不在任何 composition 列表里；4 个 debug 中除 DebugIA 外 3 个 + 5 条反馈浮字用它。"
+    },
+    "TLabelTransformFaceCam": {
+      "instances": 1,
+      "id": 113591,
+      "fields": "Camera=IMPR[3] CameraPrincipale",
+      "relation": "同列表 index 0；写方向基（不缩放）。两条 city/mountain 共享同一个 #113591。"
+    },
+    "TLabelTransformPostTranslate": {
+      "instances": 3,
+      "ids": [
+        113492,
+        113593,
+        113603
+      ],
+      "fields": "Translation; city #113593 z=18000, mountain #113603 z=100, debug #113492 z=1000",
+      "relation": "同列表 index 2（city/mountain）；把 Translation 加到 state 平移行。因为在本类之后执行，这两条链的 z 偏移不进入本轮 s 的 depth。"
+    },
+    "TLabelTransformScaleAsInterface": {
+      "instances": 1,
+      "id": 113494,
+      "fields": "无",
+      "relation": "同列表 index 3，被 #113489/#113590/#113602 共用；读全局 [0x204b150]+0x118 的界面系数乘 4 行，另加在 PixelConstant 之后。"
+    },
+    "TLabelTransformVerticalFollowView": {
+      "instances": 1,
+      "id": 113490,
+      "relation": "DebugIA #113489[0] 的朝向节点，与本类不在同一 chain。"
+    }
+  },
+  "reproduction": [
+    "import sys,struct; sys.path.insert(0,'core'); import ndf; n=ndf.load('data/ndf/everything.ndfbin')",
+    "cid=n.classes.index('TLabelTransformPixelConstant'); o=[x for x in n.objects if x.class_id==cid]; print(cid, [(x.id,x.top,[(n.properties[p].name,hex(v.type),v.value) for p,v in x.props]) for x in o])",
+    "# → 254 [ (113592, False, [('Camera', '0xaaaaaaaa', 3), ('Scene2D', '0xaaaaaaaa', 192)]) ]",
+    "off,size=n.section('IMPR'); blob=n.data[off:off+size]; imp={}",
+    "def walk(o,path,vis):",
+    "    if o in vis: return",
+    "    vis.add(o); tok,slot,count=struct.unpack_from('<III',blob,o)",
+    "    if tok!=0xFFFFFFFF: path=path+[n.trans[tok]]",
+    "    if slot!=0xFFFFFFFF: imp[slot]='/'.join(path)",
+    "    for k in range(count): walk(o+12+struct.unpack_from('<I',blob,o+12+4*k)[0],path,vis)",
+    "walk(0,[],set()); print(imp[3], imp[192])  # $/M3D/Scene/CameraPrincipale $/M3D/Scene/Scene_2D_Interface",
+    "# scene.ndfbin EXPR: slot 1 -> $/M3D/Scene/CameraPrincipale; slot 776 -> $/M3D/Scene/Scene_2D_Interface",
+    "# GameData().files['pc\\\\ndf\\\\nonpatchable\\\\system3d\\\\scene.ndfbin'] → ndf.Ndf → #1 TCameraWithMover, #776 TSceneInterface2D"
+  ]
+}

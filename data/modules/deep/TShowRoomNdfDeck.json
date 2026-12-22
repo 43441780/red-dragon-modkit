@@ -1,0 +1,1428 @@
+{
+  "class": "TShowRoomNdfDeck",
+  "title_zh": "展示厅 NDF 预置牌组（牌组头：显示名 / 阵营 / 国家 / 特化 / 年代 / UnitPacks）",
+  "status": "needs_user",
+  "confidence": "确定",
+  "confidence_note": "结构/计数/引用/6 个声明属性的取值分布/名称解码/约束与内容交叉统计：对 data/ndf/everything.ndfbin 只读全量复算，确定。运行语义（这 6 副预置牌组被谁在哪个界面消费；Constraint*/Nationality 是显示标签、加载成牌组时的初始设置，还是硬校验；顺序是否即显示顺序；Nationality 缺省是否=0）未实机验证，按推测标注；tests 全部 not_run。",
+  "summary": "TShowRoomNdfDeck 是 6 个展示厅 NDF 预置牌组的“牌组头”：NameToken 显示名 + 可选的 Nationality（阵营 0/1）、ConstraintCountry（国家码）、ConstraintUnitType（特化 token）、ConstraintCategory（年代 token）标签 + 有序的 UnitPacks 列表（30/9/31/9/43/38 = 160 个 TShowRoomNdfDeckPack）；只有 TShowRoomNdfDeckManager.DecksByNation 按阵营引用它们。",
+  "what_it_does": "6 个 top-level 对象（class id 359），全部只由 TShowRoomNdfDeckManager #122357.DecksByNation 的 2 个键 × 3 副列表引用（每个入度 1），是展示厅/预置牌组层按阵营取到的牌组头。字段分两半：NameToken 是 us .dic 解出的显示名；可选的 Nationality/ConstraintCountry/ConstraintUnitType/ConstraintCategory 是阵营/国家/特化/年代的标签或牌组设置（词汇与 TShowRoomDeckSerializer、TDeckRulesModifier、TDeckConstraints 共享，但没有任何对象边）。UnitPacks 是唯一出边：6 个 list 共 160 条 ObjectReference 到 160 个 TShowRoomNdfDeckPack，再往下才是 MainUnit/ExperienceLevel/运输（见 TShowRoomNdfDeckPack 深档）。数据上这些 Constraint 对内容不是硬筛：1986+ 的 Starter 含 1955–1994 年单位，US Battlegroup 含 FR/ANZ/ROK 且有一台 1992 年的 Lafayette，两副 Naval 根本没写 ConstraintCategory；因此引擎究竟把它们当展示标签，还是打开牌组时的预选/加成依据，不能从数据断定（未实机）。",
+  "how_to_use": "① 入口：TShowRoomNdfDeckManager #122357.DecksByNation（MapList[2]，key=TWargameNationalite）：0→[#122274 US Battlegroup, #122222 BLUFOR Naval Deck, #122191 BLUFOR Starter Deck]，1→[#122318 Soviet Battlegroup, #122264 REDFOR Naval Deck, #122232 REDFOR Starter Deck]。6 个 deck 都是 top-level、无 ClassNameForDebug/_ShortDatabaseName/DescriptorId；按 id 或 name token 找（name token 在 us .dic 解出，见数据表）。② 改牌组头：改 NameToken（必须是 .dic 有的 LocalisationHash；新名需新建词条）、Nationality（0/1，原版 BLUFOR 省略）、ConstraintCountry（TableString 国家码，如 US/URSS）、ConstraintUnitType（serializer.UnitTypes 的 7 个特化 hash 之一或 None 哨兵 976658470415）、ConstraintCategory（serializer.Categories 的 3 个年代 hash 或省略）。③ 改卡：直接改 UnitPacks 列表（顺序观察为卡序；未实机）；元素是 TShowRoomNdfDeckPack 引用。加卡：clone 一个 pack（新对象 id，改 MainUnit/ExperienceLevel/可选运输，见 TShowRoomNdfDeckPack.md §6），append 到目标 UnitPacks；不要跨 deck 共享 pack（原版 160 个包入度全=1）。删卡：从列表移除引用（对象可留为孤儿或删除，需确认无其它引用）。④ 加一副新牌组：克隆一个 deck（新 id），深克隆它的 n 个 UnitPacks（新 pack id + 改字段）；改 NameToken/标签；把新 deck id append 到 manager 对应 side 列表；确保 Nationality 与 manager key 一致；保持新 deck 为 top-level。⑤ 排顺序：改 manager 的 3 副顺序或 UnitPacks 顺序（是否等于 UI 顺序未测，见 SND-05）。⑥ 不要动 TDeckConstraints/规则 manager 来“修”预置牌组：预置牌组是独立的一套轴，0 对象边，只共享 token。⑦ 修改前先做对象/引用图全量校验并走 §9 测试。",
+  "key_fields": [
+    {
+      "name": "NameToken",
+      "type": "LocalisationHash",
+      "declared": true,
+      "prop_id": 1956,
+      "fill": "6/6 (100%)",
+      "meaning": "牌组显示名。u64 LocalisationHash，不是字符串；用 us 语系 .dic 解出 6 个名字。它是本类唯一的“名字”字段：6 个 deck 都没有 ClassNameForDebug/_ShortDatabaseName/DescriptorId。",
+      "typical": "6 个 hash 互不相同、全库各只出现 1 次且只在 TShowRoomNdfDeck.NameToken：221122185968010655=BLUFOR Starter Deck；221122246063998367=BLUFOR Naval Deck；221122185968075726=REDFOR Starter Deck；221122246064063438=REDFOR Naval Deck；53985045533443=US Battlegroup；221122745301619459=Soviet Battlegroup。",
+      "edit_tip": "改显示名：换成 .dic 中已有的 LocalisationHash，或新增 .dic 词条后用新 hash；换成未注册 hash 可能显示缺失文本（未测）。克隆/新牌组不要保留旧 NameToken，除非有意重名。不要写成 TableString 字面量。",
+      "evidence": "us .dic 325 文件 / 11,992 键；6 个 hash 全库使用统计均为 {TShowRoomNdfDeck.NameToken: 1}。"
+    },
+    {
+      "name": "ConstraintUnitType",
+      "type": "LocalisationHash",
+      "declared": true,
+      "prop_id": 1957,
+      "fill": "6/6 (100%)",
+      "meaning": "牌组特化/类型标签（LocalisationHash）。原版三种值：None=无特化哨兵、Naval、Armored。Naval/Armored 是 TShowRoomDeckSerializer.UnitTypes（7 个真特化）与 TDeckConstraints.UnitType 的同一 hash；None(976658470415) 不在 7 个真特化里、TDeckConstraints 也没有，只在本类出现 2 次。它不是单位 UnitTypeTokens：全库没有单位的 UnitTypeTokens 含 Naval。",
+      "typical": "None 976658470415 ×2（122191 BLUFOR Starter、122232 REDFOR Starter）；Naval 62506243794138 ×2（122222、122264）；Armored 4000399303472732 ×2（122274 US Battlegroup、122318 Soviet Battlegroup）。Armored 与内容一致（43/43、38/38 主单位带 Armored token）；None 无筛；两副 Naval 的 9+9 主单位 Naval token 均为 0。",
+      "edit_tip": "要写特化，取 TShowRoomDeckSerializer #122358.UnitTypes 的 7 个 hash：Motorized 976660035166、Armored 4000399303472732、Support 976660060122、Marine 62506242455587、Mechanized 4000399501350027、Airborne 62506242979595、Naval 62506243794138；无特化写 None 976658470415（原版写法），不要写 TDeckConstraints 的 All (no bonus) 4000379085411852。改它是否让 UI 套用该特化的点数/卡位/经验修正，或只是标签：未测（SND-03）。",
+      "evidence": "6 个值 = None×2 + Naval×2 + Armored×2；hash 全库复用统计见 distribution。"
+    },
+    {
+      "name": "ConstraintCategory",
+      "type": "LocalisationHash",
+      "declared": true,
+      "prop_id": 1958,
+      "fill": "4/6 (66.7%)；缺 2（122222、122264 两副 Naval）",
+      "meaning": "年代标签（LocalisationHash），值来自 TShowRoomDeckSerializer.Categories / TDeckAttributes.MapUnitCategoryToDate 的 3 个年代 token。原版只用 1986 and later 与 1980 and less；两副 Naval 未写（推测=不设年代/不限）。TDeckConstraints 里 1986 and later 一行都没有，故别用合法性矩阵校验预置牌组。",
+      "typical": "1986 and later 62505953911425 ×2（122191 BLUFOR Starter、122232 REDFOR Starter）；1980 and less 62505953911361 ×2（122274 US Battlegroup、122318 Soviet Battlegroup）；缺失 ×2（122222、122264）。1981 to 1985 62505953911366 是 serializer 的第三种年代，原版无 deck 使用。",
+      "edit_tip": "从 serializer.Categories（62505953911361 / 62505953911366 / 62505953911425）选一个，或整段省略（原版 Naval 的做法）。它不约束 UnitPacks 内容：1986+ 的两副 Starter 分别有 22/30、21/30 个有年份单位早于 1986（最早 1955 / 1960）；US Battlegroup 在 1980− 下含 1992 年的 Unit_Lafayette #20271。别为了“修一致”删卡。改动是否有 UI/规则效果未测（SND-02）。",
+      "evidence": "4/6；值分布 + TDeckConstraints 交叉见 distribution / decks[].tdeckconstraints。"
+    },
+    {
+      "name": "UnitPacks",
+      "type": "List",
+      "declared": true,
+      "prop_id": 1959,
+      "fill": "6/6 (100%)",
+      "meaning": "本牌组的有序卡牌列表：每个元素是一条 ObjectReference → TShowRoomNdfDeckPack（一张预置卡，内含 MainUnit/ExperienceLevel/OptionalTransport/OptionalSuperTransport，见 TShowRoomNdfDeckPack 深档）。它是本类唯一的出边属性：6 个 list 共 160 条 → 160 个不同 pack，每 pack 入度=1，无共享、无重复。",
+      "typical": "30/9/31/9/43/38 = 160；各 deck 的 pack id 为连续区间：122191→122192–122221（30）；122222→122223–122231（9）；122232→122233–122263（31）；122264→122265–122273（9）；122274→122275–122317（43）；122318→122319–122356（38）。T-34 卡在 #122232.UnitPacks[17] → #122250（MainUnit #19915 Unit_T34_85M1，ExperienceLevel 1）。",
+      "edit_tip": "顺序可能就是牌库/卡牌界面顺序（未测），可重排/增删引用。加卡=克隆一个 TShowRoomNdfDeckPack（新 id、改 MainUnit 等）并 append 引用；不要两副 deck 共用一个 pack（原版 0 共享）。删卡只删引用会留下孤儿对象；删除 pack 前确认无其它入边。改单位数值是改 TUniteAuSolDescriptor/TUniteDescriptor，不是改这里；改运输前查白名单（TShowRoomNdfDeckPack 深档 §4）。",
+      "evidence": "6 个 UnitPacks → 160 ObjectReference → 160 distinct TShowRoomNdfDeckPack；每包入度 1；全部 id 区间连续且 6 段互不重叠。"
+    },
+    {
+      "name": "Nationality",
+      "type": "Int32 (TWargameNationalite)",
+      "declared": true,
+      "prop_id": 1964,
+      "fill": "3/6 (50%)；值只有 1",
+      "meaning": "阵营/side：0=BLUFOR(NATO/OTAN)、1=REDFOR(PACT)。原版只有 REDFOR 三副（122232/122264/122318）显式写 1；BLUFOR 三副（122191/122222/122274）都不写，按惯例缺省=0。证据：manager.DecksByNation 的 key 在 RTTI 是 TWargameNationalite；TShowRoomDeckSerializer.Nationalities=[0,1]；TShowRoomDeckRuleManager.ModifiersForAlliance 的两个 key 0/1；单位 Nationalite 同约定（0 蓝 / 1 红）。它与国家（MotherCountry/ConstraintCountry）不同层。",
+      "typical": "1 ×3：122232 REDFOR Starter、122264 REDFOR Naval、122318 Soviet Battlegroup；缺失 ×3：122191、122222、122274（全部 BLUFOR，key 0）。无 0、无其它值。",
+      "edit_tip": "写 0 或 1（原版 BLUFOR 保持省略）；不要写国家码字符串。把 deck 从一侧移到另一侧时必须同时改 manager.DecksByNation 的 key 与该字段（原版 6/6 一致：key 1 的 3 副 Nationality=1，key 0 的 3 副省略）。只改一边会不一致（后果未测，SND-04）。",
+      "evidence": "3 个 1 与 manager key 1 的 3 个 deck 完全重合；key 0 的 3 个 deck 全缺 Nationality。"
+    },
+    {
+      "name": "ConstraintCountry",
+      "type": "TableString",
+      "declared": true,
+      "prop_id": 1965,
+      "fill": "2/6 (33.3%)",
+      "meaning": "国家归属标签，仅两副 Battlegroup 有：US（n.strings 索引 343）与 URSS（索引 347）。schema_reference 的 samples 是字符串池索引 343/347；实际解出的字符串是 US / URSS，不是要写整数 343。词汇与 TShowRoomDeckSerializer.CountriesNATO/PACT（US、URSS 等）及 TDeckConstraints.Country（同国家码）一致。原版只在 Battlegroup 用，Starter/Naval 省略。",
+      "typical": "122274 US Battlegroup→US（索引 343）；122318 Soviet Battlegroup→URSS（索引 347）；其余 4 副缺。两者都命中 TDeckConstraints：US×Armored×1980 and less = #121555；URSS×Armored×1980 and less = #121863。内容不排他：US Battlegroup 43 个主单位 = US40 + ROK1 + FR1 + ANZ1；Soviet 38 个全 URSS。更像“所属/展示国家”而非硬白名单。",
+      "edit_tip": "用 serializer.CountriesNATO/CountriesPACT 里的国家码字符串（US/URSS/UK/FR/RFA/…）；不是 Int32、不是 LocalisationHash、也不是联盟码。无国家就省略。DB 没有 ConstraintCoalition 字段（尽管 EXE 类名块有这个字符串）；不要按 EXE 猜字段写进 NDF。改国家会不会改规则/显示未测（SND-04）。",
+      "evidence": "2/6；n.strings[343]='US'、n.strings[347]='URSS'；两副 Battlegroup 的 TDeckConstraints 命中行各 1。"
+    }
+  ],
+  "relations": {
+    "references": [
+      "TShowRoomNdfDeckPack — 6×UnitPacks 共 160 条 ObjectReference → 160 个不同目标（class id 360）。这是本类唯一的出边属性。",
+      "（无其它）不引用 TUniteAuSolDescriptor/TUniteDescriptor、模块/选择器；不引用 TDeckConstraints、TDeckRulesModifier、TShowRoomDeckSerializer、TShowRoomDeckRuleManager、TShowRoomNdfDeckManager。"
+    ],
+    "referenced_by": [
+      "TShowRoomNdfDeckManager #122357.DecksByNation — 唯一 (类,属性) 入边；6 条边 = MapList 两个 key 各 3 个列表元素；6 个 deck 入度均 1。"
+    ],
+    "reference_path": "TShowRoomNdfDeckManager #122357.DecksByNation {0→[122274,122222,122191], 1→[122318,122264,122232]} → TShowRoomNdfDeck ×6 → UnitPacks → TShowRoomNdfDeckPack ×160 → TUniteAuSolDescriptor/TUniteDescriptor",
+    "inbound_count": 6,
+    "outbound_edges": 160,
+    "distinct_targets": 160,
+    "inbound_detail": [
+      {
+        "deck": 122191,
+        "name": "BLUFOR Starter Deck",
+        "manager": "#122357",
+        "key": 0,
+        "list_index": 2
+      },
+      {
+        "deck": 122222,
+        "name": "BLUFOR Naval Deck",
+        "manager": "#122357",
+        "key": 0,
+        "list_index": 1
+      },
+      {
+        "deck": 122232,
+        "name": "REDFOR Starter Deck",
+        "manager": "#122357",
+        "key": 1,
+        "list_index": 2
+      },
+      {
+        "deck": 122264,
+        "name": "REDFOR Naval Deck",
+        "manager": "#122357",
+        "key": 1,
+        "list_index": 1
+      },
+      {
+        "deck": 122274,
+        "name": "US Battlegroup",
+        "manager": "#122357",
+        "key": 0,
+        "list_index": 0
+      },
+      {
+        "deck": 122318,
+        "name": "Soviet Battlegroup",
+        "manager": "#122357",
+        "key": 1,
+        "list_index": 0
+      }
+    ],
+    "in_t34": "T-34 牌组 = TShowRoomNdfDeck #122232 REDFOR Starter Deck（31 张）。路径 …UnitPacks[17]→TShowRoomNdfDeckPack #122250→MainUnit #19915 Unit_T34_85M1，ExperienceLevel=1（无 OptionalTransport/OptionalSuperTransport）。该 deck：NameToken 221122185968075726；Nationality 1；ConstraintUnitType None；ConstraintCategory 1986 and later；ConstraintCountry 缺省。1969 年的波兰 T-34/85M1 是 30 个有年份单位中 21 个早于 1986 的之一。苏军 Unit_T34_85M #19914 不在任何预置 deck 的 UnitPacks 里。",
+    "shared": "无对象共享：6 个 deck 均只被 manager 引用 1 次；6 个 UnitPacks 列表的 160 个元素互不重叠，每包入度 1。值层面共享 token（非对象边）：ConstraintUnitType 的 Naval/Armored、ConstraintCategory 的 1986+/1980−、ConstraintCountry 的 US/URSS 与 serializer / rule manager / TDeckConstraints 等共享；6 个 NameToken hash 与 None 976658470415 仅本类使用。",
+    "not_linked": [
+      "TDeckConstraints / TShowRoomDeckRuleManager / TDeckRulesModifier / TDeckAttributes / TShowRoomDeckSerializer — 0 条 ObjectReference 边；只有 LocalisationHash/字符串值共享",
+      "TShowRoomNdfDeckManager.DecksByNation — 是入边（唯一来源），不是出边",
+      "TWargameNationDeck / TLimitationPerUnit（936 个战役战斗群）— 0 边、0 token 共享；名称里的 Battlegroup 只是显示名",
+      "TUniteAuSolDescriptor / TUniteDescriptor / TModuleSelector — 本类不直接引用单位；要经过 TShowRoomNdfDeckPack",
+      "TUIWargameDeckConstraintManager #122190 — 4 个 TRAN 图标，无 refs",
+      "TShowRoomDeckSerializer.MaxNbTransports/MaxNbSuperTransports — 牌组码解码上限，非本类字段、0 边",
+      "profile：RTTI 有 TFastHashMap<unsigned, refptr<TShowRoomNdfDeck>>（历史记录称 PROFILE 内含同名类）— 非 everything.ndfbin 对象边，未验证"
+    ]
+  },
+  "pitfalls": [
+    "**这不是战役战斗群。** `TWargameNationDeck` 有 936 个（`UnitLimitations`→`TLimitationPerUnit`），名称里也常带 Battlegroup；本类只有 6 个展示厅预置牌组。两者在对象图上 0 边、0 token 共享。",
+    "**Constraint× 不是硬筛/合法性校验。** 1986 and later 的两副 Starter 分别有 22/30、21/30 有年份单位早于 1986（最早 1955 / 1960）；US Battlegroup 在 1980 and less 下含 1992 年的 Unit_Lafayette #20271，还含 ROK/FR/ANZ 单位（ConstraintCountry=US）；两副 Naval 根本没写 ConstraintCategory。不要为了“修一致”删卡，也不要用 672 行 TDeckConstraints 校验预置牌组。",
+    "**Nationality 是阵营枚举（0=BLUFOR / 1=REDFOR），不是国家。** 原版只给 REDFOR 3 副写 1，BLUFOR 3 副省略（推断默认 0，含 US Battlegroup）；国家是 ConstraintCountry，写字符串 US / URSS。",
+    "**ConstraintCountry 是 TableString：schema_reference 的 343/347 是字符串池索引**，实际值是 US / URSS；别写整数 343。词汇与 serializer 国家码、TDeckConstraints.Country 一致。",
+    "**ConstraintUnitType 里的 Naval 不是单位 UnitTypeTokens 的 token。** 全库 0 个单位的 UnitTypeTokens 含 Naval；两副 Naval 的 9+9 个主单位本身都不带 Naval token。校验不能用单位 token。None(976658470415) 是原版“无特化”的哨兵，不等于 TDeckConstraints 的 All (no bonus)(4000379085411852)。",
+    "**ConstraintCategory 缺失（两副 Naval）≠ 1981 to 1985。** 1986 and later 在 TDeckConstraints 0 行；原版从不用 1981 to 1985。缺失更像“不限定年代”。",
+    "**UnitPacks/manager 的顺序不是 id 顺序。** id 升序是 BLUFOR Starter→BLUFOR Naval→REDFOR Starter→REDFOR Naval→US Battlegroup→Soviet Battlegroup；manager key 0 是 [US Battlegroup, BLUFOR Naval, BLUFOR Starter]，key 1 是 [Soviet Battlegroup, REDFOR Naval, REDFOR Starter]。别把 id 顺序当显示顺序。",
+    "**没有对象共享，不等于可以共享 pack。** 原版 6 副 deck 的 160 个包各被 1 副 deck 引用 1 次、列表互不重叠；克隆 deck 时要深克隆其包，否则会造出跨 deck 共享（是否允许/如何表现未测）。删列表项会留下 orphan pack。",
+    "**6 个 deck 是 top-level，却没有名字可搜。** 无 ClassNameForDebug/_ShortDatabaseName/DescriptorId；可用 id 或 NameToken（hash，需要 us .dic 解）。NameToken 是 LocalisationHash，不是普通字符串；换成未注册 hash 可能显示缺失（未测），新名字要 .dic 词条。",
+    "**本类只连 TShowRoomNdfDeckPack。** 没有 Modules/子描述符，也不直接引用 TUniteAuSolDescriptor；改 T-34 单位数值去改单位本体，改它在牌组里的等级/运输去改 pack #122250。",
+    "**别改错层：** TShowRoomDeckRuleManager、TDeckConstraints、TDeckRulesModifier、TShowRoomDeckSerializer 与本类 0 对象边，只共享 token/词表；TUIWargameDeckConstraintManager 只有 4 个图标；MaxNbTransports=32/MaxNbSuperTransports=16 是牌组码解码上限，不是这里。",
+    "**EXE 有 ConstraintCoalition，DB 没有；DB 有 NameToken，EXE 类名块没有。** 这是 schema 漂移：不要凭 EXE 往 NDF 加未声明字段；NameToken 在实际 NDF 中 6/6 使用且可解码。",
+    "**改动预置卡可能影响 UI（历史实验，未复现）。** 2026-11-27 把 TShowRoomNdfDeckPack.MainUnit（M35→clone）替换后，战斗界面卡组栏没有正常展开（只剩 MISIAI CP 一张）；当时判断可能改到 showroom/premade deck 而非战斗默认卡组。别把预置牌组当战斗默认牌组来源。",
+    "**玩家自定义牌组可能不在这个 NDF 表里。** 历史记录称 PROFILE.wargameprofile 含 TWargamePlayerShowRoomDecks/TShowRoomNdfDeck/TShowRoomNdfDeckPack；RTTI 有 TFastHashMap<unsigned, refptr<TShowRoomNdfDeck>>。改 everything.ndfbin 只改 6 副预置；玩家存档里可能还有同类名对象（未验证）。"
+  ],
+  "evidence": [
+    "数据库 `data/ndf/everything.ndfbin`（1,578,004 B，SHA-256 6b829a65c485346a03117f9074b1772198acc3fc28195abe923513b8799dc2c8；`core/ndf.py` 只读）：375 类 / 126,019 对象 / 1,996 属性 / 30,362 字符串 / 30,258 top-level；全库递归扫描 385,812 条 ObjectReference 边。",
+    "`TShowRoomNdfDeck` class id=359；6 个实例 #122191、#122222、#122232、#122264、#122274、#122318，全部 top-level=True。声明属性恰 6 个：PROP 1956 NameToken、1957 ConstraintUnitType、1958 ConstraintCategory、1959 UnitPacks、1964 Nationality、1965 ConstraintCountry（1960–1963 是 TShowRoomNdfDeckPack 的 4 个属性）；无 ClassNameForDebug/_ShortDatabaseName/DescriptorId。",
+    "属性填充：NameToken 6/6；ConstraintUnitType 6/6；ConstraintCategory 4/6；UnitPacks 6/6；Nationality 3/6；ConstraintCountry 2/6。属性集分布：3 字段 1 个 / 4 字段 2 个 / 5 字段 2 个 / 6 字段 1 个。",
+    "us .dic（325 文件 / 11,992 键）解出 6 个 NameToken：221122185968010655→BLUFOR Starter Deck；221122246063998367→BLUFOR Naval Deck；221122185968075726→REDFOR Starter Deck；221122246064063438→REDFOR Naval Deck；53985045533443→US Battlegroup；221122745301619459→Soviet Battlegroup。六个 hash 在 126,019 对象的所有 LocalisationHash 值里各仅 1 次，均只在 NameToken。",
+    "ConstraintUnitType：None 976658470415 ×2（Starter）、Naval 62506243794138 ×2（Naval）、Armored 4000399303472732 ×2（Battlegroup）；None 仅本类出现 2 次。ConstraintCategory：1986 and later 62505953911425 ×2、1980 and less 62505953911361 ×2，缺 2（两副 Naval）；1986 and later 在 TDeckConstraints 0 行。Nationality：1 ×3（全部 manager key 1 的 deck），缺 3（全部 key 0 的 deck），无 0。ConstraintCountry：US（字符串池索引 343）×1（#122274）、URSS（347）×1（#122318）。",
+    "入边：全库扫描只找到 6 条 → TShowRoomNdfDeckManager #122357.DecksByNation 的 6 个列表元素。key 0 列表 [122274@0, 122222@1, 122191@2]；key 1 列表 [122318@0, 122264@1, 122232@2]。每个 deck 入度 1，无其它类/属性引用。",
+    "出边：6 个 UnitPacks 列表共 160 条 ObjectReference → 160 个不同 TShowRoomNdfDeckPack；每 deck 30/9/31/9/43/38；各段 id 连续且互不重叠（122192–122221 / 122223–122231 / 122233–122263 / 122265–122273 / 122275–122317 / 122319–122356）；每包入度 1。本类没有其它 ObjectReference 出边。",
+    "TShowRoomDeckSerializer #122358：UnitTypes 7（含 Naval/Armored）、Categories 3（含 1986+）、Nationalities [0,1]、CountriesNATO 17、CountriesPACT 9；与 6 个 deck 0 对象边。TDeckAttributes.MapUnitCategoryToDate：1980 and less→1980、1981 to 1985→1985、1986 and later→1990。",
+    "约束-内容交叉：BLUFOR Starter 30 个主单位（8 国；1955–1991；22/30 <1986，14/30 >1980）；REDFOR Starter 31 个（30 AuSol + 1 FOB；5 国；1960–1994，1 无年；21/30 <1986，18/30 >1980）；US Battlegroup 43 个（US40/ROK1/FR1/ANZ1；1951–1992，1 无年；41/42 ≤1980，唯一 >1980 是 Unit_Lafayette #20271(1992)）；Soviet Battlegroup 38 个全 URSS（37 有年，1960–1980）；Armored token 43/43、38/38；Naval token 0/9、0/9。",
+    "TDeckConstraints（672 行）交叉：None 与 1986 and later 各 0 行；Naval 仅 #121539（DC_ALL_NB×Naval×All (no bonus)）1 行；US×Armored×1980 and less=#121555；URSS×Armored×1980 and less=#121863；同 UT×Cat 的任意 owner 行 31 条。0 条对象引用连接 TShowRoomNdfDeck 与 TDeckConstraints。",
+    "EXE（`data/orig/WarGame3.exe.orig`，30,103,040 B，只读字符串/RTTI）：0x15bb348 起 TShowRoomNdfDeck 名字块依次是 Nationality(0x15bb35c)、ConstraintCountry(0x15bb368)、ConstraintCoalition(0x15bb37c)、ConstraintUnitType(0x15bb390)、ConstraintCategory(0x15bb3a4)、UnitPacks(0x15bb3b8)，随后 0x15bb3c4 TShowRoomNdfDeckManager、0x15bb3dc DecksByNation；类名块无 NameToken、DB 无 ConstraintCoalition。",
+    "RTTI（`archive/shelved/reverse_engineering/re_rtti.txt`）：L8127–8140 evector<refptr<TShowRoomNdfDeckPack>>/TShowRoomNdfDeck；L8133 TFastHashMap<TWargameNationalite::Type, evector<refptr<TShowRoomNdfDeck>>>；L8171–8174 类与 TSingleton<TShowRoomNdfDeckManager>；L8189–8190 fast-and-dumb 字段；L11031–11058 TFastHashMap<unsigned int, refptr<TShowRoomNdfDeck>>；L12085 TPropertyFastAndDumbReadWriteField<refptr<TShowRoomNdfDeck>>。证原生消费，未反编译。",
+    "社区/历史：rd_mod WSD `XJU9_FPV_Visual_CHI.unit.wsd` L14 有 `@membership … TShowRoomNdfDeck UnitPacks 0`（Durable text `showroom-deck:03119574e294c59f`）；`BIGMEK_PLAN_rounds1-24.md` §24.2 L865–875 记录 PROFILE.wargameprofile 内含 TWargamePlayerShowRoomDecks / TShowRoomNdfDeck / TShowRoomNdfDeckPack，以及替换 TShowRoomNdfDeckPack.MainUnit(M35→clone) 后战斗卡组栏未正常展开的未定结论。us .dic 有 UI 串 Starter Decks 258524132264163102、Random PreMade Deck 511222701369385813、Random Custom Deck 511222687464743765、BLUFOR Decks 4039439532024536、REDFOR Decks 4039439532208990（无对象边，仅线索）。"
+  ],
+  "sources": [
+    "docs/modules/DEEP_PLAN.md §2（深度档案标准，L27–52）",
+    "data/reports/schema_reference.json → TShowRoomNdfDeck（objects=6；6 props）及邻表 TShowRoomNdfDeckPack / TShowRoomNdfDeckManager / TShowRoomDeckSerializer",
+    "data/ndf/everything.ndfbin（本轮全部数字只读复算；SHA-256 6b829a65…9dc2c8）；data/reports/schema_classes.json L292（类表）",
+    "docs/UNIT_SCHEMA.md L424（TShowRoomNdfDeck 6 对象/6 属性）、L618–619（TShowRoomNdfDeckManager / TShowRoomDeckSerializer）",
+    "docs/NDF_DATA_GRAMMAR.md §2.1（L92–102，TShowRoomDeckSerializer 国家/联盟/阵营/特化/年代词表）、§2.3（Nationalite vs MotherCountry）、§4.6（L372–413，UnitTypeTokens=特化 token，Naval 0 单位）",
+    "docs/modules/deep/TShowRoomNdfDeckPack.md §2.1（六副牌表）、§3（四字段）、§5（T-34 样本）；data/modules/deep/TShowRoomNdfDeckPack.json",
+    "docs/modules/deep/TDeckConstraints.md L262–264、L314、L330（TShowRoomNdfDeck 0 引用 / 词表复用 / None 与 1986+）；data/modules/deep/TDeckConstraints.json",
+    "docs/modules/deep/TWargameNationDeck.md L21、L251（与 TShowRoomNdfDeck 无关）",
+    "docs/modules/deep/TDeckRulesModifier.md L119（ModifiersForAlliance key 0/1 = TWargameNationalite BLUFOR/REDFOR）",
+    "docs/modules/deep/TUniteAuSolDescriptor.md L329（TShowRoomNdfDeck.UnitPacks→TShowRoomNdfDeckPack 160 条/6 owner）",
+    "docs/modules/00-overview.md、05-identity-logic.md、06-misc.md（grep ShowRoomNdfDeck / ShowRoomDeck / DecksByNation = 0 命中；仅单位侧牌组特化/年代词表）",
+    "data/orig/WarGame3.exe.orig（只读 ASCII 0x15bb348–0x15bb3c4 的字段名块、0x15bb2e8 的 Pack 块、0x15bb3c4 的 Manager 块）",
+    "archive/shelved/reverse_engineering/re_rtti.txt L8127–8140、L8171–8174、L8189–8190、L11031–11058、L12085",
+    "archive/research/WGRD-Mod-Toolkit-src/Mod-SDK-Public/src/content/docs/parameters/decks.md L14–53（牌组数值/合法性/牌组码上限）、guides/decks.md、guides/showroom.md（查过；无 TShowRoomNdfDeck 专页）",
+    "archive/research/rd_mod-src/development/docs/DECK_AND_FACTIONS.md L91（国家蓝红：Nationalite 0 蓝/1 红）；L38–51（联盟/序列化词表）",
+    "archive/research/rd_mod-src/development/mod/model_sources/ztz99a_chi/source/units/XJU9_FPV_Visual_CHI.unit.wsd L14（TShowRoomNdfDeck.UnitPacks[0] @membership；Durable id showroom-deck:03119574e294c59f）",
+    "archive/shelved/docs/archive/BIGMEK_PLAN_rounds1-24.md §24.2 L865–875（PROFILE 内含类；MainUnit 替换历史实验）",
+    "data/reports/ndf_dictionary.json → TShowRoomNdfDeck（仅自动空释，无深度；本档重新计算）",
+    "检索过而没有本类专页的关键词：TShowRoomNdfDeck / ShowRoomNdfDeck / ShowRoomDeck / UnitPacks / DecksByNation / ConstraintCoalition（Toolkit md、rd_mod 文档/源码、旧浅档 00/05/06）"
+  ],
+  "tests": [
+    {
+      "id": "SND-01-deck-identity-consumer",
+      "status": "not_run",
+      "what": "验证 6 副预置牌组由谁/在哪出现，以及 manager→deck→NameToken 的显示链。A 原样；B 把 #122232 REDFOR Starter Deck 的 NameToken 临时改成一个在 us .dic 有唯一明显文本的现有 token（或新增词条），分别在 Deck List / Starter Decks / Random PreMade Deck / Showroom 界面找它；C 从 manager #122357.DecksByNation[1] 列表临时删掉 122232，再看是否从界面消失/是否在别处仍显示；D 只改 NameToken 改回作对照。记录是否可选中、复制、编辑、带进战斗。判据：B 名称变且 C 消失 → 界面经 manager 的 key 列表 → TShowRoomNdfDeck → NameToken 渲染。若两者都无变化，说明 6 副 deck 还有别的消费入口/缓存。",
+      "result": "未运行（not_run）；实验规格，交 lead 统一测试通道。"
+    },
+    {
+      "id": "SND-02-era-constraint-effect",
+      "status": "not_run",
+      "what": "验证 ConstraintCategory 的语义。用 #122232（ConstraintCategory=1986 and later；有年份单位中 21/30 早于 1986）做 A 原样；B 改为 1980 and less (62505953911361)；C 删除该字段；D 改为 1981 to 1985 (62505953911366)。不改 UnitPacks，进入能显示/使用该预置牌的界面：记录显示年代、是否被筛选/隐藏、组牌器是否按该年代加成/限制、卡牌是否被过滤（看 T-34 等 1960s–1994 单位是否还能用）。判据：只改标签而内容不动 → 元数据；卡被过滤或规则/加成按年代变 → 有真实约束/规则效果。",
+      "result": "未运行（not_run）；实验规格，交 lead 统一测试通道。"
+    },
+    {
+      "id": "SND-03-unittype-constraint-effect",
+      "status": "not_run",
+      "what": "验证 ConstraintUnitType 的语义。A 原样 #122232（None）；B 改 Armored (4000399303472732)；C 改 Naval (62506243794138)；D 把 #122274 US Battlegroup 的 Armored 改为 None（保留 43 包）。观察是否套用该特化的激活点/卡位/经验修正、是否只允许相应 token 的单位、是否报错/为空。重点：全库没有单位的 UnitTypeTokens 含 Naval；若 C/D 后牌组不可用或卡被筛掉 → 硬筛；若一切照旧 → 标签或仅加载设置。",
+      "result": "未运行（not_run）；实验规格，交 lead 统一测试通道。"
+    },
+    {
+      "id": "SND-04-nationality-and-country-effect",
+      "status": "not_run",
+      "what": "验证 Nationality（side）与 ConstraintCountry 的语义/优先级。A 原样 #122232（Nationality=1，无 ConstraintCountry）与 #122274（无 Nationality，ConstraintCountry=US）；B 把 #122232.Nationality 改为 0 或删除（manager key 仍为 1）；C 把 #122274.ConstraintCountry 改为 URSS 或 UK（manager key 不变）；D 给 #122191 加 Nationality=1（manager 仍在 key 0）；E 把 #122232 从 key1 移到 key0 且 Nationality 保持 1。观察牌组出现在 BLUFOR/REDFOR 哪一栏、旗/名字/国家加成/可用单位是否变、能否开始战斗。判据：若只随 manager key → 索引为准；若随字段 → 记录两者冲突时的优先级。",
+      "result": "未运行（not_run）；实验规格，交 lead 统一测试通道。"
+    },
+    {
+      "id": "SND-05-ordering",
+      "status": "not_run",
+      "what": "验证列表顺序是否驱动 UI。A 原样：manager key0=[122274 US Battlegroup, 122222 BLUFOR Naval, 122191 BLUFOR Starter]，key1=[122318,122264,122232]；B 把 key0 反转为 [122191,122222,122274]；C 交换 #122191.UnitPacks[0]/[1]（#122192 OH58D_Kiowa_Warrior ↔ #122193 LAV_25_Scout）；D 把新 clone 的 pack append 到 UnitPacks 末尾/中间。进入界面记录 3 副牌顺序和每副牌卡序。判据：顺序跟随 → 列表即显示序；若按 id/名字/其他排序 → 记录。",
+      "result": "未运行（not_run）；实验规格，交 lead 统一测试通道。"
+    },
+    {
+      "id": "SND-06-clone-new-deck",
+      "status": "not_run",
+      "what": "验证加一副新牌组的最小工作集。克隆 #122232 REDFOR Starter Deck 为新 id，并深克隆它的 31 个 TShowRoomNdfDeckPack（新 id，MainUnit/ExperienceLevel 原值），新 deck NameToken 换 us .dic 现有唯一 token（或新增词条），append 到 manager.DecksByNation[1]；重载后看是否多一副 31 张的新牌组、T-34 卡的 clone 是否显示。反向对照：只 clone deck 对象而共享原 31 个 pack（不改 pack 入度）看是否可运行/是否串改原牌组。判据：验证 add-deck 配方与深克隆必要性。",
+      "result": "未运行（not_run）；实验规格，交 lead 统一测试通道。"
+    }
+  ],
+  "open_questions": [
+    "这 6 副预置牌组到底在哪出现（Deck List 的 Starter Decks？Random PreMade Deck？Showroom？教程/遭遇战？）以及谁消费 TShowRoomNdfDeckManager.DecksByNation——RTTI/EXE 只证原生字段，未反编译调用点。→ SND-01。",
+    "ConstraintUnitType / ConstraintCategory / ConstraintCountry 的真实作用：显示标签、加载成牌组时的初始选择、套用 TShowRoomDeckRuleManager 的加成/限制，还是硬校验？数据上内容不遵守约束；它们各自对哪些行为有影响？→ SND-02/03/04。",
+    "缺省语义：Nationality 缺省是否严格等于 0（BLUFOR）；ConstraintCategory 缺省是否=不限定年代；ConstraintCountry 缺省是否=无国家。未实机；显式写 0/空 是否等价也未知。",
+    "Nationality 与 manager.DecksByNation 的 key 同时存在：哪个权威？冲突时 UI/规则读哪个？为何不直接只用一个？",
+    "`None`(976658470415) 特化的准确含义（无特化/通用/无加成？）为何不用 TDeckConstraints 的 `All (no bonus)`？玩家组牌界面有 `None` 选项吗？它和 `All` 的加成/筛选关系是什么？",
+    "为什么预置数据不遵守自己的约束标签：1986+ 的 Starter 含 1955/1960 起的单位（只有 22/30、21/30 早于 1986）；US Battlegroup 在 1980− 下含 1992 的 Lafayette，且含 ROK/FR/ANZ 单位而 ConstraintCountry=US；两副 Naval 没写 Category？是有意“展示/示例”、旧版数据，还是这些字段已废弃？",
+    "列表顺序的含义：manager 每个 key 内统一按 Battlegroup→Naval→Starter（不是 id 序或字母序）；UnitPacks 的卡序是否=显示顺序？→ SND-05。",
+    "历史记录称 PROFILE.wargameprofile 含 TWargamePlayerShowRoomDecks/TShowRoomNdfDeck/TShowRoomNdfDeckPack，RTTI 也有 TFastHashMap<unsigned, refptr<TShowRoomNdfDeck>>：玩家自定义卡组是否用同一个类作 schema？与这 6 个 NDF 预置对象是什么关系（模板/默认/独立）？",
+    "为什么恰好 6 副（两阵营各 Starter/Naval/Battlegroup，Battlegroup 只给 US/USSR）？是人工配置还是构建流程生成？游戏更新/验证会覆盖吗？",
+    "EXE 的类名块含 ConstraintCoalition 但没有 NameToken；DB 声明 NameToken 且完全没有 ConstraintCoalition（1,996 个属性 0 命中）。是引擎保留的废弃字段/由别处注册 NameToken，还是 schema 漂移？若想做联盟约束应改哪里？",
+    "TDeckConstraints 无 `1986 and later` 行、无 `None` 特化：这 2 副 Starter 是否因此不能作为普通玩家牌组被选择/编辑？若仍可用，规则层如何对待它们（不加成/不校验）？",
+    "本轮只扫描 data/ndf/everything.ndfbin 全库与 EXE 字符串/RTTI；其它 NDF 层、PROFILE/存档、脚本（可能按 name token/id 查找）是否还有同类对象、别称或按名引用，未验证。",
+    "修改这几副预置牌组是否会影响从它们复制出的玩家牌组、导出卡组码、默认牌组表或成就/教程引用？是否还有隐藏的按 token/序号的绑定？"
+  ],
+  "dossier_author": "deep-showroomdeck",
+  "updated": "2026-12-21",
+  "data_profile": {
+    "db": "data/ndf/everything.ndfbin",
+    "sha256": "6b829a65c485346a03117f9074b1772198acc3fc28195abe923513b8799dc2c8",
+    "size_bytes": 1578004,
+    "class_id": 359,
+    "class_name": "TShowRoomNdfDeck",
+    "object_count": 6,
+    "ids": [
+      122191,
+      122222,
+      122232,
+      122264,
+      122274,
+      122318
+    ],
+    "id_range": [
+      122191,
+      122318
+    ],
+    "all_top_level": true,
+    "top_level_count": 6,
+    "db_objects": 126019,
+    "db_classes": 375,
+    "db_props": 1996,
+    "db_strings": 30362,
+    "db_top_objects": 30258,
+    "total_objectref_edges_scanned": 385812,
+    "declared_props": [
+      {
+        "prop_id": 1956,
+        "name": "NameToken",
+        "observed_type": "LocalisationHash",
+        "used": 6,
+        "total": 6
+      },
+      {
+        "prop_id": 1957,
+        "name": "ConstraintUnitType",
+        "observed_type": "LocalisationHash",
+        "used": 6,
+        "total": 6
+      },
+      {
+        "prop_id": 1958,
+        "name": "ConstraintCategory",
+        "observed_type": "LocalisationHash",
+        "used": 4,
+        "total": 6
+      },
+      {
+        "prop_id": 1959,
+        "name": "UnitPacks",
+        "observed_type": "List",
+        "used": 6,
+        "total": 6
+      },
+      {
+        "prop_id": 1964,
+        "name": "Nationality",
+        "observed_type": "Int32",
+        "used": 3,
+        "total": 6
+      },
+      {
+        "prop_id": 1965,
+        "name": "ConstraintCountry",
+        "observed_type": "TableString",
+        "used": 2,
+        "total": 6
+      }
+    ],
+    "property_count_histogram": {
+      "3": 1,
+      "4": 2,
+      "5": 2,
+      "6": 1
+    },
+    "property_sets": [
+      {
+        "props": [
+          "NameToken",
+          "ConstraintUnitType",
+          "ConstraintCategory",
+          "UnitPacks"
+        ],
+        "deck": 122191,
+        "name": "BLUFOR Starter Deck"
+      },
+      {
+        "props": [
+          "NameToken",
+          "ConstraintUnitType",
+          "UnitPacks"
+        ],
+        "deck": 122222,
+        "name": "BLUFOR Naval Deck"
+      },
+      {
+        "props": [
+          "NameToken",
+          "Nationality",
+          "ConstraintUnitType",
+          "ConstraintCategory",
+          "UnitPacks"
+        ],
+        "deck": 122232,
+        "name": "REDFOR Starter Deck"
+      },
+      {
+        "props": [
+          "NameToken",
+          "Nationality",
+          "ConstraintUnitType",
+          "UnitPacks"
+        ],
+        "deck": 122264,
+        "name": "REDFOR Naval Deck"
+      },
+      {
+        "props": [
+          "NameToken",
+          "ConstraintCountry",
+          "ConstraintUnitType",
+          "ConstraintCategory",
+          "UnitPacks"
+        ],
+        "deck": 122274,
+        "name": "US Battlegroup"
+      },
+      {
+        "props": [
+          "NameToken",
+          "Nationality",
+          "ConstraintCountry",
+          "ConstraintUnitType",
+          "ConstraintCategory",
+          "UnitPacks"
+        ],
+        "deck": 122318,
+        "name": "Soviet Battlegroup"
+      }
+    ],
+    "debug_fields": {
+      "ClassNameForDebug": 0,
+      "_ShortDatabaseName": 0,
+      "DescriptorId": 0
+    },
+    "inbound": {
+      "edges": 6,
+      "source_class_prop": "TShowRoomNdfDeckManager.DecksByNation",
+      "source_objects": [
+        122357
+      ]
+    },
+    "outbound": {
+      "edges": 160,
+      "distinct_targets": 160,
+      "target_class": "TShowRoomNdfDeckPack"
+    },
+    "neighbor_objects": {
+      "TUIWargameDeckConstraintManager": 122190,
+      "TShowRoomDeckRuleManager": 121517,
+      "TDeckAttributes": 121331,
+      "TShowRoomNdfDeckManager": 122357,
+      "TShowRoomDeckSerializer": 122358
+    },
+    "serializer_vocabulary": {
+      "unittypes": [
+        {
+          "text": "Motorized",
+          "hash": 976660035166
+        },
+        {
+          "text": "Armored",
+          "hash": 4000399303472732
+        },
+        {
+          "text": "Support",
+          "hash": 976660060122
+        },
+        {
+          "text": "Marine",
+          "hash": 62506242455587
+        },
+        {
+          "text": "Mechanized",
+          "hash": 4000399501350027
+        },
+        {
+          "text": "Airborne",
+          "hash": 62506242979595
+        },
+        {
+          "text": "Naval",
+          "hash": 62506243794138
+        }
+      ],
+      "categories": [
+        {
+          "text": "1980 and less",
+          "hash": 62505953911361
+        },
+        {
+          "text": "1981 to 1985",
+          "hash": 62505953911366
+        },
+        {
+          "text": "1986 and later",
+          "hash": 62505953911425
+        }
+      ],
+      "nationalities": [
+        0,
+        1
+      ],
+      "countries_nato": [
+        "US",
+        "UK",
+        "FR",
+        "RFA",
+        "CAN",
+        "DAN",
+        "SWE",
+        "NOR",
+        "ANZ",
+        "JAP",
+        "ROK",
+        "HOL",
+        "ISR",
+        "FIN",
+        "YUG",
+        "SA",
+        "ITA"
+      ],
+      "countries_pact": [
+        "RDA",
+        "URSS",
+        "POL",
+        "TCH",
+        "CHI",
+        "NK",
+        "FIN",
+        "YUG",
+        "SWE"
+      ],
+      "category_to_date": {
+        "1980 and less": 1980,
+        "1981 to 1985": 1985,
+        "1986 and later": 1990
+      }
+    },
+    "tdeckconstraints_summary": {
+      "rows": 672,
+      "unittype_counts": {
+        "All (no bonus)": 108,
+        "Motorized": 96,
+        "Armored": 102,
+        "Mechanized": 103,
+        "Airborne": 86,
+        "Support": 107,
+        "Marine": 69,
+        "Naval": 1
+      },
+      "category_counts": {
+        "All (no bonus)": 235,
+        "1981 to 1985": 226,
+        "1980 and less": 211
+      },
+      "has_None_unittype": false,
+      "has_1986_plus_category": false,
+      "naval_rows": [
+        {
+          "id": 121539,
+          "country": "DC_ALL_NB",
+          "unittype": "Naval",
+          "category": "All (no bonus)"
+        }
+      ],
+      "matched_rows": {
+        "US_Armored_1980-": [
+          121555
+        ],
+        "URSS_Armored_1980-": [
+          121863
+        ]
+      }
+    }
+  },
+  "decks": [
+    {
+      "id": 122191,
+      "name": "BLUFOR Starter Deck",
+      "name_token": 221122185968010655,
+      "manager_key": 0,
+      "manager_list_index": 2,
+      "nationality_raw": null,
+      "nationality_effective": 0,
+      "constraint_country": null,
+      "constraint_country_string_index": null,
+      "constraint_unit_type": "None",
+      "constraint_unit_type_hash": 976658470415,
+      "constraint_category": "1986 and later",
+      "constraint_category_hash": 62505953911425,
+      "prop_count": 4,
+      "props_present": [
+        "NameToken",
+        "ConstraintUnitType",
+        "ConstraintCategory",
+        "UnitPacks"
+      ],
+      "unitpacks_len": 30,
+      "pack_id_first": 122192,
+      "pack_id_last": 122221,
+      "pack_ids_contiguous": true,
+      "pack_ids": [
+        122192,
+        122193,
+        122194,
+        122195,
+        122196,
+        122197,
+        122198,
+        122199,
+        122200,
+        122201,
+        122202,
+        122203,
+        122204,
+        122205,
+        122206,
+        122207,
+        122208,
+        122209,
+        122210,
+        122211,
+        122212,
+        122213,
+        122214,
+        122215,
+        122216,
+        122217,
+        122218,
+        122219,
+        122220,
+        122221
+      ],
+      "content": {
+        "main_units": 30,
+        "main_unit_classes": {
+          "TUniteAuSolDescriptor": 30
+        },
+        "fob_count": 0,
+        "countries": {
+          "US": 11,
+          "RFA": 6,
+          "FR": 5,
+          "ANZ": 3,
+          "ROK": 1,
+          "SWE": 1,
+          "UK": 2,
+          "JAP": 1
+        },
+        "year_min": 1955,
+        "year_max": 1991,
+        "dated": 30,
+        "missing_year": 0,
+        "dated_before_1986": 22,
+        "dated_after_1980": 14,
+        "unittype_token_counts": {
+          "Airborne": 18,
+          "Armored": 19,
+          "Marine": 17,
+          "Mechanized": 21,
+          "Motorized": 23,
+          "Support": 17
+        }
+      },
+      "tdeckconstraints": {
+        "unittype_value_in_672_rows": false,
+        "category_value_in_672_rows": false,
+        "rows_same_unittype_and_category_any_owner": 0,
+        "matching_row_ids_any_owner_sample": [],
+        "rows_matching_deck_country": [],
+        "note": ""
+      }
+    },
+    {
+      "id": 122222,
+      "name": "BLUFOR Naval Deck",
+      "name_token": 221122246063998367,
+      "manager_key": 0,
+      "manager_list_index": 1,
+      "nationality_raw": null,
+      "nationality_effective": 0,
+      "constraint_country": null,
+      "constraint_country_string_index": null,
+      "constraint_unit_type": "Naval",
+      "constraint_unit_type_hash": 62506243794138,
+      "constraint_category": null,
+      "constraint_category_hash": null,
+      "prop_count": 3,
+      "props_present": [
+        "NameToken",
+        "ConstraintUnitType",
+        "UnitPacks"
+      ],
+      "unitpacks_len": 9,
+      "pack_id_first": 122223,
+      "pack_id_last": 122231,
+      "pack_ids_contiguous": true,
+      "pack_ids": [
+        122223,
+        122224,
+        122225,
+        122226,
+        122227,
+        122228,
+        122229,
+        122230,
+        122231
+      ],
+      "content": {
+        "main_units": 9,
+        "main_unit_classes": {
+          "TUniteAuSolDescriptor": 9
+        },
+        "fob_count": 0,
+        "countries": {
+          "JAP": 1,
+          "FR": 2,
+          "US": 3,
+          "RFA": 1,
+          "ROK": 1,
+          "ANZ": 1
+        },
+        "year_min": 1970,
+        "year_max": 1992,
+        "dated": 9,
+        "missing_year": 0,
+        "dated_before_1986": 6,
+        "dated_after_1980": 5,
+        "unittype_token_counts": {
+          "Airborne": 8,
+          "Armored": 8,
+          "Marine": 8,
+          "Mechanized": 8,
+          "Motorized": 8,
+          "Support": 8
+        }
+      },
+      "tdeckconstraints": {
+        "unittype_value_in_672_rows": true,
+        "category_value_in_672_rows": null,
+        "rows_same_unittype_and_category_any_owner": 1,
+        "matching_row_ids_any_owner_sample": [
+          121539
+        ],
+        "rows_matching_deck_country": [],
+        "note": "category omitted -> all categories of that UnitType counted"
+      }
+    },
+    {
+      "id": 122232,
+      "name": "REDFOR Starter Deck",
+      "name_token": 221122185968075726,
+      "manager_key": 1,
+      "manager_list_index": 2,
+      "nationality_raw": 1,
+      "nationality_effective": 1,
+      "constraint_country": null,
+      "constraint_country_string_index": null,
+      "constraint_unit_type": "None",
+      "constraint_unit_type_hash": 976658470415,
+      "constraint_category": "1986 and later",
+      "constraint_category_hash": 62505953911425,
+      "prop_count": 5,
+      "props_present": [
+        "NameToken",
+        "Nationality",
+        "ConstraintUnitType",
+        "ConstraintCategory",
+        "UnitPacks"
+      ],
+      "unitpacks_len": 31,
+      "pack_id_first": 122233,
+      "pack_id_last": 122263,
+      "pack_ids_contiguous": true,
+      "pack_ids": [
+        122233,
+        122234,
+        122235,
+        122236,
+        122237,
+        122238,
+        122239,
+        122240,
+        122241,
+        122242,
+        122243,
+        122244,
+        122245,
+        122246,
+        122247,
+        122248,
+        122249,
+        122250,
+        122251,
+        122252,
+        122253,
+        122254,
+        122255,
+        122256,
+        122257,
+        122258,
+        122259,
+        122260,
+        122261,
+        122262,
+        122263
+      ],
+      "content": {
+        "main_units": 31,
+        "main_unit_classes": {
+          "TUniteAuSolDescriptor": 30,
+          "TUniteDescriptor": 1
+        },
+        "fob_count": 1,
+        "countries": {
+          "URSS": 20,
+          "CHI": 3,
+          "NK": 3,
+          "RDA": 3,
+          "POL": 2
+        },
+        "year_min": 1960,
+        "year_max": 1994,
+        "dated": 30,
+        "missing_year": 1,
+        "dated_before_1986": 21,
+        "dated_after_1980": 18,
+        "unittype_token_counts": {
+          "Airborne": 17,
+          "Armored": 22,
+          "Marine": 14,
+          "Mechanized": 21,
+          "Motorized": 23,
+          "Support": 23
+        }
+      },
+      "tdeckconstraints": {
+        "unittype_value_in_672_rows": false,
+        "category_value_in_672_rows": false,
+        "rows_same_unittype_and_category_any_owner": 0,
+        "matching_row_ids_any_owner_sample": [],
+        "rows_matching_deck_country": [],
+        "note": ""
+      }
+    },
+    {
+      "id": 122264,
+      "name": "REDFOR Naval Deck",
+      "name_token": 221122246064063438,
+      "manager_key": 1,
+      "manager_list_index": 1,
+      "nationality_raw": 1,
+      "nationality_effective": 1,
+      "constraint_country": null,
+      "constraint_country_string_index": null,
+      "constraint_unit_type": "Naval",
+      "constraint_unit_type_hash": 62506243794138,
+      "constraint_category": null,
+      "constraint_category_hash": null,
+      "prop_count": 4,
+      "props_present": [
+        "NameToken",
+        "Nationality",
+        "ConstraintUnitType",
+        "UnitPacks"
+      ],
+      "unitpacks_len": 9,
+      "pack_id_first": 122265,
+      "pack_id_last": 122273,
+      "pack_ids_contiguous": true,
+      "pack_ids": [
+        122265,
+        122266,
+        122267,
+        122268,
+        122269,
+        122270,
+        122271,
+        122272,
+        122273
+      ],
+      "content": {
+        "main_units": 9,
+        "main_unit_classes": {
+          "TUniteAuSolDescriptor": 9
+        },
+        "fob_count": 0,
+        "countries": {
+          "URSS": 5,
+          "CHI": 3,
+          "NK": 1
+        },
+        "year_min": 1970,
+        "year_max": 1994,
+        "dated": 9,
+        "missing_year": 0,
+        "dated_before_1986": 3,
+        "dated_after_1980": 6,
+        "unittype_token_counts": {
+          "Airborne": 8,
+          "Armored": 8,
+          "Marine": 9,
+          "Mechanized": 8,
+          "Motorized": 8,
+          "Support": 8
+        }
+      },
+      "tdeckconstraints": {
+        "unittype_value_in_672_rows": true,
+        "category_value_in_672_rows": null,
+        "rows_same_unittype_and_category_any_owner": 1,
+        "matching_row_ids_any_owner_sample": [
+          121539
+        ],
+        "rows_matching_deck_country": [],
+        "note": "category omitted -> all categories of that UnitType counted"
+      }
+    },
+    {
+      "id": 122274,
+      "name": "US Battlegroup",
+      "name_token": 53985045533443,
+      "manager_key": 0,
+      "manager_list_index": 0,
+      "nationality_raw": null,
+      "nationality_effective": 0,
+      "constraint_country": "US",
+      "constraint_country_string_index": 343,
+      "constraint_unit_type": "Armored",
+      "constraint_unit_type_hash": 4000399303472732,
+      "constraint_category": "1980 and less",
+      "constraint_category_hash": 62505953911361,
+      "prop_count": 5,
+      "props_present": [
+        "NameToken",
+        "ConstraintCountry",
+        "ConstraintUnitType",
+        "ConstraintCategory",
+        "UnitPacks"
+      ],
+      "unitpacks_len": 43,
+      "pack_id_first": 122275,
+      "pack_id_last": 122317,
+      "pack_ids_contiguous": true,
+      "pack_ids": [
+        122275,
+        122276,
+        122277,
+        122278,
+        122279,
+        122280,
+        122281,
+        122282,
+        122283,
+        122284,
+        122285,
+        122286,
+        122287,
+        122288,
+        122289,
+        122290,
+        122291,
+        122292,
+        122293,
+        122294,
+        122295,
+        122296,
+        122297,
+        122298,
+        122299,
+        122300,
+        122301,
+        122302,
+        122303,
+        122304,
+        122305,
+        122306,
+        122307,
+        122308,
+        122309,
+        122310,
+        122311,
+        122312,
+        122313,
+        122314,
+        122315,
+        122316,
+        122317
+      ],
+      "content": {
+        "main_units": 43,
+        "main_unit_classes": {
+          "TUniteAuSolDescriptor": 42,
+          "TUniteDescriptor": 1
+        },
+        "fob_count": 1,
+        "countries": {
+          "US": 40,
+          "ROK": 1,
+          "FR": 1,
+          "ANZ": 1
+        },
+        "year_min": 1951,
+        "year_max": 1992,
+        "dated": 42,
+        "missing_year": 1,
+        "dated_before_1986": 41,
+        "dated_after_1980": 1,
+        "unittype_token_counts": {
+          "Airborne": 27,
+          "Armored": 43,
+          "Marine": 13,
+          "Mechanized": 42,
+          "Motorized": 33,
+          "Support": 36
+        }
+      },
+      "tdeckconstraints": {
+        "unittype_value_in_672_rows": true,
+        "category_value_in_672_rows": true,
+        "rows_same_unittype_and_category_any_owner": 31,
+        "matching_row_ids_any_owner_sample": [
+          121534,
+          121555,
+          121575,
+          121595,
+          121614,
+          121632,
+          121654,
+          121670
+        ],
+        "rows_matching_deck_country": [
+          121555
+        ],
+        "note": ""
+      }
+    },
+    {
+      "id": 122318,
+      "name": "Soviet Battlegroup",
+      "name_token": 221122745301619459,
+      "manager_key": 1,
+      "manager_list_index": 0,
+      "nationality_raw": 1,
+      "nationality_effective": 1,
+      "constraint_country": "URSS",
+      "constraint_country_string_index": 347,
+      "constraint_unit_type": "Armored",
+      "constraint_unit_type_hash": 4000399303472732,
+      "constraint_category": "1980 and less",
+      "constraint_category_hash": 62505953911361,
+      "prop_count": 6,
+      "props_present": [
+        "NameToken",
+        "Nationality",
+        "ConstraintCountry",
+        "ConstraintUnitType",
+        "ConstraintCategory",
+        "UnitPacks"
+      ],
+      "unitpacks_len": 38,
+      "pack_id_first": 122319,
+      "pack_id_last": 122356,
+      "pack_ids_contiguous": true,
+      "pack_ids": [
+        122319,
+        122320,
+        122321,
+        122322,
+        122323,
+        122324,
+        122325,
+        122326,
+        122327,
+        122328,
+        122329,
+        122330,
+        122331,
+        122332,
+        122333,
+        122334,
+        122335,
+        122336,
+        122337,
+        122338,
+        122339,
+        122340,
+        122341,
+        122342,
+        122343,
+        122344,
+        122345,
+        122346,
+        122347,
+        122348,
+        122349,
+        122350,
+        122351,
+        122352,
+        122353,
+        122354,
+        122355,
+        122356
+      ],
+      "content": {
+        "main_units": 38,
+        "main_unit_classes": {
+          "TUniteAuSolDescriptor": 37,
+          "TUniteDescriptor": 1
+        },
+        "fob_count": 1,
+        "countries": {
+          "URSS": 38
+        },
+        "year_min": 1960,
+        "year_max": 1980,
+        "dated": 37,
+        "missing_year": 1,
+        "dated_before_1986": 37,
+        "dated_after_1980": 0,
+        "unittype_token_counts": {
+          "Airborne": 18,
+          "Armored": 38,
+          "Marine": 16,
+          "Mechanized": 34,
+          "Motorized": 28,
+          "Support": 31
+        }
+      },
+      "tdeckconstraints": {
+        "unittype_value_in_672_rows": true,
+        "category_value_in_672_rows": true,
+        "rows_same_unittype_and_category_any_owner": 31,
+        "matching_row_ids_any_owner_sample": [
+          121534,
+          121555,
+          121575,
+          121595,
+          121614,
+          121632,
+          121654,
+          121670
+        ],
+        "rows_matching_deck_country": [
+          121863
+        ],
+        "note": ""
+      }
+    }
+  ],
+  "distribution": [
+    {
+      "field": "NameToken",
+      "type": "LocalisationHash",
+      "used": 6,
+      "missing": 0,
+      "fill": 1.0,
+      "values": [
+        {
+          "text": "BLUFOR Starter Deck",
+          "hash": 221122185968010655,
+          "count": 1,
+          "deck": 122191,
+          "cross_use": {
+            "TShowRoomNdfDeck.NameToken": 1
+          }
+        },
+        {
+          "text": "BLUFOR Naval Deck",
+          "hash": 221122246063998367,
+          "count": 1,
+          "deck": 122222,
+          "cross_use": {
+            "TShowRoomNdfDeck.NameToken": 1
+          }
+        },
+        {
+          "text": "REDFOR Starter Deck",
+          "hash": 221122185968075726,
+          "count": 1,
+          "deck": 122232,
+          "cross_use": {
+            "TShowRoomNdfDeck.NameToken": 1
+          }
+        },
+        {
+          "text": "REDFOR Naval Deck",
+          "hash": 221122246064063438,
+          "count": 1,
+          "deck": 122264,
+          "cross_use": {
+            "TShowRoomNdfDeck.NameToken": 1
+          }
+        },
+        {
+          "text": "US Battlegroup",
+          "hash": 53985045533443,
+          "count": 1,
+          "deck": 122274,
+          "cross_use": {
+            "TShowRoomNdfDeck.NameToken": 1
+          }
+        },
+        {
+          "text": "Soviet Battlegroup",
+          "hash": 221122745301619459,
+          "count": 1,
+          "deck": 122318,
+          "cross_use": {
+            "TShowRoomNdfDeck.NameToken": 1
+          }
+        }
+      ]
+    },
+    {
+      "field": "ConstraintUnitType",
+      "type": "LocalisationHash",
+      "used": 6,
+      "missing": 0,
+      "missing_decks": [],
+      "fill": 1.0,
+      "values": [
+        {
+          "text": "None",
+          "hash": 976658470415,
+          "count": 2,
+          "decks": [
+            122191,
+            122232
+          ],
+          "cross_use": {
+            "TShowRoomNdfDeck.ConstraintUnitType": 2
+          }
+        },
+        {
+          "text": "Naval",
+          "hash": 62506243794138,
+          "count": 2,
+          "decks": [
+            122222,
+            122264
+          ],
+          "cross_use": {
+            "TTypeUnitModuleDescriptor.Filters": 77,
+            "TDeckAttributes.UnitTypeList": 1,
+            "TShowRoomDeckRuleManager.ModifiersForUnitType": 1,
+            "TDeckConstraints.UnitType": 1,
+            "TShowRoomNdfDeck.ConstraintUnitType": 2,
+            "TShowRoomDeckSerializer.UnitTypes": 1
+          }
+        },
+        {
+          "text": "Armored",
+          "hash": 4000399303472732,
+          "count": 2,
+          "decks": [
+            122274,
+            122318
+          ],
+          "cross_use": {
+            "TUniteAuSolDescriptor.UnitTypeTokens": 1526,
+            "TUniteDescriptor.UnitTypeTokens": 23,
+            "TTypeUnitModuleDescriptor.Filters": 1540,
+            "TDeckAttributes.UnitTypeList": 1,
+            "TShowRoomDeckRuleManager.ModifiersForUnitType": 1,
+            "TDeckConstraints.UnitType": 102,
+            "TShowRoomNdfDeck.ConstraintUnitType": 2,
+            "TShowRoomDeckSerializer.UnitTypes": 1
+          }
+        }
+      ]
+    },
+    {
+      "field": "ConstraintCategory",
+      "type": "LocalisationHash",
+      "used": 4,
+      "missing": 2,
+      "missing_decks": [
+        122222,
+        122264
+      ],
+      "fill": 0.667,
+      "values": [
+        {
+          "text": "1980 and less",
+          "hash": 62505953911361,
+          "count": 2,
+          "decks": [
+            122274,
+            122318
+          ],
+          "cross_use": {
+            "TTypeUnitModuleDescriptor.Filters": 1298,
+            "TDeckAttributes.UnitCategoryList": 1,
+            "TDeckAttributes.MapUnitCategoryToDate": 1,
+            "TShowRoomDeckRuleManager.ModifiersForUnitCategory": 1,
+            "TDeckConstraints.Category": 211,
+            "TShowRoomNdfDeck.ConstraintCategory": 2,
+            "TShowRoomDeckSerializer.Categories": 1
+          }
+        },
+        {
+          "text": "1986 and later",
+          "hash": 62505953911425,
+          "count": 2,
+          "decks": [
+            122191,
+            122232
+          ],
+          "cross_use": {
+            "TTypeUnitModuleDescriptor.Filters": 586,
+            "TDeckAttributes.MapUnitCategoryToDate": 1,
+            "TShowRoomNdfDeck.ConstraintCategory": 2,
+            "TShowRoomDeckSerializer.Categories": 1
+          }
+        }
+      ]
+    },
+    {
+      "field": "Nationality",
+      "type": "Int32",
+      "used": 3,
+      "missing": 3,
+      "missing_decks": [
+        122191,
+        122222,
+        122274
+      ],
+      "fill": 0.5,
+      "values": [
+        {
+          "value": 1,
+          "count": 3,
+          "decks": [
+            122232,
+            122264,
+            122318
+          ],
+          "meaning": "TWargameNationalite REDFOR (PACT)"
+        }
+      ],
+      "inference": "missing = 0 (BLUFOR/NATO) by original convention"
+    },
+    {
+      "field": "ConstraintCountry",
+      "type": "TableString",
+      "used": 2,
+      "missing": 4,
+      "missing_decks": [
+        122191,
+        122222,
+        122232,
+        122264
+      ],
+      "fill": 0.333,
+      "values": [
+        {
+          "value": "US",
+          "string_index": 343,
+          "count": 1,
+          "deck": 122274
+        },
+        {
+          "value": "URSS",
+          "string_index": 347,
+          "count": 1,
+          "deck": 122318
+        }
+      ],
+      "note": "schema_reference 的 samples 是字符串池索引 343/347；解析后的字符串为 US/URSS"
+    },
+    {
+      "field": "UnitPacks",
+      "type": "List",
+      "used": 6,
+      "missing": 0,
+      "fill": 1.0,
+      "sizes_by_deck": [
+        {
+          "deck": 122191,
+          "name": "BLUFOR Starter Deck",
+          "size": 30,
+          "first": 122192,
+          "last": 122221,
+          "contiguous": true
+        },
+        {
+          "deck": 122222,
+          "name": "BLUFOR Naval Deck",
+          "size": 9,
+          "first": 122223,
+          "last": 122231,
+          "contiguous": true
+        },
+        {
+          "deck": 122232,
+          "name": "REDFOR Starter Deck",
+          "size": 31,
+          "first": 122233,
+          "last": 122263,
+          "contiguous": true
+        },
+        {
+          "deck": 122264,
+          "name": "REDFOR Naval Deck",
+          "size": 9,
+          "first": 122265,
+          "last": 122273,
+          "contiguous": true
+        },
+        {
+          "deck": 122274,
+          "name": "US Battlegroup",
+          "size": 43,
+          "first": 122275,
+          "last": 122317,
+          "contiguous": true
+        },
+        {
+          "deck": 122318,
+          "name": "Soviet Battlegroup",
+          "size": 38,
+          "first": 122319,
+          "last": 122356,
+          "contiguous": true
+        }
+      ],
+      "total_refs": 160,
+      "distinct_targets": 160,
+      "in_degree": "all 1"
+    }
+  ],
+  "sample_t34": {
+    "deck_id": 122232,
+    "deck_name": "REDFOR Starter Deck",
+    "slot_index": 17,
+    "unitpack_id": 122250,
+    "unitpack_props": {
+      "MainUnit": 19915,
+      "ExperienceLevel": 1
+    },
+    "main_unit_id": 19915,
+    "main_unit_name": "Unit_T34_85M1",
+    "main_unit_class": "TUniteAuSolDescriptor",
+    "deck_manager_key": 1,
+    "deck_manager_index": 2,
+    "path": "TShowRoomNdfDeckManager #122357.DecksByNation{1}[2] -> TShowRoomNdfDeck #122232.UnitPacks[17] -> TShowRoomNdfDeckPack #122250 -> MainUnit #19915 Unit_T34_85M1 (ExperienceLevel=1)",
+    "note": "T-34 家族在 160 个预置包中只出现这一次（波兰 Unit_T34_85M1 #19915）；苏军 Unit_T34_85M #19914 本身不在任何预置包。"
+  },
+  "method": {
+    "db_loader": "core/ndf.py 只读载入 data/ndf/everything.ndfbin",
+    "reference_scan": "遍历全部 126,019 个对象的全部属性，递归 List/MapList/Map/ObjectReference 统计边（385,812 条 ObjectReference 边）",
+    "dictionary": "us .dic：schema_audit.load_dic_index(GameData(), 'us') → 325 文件 / 11,992 键",
+    "hash_scan": "对 126,019 个对象的所有 LocalisationHash 值扫描本类用到的 hash，按 (class, property) 统计出现对象数",
+    "constraint_scan": "672 个 TDeckConstraints 的 Country/Coalition/UnitType/Category 与 6 个 deck 的 Constraint*/Nationality 做值匹配；并逐包读 160 个主单位的 MotherCountry/ProductionYear/UnitTypeTokens 统计",
+    "exe_scan": "data/orig/WarGame3.exe.orig 原始 ASCII 字符串与 re_rtti.txt 只读；未反编译、未启动游戏、未改 NDF"
+  },
+  "historical_notes": [
+    "BIGMEK_PLAN_rounds1-24.md §24.2 (2026-11-27): PROFILE.wargameprofile（ESAV + 内嵌 CNDF）内含 TWargamePlayerShowRoomDecks / TShowRoomNdfDeck / TShowRoomNdfDeckPack，即玩家自定义卡组也在档案里；删除档案后战斗默认卡组仍出现；替换 gfx everything 的 TShowRoomNdfDeckPack.MainUnit（M35→克隆）后战斗界面卡组栏没有正常展开（只剩 MISIAI CP 一张），当时判断可能是改到了 showroom 卡组而非战斗默认卡组——未定论。",
+    "rd_mod WSD XJU9_FPV_Visual_CHI.unit.wsd L14：把新单位作为 @membership 5 挂到 TShowRoomNdfDeck.UnitPacks[0]（Durable 身份 showroom-deck:03119574e294c59f）。说明社区工具链用 TShowRoomNdfDeck.UnitPacks 表示牌组成员；该 Durable id 无法从原版 everything 6 个 deck 直接反解。",
+    "us .dic 含候选 UI 串：Starter Decks 258524132264163102、Random PreMade Deck 511222701369385813、Random Custom Deck 511222687464743765、BLUFOR Decks 4039439532024536、REDFOR Decks 4039439532208990。它们没有对象边连到本类，只能当界面搜索线索。"
+  ]
+}

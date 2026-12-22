@@ -1,0 +1,154 @@
+{
+  "class": "TSimultaneousAction",
+  "title_zh": "同时动作（并行动作组）",
+  "status": "needs_user",
+  "confidence": "确定",
+  "confidence_note": "结构、10 个实例、声明属性、引用、分布、共享与 T-34 链路全部由 data/ndf/everything.ndfbin 只读重算复核。‘同时/并行’执行语义由类名与 RTTI 的 TActionInstance_Simultaneous<TSimultaneousAction>、以及同族的 TSequentialAction/TCompetitionAction 佐证，尚未进游戏做计时实测；tests 全为 not_run。",
+  "summary": "外观动作图里的并行复合描述符：一次启动 Actions 列表里的全部子动作（8 个实例各 2 条、2 个实例各 1 条）；可选 LocalVariables 给子动作的 NamedParams 提供具名变量。它是把多条子动作/多个挂点打包成一个 happening 的扇出节点，不是顺序动作序列。",
+  "what_it_does": "TSimultaneousAction 是 Eugen::Sequencing 动作子系统中的复合动作描述符（RTTI：TSimultaneousAction@Sequencing@Eugen；同族有 TBaseActionDescriptorWithSubActions、TSequentialAction、TCompetitionAction、TRepeatSimultaneousAction、TSimultaneousActionWithMultiLaunchLimit、TSimultaneousActionForActionCallTemplate，以及实例模板 TActionInstance_Simultaneous<TSimultaneousAction>）。它唯一的执行内容在 Actions 列表：外壳 TSequencingActionHappening.ActionDescriptor（8 个实例）或挂点启动器 TActionDescriptorLaunchEffetOnSousMobile.EffetToLaunch（#94126/#94127 各被 10 个描述符）点名它后，引擎把列表里的全部子描述符作为一组启动。全库 10 个实例中，8 个各含 2 个 TActionDescriptorLaunchEffetOnSousMobile（典型是同一个 TActionCall 在两个模型挂点上各放一次，如 T-34 的 fx_deplacement：履带左右 G1/D1 两股烟，另有轮位、船体、飞机反应器挂点等），2 个各含 1 个 TActionCall（#94126/#94127，对应 Stress_1..10 的 fumee_bateau / fumee_noire 两类烟效）。它还可用 LocalVariables 声明子 TActionCall 要用的 TPinnableValue：#89561 的 parVehicleWidth / parVehicleLength 供两个子 TActionCall 的 NamedParams 取值；反向的变量来源也存在：#94126/#94127 的子 TActionCall 使用父 LaunchEffet 描述符声明的 #94124(parScale)。",
+  "how_to_use": "先定位不要就地改：T-34 完整路径是 Unit_T34_85M #19914 → ApparenceModel #28611 → Depiction #41578 → TDepictionTemplate #53658。该模板 Actions 有 5 个键会进入本类：['fx_deplacement']→#59046→#81221→Actions[0] #94149 / [1] #94150（同指 #102863，分别挂 FX_Fumee_Chenille_G1 / _D1）；['Stress_1','fumee_bateau']→#59006→#81189→#94126→#102847；['Stress_1','fumee_noire']→#59007→#81190→#94127→#102848；['Stress_2','fumee_bateau']→#59008→#81191→#94126；['Stress_2','fumee_noire']→#59009→#81192→#94127。data/editor/project.json 已导入这 3 个 TSA 模块，id 为 tsimultaneousaction_81221、tsimultaneousaction_94126、tsimultaneousaction_94127，可直接在 /unit 的对象页查看。修改步骤：① 先克隆入口模板/载体（或在独立克隆单位上做），绝不在共享模板上改。② 沿链逐层 clone：TSA → 每个 Actions 子 descriptor → 子 descriptor.EffetToLaunch 的 TActionCall → TActionCall.NamedParams 里的 TPinnableValue/常量 → 若变量改值也 clone TPinnableValue 与其 InitialValue 常量；每层把父引用改指克隆。③ 改挂点就改子 TActionDescriptorLaunchEffetOnSousMobile.SousMobile；改效果就改 TActionCall.Action（选已知 TRAN）；改大小/强度/时序参数就改 TActionCall.NamedParams 的值来源。④ 要加一条并行支路，就在克隆 TSA 的 Actions 末尾 append 一个现成的子 descriptor 克隆（例：clone #94149 改 SousMobile）。⑤ 若新子调用用到变量，把相应用 TPinnableValue 放进该 TSA.LocalVariables 并让 NamedParams 指向它；但本库 #94126/#94127 的 parScale 是父 LaunchEffet 描述符声明的，若搬动整条 TSA 宁可把变量声明随链一并带上并在游戏里验证。⑥ 加变量时用 TPinnableValue 克隆（如 #94191），改 _ShortDatabaseName、ExpectedType、InitialValue，再同时改 TSA.LocalVariables 与 NamedParams 的引用。另可参考两栖模板：Actions['fx_deplacement_Amphibious']（32 个模板）→ #73875 → #89561 → #99984(Fx_Eau→#106159)/#99985(Chassis→#106160)，它示范了 TSA 级 LocalVariables 的用法。",
+  "key_fields": [
+    {
+      "name": "Actions",
+      "type": "List<ObjectReference → TActionDescriptor>",
+      "meaning": "并行子动作列表：每个元素是一条动作描述符的对象引用（NDF 弱类型，无声明子类型；实际落点为 TActionDescriptorLaunchEffetOnSousMobile 或 TActionCall）。引擎把列表里的全部孩子作为一组启动；它不是按顺序执行的链表。schema_reference 记作 List，used=10/total=10/fill=1.0。",
+      "typical": "10/10 有值，共 18 条；长度 2 的 8 个：#81193、#81221、#89561、#91315、#91391、#91537、#91866、#91900；长度 1 的 2 个：#94126、#94127。子项类型：16×TActionDescriptorLaunchEffetOnSousMobile + 2×TActionCall；18 个目标各不相同，且每个全库入度=1。16 个 LaunchEffet 再指向 9 个不同 TActionCall（#102849、#102863、#106159、#106160、#100784、#100776、#101277、#106996、#102754），加 2 个直接子 TActionCall（#102847、#102848）= 11 个 TActionCall → 11 个不同 TRAN：#102849 FX_Batiment_Base_Dest_Lourd_Call(170)、#102863 FX_Prod_Batiment_Base_Smoke_66_Call(172)、#106159 FX_Binder_Degats_Bateaux(180)、#106160 FX_Binder_Degats(181)、#100784 SFX_Tir_CanonAP_4_Instant_02(131)、#100776 SFX_Tir_CanonAP_4_Instant_01(130)、#101277 FX_Tir_Rocket_Snakeye(141)、#106996 FX_Binder_Fire(183)、#102754 FX_Tir_Rocket_FAB1000(149)、#102847 FX_Batiment_Base_Dest_leger_Call(168)、#102848 FX_Batiment_Base_Dest_Medium_Call(169)。#94126/#94127 都是单元素列表（1 个 TActionCall）；双支的 8 个里有 7 个两支共用同一个 TActionCall（只有 #89561 的两支各用 #106159/#106160）。",
+      "edit_tip": "保持 List 语义，不要把它当顺序序列。要改子项内容，先 clone 整条 TSA → 子 descriptor → TActionCall → 值对象链并把上层入口改指克隆；原对象共享很重（#94126/#94127 可达 1,833 个 TDepictionTemplate / 2,194 个单位；#81221 776 / 1,025；#81193 483 / 852）。7/8 个双支 TSA 两支共用同一 TActionCall，直接改它等于左右两处一起改；要分别调就把两支的 TActionCall 各 clone 一份。新增支路可 append 一个子 descriptor 克隆（见 TSIM-T2）；没有空列表样本，别把 Actions=[] 或删到空当作安全操作。原版同一实例的列表没有混用两种子类型，但有 TActionCall 直挂（#94126/#94127）和只挂 LaunchEffet（其余 8 个）两种写法；混挂是否被接受未测。"
+    },
+    {
+      "name": "LocalVariables",
+      "type": "List<ObjectReference → TPinnableValue>",
+      "meaning": "本 TSA 声明的具名局部变量列表（TPinnableValue 引用），供 Actions 子树里的 TActionCall.NamedParams 取值。它只负责声明/作用域，名字/类型/初值在 TPinnableValue（_ShortDatabaseName / ExpectedType / InitialValue）。与父、子层的 LocalVariables 共同构成一个尚未实测的变量作用域。",
+      "typical": "仅 1/10 有值：#89561，长度 2 → #94191(parVehicleWidth, ExpectedType float, InitialValue→#160 空 TConstantInteger)、#94192(parVehicleLength, float, InitialValue→#160)。两个 PV 全库各 7 条入边：#89561.LocalVariables、#81248/#81249.LocalVariables、TActionCall #94193/#94194/#106159/#106160.NamedParams。其余 9 个 TSA 不声明变量；#94126/#94127 的子 ActionCall #102847/#102848 用 parScale→#94124，而 #94124 声明在 20 个父 TActionDescriptorLaunchEffetOnSousMobile.LocalVariables（#81189 等），全库 26 条入边；#94124={_ShortDatabaseName parScale, ExpectedType float, InitialValue→#102 TConstantInteger Value=1}。",
+      "edit_tip": "改值三步必须同步：clone TPinnableValue 与初值常量 → 改克隆的 InitialValue/_ShortDatabaseName/ExpectedType → 把克隆 PV 同时放进 TSA.LocalVariables（或决定作用域的那层）并让子 TActionCall.NamedParams 指向它。只改 LocalVariables 列表或只改 NamedParams 不生效。不要把 #94124 就地改：它被 20 个 stress descriptor 加 #81186/#81187/#94125 等共 26 处引用（对应 #94126/#94127 可达 1,833 模板）。#89561 的 #94191/#94192 初值指向空 TConstantInteger #160 而 ExpectedType=float，这是原版惯例（近似 0），不要擅自换成 TConstantFloat；改为非 0 的视觉后果未测。跨层同名/遮蔽规则未知：本库同时有父 TSA 声明子用（#89561→#106159/#106160）和父 descriptor 声明 TSA 子用（#81189→#94126→#102847）两种方向。"
+    }
+  ],
+  "relations": {
+    "references": [
+      "Actions → TActionDescriptorLaunchEffetOnSousMobile：16 条 / 16 个不同对象（16/16 全库入度=1）；见 #94128/#94129→#102849 … 及 md 表。",
+      "Actions → TActionCall：2 条 / 2 个不同对象（#94126→#102847、#94127→#102848；各全库入度=1）。",
+      "Actions 合计 18 条 → 18 个不同目标；16 个 LaunchEffet 的 EffetToLaunch → 9 个不同 TActionCall（#102849、#102863、#106159、#106160、#100784、#100776、#101277、#106996、#102754）；再加 2 个直接子 TActionCall = 11 个 TActionCall、11 个不同 TRAN。",
+      "LocalVariables → TPinnableValue：2 条，仅 #89561 → #94191(parVehicleWidth)、#94192(parVehicleLength)。",
+      "间接闭包（沿所有 ObjectReference，去重）：10 个 TSA 合计 42 个对象 = 10 TSA + 16 TActionDescriptorLaunchEffetOnSousMobile + 11 TActionCall + 3 TPinnableValue（#94124/#94191/#94192）+ 2 TConstantInteger（#102 Value=1、#160 空）。没有其它出边/其它类。",
+      "11 个叶 TActionCall 指向 11 个不同 TRAN：#102849→TRAN[170] FX_Batiment_Base_Dest_Lourd_Call；#102863→172 FX_Prod_Batiment_Base_Smoke_66_Call；#106159→180 FX_Binder_Degats_Bateaux；#106160→181 FX_Binder_Degats；#100784→131 SFX_Tir_CanonAP_4_Instant_02；#100776→130 SFX_Tir_CanonAP_4_Instant_01；#101277→141 FX_Tir_Rocket_Snakeye；#106996→183 FX_Binder_Fire；#102754→149 FX_Tir_Rocket_FAB1000；#102847→168 FX_Batiment_Base_Dest_leger_Call；#102848→169 FX_Batiment_Base_Dest_Medium_Call。"
+    ],
+    "referenced_by": [
+      "TSequencingActionHappening.ActionDescriptor：8 条 / 8 个不同 TSA / 8 个不同壳（1:1）：#59010→#81193、#59046→#81221、#73875→#89561、#77141→#91315、#77251→#91391、#77456→#91537、#77937→#91866、#77977→#91900。",
+      "TActionDescriptorLaunchEffetOnSousMobile.EffetToLaunch：20 条 → 2 个 TSA（#94126 10 条、#94127 10 条；20 个不同父描述符各 1 条）：#81189/#81191/#89555/#89557/#89559/#89582/#89584/#89586/#89588/#89590→#94126；#81190/#81192/#89556/#89558/#89560/#89583/#89585/#89587/#89589/#89591→#94127。",
+      "合计 28 条入边、28 个不同源对象：TSequencingActionHappening 8 + TActionDescriptorLaunchEffetOnSousMobile 20，无其它类/字段，无孤儿。入度分布：8 个实例入度=1；#94126/#94127 入度=10。",
+      "8 个 TSequencingActionHappening 直接挂 TDepictionTemplate.Actions，键与模板数：#59010 [fx_deplacement] 483；#59046 [fx_deplacement] 776；#73875 [fx_deplacement_Amphibious] 32；#77141 [reactor] 65；#77251 [reactor] 26；#77456 [reactor] 19；#77937 [reactor] 1；#77977 [reactor] 20。",
+      "20 个 stress seq（#59006–#59009、#73869–#73874、#73922–#73931）也直接挂 TDepictionTemplate.Actions：#59006–#59009 各 1,833 个模板（键 [Stress_1|2, fumee_bateau|noire]）；#73869–#73874 各 23（Stress_3..5）；#73922–#73931 各 14（Stress_6..10）；合计 1,833 个不同模板。键后缀 fumee_bateau→#94126、fumee_noire→#94127。",
+      "反向 BFS 的 TDepictionTemplate 可达数：#81193=483、#81221=776、#89561=32、#91315=65、#91391=26、#91537=19、#91866=1、#91900=20、#94126=1833、#94127=1833；并集 1,833 个模板。对应 TUniteAuSolDescriptor 可达数（含共享中间模块传播）：852 / 1025 / 1084 / 67 / 29 / 20 / 1 / 20 / 2194 / 2194（全库总单 2,204，总模板 5,175）。#94126 与 #94127 的可达模板集、单位集完全相同；T-34 模板 #53658 在 #81221、#94126、#94127 的可达集中。"
+    ],
+    "in_t34": "Unit_T34_85M #19914 → ApparenceModel #28611 → Depiction #41578 → TDepictionTemplate #53658。该模板共 11 个 Actions 键，其中 5 个进入 TSA：#59006 [Stress_1,fumee_bateau]→#81189→#94126→Actions[0] #102847 (FX_Batiment_Base_Dest_leger_Call, NamedParams parScale→#94124)；#59007 [Stress_1,fumee_noire]→#81190→#94127→#102848 (FX_Batiment_Base_Dest_Medium_Call, parScale→#94124)；#59008 [Stress_2,fumee_bateau]→#81191→#94126；#59009 [Stress_2,fumee_noire]→#81192→#94127；#59046 [fx_deplacement]→#81221→Actions[0] #94149 (SousMobile FX_Fumee_Chenille_G1→#102863 FX_Prod_Batiment_Base_Smoke_66_Call) + Actions[1] #94150 (FX_Fumee_Chenille_D1→同一 #102863)。T-34 可达 10 个 TSA 中的 3 个：#81221、#94126、#94127（不含 #81193/#89561/#91315/#91391/#91537/#91866/#91900）。"
+  },
+  "pitfalls": [
+    "它不是顺序动作序列，是并行扇出：Actions 里多条子描述符由 TSimultaneousAction 这一组一起启动（RTTI 有 TActionInstance_Simultaneous）。不要用它表达“先 A 后 B”；顺序语义应看别的容器/类。类名 TSequencingActionHappening 也不是序列容器（只包 1 个 ActionDescriptor）。",
+    "原生没有 TRepeatSimultaneousAction / TCompetitionAction / TSequentialAction 等 NDF 类（375 类中只有 TSimultaneousAction），只有 RTTI 有这些名字；不要拿 RTTI 里存在的其它类当现成可用模板。",
+    "10 个 TSA 全部没有 ClassNameForDebug、全部 top=False、全部被引用（无孤儿）；不要靠名字查找，要用对象 id 或 /unit 路径。",
+    "共享极重、必须克隆：#94126/#94127 各 1,833 个 TDepictionTemplate、2,194 个 TUniteAuSolDescriptor；#81221 776/1,025；#81193 483/852；#94124 有 26 条入边。只改共享对象会波及几百到上千个单位。",
+    "双支 TSA 的 7/8 个两支共用同一个 TActionCall：#81193→#102849、#81221→#102863、#91315→#100784、#91391→#100776、#91537→#101277、#91866→#106996、#91900→#102754；#89561 是例外（#106159/#106160 两个不同调用）。改其中一支的效果/参数会同时改另一支；要分开调就别只克隆 TSA，还要 clone 对应 TActionCall。",
+    "变量作用域跨层且双向：#89561 在 TSA 的 LocalVariables 声明 #94191/#94192 给子 TActionCall 用；#94126/#94127 没有 LocalVariables，其子 TActionCall #102847/#102848 的 parScale→#94124 实际声明在父 LaunchEffet 描述符的 LocalVariables（20 个描述符各引用一次 #94124）。搬动/裁剪链时只拷贝一层会丢变量；#94124 还被 #81186/#81187/#94125 等引用，必须克隆。",
+    "LocalVariables 改值要同时替换“TPinnableValue 的 InitialValue 常量”与“消费它的 NamedParams 引用”；#94191/#94192 各 7 条入边（TSA #89561、LaunchEffet #81248/#81249、TActionCall #94193/#94194/#106159/#106160）。只改列表、只改引用或只改 PV 都不会得到想要的单点变化。",
+    "初值类型不严格：#94191 parVehicleWidth / #94192 parVehicleLength 的 ExpectedType 是 float，InitialValue 却指向无 Value 属性的 TConstantInteger #160；#94124 parScale 是 float→TConstantInteger #102(1)。仓库既有档案把空常量解释为 0/0.0（未实测）；不要为“修正类型”把原版 TConstantInteger 换成 TConstantFloat 而不测。",
+    "1 元素 TSA（#94126/#94127）是合法且大规模使用的形态（各 1,833 模板）；不要假设 Actions 必须 ≥2，也不要因为只有一个孩子就把它改成直接 TActionCall 而不验证（TSIM-T3）。",
+    "Actions 是 List，18 个目标 18 个不同；列表可能有序，但本库无测试能证明顺序语义或排序是否有影响。改一个元素的索引前先整表克隆；空 Actions / 缺 Actions / 悬挂引用 / 指向非动作描述符在原生 0 样本，失败形态未知（TSIM-T5）。",
+    "TActionCall 的共享与 1:1 目标不同：16 个 TSA 内层 LaunchEffet 的 18/18 目标入度=1 只说明‘描述符不被别的 TSA 引用’；它们指向的 TActionCall（#102849/#102863 等）会被两个兄弟描述符共用。不要把 TSA 内层目标无共享误当作整棵子树私有。",
+    "本类只有 Actions 与 LocalVariables 两个声明属性；没有 MaxDuration、没有时间/开关控制、没有 _ShortDatabaseName。不要往 TSA 上塞未声明字段；时长只能看子 descriptor/TActionCall 的 MaxDuration（本族 10 个 TSA、36 个子 LaunchEffet、11 个 TActionCall 都没填 MaxDuration；缺省时长/生命周期未知）。",
+    "别把脚本 DSL 的 DescriptorSimultaneous（动态战役 effect-map，112 实例，字段 NbExecutions/SubActions）当成本类；它是 docs/SCRIPT_DSL.md 的另一套脚本类型，不含 NDF 的 TSimultaneousAction 引用。",
+    "本卡统计只覆盖 data/ndf/everything.ndfbin（126,019 对象 / 375 类）。地图 ndfscripting.ndfbin 与 rd_mod 的 .wsd 模型源里也有 TSimultaneousAction（WSD 示例见 L660–717：Stress 链 1 个 TActionCall 子项、fx_deplacement 链 2 个 LaunchEffet 子项；这些不在 10 个计数中）；不要据 10 推断整个游戏所有文件。",
+    "WSD/反编译文本里的 TSimultaneousAction 直接作 TSequencingActionHappening.ActionDescriptor 的 fx_deplacement 链（L703）与二进制一致，但 WSD 是改装工程导出、不是原版 NDF；引用样本时以一切二进制为准。"
+  ],
+  "evidence": [
+    "schema_reference.json → TSimultaneousAction：objects=10；props 2 条——Actions / List / used=10,total=10,fill=1.0,samples=['List[2]','List[1]']；LocalVariables / List / used=1,total=10,fill=0.1,samples=['List[2]']；两条 meaning 都是 auto-full 直译（动作、局部变量）。ndf_dictionary.json 同：o=10，两属性 100%/10%。",
+    "只读重算（core/ndf.py + core/ndf_explore.Model；data/ndf/everything.ndfbin：126,019 对象 / 375 类 / 1,996 属性 / 30,362 字符串）：class_id=201；声明属性仅 Actions(pid=1195)、LocalVariables(pid=1258)；10 个实例 id=81193、81221、89561、91315、91391、91537、91866、91900、94126、94127；全部 top=False、全部无 ClassNameForDebug；属性个数 1×9 个、2×1 个（#89561）。",
+    "结构分布：Actions 10/10 全有、18 条：长度 2×8 + 1×2；子项 16×TActionDescriptorLaunchEffetOnSousMobile + 2×TActionCall，18 个不同目标、18/18 全库入度=1。LocalVariables 仅 #89561（2 条 → #94191/#94192）。直接出边合计 20 条 → 20 个不同目标（16 LaunchEffet + 2 TActionCall + 2 TPinnableValue）；无其它属性/引用。",
+    "传递闭包（沿所有 ObjectReference）：10 个 TSA 合计 42 个对象 = 10 TSA + 16 TActionDescriptorLaunchEffetOnSousMobile + 11 TActionCall + 3 TPinnableValue（#94124/#94191/#94192）+ 2 TConstantInteger（#102 Value=1、#160 空）。单棵闭包大小：#81193/#81221/#91315/#91391/#91537/#91866/#91900 各 4；#89561 8；#94126/#94127 各 4。",
+    "11 个叶 TActionCall → 11 个不同 TRAN：102849=170 FX_Batiment_Base_Dest_Lourd_Call；102863=172 FX_Prod_Batiment_Base_Smoke_66_Call；106159=180 FX_Binder_Degats_Bateaux；106160=181 FX_Binder_Degats；100784=131 SFX_Tir_CanonAP_4_Instant_02；100776=130 SFX_Tir_CanonAP_4_Instant_01；101277=141 FX_Tir_Rocket_Snakeye；106996=183 FX_Binder_Fire；102754=149 FX_Tir_Rocket_FAB1000；102847=168 FX_Batiment_Base_Dest_leger_Call；102848=169 FX_Batiment_Base_Dest_Medium_Call。只有 #102847/#102848（NamedParams 1：parScale→#94124）和 #106159/#106160（NamedParams 2：parVehicleWidth/Length→#94191/#94192）有 NamedParams；其余 7 个 TActionCall 只有 Action，无 LocalVariables/MaxDuration。",
+    "16 个 TSA 内层 LaunchEffet 的 SousMobile 对（均只有 SousMobile + EffetToLaunch，无 LocalVariables/MaxDuration）：94128/94129 = FX_Fumee_Roue_G1/D1→#102849；94149/94150 = FX_Fumee_Chenille_G1/D1→#102863；99984 Fx_Eau→#106159、99985 Chassis→#106160；100751/100752 = FX_Reacteur_1/2→#100784；100813/100814 = FX_Reacteur_1/2→#100776；100933/100934 = FX_Reacteur_1/2→#101277；101175/101176 = FX_Reacteur_1/2→#106996；101204/101205 = FX_Reacteur_1/2→#102754。8 对里 7 对两支共用同一 TActionCall；#89561 用两个不同调用。",
+    "20 个指向 #94126/#94127 的 LaunchEffet 属性签名均为 {LocalVariables=[#94124], EffetToLaunch, SousMobile}，无 MaxDuration；SousMobile 从 Fx_Stress_01 到 Fx_Stress_10 按相邻成对（#81189/#81190→Fx_Stress_01、#81191/#81192→Fx_Stress_02、#89555/#89556→Fx_Stress_03、…、#89590/#89591→Fx_Stress_10）。进入 #94126 的父描述符：81189、81191、89555、89557、89559、89582、89584、89586、89588、89590；进入 #94127 的：81190、81192、89556、89558、89560、89583、89585、89587、89589、89591。每个父描述符全库入度=1，来自各自独有的 TSequencingActionHappening.ActionDescriptor（20 个 seq：#59006–#59009、#73869–#73874、#73922–#73931）。",
+    "入边全库递归扫描（所有对象的所有 List/MapList/Map 内 ObjectReference）：TSimultaneousAction 仅被两类字段引用，合计 28 条、28 个不同源对象——TSequencingActionHappening.ActionDescriptor 8 条（#59010/#59046/#73875/#77141/#77251/#77456/#77937/#77977 各 1，1:1）与 TActionDescriptorLaunchEffetOnSousMobile.EffetToLaunch 20 条（#94126/#94127 各 10）。入度：8 个实例=1，2 个实例=10；孤立 0、其它类/字段 0。",
+    "模板入口键：8 个 TSequencingActionHappening 直接是 TDepictionTemplate.Actions 的值——[fx_deplacement] 483（#59010）和 776（#59046）、[fx_deplacement_Amphibious] 32（#73875）、[reactor] 65（#77141）/26（#77251）/19（#77456）/1（#77937）/20（#77977）。20 个 stress seq 直接键 [Stress_1..10, fumee_bateau]→#94126 与 [Stress_1..10, fumee_noire]→#94127：Stress_1/2 四键各 1,833 模板，Stress_3/4/5 六键各 23，Stress_6..10 十键各 14；合计 1,833 个不同模板。",
+    "反向 BFS（沿所有入边，不截断）：每个 TSA 可达 TDepictionTemplate 数：#81193=483、#81221=776、#89561=32、#91315=65、#91391=26、#91537=19、#91866=1、#91900=20、#94126=1833、#94127=1833；可达 TUniteAuSolDescriptor 数（含共享中间模块的传播）：852/1025/1084/67/29/20/1/20/2194/2194。全库 TUniteAuSolDescriptor 共 2,204、TDepictionTemplate 共 5,175、TApparenceModelModuleDescriptor 共 2,263、TTimelyReceiverFactoryCarrier 共 2,968。#94126 与 #94127 的模板集、单位集完全相等；10 个 TSA 的可达模板并集=1,833；T-34 的 #53658 在 #81221/#94126/#94127 的可达集中，不在另外 7 个。",
+    "T-34 链（从 #19914 Unit_T34_85M 的 Modules→#28611 ApparenceModel→#41578 carrier→#53658 模板现读）：#59046→#81221→#94149/#94150（FX_Fumee_Chenille_G1/D1→#102863）；#59006→#81189→#94126→#102847；#59007→#81190→#94127→#102848；#59008→#81191→#94126；#59009→#81192→#94127。即 T-34 可达 3/10 个 TSA（#81221、#94126、#94127）。",
+    "TPinnableValue 交叉核对：#94191/#94192 各 7 条入边 = TSA #89561.LocalVariables + #81248/#81249.LocalVariables + TActionCall #94193/#94194/#106159/#106160.NamedParams；#94124 共 26 条入边 = 20 个 stress LaunchEffet.LocalVariables + #81187.LocalVariables + #81186.LocalVariables 与 NamedParams.parScaleFactor + #94125.NamedParams.parScaleFactor + #102847/#102848.NamedParams.parScale。全库 114 个 TPinnableValue 的 5,624 条入边中，TSimultaneousAction.LocalVariables 占 2 条（来自唯一 #89561）。",
+    "RTTI（archive/shelved/reverse_engineering/re_rtti.txt）：L3864 `TActionInstance_Simultaneous<TSimultaneousAction@Sequencing@Eugen>`、L3865 `<TRepeatSimultaneousAction>`；L3866 `TBaseActionDescriptorWithSubActions`；L3868 `TSequentialAction`；L3869 `TActionInstance_Sequential<TSequentialAction>`；L3870 `TRepeatSequentialAction`；L3872 `TSequentialActionWithDebuggingAbilities`；L3874 `TSimultaneousAction@Sequencing@Eugen`；L3875 `TRepeatSimultaneousAction`；L3876 `TSimultaneousActionWithMultiLaunchLimit`；L3877 `TSimultaneousActionForActionCallTemplate`；L3878 `TCompetitionAction`。L3861–3863 有 `TPropertyTraits<TActionDescriptor*>`。375 个 NDF 类中只有 TSimultaneousAction（其余同族类不在此 NDF）。",
+    "NDF 文本源（archive/research/rd_mod-src/development/mod/model_sources/ztz85iia_model_probe/source/units/Type_85_IIA_CHI.unit.wsd L660–717；ztz85iia_axis_probe/ztz99a_chi 等同源）：L660–673 `[Stress_1,fumee_bateau] → TSequencingActionHappening → TActionDescriptorLaunchEffetOnSousMobile(LocalVariables=[&object_114], EffetToLaunch=TSimultaneousAction(Actions=[TActionCall(... FX_Binder_Degats_Bateaux, NamedParams parScale=&object_114)]), SousMobile=Fx_Stress_01)`；L702–717 `[fx_deplacement] → TSequencingActionHappening.ActionDescriptor = TSimultaneousAction(Actions=[TActionDescriptorLaunchEffetOnSousMobile(... FX_Binder_Deplacement_Chenilles, FX_Fumee_Chenille_G1), ...G2/D1])`。证实文本形态与两字段名；同类对象的 LocalVariables/子项用法存在 WSD 变体，但不能替代 everything.ndfbin 统计。",
+    "编辑器：data/editor/project.json 已导入 T-34 的 3 个 TSA 模块 tsimultaneousaction_81221、tsimultaneousaction_94126、tsimultaneousaction_94127（206 模块中 3 个 TSA）；可读它们的 Actions 引用与 tactiondescriptorlauncheffetonsousmobile_94149/94150 等，可直接在 /unit 页面钻取。data/editor/project.json 的 T-34 仅覆盖 #81221/#94126/#94127，其余 7 个 TSA 不在其中。",
+    "社区/文档检索结论：web_search 查 TSimultaneousAction / TSequentialAction / Eugen NDF 无有效命中（结果均是与本类无关的 Wargame 商店页等）；archive 下 rd_mod 文档、WGRD Mod Toolkit 文档全文检索均无 TSimultaneousAction 条目（只有 effects.md 讲 parPower 等参数、weapon-editor.md L8/L30/L57–59 讲 Happening Composite / Firing effect / Group 的 UI 概念，可佐证‘Happening 是画面表现分组’，但不能证明本类语义）。RTTI 与 NDF 文本是唯一的类级语义证据。"
+  ],
+  "sources": [
+    "data/reports/schema_reference.json · TSimultaneousAction（objects=10；props Actions List 10/10 fill=1.0 samples=['List[2]','List[1]']；LocalVariables List 1/10 fill=0.1 sample=['List[2]']）",
+    "data/reports/ndf_dictionary.json · TSimultaneousAction（o=10；Actions 100%、LocalVariables 10%；meaning 均为 auto-full 直译）；docs/ndf_dict.html 同条",
+    "docs/modules/DEEP_PLAN.md §2（深度档案字段与验收）§3（子 Agent 派工规则）",
+    "docs/UNIT_SCHEMA.md L404（TSimultaneousAction 10 实例 / 2 属性 / Actions, LocalVariables）",
+    "docs/modules/03-visual.md §TSequencingActionHappening、§TActionDescriptorLaunchEffetOnSousMobile、§TActionCall、§TCompositeHappening、§TPinnableValue（旧浅层参考；每次提到 TSimultaneousAction 的计数与本轮重算一致）",
+    "data/modules/deep/TActionCall.json + docs/modules/deep/TActionCall.md（TActionCall 329；TSimultaneousAction.Actions→2 个 TActionCall #102847/#102848；parScale 经 TSA 从祖父层继承的说明）",
+    "data/modules/deep/TSequencingActionHappening.json + docs/modules/deep/TSequencingActionHappening.md（8 个 ActionDescriptor→TSimultaneousAction；#59046 是 T-34 fx_deplacement 入口）",
+    "data/modules/deep/TActionDescriptorLaunchEffetOnSousMobile.json / docs/modules/deep/TActionDescriptorLaunchEffetOnSousMobile.md（477 实例；EffetToLaunch→20 个 TSimultaneousAction=#94126/#94127；SousMobile/LocalVariables/MaxDuration）",
+    "data/modules/deep/TPinnableValue.json（5,624 条入边中 TSimultaneousAction.LocalVariables 2 条，来自 #89561→#94191/#94192；作用域说明）",
+    "docs/SCRIPTING.md §1.6、§2.1；docs/SCRIPT_DSL.md L144（区分动态战役脚本 DSL 的 DescriptorSimultaneous：112 实例、NbExecutions/SubActions；与 NDF TSimultaneousAction 不是同一类）",
+    "archive/shelved/reverse_engineering/re_rtti.txt L3861–3878、L4940（TSimultaneousAction@Sequencing@Eugen、TActionInstance_Simultaneous<TSimultaneousAction>、TSequentialAction、TCompetitionAction 等同族 RTTI）",
+    "archive/research/rd_mod-src/development/mod/model_sources/ztz85iia_model_probe/source/units/Type_85_IIA_CHI.unit.wsd L660–717（以及 ztz85iia_axis_probe、ztz99a_chi 下同源 .wsd）：TSimultaneousAction（Actions=[TActionCall 或 TActionDescriptorLaunchEffetOnSousMobile]）的文本 NDF 形态",
+    "archive/research/WGRD-Mod-Toolkit-src/Mod-SDK-Public/src/content/docs/parameters/effects.md（parPower/parShotCount/parWaitBetweenShot 等参数语义；无 TSimultaneousAction 字样）",
+    "archive/research/WGRD-Mod-Toolkit-src/Mod-SDK-Public/src/content/docs/tutorials/weapons/weapon-editor.md L8、L30、L57–59（Happening Composite / Firing effect / Group 的社区 UI 概念；无类名）",
+    "archive/research/rd_mod-src/development/docs/*（grep 查过：无 TSimultaneousAction 条目）；archive/shelved/projects/editor/zh_labels.json（TSimultaneousAction=‘同时动作’）；archive/shelved/bigmek_data/schema/component_audit.json（同类 10 实例、prop_count 2、missing_props=['LocalVariables'] 的旧统计）",
+    "data/ndf/everything.ndfbin（126,019 对象 / 375 类；只读解析）；data/editor/project.json（206 模块中含 3 个 TSimultaneousAction 模块）",
+    "社区检索（web_search）：\"TSimultaneousAction\" Wargame Red Dragon、\"TSimultaneousAction\" Eugen NDF、\"TSequentialAction\" \"TSimultaneousAction\" Eugen —— 无与本类字段/语义相关的命中；仅见 Wargame 商店页等不相关结果。"
+  ],
+  "tests": [
+    {
+      "id": "TSIM-T1",
+      "status": "not_run",
+      "what": "并行时序：克隆 T-34 #53658 的 [fx_deplacement] 链（#59046→#81221→#94149/#94150→#102863）到独立模板；分别观察移动时 FX_Fumee_Chenille_G1 与 D1 两股烟是否同一时刻开始，再交换 Actions[0]/[1] 顺序重复。进一步可另克隆 TSA，把 Actions 中一支换成明显长寿命/不同效果作并存对照。",
+      "result": "未执行（不启动游戏）。预期原版左右两股烟同帧开始、交换顺序不改变结果（并行、无序）；若出现可见先后或顺序改变外观，则 TSimultaneousAction 不是严格并行或列表顺序有语义。"
+    },
+    {
+      "id": "TSIM-T2",
+      "status": "not_run",
+      "what": "Actions 是扇出列表：克隆 T-34 [fx_deplacement] 链；克隆 #94149 为新 descriptor，仅把 SousMobile 改成 T-34 模型已存在的 Fx_tourelle1_tir_01（T-34 bones_list 有 fx_tourelle1_tir_01），把它追加到克隆 #81221.Actions 末尾（长度 2→3）；挂回克隆模板同键。",
+      "result": "未执行。预期移动时在左右履带烟之外、炮塔挂点再多一股同 TRAN 172 的烟（第 3 条支路被启动）；若第 3 条不出现，则引擎对长度/位置有约束（如只取前 2 条）或新增描述符上下文不满足。"
+    },
+    {
+      "id": "TSIM-T3",
+      "status": "not_run",
+      "what": "单元素 TSA 的透明性：克隆 T-34 #53658 的 [Stress_1,fumee_bateau] 链（#59006→#81189→#94126→#102847 及 #94124/#102）；在克隆副本上把 #81189.EffetToLaunch 直接指向克隆的 TActionCall #102847（绕过 #94126），其余不变；与原链对照触发。另对 [Stress_1,fumee_noire]/#94127→#102848 重复。",
+      "result": "未执行。预期两条链外观相同（单元素 TSA 只是多态包装）。若不出现/报错，说明 LaunchEffet 的 EffetToLaunch 对包装类型有行为差异（注意原版 457 条 EffetToLaunch 直指 TActionCall，故预期等价）。"
+    },
+    {
+      "id": "TSIM-T4",
+      "status": "not_run",
+      "what": "TSA 级 LocalVariables 的作用域：克隆 T-34 [Stress_1,fumee_bateau] 链；克隆 #94124 为 #newPS（_ShortDatabaseName parScale、ExpectedType float），clone 并改 InitialValue：#102(Value=1)→#103460(Value=2.0) 或克隆的 TConstantFloat；把克隆 #94126 的 LocalVariables 设为 [#newPS]，把克隆 #102847.NamedParams.parScale 指向 #newPS，并从克隆 #81189.LocalVariables 移除 #94124（让变量只能由 TSA 层提供）；触发 Stress_1 烟。",
+      "result": "未执行。若烟效尺度随 parScale=2.0 变化且仍出现，证明子 TActionCall 能解析 TSA 层 LocalVariables（与 #89561 的用法一致）；若烟效不变/参数解析失败，说明 #94126 子调用只从父 LaunchEffet 的 LocalVariables 取 #94124，或 TSA 层 LocalVariables 只对特定结构生效。"
+    },
+    {
+      "id": "TSIM-T5",
+      "status": "not_run",
+      "what": "边界长度与顺序：克隆 T-34 [fx_deplacement] 链做三组：A 清空克隆 #81221.Actions=[]；B 交换 Actions[0]/[1]；C 只保留 Actions[0]。均在独立草稿模板上做，先另存备份。",
+      "result": "未执行。A 预期无烟或加载/运行报错（原版无空列表样本，加载拒绝/崩溃/静默 no-op 未定）；B 预期外观不变（若变则列表序有语义）；C 预期只剩 FX_Fumee_Chenille_G1 一侧烟（D1 支路消失）。"
+    },
+    {
+      "id": "TSIM-T6",
+      "status": "not_run",
+      "what": "两栖 LocalVariables 的值效果：从 32 个使用 Actions['fx_deplacement_Amphibious'] 的 TDepictionTemplate 中取一个（如 #55278→#73875→#89561→#99984/#99985→#106159/#106160）克隆；克隆 #94191/#94192 为 #newW/#newL（ExpectedType float），把 InitialValue 从空 #160 改成克隆的可读 TConstantFloat（如 #103460=2.0→改 5.0 的克隆），把克隆 #89561.LocalVariables 与 #106159/#106160.NamedParams 的两个键指到新 PV；触发两栖移动并对照。",
+      "result": "未执行。预期 #106159（Fx_Eau→FX_Binder_Degats_Bateaux）与 #106160（Chassis→FX_Binder_Degats）的宽度/长度类效果（水花/损伤绑定尺度）随参数变化；若外观完全不变，则这两个变量可能是占位/由其它路径覆盖，或该参数不直接决定可见尺度（需结合 fx 绑定器行为再判断）。"
+    }
+  ],
+  "open_questions": [
+    "精确运行时序未测：Actions 的子动作是否同一帧全部 begin？TSimultaneousAction 的‘完成’是否等所有子动作结束？若某个子动作长期运行，是否阻塞父级或只是并行实例？本类没有时间/开关字段，生命周期完全靠引擎实现。",
+    "Actions 列表的求值顺序/先后是否影响结果（副作用、覆盖、实例复用）未知；#94126/#94127 的单元素列表与 #81221 的双元素列表在本库无先后对照数据。",
+    "LocalVariables 的作用域规则：是沿父链词法传递、扁平全局查名、还是按最近声明遮蔽？数据同时出现（a）#89561 在 TSA 层声明、子 TActionCall 使用；（b）#94126/#94127 无 LocalVariables，子 TActionCall 用父 LaunchEffet 的 #94124。若同名变量多层声明谁生效未测（TSIM-T4）。",
+    "为什么 #94126/#94127 要多包一层只有 1 个孩子的 TSimultaneousAction，而不像 57 个 TSequencingActionHappening 那样直指 TActionCall？是历史导出、多态/接口约束、还是为将来扩多个烟效支路？本库没有代码证据；#94126/#94127 与 T-34 的 Stress_1/2 链同用 1,833 模板，显然不是死数据。",
+    "同一 TSA 的 Actions 能否混合 TActionCall 与 TActionDescriptorLaunchEffetOnSousMobile（本库每个 TSA 内部同质）？引擎子项的类型集合/接口约束未知（NDF 层是弱引用）。",
+    "空 Actions、缺 Actions、悬挂目标、指到非动作描述符的失败形态未知（原版 10/10 都合法，无负样本）；TSIM-T5 若要试，须用独立草稿模板避免损坏原链。",
+    "7 个双支 TSA 让两个子 descriptor 共用同一 TActionCall（如 #81221 的两支同为 #102863），这是否意味着引擎同一帧用不同 SousMobile 调同一调用两次会产生实例/状态竞争或复用？未测；#89561 是唯一两支各用不同 TActionCall 的样本。",
+    "本族 10 个 TSA、36 个 LaunchEffet 子描述符、11 个 TActionCall 全都没有 MaxDuration；默认持续/何时销毁未知；与父 TSequencingActionHappening/TCompositeHappening 的生命周期关系未知。",
+    "12 个变量外溢：#94191/#94192 同时被 #81248/#81249（另一组 LaunchEffet）声明且被 #94193/#94194 使用；#94124 被 26 处使用。TSA.LocalVariables 的那一次声明是运行时必需，还是仅为编辑器/导出冗余（因为同名 PV 也可在附近 descriptor 找到）？未测。",
+    "为什么 #94126/#94127 的 LocalVariables 留空却依赖父 descriptor 的 #94124（而 #89561 则把变量放在 TSA 层）？两种放置习惯是数据作者随意的、还是由不同引擎版本/工具导出造成？未知。",
+    "全部 10 个都是 top=False 且无 ClassNameForDebug；TOPO 的 top 标记与调试名在运行时是否有其它用途未解（其它档案已有同类问题）。",
+    "本卡只统计 everything.ndfbin。地图 ndfscripting.ndfbin、其他 NDF 包或 rd_mod 的 .wsd（Type_85_IIA_CHI 等的 TSimultaneousAction）里还有本类；这些实例是否共用同一运行时类/语义、总数多少，未重算。",
+    "为什么 #89561 的 parVehicleWidth / parVehicleLength 期望 float 却以空 TConstantInteger #160 作为初值？引擎是否做隐式数值转换、以及改为非零常量后可见效果如何，未测（与 TPinnableValue 档案同一开放点）。"
+  ],
+  "dossier_author": "deep-simultaneous",
+  "updated": "2026-12-21"
+}

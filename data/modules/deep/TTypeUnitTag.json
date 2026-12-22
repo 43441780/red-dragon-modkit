@@ -1,0 +1,135 @@
+{
+  "class": "TTypeUnitTag",
+  "title_zh": "类型单位标签（旧 Wargame 单位类型标签 / UnitTag_*）",
+  "status": "needs_user",
+  "confidence": "推测",
+  "confidence_note": "结构/计数/序列化位置=确定（全库重算 + EXE 静态反汇编）；每个标签的玩法语义、是否仍被活代码消费=推测，待实机实验。",
+  "summary": "TTypeUnitTag 是 11 个只含 DebugTagName 和 16 字节 DescriptorId 的顶层旧 Wargame 单位类型标签；NDF 里 0 条 ObjectReference 边，但 11/11 都在 TOPO 并在 EXPR 导出为 $/GFX/Everything/UnitTag_<名>，EXE 仍有 RTTI/类注册和按 8 项名字表拼路径 → dynamic_cast<TTypeUnitTag*> 的查找函数，所以“全库 0 引用=死数据”不成立；它不参与 UnitTypeTokens/Filters 的牌组特化，不能当单位模块挂接。",
+  "what_it_does": "TTypeUnitTag 是 11 个只含 DebugTagName（TableString）和 DescriptorId（0x1A，16 字节）的顶层对象，没有 ControllerName、没有 ObjectReference；它不是单位 Modules 里的模块，也没有任何 NDF 字段能把单位连到它（本轮全对象递归扫描入边 0、出边 0，字节扫描也只在自己的 DescriptorId 字段命中）。数据层它像一张旧 Wargame 式单位类型标签表：11 个名字依次为 Air、Air_Airport、Air_Carrier、Airborne、Airport、Carrier、Harbor、Marine、Naval、Para、Standard，DescriptorId 末 4 字节 1000–1010 连号，是手写枚举而非随机 hash。但“0 引用=死数据”不成立：11/11 都在 TOPO 根集合（各 1 次），并在 EXPR 导出树里各有一条 $/GFX/Everything/UnitTag_<DebugTagName> 路径（本轮解析 EXPR 实测）。EXE 里也仍有 TTypeUnitTag 的 RTTI、类/属性注册，以及 eset<TTypeUnitTag*>、evector<TTypeUnitTag*>、evector<EugPair<TTypeUnitTag*,I>>、TVectorWithInSituStorage<TTypeUnitTag*,4> 等容器模板。更关键的是，EXE 函数 0xa90a70 会按一张 8 项名字表（Standard, Marine, Para, Airborne, Airport, Harbor, Carrier, Air）拼出 $/GFX/Everything/UnitTag_<name> 再到对象库查找并 dynamic_cast 成 TTypeUnitTag*，经 thunk 0xa90a60 有 7 个调用点（传入 1/2/3/7 或变量）。因此它是引擎仍保留、按导出路径解析的旧标签资源；今天到底影响哪些玩法/显示，静态分析还看不到最终效果，需实机实验（见 tests）。",
+  "how_to_use": "不要把它当模块或筛选器：没有 ObjectReference，无法挂到单位、公司、牌组或弹药上；不要往 Modules 里加，也别为它造 TModuleSelector。要让单位分类/筛选，走现行系统：职能卡面用 TTypeUnitModuleDescriptor 的 TypeUnitValue + TypeUnitHintToken；牌组特化用 unit.UnitTypeTokens 与主件 Filters[3]；悬停/杂项标签用 Filters[1]/Filters[4]。它是顶层导出资源：链条是 EXE 固定 8 项名字表 → `$/GFX/Everything/UnitTag_<name>` EXPR 路径 → 对象；8 项表外的 Naval / Air_Airport / Air_Carrier 没有这条入口，克隆新标签没有已知可用入口。若硬要动：先备份 everything.ndfbin；DebugTagName 是可改的纯调试名（不动 EXPR 路径；EXE 查找读的是 EXPR 路径里 UnitTag_ 后面的名字，不是这个字段）；DescriptorId 是全局唯一身份（全库 6,958/6,958 不重复），不要改也不要复制给克隆；对照实验见 TUT-T1..T4。若工具里出现“类型标签”下拉框，按只读遗留显示即可（本类不是现行 NDF 的筛选入口）。",
+  "key_fields": [
+    {
+      "name": "DescriptorId",
+      "type": "DescriptorId(0x1A)，16 字节定长；不是 schema_reference 写的 u64",
+      "meaning": "引擎唯一 16 字节标识（GUID 风格）。这 11 个是手写序列：前 8 字节全 0，接着 u32=10，末 u32=1000..1010（Air→Standard 递增）。全库 6,958 个带 DescriptorId 的对象、6,958 个不同值，无重复；该 16 字节串在 NDF 中只在自身字段命中 1 次/对象，在 EXE 中 0 命中。看起来像旧编辑器的枚举化 GUID，而非随机 hash（推测）。",
+      "typical": "`0000000000000000 0a000000 e8030000`（Air）→ `… f2030000`（Standard）；u32[1]=10，u32[2]=1000..1010。可作为 `00000000-0000-0000-000a-0000000003e8` 起的 GUID 文本读。",
+      "edit_tip": "不要改、不要复制给克隆。全库 DescriptorId 无重复；引擎路径查找先拿到对象指针，之后是否拿 DescriptorId 做缓存/身份未证（未测，见 TUT-T3）。若必须改，先验证加载与重复检查。"
+    },
+    {
+      "name": "DebugTagName",
+      "type": "TableString（纯文本；不是 LocalisationHash，也不是 TRAN 标识符）",
+      "meaning": "11 个标签的调试名：Air, Air_Airport, Air_Carrier, Airborne, Airport, Carrier, Harbor, Marine, Naval, Para, Standard。字符串表索引 29379–29389，每个索引在全库只被自己的这个字段引用 1 次（同文本无第二份）。其中 8 个与 EXE 的 8 项名字表（Standard, Marine, Para, Airborne, Airport, Harbor, Carrier, Air）一致；Naval、Air_Airport、Air_Carrier 不在该表。无本地化文本，玩家 UI 通常看不到。",
+      "typical": "Air / Air_Airport / Air_Carrier / Airborne / Airport / Carrier / Harbor / Marine / Naval / Para / Standard",
+      "edit_tip": "只改它不会改 EXE 的查找路径：路径取的是 EXPR 导出名 `$/GFX/Everything/UnitTag_<name>`，由固定名字表硬编码拼出。改名可能只影响调试显示（未测，TUT-T1）；改 EXPR 路径才会让路径查找 miss（TUT-T2）。别指望改名能让单位筛选用它。"
+    }
+  ],
+  "relations": {
+    "references": [
+      "（NDF）0 条 ObjectReference 出边：两个声明字段都是内联值（TableString / 0x1A 16 字节），没有别的对象被它指向。",
+      "（引擎，不是 NDF 边）0xa90a70 的路径解析会以 TTypeUnitTag* 返回对象（dynamic_cast 目标为 TTypeUnitTag 的 RTTI，0x01EACE28）；该查找经 EXPR 导出路径，不经过 ObjectReference。"
+    ],
+    "referenced_by": [
+      "（NDF）0 条 ObjectReference 入边：对 126,019 个对象的所有属性值（含 List / MapList / Map 递归）扫描为 0；对照 #28609 有 1 条、#102864 有 360 条，说明扫描有效。",
+      "TOPO：30,258 个根对象号中含这 11 个，各正好 1 次；11/11 top=True。",
+      "EXPR：11/11 各正好一条导出路径 `$/GFX/Everything/UnitTag_<DebugTagName>`（全树 15,874 条导出，路径无重复）。",
+      "EXE：TTypeUnitTag 是已注册类（类名字符串 xref 0xb94953；工厂 0xb965d0 按 0x1c=28 字节分配）；DebugTagName 有属性注册（xref 0xb987f7）；8 项名字表查找经 `UnitTag_` 前缀找导出对象。"
+    ],
+    "in_t34": "不在 Unit_T34_85M #19914 的 25 条模块表，也不在其公司 Company_T34_85M #53657 的 8 条模块里；T-34 的两个 TypeUnit 描述符 #41576/#53656 及其全部属性都不引用这 11 个 id，UnitTypeTokens/Filters[3] 与它们无值交集。"
+  },
+  "serialization": {
+    "topo": "30,258 个根对象；11/11 各 1 次，top=True。",
+    "expr": "11 条唯一导出：$/GFX/Everything/UnitTag_Air (#113389) … UnitTag_Standard (#113399)，见 MD §3 全表。",
+    "byte_scan": "每个 DescriptorId 16 字节在解压 NDF 中只在自身 DescriptorId 字段命中 1 次；每个 tag 的 u32 对象号在自身对象外只再命中 2 次（TOPO 1、EXPR 1）。",
+    "exe_scan": "11 个 DescriptorId 的 16 字节在 WarGame3.exe 中 0 命中。"
+  },
+  "exe_evidence": [
+    "二进制：D:\\Program Files\\Epic Games\\WargameRedDragon\\WarGame3.exe，30,103,040 B，SHA-256 FE70E785B8961A4F579F49111D3F319863ACE0170395471C984591B50482ECDE（与 TDebugModuleDescriptor 档案同一 build）。只读扫描/反汇编，未启动游戏。",
+    "RTTI（archive/shelved/reverse_engineering/re_rtti.txt）：行 6890 `.?AVTTypeUnitTag@IA@Eugen@@` @0x01EACE28；行 6870–6875 TVectorWithInSituStorage<const TTypeUnitTag*,4> traits；行 6936 的对应 FastAndDumbReadWriteField；行 7502–7506 evector<TTypeUnitTag*>、evector<EugPair<TTypeUnitTag*,I>> 及其 Pair traits；行 7546–7547 对应 ReadWriteField；行 7710–7716 refptr<TTypeUnitTag>/refptr<const TTypeUnitTag> traits；行 7763–7764 对应 ReadWriteField；行 7785 eset<TTypeUnitTag*> traits；行 7830 TProperty<TEugString, TTypeUnitTag>；行 7845 eset<TTypeUnitTag*> ReadWriteField。",
+    "类注册：ASCII `TTypeUnitTag` @0x19b6f28，唯一 xref 0xb94953 `push 0x19b6f28`；随后 push 0x1c(size=28)、0xb965d0(构造)、类注册表 → 0x204afe8。构造 0xb965d0 用 0x1c 字节、vptr=0x19b5764。",
+    "属性注册：ASCII `DebugTagName` @0x19b49a8，xrefs 0xb80adb 与 0xb987f7；0xb987f7 处分配 0x30 字节并把 vtable 写成 0x19b7164（同一片类注册代码）。另一处 0xb80adb 附近有 TTeamFilterDescriptor 等旧名字，归属未深究。",
+    "路径查找：0xa90a70 从全局 [0x2036658]（8 项 char* 名字表）按参数 ebx 取 name，拼 `$/GFX/Everything/UnitTag_`（ASCII @0x19a7c74，xref 0xa90b27）+ name（0x4d9320），在全局对象库(0x2013774)中查对象（0x55ec40），再 dynamic_cast 到 TTypeUnitTag（push 0x1EACE20/0x01EACE28 区域），按参数做 hash 缓存。该函数经 0xa90a60 thunk 被 7 个点调用。",
+    "8 项名字表：由 0x4a45d3–0x4a4669 的静态初始化器建到 0x2036650（含 0x2036658 指针）：index 0..7 = Standard(0x1936a2c), Marine(0x1993bc0), Para(0x1993cb0), Airborne(0x1993cb8), Airport(0x1993cc4), Harbor(0x1993ccc), Carrier(0x1993cd4), Air(0x1993cdc)。另有同 8 项的第二份表 @0x202dce8（初始化器 0x495300 起）。",
+    "7 个调用点（0xa90a60）：0xd56a3c push 3=Airborne；0xd6363f push 3=Airborne；0xd71a73 push [ebp+8]（变量）；0xd71cbb push [ebp+8]（变量）；0xd8185d push 7=Air；0xd88520 push 2=Para；0xd88561 push 1=Marine。未见常量 0/4/5/6 的调用点。",
+    "旧字段残迹：ASCII `FilterUnitTag` @0x19b4db8，邻近 TTechnoActionLaunchUnitEffectInTeam / TTechnoActionRaiseTag / TTechnoConditionTagRaised 等类名；这些类不在当前 NDF 的 375 类里。",
+    "EXE 中另见同名类标签串的 8 项枚举名（不是 TTypeUnitTag 自己的字段）：只说明它们共享标签词表；未证明该枚举的声明名。"
+  ],
+  "pitfalls": [
+    "别把它写进单位 Modules，也别找 UnitTag 引用字段：类里没有 ObjectReference，全库 0 入边是 NDF 层没有入口，不是“暂时没人用”。",
+    "旧浅层（05-identity-logic.md / 00-overview.md）的“0 引用 → 遗留、引擎不用”只对 NDF 边成立；本轮 EXE 静态证据证明仍有按导出路径查找 + dynamic_cast<TTypeUnitTag*> 的代码，不能当纯死数据删掉。",
+    "别和 UnitTypeTokens（LocalisationHash，6 个实际出现：Motorized/Support/Marine/Airborne/Armored/Mechanized）以及 Filters[3]（多一个 Naval，共 7 个）混：这些是牌组特化资格，与这 11 个标签的名字/ID 值域不相交。",
+    "别把 DescriptorId 当 u64：实读类型 0x1A=16 字节；11 个是前 8 字节 0 + u32 10 + u32 1000..1010 的手写序列（推测为旧枚举）。schema_reference 的 DescriptorId(u64) 是错的。",
+    "不要改/复制 DescriptorId：6,958 个带该字段的对象 6,958 个唯一值；复制给克隆可能撞身份。DebugTagName 是纯 TableString，不是本地化显示名。",
+    "8 项名字表只覆盖 8/11 个名字；Naval、Air_Airport、Air_Carrier 没有通过 0xa90a70 的入口，别假设改它们有同样效果。",
+    "EXE 地址/指令来自当前安装的 WarGame3.exe（SHA-256 FE70…ECDE）；换补丁后要重新核对。",
+    "试验前备份 everything.ndfbin；克隆对象必须同时处理 TOPO 和 EXPR（否则不在导出树里就查不到），且 List/对象重排不要走纯 scalar 补丁。"
+  ],
+  "evidence": [
+    "数据基准：data/ndf/everything.ndfbin（375 类 / 1,996 属性 / 126,019 对象 / 30,362 strings / 16,219 TRAN）。TTypeUnitTag 11 个对象 = #113389–#113399，每个恰好 2 个声明属性（无未声明属性）；11/11 top=True。",
+    "11 实例逐一（id / DebugTagName / 串索引 / DescriptorId hex）：#113389 Air 29379 00000000000000000a000000e8030000；#113390 Air_Airport 29380 …e9030000；#113391 Air_Carrier 29381 …ea030000；#113392 Airborne 29382 …eb030000；#113393 Airport 29383 …ec030000；#113394 Carrier 29384 …ed030000；#113395 Harbor 29385 …ee030000；#113396 Marine 29386 …ef030000；#113397 Naval 29387 …f0030000；#113398 Para 29388 …f1030000；#113399 Standard 29389 …f2030000（完整串均为 8×00 + 0a000000 + e8030000…f2030000）。",
+    "字符串：29379–29389 这 11 个 TableString 索引各只被对应对象的 DebugTagName 使用 1 次；全库没有同文本的第二份字符串。",
+    "引用：遍历 126,019 个对象的全部 List/MapList/Map 后，ObjectReference 到 113389..113399 的为 0（对照 #102864 TTypeUnitModuleDescriptor 360、#28609 1、#41576 1、#53656 1）。",
+    "字节扫描（解压后的 NDF，含所有属性值）：每个 DescriptorId 的 16 字节只在自身 DescriptorId 字段出现 1 次；每个 tag 的 u32 对象号只再出现 2 次 = TOPO 1 + EXPR 1（已按节区间确认）。",
+    "TOPO：30,258 个 id，11 个 tag 各出现 1 次。EXPR 按 token/oid/count 递归解析共 15,874 条导出路径，11 个 tag 各 1 条：`$/GFX/Everything/UnitTag_<DebugTagName>`（例 #113392→$/GFX/Everything/UnitTag_Airborne），均无重名。",
+    "对象顺序：… #113388 TConstantFloat → #113389..#113399（连续 11 个 TTypeUnitTag）→ #113400 Unit_HEMTT_E3（Descriptor_Unit_HEMTT_E3）…，显示 11 个是一批追加对象（推测）。",
+    "全库 6,958 个带 DescriptorId 的对象 6,958 个唯一 16 字节值，无重复；11 个 tag 的 16 字节串在 EXE 中 0 命中。",
+    "UnitTypeTokens：TUniteAuSolDescriptor×2,176 + TUniteDescriptor×23 共 2,199 件、8,779 项；6 个不同 LocalisationHash：976660035166 Motorized(1722), 976660060122 Support(1641), 62506242455587 Marine(997), 62506242979595 Airborne(1222), 4000399303472732 Armored(1549), 4000399501350027 Mechanized(1648)。Filters[3] 7 个 = 这 6 个 + 62506243794138 Naval（77 件）。tag 的 16 字节（前 8 / 后 8 按 u64）与它们交集为空。",
+    "类型/字段同名项：NDF 375 类中名字含 Tag 的只有 TAdditionalMaterialTags 与 TTypeUnitTag；属性名含 Tag 的只有 AdditionalMaterialTags, DebugTagName, EffectTag, LevelBuildHierarchyTag, Tag, TagIndex, Tags；没有第二个 UnitTag 类或字段。TEnumUnitTypeForPool #125806 的 Values 是 70 个池类别（DEFAULT, ADATSveh, … Supply…），与这 11 个标签无关。",
+    "EXE RTTI 行见 exe_evidence；re_rtti.txt 行 6890 的 `.?AVTTypeUnitTag@IA@Eugen@@` 与 05-identity-logic.md 旧引的容器模板一致，另外发现 TProperty<TEugString,TTypeUnitTag> 与类/属性注册，说明类在引擎里仍是可构造/可反序列化的（静态证据）。",
+    "schema_reference.json：TTypeUnitTag objects=11；DebugTagName TableString used 11/11；DescriptorId 标注 DescriptorId(u64) used 11/11（类型标注错误，实读 0x1A/16B）。"
+  ],
+  "sources": [
+    "data/reports/schema_reference.json → TTypeUnitTag（objects=11；DebugTagName / DescriptorId）",
+    "docs/modules/05-identity-logic.md §TTypeUnitTag（旧浅层：计数对；EXE 结论本轮修正并深化）",
+    "docs/modules/00-overview.md（旧：把 TTypeUnitTag 列在未用对象）",
+    "docs/NDF_DATA_GRAMMAR.md §4.1（DescriptorId 0x1A 16 字节）与 §8 表（DescriptorId 构成未解）",
+    "docs/UNIT_SCHEMA.md 行 398（TTypeUnitTag | 11 | 2 | DebugTagName, DescriptorId）",
+    "docs/UNIT_AUTHORING_GUIDE.md §3.1（DescriptorId 不要改；新建对象由导出器生成）",
+    "docs/modules/deep/TTypeUnitModuleDescriptor.md（RTTI eset<TTypeUnitTag*>；Filters 轴与 UnitTypeTokens 的全面关系）",
+    "archive/research/WGRD-Mod-Toolkit-src/Mod-SDK-Public/src/content/docs/parameters/decks.md（Specialization tags=UnitTypeTokens；全文未提 TTypeUnitTag）",
+    "archive/research/rd_mod-src/development/docs/DATA_MODEL.md:119（DescriptorId 16B）",
+    "archive/research/rd_mod-src/development/tools/model_probe/audit_j20_native.py:93-116（EXPR 树的 token/oid/count 解析方法）",
+    "archive/shelved/reverse_engineering/re_rtti.txt 行 6870–6875, 6890, 6936, 7502–7506, 7546–7547, 7710–7716, 7763–7764, 7785, 7830, 7845",
+    "archive/shelved/reverse_engineering/re_xrefs.pkl（参考；本轮对 TTypeUnitTag/DebugTagName/UnitTag_/RTTI 的 xref 用 capstone 直接复核）",
+    "WarGame3.exe 本机安装（SHA-256 FE70E785B8961A4F579F49111D3F319863ACE0170395471C984591B50482ECDE）只读静态分析",
+    "https://github.com/TK3600/Wargame-Red-Dragon-modding-wiki/wiki/TK3600's-cheat-sheets（查过 TypeUnit filter 条目：只讲 UnitTypeTokens + Filters；无 TTypeUnitTag）",
+    "web_search 关键词：TTypeUnitTag、DebugTagName、UnitTag_Air、Wargame unit tag / NDF（无直接社区资料）"
+  ],
+  "tests": [
+    {
+      "id": "TUT-T1",
+      "status": "not_run",
+      "what": "最小字段改动：备份后只把 #113392 的 DebugTagName 从 `Airborne` 改成 `Airborne_X`（EXPR 路径仍是 $/GFX/Everything/UnitTag_Airborne，其余 10 个不动）。载入有空降兵、陆战队、伞兵的战斗/牌组，观察能否进入战斗、空降部署/运输/筛选行为、加载失败或日志。可再加反向（#113398 Para→Para_X）对照。",
+      "result": "not_run（未启动游戏）。判读：全部照常→DebugTagName 仅调试名；若行为变化/报错→该字段被引擎真正消费。"
+    },
+    {
+      "id": "TUT-T2",
+      "status": "not_run",
+      "what": "验证 0xa90a70 的 EXE 路径是否活：只改 EXPR 导出路径，把 #113392 的 $/GFX/Everything/UnitTag_Airborne 改成 UnitTag_Airborne_X（DebugTagName 不动）；另做一组删掉该 EXPR 节点。用同一场景（空降兵/陆战队）对照，看是否出现行为差异、加载错误或日志缺失。",
+      "result": "not_run（未启动游戏）。预期：路径 miss→查找返回空；若 Airborne 的 2 个常量调用点涉及真实逻辑，应有可观察变化；若无变化，只说明这些调用点未在常用玩法触发。"
+    },
+    {
+      "id": "TUT-T3",
+      "status": "not_run",
+      "what": "只改 DescriptorId：#113392 的 16 字节 ID 换成新的随机唯一值，其余不动；另把它的 ID 改成与 #113389 相同，观察加载/唯一性校验。",
+      "result": "not_run（未启动游戏）。预期路径按名找，普通行为应不变；若异常或重 ID 被拒→DescriptorId 参与加载身份检查。"
+    },
+    {
+      "id": "TUT-T4",
+      "status": "not_run",
+      "what": "新增可达性测试：克隆 #113392 为新的 TTypeUnitTag（DebugTagName=Airborne_X，新 16 字节 DescriptorId），加入 TOPO 并在 EXPR 加 $/GFX/Everything/UnitTag_Airborne_X；看是否有任何 UI/筛选/调试列表出现新标签，或引擎报错。",
+      "result": "not_run（未启动游戏）。预期：8 项名字表硬编码，新标签不会出现在任何单位筛选；若出现，说明还有按 UnitTag_ 前缀发现的其他活代码。"
+    }
+  ],
+  "open_questions": [
+    "0xa90a70 的 7 个调用点分别属于什么玩法/校验（常量 3=Airborne ×2、2=Para、7=Air、1=Marine，及 2 个变量参数）；没追调用者函数名，也未见 0/4/5/6 的调用点。",
+    "8 项名字表对应的枚举类型名/声明（是不是 TTypeUnit::Type 或旧版枚举）未钉死。注意 NDF 的 TypeUnitValue 有 33 种值（最大 37），不是这 8 项；别把两者混为一谈。",
+    "Naval / Air_Airport / Air_Carrier 在 8 项表里查不到：是否有别的入口、只给编辑器，还是纯遗留，未知。",
+    "运行期这些标签被查到后对战斗/牌组/显示有什么实际效果：静态证据只到“有路径查找 + dynamic_cast + 7 个调用点”，需要 TUT-T2/T3 实机验证。",
+    "RTTI 里的 eset<TTypeUnitTag*>、evector<TTypeUnitTag*>、evector<EugPair<TTypeUnitTag*,I>>、TVectorWithInSituStorage<TTypeUnitTag*,4> 分别属于哪些类/字段、是否还活：未逐个对应。",
+    "旧字段 `FilterUnitTag` 附近的 TTechnoActionLaunchUnitEffectInTeam / TTechnoActionRaiseTag / TTechnoConditionTagRaised 类不在当前 NDF 的 375 类里；是否曾与这 11 个 tag 对接（老 Wargame 遗产）未证。",
+    "TTypeUnitTag 的 DescriptorId 是否参与引擎缓存/身份（改它会不会破坏）、DebugTagName 是否仅调试：需要 TUT-T1/TUT-T3。",
+    "11/11 在 TOPO/EXPR 是确定，但引擎启动时是否全部实例化并注册到对象库，未直接观测（静态推理）。"
+  ],
+  "dossier_author": "deep-typeunittag",
+  "updated": "2026-12-21"
+}

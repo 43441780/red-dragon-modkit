@@ -1,0 +1,238 @@
+{
+  "class": "TGFxInstanceDirectRenderHandler",
+  "title_zh": "GFX 实例直接渲染处理器（3 实例的 GFx 3D 标签/路径 Scene 句柄）",
+  "status": "needs_user",
+  "confidence": "确定",
+  "confidence_note": "类结构、3 实例 / 1 字段 / 全填充、全部取值、入出边、共享与可达性均为对 everything.ndfbin 的只读全量重算；类工厂、构造器、字段注册 @0x14、RTTI 基链为只读 EXE 静态反汇编。Scene 的运行时语义、换 handler 的效果、克隆/新对象接受度均未实测（tests 全部 not_run）。",
+  "summary": "TGFxInstanceDirectRenderHandler 是 GFx 3D 标签/路径描述符引用的『直接渲染处理器』小对象：全库只有 3 个实例，唯一字段 Scene 是 TransTableReference（2×TRAN[1] M3D + 1×TRAN[192] Fx_Deplacement_Boat_Front），没有任何 ObjectReference 出边。#18548 正是被 47 个描述符（TGfxDescriptorInfoPanelEtiquette3D 25 + TGfxDescriptorPath 13 + TGfxDescriptorPathZonePortee 4 + TGfxDescriptorDebugLabel 4 + TGfxDescriptorTexte 1）共享的那个实例；另两个 #115099/#115100 入度 0，是零引用的备用件。",
+  "what_it_does": "它是 GFx 3D 世界标签/路径描述符族里的『直接渲染处理器』记录。C++ 中间基类 TGfxDescriptorWithGFxInstanceDirectRenderHandler 有一个 ObjectReference 字段 GFxInstanceDirectRenderHandler（EXE 字段注册 @0x970c60，偏移 0x2c），全库 47 条这样的边全部落在同一个实例 #18548 上；5 个消费者类（InfoPanelEtiquette3D / Path / PathZonePortee / DebugLabel / Texte）经 RTTI 验证全都继承该中间基类。本类在 NDF 里只声明 1 个字段 Scene：TransTableReference（场景 token，非对象引用）；3 个实例 2 个是 TRAN[1] M3D、1 个是 TRAN[192] Fx_Deplacement_Boat_Front。RTTI 基链是 TGFxInstanceDirectRenderHandler → IExecutor → TBaseClass → …，并出现 TGfxInstanceRegistrationHelper<TGfxInstanceInfoPanelEtiquette3D|TGfxInstanceDebugLabel, TGfxInstanceDirectRender, TGfxDescriptor>，说明它服务的运行时是 GFx 实例的直接渲染路径；最合理的推断是 Scene 指定该实例登记/绘制到哪个 GFx scene，但本轮没有跟踪消费代码。它不是单位模块、不是样式表，也没有任何 ObjectReference 出边：前向闭包=自身，T-34 不可达，只挂在 TWorldInterface 可达的全局 GFx 标签族里。",
+  "how_to_use": "① 定位：本类不在 /unit 单位页（任何单位都到不了）。入口是从 5 个消费者类反查，例如 TWorldConstantes #115029 → GfxText* → TGfxDescriptorDebugLabel #113479/#113485/#113495/#113499 → GFxInstanceDirectRenderHandler → #18548；或 python core\\ndf_explore.py object 18548 --depth 2 / python core\\ndf_explore.py class-objs TGFxInstanceDirectRenderHandler（3 个）。三个对象都没有 ClassNameForDebug，只能按 id（#18548/#115099/#115100）找。② 本层只有 1 个字段：Scene 只能写 tran:M3D 或 tran:Fx_Deplacement_Boat_Front（或 TRAN 下标），不能写 @id/字符串路径。③ 不要原地改 #18548（47 条入边 / 5 个类共用）：要改某一条消费链，clone 那个消费者描述符（如 #113479），再把 clone 的 GFxInstanceDirectRenderHandler 改指 #115099（零入边、Scene 同为 M3D，T-GFXIDRH-01）或 #115100（零入边、Scene=TRAN[192]，T-GFXIDRH-02），或 clone #18548 再改 clone.Scene。④ 真要全局改：改 #18548.Scene 会同时影响 InfoPanel 25 + Path 13 + PathZonePortee 4 + DebugLabel 4 + Texte 1 五族（T-GFXIDRH-06，风险大）。⑤ 想给某消费者单独换 handler 但保留 Scene：用现成的未用件 #115099 最省事；想新增第三个不同 Scene 的 handler，只能 clone #115099/#115100 或新建，克隆/新对象是否被引擎接受未测（T-GFXIDRH-04）。⑥ 不能往本类加字段（严格 schema 只声明 Scene，EXE 也只注册这一条），也不能加 Layer/VisibilityRange/ViewVariantDescriptor。⑦ 改前备份 everything.ndfbin；本类不在 core/deep_clone.py 的 CLONE_CLASSES 里，单位深克隆不会复制它。⑧ 全部实验交 lead 统一通道执行（本子 Agent 没启动游戏、没改 NDF）。",
+  "key_fields": [
+    {
+      "name": "Scene",
+      "type": "TransTableReference",
+      "prop_id": 314,
+      "exe_offset": "0x14",
+      "fill": "3/3 (100%)",
+      "meaning": "GFx 直接渲染的『场景』标识（TRAN 下标，不是 ObjectReference）。EXE 类描述符 [0x202d460] 的字段注册函数 0x96f9e0–0x96fa01：push 0x14（offset）/ push 8 / push 0x193fcec（'Scene'）→ call 0x6a7990（字段构造器，与多个 Scene/SceneForCallbacks 等 TRAN 类字段共用）→ 0x5658a0 注册。全库 PROP 里名字恰为 'Scene' 的属性只有本类这 1 条（class 49）；别类的 'Scene2D' / 'Scene3D' / 'SceneForCallbacks' 不是同一字段。NDF 3/3 值：TRAN[1] M3D ×2（#18548,#115099）；TRAN[192] Fx_Deplacement_Boat_Front ×1（#115100）。M3D 与 WSD 的 $/M3D/Scene/... 路径前缀一致（如 Camera 写 $/M3D/Scene/CameraPrincipale），Fx_Deplacement_Boat_Front 也被 6 个 label-transform 的 Scene2D 使用；但 TRAN 是分段 token、不是完整路径。它是否真是『渲染场景/pass』、换值会怎样，未实机验证。",
+      "typical": "TRAN[1] M3D（#18548、#115099，2/3）；TRAN[192] Fx_Deplacement_Boat_Front（#115100，1/3）。全库其它地方：M3D 还用于 SceneForCallbacks（TMetaCircleDrawer×7、TNewObjectiveManager×1、TLabelManager×1）；Fx_Deplacement_Boat_Front 还用于 Scene2D（TModernWarfareLabelTransformation×4、TLabelTransformFakePerspective×1、TLabelTransformPixelConstant×1）。",
+      "edit_tip": "只写 tran:M3D / tran:Fx_Deplacement_Boat_Front 或下标（TRAN[1]/TRAN[192]），不是 @id，也不是字符串路径。#18548 的 Scene 是 47 条入边、5 个类共用：绝不要原地改（会把 InfoPanel/Path/PathZonePortee/DebugLabel/Texte 五族一起改）。单条测试：clone 消费者 → 它的 GFxInstanceDirectRenderHandler 改指 #115099（同 Scene、未用）或 #115100（Scene 不同）；或 clone #18548 改 clone.Scene（T-GFXIDRH-02）。未知 token 不要乱试（TRAN[3] DefaultWorld、TRAN[4] JustAfterShadingScene 等只是候选，非 scene 名）。删掉/清空 Scene、或写不存在的 TRAN 下标会怎样未测（T-GFXIDRH-05/07）。"
+    }
+  ],
+  "relations": {
+    "references": [
+      "ObjectReference：0 条。唯一字段 Scene 是 TransTableReference（TRAN 下标），不构成对象图边；3 个实例的前向闭包（含自身）都 = 1（只有自己）。",
+      "TransTableReference：3 条 = TRAN[1] M3D ×2（#18548,#115099）+ TRAN[192] Fx_Deplacement_Boat_Front ×1（#115100）；TRAN 名读自 n.trans。",
+      "全库 TRAN 用法（一遍扫描所有对象所有字段）：TRAN[1] M3D 共 11 次字段用法 = 本类 Scene ×2 + TMetaCircleDrawer.SceneForCallbacks ×7 + TNewObjectiveManager.SceneForCallbacks ×1 + TLabelManager.SceneForCallbacks ×1；TRAN[192] Fx_Deplacement_Boat_Front 共 7 次 = 本类 Scene ×1 + TModernWarfareLabelTransformation.Scene2D ×4 + TLabelTransformFakePerspective.Scene2D ×1 + TLabelTransformPixelConstant.Scene2D ×1。",
+      "5 个消费者类通过 C++ 中间基类 TGfxDescriptorWithGFxInstanceDirectRenderHandler 的 GFxInstanceDirectRenderHandler 字段（EXE @0x2c，注册 0x970c60）指向本类；RTTI 验证 5 类全部继承该中间基类：TGfxDescriptorInfoPanelEtiquette3D / TGfxDescriptorTexte → WithGFx → TGfxDescriptor；TGfxDescriptorPath / TGfxDescriptorPathZonePortee → TGfxDescriptorPathBase → WithGFx → TGfxDescriptor；TGfxDescriptorDebugLabel → WithGFx → TGfxDescriptor。",
+      "本类不是 TGFxInstanceDirectRender（运行时实例基类，非 NDF 类），不是 TGfxInstanceRegistrationHelper<…>（C++ 注册辅助模板），也不是 TGfxDescriptorWithGFxInstanceDirectRenderHandler（C++ 中间基类，无 NDF 实例）。",
+      "没有其它属性、没有 List/Map/Blob；无 ClassNameForDebug；无 TViewVariantDescriptor / Layer / VisibilityRange 字段。"
+    ],
+    "referenced_by": [
+      "TGfxDescriptorInfoPanelEtiquette3D — 25 条（字段 GFxInstanceDirectRenderHandler，pid 307）：#18545, #113510, #113514, #113517, #113520, #113523, #113526, #113529, #113532, #113535, #113538, #113541, #113544, #113547, #113550, #113553, #113556, #113559, #113562, #113565, #113568, #113571, #113574, #113577, #113580。",
+      "TGfxDescriptorPath — 13 条（pid 291）：#18542, #18543, #18583, #18584, #18585, #18586, #18587, #113502, #113505, #115046, #115093, #115095, #115097。",
+      "TGfxDescriptorPathZonePortee — 4 条（pid 257）：#18539, #18540, #18541, #18546。",
+      "TGfxDescriptorDebugLabel — 4 条（pid 1432）：#113479, #113485, #113495, #113499。",
+      "TGfxDescriptorTexte — 1 条（pid 1679）：#115038。",
+      "以上 47 条全部是字段 GFxInstanceDirectRenderHandler，来自 47 个互不相同的对象（47 distinct sources）；没有 List/MapList/Map 或嵌套路径的入边，没有其它类/字段引用。全库递归扫 126,019 对象 / 385,812 条 ObjectReference 边（含 List/MapList/Map 的值与键）。",
+      "入度。#18548=47；#115099=0；#115100=0。反向闭包（含自身）：#18548=110；#115099=1；#115100=1。",
+      "反向闭包 110 的组成（按类）：TGfxDescriptorInfoPanelEtiquette3D 25、TGfxBuilder 24、TGfxDescriptor 24、TGfxDescriptorPath 13、TGfxDescriptorPathZonePortee 4、TGfxDescriptorDebugLabel 4、TGfxDescriptorTexte 1、TGFxInstanceDirectRenderHandler 1（自身）；TBaseUniteConstantes 1、TWorldConstantes 1、TWorldInterface 1、TCommandementZoneManagerDescriptor 1、TDeploiementZoneManagerDescriptor 1、TGamePhaseManagerDescriptor 1、TWargameGamePhaseDescriptor 1、TDeploiementGamePhaseDescriptor 1、TScriptZoneManagerDescriptor 1、TPathDrawingManager 1、TPathGroupManager 1、TDynamicPathDrawerDescriptor 1、TCurrentSelectionFeedbackManager 1、TCurrentProductionFeedbackManager 1。",
+      "可达性：Unit_T34_85M #19914 前向闭包 295 ∩ 本类 3 个 = 0。TWorldInterface #115030 前向闭包 18,365（含自身）包含 #18548（且只含这 1 个 handler）；data/editor/project.json 三个 id 精确匹配 0 次。",
+      "没有单位模块/模块控制器字段：无 ControllerName/InitStage；不是 TModuleSelector 的目标。"
+    ],
+    "in_t34": "不可达。Unit_T34_85M #19914 前向闭包 295 个对象 ∩ 本类 3 个实例 = 0（#18548/#115099/#115100 都不在）。本类不是模块、不进单位 Modules；/unit 页面无从进入。只属于 TWorldInterface #115030 前向闭包（18,365 个对象）里的全局 GFx 标签族；在 world 内以 TGfxDescriptor 标签/路径的 GFxInstanceDirectRenderHandler 字段可达。core/deep_clone.py 的 CLONE_CLASSES 不含本类。",
+    "shared_objects": [
+      "#18548 TGFxInstanceDirectRenderHandler：47 条入边 / 5 个类（InfoPanel 25 + Path 13 + PathZonePortee 4 + DebugLabel 4 + Texte 1），top=True，Scene=TRAN[1] M3D。全库唯一被引用的 handler；改它.Scene 会影响全部 47 个消费者描述符。",
+      "#115099 TGFxInstanceDirectRenderHandler：0 入边，top=True，Scene=TRAN[1] M3D。与 #18548 同 Scene、不同对象——现成的『换 handler 身份』候选（T-GFXIDRH-01）。",
+      "#115100 TGFxInstanceDirectRenderHandler：0 入边，top=True，Scene=TRAN[192] Fx_Deplacement_Boat_Front。全库唯一 Scene 不同的 handler——现成的『换 Scene』候选（T-GFXIDRH-02）。",
+      "TRAN token 层共享：TRAN[1] M3D 全库 11 次字段用法（本类 2）→ 11 个对象（TMetaCircleDrawer×7、本类×2、TNewObjectiveManager、TLabelManager）；TRAN[192] Fx_Deplacement_Boat_Front 全库 7 次（本类 1 + label-transform 6 个）。token 共享不等于对象共享。",
+      "本类没有共享的 ObjectReference 目标（0 条出边）。"
+    ],
+    "similar_classes": [
+      "TGfxDescriptorWithGFxInstanceDirectRenderHandler：C++ 中间基类（NDF 0 实例、不在 375 类里），字段 GFxInstanceDirectRenderHandler @0x2c 由它引入；不要和本类混。",
+      "TGfxDescriptorInfoPanelEtiquette3D（25）/ TGfxDescriptorPath（13）/ TGfxDescriptorPathZonePortee（4）/ TGfxDescriptorDebugLabel（4）/ TGfxDescriptorTexte（1）：5 个引用者，各自字段/样式不同；它们的 GFxInstanceDirectRenderHandler 字段都指 #18548。",
+      "TGfxInstanceDirectRender：运行时 C++ 实例基类（RTTI 名字出现在 TGfxInstanceRegistrationHelper<…>、TGfxInstanceDebugLabel 基链中；NDF 无实例）。不是本类。",
+      "TGfxInstanceDebugLabel / TGfxInstanceInfoPanelEtiquette3D 等：运行时实例类，不是本类。",
+      "TNewObjectiveManager #113511 / TLabelManager #113595 / TMetaCircleDrawer：都用 SceneForCallbacks=TRAN[1] M3D，但字段名/类不同，不是本类实例。",
+      "TViewVariantDescriptor：层选择器，和本类无关（本类没有 ViewVariantDescriptor 字段；前向闭包 0 个 VVD）。"
+    ],
+    "groups": [
+      "M3D 组（2 个）：#18548（47 入边，5 类共用，主用）与 #115099（0 入边，备用）——Scene=TRAN[1] M3D。",
+      "Fx_Deplacement_Boat_Front 组（1 个）：#115100（0 入边）——Scene=TRAN[192]。"
+    ],
+    "clone_policy": "3 个实例都是 top=True 顶层对象；它们是否必须 top 才能被装载/引用未测。core/deep_clone.py 的 CLONE_CLASSES 不含本类，单位深克隆不会复制它。零入边的 #115099/#115100 是最方便的 clone 来源（或直接用作替换对象）；不要原地改 #18548。克隆/新建对象（尤其 top 标记、Scene 改值后）能否被引擎接受未测（T-GFXIDRH-04）。"
+  },
+  "pitfalls": [
+    "名字三连混：TGFxInstanceDirectRenderHandler（本类，3 个 NDF 实例，只有 Scene） ≠ TGfxDescriptorWithGFxInstanceDirectRenderHandler（C++ 中间基类，NDF 无实例） ≠ TGfxInstanceDirectRender（运行时实例基类，NDF 无实例）。本类不是 TGfxDescriptor 本体。",
+    "#18548 是全库 47 条入边 / 5 个类共用（InfoPanel 25 + Path 13 + PathZonePortee 4 + DebugLabel 4 + Texte 1）。绝不要原地改 #18548.Scene；那样五族 GFx 3D 标签/路径一起受影响。",
+    "另两个 #115099 / #115100 入度 0，但不是『模板自动被用』；它们 top=True 却没人引用。别因为 top=True 就以为一定在用。",
+    "Scene 是 TransTableReference（TRAN 下标），不是 ObjectReference：不能写 @id，也不指向任何对象；写 tran: 名或下标。它也不是字符串路径。",
+    "Scene 的 token 名别硬读：M3D 与 $/M3D/Scene/... 前缀相符，但 Fx_Deplacement_Boat_Front 同时是 6 个 label-transform 的 Scene2D 值（全库 7 次用法），名字像船体特效却用来做 2D 场景；TRAN 只是分段标识。",
+    "全库叫 Scene 的属性只有本类；别类的 Scene2D / Scene3D / SceneForCallbacks 不是同一字段，不能写到本类（严格 schema 只声明 Scene 1 个属性）。",
+    "严格 schema + EXE 注册也只一条：不要加 Layer、VisibilityRange、ViewVariantDescriptor、Handler、SceneName、Model 等字段；本类 EXE 也只注册 Scene @0x14。",
+    "3 个对象都没有 ClassNameForDebug；只能按 #18548/#115099/#115100 找。不要试图按名字搜索实例。",
+    "本类没有任何 ObjectReference 出边（前向闭包=自身 1 个）。Scene 不算对象引用；别把它接进对象图/当成引用图叶子。",
+    "本类不是单位模块：无 ControllerName/Modules/InitStage；T-34 前向闭包 295 个对象与本类交集 0，/unit 里找不到它；deep_clone 不复制它。",
+    "47 个来源全是 5 个消费者类的 GFxInstanceDirectRenderHandler 字段（同一个 C++ 中间基类继承来的字段，NDF 在各子类扁平声明）。字段在 NDF 的 pid 因类而异（InfoPanel 307 / Path 291 / PathZonePortee 257 / DebugLabel 1432 / Texte 1679），不要只认一个 pid。",
+    "静态只证到字段注册 + 47 条入边 + 类工厂/构造器/RTTI；没有追到运行时谁读 handler 的 Scene，也没有证明它控制渲染 pass/可见性。别写成已验证的渲染效果。",
+    "TGFxInstanceDirectRenderHandler 不是 TViewVariantDescriptor、不是 TDepictionDescriptor、不是 TGfxDescriptorDebugLabel/TDebugLabelDescriptor；没有网格、LOD、材质、字体、颜色字段。",
+    "top=True 对 clone/新对象的具体要求未测；本档所有 tests 都是 not_run。",
+    "Scene 若缺失/为 0/写成无效 TRAN，可能会崩或回退（未测，T-GFXIDRH-07）；改字段请先备份 everything.ndfbin。"
+  ],
+  "evidence": [
+    "只读重算 data/ndf/everything.ndfbin（1,578,004 B；SHA-256 6B829A65C485346A03117F9074B1772198ACC3FC28195ABE923513B8799DC2C8）：126,019 对象 / 375 类 / 1,996 属性 / 30,362 字符串 / 16,219 TRAN / 30,258 top；602,046 次属性使用；385,812 条 ObjectReference 边（含 List/MapList/Map 的值与键）。TGFxInstanceDirectRenderHandler 类表索引 49（0-based），对象 3 个：#18548（offset 0x1327d7）、#115099（0x1095205）、#115100（0x109521d），全部 top=True。",
+    "声明：类 49 只有 1 个属性 pid 314 Scene（value_type 未填）；3 实例各只有这 1 个属性，3/3 全填（100%），无别的属性，0/3 ClassNameForDebug，3/3 top=True。与 data/reports/schema_reference.json L4734–4752（objects=3、1 prop used=total=3、fill=1.0、samples [TRAN M3D, TRAN Fx_Deplacement_Boat_Front]）和 data/schema/unit_schema/class_schema_all.json L4032–4043 一致。",
+    "逐值：#18548.Scene=TRAN[1] M3D；#115099.Scene=TRAN[1] M3D；#115100.Scene=TRAN[192] Fx_Deplacement_Boat_Front。TRAN 下标经 n.trans 读出（1='M3D'，192='Fx_Deplacement_Boat_Front'）；无第三字段、无空值。",
+    "入边：全库 126,019 对象所有属性递归扫（List/MapList/Map 的值与键，385,812 条 ObjectReference 边）→ #18548 恰 47 条、来自 47 个不同对象：InfoPanelEtiquette3D 25（#18545,113510,113514,113517,113520,113523,113526,113529,113532,113535,113538,113541,113544,113547,113550,113553,113556,113559,113562,113565,113568,113571,113574,113577,113580）、Path 13（#18542,18543,18583,18584,18585,18586,18587,113502,113505,115046,115093,115095,115097）、PathZonePortee 4（#18539,18540,18541,18546）、DebugLabel 4（#113479,113485,113495,113499）、Texte 1（#115038）。全部路径名=GFxInstanceDirectRenderHandler。#115099 与 #115100 入度 0。",
+    "出边：ObjectReference 0 条（Scene 是 TRAN）；前向闭包 3 个实例都只含自身（1 个对象）。全库没有其它对象引用这 3 个实例（无 List/Map 嵌套）。",
+    "反向闭包（含自身）：#18548=110，#115099=1，#115100=1。110 的类分布：TGfxDescriptorInfoPanelEtiquette3D 25、TGfxBuilder 24、TGfxDescriptor 24、TGfxDescriptorPath 13、TGfxDescriptorPathZonePortee 4、TGfxDescriptorDebugLabel 4、TGfxDescriptorTexte 1、自身 1、TBaseUniteConstantes 1、TWorldConstantes 1、TWorldInterface 1、TCommandementZoneManagerDescriptor 1、TDeploiementZoneManagerDescriptor 1、TGamePhaseManagerDescriptor 1、TWargameGamePhaseDescriptor 1、TDeploiementGamePhaseDescriptor 1、TScriptZoneManagerDescriptor 1、TPathDrawingManager 1、TPathGroupManager 1、TDynamicPathDrawerDescriptor 1、TCurrentSelectionFeedbackManager 1、TCurrentProductionFeedbackManager 1。",
+    "47 个直接来源再往上一层有 33 个不同父对象、50 条边：TGfxDescriptor 24 条（24 个对象，SousElements['info_panel']→24 个 InfoPanel）、TBaseUniteConstantes 7 条（#18529：GfxCercleZoneVision→#18539、GfxCercleCheminPorteeMax→#18540、GfxCercleCheminPorteeMaxRaytrace→#18541、GfxChemin→#18542、GfxCheminGhost→#18543、GfxFumigeneEtiquette→#18545、GfxCercleDispersion→#18546）、TCommandementZoneManagerDescriptor 5 条（#18574：ReinforcementLocationFeedbackDescriptor→#18583、AerialCorridorLocationFeedbackDescriptor→#18584、EnemyAerialCorridorLocationFeedbackDescriptor→#18585、MaritimeCorridorLocationFeedbackDescriptor→#18586、EnemyMaritimeCorridorLocationFeedbackDescriptor→#18587）、TDeploiementZoneManagerDescriptor 5 条（#18575：同 5 个字段）、TWorldConstantes 4 条（#115029 的 4 个 GfxText*）、TScriptZoneManagerDescriptor 1 条（#115036，ReinforcementLocationFeedbackDescriptor→#18583）、TCurrentProductionFeedbackManager 1 条（#115035）、TCurrentSelectionFeedbackManager 1 条（#115034）、TWorldInterface 1 条（#115030，GfxAffichageInfoCurseur→#115038）、TDynamicPathDrawerDescriptor 1 条（#115039）。这些是数据面证据：#18548 挂在全局标签/路径族，不是单位。",
+    "TRAN 全库用法：TRAN[1] M3D 11 次（TMetaCircleDrawer.SceneForCallbacks 7：对象 #4,6,8,10,12,14,16；本类 Scene 2：#18548,#115099；TNewObjectiveManager.SceneForCallbacks 1：#113511；TLabelManager.SceneForCallbacks 1：#113595）；TRAN[192] Fx_Deplacement_Boat_Front 7 次（本类 Scene 1：#115100；TModernWarfareLabelTransformation.Scene2D 4：#113478,#113484,#113498,#113607；TLabelTransformFakePerspective.Scene2D 1：#113491；TLabelTransformPixelConstant.Scene2D 1：#113592）。全库字段名 'Scene' 的属性只有 1 条（pid 314，本类）；相近的字段名是 Scene2D/Scene3D/SceneForCallbacks。",
+    "可达性：Unit_T34_85M #19914 前向闭包 295（含自身）∩ 本类 = 0；TWorldInterface #115030 前向闭包 18,365（含自身）包含 #18548（不含 #115099/#115100）；data/editor/project.json 对 18548/115099/115100 的精确数字匹配都是 0 次。",
+    "EXE 类工厂 0x969f20–0x969fc3（data/orig/WarGame3.exe.orig；SHA-256 FE70E785B8961A4F579F49111D3F319863ACE0170395471C984591B50482ECDE，imagebase 0x400000；只读 pefile+capstone，以下为 VA）：先确保基类描述符 [0x2011cd4]（TBaseClass，0x557e30 建立）→ 分配 0xAC 字节类描述符 → push 0 / push 0x28（实例大小）/ push 0x19922a0（'TGFxInstanceDirectRenderHandler' 类名串，xref 0x969f83）/ push 0x96d710（ctor）/ push [0x2011cd4] → call 0x54f140 → 结果存 [0x202d460]（类描述符全局）。类 getter 0x964080 返回 [0x202d460]。",
+    "EXE 构造器 0x96d710–0x96d7ab：以类描述符 [0x202d460] 分配 0x28 字节 → call 0x5821e0（基类构造）→ lea ecx,[edi+8]; call 0x54ec90 → [edi]=0x1990d84、[edi+8]=0x1990d90（两个 vtable）→ [edi+0x14]=0、[edi+0x18]=0、[edi+0x1c]=0、[edi+0x24]=0 → 返回 edi+8（非空时；否则 0）。即对象 0x28 字节、多态、Scene@+0x14 默认 0。",
+    "EXE 字段注册 0x96f9e0–0x96fa01：esi=[0x202d460]；push 0x14（offset）/ push 8 / push 0x193fcec（'Scene'）→ call 0x6a7990（字段构造器；内部 0x54ec10 设置名字、类型 vtable 0x19641bc；同类构造器也被多个 Scene/SceneForCallbacks 等字段使用）→ add esp,0xc；ecx=esi → 0x5658a0 注册。该类只有这一条字段注册。",
+    "EXE 字段注册对照：TGfxDescriptorWithGFxInstanceDirectRenderHandler @0x970c60–0x970c81 注册 GFxInstanceDirectRenderHandler @0x2c（push 0x2c / push 0 / push 0x19922f4，xref 0x970c6b）→ 0x9645d0 → 5658a0；类工厂 0x96aad0（name 0x19922c0）以 TGfxDescriptor [0x202cdec] 为基、ctor 0x4de3b0、size 0x30。这解释了 5 个消费者类的字段来源，但本类的 Scene 注册在它自己那一条字段上。",
+    "RTTI 基链（自解 CHD 0x1b83b3c；re_rtti.txt L5758 类型名）：TGFxInstanceDirectRenderHandler → IExecutor → TBaseClass → TAbstractBaseClass → TWeakAndRefCountableWithVirtualDestructor → TWeakAndRefCountable → TSafeCountable → TClassWithVirtualDestructor。其余 5 个消费者的 RTTI 也都经过 TGfxDescriptorWithGFxInstanceDirectRenderHandler（InfoPanel 0x1e8eb9c 名串→层级、Texte 0x1e8f030、Path 0x1e8ede0、ZonePortee 0x1e8eb3c、DebugLabel 0x1e8a390）。",
+    "RTTI 相关：re_rtti.txt L5748–5751 TPropertyTraits/refptr<TGFxInstanceDirectRenderHandler> 系列；L5758 本类；L5768 TGfxInstanceRegistrationHelper<TGfxInstanceInfoPanelEtiquette3D,TGfxInstanceDirectRender,TGfxDescriptor>；L5802 同类 DebugLabel；L5820 TPropertyFastAndDumbReadWriteField<refptr<TGFxInstanceDirectRenderHandler>>；L5632 TGfxDescriptorWithGFxInstanceDirectRenderHandler；L5766 InfoPanel 描述符。",
+    "旁证：archive/shelved/projects/editor/zh_labels.json L1564 'TGFxInstanceDirectRenderHandler': '特效直接处理器'（旧译名，不如本次『GFX 实例直接渲染处理器』准确）；archive/shelved/bigmek_data/schema/component_audit.json 同 class count 3、sample_ids [18548,115099,115100]、prop_count 1、missing_props ['Scene']，与重算一致。",
+    "旧浅层文档：docs/modules/03-visual.md / 00-overview.md grep DirectRenderHandler = 0 命中；docs/UNIT_SCHEMA.md L449 只列 'TGFxInstanceDirectRenderHandler | 3 | 1 | Scene'。docs/modules/deep 的 TGfxDescriptor/TGfxDescriptorDebugLabel/TGfxDescriptorPath/TGfxDescriptorPathZonePortee/TGfxDescriptorInfoPanelEtiquette3D 已多次写到 #18548 的 47 入边/5 类，本轮用同一全量扫描复核为 47/5 类，并把本类主体（3 实例、Scene 取值、0 出边、EXE）补齐。",
+    "社区/检索（2026-12-22）：WGRD-Mod-Toolkit-src 的 visuals.md（29 行）与全部 md、rd_mod-src 的 docs 中 grep 'DirectRenderHandler' / 'TGFxInstanceDirectRender' / 'Fx_Deplacement_Boat_Front' = 0 命中；rd_mod DATA_MODEL.md L285 只列 3D 浮动标签类的名字，未提本类；web_search 查 TGFxInstanceDirectRenderHandler / GFxInstanceDirectRenderHandler / Fx_Deplacement_Boat_Front / TGfxInstanceDirectRender 无本类字段级命中（只返回无关页面，未采信）。",
+    "只读：未启动游戏、未改 NDF；本轮脚本 %TEMP%\\gfxhandler_*.py（只读 ndf/pefile/capstone），未写仓库其它文件。"
+  ],
+  "sources": [
+    "docs/modules/DEEP_PLAN.md §2（深档字段规格）、§3（子 Agent 只读规则）",
+    "data/reports/schema_reference.json L4734–4752（TGFxInstanceDirectRenderHandler：objects=3、1 prop、used=total=3、fill=1.0、samples TRAN M3D / TRAN Fx_Deplacement_Boat_Front）",
+    "data/schema/unit_schema/class_schema_all.json L4032–4043（objects 3 / property_count 1 / Scene occurrences 3）",
+    "docs/UNIT_SCHEMA.md L449（TGFxInstanceDirectRenderHandler 3 实例 / 1 属性 / Scene）",
+    "docs/NDF_DATA_GRAMMAR.md L58–63、L80（TransTableReference = TRAN 下标；严格 schema）、L33/L245–257（TRAN 16,219 条）",
+    "docs/UNIT_AUTHORING_GUIDE.md L91（TRAN 标识）、L452–453（set 语法）；docs/UNIT_EDITOR.md L111/L116（tran: 写法）；docs/UNIT_EDITOR.md L127（类型匹配）",
+    "docs/modules/deep/TGfxDescriptor.md L19/L130/L185/L253–263 + data/modules/deep/TGfxDescriptor.json（#18548 47 入边/5 类、TGfxDescriptor 25 实例与继承）",
+    "docs/modules/deep/TGfxDescriptorDebugLabel.md + data/modules/deep/TGfxDescriptorDebugLabel.json（#18548 入边、DebugLabel 4 个消费者、T-GFXDDL-02 尚未验证的 handler 替换实验）",
+    "docs/modules/deep/TGfxDescriptorPath.md L35/L157/L273–301 + .json（13 Path 消费者、RTTI 链、0x970c60 字段注册）",
+    "docs/modules/deep/TGfxDescriptorPathZonePortee.md L41/L133/L169 + .json（4 消费者、47 入边）",
+    "docs/modules/deep/TGfxDescriptorInfoPanelEtiquette3D.md L167–170/L235–239 + .json（25 消费者、#115099/#115100 未用、T-ETIQ3D-06）",
+    "archive/shelved/reverse_engineering/re_rtti.txt L5748–5751、L5758、L5632、L5766–5768、L5802、L5820（TGFxInstanceDirectRenderHandler/IExecutor/WithGFx/RegistrationHelper/Property trait RTTI）",
+    "archive/shelved/projects/editor/zh_labels.json L1564（旧中文名『特效直接处理器』）；archive/shelved/bigmek_data/schema/component_audit.json（count 3, sample_ids [18548,115099,115100], prop_count 1）",
+    "data/orig/WarGame3.exe.orig（30,103,040 B；SHA-256 FE70E785B8961A4F579F49111D3F319863ACE0170395471C984591B50482ECDE；只读 pefile+capstone；地址见 exe_evidence）；archive/shelved/reverse_engineering/re_xrefs.pkl（VA xref 索引）",
+    "archive/research/WGRD-Mod-Toolkit-src/Mod-SDK-Public/src/content/docs/parameters/visuals.md（29 行，material/LOD/animation，无本类）与全套 docs；archive/research/rd_mod-src/development/docs/DATA_MODEL.md L285（3D 浮动标签列表未点名本类）",
+    "web_search 2026-12-22：『TGFxInstanceDirectRenderHandler』『GFxInstanceDirectRenderHandler Wargame Red Dragon』『Fx_Deplacement_Boat_Front』『TGfxInstanceDirectRender』—— 无本类字段级命中（仅无关/通用页面，未采信）",
+    "%TEMP%\\gfxhandler_analyze.py、gfxhandler_graph2.py、gfxhandler_exe_probe.py、gfxhandler_dis.py、gfxhandler_dis2.py、gfxhandler_rtti.py（只读；未写仓库其它文件，未启动游戏、未改 NDF）"
+  ],
+  "tests": [
+    {
+      "id": "T-GFXIDRH-01",
+      "status": "not_run",
+      "what": "换 handler 身份但 Scene 不变：#18548 → #115099（同为 Scene=TRAN[1] M3D、top=True、入度 0）。备份 everything.ndfbin；clone 一个消费者（例：TGfxDescriptorDebugLabel #113479 → g_d，保留 4 字段），把 g_d.GFxInstanceDirectRenderHandler 从 #18548 改指 #115099；把 TWorldConstantes #115029.GfxTextAdjustedArtilleryShot 改指 g_d；触发 AdjustedArtilleryShot 看浮字是否照常（对照：g_d 指回 #18548）。可另 clone #113485 做 Critic 组（改 GfxTextCritic）。",
+      "result": "not_run（未启动游戏）。判读：仍照常显示 → handler 实例身份/注册无关，Scene 值足够；不显示/报错 → #18548 的对象身份或某种注册绑定是必须的（则 #115099 只是未注册备用件）。注意不要动原 #18548。"
+    },
+    {
+      "id": "T-GFXIDRH-02",
+      "status": "not_run",
+      "what": "Scene 值语义：同对象结构只改 Scene。A) clone #18548 → g_h，把 g_h.Scene 从 TRAN[1] M3D 改成 TRAN[192] Fx_Deplacement_Boat_Front，clone #113479 → g_d 并把 g_d.GFxInstanceDirectRenderHandler 指 g_h，TWorldConstantes.GfxTextAdjustedArtilleryShot 指 g_d；触发 AdjustedArtilleryShot。B) 不 clone handler，直接让 g_d 指现成的 #115100（同样 Scene=TRAN[192]）作互证；C) 对照 g_h.Scene=TRAN[1]。若 A/B 都不显示，可再试 A 的 Scene=TRAN[3] DefaultWorld 或 TRAN[4] JustAfterShadingScene（仅候选）看是否挑场景。",
+      "result": "not_run（未启动游戏）。判读：只有 M3D 组正常显示、192 组消失/异常 → Scene 决定该 GFx 实例登记/绘制的场景；192 组仍显示或变化不大 → Scene 可能是另一种层/阶段或死字段；M3D 也失败 → 问题在 clone/新 handler 或实验接线，不能归因 Scene。"
+    },
+    {
+      "id": "T-GFXIDRH-03",
+      "status": "not_run",
+      "what": "跨消费者验证共享事实：对 5 个类各取一个消费者（InfoPanel #113510 或 #18545、Path #18542、PathZonePortee #18539、DebugLabel #113479、Texte #115038），clone 各自对象后把 clone 的 GFxInstanceDirectRenderHandler 从 #18548 改到 #115100（或 g_h，Scene=192），各自接回原上游并触发/观察。这一步同时确认五族的 Scene 是否同一语义。",
+      "result": "not_run。判读：五族对换 Scene 的反应一致 → Scene 是共享渲染路径参数；某族无变化 → 该族可能另有 scene 来源或未启用；若有些族一换就崩 → 共享深度/初始注册差异。"
+    },
+    {
+      "id": "T-GFXIDRH-04",
+      "status": "not_run",
+      "what": "新/克隆 handler 的接受度：用编辑器 clone #115099（或新建 TGFxInstanceDirectRenderHandler）→ g_h2，只写 Scene=TRAN[1] M3D；clone #113479→g_d，把 GFxInstanceDirectRenderHandler 由 #18548 改指 g_h2；TWorldConstantes.GfxTextAdjustedArtilleryShot 指 g_d，触发 AdjustedArtilleryShot。再做一份把原 #18548 clone 成 g_h3、场景同 g_h2 的对照。",
+      "result": "not_run。判读：能显示 → NDF 层克隆/新顶层对象可用、top/注册不是额外门槛；不显示 → 新对象需 TOPO/注册表或该对象只按实例 id 认；再检查 top=True/False 差异。"
+    },
+    {
+      "id": "T-GFXIDRH-05",
+      "status": "not_run",
+      "what": "严格 schema：在 clone 的 handler 上尝试写 Scene 以外的字段（Layer、VisibilityRange、ViewVariantDescriptor、Handler、SceneName、Model 等），并尝试省略/清空 Scene；离线校验器即可先做。",
+      "result": "not_run。预期：多余字段被严格 schema 拒绝（本类只声明 1 个 Scene，pid 314）；清空/省略 Scene 是否被接受及引擎表现未知，留到 T-GFXIDRH-07。"
+    },
+    {
+      "id": "T-GFXIDRH-06",
+      "status": "not_run",
+      "what": "共享面确认（风险最高，最后做）：备份后原地把 #18548.Scene 由 TRAN[1] M3D 改成 TRAN[192] Fx_Deplacement_Boat_Front（或改成无效值），进入有 InfoPanel / Path / PathZonePortee / DebugLabel / Texte 的场景，逐族观察 47 个消费者的表现；还原后复测。",
+      "result": "not_run。预期：五族 GFx 3D 标签/路径同时受影响 → 证实 #18548 是 47 条入边共享的全局 Scene；若只有部分族变 → 说明 Scene 读取有条件；若全无变化 → Scene 可能是死字段或另有来源。只应在 lead 的统一测试通道做。"
+    },
+    {
+      "id": "T-GFXIDRH-07",
+      "status": "not_run",
+      "what": "缺字段/无效指针风险（实验版单独备份）：把 #18548.Scene 删除或写成不存在的 TRAN 下标；或把某 consumer 的 GFxInstanceDirectRenderHandler 字段删除/置空；或使用 #115100 做 Scene=192；观察崩溃、不显示还是回退。",
+      "result": "not_run。预期：Scene 缺失/非法可能走了 0 或未知 TRAN，导致该实例不注册/不渲染或崩；字段缺失可能空指针。用于确认严格必填性和默认值语义；只在统一通道做。"
+    }
+  ],
+  "open_questions": [
+    "Scene 到底是什么语义？是 GFx/Scaleform 的 scene 名、渲染 pass、层，还是通往场景管理器的 token？M3D 与 $/M3D/Scene/... 的 WSD 前缀一致，Fx_Deplacement_Boat_Front 却是 6 个 label-transform 的 Scene2D 值（全库 7 次用法）；为什么 #115100 用这个 token 也是谜。未实测（T-GFXIDRH-02/03）。",
+    "运行时谁、何时读这个 handler 的 Scene？本轮只确认了字段注册 @0x14 和 47 条入边；没有在 TGfxInstanceDebugLabel（或 TGfxInstanceInfoPanelEtiquette3D 等）的构造/更新代码里找到直接读取 GFxInstanceDirectRenderHandler（描述符 +0x2c）的指令（0x966B90 只读 +0x30；0x961FF0 只传描述符）。它可能经属性/反射在注册时取，也可能部分未用；需要动态或更细的静态追踪（T-GFXIDRH-01/02）。",
+    "类实现 IExecutor（RTTI CHD 第 2 项）——它的执行方法是什么、由谁调用？本轮只解到 RTTI 基链与工厂/构造器；不是 NDF 可配字段，未进一步跟踪。",
+    "top=True 的新对象/克隆是否被引擎接受？3 个原实例都 top=True；NDF used-only 下新对象能否被引用与装载未知（T-GFXIDRH-04）。",
+    "为何有 2 个零入边实例 #115099（M3D）与 #115100（Fx_Deplacement_Boat_Front）？是历史遗留、模板、编辑器占位，还是为未实现内容预留？为什么 #115100 选择 Scene=192（与标签的 Scene2D 同 token）？无数据可判。",
+    "3 实例的 Scene 值只有 M3D 与 Fx_Deplacement_Boat_Front 两种；引擎能接受哪些其它 TRAN（例如 Scene2D 常见 192 是否通用）？未知；不要拿 TRAN[3] DefaultWorld 等猜值直接当 scene。",
+    "对象布局：ctor 分配 0x28、清零 +0x14（已注册的 Scene 字段）以及 +0x18/+0x1c/+0x24，返回 edi+8，两个 vtable 0x1990d84/0x1990d90。Scene 的 +0x14 相对哪个子对象基址、返回 +8 的含义、+0x18/+0x1c/+0x24 这些非 NDF 运行期字段的用途，均未解。",
+    "47 个消费者共享 #18548 是设计（一个默认 direct-render handler）还是遗留复制？若设计，是否存在『每个 scene 一个 handler』的注册机制（#115100 的 192 或许就是另一个 scene 的 handler）？未解。",
+    "47 个消费者没有 Scene 字段（它们各有 VisibilityRange/Layer 等自己的字段）。Scene 与 VisibilityRange/Layer 是否属于同一渲染阶段体系未知。",
+    "本轮只扫 data/ndf/everything.ndfbin 与 data/orig/WarGame3.exe.orig；其它 ndfbin/补丁版本或原始未打包资源里是否还有别的 TGFxInstanceDirectRenderHandler 实例未查。"
+  ],
+  "dossier_author": "deep-directrender",
+  "updated": "2026-12-22",
+  "distribution": {
+    "Scene": {
+      "TRAN[1] M3D": 2,
+      "TRAN[192] Fx_Deplacement_Boat_Front": 1
+    }
+  },
+  "instances": [
+    {
+      "id": 18548,
+      "top": true,
+      "scene": "TRAN[1] M3D",
+      "scene_token": 1,
+      "indegree": 47,
+      "source_classes": {
+        "TGfxDescriptorInfoPanelEtiquette3D": 25,
+        "TGfxDescriptorPath": 13,
+        "TGfxDescriptorPathZonePortee": 4,
+        "TGfxDescriptorDebugLabel": 4,
+        "TGfxDescriptorTexte": 1
+      },
+      "forward_closure_size": 1,
+      "reverse_closure_size": 110,
+      "role": "唯一被引用的 handler：47 个描述符 / 5 个类共用"
+    },
+    {
+      "id": 115099,
+      "top": true,
+      "scene": "TRAN[1] M3D",
+      "scene_token": 1,
+      "indegree": 0,
+      "forward_closure_size": 1,
+      "reverse_closure_size": 1,
+      "role": "零入边备用；与 #18548 同 Scene，可用于换 handler 身份的对照（T-GFXIDRH-01）"
+    },
+    {
+      "id": 115100,
+      "top": true,
+      "scene": "TRAN[192] Fx_Deplacement_Boat_Front",
+      "scene_token": 192,
+      "indegree": 0,
+      "forward_closure_size": 1,
+      "reverse_closure_size": 1,
+      "role": "零入边备用；全库唯一 Scene 不同的 handler，可用于换 Scene 对照（T-GFXIDRH-02）"
+    }
+  ],
+  "exe_evidence": [
+    "data/orig/WarGame3.exe.orig，30,103,040 B，SHA-256 FE70E785B8961A4F579F49111D3F319863ACE0170395471C984591B50482ECDE，imagebase 0x400000；只读 pefile + capstone 静态反汇编，未启动、未修改。以下地址均为 VA。",
+    "类名串 'TGFxInstanceDirectRenderHandler' @0x19922a0（xref 只在 0x969f83，属于类工厂）；相邻 0x19922c0 是 'TGfxDescriptorWithGFxInstanceDirectRenderHandler'（xref 0x96ab33），0x19922f4 是字段名 'GFxInstanceDirectRenderHandler'（xref 0x970c6b）。",
+    "类工厂 0x969f20–0x969fc3：cmp [0x2011cd4],0 → 若为空 call 0x557e30（建立 TBaseClass 类描述符，name 0x194cfc8）；mov eax,[0x202d460]；alloc 0xAC 字节；push 0（tag）/ push 0x28（size）/ push 0x19922a0（name）/ push 0x96d710（ctor）/ push [0x2011cd4]（base=TBaseClass）→ call 0x54f140 → 存 [0x202d460]。",
+    "构造器 0x96d710–0x96d7ab：ecx=[0x202d460]；push 0x28 → call 0x556f90（分配）；mov edi,eax；call 0x5821e0（基类构造）；lea ecx,[edi+8] → call 0x54ec90；mov [edi],0x1990d84；mov [edi+8],0x1990d90；mov [edi+0x14],0；mov [edi+0x18],0；mov [edi+0x1c],0；mov [edi+0x24],0；返回 edi+8（edi 非空时）否则 0。",
+    "字段注册 0x96f9e0–0x96fa01：esi=[0x202d460]；push 0x14 / push 8 / push 0x193fcec（'Scene'）/ call 0x6a7990；add esp,0xc；mov ecx,esi；push eax；call 0x5658a0。唯一一条字段注册。0x6a7990 是字段构造器（内部构造 name，设 [esi+0xc]=arg3-arg2，vtable 0x19641bc；多个 Scene/SceneForCallbacks 等字段也调用它）；其它 'Scene' 字段（0x6ad2a0/0x7dcbf2/0xf5a4bb/0xf73222 等）也调用它。",
+    "withGFx 中间基类：类工厂 0x96aad0（name 0x19922c0）以 TGfxDescriptor [0x202cdec] 为 base、ctor 0x4de3b0、size 0x30；字段注册 0x970c60–0x970c81 push 0x2c / push 0 / push 0x19922f4 → call 0x9645d0 → 0x5658a0。NDF 里 5 个消费者类的 GFxInstanceDirectRenderHandler 字段全来自这个 C++ 基类。",
+    "类描述符 getter 0x964080（mov eax,[0x202d460]; ret）；0x9676d0–0x96770e 也是以 [0x202d460] 调 0x55dcc0 的转发（复制/注册辅助）；0x9682c1 附近代码同样把 [0x202d460] 传给 0x55dcc0（可能是对象复制/序列化路径）。这些是静态扫描可见的 0x202d460 的 8 处引用中的代表。",
+    "RTTI（自解 CHD 0x1b83b3c）：TGFxInstanceDirectRenderHandler → IExecutor → TBaseClass → TAbstractBaseClass → TWeakAndRefCountableWithVirtualDestructor → TWeakAndRefCountable → TSafeCountable → TClassWithVirtualDestructor。re_rtti.txt L5758 类型名；L5748–5751 是 TPropertyTraits/<refptr<TGFxInstanceDirectRenderHandler>> 系列；L5820 是 TPropertyFastAndDumbReadWriteField<refptr<TGFxInstanceDirectRenderHandler>>。",
+    "5 个消费者的 RTTI 层级均已解到共同基类：TGfxDescriptorInfoPanelEtiquette3D → TGfxDescriptorWithGFxInstanceDirectRenderHandler → TGfxDescriptor；TGfxDescriptorTexte 同；TGfxDescriptorDebugLabel 同；TGfxDescriptorPath → TGfxDescriptorPathBase → WithGFx → TGfxDescriptor；TGfxDescriptorPathZonePortee → PathBase → WithGFx → TGfxDescriptor。对应 re_rtti.txt L5766/L5631–5632 等。",
+    "未追踪到的部分：本轮没有找到直接读 [描述符+0x2c]（GFxInstanceDirectRenderHandler）并取 [handler+0x14]（Scene）的指令；TGfxInstanceDebugLabel 创建器 0x961FF0 只把描述符传给 ctor 0x966B90，ctor 读 [desc+0x30]（DebugLabelDescriptor）而非 +0x2c。handler 的消费点仍属 open question。",
+    "旁证：re_xrefs 中类名串 0x19922a0 仅 1 条（0x969f83）；字段名串 0x19922f4 仅 1 条（0x970c6b）；'Scene' 串 0x193fcec 有 17 条 xref（被多类 Scene/SceneForCallbacks 字段注册用）。"
+  ]
+}

@@ -1,0 +1,354 @@
+{
+  "class": "TGameplayArmeArmureContainer",
+  "title_zh": "玩法武器装甲容器（Arme × 装甲伤害倍率表）",
+  "status": "needs_user",
+  "confidence": "确定",
+  "confidence_note": "结构、计数、行列表、在用范围与 KE/HEAT/HE 公式已用 everything.ndfbin 逐格复核（确定）；引擎边界、缺失列、距离 AP 与 TFloat 的用途未实机（needs_test）。",
+  "summary": "全局唯一的伤害矩阵单例 #112746：行=TAmmunition.Arme 码（0–64），列=命中面 TArmorDescriptor.BaseBlindage 原始档（0–29），值=物理伤害倍率（Float32）。它不属于任何单位或模块，没有 ObjectReference 进出；引擎按类型单例取用，改动一行/一格会影响全库所有命中的该组合。",
+  "what_it_does": "它是一个纯数据全局表（TSingleton<TGameplayArmeArmureContainer>，RTTI 见 re_rtti.txt:7026），唯一声明属性 Values 是 MapList<UInt32, List<Float32>>。原生伤害记录读取弹药的 TAmmunition.Arme 作为行、目标当前命中面的 TArmorDescriptor.BaseBlindage 原始值作为列，查这个全局表得到倍率，再与 PhysicalDamages、距离/环境等其他修正相乘（rd_mod CLU 调研：CFA19C 读 Arme，CFA2A1..CFA2AD 使用全局表并调用 A9E380；damage_probe.py 直接以 rows[Arme][2] 取证）。行 5–34 是 KE（档位 n=Arme−4），35–64 是 HEAT（档位 n=Arme−34），0/1 是小口径/重机枪，3 是 HE，4 是旧式死亡爆炸/仅压制弹药，2 是全零保留行。全库 2,092 个 TAmmunition 只用了其中 56 个 Arme 值；其它行/列是数据里留着的边界或空档。",
+  "how_to_use": "① 先认清它不是可挂在单位下的模块：没有任何 ObjectReference 指向它，/unit 的单位闭包也到不了它；只能用类名/固定 ID 或专门的“全局伤害表”页面打开（python core\\ndf_explore.py class-objs TGameplayArmeArmureContainer；object 112746）。② 要仅改某个武器：克隆 TAmmunition，改 Arme（行）并同步 PhysicalDamages（显示 AP=档位×PD；KE/HEAT/HE 换行会换整个伤害家族）；要仅改某类目标的装甲：克隆 TArmorDescriptor（及 TBlindageProperties→Common→Damage 的整条链），改 BaseBlindage（列）。③ 要改全局规则才动 Values[row][col]：MapList 的二进制顺序不是 0..64，必须按 key 建索引；值写倍率（0.05、4.5、60 等），不是最终伤害。行列映射与公式见 key_fields；改完至少用原版公式复核每一格并跑 GAC-04/GAC-06 类实验。④ 不要为“只影响一个单位”而 clone 一个 TGameplayArmeArmureContainer 或新增第二个同类型对象：数据只有 1 个，引擎按类型单例取值，没有证据表明第二个对象能被任何对象引用。⑤ 行 2 只有 25 列、全零，无弹药使用；行 29–34、35、63 无弹药使用。编辑时保留各行现有列数与 Float32 标量类型，不要为了凑网格补零/扩列。",
+  "key_fields": [
+    {
+      "name": "Values",
+      "type": "MapList<UInt32, List<Float32>>（65 对；行键=Arme 码 0..64，列下标=BaseBlindage 原始 0..29）",
+      "meaning": "唯一声明属性（prop id 1419），1/1 填充、无 T_UNSET。行键是 TAmmunition.Arme，不是显示 AP 或 PhysicalDamages：KE 行 5–34 的档位 n=Arme−4，HEAT 行 35–64 的 n=Arme−34；显示 AP=n×PhysicalDamages。列号是 TArmorDescriptor.BaseBlindage 原始值，不是卡面装甲（卡面=max(0,raw−4)）：raw2=步兵特殊档、raw3=飞机零甲、raw4=车辆/直升机零甲、raw5..=卡面 1..；raw28/29 列虽存在但无原版单位使用，raw30–34 的 TArmorDescriptor 存在但没有列。按已验证的社区公式：KE 行 5–34：c0/c1/c2=0；c3/c4=2n；c5=n；c6..29 令 a=c−4，a>n→0，否则 (n−a)/2+1。HEAT 行 35–64：c0/c1/c2=0；c3/c4=2n；c5=n；c6..29 令 a=c−4、d=n−a：d≤0→1（保底），1≤d≤9→d/2+1，d≥10→d−4；另有 10 格特例（n=27..30 对 a=21..24）在公式结果上 +0.5。HE 行 3 自 c0 起为 [.25,0,1,1,1,1,.4,.3,.2,.15,.1,.1,.05×6,.01×12]；raw2 步兵列=1.0（不是 .4）。行 0/1 只对 raw2..raw5 非零：[1,.1,1,.1] / [1,.5,1,.5]；行 2 全零（仅 25 列）；行 4=[0,0,1,1,1,1,.95,.9,.85,.8,.75,.7,.65,.6,.5,.4,.3,.2,.15,.1,.05×10]（c20..29 均 .05）。",
+      "typical": "1 个实例 #112746，65 行、1,945 个 Float32 单元（64 行×30 + 行 2 的 25 列）；非零 1,385 格、零 560 格；四舍五入后 77 个不同值，最小 0、最大 60（KE 档 30 的 c3/c4 对零甲）。行 0：458 个未写 Arme 的弹药；行 1：37；行 2：0；行 3：969；行 4：3；KE 行 5–28：316；HEAT 行 36–62 与 64：309；无弹药的键=2,29,30,31,32,33,34,35,63。原版单位列只落在 BaseBlindage raw 2–27（26 个值；raw27 只有 Challenger 2 正面 #83022 一个面），所以列 0、1、28、29 在实战中从未被选到。MapList 二进制顺序乱序（首项 key=5，接 14,44,15,45,…），不能按位置当下标。",
+      "edit_tip": "这是全库共享的单例：改 Values[r][c] 即改所有 Arme=r 的弹药打所有列=c 目标的倍率，不要给单个单位“接表”，也不要新建第二个 TGameplayArmeArmureContainer。普通平衡优先改克隆的 TAmmunition.Arme/PhysicalDamages 或克隆链上的 TArmorDescriptor.BaseBlindage。必须改表时按 key 建 dict、写 Float32 倍率（用干净小数，0.10000000149 这类是 Float32 存储噪声），保留列数；行 2 只有 25 列，若给 raw≥25 的装甲配 Arme=2 会越界（未测）。改 Arme 换家族时，显示 AP 与命中规则外的弹种行为也会变；不要把社区公式里的“AP”误当显示 AP（表只看 Arme 码）。所有动态边界见 tests/open_questions，不要凭静态数据承诺。"
+    }
+  ],
+  "relations": {
+    "references": [],
+    "referenced_by": [],
+    "semantic_consumers": [
+      "TAmmunition.Arme（行号）：2,092 个弹药；未写 458 个按 0 行（小口径）；显式计数：1→37、3→969、4→3、5–28→316（合计 KE 316）、36–62 与 64→309（合计 HEAT 309）；无 2、29–35、63。Arme 不是显示 AP：KE n=Arme−4、HEAT n=Arme−34，显示 AP=n×PhysicalDamages（TAmmunition 档案实读口径）。",
+      "TArmorDescriptor.BaseBlindage（列号）：35 个装甲对象中 34 个写 1–34 各一次（#94080 缺字段）；144 个 TBlindageProperties×4 面=576 条引用只覆盖 raw 2–27；当前原版最大在用 raw 27（Challenger 2 正面 #83022）。列号不是卡面值：卡面=max(0, raw−4)。",
+      "引擎全局查找（不是 NDF 对象边）：rd_mod CLU 调研记 CFA19C 从弹药读 Arme，CFA2A1..CFA2AD 使用全局表并调用 A9E380 得倍率，倍率进入浮点乘算；damage_probe.py 断言 rows[40][2]==rows[42][2]==0、rows[3][2]==1 并直接读 rows[Arme][2]。旧 RTTI dump 有 TSingleton<TGameplayArmeArmureContainer>（re_rtti.txt:7026）。"
+    ],
+    "in_t34": "Unit_T34_85M #19914 → Modules['Damage'] selector #21116 → TModernWarfareDamageModuleDescriptor #34656 → TModernWarfareCommonDamageDescriptor #47511 → TBlindageProperties #59365 → 四向 TArmorDescriptor：前 #81262=7、侧 #81198=6、后 #81199=5、顶 #81199=5（卡面 3/2/1/1）。T-34 的 3 个弹药：AP #87905 Arme 44（HEAT 档 10，PhysicalDamages 1.0，显示 AP10）、HE #87906 Arme 3（PD 3.0）、MG #81197 Arme 1（PD 0.75）。矩阵乘数实测口径：AP 行 44 对前/侧/后顶 raw7/6/5 = 4.5/5.0/10.0（再 ×PD1.0）；HE 行 3 = 0.3/0.4/1.0（PD3.0 → 0.9/1.2/3.0）；MG 行 1 = 0/0/0.5（PD0.75；raw6+ 为 0）。对步兵 raw2：AP=0、HE=1.0、MG=1.0。T-34 与矩阵之间没有 ObjectReference，只有“Arme×BaseBlindage”的语义链。",
+    "comparison_tfloat": "同目录的姊妹类 TFloatArmeArmureContainer 也只有 1 个对象 #113377、只声明 Values（prop id 1420）、0 入边/0 出边；但它是 9 行（key 0,1,2,3,5,6,7,8,9，缺 4）×25 列，全是 25 列，225 格中仅 5 个值 {0,0.2,0.3,0.8,1.0}（140 非零/85 零）。行 0=[0,0,1,1,.2,0…]；1=[0,1,0,0,.2,0…]；2=[0,0,0,0,.2,0…]；3=[1,0,1,.8,.2,.3×20]；5–9 全同=[0,0,0,1,.2,1×20]。RTTI 只有 TFloatArmeArmureContainer（无 TSingleton 包装；本机 EXE 也搜不到 TSingleton<TFloat...>），与 TGameplay 的 TSingleton 不同；rd_mod DATA_MODEL 明说其用途尚待确认。故它不能当作“每次扣血必查的第二张表”，也不与 TGameplay 的行列/值一一对应；语义仍未定。 同批 TFloat 档案已交：data/modules/deep/TFloatArmeArmureContainer.json 与 docs/modules/deep/TFloatArmeArmureContainer.md（deep-floatarmearmour，2026-12-22，confidence 不确定）；其档案复核 225 个同位置格中 89 格与本表相同、136 格不同（本人复算同）。"
+  },
+  "matrix": {
+    "scalar": "Float32",
+    "shape": "Values: MapList<UInt32, List<Float32>>；65 个键 0..64；64 行长 30、行 2 长 25；1,945 格；二进制顺序非排序",
+    "row_axis": "TAmmunition.Arme 码（0..64；458 个未写→0）",
+    "column_axis": "TArmorDescriptor.BaseBlindage 原始档（0..29）；卡面装甲=max(0, raw−4)",
+    "row_families": {
+      "0": "小口径（458 个未写 Arme 的弹药）",
+      "1": "重机枪",
+      "2": "全零保留行，25 列，无弹药",
+      "3": "HE",
+      "4": "旧式死亡爆炸/仅压制（3 个 DEPRECATED DeathExplosionAmmo；无 PhysicalDamages）",
+      "5-34": "KE，n=Arme−4（1..30）；在用 5–28（n1..24），29–34 无弹药",
+      "35-64": "HEAT，n=Arme−34（1..30）；在用 36–62 与 64（n2..28,30），35(n1)/63(n29) 无弹药"
+    },
+    "formulas": {
+      "KE row 5..34": "c0=c1=c2=0；c3=c4=2n；c5=n；c6..29 令 a=c−4：a>n →0，否则 (n−a)/2+1。n=Arme−4。30 行×30 列=900 格实读全符合。",
+      "HEAT row 35..64": "c0=c1=c2=0；c3=c4=2n；c5=n；c6..29 令 a=c−4、d=n−a：d≤0→1；1..9→d/2+1；d≥10→d−4。n=Arme−34。另 n=27..30 对 a=21..24（raw25..28）共 10 格为公式值+0.5。",
+      "HE row 3": "c0=.25,c1=0,c2=1,c3=1,c4=1,c5=1,c6=.4,c7=.3,c8=.2,c9=.15,c10=.1,c11=.1,c12..17=.05,c18..29=.01",
+      "row 0": "c2=1,c3=.1,c4=1,c5=.1；其余 0",
+      "row 1": "c2=1,c3=.5,c4=1,c5=.5；其余 0",
+      "row 2": "25 个 0（c0..24）",
+      "row 4": "c0=c1=0,c2..c5=1,c6=.95,c7=.9,c8=.85,c9=.8,c10=.75,c11=.7,c12=.65,c13=.6,c14=.5,c15=.4,c16=.3,c17=.2,c18=.15,c19=.1,c20..29=.05"
+    },
+    "heat_special_cells": [
+      {
+        "n": 27,
+        "armor_card": 21,
+        "raw_col": 25,
+        "value": 4.5,
+        "formula": 4.0
+      },
+      {
+        "n": 28,
+        "armor_card": 21,
+        "raw_col": 25,
+        "value": 5.0,
+        "formula": 4.5
+      },
+      {
+        "n": 28,
+        "armor_card": 22,
+        "raw_col": 26,
+        "value": 4.5,
+        "formula": 4.0
+      },
+      {
+        "n": 29,
+        "armor_card": 21,
+        "raw_col": 25,
+        "value": 5.5,
+        "formula": 5.0
+      },
+      {
+        "n": 29,
+        "armor_card": 22,
+        "raw_col": 26,
+        "value": 5.0,
+        "formula": 4.5
+      },
+      {
+        "n": 29,
+        "armor_card": 23,
+        "raw_col": 27,
+        "value": 4.5,
+        "formula": 4.0
+      },
+      {
+        "n": 30,
+        "armor_card": 21,
+        "raw_col": 25,
+        "value": 6.0,
+        "formula": 5.5
+      },
+      {
+        "n": 30,
+        "armor_card": 22,
+        "raw_col": 26,
+        "value": 5.5,
+        "formula": 5.0
+      },
+      {
+        "n": 30,
+        "armor_card": 23,
+        "raw_col": 27,
+        "value": 5.0,
+        "formula": 4.5
+      },
+      {
+        "n": 30,
+        "armor_card": 24,
+        "raw_col": 28,
+        "value": 4.5,
+        "formula": 4.0
+      }
+    ],
+    "in_use_columns_raw": "2..27（2、3、4 为特殊档；5..27 为卡面 1..23）；0、1、28、29 从未被原版单位选到",
+    "unused_rows": [
+      2,
+      29,
+      30,
+      31,
+      32,
+      33,
+      34,
+      35,
+      63
+    ]
+  },
+  "instance_stats": {
+    "objects": 1,
+    "class_id": 236,
+    "declared_props": 1,
+    "prop_ids": {
+      "Values": 1419
+    },
+    "filled": {
+      "Values": "1/1 (1.0)"
+    },
+    "instance_ids": [
+      112746
+    ],
+    "debug_name": null,
+    "incoming_objectref_edges": 0,
+    "outgoing_objectref_edges": 0,
+    "distinct_referencing_fields": [],
+    "scan_scope": "data/ndf/everything.ndfbin：126,019 个对象、375 个类、1996 个声明属性；全量递归 ObjectReference 扫描为 0 入边",
+    "row_count": 65,
+    "row_keys": "0..64 各 1 次，无重复",
+    "row_length_histogram": {
+      "30": 64,
+      "25": 1
+    },
+    "row_25_key": 2,
+    "cells": 1945,
+    "nonzero_cells": 1385,
+    "zero_cells": 560,
+    "distinct_values_rounded6": 77,
+    "min": 0.0,
+    "max": 60.0,
+    "map_storage_order_first": [
+      5,
+      14,
+      44,
+      15,
+      45,
+      16,
+      46,
+      17,
+      47,
+      18,
+      48,
+      19
+    ],
+    "map_storage_order_is_sorted": false,
+    "tfloat_instance": {
+      "object": 113377,
+      "class_id": 238,
+      "props": {
+        "Values": 1420
+      },
+      "rows": 9,
+      "row_keys": [
+        0,
+        1,
+        2,
+        3,
+        5,
+        6,
+        7,
+        8,
+        9
+      ],
+      "cols": 25,
+      "cells": 225,
+      "distinct_values": [
+        0.0,
+        0.2,
+        0.3,
+        0.8,
+        1.0
+      ],
+      "nonzero": 140,
+      "incoming": 0,
+      "outgoing": 0
+    }
+  },
+  "pitfalls": [
+    "它是全局单例，不是单位可引用的模块：全库 0 条 ObjectReference 指向它，也不能通过给单位加引用/克隆来“只改一辆车”。改 Values 即全库所有同 Arme×BaseBlindage 命中一起变；要局部改就克隆弹药的 Arme 或装甲对象的 BaseBlindage。",
+    "列号是 BaseBlindage 原始档，不是卡面装甲。卡面=max(0, raw−4)：raw5=卡面1、raw6=卡面2、… raw27=卡面23。旧 NDF_WEAPONS.md/ NIGHT_SHIFT 的“列不是装甲等级（Arme0/1 在装甲1列都是0）”是把 raw 列号当成了卡面甲号；实读 raw5 列 row0=0.1、row1=0.5，正是社区“对1甲10%/50%”。旧说法的“第62行只有25列”也错：实读是第 2 行（key=2，第3行）。",
+    "行号是 TAmmunition.Arme 码，不是显示 AP，也不是 PhysicalDamages。KE 行 5–34 的档位=Arme−4，HEAT 行 35–64 的档位=Arme−34；显示 AP=档位×PhysicalDamages。社区公式里的“AP”在表内实际是档位 n（PD=1 时两者相等）；PD≠1 的弹药（包括 2,000,000 的极端 HE）仍按同一行查倍率，所以表值是倍率而不是最终扣血。",
+    "不要合并/改写 KE 与 HEAT 的零值规则：KE 在 装甲>档位 时给 0（打不穿不扣血）；HEAT 在档位−装甲≤0 时保底 1。这是原版设计（HEAT 可磨甲）。",
+    "HEAT 有 10 格公式外特例：档位 n=27..30 × 卡面装甲 21..24（raw 列 25..28）在通用公式上各 +0.5。用公式核对表时必须带上，否则 900 格中会有 10 格不符；原版只在 raw≤27 的单位上用，n=29（Arme63）与 raw28 未在实战用到。",
+    "raw2/3/4 不是同一个“零甲”：raw2=步兵特殊档、raw3=飞机零甲、raw4=车辆/直升机零甲。HE 对 raw2=1.0（不是通用 HE 的 raw6/卡面2 的 0.4）；HEAT 对 raw2=0（Arme40/42 就是靠此对步兵零伤害）；KE 对 raw2=0。要改对步兵伤害不能只加 PhysicalDamages，得换 Arme 行或表值。",
+    "行 2 是全零且只有 25 列，不是“30 列全零”。任何按 row.length=30 硬编码的工具会在 Arme=2×raw≥25 时越界；但现存 2,092 个弹药无一使用 Arme=2。写工具请按每行实际长度处理。",
+    "表的列只有 30 个（下标 0–29）；TArmorDescriptor.BaseBlindage 原版存在 28–34 的对象（#113245–#113251），但没有任何单位引用它们。若把它们接进单位，等于要查列 28–34：28/29 有列，30–34 无列。越界是截断、0、崩溃还是回退未知，不能因“字段能写 34”就认为表能算 34。",
+    "raw1 的 TArmorDescriptor 也存在但无引用；列 0/1 在表中大多是 0（行 3 的 c0=.25 是唯一非零的 c0/c1）。没有原版数据依赖列 0/1，不要拿它们当普通装甲值。",
+    "FOB 的装甲 #94080 没有 BaseBlindage（23 个 Building_FOB 走 #81094→#94080），引擎会给它用哪一列（0？缺省？）完全未测；本表没有任何 FOB 的列绑定样本。别假定它是“0 甲列”。",
+    "MapList 在 NDF 里不是按 key 排序的（首项 5，随后 14,44,15,45,…）。读表必须 `dict(items)` 或按 key 遍历；按列表位置读会取错行（例如把第 3 行当 row2）。外层键是 UInt32，内层是 List<Float32>，不要用 TableString 或整数混写。",
+    "Float32 精度会造成 0.10000000149、0.30000001192、0.40000000596 之类显示噪声；那是 0.1/0.3/0.4。比较/校验时容差 1e-4，写回时用干净小数；别把这些长尾当真参数。",
+    "TFloatArmeArmureContainer #113377 不是第二张伤害表：9×25、只有 {0,.2,.3,.8,1}、无 TSingleton 包装、同样 0 引用且用途未定。只改 TGameplay 不会影响 TFloat，反之亦然；不要把它当备用/旧版表一起改。",
+    "不要用 `ndf_explore.py object TGameplayArmeArmureContainer` 的类名去查找实例：两个对象都没有 ClassNameForDebug；用 `object 112746` 或 `class-objs TGameplayArmeArmureContainer`。",
+    "TAmmunition 有 458 个没写 Arme 的弹药（按 0 行/小口径处理），所以 row0 的 0.1/1.0 被许多默认武器共用；改 row0 前先评估这些未写值弹药。",
+    "行 4 只有 3 个 Arme=4 的 DEPRECATED 弹药，均无 PhysicalDamages（只有 SuppressDamages=180、TirIndirect=True），经 DeathExplosionAmmo 被 1,608 个单位引用（226+162+1220）。行 4 的平滑衰减序列模仿旧 HE，但缺少 PD 样本，无法据此承诺它在实战里会按物理伤害/压制结算；不要当通用 HE 行。",
+    "旧笔记里的“65×30 表含义未定”已可回答结构部分（行列+公式），但“行 2 列数、越界、距离 AP、FOB 缺列”等边界仍未进游戏；请把 tests 的 not_run 结果补齐后再把本类改 confidence/状态。",
+    "rd_mod 调查用 EXE SHA256=5eaa6d…，本机可读的 Epic 版 WarGame3.exe SHA256=fe70e785…，不是同一构建；A9E380/CFA19C 等地址只作跨构建参考，本档案没有在本机重做断点。"
+  ],
+  "evidence": [
+    "类声明/填充（schema_reference.json:21658）：TGameplayArmeArmureContainer objects=1，仅 1 个属性 Values，type MapList，used=1/1=1.0，samples=['MapList[65]']；ndf_dictionary 同。everything.ndfbin：126,019 对象、375 类、1,996 属性；本类 1 个对象 #112746，class_id 236，prop id 1419，无 ClassNameForDebug。",
+    "实例实读：#112746 只写 Values，MapList 恰 65 对、key 为 UInt32 且 0..64 各一次无重复；value 为 List，元素全 Float32。64 行长度 30、唯独 key=2 长度 25（25 个全 0）；合计 1,945 格 = 1,385 非零 + 560 零；四舍五入 6 位后 77 个不同值，min0/max60（n=30 的 c3/c4）。二进制 item 顺序 [5,14,44,15,45,16,46,17,47,18,48,19,…]，非排序。",
+    "引用扫描：对全库 126,019 个对象的所有属性递归展开 List/MapList/Map，指向 #112746 的 ObjectReference=0 条；#112746 自身也没有 ObjectReference 属性（全部是 UInt32→List<Float32>）。无可达的 unit/module 链；同样 #113377 也是 0 入 0 出。旧 RTTI dump re_rtti.txt:7026 有 TSingleton<TGameplayArmeArmureContainer>，:7024 只有 TFloatArmeArmureContainer 而 :7025 TGameplay 紧邻；本机 Epic EXE 字符串也仅含 TSingleton@VTGameplayArmeArmure（1 次），不含 TSingleton@VTFloatArmeArmure（0 次）。",
+    "列轴证据（TArmorDescriptor 档案 + 本轮回查）：35 个 TArmorDescriptor，BaseBlindage 1–34 各 1 个，#94080 缺；144 个 TBlindageProperties 的 576 个面引用只覆盖 raw2–27（按 raw 的引用次数：2×4、3×4、4×20、5×61、6×126、7×96、8×62、9×31、10×28、11×20、12×18、13×13、14×13、15×9、16×10、17×9、18×5、19×7、20×6、21×5、22×5、23×4、24×7、25×4、26×4、27×1；另 #94080 无值×4）。raw1 与 raw28–34 的 TArmorDescriptor 0 入边（未被引用）；列 0/1/28/29 在原版单位上从未被选到。",
+    "行轴证据（TAmmunition 2,092 个实读）：Arme 未写 458（按 0 行）；显式：1×37、3×969、4×3、5×14、6×43、7×26、8×18、9×8、10×4、11×1、12×8、13×8、14×6、15×20、16×12、17×24、18×6、19×15、20×26、21×20、22×11、23×11、24×12、25×4、26×7、27×11、28×1；36×2、37×3、38×6、39×1、40×17、41×7、42×7、43×6、44×13、45×4、46×18、47×10、48×15、49×16、50×13、51×14、52×5、53×2、54×56、55×8、56×16、57×6、58×12、59×10、60×20、61×2、62×9、64×11。未出现：2,29,30,31,32,33,34,35,63（9 个）。KE 5–28 合计 316，HEAT 36–62+64 合计 309，行0 458 + 行1 37 + 行3 969 + 行4 3 = 2,092。",
+    "KE 公式逐格复核：对行 5–34 的 30 行×30 列（900 格）用 c0=c1=c2=0、c3=c4=2n、c5=n、c6..29 的 a=c−4：a>n→0，否则 (n−a)/2+1（n=Arme−4）比对，0 格不符。代表：行5(n1)=[0,0,0,2,2,1,0…]；行14(n10)=[0,0,0,20,20,10,5,4.5,…,1,0…]；行34(n30) 到 c29=3.5。",
+    "HEAT 公式逐格复核：对行 35–64 的 900 格用 c0=c1=c2=0、c3=c4=2n、c5=n、c6..29 的 d=n−a：d≤0→1、1..9→d/2+1、d≥10→d−4（n=Arme−34）比对，只有 10 格不符、全部恰为 n=27..30 对 a=21..24 的 +0.5 特例：n27×a21=4.5(公式4.0)；n28×a21=5.0(4.5)、a22=4.5(4.0)；n29×a21=5.5(5.0)、a22=5.0(4.5)、a23=4.5(4.0)；n30×a21=6.0(5.5)、a22=5.5(5.0)、a23=5.0(4.5)、a24=4.5(4.0)。社区 COMBAT_MODEL 写的“AP27–30 对装甲20–24 上翘”中起点/终点略宽；以本表实读 a=21..24 为准。",
+    "HE 行3 实读 30 列=[0.25,0,1,1,1,1,0.4,0.3,0.2,0.15,0.1,0.1,0.05×6(列12–17),0.01×12(列18–29)]，与 COMBAT_MODEL §2 的 HE 表（卡面 0–1→1.0、2→.4、3→.3、4→.2、5→.15、6–7→.1、8–13→.05、14+→.01）在 raw=卡面+4 后吻合；raw2 步兵列=1.0 是额外特例。行0=[0,0,1,.1,1,.1,0…]、行1=[0,0,1,.5,1,.5,0…] 只对 raw2–5 非零；行2=25 个 0；行4=[0,0,1,1,1,1,.95,.9,.85,.8,.75,.7,.65,.6,.5,.4,.3,.2,.15,.1,.05×10]。",
+    "T-34 完整样本（全实读）：#19914→#21116→#34656→#47511→#59365；四向 raw7/6/5/5（卡面3/2/1/1）。AP #87905 Arme44=HEAT n10/PD1.0（显示AP10）：对 raw7/6/5 的倍率 4.5/5.0/10.0（对 raw2=0）；HE #87906 Arme3/PD3.0：倍率 .3/.4/1.0（对 raw2=1.0）；MG #81197 Arme1/PD0.75：倍率 0/0/.5（raw6+=0，raw2=1.0）。因此按原生伤害记录，仅乘算基础：AP 正面 1.0×4.5=4.5、HE 正面 3.0×0.3=0.9、MG 后/顶 0.75×0.5=0.375（距离/环境/暴击等未计）。",
+    "CLU 证据（rd_mod CLU_DAMAGE_RESEARCH.md 40–59）：猎人 #18889 四向 BaseBlindage 全 2（步兵档）；Arme40（HEAT n6，Mk20 Rockeye II #91334 等）的列 2=0、Arme42（n8，CBU-87 #92012 等）列 2=0、Arme3（HE）列 2=1。CLU 的 HEAT 对步兵零倍率是硬限制，单加 PD/显示词条无效；damage_probe.py 同样断言 rows[40][2]==rows[42][2]==0、rows[3][2]==1。",
+    "高端样本：原版在用最大列 raw27=Challenger 2 正面 #83022（卡面23）。HEAT n30（Arme64）对 raw27 的公式值 (30−23)/2+1=4.5，加上特例 +0.5 → 5.0；表内最大值 60 出现在 KE n30 对 raw3/raw4（2n）。全表 PD 可远大于 1：2,092 个弹药中 1,996 个写 PD，范围 0.5–2,000,000（HE 出现极端 2,000,000），所以 60 等只是倍率；行5–9 有 PD 5–350 的样本。",
+    "行4 用途证据：Arme=4 的 3 个弹药 #20883/#20901/#21005 均无 PhysicalDamages，SuppressDamages=180、TirIndirect=True；唯一入边都是 TUniteAuSolDescriptor.DeathExplosionAmmo（#20883 226 条、#21005 162 条、#20901 1220 条，共 1,608 条）。它们是 TAmmunition 档案所称 DEPRECATED 的死亡爆炸弹药；行4 的缓衰减值没有可用的物理伤害样本。Arme3（HE）则有 969 个弹药。",
+    "社区公式/来源：rd_mod modern data/COMBAT_MODEL.md §2 给出 KE「装甲0→2AP；装甲1→AP；装甲>AP→0；其余 (AP−装甲)/2+1」、HEAT「装甲0/1→2AP/AP；AP−装甲≤0→1；1–9→(…)/2+1；10–13→…−4；≥14→≥10（秒杀）」、HE 分档表，并称与 65×30 矩阵逐项对平（KE/HEAT 0 项不符）；本档案复算后 KE 0 不符、HEAT 仅 10 个特例（COMBAT_MODEL 把它写成“AP27–30 对装甲20–24 高穿上翘每档+0.5”）。WGRD Toolkit weapons.md 记 Arme 是“Damage family（small-arms/HE fields 或 AP/HEAT armor-table strength）”，档位 n 的显示峰值为 2n；units.md 记 BaseBlindage 是所选受击面的保护等级。",
+    "RTTI/引擎消费者：re_rtti.txt:7024–7026 显示 TFloatArmeArmureContainer、TGameplayArmeArmureContainer、TSingleton<TGameplayArmeArmureContainer>；无 TFloat 的 TSingleton。本机 Epic EXE（SHA256 fe70e785…）二进制字符串仍可搜到 TSingleton<TGameplayArmeArmureContainer> 与 TGameplay 的注册引用；与 rd_mod 的 5eaa6d… 不同构建，所以只用其作为“类型单例”的旁证，不复用其地址。rd_mod CLU_DAMAGE_RESEARCH 记 CFA19C 读弹药+E8 的 Arme、CFA2A1..CFA2AD 使用全局表并调用 A9E380，倍率参与浮点乘算；WEAPON_TARGET_SYSTEM.md 189–190 记 Arme×命中方向装甲档查 TGameplayArmeArmureContainer，HP/范围/压制/集束顶甲另行参与。",
+    "TFloat 对照（本人实读 + 同批 deep-floatarmearmour 互相核对一致）：#113377，class_id 238，唯一属性 Values（prop id 1420）MapList 共 9 对、keys 0,1,2,3,5,6,7,8,9（缺4），每行 25 列（225 格），仅 5 个 Float 值 {0,0.2,0.3,0.8,1.0}，140 非零/85 零。行0=[0,0,1,1,.2,0×20]、行1=[0,1,0,0,.2,0×20]、行2=[0,0,0,0,.2,0×20]、行3=[1,0,1,.8,.2,.3×20]、行5–9=[0,0,0,1,.2,1×20] 且全同。0 入 0 出，无 ClassNameForDebug；RTTI 无 TSingleton；DATA_MODEL.md:183 记“另有 TFloatArmeArmureContainer（9行×25列），用途尚待完整确认，不能据其存在认定每次扣血均查两张表”。",
+    "旧结论纠错：NDF_WEAPONS.md:288 写“64 行是 30 列、第 62 行只有 25 列”“列不是装甲等级（Arme=0/1 在装甲1列都是 0）”；NIGHT_SHIFT.md:60–66、HANDOVER.md:2413–2415 重复。实读：#112746 的 25 列行是 key=2（第 3 行），不是 62；raw5 列（卡面装甲1）row0=.1、row1=.5，正是 10%/50%。旧结论是把 raw 列号当成卡面甲号（少加 4）导致。"
+  ],
+  "sources": [
+    "docs/modules/DEEP_PLAN.md §2（27–52 行；档案规格）",
+    "data/reports/schema_reference.json:21658–21675（TGameplayArmeArmureContainer）、21676–21693（TFloatArmeArmureContainer）",
+    "data/ndf/everything.ndfbin（126,019 对象只读全扫描；65 行/1,945 格逐格复核；%TEMP% 只读脚本）",
+    "data/reports/ndf_dictionary.json › TGameplayArmeArmureContainer / TFloatArmeArmureContainer",
+    "docs/UNIT_SCHEMA.md:551–552（两类各 1 实例 1 属性 Values）",
+    "docs/NDF_DATA_GRAMMAR.md §1.2–1.3（MapList/Float32/ObjectReference、稀疏、无继承）、§4.2（Modules MapList）",
+    "docs/NDF_WEAPONS.md:288（旧浅层；本档案更正其行列数/列=装甲结论）",
+    "archive/shelved/docs/archive/plans/NIGHT_SHIFT.md:60–66 与 archive/shelved/docs/archive/handover/HANDOVER.md:2413–2415（旧“语义未定”，已纠正）",
+    "docs/modules/deep/TArmorDescriptor.json + .md（BaseBlindage=矩阵列、raw=卡面+4、2/3/4 特殊档、在用 2–27）",
+    "docs/modules/deep/TBlindageProperties.json + .md（144 组/576 面引用/2259 单位；FOB 缺 BaseBlindage）",
+    "docs/modules/deep/TModernWarfareDamageModuleDescriptor.json + .md（Damage 链、2,259 槽）",
+    "docs/modules/deep/TModernWarfareCommonDamageDescriptor.json + .md（BlindageProperties 是入口）",
+    "docs/modules/deep/TAmmunition.json + .md（Arme 族/档位/显示 AP、PhysicalDamages、2092 弹药）",
+    "archive/research/rd_mod-src/development/docs/CLU_DAMAGE_RESEARCH.md:40–59（A9E380 全局表、Arme40/42 列2=0、Arme3 列2=1）",
+    "archive/research/rd_mod-src/development/docs/DATA_MODEL.md:180–185（65×30、TFloat 9×25 用途未定）与 WEAPON_TARGET_SYSTEM.md:189–190",
+    "archive/research/rd_mod-src/modern data/COMBAT_MODEL.md §2 L23–57（KE/HEAT/HE 公式、与矩阵对平、特例、距离说明）",
+    "archive/research/rd_mod-src/development/tools/runtime/damage_probe.py（A9E380 matrix-lookup、CFA19C、CFA2A1、rows[Arme][2] 断言）",
+    "archive/research/rd_mod-src/development/tools/audit/build.py:51–54 与 channels.py（两类容器读数、按 Arme 归类）",
+    "archive/shelved/reverse_engineering/re_rtti.txt:7024–7026（RTTI：TSingleton<TGameplay…>；TFloat 无 TSingleton）",
+    "archive/research/WGRD-Mod-Toolkit-src/Mod-SDK-Public/src/content/docs/parameters/weapons.md（Arme = damage family；AP/HEAT armor-table strength；rung n peak 2n）",
+    "archive/research/WGRD-Mod-Toolkit-src/Mod-SDK-Public/src/content/docs/parameters/units.md（BaseBlindage / Health and armor）",
+    "https://github.com/ResidentMario/wargame/blob/master/Wargame_Internal_Values_Manual.tex（Damage 公式与 AP/HEAT 描述；旧版手册）",
+    "https://wargame.fandom.com/wiki/Damage（社区伤害公式：armor 0→2AP，armor≥1→(AP−AV)/2+1）",
+    "https://steamcommunity.com/app/251060/discussions/0/1698293255133608347（HEAT AP−AV>10 加伤段的社区解释）",
+    "http://www.wargame-rd.com/en/rd-gameplay-damage.html（Eugen 官方 Damage 页：四向装甲/暴击；未给矩阵行列表）",
+    "web_search/grep 关键词：\"TGameplayArmeArmureContainer\" \"TFloatArmeArmureContainer\" \"ArmeArmureContainer\" \"ArmeArmure\" \"Wargame damage matrix 65 30\"；未找到直接讨论这两个内部类的公开文章，只有通用伤害公式与上述 rd_mod 仓库笔记。",
+    "data/modules/deep/TFloatArmeArmureContainer.json（同批 deep-floatarmearmour 已交档案；9×25、无 TSingleton、语义未定）",
+    "docs/modules/deep/TFloatArmeArmureContainer.md（同批 deep-floatarmearmour 已交；TFloat 与 TGameplay 对照及独立复核记录）"
+  ],
+  "tests": [
+    {
+      "id": "GAC-01",
+      "status": "not_run",
+      "what": "行=Arme 码的端到端验证：复制 Unit_T34_85M，克隆 #87905 为 g_ap（保留 PD1.0），Arme 44→54（HEAT n10→n20），在固定距离、同一射手/目标 T-34 正面 raw7 各打 ≥10 发：比较每发扣血。预期 n10 倍率 4.5、n20 倍率对 a3：d=17→13.0；若实测接近 13×PD 而非 4.5，则行=Arme 得证。并对照克隆 Arme 44→50（显示AP16，HEAT n16）以排除“显示AP 直接当行”的解释。",
+      "result": "not_run（待 lead 统一测试通道）。预期：AP 前甲单发基础伤害 4.5→13.0（距离/暴击等随机修正不计）。"
+    },
+    {
+      "id": "GAC-02",
+      "status": "not_run",
+      "what": "列=BaseBlindage 原始档、卡面−4 的验证：克隆 T-34 的 #34656/#47511/#59365 并克隆/替换前向 TArmorDescriptor 依次指向 raw4(#81311)、5(#81199)、7(#81262)、27(#83022 或克隆改值)，用固定克隆 AP #87905（Arme44/PD1.0）正面射击，记录每发伤害。对 raw4 预期 2×10=20、raw5=10、raw7=4.5、raw27=1（HEAT n10 对 a23，d≤0→保底1）。同时记录卡面显示（应 raw4→0、raw5→1、raw7→3、raw27→23），证明 raw≠卡面。",
+      "result": "not_run。预期：倍率恰按矩阵列；若 raw4 被当作卡面0而走别的列，说明还有第二次 +4/−4 变换。"
+    },
+    {
+      "id": "GAC-03",
+      "status": "not_run",
+      "what": "HE 行 3 与步兵特例：固定发射 HE #87906（Arme3/PD3.0），分别打克隆 T-34 装甲前向 raw2(步兵档#81334)、raw3(#91337 飞机零甲)、raw4(#81311 车辆零甲)、raw5(raw 装甲1 #81199)、raw6(#81198 装甲2)；各 10 发测扣血。预期倍率 1.0/1.0/1.0/1.0/0.4 → 3.0/3.0/3.0/3.0/1.2。再用 HEAT Arme40/42 打 raw2，预期 0 伤害（CLU 静态结论）。",
+      "result": "not_run。预期：raw2 的 HE 不是 0.4；HEAT 对 raw2=0；raw4/5/6 逐档验证 HE 表。"
+    },
+    {
+      "id": "GAC-04",
+      "status": "not_run",
+      "what": "HEAT 特例 10 格验证：克隆一个高穿弹药令其 Arme=64（HEAT n30，PD1.0），另造 Arme=62（n28）作近邻对照；分别打前向 raw25(装甲21)/raw26(22)/raw27(23)/raw28(24，需克隆 TArmorDescriptor 写 28) 的 T-34 克隆。预期 n30×a21/22/23 分别为 6.0/5.5/5.0，n28×a21/22 为 5.0/4.5；通用公式会各少 0.5。危险：raw28 原版无引用，只做隔离副本。",
+      "result": "not_run。若实测值等于通用公式而非表中 +0.5，则表格特例未被引擎读取或查表索引不同；这是本档案除边界外最重要的待测点。"
+    },
+    {
+      "id": "GAC-05",
+      "status": "not_run",
+      "what": "（隔离副本，高风险）边界：①克隆弹药设 Arme=2（全零行），打 raw7，预期 0 伤害；②同上打 raw27，触发 row2 只有 25 列的越界路径；③克隆前装甲 BaseBlindage=30，用正常弹药射击，触发 30 列越界。记录是报错/崩溃/0/回退某列/截断，勿在正式存档做。",
+      "result": "not_run。预期 ① 0、其余未知；结果决定 GAC-03 的 raw2 与未来扩展列能否使用。"
+    },
+    {
+      "id": "GAC-06",
+      "status": "not_run",
+      "what": "全局单例验证：隔离副本中仅把 #112746.Values[44][7] 从 4.5 改成 1.0（不 clone 表、不做任何 ObjectReference 改动），用 T-34 AP 打原版 T-34 正面；再换另一把同样 Arme44 的武器（或原版另一个 Arme44 弹药）打另一辆 raw7 目标。预期两者伤害都从 4.5 变成 1.0；把单位换成 raw6 后仍按原 5.0 不受影响。另尝试新建第二个 TGameplay 对象并测是否被选（应无路可接）。",
+      "result": "not_run。预期：无引用却全局生效，印证 TSingleton；任何改表前必须警告影响面。"
+    },
+    {
+      "id": "GAC-07",
+      "status": "not_run",
+      "what": "TFloat 角色探针：隔离副本把 #113377.Values[3][4] 0.2→1.0（或整表清零）后，按 GAC-01 的普通直射场景打同样目标，比较 20 发伤害与压制；若无变化，再按 TFloat 行只覆盖 Arme0–3,5–9 的线索，试 0/1/3 与 KE n1–5 弹药的近距/对甲场景。",
+      "result": "not_run。预期：普通 AP/HE 直射伤害不变（不能当第二张伤害表）；若某特殊场景变化，才能反推其语义。"
+    },
+    {
+      "id": "GAC-08",
+      "status": "not_run",
+      "what": "行 4 是否参与物理伤害：克隆一个无伤害的 Arme3 弹药，只把 Arme 改 4 并补 PhysicalDamages=1.0（保留合法 HitRoll/射程），打 raw2/raw4/raw6/raw7/raw14 的克隆 T-34，与行 3 同条件对照。预期若引擎按 Values[4] 读：raw4..5 为1、raw6 .95、raw14 .5；若永不查行4则无伤害或压制结算异常。",
+      "result": "not_run。预期结果决定“DEPRECATED 仅压制”是 TD 的设计还是只缺 PD 的旧数据；本档案不把行4当 HE。"
+    },
+    {
+      "id": "GAC-09",
+      "status": "not_run",
+      "what": "KE 距离 AP 与行选择：克隆 T-34 AP（Arme44 是 HEAT，不随距离）；另取一把纯 KE 主炮（Arme 20–28 中 n=16 左右者）在最大射程与约 1/4 射程各打 raw7/raw12 目标，记录每发伤害；用表公式反推实际 n。若近距离 n 比远距离高 1 点/175m，说明引擎在读表前按距离改行或另有乘算；否则社区“距离+AP”需重审。",
+      "result": "not_run。预期：按 COMBAT_MODEL 社区口径近距应更高；CLU CFA19C 是直接读 Arme，是否在记录里再做距离加值未定。"
+    }
+  ],
+  "open_questions": [
+    "边界行为：BaseBlindage raw 30–34 在原版有 TArmorDescriptor 但无引用、矩阵只有 30 列；row2 只有 25 列（raw≥25 就索引越界）。引擎是截断、夹到末列、返回 0、抛错还是崩溃，完全未测；原版最大在用 raw27。",
+    "row2 全零（25列）与行 29–34、35、63 无弹药：是历史占位、预留、版本删除后的空格还是别的，数据本身看不出；不能把“存在”当“可用”。",
+    "行 4 的语义：只有 3 个 Arme=4 DEPRECATED 死亡爆炸弹药（无 PhysicalDamages，经 DeathExplosionAmmo 被 1,608 个单位引用）。行4的缓衰减序列是否为旧 HE 表、是否参与物理伤害，均未测。",
+    "距离修正如何落到行上：社区 COMBAT_MODEL 说 KE AP 每近 175 m +1（本机未复测），但 rd_mod CLU 记 CFA19C 直接读 Arme；是改行、另乘还是已过时，需 GAC-09。若改行，近距离的 HEAT/KE 公式仍按同一表。",
+    "PhysicalDamages 可以到 2,000,000（HE 特例），表值 0–60 是倍率；PD≠1 的弹药是否真的按“PD×表值×其它”计算（尤其历史 5–9 行与极高 PD 的死亡爆炸），本档案只由数据/公式一致性推得，未实机。",
+    "TFloatArmeArmureContainer #113377 的用途：9×25、5 个值、0 入 0 出、无 TSingleton、只覆盖 Arme0–3/5–9 且缺4，可能是低 Arme 的特殊系数（如某类目标/次要伤害）而非第二张伤害表；rd_mod 也只写用途未明。若它参与伤害，现有“只查 TGameplay”的模型会漏一层。",
+    "FOB/建筑：23 个 Building_FOB 的装甲组 #81094→#94080 没有 BaseBlindage，矩阵该如何取列（0？缺省？不适用）无任何数据样本；FOB 的物理伤害是否绕过本表未知。",
+    "原版 144 个 TBlindageProperties、576 面引用只覆盖 raw2–27；为什么数据保留 raw1 与 raw28–34 的 8 个 TArmorDescriptor 却不使用、是否旧版本遗留，未知。",
+    "Arme=0 的 458 个未写弹药被按小口径处理是 TAmmunition 档案的共识/推断；引擎是否确实把缺省当行0（而不是别的默认），本档案没有独立实验，只有行0有 458 个未写值的分布支持。",
+    "本机可读的 Epic 版 WarGame3.exe SHA256=fe70e785… 与 rd_mod 调查的 5eaa6d… 不同；A9E380/CFA19C 等地址未在本机重做断点，RTTI/CE 证据为跨构建参考。若需提高 confidence 到“实测”，需用当前构建复核一次查表函数。"
+  ],
+  "dossier_author": "deep-gameplayarmearmour",
+  "updated": "2026-12-22"
+}

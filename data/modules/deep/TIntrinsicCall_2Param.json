@@ -1,0 +1,170 @@
+{
+  "class": "TIntrinsicCall_2Param",
+  "title_zh": "二元内建调用（Evaluable 表达式节点）",
+  "status": "needs_user",
+  "confidence": "确定",
+  "summary": "Eugen::Evaluable 表达式树里的二元运算节点：`_ShortDatabaseName` 是 10 种 `BinopCall_\"…\"` 运算之一，`Param0`/`Param1` 是两个求值器引用。它不是单位模块、没有顶层实例；177 个全部嵌在 17 个求值函数、1 个现代战争 UI 资源和 6 个 TActionCall 参数表达式里。T-34-85M 只可达其中 1 个（#108478 = Radius × 0.8）。",
+  "what_it_does": "RTTI 把它写在 `Eugen::Evaluable` 命名空间（re_rtti.txt:14111 `TIntrinsicCall_2Param@Evaluable@Eugen`，与 `TAlias`/`TFunctionDeclaration`/`TIntrinsicCall_3Param` 相邻）。它是编译后的表达式 AST 节点：4 个属性 = 运算符短名 + 两个操作数引用；求值时按 `_ShortDatabaseName` 做二元运算。例：#60 `VictoryLevelXPEvaluator` 的 Code #76 = `inGameDurationXP * inVictoryLevelMultiplier`；#113937 = `parNumber < 3`；#113900 = `(parNumber >= 0) & (parNumber < 3)`（`#178` 是值=3 的常量，不是值 178）；#113988 = `(parAmmoType == 'ATGM') | (parAmmoType == 'SAM')`。177 个实例分属 3 个宿主族：XP 计算（#50 → 5 个函数，18 个）、战略自动结算（#113 → 7 个函数，23 个）、现代战争 UI 资源（#113877 → 5 个函数 83 个 + 9 棵直接表达式 57 个），再加 6 个 `TActionCall.NamedParams[\"parRadius\"]` 的 `PV(Radius) × 0.8`（9 条引用）。它还是 `TIntrinsicCall_3Param`（`BinopCall_\"[]\"`，按 IF(cond){then}ELSE{else} 使用）的条件/分支子节点：3Param.Param0 有 123 条边指向它。⚠ 更正（lead_errata_2026_12_21）：旧稿把 `Intrinsic` 的数值按 TRAN 下标读出名字，才显得与 `_ShortDatabaseName` 不吻合；按 3Param 深档（124 个 3Param 的 raw Intrinsic 全为 30、21 个宿主字段的公式全部还原为 IF(cond){then}ELSE{else}）与 RTTI（TTernaryIntrinsic / TIfThenElse）交叉核对，`Intrinsic` 是 EvaluableIntrinsics 枚举内码，不是 TRAN 下标。数值到语义：30 ifte, 31 Mul, 32 Greater, 33 Add, 34 Sub, 35 Div, 36 Lesser, 37 round, 38 Equal, 266 And, 267 GreaterEqual, 268 Or（推断）。因此两字段语义一致；仍为未实测的高可信推断（见 key_fields、pitfalls、open_questions 与 lead_errata_2026_12_21）。",
+  "how_to_use": "它不在单位 `Modules` 里，也不是通过“添加模块”挂的；当前 `core/assemble_model.py` 的 op 只有 unit/module/ref/set_prop，没有表达式构造或克隆；`data/editor/project.json` 里 0 个 TIntrinsicCall_2Param（只导入 1 个单位 / 206 个 module，T-34 的 DeathExplosionAmmo 链没导入），所以 /unit 现阶段编辑不到本类。要改公式：用通用 NDF 表编辑器/后续导入(1) 找到父槽——`TFunctionDeclaration.Code`、`TIntrinsicCall_3Param.Param0/1/2`、`TFunctionCall.EffectiveParams` 的 Function 声明、`TActionCall.NamedParams` 或另一 2Param 的 ParamN；(2) 优先只改叶子（TConstantFloat/TConstantInteger.Value、TAlias 绑定、TGetFromContext_*.Name），例如分档阈值 `parRange < 6500.0` 用的 #112738（6500.0；它同时还是一个 TPinnableValue Radius 的初值，改前看共享）、#109094=0.8；(3) 要新建/换运算符，从同运算符的已有节点克隆，4 个属性一起改：`_ShortDatabaseName` 精确取 10 个 `BinopCall_\"…\"` 之一，`Intrinsic` 整抄其配对枚举（两者是一一对应的固定 10 对），Param0/Param1 指向兼容的 Evaluable；顺序是先备好两个操作数 → 再建节点/设 4 属性 → 最后改父槽。(4) 任何共享节点/常量（#108478 同时被 3 个 TActionCall 引用；#113982 被 3 个函数引用；#109094 被 6 个 2Param 用）先克隆再改，否则外溢到别的函数/单位。",
+  "key_fields": [
+    {
+      "name": "_ShortDatabaseName",
+      "type": "TableString",
+      "meaning": "真正的运算选择器，10 种 `BinopCall_\"…\"` 短名之一（177/177 有值，只有 10 个不同值）。schema 的通用释义“内部短名（Descriptor_ 前缀）”不适用于本类。",
+      "typical": "`BinopCall_\"<\"` 68（<）、`\"*\"` 20（×）、`\"&\"` 19（∧）、`\"==\"` 18（=）、`\">=\"` 18（≥）、`\"/\"` 10（÷）、`\">\"` 8（>）、`\"+\"` 8（+）、`\"-\"` 6（−）、`\"|\"` 2（∨）。",
+      "edit_tip": "字符串必须保留 `BinopCall_` 前缀和内嵌双引号；改运算符时必须同时改 `Intrinsic`，照下面 10 对固定配对整抄。`Intrinsic` 数值是枚举内码（与短名语义一致，见 §2.2 / lead_errata_2026_12_21）；按配对表整抄。"
+    },
+    {
+      "name": "Intrinsic",
+      "type": "TransTableReference",
+      "meaning": "EvaluableIntrinsics 枚举内码引用（高可信推断），不是 TRAN 下标。177 个实例有 10 种数值，与 `_ShortDatabaseName` 的 10 种运算一一对应且语义一致；旧稿按 n.trans[value] 读出的名字（31→ifte、36→IntrinsicOperatorDiv 等）属于另一套 TRAN 字符串标签，才显得“错位”。数值到语义：30 ifte, 31 Mul, 32 Greater, 33 Add, 34 Sub, 35 Div, 36 Lesser, 37 round, 38 Equal, 266 And, 267 GreaterEqual, 268 Or（推断）。",
+      "typical": "数值(枚举内码)→短名/频次：`<`→36(Lesser)×68；`*`→31(Mul)×20；`&`→266(And)×19；`==`→38(Equal)×18；`>=`→267(GreaterEqual)×18；`/`→35(Div)×10；`>`→32(Greater)×8；`+`→33(Add)×8；`-`→34(Sub)×6；`|`→268(Or)×2。（旧稿的 ifte[31]、IntrinsicOperatorDiv[36]… 是同一批数字按 n.trans 下标读出的另一套标签。）",
+      "edit_tip": "按数值内码（或直接按 `_ShortDatabaseName`）成对读写；新解释下两者语义一致。不要按 n.trans[数值] 的字面名去“纠正”（例如把 31 当 ifte、把 36 当 Div）。此解释由 3Param 深档交叉核对（21 宿主公式 + RTTI TTernaryIntrinsic/TIfThenElse）得出，高可信但未实测；引擎究竟读 `Intrinsic` 还是短名，见 open_questions / intr2_t01。"
+    },
+    {
+      "name": "Param0",
+      "type": "ObjectReference",
+      "meaning": "二元运算的左操作数（Evaluable 求值器引用），177/177 有值、0 个悬空引用。",
+      "typical": "TAlias 67（18 个不同别名：#113932 parRange:float×25、#113941 parCapacity:int×16、#113931 parAmmoType:estring×9…）；TIntrinsicCall_2Param 47（34 个，子表达式）；TConstantInteger 3；TConstantFloat 7；TIntrinsicCall_1Param 1；TPinnableValue 6（全是 Radius）；TGetFromContext_Float 41（9 个对象 / 按 _ShortDatabaseName 是 9 个名字：parSize、parECM、parSealth、parSpeed、parStabilizer、parOptics、parAutonomy、parLogisticCapacity、parPourcentageTirDirectEnMouvement；唯 #114009 的 Name 仍写 parStabilizer，待测）；TGetFromContext_I32 5（只有 parNumber）。",
+      "edit_tip": "必须指向 Evaluable 节点（TAlias、常量、ctx、PV、内建调用）。`*` 的 6 个 PV 左操作数就是 T-34 烟雾 parRadius 的来历；改左操作数前先确认共享关系与左值类型。没有显式类型标签，原版就混用 unsigned×float。"
+    },
+    {
+      "name": "Param1",
+      "type": "ObjectReference",
+      "meaning": "二元运算的右操作数，177/177 有值；在比较式里通常是阈值常量。",
+      "typical": "TConstantFloat 71（49 个不同）；TConstantInteger 43（23 个）；TIntrinsicCall_2Param 24；TAlias 23（21 个）；TConstantWideString 9（`ATGM`/`SAM`/`Canon`/`Autocannon`/`Artillery`/`Grenade`/`Bullet`/`LAW`/`Rocket`）；TIntrinsicCall_3Param 3；TGetFromContext_Float 3（#113942 parSize）；TIntrinsicCall_1Param 1。",
+      "edit_tip": "阈值常量的典型值：6500.0 / 7000.0 / …（RangeIndex 分档）、2 / 4 / 6 / 8 / 10 / 20 / 30 / 40 / 500 / 1000 / 2000 / 3000（AmmoCapacity 分档）、100 / 1000 / 100000 等公式系数。改右边会直接改分档边界或公式常数；`==` 的右边 9 个 WideString 是枚举字符串（不带引号）。"
+    }
+  ],
+  "relations": {
+    "references": [
+      "Param0（177 条）→ TAlias 67（18 个不同对象）、TIntrinsicCall_2Param 47（34）、TConstantInteger 3（3）、TConstantFloat 7（5）、TIntrinsicCall_1Param 1（1）、TPinnableValue 6（6）、TGetFromContext_Float 41（9）、TGetFromContext_I32 5（1）。",
+      "Param1（177 条）→ TConstantFloat 71（49）、TConstantInteger 43（23）、TIntrinsicCall_2Param 24（24）、TAlias 23（21）、TConstantWideString 9（9）、TIntrinsicCall_3Param 3（3）、TGetFromContext_Float 3（1）、TIntrinsicCall_1Param 1（1）。",
+      "合计 354 条出边 → 196 个不同目标对象：TIntrinsicCall_2Param 58、TConstantFloat 50、TAlias 36、TConstantInteger 23、TGetFromContext_Float 9、TConstantWideString 9、TPinnableValue 6、TIntrinsicCall_3Param 3、TIntrinsicCall_1Param 1、TGetFromContext_I32 1。没有缺失目标；2Param→2Param 子图无环（DFS 验证）。",
+      "最热的出目标：#113932 parRange:float 25 次、#113941 parCapacity:int 16、#113931 parAmmoType:estring 9、#113942 parSize 7、#114009 parStabilizer 7；常量 #102=1 ×6、#109094=0.8 ×6、空 #194 ×6、#95=2 ×5、#178=3 ×5、空 #160 ×5。"
+    ],
+    "referenced_by": [
+      "TIntrinsicCall_3Param.Param0：123 条 → 105 个不同 2Param；Param1：2 → 2；Param2：7 → 7。（3Param 的 `_ShortDatabaseName` 全是 `BinopCall_\"[]\"`，3 个参数按 IF(cond){then}ELSE{else} 解读，如 #113930。）",
+      "TIntrinsicCall_2Param.Param0 47 条 → 34 个；Param1 24 条 → 24 个（递归子表达式）。",
+      "TFunctionDeclaration.Code 7 条 → 7 个函数：#60 VictoryLevelXPEvaluator、#73 TotalXPEvaluator、#124 MoralEvaluator、#128 CohesionEvaluator、#132 DeckValueEvaluator、#145 PartialResultEvaluator、#113913 SpeedEvaluator；其余 10 个函数中 9 个的 Code 根是 3Param（2Param 仍在其子树里），另 1 个 #136 TypeValueEvaluator 的 Code 是空 TConstantInteger #160。",
+      "TActionCall.NamedParams 9 条 → 6 个不同 2Param，键都是 `parRadius`：#108478（3 个 AC）、#112727、#112729、#112733、#113280、#113292（2 个 AC）；6 个全是 `TPinnableValue(Radius) * #109094(0.8)`。",
+      "合计 219 条入边（含同类自引用 71 条）：177/177 都至少有 1 条入边，0 个孤点；无 top-level（TOPO）对象。",
+      "29 个实例有 ≥2 个不同父对象：#114070 6 父、#114106 5 父、#114082 4 父、#108478/#113982/#114187/#114205 各 3 父；9 个实例跨函数共享（#113979、#114030、#114039、#114089、#114141、#114166、#114189、#114209 各供 2 个函数；#113982 供 3 个函数：RangeIndexColorEvaluator / AccuracyEvaluator / AmmoCapacityIndexColorEvaluator）。"
+    ],
+    "in_t34": "Unit_T34_85M #19914 的可达闭包共 295 个对象，其中 TIntrinsicCall_2Param 只有 1 个：#108478（其余 176 个不可达）。路径：TUniteAuSolDescriptor Unit_T34_85M → DeathExplosionAmmo → TAmmunition #20901 → TUniteDescriptor Fire_Incendie #34434 → TApparenceModelModuleDescriptor #47340 → TTimelyReceiverFactoryCarrier #59030 → TDepictionTemplate #81209 → TSequencingActionHappening #94140 → TActionCall #102856 → NamedParams{parRadius} → #108478。#108478 = `TPinnableValue #108475 (Radius) * TConstantFloat #109094 (0.8)`；#108478 另有 2 个 TActionCall 父（#112357→Unit_ANZ_Pioniers、#113268→Fire_FireTest1），共 3 父；#109094 被 6 个 2Param 共享。当前 data/editor/project.json 里 0 个 TIntrinsicCall_2Param（未导入这条 DeathExplosionAmmo 链），/unit 暂时看不到本类。"
+  },
+  "pitfalls": [
+    "**`Intrinsic` 是枚举内码，不是 TRAN 名**：旧稿说“短名 `*` 配 `ifte`、`<` 配 `IntrinsicOperatorDiv`… 10 对全错位”，那是把数值当 `n.trans` 下标读出的误读（31、36 等是另一套 TRAN 字符串标签）。数值到语义：30 ifte, 31 Mul, 32 Greater, 33 Add, 34 Sub, 35 Div, 36 Lesser, 37 round, 38 Equal, 266 And, 267 GreaterEqual, 268 Or（推断）；与 `_ShortDatabaseName` 的运算一致。新建/改写时两字段按 key_fields 的配对表整抄，不要单改其一，也不要按 n.trans 字面名去“纠正”。",
+    "先克隆再改：29/177 有多个父对象。#108478 同时是 3 个 TActionCall 的 parRadius 公式；#113982 被 3 个评分函数引用；#114070 有 6 个父；#109094(0.8)、空 #160/#194 等常量也是共享的。直接改共享节点/常量会外溢到别的函数、单位或测试单位。",
+    "schema 自动释义把 `_ShortDatabaseName` 写成“内部短名（Descriptor_ 前缀）”，是通用套话；本类实际是含双引号的 `BinopCall_\"<\"` 形式。",
+    "空常量不是坏引用：#160（TConstantInteger）与 #194（TConstantFloat）都是 0 个属性，公式重建时显示为 `<none>`；位置相当于 0（如 `parRange >= <none>`、`(maxBattalionMoral == <none>)`）。它们被多个函数/条件共享，删掉或换成显式 0 可能改变语义——先做实验（open_questions）。",
+    "TConstantWideString 的 Value 是裸字符串（ATGM、SAM、Canon…），不要在数据里自带引号；`==` 右边的 9 个字符串枚举是 RangeIndex/AmmoCapacity 三大评分树的分支键。",
+    "原版存在 unsigned/int/float 混算（unsigned×float、int 比较、`/` 的除数全是浮点常量）。不要按整数除法/自动类型转换猜测结果；没有类型标签可看。",
+    "它不是模块表，不挂在单位 `Modules`；当前 /unit 的模板库也没有它。`data/editor/project.json` 中 0 个本类对象；`core/assemble_model.py` 无表达式构造 op。要改只能走通用表编辑器/补导入链。",
+    "2Param→2Param 子图无环（DFS）。不要制造自指（如 Param0 指向自己）——大概率会让求值无限递归（推测，未测）。",
+    "#108478 是 T-34 唯一可达的 2Param，同时被 Unit_152mm_SpGH_Dana 的 #102856 等同一条 path 的 3 个 ActionCall 引用；改共享公式会同时改多个单位/特效。要在 T-34 单独改半径，需为 T-34 克隆整段表达式与 TActionCall。",
+    "别把 3Param 的 `BinopCall_\"[]\"` 当数组下标：3 个参数在数据里是 IF(cond){then}ELSE{else}（如 #79、#139、#147、#113927）；1Param 的 `[]` 很可能是 round（#196 = round(partialEvaluation)；枚举内码 37=round，未实测；由 3Param 深档对 #183/#197/#185 引用的同一 #196 交叉核对）。只有 2Param 才是真正的二元中缀。",
+    "短名是含双引号的字符串（`BinopCall_\"<\"`）。用 NDF/JSON 写入时注意转义；空 TConstant 是 0 属性对象而非反序列化缺失。"
+  ],
+  "evidence": [
+    "schema_reference.json → TIntrinsicCall_2Param：objects=177；4 个声明属性 `_ShortDatabaseName`/`Intrinsic`/`Param0`/`Param1` 均 used=177、fill=1.0。只读解析一致：177 个对象全都有且仅有这 4 个属性；无 ClassNameForDebug、无 top-level。schema_reference 的 `_ShortDatabaseName` samples 33/47/48 是字符串下标（n.strings[33]=`BinopCall_\"*\"`、[47]=`BinopCall_\">\"`、[48]=`BinopCall_\"+\"`），不是名字。",
+    "ID 两簇：76–205 有 41 个（全部是 #50 XP 计算器 5 函数 + #113 战略结算 7 函数的节点：18+23）；108478–114230 有 136 个（现代战争 UI 83 个函数节点 + 57 个直接表达式 + 6 个烟雾动作节点，扣 10 个重复归属）。",
+    "运算符（`_ShortDatabaseName`）10 种：#`<` 68、`*` 20、`&` 19、`==` 18、`>=` 18、`/` 10、`>` 8、`+` 8、`-` 6、`|` 2。没有 Add/Min 之类命名函数：177 个全部是二元中缀。",
+    "Intrinsic 数值（高可信推断为 EvaluableIntrinsics 枚举内码，不是 TRAN 下标）与短名一一对应：`<`→36(Lesser) 68；`*`→31(Mul) 20；`&`→266(And) 19；`==`→38(Equal) 18；`>=`→267(GreaterEqual) 18；`/`→35(Div) 10；`>`→32(Greater) 8；`+`→33(Add) 8；`-`→34(Sub) 6；`|`→268(Or) 2。旧稿按 n.trans[数值] 读出的 ifte[31]、IntrinsicOperatorDiv[36]… 只是 TRAN 字符串标签（它们也被图形/UI 字段当作别的枚举名使用；TRAN[266–268] 是 CalqueArray_* 图层名，TRAN[280–282] 是 IntrinsicOperatorAnd/GreaterEqual/Or），不是本字段的语义名。",
+    "入边 219 条：3Param.Param0 123（105 个不同目标）、2Param.Param0 47（34）、2Param.Param1 24（24）、TActionCall.NamedParams 9（6）、TFunctionDeclaration.Code 7（7）、3Param.Param2 7（7）、3Param.Param1 2（2）。出边 354 条 → 196 个不同目标。177/177 都有入边。",
+    "宿主结构：17 个 TFunctionDeclaration，其中 7 个 Code 直接是 2Param（见 referenced_by）；17 个 TFunctionCall 的 Function 指回这些声明。TModernWarfarePlayerXPCalculatorDescriptor #50 → TFunctionCall #51–55（5 个函数：GameDuration/VictoryLevel/WinstreakMultiplier/Bonus/TotalXP）；TStrategicMapAutoResolveCalculatorDescriptor #113 → TFunctionCall #114–120（7 个：Moral/Cohesion/DeckValue/TypeValue/SupportBonus/PartialResult/Total）；TModernWarfareUnitDescriptorResource #113877 → TFunctionCall #113878/#113879/#113881/#113884/#113890（5 个函数：RangeIndexColor/Accuracy/AmmoCapacityIndexColor/Speed/FuelCapacityIndexColor）并另有 9 个直接 3Param 表达式字段。",
+    "公式重建一致（短名 / 内码一致读法）：#60 VictoryLevelXPEvaluator = `inGameDurationXP * inVictoryLevelMultiplier`；#73 TotalXPEvaluator = `(((victory + kills) + cp) + casualties) * multiplier`；#124 MoralEvaluator = `(first - second) * (max==<none> ? <none> : 1/max) * 1`；#147 TotalEvaluator = `clamp(partial, -5, 5)`（3Param IF 实现）；#113913 SpeedEvaluator = `(parSpeed/26.0)/parSpeedFakeFactor`；#113937 = `parNumber < 3`；#113900 = `(parNumber >= 0) & (parNumber < 3)`（`TConstantInteger #178` 的 Value 是 3）。按枚举内码（31=Mul、36=Lesser…）读，Intrinsic 与短名公式一致；旧稿所谓“把 Intrinsic 名字当运算导致乱码”正是 TRAN 下标误读造成的。",
+    "动作参数：6 个 2Param（#108478/#112727/#112729/#112733/#113280/#113292）全部为 `TPinnableValue(Radius) * TConstantFloat #109094(0.8)`，被 9 个 TActionCall.NamedParams[parRadius] 引用（#108478 ×3 个 AC、#113292 ×2）；5 个普通单位（Dana、ANZ_Pioniers、BM-24M、FlammPz_TO55、A7_Corsair_II）与 4 个 Fire_FireTest/WargameFireForTestIA 测试单位参与。",
+    "T-34-85M #19914 只可达 #108478（路径见 in_t34），可达对象 295；#108478 的 3 个 ActionCall 父分别是 #102856（T-34 与 Dana 共用 Fire_Incendie #34434）、#112357（ANZ_Pioniers）、#113268（Fire_FireTest1）。",
+    "RTTI：archive/shelved/reverse_engineering/re_rtti.txt:14110–14113 列出 TIntrinsicCall_1Param/2Param/3Param/NParam@Evaluable@Eugen；2522–2524 有 TUnaryIntrinsic/TIntrinsic/TBinaryIntrinsic（另一套通用 intrinsic 机制）。re_rtti.txt:14111 即 TIntrinsicCall_2Param@Evaluable@Eugen。",
+    "当前 state：data/editor/project.json 0 个 TIntrinsicCall_2Param、0 个 #108478/#108475；assemble_model.py 的 op 没有表达式类。docs/modules/03-visual.md 旧交叉计数 TActionCall.NamedParams 9 / TPinnableValue.Param0 6 / TConstantFloat 78 与本次一致（78 = Param0 TConstantFloat 7 + Param1 71）。",
+    "3Param 深档交叉核对（lead_errata_2026_12_21 依据）：TIntrinsicCall_3Param 124 个全部 `_ShortDatabaseName=BinopCall_\"[]\"`、raw Intrinsic=30；21 个宿主字段（12 个 TFunctionDeclaration 根字段 + TModernWarfareUnitDescriptorResource #113877 的 9 个直接字段）的公式全部还原为 IF(cond){then}ELSE{else}。RTTI：re_rtti.txt:14465 `TTernaryIntrinsic@Evaluable@Eugen`、:14477 `TIfThenElse@Evaluable@Eugen`。1Param #196 的 raw 37 按内码=round（#183/#197/#185 使用它）。这些支持 2Param raw 31–38/266–268 是内码而非 TRAN 下标，数值到语义：30 ifte, 31 Mul, 32 Greater, 33 Add, 34 Sub, 35 Div, 36 Lesser, 37 round, 38 Equal, 266 And, 267 GreaterEqual, 268 Or（推断）；未实测。"
+  ],
+  "sources": [
+    "docs/modules/DEEP_PLAN.md §2（深度档案字段标准）",
+    "data/reports/schema_reference.json → TIntrinsicCall_2Param（objects 177；4 props 全 177/177）",
+    "data/ndf/everything.ndfbin 只读解析（core/ndf.py、core/ndf_explore.py；126,019 对象 / 375 类）",
+    "docs/UNIT_SCHEMA.md:319（TIntrinsicCall_2Param | 177 | 4 | _ShortDatabaseName, Intrinsic, Param0, Param1）",
+    "docs/modules/03-visual.md:210、240-241、254（旧浅层交叉计数，与本次复核一致）",
+    "archive/shelved/reverse_engineering/re_rtti.txt:14110-14113（TIntrinsicCall_2Param@Evaluable@Eugen）、2522-2524（TBinaryIntrinsic 等）",
+    "docs/NDF_DATA_GRAMMAR.md §1/§3（TRAN 16,219 条、仅 263 条被引用；TransTableReference 是 TRAN 下标）",
+    "archive/research/rd_mod-src/development/mod/model_sources/ztz99a_chi/source/units/XJU9_J20_CHI.unit.wsd:1068-1072（WSD 文本形态的 `TIntrinsicCall_NParam ( Intrinsic : $/System/EvaluableIntrinsics/ToVector )`，证明 Intrinsic 命名空间）",
+    "docs/modules/deep/TPinnableValue.md、TConstantFloat.md、TActionCall.md（交叉计数 6 / 78 / 9 一致）",
+    "docs/SCRIPTING.md、docs/SCRIPT_DSL.md（查过：只讲 Python XYZ 场景脚本，无 NDF Evaluable 节点说明）",
+    "community 查过：archive/research/WGRD-Mod-Toolkit-src/Mod-SDK-Public/src/content/docs/parameters/effects.md（无 Intrinsic/BinopCall）；archive/research/rd_mod-src/development/docs/*.md 全量 grep 无 TIntrinsicCall_2Param；web_search IntrinsicOperatorDiv / EvaluableIntrinsics / BinopCall 无相关公开结果。",
+    "data/editor/project.json（0 个本类对象）与 core/assemble_model.py（op 无表达式构造）",
+    "docs/modules/deep/TIntrinsicCall_3Param.json / TIntrinsicCall_3Param.md（§1.2 枚举内码模型；lead_errata_2026_12_21 的依据；re_rtti.txt:14465 TTernaryIntrinsic、14477 TIfThenElse）"
+  ],
+  "tests": [
+    {
+      "id": "intr2_t01_which_field_drives_eval",
+      "status": "not_run",
+      "what": "在测试副本里验证引擎读哪个字段：对 VictoryLevelXPEvaluator #60 的 Code #76 保持操作数不变，仅把 `_ShortDatabaseName` 从 `BinopCall_\"*\"` 改成 `BinopCall_\"+\"`，Intrinsic 不动；用同一参数调用 TFunctionCall #52，比较结果是积还是和。再反向只把 #76.Intrinsic 的枚举内码从 31(Mul) 改成 32(Greater)（旧稿写作 TRAN 下标 31/32），SDN 不动。",
+      "result": "未运行；若短名决定运算，前者由积变和、反向结果不变。"
+    },
+    {
+      "id": "intr2_t02_parradius_multiplier",
+      "status": "not_run",
+      "what": "T-34-85M 的 DeathExplosionAmmo 烟链：复制 #108478 并让其 Param1 指向新克隆的常量 1.6（不要改共享 #109094=0.8），保留 T-34 的 #102856 使用新公式；触发死亡爆炸烟雾，比较烟球可见半径是否随 0.8→1.6 增大。",
+      "result": "未运行；预期半径约翻倍（若用户可观察，或不影响其它 5 个共享单位）。"
+    },
+    {
+      "id": "intr2_t03_ifte_3param_semantics",
+      "status": "not_run",
+      "what": "验证 3Param `BinopCall_\"[]\"` 是 IF(cond){then}ELSE{else} 而非数组索引：用 WinstreakMultiplierEvaluator #62 的 root #79（IF((inWinstreak/10+1)>2) then 2 else (inWinstreak/10+1)），在测试副本把 #79.Param1 的 2 克隆成 99、把比较阈值也改掉，喂 inWinstreak=0 与 30，看返回值是否走 then/else。",
+      "result": "未运行。"
+    },
+    {
+      "id": "intr2_t04_empty_constant_semantics",
+      "status": "not_run",
+      "what": "验证空 TConstant 的值：把 FuelCapacityIndexColorEvaluator #113927 中 `(parFuelCapacity/parAutonomy) >= <none>` 的 #160/TConstantInteger（0 属性）在测试副本换成新建的显式 0 的 TConstantInteger，比较两版输入边界（0、1×autonomy）下的结果是否一致；对 #194 TConstantFloat 做同法。",
+      "result": "未运行；预期 <none> 等价 0.0，但未证实。"
+    }
+  ],
+  "open_questions": [
+    "旧稿的“`Intrinsic` 的 TRAN 标签与 `_ShortDatabaseName` 错位”来自把枚举内码当 `n.trans` 下标。按 3Param 深档（124 个 raw 30 + 21 宿主 IF 公式）与 RTTI（TTernaryIntrinsic/TIfThenElse）交叉核对，数值更像 EvaluableIntrinsics 枚举内码：数值到语义：30 ifte, 31 Mul, 32 Greater, 33 Add, 34 Sub, 35 Div, 36 Lesser, 37 round, 38 Equal, 266 And, 267 GreaterEqual, 268 Or（推断）。该模型尚无导出的枚举表/反编译字段读取证据，仍需实测；引擎读 Intrinsic 还是短名见下一条。",
+    "引擎求值时到底读 `Intrinsic` 还是 `_ShortDatabaseName`，还是只把它当数据/调试名？RTTI 只给出类名（TIntrinsicCall_2Param@Evaluable@Eugen），看不到字段读取。需要测试 intr2_t01。",
+    "空 TConstantInteger #160 / TConstantFloat #194（均 0 属性）是否求值为 0；若是，公式中所有 `<none>` 就是 0（例如 RangeIndexColor 下界、maxBattalionMoral=0 分支）。未实测（intr2_t04）。",
+    "3Param `BinopCall_\"[]\"` = 三目 IF(cond){then}ELSE{else}（3Param 深档已按 21 宿主公式 + RTTI TTernaryIntrinsic/TIfThenElse 交叉核对）；1Param `BinopCall_\"[]\"` 很可能是 `round(partialEvaluation)`（枚举内码 37=round，未实测）——来自 3Param 深档对 #196（唯一 1Param，raw 37，用于 #183/#197/#185）的交叉核对。",
+    "unsigned/int/float 的隐式转换与比较规则（例如 unsigned×float、int 除法、round 的作用对象）没有从运行中验证；目前仅按 AST 结构重建小学数学式。",
+    "TRAN 里叫 IntrinsicOperatorAnd/GreaterEqual/Or 的字符串只被图形/UI 字段当枚举名用；但在枚举内码模型下，本类的 266/267/268 正是 And/GreaterEqual/Or（推断）。TRAN 字符串池与 EvaluableIntrinsics 枚举内码如何对应，尚无导出的枚举表。",
+    "除已找到的 3 个宿主族（17 函数 / 资源直接表达式 / TActionCall）外是否还有隐藏引用者：在 everything.ndfbin 全库解析中 177 个都有入边且无 top-level，静态图内没有遗漏；其它 .ndfbin 文件不在本库中，不排除。"
+  ],
+  "dossier_author": "deep-intrinsic2",
+  "updated": "2026-12-21",
+  "lead_errata_2026_12_21": {
+    "date": "2026-12-21",
+    "origin": "lead 补充任务；由 deep-intrinsic3 的 TIntrinsicCall_3Param 深档交叉核对支持",
+    "old_claim": "旧稿称 `Intrinsic` 解析出的 TRAN 名与 `_ShortDatabaseName` 不吻合、10 对全错位，并说“以 `_ShortDatabaseName` 为准、`Intrinsic` 只是必须成对复制的 token”。",
+    "verdict": "“TRAN 名错位”是误读。`Intrinsic` 的数值是 EvaluableIntrinsics 枚举内码，不是 TRAN 下标；n.trans[31] 等只是另一套 TRAN 字符串标签（31=ifte、36=IntrinsicOperatorDiv…），与字段语义无关。2Param 的 `_ShortDatabaseName` 与 `Intrinsic` 数值语义其实一致。",
+    "new_interpretation": "按 3Param 深档：124 个 3Param 全部 `_ShortDatabaseName=BinopCall_\"[]\"`、raw Intrinsic=30，21 个宿主字段的公式全部是 IF(cond){then}ELSE{else}（ifte）；RTTI 有 TTernaryIntrinsic 与 TIfThenElse。把 2Param 的 10 种数值、1Param #196 的 37 一起看，数值序列完全吻合 EvaluableIntrinsics 枚举内码。",
+    "numeric_to_semantics": "数值到语义：30 ifte, 31 Mul, 32 Greater, 33 Add, 34 Sub, 35 Div, 36 Lesser, 37 round, 38 Equal, 266 And, 267 GreaterEqual, 268 Or（推断）",
+    "evidence": [
+      "3Param 深档：124 个 3Param 全 raw Intrinsic=30；21 个宿主字段（12 个 TFunctionDeclaration 根字段 + TModernWarfareUnitDescriptorResource #113877 的 9 个直接字段）的公式全部按 IF(Param0){Param1}ELSE{Param2} 还原（GameDuration #57→#74、Winstreak #62→#79、Bonus #67→#81、SupportBonus #139→#164/#181、Total #147→#173/#185、RangeIndexColor #113894→#113930、Accuracy #113899→#113933、AmmoCapacity #113904→#113940、FuelCapacity #113927→#113972 与 9 个 token/index 字段）。",
+      "RTTI：re_rtti.txt:14465 `TTernaryIntrinsic@Evaluable@Eugen`、:14477 `TIfThenElse@Evaluable@Eugen`。",
+      "1Param #196（唯一实例，raw 37）在 #183、#197、#185 中使用；按内码 37=round，与 3Param 的 30=ifte、2Param 的 31–38/266–268 同属一套序列。",
+      "旁证：n.trans[266–268] 是 CalqueArray_Objective/Labels/2DInterface_InGame 图层名，n.trans[280–282] 的 IntrinsicOperatorAnd/GreaterEqual/Or 被图形/UI 字段当别的枚举用；TRAN 是全局字符串池，不是本字段的语义表。",
+      "2Param 自身 10 种 (short name, numeric) 配对：<→36、*→31、&→266、==→38、>=→267、/→35、>→32、+→33、-→34、|→268，全部落入上述内码序列；短名与内码语义一致。"
+    ],
+    "confidence": "高可信推断，未实测（没有导出的 EEvaluableIntrinsics 枚举表/反编译字段读取证据；status 仍为 needs_test）",
+    "changed_in_this_errata": [
+      "what_it_does 末尾 ⚠ 句：改为枚举内码解释并引用本对象",
+      "key_fields.Intrinsic 的 meaning / typical / edit_tip：改为内码配对与数值到语义",
+      "key_fields._ShortDatabaseName.edit_tip：去掉“按 Intrinsic 英文名”说法",
+      "pitfalls[0]：改为枚举内码说明",
+      "open_questions[0]：改为新解释与未实测项；open_questions[3]（1Param）与 [5]（And/Or names）同步",
+      "evidence[3] 与 evidence[6]：更正 TRAN 名读法；追加 3Param 深档交叉证据",
+      "tests[0]：31/32 改称枚举内码 31(Mul)/32(Greater)",
+      "1Param #196：由“括号分组”改为“很可能是 round(partialEvaluation)（枚举内码 37=round，未实测）”，来自 3Param 深档交叉核对",
+      "MD 顶部 errata 小节、§1、§2.1/§2.2、§7、§9、§10、附录 B 同步",
+      "顺带同步 3Param 深档指出的 2 处事实校正：TGetFromContext_Float 9 名字（parOptics）与 Code 根 9/7/1 计数"
+    ],
+    "status_unchanged": "needs_test",
+    "source_dossier": "data/modules/deep/TIntrinsicCall_3Param.json / docs/modules/deep/TIntrinsicCall_3Param.md §1.2",
+    "related_corrections_from_3param_dossier": [
+      "TGetFromContext_Float：旧稿按 Name 列 8 个名字（parStabilizer×2）；按 _ShortDatabaseName 是 9 个名字，新增 parOptics（#114009 的 Name 仍写 parStabilizer，哪一字段权威待测）。已改 key_fields.Param0.typical 与 MD 表。",
+      "TFunctionDeclaration.Code 根计数：旧稿称其余 10 个都是 3Param；实测 9 个 Code=3Param + 7 个 Code=2Param + 1 个 Code=TConstantInteger #160（#136 TypeValueEvaluator）。已改 relations.referenced_by 与 MD §3/§4。"
+    ]
+  },
+  "lead_errata_2026_12_22": "E-004（docs/modules/DEEP_ERRATA.md）：Variability raw29 是 IMPR[29] $/Variability/Fx 不是 TRAN[29] System；Intrinsic raw 30-35/37/182 是 IMPR import slots 指向 $/System/EvaluableIntrinsics/*（不是内码/TRAN下标）。语义名不变，写回须用 import slot。"
+}

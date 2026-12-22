@@ -1,0 +1,797 @@
+{
+  "class": "TUnitListCompanyModuleDescriptor",
+  "title_zh": "公司单位列表模块（UnitListCompany）：编成规模 / 间距 / 合并半径",
+  "status": "needs_user",
+  "confidence": "确定",
+  "confidence_note": "结构面确定：类 id 156、7 个声明属性（prop 973-979）、7 个实例的全部字段值、2,227 条入边/7 条出边、共享计数、T-34 链、工厂/移动类型分布均由 data/ndf/everything.ndfbin（126,019 对象/375 类/1,996 属性）本轮只读重算，并与 schema_reference / class_schema_all 交叉一致；EXE 反射字符串与 RTTI 可复核。玩法语义（CompanyMergeRadius 的判定、EspaceEntreMembreCompany 的换算、ToSpawn/Max 对生成数的作用、CanBeSupplied 的后果、PorteurDescriptor 的 GFx 表现）只有 Toolkit 字段表（4 行）与 rd_mod 的间接/相邻实测，没有受控实机结论 → status=needs_test。",
+  "summary": "每个公司（Company_*，TUniteDescriptor）的 `Modules[0]` 直挂参数块，**不是成员名单**。它给 7 个属性：ControllerName、PorteurDescriptor、CompanyMergeRadius、NbUniteInCompagnieToSpawn（全库=1）、NbUniteInCompagnieMax（1/2/4）、EspaceEntreMembreCompany、CanBeSupplied；全库 2,227 家公司共用 **7 个** TUnitListCompanyModuleDescriptor（2,204 个地面单位公司 + 23 个 FOB 公司）。成员列表是运行时 C++ UnitList 容器（D9AD40 发布），NDF 里没有 `UnitList` 字段。",
+  "what_it_does": "在对象图里：`TUniteAuSolDescriptor.Modules[\"CompanyUnit\"]` → TModuleSelector → `TCompanyUnitModuleDescriptor.CompanyDescriptor` → `Company_<...>`（TUniteDescriptor）。每个公司（2,227/2,227）的 `Modules` 槽 0 永远是 key=`UnitListCompany`、值 = 一个 TUnitListCompanyModuleDescriptor；它直挂、没有 TModuleSelector 包裹（全库 10,918 个 selector 中 ControllerName=`UnitListCompanyController` 的 = 0；入边扫描 0 条来自 Default/Filter）。所以它是「公司级」而不是「单位级」的模块：地面单位本体与 FOB 单位本体都不挂它。\n本类只声明 7 个属性（prop 973–979），没有任何列表/数组字段：ControllerName（分派键，全为 UnitListCompanyController）、PorteurDescriptor（7 个模板全指同一个 TGfxDescriptorPorteur #81168 `GfxPorteurCompany`）、CompanyMergeRadius（合并距离）、NbUniteInCompagnieToSpawn（生成/初始数，全库恒 1）、NbUniteInCompagnieMax（允许的公司规模上限，1/2/4）、EspaceEntreMembreCompany（成员间距，FOB 不写）、CanBeSupplied（仅 6 个模板写 True，固定翼模板不写）。\n运行时它对应 C++ 类 `TUnitListCompanyModule` 与逻辑数据 `TModernWarfareUnitLogicUnitListCompanyModuleData`（RTTI）；rd_mod FPV 通过 company vtable 0x19bf314 找到该运行期模块，用 D9AD40 把新单位插入它的成员列表；FPV 还记录原生拆分消息 DB4133 要求单位已在来源 UnitList 里，否则会被跳过。→ **NDF 里没有 UnitList 成员表可改**，引擎/脚本在部署、合并、拆分时维护它。\n覆盖面：7 个模板被 2,227 家 TUniteDescriptor 公司引用（2,204 个 TUniteAuSolDescriptor 所属公司 + 23 个 Building_FOB_*），无其它入边。7 个模板的使用量：#58979 1,520、#77119 279、#74508 247、#59731 142、#81099 23、#74909 15、#113253 1。7 个模板本身都没有 ClassNameForDebug / _ShortDatabaseName / DescriptorId，top=False，只能按类+#id 或经公司 Modules 到达。",
+  "how_to_use": "① 读链：`Unit_T34_85M #19914 → Modules[\"CompanyUnit\"] #28610 → #41577 → CompanyDescriptor #53657 (Company_T34_85M) → Modules[0] \"UnitListCompany\" → #58979`。在 `/unit` 页打开公司 #53657 → 点 `UnitListCompany` 模块；本类 7 个对象没有调试名，面包屑只能显示「类名 #id」。\n② 改已有单位：7 个模板全共享（#58979 1,520 家），**不能原地改**；先 clone 模板（rd_mod 风格：`e.clone(cm[\"UnitListCompany\"][\"ref\"], \"company-list\")`，再 `cm[\"UnitListCompany\"]=ref(clone)` 并写回公司），然后只改 clone 上的字段。若还要改 PorteurDescriptor 目标，连 #81168 一起 clone 后改指针。只 clone 公司而不 clone ULC，改公司其他槽不会串，但改 ULC 字段会串到 1,520 家。\n③ 新建单位/公司：沿用与单位 archetype 相同的模板做 donor：坦克/车辆/步兵主战 = #58979（1/4/26000/4000/True）；固定翼 = #77119（1/1/19500/8000/无 CanBeSupplied）；直升机 = #74508（1/2/19500/8000/True）；指挥直升机 = #74909（1/1/19500/8000/True）；指挥/单件/舰船 = #59731（1/1/26000/4000/True）；FOB = #81099（1/1/5720/无 spacing/True）；特殊 4 台补给卡车 = #113253（HEMTT_E3 用，19500/4000）。克隆公司本身、其 selector+Default 和 ULC 以后按字段 patch。\n④ 字段→改法：首生数/上限改 `NbUniteInCompagnieToSpawn` / `NbUniteInCompagnieMax`；合并距离改 `CompanyMergeRadius`；成员间距改 `EspaceEntreMembreCompany`；补给开关改 `CanBeSupplied`；`ControllerName` 不动；`PorteurDescriptor` 一般不动。全部数值是 raw，单位换算未验证（推测同位置字段 ÷ ~74.2857 → m）。\n⑤ 改前检查：`core/ndf_explore.py object <单位>` / `refs` 或自写只读脚本；入边统计只要看 `TUniteDescriptor.Modules`（2,227 条）即可。改后跑 `assemble_model.py check` 一类校验 & 原库对照；不要在 `TAllUnits.PlayableUnits` 里找公司/ULC（它们只列 unit）。",
+  "key_fields": [
+    {
+      "name": "ControllerName",
+      "type": "TableString",
+      "fill": "7/7 实例 (2,227/2,227 公司)",
+      "meaning": "直挂模块的控制器分派键（字符串池 #19793）。7 个实例全部 = `UnitListCompanyController`。因为 UnitListCompany 不走 TModuleSelector，这是引擎把该描述符绑到运行期 `TUnitListCompanyModule` 实现的唯一键。EXE 有 `UnitListCompanyControllerName` / `UnitListCompanyModuleName` 两个注册名。",
+      "typical": "`UnitListCompanyController`（7/7 唯一值；2,227 家公司）",
+      "edit_tip": "保持原值。全库没有第二个取值的样本；改了没有原版可参照，可能加载/绑定失败。克隆时原样复制。"
+    },
+    {
+      "name": "PorteurDescriptor",
+      "type": "ObjectReference → TGfxDescriptorPorteur",
+      "fill": "7/7；目标全为 #81168",
+      "meaning": "指向 GFx「porteur（载体）」配置 #81168 `GfxPorteurCompany`。它不是模型/mesh/LOD，也没有任何 ObjectReference 出边；#81168 仅写 `_ShortDatabaseName=\"GfxPorteurCompany\"`，4 个可选 Bool（CreeSoundSlot/AlwaysTeleportASAP/PlaqueSurLeSol/AligneSurLeSol）全缺，是 14 个 TGfxDescriptorPorteur 中唯一缺 CreeSoundSlot 的。WSD 文本导出里写作 `PorteurDescriptor : t09 = &\"GfxPorteurCompany\"`（按短名引用）。",
+      "typical": "#81168 ×7；#81168 的入边总数也恰为 7（全来自本类 7 个模板）。",
+      "edit_tip": "#81168 是 7 模板共享的叶子；要改它（加 Bool 或换实现）必须 clone #81168（或另一个 TGfxDescriptorPorteur 模板的克隆）后改本字段。不要把它当模型描述符，也不能靠它换外观。GFx 表现（选择标记/地面贴片/音槽）未验证。"
+    },
+    {
+      "name": "CompanyMergeRadius",
+      "type": "Float32",
+      "fill": "7/7 实例",
+      "meaning": "连队合并距离（Toolkit units.md §Command and company：company-merging distance）。是否直接等于两家 CanMerge 公司可合并的最大间距、是否含 UI 选取距离，未实测。",
+      "typical": "26000.0 → 1,662 家（#58979 1,520 + #59731 142，含 T-34）；19500.0 → 542（#74508 247 + #74909 15 + #77119 279 + #113253 1）；5720.0 → 23（#81099 FOB）。",
+      "edit_tip": "raw Float32。若按位置字段的 ÷74.2857 换算，约 350 m / 262.5 m / 77 m——只是量级假设，未验证。改前 clone ULC；只影响引用该 clone 的公司。"
+    },
+    {
+      "name": "NbUniteInCompagnieToSpawn",
+      "type": "Int32",
+      "fill": "7/7 实例",
+      "meaning": "公司生成时一次生成多少单位（Toolkit：initial company size）。全库恒 1。rd_mod 歼-20 案同时把 ToSpawn+Max 改成 4/4 后出现 4 架、恢复 1/1 后正常；从未单独隔离过这一个字段。",
+      "typical": "1（7/7 模板、2,227/2,227 公司，唯一值；原版没有 0/2/4 的样本）。",
+      "edit_tip": "原版无非 1 样本。要改每卡数量必须 clone 再测，并同时看 Max（ULC-T2）。不要因字段名写 ToSpawn 就断定「一张 T-34 卡只生 1 台」；原版 T-34 公司是 1/4。"
+    },
+    {
+      "name": "NbUniteInCompagnieMax",
+      "type": "Int32",
+      "fill": "7/7 实例",
+      "meaning": "公司允许的最大单位数（Toolkit：allowed company size）。按 archetype：主战车/步兵等 4；直升机 2；固定翼、指挥单件、FOB 为 1。若它驱动初始部署数量，就能解释 T-34 的 1/4 = 4 台；待 ULC-T2 验证。",
+      "typical": "4 → 1,521 家（#58979 1,520 + #113253 1）；2 → 247（#74508）；1 → 459（#59731 142 + #74909 15 + #77119 279 + #81099 23）。",
+      "edit_tip": "raw Int32。与 `ModernWarfareOrderable.CanMerge` 不联动（交叉表 Max4/True 1,497、Max4/False 24、Max2/True 246、Max2/False 1、Max1/True 42、Max1/False 417），不要只改一侧就期望改变「合并」行为。"
+    },
+    {
+      "name": "EspaceEntreMembreCompany",
+      "type": "Float32",
+      "fill": "6/7 实例（仅 #81099 缺）",
+      "meaning": "公司成员之间的间距（Toolkit：distance between company members）；很可能是出生/行进队形中成员中心距。23 个 FOB 的模板 #81099 没写该字段。",
+      "typical": "4000.0 → 1,663 家（#58979、#59731、#113253）；8000.0 → 541 家（#74508、#74909、#77119）；缺 → 23 家（#81099 FOB）。",
+      "edit_tip": "raw Float32；若同 ÷74.2857 约 53.8 m / 107.7 m（未验证）。未写≠0：不要给 FOB 补默认；要改必须 clone 对应模板再测（ULC-T4）。"
+    },
+    {
+      "name": "CanBeSupplied",
+      "type": "Bool",
+      "fill": "6/7 实例（仅 #77119 缺）",
+      "meaning": "字面「能被补给」的开关：除固定翼模板外 6 个模板均为 True；279 家固定翼公司用 #77119 省略。Toolkit 没有解释。rd_mod FPV 曾对单机直升机 clone 设 False（同时把 CanAskForSupply/CanGoGetSupply 等命令关掉）。是否真的控制「接受补给车补给」未验证。",
+      "typical": "True → 1,948 家公司（6 个模板）；缺 → 279 家（固定翼 #77119）。全库没有 False。",
+      "edit_tip": "只写 True；缺省在引擎里的默认值未知（可能等同 False）。用 clone 改，不要碰共享模板；测试按 ULC-T5。"
+    }
+  ],
+  "relations": {
+    "references": [
+      "TGfxDescriptorPorteur — `PorteurDescriptor` ×7/7 → #81168（`GfxPorteurCompany`）；这是本类唯一 ObjectReference 出边（7 条）。#81168 的入边总数也是 7、全部来自本类 7 个模板；它只有 `_ShortDatabaseName` 一个字段（4 个 Bool 全缺，是 14 个 TGfxDescriptorPorteur 中唯一缺 CreeSoundSlot 的）。",
+      "（无其它 ObjectReference 出边；ControllerName 是内联 TableString；7 个对象没有 DescriptorId/_ShortDatabaseName/ClassNameForDebug，top=False）"
+    ],
+    "referenced_by": [
+      "TUniteDescriptor.Modules — 2,227 条边 / 2,227 个不同源对象（全部是 Company_* 公司）；每条都是 `Modules[0]`、key=`UnitListCompany`（2,227/2,227 无例外）。全库所有对象的 ObjectReference 值逐层扫描（List/Map/MapList 递归）：无 TModuleSelector / TModuleSelectorFilter / 其它类引用。",
+      "7 个模板的入度：#58979 1,520；#77119 279；#74508 247；#59731 142；#81099 23；#74909 15；#113253 1。",
+      "间接：2,227 家公司各经 TCompanyUnitModuleDescriptor.CompanyDescriptor 1:1 对应 2,227 个单位（2,204 TUniteAuSolDescriptor + 23 Building_FOB_*）。ControllerName=`UnitListCompanyController` 的 TModuleSelector = 0 个。",
+      "不被 TAllUnits.PlayableUnits / TShowRoomDeckSerializer.PactUnitIds / TModuleSelector.Default 引用（那些列的是 unit，不是公司或 ULC）。"
+    ],
+    "in_t34": "Unit_T34_85M #19914 → Modules[\"CompanyUnit\"] = selector #28610（Default #41577）→ TCompanyUnitModuleDescriptor #41577 的 CompanyDescriptor = #53657 Company_T34_85M → Modules[0] key \"UnitListCompany\" → TUnitListCompanyModuleDescriptor #58979 = {ControllerName=\"UnitListCompanyController\", PorteurDescriptor→#81168 GfxPorteurCompany, CompanyMergeRadius=26000.0, NbUniteInCompagnieToSpawn=1, NbUniteInCompagnieMax=4, EspaceEntreMembreCompany=4000.0, CanBeSupplied=True}。#58979 同时被 1,520 家公司共用（含 T-34、M1A1_Abrams、2K22_Tunguska、Challenger_1 等）。"
+  },
+  "pitfalls": [
+    "**没有 UnitList 字段**：声明只有 7 个属性（ControllerName、PorteurDescriptor、CompanyMergeRadius、NbUniteInCompagnieToSpawn、NbUniteInCompagnieMax、EspaceEntreMembreCompany、CanBeSupplied）。成员名单是运行时 C++ `UnitList` 容器（FPV：vtable 0x19bf314 的模块，D9AD40 插入；拆分 DB4133 要求已在来源 UnitList 里）；不要在 NDF 里找 `UnitList`、不要自造字段。旧浅层 05 的「UnitListCompany 的成员列表」与 UNIT_PARSING_HANDOFF 的「公司队列」都是不准确说法。",
+    "**7 个模板全库共享**：2,227 家公司只引用 7 个对象（#58979 一家占 1,520）。原地改任一字段会立刻影响所有引用公司；必须 clone ULC 并改公司 `Modules[0]` 的指针。只 clone 公司本体不会让 ULC 变成私有。",
+    "**直挂、不走 selector**：2,227 条入边全部是 `TUniteDescriptor.Modules`；没有任何 TModuleSelector 的 ControllerName 是 `UnitListCompanyController`（全库 selector 10,918 个里 0 个），入边也没有来自 Default/Filter 的。不要照抄 Label/StateEngine 的「selector→Default」三层结构来放它；原版是 company.Modules[\"UnitListCompany\"] 直接指描述符。",
+    "**槽位固定但按 key 读**：2,227 家公司里 UnitListCompany 永远是 `Modules[0]`（0 基）；但其它槽的顺序会变（例如 TransporterCompany 插在 Label 前时，Label 变序号 2）。找它请用 key，不要硬编码下标。",
+    "**别混用 archetype 的模板**：主战 #58979（1/4/26000/4000/True）；直升机 #74508（1/2/19500/8000/True）；固定翼 #77119（1/1/19500/8000/无 CanBeSupplied）；指挥直升机 #74909（1/1/19500/8000/True）；指挥/舰船 #59731（1/1/26000/4000/True）；FOB #81099（1/1/5720/无 spacing/True）；HEMTT_E3 #113253（1/4/19500/4000/True）。用 T-34 的模板给飞机会出多机/错误编成（J20 案）。",
+    "**缺字段不是 0/False**：#81099（23 FOB）缺 EspaceEntreMembreCompany；#77119（279 固定翼）缺 CanBeSupplied。不要「补齐」成主战模板的值；要补也应先 clone 该模板并实验。",
+    "**Max 与 CanMerge 是两份独立数据**：交叉表（公司数）Max4/CanMergeTrue 1,497、Max4/False 24、Max2/True 246、Max2/False 1、Max1/True 42、Max1/False 417。#58979 里 CanMerge=False 的 24 家恰是 24 个 Label.IsCommandementUnit=True 的指挥班；#59731 里 CanMerge=True 的 19 家恰是 19 艘非指挥船；#81099 的 23 个 FOB Max=1 但 CanMerge=True。别根据 Max=1 判断不能合并，也别只改 Max 就期待合并/拆分的 UI 变化。",
+    "**ToSpawn 全库为 1，别望文生义**：J20 是把 `NbUniteInCompagnieToSpawn` 与 `NbUniteInCompagnieMax` 一起从 1/1 改成 4/4 才出现 4 架（恢复 1/1 正常）；未隔离哪个字段负责初始数。T-34 是 ToSpawn=1/Max=4，不等于一张卡只生 1 台。改一个数前先做 ULC-T2。",
+    "**PorteurDescriptor 不是模型**：#81168 是 `TGfxDescriptorPorteur`（GFx porteur 配置、无 mesh/对象引用），全类共享、只写 `_ShortDatabaseName=\"GfxPorteurCompany\"`，而且是 14 个 TGfxDescriptorPorteur 中唯一缺 CreeSoundSlot 的（4 个 Bool 全缺）。它挂在所有 7 个模板上 → 动它会影响 2,227 家公司；要改必须先 clone #81168 并改本类指针。别和 TPositionModuleDescriptor.GfxDescriptorPorteur / TGroupeCombat.GfxPorteur 等混淆。",
+    "**数值单位未定**：CompanyMergeRadius / EspaceEntreMembreCompany 是 raw Float32。Toolkit 只说 distance；按位置字段 ÷74.2857 的换算只是推算（26000≈350 m、19500≈262.5 m、5720≈77 m；4000≈53.8 m、8000≈107.7 m），不要写进代码当常量。",
+    "**本类的 7 个对象没有调试名**：没有 ClassNameForDebug、_ShortDatabaseName、DescriptorId；`/unit` 面包屑只能类名+#id。要定位用公司 Modules[0] 或直接 id（7 个：58979、59731、74508、74909、77119、81099、113253）。",
+    "**#113253 的唯一用户是未启用/隐藏单位**：Unit_HEMTT_E3 #113400 的 ShowInMenu=[False×5]、不在 TAllUnits.PlayableUnits（2,225 项）、MaxDeployableAmount=[0×5]、缺 ProductionYear/MaxPacks/UnitTypeTokens。它用 Max=4、MergeRadius=19500（不是 #58979 的 26000）、Espace=4000。不要把它当「普通补给卡车模板」照抄。",
+    "**#59731 不是纯指挥模板**：142 家里 123 家是 IsCommandementUnit，另 19 家是能 CanMerge 的舰船（Chamsuri/Komar/Osa/Tarantul_III 等）。#58979 也不纯是地面：有 2 个 UnitMovingType=9（Unit_LCM_8、Unit_Type_068_Yuqing）。按 archetype 选 donor 时别看类名拍脑袋。",
+    "**别把它当 TCompanyUnitModuleDescriptor**：后者（2,227 实例、2 属性 CompanyDescriptor+ControllerName）是单位→公司的链接；本类（7 实例、7 属性）是公司上的「单位列表」参数块。两者缩写相近（CU vs ULC），README/脚本注释要分清。",
+    "**不要放进单位本体的 Modules**：2,204 个 TUniteAuSolDescriptor 的 Modules 里 0 个 UnitListCompany；它只在公司（TUniteDescriptor）上。也不要在 `TAllUnits.PlayableUnits` / `PactUnitIds` 里添加公司或 ULC。"
+  ],
+  "evidence": [
+    "类计数（data/ndf/everything.ndfbin，本日重算）：class_id=156，类名 TUnitListCompanyModuleDescriptor 恰 7 个实例：#58979、#59731、#74508、#74909、#77119、#81099、#113253。声明属性 7 个（prop id 973–979）：ControllerName(TableString)、PorteurDescriptor(ObjectReference)、CompanyMergeRadius(Float32)、NbUniteInCompagnieToSpawn(Int32)、NbUniteInCompagnieMax(Int32)、EspaceEntreMembreCompany(Float32)、CanBeSupplied(Bool)。type 与 data/schema/unit_schema/class_schema_all.json、旧 bigmek class_schema.json 一致。",
+    "填充：ControllerName 7/7、PorteurDescriptor 7/7、CompanyMergeRadius 7/7、NbUniteInCompagnieToSpawn 7/7、NbUniteInCompagnieMax 7/7、EspaceEntreMembreCompany 6/7（缺 #81099）、CanBeSupplied 6/7（缺 #77119）。schema_reference.json 同：objects=7，used 7/7/7/7/7/6/6，fill 1.0/0.857。",
+    "7 实例全值：\n #58979: UnitListCompanyController | #81168 | 26000.0 | 1 | 4 | 4000.0 | True\n #59731: UnitListCompanyController | #81168 | 26000.0 | 1 | 1 | 4000.0 | True\n #74508: UnitListCompanyController | #81168 | 19500.0 | 1 | 2 | 8000.0 | True\n #74909: UnitListCompanyController | #81168 | 19500.0 | 1 | 1 | 8000.0 | True\n #77119: UnitListCompanyController | #81168 | 19500.0 | 1 | 1 | 8000.0 | (CanBeSupplied 缺)\n #81099: UnitListCompanyController | #81168 | 5720.0 | 1 | 1 | (缺) | True\n #113253: UnitListCompanyController | #81168 | 19500.0 | 1 | 4 | 4000.0 | True",
+    "公司侧取值分布（2,227 家）：CompanyMergeRadius 26000→1,662 / 19500→542 / 5720→23；NbUniteInCompagnieToSpawn 1→2,227；NbUniteInCompagnieMax 4→1,521 / 2→247 / 1→459；EspaceEntreMembreCompany 4000→1,663 / 8000→541 / 缺→23；CanBeSupplied True→1,948 / 缺→279；ControllerName=UnitListCompanyController 与 PorteurDescriptor=#81168 均 2,227/2,227。",
+    "入边：全库所有对象的 ObjectReference 值逐层扫描（List/Map/MapList 递归）。7 个 ULC 入边合计 2,227，2,227 个不同源；全部来自 TUniteDescriptor.Modules（class TUniteDescriptor，2,227 个源，均为 Company_*）。每条都在 Modules 的第 0 槽（key `UnitListCompany`，2,227/2,227）；没有来自 TModuleSelector.Default / TModuleSelectorFilter.Descriptor / 其它类的边。",
+    "无 selector：全库 10,918 个 TModuleSelector 的 ControllerName 里 `UnitListCompanyController` 出现 0 次；字符串 `UnitListCompanyController` 只被 7 个本类实例的 ControllerName 用（字符串池 19793）。字符串 `UnitListCompany`（池 15211）只作 Modules 的 key。类 156 之外没有类名含 UnitList；全库 1,996 个属性名中带 UnitList 的只有 TIASkirmishDescriptor.MissionAndUnitList_OnlyForTest（AI 反回归，无关）。",
+    "出边：7 个 ULC 各 1 条 ObjectReference 出边，全部 PorteurDescriptor → #81168（TGfxDescriptorPorteur）。#81168 的入边恰为 7 条，全部来自这 7 个 ULC（无旁支）。#81168 仅有 `_ShortDatabaseName=\"GfxPorteurCompany\"`；TGfxDescriptorPorteur 共 14 实例、5 属性，全部 819 条入边/439 个源中这 7 条来自本类（TGfxDescriptorPorteur 深档）。",
+    "7 模板的消费者（经 company→CompanyUnit→selector 反查 2,227→2,227）：#58979 1,520 家全为 TUniteAuSolDescriptor（Factory 8:398、13:323、6:294、9:231、10:198、3:64、12:12；UnitMovingType 5:481、1:372、3:258、8:231、7:127、2:49、9:2）；#59731 142（Factory 3:112、12:30；moving 5:35、3:34、9:30、8:27、7:16）；#74508 247（Factory 11:167、10:45、3:27、12:8；全 moving 6）；#74909 15（Factory 3:15；全 moving 6）；#77119 279（Factory 7:264、12:15；全 moving 6）；#81099 23（全 Building_FOB_*，无 UnitMovingType）；#113253 1（Unit_HEMTT_E3，Factory 9、moving 3）。合计 2,204 TUniteAuSolDescriptor + 23 FOB。",
+    "语义分布：Label.IsCommandementUnit=True 的公司：#58979 24、#59731 123、#74508 1、#74909 15（#58979 的 24 家 CanMerge=False 正是这 24 个指挥班；#59731 的 123 家 CanMerge=False，另 19 家 CanMerge=True 全为非指挥船）。Label.IsTransporter=True：#58979 215、#74508 72。Label.IsPlane=True 279=#77119；IsBuilding+IsSupply 23=#81099。",
+    "Max × CanMerge 交叉表（2,227 家）：(4,True)=1,497、(4,False)=24、(2,True)=246、(2,False)=1、(1,True)=42、(1,False)=417；CanSplitCompany 与 CanMerge 在 2,227/2,227 上完全相同。其中 #74508 唯一 CanMerge=False 是 Unit_MI_4AVPK；#81099 的 23 个 FOB Max=1 却 CanMerge=True。",
+    "其他模块槽（同一批公司）：#81099 的 23 家 FOB 只有 7 槽（UnitListCompany/Label/GroupableUnit/StateEngine/ModernWarfareOrderable/IAStratModule/Selection），无 TargetManager、无 UnitMovingType；其余模板的公司均为 8 或 9 槽（#58979 里 LinkToDistrict 372、TransporterCompany 215；#74508 里 TransporterCompany 72；#77119 里 Airplane 279）。（公司槽结构见 TCompanyUnitModuleDescriptor / TUniteDescriptor 深档）",
+    "T-34 链：Unit_T34_85M #19914 → Modules[\"CompanyUnit\"] selector #28610 → Default #41577 → CompanyDescriptor #53657 Company_T34_85M（TUniteDescriptor；5 字段；UnitMovingType=5；8 个 Modules：UnitListCompany #58979、Label #70656、TargetManager #58981、StateEngine #58982、ModernWarfareOrderable #58983、GroupableUnit #58984、IAStratModule #21184、Selection #20882）→ Modules[0] = TUnitListCompanyModuleDescriptor #58979（7 个值见上）→ PorteurDescriptor #81168。",
+    "共享：7 个模板有 4 个属性组合完全一致（#58979/#59731 均 26000/1/…/4000/True 仅 Max 不同；#74508/#74909/#77119 均 19500/1/…/8000，仅 Max 与 CanBeSupplied 不同）。所有 7 个都是 top=False；没有 ClassNameForDebug / _ShortDatabaseName / DescriptorId。",
+    "RTTI（archive/shelved/reverse_engineering/re_rtti.txt）：L9179 `TUnitListCompanyModuleDescriptor@IA@Eugen`、L9180 `TUnitListCompanyModule@IA@Eugen`、L9184 `TCommonGameplayUnitModuleIATo3D<TModernWarfareUnitLogicUnitListCompanyModuleData>`、L14037 `TModernWarfareUnitLogicUnitListCompanyModuleData@Eugen`。→ 有独立的运行期 module 与 logic-data 类。",
+    "EXE（data/orig/WarGame3.exe.orig）可见字符串：0x22699468 `...UnitListCompanyControllerName...`（Controller 名表）、0x22727484 `...UnitListCompanyModuleName...`（模块名表）、0x22860384 起的反射字段序列 `TUnitListCompanyModuleDescriptor | PorteurDescriptor | CompanyMergeRadius | NbUniteInCompagnieToSpawn | NbUniteInCompagnieMax | EspaceEntreMembreCompany | CanBeSupplied`（无 ControllerName——基类字段；与 NDF 7 属性对应）、0x28313133/0x28313189 RTTI 类型名、0x28313502/0x29004459 `TModernWarfareUnitLogicUnitListCompanyModuleData`。另 Lua 侧名单（0x26808276 附近）出现 `NbUniteInCompagnieMax`，与 `Factory|ShowInMenu|ActualShowInMenu|...` 等卡面字段同表。",
+    "rd_mod J20 实测（非本档 tests）：archive/research/rd_mod-src/model.md L334；tank_model_creation.md L171；development/logs/2026-12-08-model-refinement.md L116–118；development/archive/local-investigations/v1.1.0-dev.1/development/build/modeling/j20/README.md L31。歼-20 公司/编队对象 126363 引用 UnitListCompany 126364；把 NbUniteInCompagnieToSpawn、NbUniteInCompagnieMax 从原生 1/1 误设为 4/4 后，用户看到选中后两侧出现额外机体、切换后残留、主预览异常；只恢复这两个字段为 1 后用户确认解决。",
+    "rd_mod FPV（非本档 tests）：development/tools/runtime/fpv/native_factory.h L231 `module_by_vtable(card,0x19bf314)` → unit_list；L276–284 `D9AD40(unit_list,&entity)` 把新单位加入公司成员表；development/docs/FPV.md L12/L22「原生拆分消息 DB4133 要求单位已在来源 UnitList，否则跳过/无兵牌」；fpv.md L83、L151 同。→ NDF 的 UnitListCompany 描述符并不存成员，成员表在 C++。",
+    "FPV 克隆配方（非本档 tests）：development/tools/runtime/fpv/build_data.py L196–198 — `company_list=e.clone(cm[\"UnitListCompany\"][\"ref\"],\"company-list\")` 后 `e.patch(company_list, NbUniteInCompagnieMax=1, CanBeSupplied=False)`，再 `cm[\"UnitListCompany\"]=ref(company_list)`；verify_data.py L69/L80 断言 Max==1 且 CanBeSupplied 为假。这是唯一的 CanBeSupplied=False 配方先例（不是实测结论）。",
+    "WGRD-Mod-Toolkit 的 units.md §Command and company（L93–101）只给 4 个字段的社区人话：`NbUniteInCompagnieMax / NbUniteInCompagnieToSpawn` = Allowed and initial company size；`CompanyMergeRadius` = Company-merging distance；`EspaceEntreMembreCompany` = Distance between company members。CanBeSupplied / PorteurDescriptor 未被社区文档提及；Toolkit 全文搜 company/battalion 只在 units.md 命中，decks.md 无。",
+    "旧浅层参考：docs/modules/05-identity-logic.md L79–81 说公司 8 条 Modules 含 UnitListCompany（直挂）与「UnitListCompany 的成员列表」——只前一半对，后一半本次纠正为运行期容器；docs/UNIT_PARSING_HANDOFF.md L137 把它注成「公司队列」；docs/UNIT_SCHEMA.md L418 正确列出 7 个属性名。",
+    "旧快照：archive/shelved/bigmek_data/schema/Unit_T80U_full.json L7548 附近、Unit_T80_full.json L5810 等，TUnitListCompany #58979 的 7 字段与当前一致；archive/shelved/projects/editor/zh_labels.json L1296 CanBeSupplied 的 zh_label 仍是英文原名（无人工释义）。"
+  ],
+  "sources": [
+    "docs/modules/DEEP_PLAN.md §2（深度档案规格）",
+    "data/reports/schema_reference.json — TUnitListCompanyModuleDescriptor 条目（objects=7；7 props，used 7/7/7/7/7/6/6，fill 1.0/0.857）",
+    "data/ndf/everything.ndfbin（全量只读重算：126,019 对象 / 375 类 / 1,996 属性；class_id=156）",
+    "data/schema/unit_schema/class_schema_all.json — TUnitListCompanyModuleDescriptor（objects 7、occurrences；与 schema_reference 一致）",
+    "archive/shelved/bigmek_data/schema/class_schema.json、Unit_T80U_full.json（旧快照，一致）",
+    "docs/modules/deep/TCompanyUnitModuleDescriptor.json/.md（§6 的 7 个 UnitListCompany 模板表是直接前作；本档独立重算并细化）",
+    "docs/modules/deep/TGfxDescriptorPorteur.json/.md（#81168 的 14 实例/5 字段/819 入边画像；本类贡献 7 条入边）",
+    "docs/modules/deep/TUniteDescriptor.json/.md（公司槽与 UnitListCompany 直挂；T-34 公司 8 槽）",
+    "docs/modules/deep/TUniteAuSolDescriptor.json/.md（Factory 3/6/7/8/9/10/11/12/13 名称、UnitMovingType 1/2/3/5/6/7/8/9 名称、T-34 单位）",
+    "docs/modules/deep/TModernWarfareOrderableModuleDescriptor.json/.md（CanMerge/CanSplitCompany 等 28 个 Bool、24 套模板）",
+    "docs/modules/05-identity-logic.md L79–81（旧浅层；本档纠正「成员列表」）",
+    "docs/modules/00-overview.md（T-34 25 槽表与共享总论）",
+    "docs/UNIT_SCHEMA.md L418（7 实例/7 属性）；docs/UNIT_PARSING_HANDOFF.md L137（旧称「公司队列」）",
+    "archive/shelved/reverse_engineering/re_rtti.txt L9179–9184、L14037（TUnitListCompanyModuleDescriptor / TUnitListCompanyModule / TModernWarfareUnitLogicUnitListCompanyModuleData）",
+    "data/orig/WarGame3.exe.orig（反射/控制器名/RTTI 字符串：0x22699468、0x22727484、0x22860384、0x28313133、0x28313189、0x28313502、0x29004459、0x26808276）",
+    "archive/research/WGRD-Mod-Toolkit-src/Mod-SDK-Public/src/content/docs/parameters/units.md §Command and company（L93–101；社区文档 4 行）",
+    "archive/research/rd_mod-src/model.md L334；tank_model_creation.md L171；development/logs/2026-12-08-model-refinement.md L116–118（J20 实测：4/4 多机→1/1 正常）",
+    "archive/research/rd_mod-src/development/archive/local-investigations/v1.1.0-dev.1/development/build/modeling/j20/README.md L31（每卡架数 4/4 记录）",
+    "archive/research/rd_mod-src/development/docs/FPV.md L12、L22；archive/research/rd_mod-src/fpv.md L83、L151（运行期 UnitList / D9AD40 / DB4133）",
+    "archive/research/rd_mod-src/development/tools/runtime/fpv/native_factory.h L228–231、L276–284（unit_list vtable 0x19bf314；D9AD40）",
+    "archive/research/rd_mod-src/development/tools/runtime/fpv/build_data.py L196–198；verify_data.py L69、L80（ULC 克隆：Max=1、CanBeSupplied=False）",
+    "archive/research/rd_mod-src/development/docs/DATA_MODEL.md L90（Label / CompanyUnit / UnitListCompany 2,227 行）",
+    "archive/research/rd_mod-src/development/mod/model_sources/ztz99a_chi/source/units/XJU9_ZTZ_99A_CHI.unit.wsd L1182–1197（文本导出里 7 字段 + PorteurDescriptor &\"GfxPorteurCompany\"）",
+    "archive/research/rd_mod-src/development/tools/runtime/airborne_ew/build_data.py L31–42、awacs/build_data.py L30–31（飞机公司 clone 后设 Max/ToSpawn=1 的配方）",
+    "查过的关键词与结果：web_search `\"TUnitListCompanyModuleDescriptor\"`, `\"NbUniteInCompagnieMax\" Wargame`, `\"UnitListCompanyController\" Wargame Red Dragon`, `\"CompanyMergeRadius\" Wargame Red Dragon` → 无相关命中；本地 Toolkit 全文 / rd_mod grep `UnitListCompany|CompanyMergeRadius|EspaceEntreMembreCompany|CanBeSupplied|NbUniteInCompagnie|PorteurDescriptor` → 仅上述文件命中，无专页/官方说明。"
+  ],
+  "tests": [
+    {
+      "id": "ULC-T1",
+      "status": "not_run",
+      "what": "共享边界：一次性 NDF 副本。A：不 clone，直接把 #58979 的 NbUniteInCompagnieToSpawn 1→2（或 CanBeSupplied→False），部署 T-34、M1A1_Abrams、2K22_Tunguska 等多家；B：另起一份，先 clone #58979，把 T-34 公司 #53657 的 Modules[0] 指到 clone，再改同一字段；C：读回原库其余对象字节不变。",
+      "result": "未执行。判据：A 会让 1,520 家一起变（或崩溃）→ 证共享不可原地改；B 只有该单位变、原 T-34 不变 → 证 clone 配方正确。1,520 家数字见 coverage。"
+    },
+    {
+      "id": "ULC-T2",
+      "status": "not_run",
+      "what": "ToSpawn 与 Max 隔离：克隆 T-34 公司 + #58979 四份。A 只改 ToSpawn 1→4（Max=4）；B 只改 Max 4→1（ToSpawn=1）；C 只改 Max 4→2；D 对固定翼 #77119 的克隆只改 Max 1→4（ToSpawn=1）。分别购买/部署，数实际生成车辆/飞机个数、兵牌数与合并上限。",
+      "result": "未执行。判据：若 A 仍=4 而 B=1 → Max 控初始/上限、ToSpawn 不影响；若 A=4 而 B 仍=4 → ToSpawn 控初始；若两者都变，记下比例。J20 旧案只同时改了两者（1/1→4/4→1/1）。"
+    },
+    {
+      "id": "ULC-T3",
+      "status": "not_run",
+      "what": "CompanyMergeRadius：克隆 #58979 两支，分别 26000→2600 与 26000→260000；两家同型公司分别间隔 ~60m/120m/300m/600m 下 CanMerge 命令，记录合并是否发生/可用半径；并确认 1,519 家其它引用者不受影响。",
+      "result": "未执行。判据：2600 时约 1/10 间距就不可合并 → 线性约为「距离阈值」；260000 时可远距 → 字段即合并半径。若完全无变化，则字段可能是 UI 提示而非判定。"
+    },
+    {
+      "id": "ULC-T4",
+      "status": "not_run",
+      "what": "EspaceEntreMembreCompany：克隆 #58979 的 4000→400 / 4000→16000 两份，部署 4 台 T-34 到开阔地，量四台车的中心距与队形宽度（同机位截图/坐标）；再对 #74508（8000→800）克隆的直升机公司重复一次。",
+      "result": "未执行。判据：中心距/队形宽度随值等比变 → 成员间距即该字段；若 T-34 初生只 1 台（见 ULC-T2），改用合并到 4 台后量。4000 若 ≈53.8m 则 ÷74.2857 换算成立。"
+    },
+    {
+      "id": "ULC-T5",
+      "status": "not_run",
+      "what": "CanBeSupplied：克隆 #58979（T-34 公司）设 False，与补给车相邻；观察油/弹补给条是否不再回升、补给 UI/命令是否变化。另克隆 #77119 给一架固定翼加 CanBeSupplied=True（再一份 False），看补给车能否/是否对其补给（或是否仍只能机场补给）。",
+      "result": "未执行。判据：False 时补给中断 → 字段=可接受补给；若不影响，则是无关或另有所指。固定翼缺省值是否等同 False 一并记录。"
+    },
+    {
+      "id": "ULC-T6",
+      "status": "not_run",
+      "what": "PorteurDescriptor / #81168：克隆 #58979 与 #81168；A 在 #81168 clone 上把缺的 4 个 Bool 设 True（CreeSoundSlot 等）；B 把 PorteurDescriptor 指到另一个 TGfxDescriptorPorteur 模板的克隆（如 #18536/#18532）。部署后看单位选择环、地面标记、点击音/是否存在；与原版同机位对比。",
+      "result": "未执行。判据：表现随 porteur 变 → 该字段=公司级 GFx 载体配置；完全无变化 → 它可能只在编辑器/GFx 场景使用或另有消费点。若崩溃，记录具体字段。"
+    },
+    {
+      "id": "ULC-T7",
+      "status": "not_run",
+      "what": "槽的必需性：克隆 T-34 公司（含公司本体），A 删掉 `Modules[0]` UnitListCompany 槽；B 把它改成 TModuleSelector（ControllerName=UnitListCompanyController，Default=clone 的 #58979）再挂。分别部署，记录是否生成、是否有兵牌/崩溃。",
+      "result": "未执行。判据：A 仍能部署 → 有默认/不依赖；A 失败/崩溃 → 该槽必需。B 若无效 → 与「原版 0 个 selector，直挂才是合法形态」一致；B 若有效 → selector 也可包裹。"
+    },
+    {
+      "id": "ULC-T8",
+      "status": "not_run",
+      "what": "缺失字段与 archetype 错配：克隆 #81099（FOB）并加 `EspaceEntreMembreCompany=4000`；克隆 #77119（固定翼）并加 `CanBeSupplied=True`；再把 #58979 的 clone 挂到一架固定翼公司（Max=4），观察是否生成 4 架/多机残留。",
+      "result": "未执行。判据：FOB 加 spacing 是否影响布局；固定翼加 True 是否获得补给；#58979→固定翼若复现多机，说明 Max/间距按模板生效、archetype 不可混用。"
+    }
+  ],
+  "open_questions": [
+    "**NbUniteInCompagnieToSpawn 与 Max 各自的作用**：原版 ToSpawn 恒 1（含 T-34 的 1/4），J20 是两者同时 4/4 才见 4 架、同时改回 1/1 才正常；到底哪个控制「一次部署几台」、哪个只是上限，未隔离（ULC-T2）。T-34 的 1/4 在游戏里究竟先出 4 台还是 1 台后补到 4 台，本轮未实机确认。",
+    "**CompanyMergeRadius 的真实判定**：Toolkit 只说 company-merging distance。它是所有同型公司间的合并判定半径、还是 UI 高亮距离？是否受地形/移动状态影响？原始单位是否 ÷74.2857？未测（ULC-T3）。",
+    "**EspaceEntreMembreCompany 的换算与队形语义**：4000/8000 两档如何映射到米？成员中心距还是边缘距？FOB 模板缺省是「不适用」还是「默认 0」？未测（ULC-T4）。",
+    "**CanBeSupplied 的语义与缺省**：只观测到 True（1,948 家）与「缺」（279 固定翼）。缺=默认 false 还是「不参与补给系统」？False 的后果（不能接受补给车？还是不能被补给命令选中？）未见受控实验；FPV 的 False 只是配方先例，不是结果。",
+    "**PorteurDescriptor / #81168 的可见作用**：占位/编辑器配置还是运行时 GFx？#81168 只有短名、无 Bool，与其它 13 个 TGfxDescriptorPorteur 的差异会带来什么表现？未知（ULC-T6）。",
+    "**Max 与 Orderable 的 CanMerge/CanSplitCompany 为什么不一致**：24 个指挥班（#58979）Max=4 却 CanMerge=False；19 艘非指挥船与 23 个 FOB（#59731/#81099）Max=1 却 CanMerge=True。#81099 的 CanMerge 对 FOB 意味着什么？这些 Bool 是否只是模板沿用？未测。",
+    "**为什么选这 7 个模板**：1,520 家共用 #58979，但按 archetype 仍有 19500/26000 两种半径与 4/2/1 三种 Max；为什么 HEMTT_E3 单独一个 #113253（Max=4/19500/4000）而其它 Max=4 公司用 26000？是历史遗留还是该单位特性（自动补给车）？无文档。",
+    "**#113253 的唯一用户 Unit_HEMTT_E3 是未启用单位**（ShowInMenu 全 False、不在 PlayableUnits、MaxDeployableAmount 全 0、缺 ProductionYear/MaxPacks/UnitTypeTokens）：这意味着这个模板是否「遗留/未发布」、能否拿来给新单位当模板？未知。",
+    "**运行期 UnitList 的普通部署/合并路径**：D9AD40 只在 FPV 的原生工厂路径被确认；普通购买/部署由哪个函数填 UnitList、合并/拆分怎样改变它、上限是否由 Max 截断，未从 NDF/文档确认。拆分消息 DB4133 只确认了「要求已在来源 UnitList」这一点。",
+    "**共享描述符的运行时状态**：2,227 家公司共用 7 个 ULC；运行时每家公司是否都有自己的 UnitList 容器（预期是，但无直接观察），共享 ULC 描述符是否只是只读参数？若运行时写回 ULC 会否串？未测。",
+    "**ControllerName 的替代值**：是否必须为 `UnitListCompanyController`？EXE 有控制器名表；换名会导致加载/绑定失败还是只是不走运行期绑定？未测。",
+    "**为什么全部 ToSpawn=1**：没有 0/2/4 原版样本；改制时允许的上限与取值约束（负值/0）未测。"
+  ],
+  "dossier_author": "deep-unitlistcompany",
+  "updated": "2026-12-21",
+  "coverage": {
+    "class_id": 156,
+    "objects": 7,
+    "declared_props": 7,
+    "used_props": 7,
+    "field_use": {
+      "ControllerName": 7,
+      "PorteurDescriptor": 7,
+      "CompanyMergeRadius": 7,
+      "NbUniteInCompagnieToSpawn": 7,
+      "NbUniteInCompagnieMax": 7,
+      "EspaceEntreMembreCompany": 6,
+      "CanBeSupplied": 6
+    },
+    "all_top": false,
+    "incoming_object_references": 2227,
+    "incoming_distinct_sources": 2227,
+    "incoming_source_classes": {
+      "TUniteDescriptor": 2227
+    },
+    "incoming_slot_index": {
+      "0": 2227
+    },
+    "outgoing_object_references": 7,
+    "outgoing_by_target_class": {
+      "TGfxDescriptorPorteur": 7
+    },
+    "selector_count_with_controller": 0,
+    "companies": 2227,
+    "companies_by_template": {
+      "58979": 1520,
+      "59731": 142,
+      "74508": 247,
+      "74909": 15,
+      "77119": 279,
+      "81099": 23,
+      "113253": 1
+    },
+    "company_value_distribution": {
+      "ControllerName": {
+        "UnitListCompanyController": 2227
+      },
+      "PorteurDescriptor": {
+        "81168": 2227
+      },
+      "CompanyMergeRadius": {
+        "26000.0": 1662,
+        "19500.0": 542,
+        "5720.0": 23
+      },
+      "NbUniteInCompagnieToSpawn": {
+        "1": 2227
+      },
+      "NbUniteInCompagnieMax": {
+        "4": 1521,
+        "1": 459,
+        "2": 247
+      },
+      "EspaceEntreMembreCompany": {
+        "4000.0": 1663,
+        "8000.0": 541,
+        "<absent>": 23
+      },
+      "CanBeSupplied": {
+        "True": 1948,
+        "<absent>": 279
+      }
+    },
+    "max_vs_canmerge": {
+      "Max1_CanMergeFalse": 417,
+      "Max1_CanMergeTrue": 42,
+      "Max2_CanMergeFalse": 1,
+      "Max2_CanMergeTrue": 246,
+      "Max4_CanMergeFalse": 24,
+      "Max4_CanMergeTrue": 1497
+    },
+    "factory_tab_names": {
+      "3": "后勤",
+      "6": "步兵",
+      "7": "空军",
+      "8": "车辆",
+      "9": "坦克",
+      "10": "侦察",
+      "11": "直升机",
+      "12": "海军",
+      "13": "支援"
+    },
+    "unit_moving_type_names": {
+      "1": "步兵",
+      "2": "轮式重",
+      "3": "轮式轻",
+      "5": "履带",
+      "6": "空中",
+      "7": "两栖轮",
+      "8": "两栖履带",
+      "9": "海军"
+    },
+    "templates_used_by_hidden_units": [
+      "113253 -> Unit_HEMTT_E3 #113400 (ShowInMenu=False, not in TAllUnits.PlayableUnits, MaxDeployableAmount=0)"
+    ]
+  },
+  "all_instances": [
+    {
+      "id": 58979,
+      "values": {
+        "ControllerName": "UnitListCompanyController",
+        "PorteurDescriptor": 81168,
+        "CompanyMergeRadius": 26000.0,
+        "NbUniteInCompagnieToSpawn": 1,
+        "NbUniteInCompagnieMax": 4,
+        "EspaceEntreMembreCompany": 4000.0,
+        "CanBeSupplied": true
+      },
+      "missing_fields": [],
+      "companies": 1520,
+      "units": 1520,
+      "owner_unit_classes": {
+        "TUniteAuSolDescriptor": 1520
+      },
+      "factory_tabs": {
+        "8": 398,
+        "13": 323,
+        "6": 294,
+        "9": 231,
+        "10": 198,
+        "3": 64,
+        "12": 12
+      },
+      "unit_moving_types": {
+        "5": 481,
+        "1": 372,
+        "3": 258,
+        "8": 231,
+        "7": 127,
+        "2": 49,
+        "9": 2
+      },
+      "label_is_true": {
+        "IsTransporter": 215,
+        "IsSupply": 40,
+        "IsCommandementUnit": 24
+      },
+      "orderable_canmerge_true": 1496,
+      "orderable_cansplit_true": 1496,
+      "examples": [
+        "Unit_152mm_SpGH_Dana",
+        "Unit_2K12_Kub",
+        "Unit_2K22M_Tunguska_M",
+        "Unit_2K22_Tunguska",
+        "Unit_2S15_Norov",
+        "Unit_2S19_MstaS"
+      ],
+      "unit_names": null,
+      "note": "主战模板：T-34、M1A1、Tunguska 等 1,520 家。包含 372 个步兵、2 艘登陆/舰艇（Unit_LCM_8、Unit_Type_068_Yuqing）；CanMerge=False 的 24 家恰为 24 个指挥班（Label.IsCommandementUnit=True）。"
+    },
+    {
+      "id": 59731,
+      "values": {
+        "ControllerName": "UnitListCompanyController",
+        "PorteurDescriptor": 81168,
+        "CompanyMergeRadius": 26000.0,
+        "NbUniteInCompagnieToSpawn": 1,
+        "NbUniteInCompagnieMax": 1,
+        "EspaceEntreMembreCompany": 4000.0,
+        "CanBeSupplied": true
+      },
+      "missing_fields": [],
+      "companies": 142,
+      "units": 142,
+      "owner_unit_classes": {
+        "TUniteAuSolDescriptor": 142
+      },
+      "factory_tabs": {
+        "3": 112,
+        "12": 30
+      },
+      "unit_moving_types": {
+        "5": 35,
+        "3": 34,
+        "9": 30,
+        "8": 27,
+        "7": 16
+      },
+      "label_is_true": {
+        "IsCommandementUnit": 123,
+        "IsSupply": 2
+      },
+      "orderable_canmerge_true": 19,
+      "orderable_cansplit_true": 19,
+      "examples": [
+        "Unit_AR76_CMD_ITA",
+        "Unit_ASLAV_C",
+        "Unit_AVGP_Grizzly_HQ",
+        "Unit_Achzarit_Pikud",
+        "Unit_BMD1K_URSS",
+        "Unit_BMD2K_URSS"
+      ],
+      "unit_names": null,
+      "note": "指挥/单件/舰船模板：142 家；123 家 Label.IsCommandementUnit=True（CanMerge=False），19 家 CanMerge=True 恰为非指挥的 19 艘船/艇（Chamsuri、Komar、Osa、Tarantul_III…）。"
+    },
+    {
+      "id": 74508,
+      "values": {
+        "ControllerName": "UnitListCompanyController",
+        "PorteurDescriptor": 81168,
+        "CompanyMergeRadius": 19500.0,
+        "NbUniteInCompagnieToSpawn": 1,
+        "NbUniteInCompagnieMax": 2,
+        "EspaceEntreMembreCompany": 8000.0,
+        "CanBeSupplied": true
+      },
+      "missing_fields": [],
+      "companies": 247,
+      "units": 247,
+      "owner_unit_classes": {
+        "TUniteAuSolDescriptor": 247
+      },
+      "factory_tabs": {
+        "11": 167,
+        "10": 45,
+        "3": 27,
+        "12": 8
+      },
+      "unit_moving_types": {
+        "6": 247
+      },
+      "label_is_true": {
+        "IsAltitudeDependent": 247,
+        "IsTransporter": 72,
+        "IsSupply": 26,
+        "IsCommandementUnit": 1
+      },
+      "orderable_canmerge_true": 246,
+      "orderable_cansplit_true": 246,
+      "examples": [
+        "Unit_A109_CM_ITOW_ITA",
+        "Unit_A109_EOA_1_ITA",
+        "Unit_A109_EOA_2_ITA",
+        "Unit_A129_Mangusta_CBT_ITA",
+        "Unit_A129_Mangusta_ITA",
+        "Unit_AB204B_Cargo_NL"
+      ],
+      "unit_names": null,
+      "note": "直升机模板：247 家、全部 UnitMovingType=6；含 72 家 IsTransporter=True。唯一 CanMerge=False 的是 Unit_MI_4AVPK。"
+    },
+    {
+      "id": 74909,
+      "values": {
+        "ControllerName": "UnitListCompanyController",
+        "PorteurDescriptor": 81168,
+        "CompanyMergeRadius": 19500.0,
+        "NbUniteInCompagnieToSpawn": 1,
+        "NbUniteInCompagnieMax": 1,
+        "EspaceEntreMembreCompany": 8000.0,
+        "CanBeSupplied": true
+      },
+      "missing_fields": [],
+      "companies": 15,
+      "units": 15,
+      "owner_unit_classes": {
+        "TUniteAuSolDescriptor": 15
+      },
+      "factory_tabs": {
+        "3": 15
+      },
+      "unit_moving_types": {
+        "6": 15
+      },
+      "label_is_true": {
+        "IsAltitudeDependent": 15,
+        "IsCommandementUnit": 15
+      },
+      "orderable_canmerge_true": 0,
+      "orderable_cansplit_true": 0,
+      "examples": [
+        "Unit_Alouette_III_CMD_SA",
+        "Unit_CMD_Lynx_AH1",
+        "Unit_HK41_Komandni",
+        "Unit_MI2D_NK",
+        "Unit_MI2D_Przetacznik",
+        "Unit_MI_4_CZ_HQ"
+      ],
+      "unit_names": [
+        "Unit_Alouette_III_CMD_SA",
+        "Unit_CMD_Lynx_AH1",
+        "Unit_HK41_Komandni",
+        "Unit_MI2D_NK",
+        "Unit_MI2D_Przetacznik",
+        "Unit_MI_4_CZ_HQ",
+        "Unit_MI_4_HQ_CHI",
+        "Unit_MI_4_KOPA",
+        "Unit_OH58D_Kiowa",
+        "Unit_SA_330B_Puma",
+        "Unit_Sayfan_Pikud",
+        "Unit_UH14_Cmd_NL",
+        "Unit_UH1A",
+        "Unit_UH1A_ROK",
+        "Unit_UH_1H_CMD_ITA"
+      ],
+      "note": "15 家指挥直升机，全部 Label.IsCommandementUnit=True；无 CanMerge；Max=1。"
+    },
+    {
+      "id": 77119,
+      "values": {
+        "ControllerName": "UnitListCompanyController",
+        "PorteurDescriptor": 81168,
+        "CompanyMergeRadius": 19500.0,
+        "NbUniteInCompagnieToSpawn": 1,
+        "NbUniteInCompagnieMax": 1,
+        "EspaceEntreMembreCompany": 8000.0,
+        "CanBeSupplied": null
+      },
+      "missing_fields": [
+        "CanBeSupplied"
+      ],
+      "companies": 279,
+      "units": 279,
+      "owner_unit_classes": {
+        "TUniteAuSolDescriptor": 279
+      },
+      "factory_tabs": {
+        "7": 264,
+        "12": 15
+      },
+      "unit_moving_types": {
+        "6": 279
+      },
+      "label_is_true": {
+        "IsAltitudeDependent": 279,
+        "IsPlane": 279
+      },
+      "orderable_canmerge_true": 0,
+      "orderable_cansplit_true": 0,
+      "examples": [
+        "Unit_A10_Thunderbolt_II",
+        "Unit_A37B_ROK",
+        "Unit_A4K_Kahu_ANZ",
+        "Unit_A4K_Skyhawk_ANZ",
+        "Unit_A4M_Skyhawk_II",
+        "Unit_A4N_Ayit"
+      ],
+      "unit_names": null,
+      "note": "固定翼模板：279 家（Factory 7 的 264 + Factory 12 的 15），全部 UnitMovingType=6、Label.IsPlane=True；唯一缺 CanBeSupplied 的模板。"
+    },
+    {
+      "id": 81099,
+      "values": {
+        "ControllerName": "UnitListCompanyController",
+        "PorteurDescriptor": 81168,
+        "CompanyMergeRadius": 5720.0,
+        "NbUniteInCompagnieToSpawn": 1,
+        "NbUniteInCompagnieMax": 1,
+        "EspaceEntreMembreCompany": null,
+        "CanBeSupplied": true
+      },
+      "missing_fields": [
+        "EspaceEntreMembreCompany"
+      ],
+      "companies": 23,
+      "units": 23,
+      "owner_unit_classes": {
+        "TUniteDescriptor": 23
+      },
+      "factory_tabs": {
+        "3": 23
+      },
+      "unit_moving_types": {
+        "None": 23
+      },
+      "label_is_true": {
+        "IsBuilding": 23,
+        "IsSupply": 23
+      },
+      "orderable_canmerge_true": 23,
+      "orderable_cansplit_true": 23,
+      "examples": [
+        "Building_FOB_ANZ",
+        "Building_FOB_CAN",
+        "Building_FOB_CHINE",
+        "Building_FOB_CZ",
+        "Building_FOB_DK",
+        "Building_FOB_FIN"
+      ],
+      "unit_names": [
+        "Building_FOB_ANZ",
+        "Building_FOB_CAN",
+        "Building_FOB_CHINE",
+        "Building_FOB_CZ",
+        "Building_FOB_DK",
+        "Building_FOB_FIN",
+        "Building_FOB_FR",
+        "Building_FOB_HOL",
+        "Building_FOB_ISR",
+        "Building_FOB_ITA",
+        "Building_FOB_JAP",
+        "Building_FOB_NK",
+        "Building_FOB_NOR",
+        "Building_FOB_OTAN",
+        "Building_FOB_POL",
+        "Building_FOB_RDA",
+        "Building_FOB_RFA",
+        "Building_FOB_ROK",
+        "Building_FOB_SA",
+        "Building_FOB_SWE",
+        "Building_FOB_UK",
+        "Building_FOB_Varsovie",
+        "Building_FOB_YUG"
+      ],
+      "note": "23 个 FOB 专用：无 TargetManager、无 UnitMovingType、无 EspaceEntreMembreCompany；Label.IsBuilding/IsSupply=True；MergeRadius=5720。"
+    },
+    {
+      "id": 113253,
+      "values": {
+        "ControllerName": "UnitListCompanyController",
+        "PorteurDescriptor": 81168,
+        "CompanyMergeRadius": 19500.0,
+        "NbUniteInCompagnieToSpawn": 1,
+        "NbUniteInCompagnieMax": 4,
+        "EspaceEntreMembreCompany": 4000.0,
+        "CanBeSupplied": true
+      },
+      "missing_fields": [],
+      "companies": 1,
+      "units": 1,
+      "owner_unit_classes": {
+        "TUniteAuSolDescriptor": 1
+      },
+      "factory_tabs": {
+        "9": 1
+      },
+      "unit_moving_types": {
+        "3": 1
+      },
+      "label_is_true": {
+        "IsSupply": 1
+      },
+      "orderable_canmerge_true": 1,
+      "orderable_cansplit_true": 1,
+      "examples": [
+        "Unit_HEMTT_E3"
+      ],
+      "unit_names": [
+        "Unit_HEMTT_E3"
+      ],
+      "note": "仅 Unit_HEMTT_E3 一家：ShowInMenu=False（5 项）、不在 TAllUnits.PlayableUnits（2,225 项）、MaxDeployableAmount=[0,0,0,0,0]、缺 ProductionYear/MaxPacks/UnitTypeTokens → 未启用/遗留单位。Max=4、MergeRadius=19500、Espace=4000。"
+    }
+  ],
+  "t34_snapshot": {
+    "unit": {
+      "id": 19914,
+      "name": "Unit_T34_85M",
+      "class": "TUniteAuSolDescriptor"
+    },
+    "company_unit_selector": 28610,
+    "company_unit_descriptor": 41577,
+    "company": {
+      "id": 53657,
+      "name": "Company_T34_85M",
+      "class": "TUniteDescriptor",
+      "unit_moving_type": 5,
+      "modules": [
+        [
+          "UnitListCompany",
+          58979
+        ],
+        [
+          "Label",
+          70656
+        ],
+        [
+          "TargetManager",
+          58981
+        ],
+        [
+          "StateEngine",
+          58982
+        ],
+        [
+          "ModernWarfareOrderable",
+          58983
+        ],
+        [
+          "GroupableUnit",
+          58984
+        ],
+        [
+          "IAStratModule",
+          21184
+        ],
+        [
+          "Selection",
+          20882
+        ]
+      ]
+    },
+    "ulc_slot_index": 0,
+    "ulc_slot_key": "UnitListCompany",
+    "ulc": 58979,
+    "ulc_fields": {
+      "ControllerName": "UnitListCompanyController",
+      "PorteurDescriptor": 81168,
+      "CompanyMergeRadius": 26000.0,
+      "NbUniteInCompagnieToSpawn": 1,
+      "NbUniteInCompagnieMax": 4,
+      "EspaceEntreMembreCompany": 4000.0,
+      "CanBeSupplied": true
+    },
+    "porteur": {
+      "id": 81168,
+      "class": "TGfxDescriptorPorteur",
+      "_ShortDatabaseName": "GfxPorteurCompany"
+    },
+    "shared_company_count": 1520
+  },
+  "exception_lists": {
+    "max4_no_canmerge_58979": [
+      "Unit_2eme_REP",
+      "Unit_ANZ_CMD_Squad",
+      "Unit_Buffel_CMD_SA",
+      "Unit_CAN_CMD_squad",
+      "Unit_CHI_CMD_squad",
+      "Unit_CMD_Squad_SA",
+      "Unit_CZ_CMD_squad",
+      "Unit_DK_CMD_squad",
+      "Unit_Hapak",
+      "Unit_ITA_CMD_squad",
+      "Unit_JAP_CMD_squad",
+      "Unit_Komandno_odeljenje",
+      "Unit_Komentojoukkue",
+      "Unit_NK_CMD_squad",
+      "Unit_NOR_CMD_squad",
+      "Unit_POL_CMD_squad",
+      "Unit_RDA_CMD_squad",
+      "Unit_RFA_CMD_squad",
+      "Unit_ROK_CMD_squad",
+      "Unit_SWE_CMD_squad",
+      "Unit_Staf_Eenheid_NL",
+      "Unit_UK_CMD_squad",
+      "Unit_URSS_CMD_squad",
+      "Unit_US_CMD_squad"
+    ],
+    "max1_canmerge_59731": [
+      "Unit_Chamsuri",
+      "Unit_Combat_Boat",
+      "Unit_Donghae",
+      "Unit_Howitzer",
+      "Unit_Komar",
+      "Unit_LCU1610",
+      "Unit_Muna",
+      "Unit_Nanuchka_III",
+      "Unit_Osa",
+      "Unit_PC_Chong_ju",
+      "Unit_Paek_Ku_52",
+      "Unit_Pegasus",
+      "Unit_Pohang",
+      "Unit_Shantou",
+      "Unit_Shmel",
+      "Unit_Tarantul_III",
+      "Unit_Type_037_II",
+      "Unit_Type_62_Shangai",
+      "Unit_Zippo"
+    ],
+    "max2_no_canmerge_74508": [
+      "Unit_MI_4AVPK"
+    ],
+    "command_helicopters_74909": [
+      "Unit_Alouette_III_CMD_SA",
+      "Unit_CMD_Lynx_AH1",
+      "Unit_HK41_Komandni",
+      "Unit_MI2D_NK",
+      "Unit_MI2D_Przetacznik",
+      "Unit_MI_4_CZ_HQ",
+      "Unit_MI_4_HQ_CHI",
+      "Unit_MI_4_KOPA",
+      "Unit_OH58D_Kiowa",
+      "Unit_SA_330B_Puma",
+      "Unit_Sayfan_Pikud",
+      "Unit_UH14_Cmd_NL",
+      "Unit_UH1A",
+      "Unit_UH1A_ROK",
+      "Unit_UH_1H_CMD_ITA"
+    ]
+  }
+}

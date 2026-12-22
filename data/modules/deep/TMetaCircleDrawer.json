@@ -1,0 +1,897 @@
+{
+  "class": "TMetaCircleDrawer",
+  "title_zh": "元圆绘制器（Halo 圆环的绘制参数包）",
+  "status": "needs_user",
+  "confidence": "确定",
+  "confidence_note": "7 实例、20 声明属性、填充、全部出入边、模板/单位覆盖均为对 data/ndf/everything.ndfbin 的全量只读重算，并与 schema_reference、TCosmeticHaloDesc/TViewVariantDescriptor/THaloModuleDescriptor 深档交叉核对；EXE 的 RTTI、ASCII 反射字段名单与字段注册函数已静态核对。各绘制参数的确切单位/公式和运行时效果（Min/MaxWidth、Min/MaxRadiusExpander、StepCount 等）未实测，部分语义是按字段名推断的，故 status=needs_test。",
+  "summary": "TMetaCircleDrawer 是 TCosmeticHaloDesc.CircleDrawer 背后的“圆环绘制参数包”：只回答“怎么画”（颜色、线宽、半径扩展、分段步数、Z 偏移、材质、渲染层、可见性等），不决定“何时画/画多大”——那是 TCosmeticHaloDesc 的 Property 与 DefaultRadius 的事。全库只有 7 个实例（#4/#6/#8/#10/#12/#14/#16），其中 5 个在用、2 个（#14/#16）零入边；5 个在用的实例经 12 个 halo 算子，间接覆盖全部 2,227 个带 Halo 槽的单位。",
+  "what_it_does": "它不是模块，不进 Units.Modules，也没有 ControllerName/InitStage；它只是 TCosmeticHaloDesc.CircleDrawer 这个 ObjectReference 的目标。完整链：unit.Modules['Halo'] → TModuleSelector(ControllerName=HaloController) → THaloModuleDescriptor → Depiction → TTimelyReceiverFactoryCarrier → TDepictionTemplate → Operators[i]（TCosmeticHaloDesc，Property 选 haloSelect/haloHighlight/haloSupply，DefaultRadius 给半径）→ CircleDrawer → 本类 → ViewVariantDescriptor → RenderLayerName（再由 scene.ndfbin 的 TRenderLayer 解析成真实渲染层）。本类 20 个声明属性全是绘制参数，只有 1 条 ObjectReference 出边（ViewVariantDescriptor，7/7），另外 6 个 TransTableReference（World/SceneForCallbacks/MeshMaterialOneCircle/Camera/VisibilityRange/VisibilityRangeAltitudeRelativeSizeMultiplier）是 TRAN 标识符 token，不是对象边，不进对象图。全库只有一个类引用它：TCosmeticHaloDesc.CircleDrawer（12 条，来自 12 个不同的 halo 算子）；全库 126,019 个对象扫描没有任何其它入边。EXE 的 RTTI 还显示存在抽象基类 TAbstractCircleDrawer、运行时条目类 TMetaCircleDrawerItem；字段注册代码里还有一个 NDF 没有的运行时字段 SeparateItemsByColor。",
+  "how_to_use": "① 先认链（T-34）：/unit 打开 Unit_T34_85M #19914 → Modules['Halo'] → TModuleSelector #20871 → Default THaloModuleDescriptor #34422 → Depiction TTimelyReceiverFactoryCarrier #47332 → TDepictionTemplate #59025 → Operators[0..2] = TCosmeticHaloDesc #81201/#81202/#81203 → CircleDrawer #6/#8/#4 → ViewVariantDescriptor #7/#9/#5。② 改“圈多大”改的是 TCosmeticHaloDesc.DefaultRadius，不是本类；本类没有半径字段，只有 MaxRadiusExpander/MinRadiusExpander 这类扩张量。③ 改颜色/线宽/材质/渲染层/Z 偏移/分段：先 clone 要改的 drawer，再把用它的 halo 算子 clone 并把 CircleDrawer 指向新 drawer；算子被 template.Operators 共享，所以还要 clone template（替换 Operators[i]）、carrier、THaloModuleDescriptor、selector，逐层重接；最稳妥是克隆整个 Halo selector 分支到目标单位。只 clone drawer 而不回接没有效果；直接改原对象会改动整类。④ data/editor/project.json 已导入 tmetacircledrawer_4/6/8 与 tviewvariantdescriptor_5/7/9（T-34 的 Halo 链）；#10/#12（航空）与 #14/#16（未用）不在工程里，要改得先导入相应链。可用 python core/unit_editor.py clone-module tmetacircledrawer_6 --id g_drawer 克隆，set 改顶层属性（颜色用 $color 的 BGRA 字符串，例如 (0,0,255,255)），再 clone-module tcosmetichalodesc_81201 --id g_op、set g_op CircleDrawer @g_drawer，并替换 clone 模板的 Operators 列表项；set 一次只写一个顶层属性，Operators 这种 List 元素要通过 project.json / Project API 替换。最后 core/unit_editor.py check。⑤ 换渲染层：clone 该 drawer 的 VVD，把 TViewVariantDescriptor.RenderLayerName 改成 scene.ndfbin 中已有 TRenderLayer 名（现有：Calque_SelectionCircles、Calque_HighlightCircles、Calque_SelectionCirclesAvion、Calque_HighlightCirclesAvion），再让 clone drawer 指向 clone 的 VVD。⑥ rd_mod 的电子战实例可作照抄模板：clone #4，Color 改 [220,65,190,255]、Min/MaxRadiusExpander 都设 0，保留 MeshMaterialOneCircle；clone #81203 改 DefaultRadius=104000 与自定义 Property，再 clone #59025 的模板/carrier/selector 接上。⑦ 不要原地改共享对象；实验规格见 tests。",
+  "key_fields": [
+    {
+      "name": "Color",
+      "prop_id": 21,
+      "type": "Color32",
+      "fill": "7/7",
+      "meaning": "圆环的基色+透明度，4 字节，原始字节序为 B,G,R,A（ndf.py 用 <4B 解出；WSD 文本 hffffe800 对应 (0,232,255,255)；同引擎的 RTTI 颜色类型名为 ColorBGRA）。#4 的金黄色专用于补给圈；其余 6 个是白色 50% alpha。最终颜色是否再乘材质/队伍显示色未测。",
+      "typical": "(0,232,255,255) ×1 = #4（B0 G232 R255 A255 → RGB #FFE800 金黄，A=255）；(255,255,255,128) ×6 = #6/#8/#10/#12/#14/#16（白色，A=128≈50%）。",
+      "edit_tip": "在 editor 工程里是 $color 字符串，按 (B,G,R,A) 写（/unit 有颜色控件）。想验证字节序可把 #6 克隆成 (0,0,255,255)：按 BGRA 应显示红色（按 RGBA 会是蓝色）。改色必须 clone drawer 并重接上游；A=0 可能完全不可见（未测）。不要把 (0,232,255,255) 误读成青色。"
+    },
+    {
+      "name": "ViewVariantDescriptor",
+      "prop_id": 22,
+      "type": "ObjectReference",
+      "fill": "7/7",
+      "meaning": "本类唯一的 ObjectReference 出边：指向一个 TViewVariantDescriptor（唯一字段 RenderLayerName），决定这个圈画在哪条渲染层，进而决定它与其他 overlay 的先后/遮挡；“Avion” 两条是航空专用层。引擎最终按 RenderLayerName 在 scene.ndfbin 的 TRenderLayer 中解析（见 TViewVariantDescriptor 深档），不是字符串、不是 TRAN。",
+      "typical": "7/7 各指 1 个不同的 VVD：4→5、6→7、8→9、10→11、12→13、14→15、16→17。层名：5/7/15=Calque_SelectionCircles；9/17=Calque_HighlightCircles；11=Calque_SelectionCirclesAvion；13=Calque_HighlightCirclesAvion。",
+      "edit_tip": "改层要 clone 本对象 + clone VVD → 改 RenderLayerName（TableString，须是 scene.ndfbin 中已有的 TRenderLayer 名）→ 回写本字段。只改颜色/宽度不用动它。注意航空 also 用 #4 的 supply 圈：它仍指地面层 Calque_SelectionCircles（不是 Avion），原版如此。"
+    },
+    {
+      "name": "World",
+      "prop_id": 23,
+      "type": "TransTableReference",
+      "fill": "7/7",
+      "meaning": "“世界/场景上下文” token。7/7 = TRAN[0] '$'；x0 不是 ObjectReference。EXE RTTI 中本字段有 TPropertyFastAndDumbReadWriteField<checkedptr<TWorld3D>>（re_rtti.txt:2841），说明加载时按名解析到 TWorld3D。全库 World 字段 12 次全是 TRAN[0] '$'（另 5 次分散在 TVisionCircle3Renderer、THelperVisibility 等）。",
+      "typical": "7/7 = TRAN[0] '$'。WSD 文本副本把它展开成 $/M3D/Scene/DefaultWorld，提示是命名树路径的根 token。",
+      "edit_tip": "照抄 TRAN[0] '$'（CLI 用 tran:$）；它不是对象引用，也请不要写成 TableString。换别的世界名是否可用未测。"
+    },
+    {
+      "name": "SceneForCallbacks",
+      "prop_id": 24,
+      "type": "TransTableReference",
+      "fill": "7/7",
+      "meaning": "场景/回调场景 token。7/7 = TRAN[1] 'M3D'；同 token 也用于 TLabelManager、TNewObjectiveManager 的 SceneForCallbacks，说明是同一组引擎场景枚举。WSD 副本把它展开成 $/M3D/Scene/JustAfterShadingScene，暗示是“回调挂到哪个场景”的键。",
+      "typical": "7/7 = TRAN[1] M3D。",
+      "edit_tip": "照抄 M3D（tran:M3D）。没有已验证的备选值，不要改。"
+    },
+    {
+      "name": "MeshMaterialOneCircle",
+      "prop_id": 25,
+      "type": "TransTableReference",
+      "fill": "7/7",
+      "meaning": "圆环几何所用的材质/着色器 token；全库只有本类有这个名字。select/supply 用默认 Scene（4 个），highlight 用专用 Material_FeedbackSelection_Halo（3 个），与角色 100% 对齐。不是对象引用。WSD 的 mod 文本副本把材质写成 $/M3D/Shader/Material_FeedbackSelection_Halo 或 …_Highlight。",
+      "typical": "TRAN[2] Scene ×4 = #4/#6/#10/#14；TRAN[6] Material_FeedbackSelection_Halo ×3 = #8/#12/#16。",
+      "edit_tip": "按角色照抄：选中/补给=Scene，高亮=Material_FeedbackSelection_Halo。可 clone 后互换这两个已有 token 看差别的实验（MCD-08），但不要在原共享对象上试；是否会导致不显示/材质缺失未测。"
+    },
+    {
+      "name": "MinWidth",
+      "prop_id": 26,
+      "type": "Float32",
+      "fill": "7/7",
+      "meaning": "线宽/环带厚度范围的下界（直译；单位未证，可能是 1/100 像素或经缩放的世界单位）。与 MaxWidth 成对；EXE 注册为 Float32。可能随 Progressive 动画或缩放距离在 Min→Max 间插值，但未证实。",
+      "typical": "250 ×5 = #4/#6/#8/#10/#12；6000 ×2 = #14/#16。",
+      "edit_tip": "原版有 4 个对象 MinWidth(250) > MaxWidth(200)（#4/#6/#10）与 #14（6000>2000），不要按常理“纠正”。想加粗可先把 Min=Max 设同值做 MCD-02；单位与插值方式未测。"
+    },
+    {
+      "name": "MaxWidth",
+      "prop_id": 27,
+      "type": "Float32",
+      "fill": "7/7",
+      "meaning": "线宽/环带厚度范围的上界（直译）。高亮圈 #8/#12=7000、未用 #16=15000；#8/#12 同时有 MinWidth 250 + MinRadiusExpander 250，像是 Progressive 动画的终态。",
+      "typical": "200 ×3 = #4/#6/#10；7000 ×2 = #8/#12；2000 ×1 = #14；15000 ×1 = #16。",
+      "edit_tip": "与 MinWidth 成对理解；rd_mod 只改半径/颜色时不碰它。若把 #4 用于更大半径，可参照 #4 原版宽度 250/200 不动；加大宽度后是否按世界单位/像素缩放未知。"
+    },
+    {
+      "name": "Camera",
+      "prop_id": 28,
+      "type": "TransTableReference",
+      "fill": "7/7",
+      "meaning": "相机/相机上下文 token（不是对象引用）。7/7 = TRAN[3] 'DefaultWorld'；全库同名 Camera 字段 114 次也只有这一值（广泛用于各类可视化描述符）。WSD 文本副本写的是 $/M3D/Scene/CameraPrincipale（mod 文本与原版 leaf 不同，仅作角色旁证）。",
+      "typical": "7/7 = TRAN[3] DefaultWorld。",
+      "edit_tip": "照抄 DefaultWorld（tran:DefaultWorld）。WSD 的 CameraPrincipale 是不同文本样本，不可混写进当前 NDF；改相机名的结果未测。"
+    },
+    {
+      "name": "VisibilityRange",
+      "prop_id": 29,
+      "type": "TransTableReference",
+      "fill": "7/7",
+      "meaning": "渲染可见性 / 渲染 pass token（不是距离、不是射程）。7/7 = TRAN[4] 'JustAfterShadingScene'（“主场景阴影后叠加”这类 pass）；全库该 token 共 33 次，本类占 7 次。EXE RTTI 中本字段有 TPropertyFastAndDumbReadWriteField<refptr<TVisibilityRange>>（re_rtti.txt:2842），加载时按名解析到 TVisibilityRange。",
+      "typical": "7/7 = TRAN[4] JustAfterShadingScene（TGfxDescriptorPath、TGfxDescriptorPathZonePortee、TGfxDescriptorInfoPanelEtiquette3D 等也用它）。",
+      "edit_tip": "照抄（tran:JustAfterShadingScene）。想试别的 pass 需确认该 token 存在且类型适配（如 TRAN[58] CommandZoneManagerProxy）；未测。不要填数字距离。"
+    },
+    {
+      "name": "MinZOffset",
+      "prop_id": 30,
+      "type": "Float32",
+      "fill": "5/7",
+      "meaning": "疑似圈面/几何相对锚点的 Z 轴偏移范围下界（世界单位）。5/7 有；#10/#12（航空 select/highlight）缺省。缺省是“未设”，不一定是 0。可能用于把圈抬高以避免与地面 z-fight，或随缩放/动画在 Min→Max 间插值。",
+      "typical": "250.0 ×1 = #4；50.0 ×4 = #6/#8/#14/#16；缺省 = #10/#12。",
+      "edit_tip": "复制时保留原值。想验证抬高效果看 MCD-05；不要给 #10/#12 擅自补 50（原版航空圈故意不写）。#4 的 250→1500 比 #6 的 50→500 大 5 倍。"
+    },
+    {
+      "name": "MaxZOffset",
+      "prop_id": 31,
+      "type": "Float32",
+      "fill": "5/7",
+      "meaning": "Z 轴偏移范围上界（与 MinZOffset 成对）。#4=1500；#6/#8/#14/#16=500；#10/#12 缺省。具体是高度抬升还是屏幕空间 Z 偏置未证。",
+      "typical": "1500.0 = #4；500.0 ×4 = #6/#8/#14/#16；缺省 = #10/#12。",
+      "edit_tip": "与 MinZOffset 一起改；未测单位与上下界谁决定实际高度。"
+    },
+    {
+      "name": "VisibilityRangeAltitudeRelativeSizeMultiplier",
+      "prop_id": 32,
+      "type": "TransTableReference",
+      "fill": "7/7",
+      "meaning": "直译“可见范围高度相对尺寸倍率”；值仍是 TransTableReference：7/7 = TRAN[5] 'Shader'。全库仅本类使用这个长字段名。疑似按高度相对缩放圈大小所查询的可见范围/着色器名；'Shader' 的准确含义与缩放公式未证。",
+      "typical": "7/7 = TRAN[5] Shader。WSD 文本副本写 $/GFX/Visibility/AllRanges/ZoomSelection（mod 文本，leaf 与原版不同）。",
+      "edit_tip": "照抄 Shader（tran:Shader），它不是倍率 Float32，不要填数字。没有已验证的备选 token。"
+    },
+    {
+      "name": "MaxRadiusExpander",
+      "prop_id": 33,
+      "type": "Float32",
+      "fill": "7/7",
+      "meaning": "半径扩张量的上界（直译；单位应与 DefaultRadius 同系，未证）。疑似 Progressive 高亮圈的向外扩散终态半径增量，但 #6/#10 无 MinRadiusExpander 也有 3000，说明语义可能更广（也许与缩放距离有关）。",
+      "typical": "3000 ×4 = #4/#6/#10/#14；10200 ×2 = #8/#12；20000 ×1 = #16。",
+      "edit_tip": "想让高亮扩散更大可加大，需和 MinRadiusExpander 一起看。rd_mod 的电子战实例把 #4 的 Min/MaxRadiusExpander 都设为 0 来做静态大圈（其归档有实机说明）。它不等于 DefaultRadius 的基准大小。"
+    },
+    {
+      "name": "GeometrySubTiling_OneCircle",
+      "prop_id": 34,
+      "type": "UInt32",
+      "fill": "7/7",
+      "meaning": "“一个圆几何的子平铺数”（直译）；全库仅本类有此字段，7/7 恒为 3。疑似圆周几何的细分/每步的子片数之一（可能和 StepCount 相乘得到实际分段），未实测。",
+      "typical": "3 ×7。",
+      "edit_tip": "照抄 3；不要随手改 0/1（可能不生成几何）。与 StepCount 的关系看 MCD-04。"
+    },
+    {
+      "name": "MinStepCount",
+      "prop_id": 35,
+      "type": "UInt32",
+      "fill": "7/7",
+      "meaning": "“最小步数”（直译）。7/7=3。疑似圆周分段数/波纹步数的下界；#4 的 MaxStepCount=32。与 MinStepCountRadius/MaxStepCountRadius 配对决定按半径插值的端点。",
+      "typical": "3 ×7。",
+      "edit_tip": "照抄 3；要改就与 MaxStepCount、StepCountRadius 成组改并做 MCD-04。"
+    },
+    {
+      "name": "MaxStepCount",
+      "prop_id": 36,
+      "type": "UInt32",
+      "fill": "7/7",
+      "meaning": "“最大步数”（直译）。只有 #4（大半径 52000 的补给圈）提高到 32；其余 6 个都是 3。疑似按半径提升圆周平滑度/分段数，或控制波纹步数。",
+      "typical": "32 ×1 = #4；3 ×6 = #6/#8/#10/#12/#14/#16。",
+      "edit_tip": "若拿 #6/#8/#10/#12 去画超大半径，它们仍是 3 步（是否足够/是否变多边形未测）；可参照 #4 同时把 MaxStepCount 32、Min/MaxStepCountRadius 5000/52000 一起复制。"
+    },
+    {
+      "name": "MinStepCountRadius",
+      "prop_id": 37,
+      "type": "Float32",
+      "fill": "1/7",
+      "meaning": "最小步数对应的半径阈值（直译）。仅 #4=5000。若 StepCount 按半径插值，则半径≤5000 时用 MinStepCount=3，到 52000 用 MaxStepCount=32。",
+      "typical": "5000.0，仅 #4；其余 6 个缺省。",
+      "edit_tip": "该字段全库仅 #4 有。复制 #4 并改用途/半径时，应连同 MaxStepCountRadius 和 MaxStepCount 一起调整；缺省的 6 个对象没有此阈值。"
+    },
+    {
+      "name": "MaxStepCountRadius",
+      "prop_id": 38,
+      "type": "Float32",
+      "fill": "1/7",
+      "meaning": "最大步数对应的半径阈值（直译）。仅 #4=52000，恰好等于使用它的两枚 halo 算子 #81203/#89831 的 DefaultRadius=52000。",
+      "typical": "52000.0，仅 #4；其余 6 个缺省。",
+      "edit_tip": "与 MinStepCountRadius=5000、MaxStepCount=32 配套。只有 #4 写这两个字段（其余 MaxStepCount 恒 3，故无需阈值）。"
+    },
+    {
+      "name": "MaxRange",
+      "prop_id": 39,
+      "type": "Float32",
+      "fill": "7/7",
+      "meaning": "“最大范围”（Float32）。7/7 同为 9,000,000。疑似绘制距离或半径上限（cull/clamp）；它远大于任何 DefaultRadius（≤52000，量级 173 倍），更像安全上限，而不是有效半径。同名字段在 TCriticalEffect_LimitVision 是另一回事（6000.0），不可类比。",
+      "typical": "9000000.0 ×7。",
+      "edit_tip": "照抄。想验证是不是视距裁剪：clone #6 把 MaxRange 改 5000 或 50000，在不同镜头距离观察圈是否消失（MCD-07）；不要把它当半径改小来“缩圈”。"
+    },
+    {
+      "name": "MinRadiusExpander",
+      "prop_id": 41,
+      "type": "Float32",
+      "fill": "3/7",
+      "meaning": "半径扩张量的下界（直译）。只有高亮圈的 3 个对象写它（#8/#12=250、#16=6000）；其余缺省。它和 MaxRadiusExpander 成对，但缺省它的对象也仍可能有 MaxRadiusExpander（#4/#6/#10/#14）。",
+      "typical": "250 ×2 = #8/#12；6000 ×1 = #16；缺省 = #4/#6/#10/#14。",
+      "edit_tip": "缺省不等于显式 0；保留原样不要补。做半径动画实验时与 MaxRadiusExpander 成对改（MCD-03）；#16 的 6000→20000 是未用粗圈的大范围。"
+    }
+  ],
+  "instance_stats": {
+    "objects": 7,
+    "class_id": 4,
+    "object_ids": [
+      4,
+      6,
+      8,
+      10,
+      12,
+      14,
+      16
+    ],
+    "id_range": "4–16（全偶）",
+    "top_level": 7,
+    "declared_properties": 20,
+    "property_ids": {
+      "Color": 21,
+      "ViewVariantDescriptor": 22,
+      "World": 23,
+      "SceneForCallbacks": 24,
+      "MeshMaterialOneCircle": 25,
+      "MinWidth": 26,
+      "MaxWidth": 27,
+      "Camera": 28,
+      "VisibilityRange": 29,
+      "MinZOffset": 30,
+      "MaxZOffset": 31,
+      "VisibilityRangeAltitudeRelativeSizeMultiplier": 32,
+      "MaxRadiusExpander": 33,
+      "GeometrySubTiling_OneCircle": 34,
+      "MinStepCount": 35,
+      "MaxStepCount": 36,
+      "MinStepCountRadius": 37,
+      "MaxStepCountRadius": 38,
+      "MaxRange": 39,
+      "MinRadiusExpander": 41
+    },
+    "fill": {
+      "7/7": [
+        "Color",
+        "ViewVariantDescriptor",
+        "World",
+        "SceneForCallbacks",
+        "MeshMaterialOneCircle",
+        "MinWidth",
+        "MaxWidth",
+        "Camera",
+        "VisibilityRange",
+        "VisibilityRangeAltitudeRelativeSizeMultiplier",
+        "MaxRadiusExpander",
+        "GeometrySubTiling_OneCircle",
+        "MinStepCount",
+        "MaxStepCount",
+        "MaxRange"
+      ],
+      "5/7": [
+        "MinZOffset",
+        "MaxZOffset"
+      ],
+      "3/7": [
+        "MinRadiusExpander"
+      ],
+      "1/7": [
+        "MinStepCountRadius",
+        "MaxStepCountRadius"
+      ]
+    },
+    "in_use_objects": [
+      4,
+      6,
+      8,
+      10,
+      12
+    ],
+    "unused_objects": [
+      14,
+      16
+    ],
+    "roles": {
+      "select": [
+        6,
+        10
+      ],
+      "highlight": [
+        8,
+        12
+      ],
+      "supply": [
+        4
+      ],
+      "unused": [
+        14,
+        16
+      ]
+    },
+    "incoming_edges": 12,
+    "distinct_referrer_classes": 1,
+    "outgoing_objectref_edges": 7,
+    "distinct_vvd_targets": 7,
+    "covered_units_distinct": 2227,
+    "coverage_sum_across_drawers": 6309
+  },
+  "all_instances": [
+    {
+      "id": 4,
+      "role": "supply",
+      "top": true,
+      "vvd": 5,
+      "render_layer": "Calque_SelectionCircles",
+      "used_by_halo_ops": [
+        81203,
+        89831
+      ],
+      "unit_coverage": 1855,
+      "coverage": {
+        "vehicule_ship": 1291,
+        "infantry": 0,
+        "helicopter": 262,
+        "fixed_wing": 279,
+        "fob": 23
+      },
+      "props": {
+        "Color": [
+          0,
+          232,
+          255,
+          255
+        ],
+        "ViewVariantDescriptor": 5,
+        "World": "$",
+        "SceneForCallbacks": "M3D",
+        "MeshMaterialOneCircle": "Scene",
+        "MinWidth": 250.0,
+        "MaxWidth": 200.0,
+        "Camera": "DefaultWorld",
+        "VisibilityRange": "JustAfterShadingScene",
+        "MinZOffset": 250.0,
+        "MaxZOffset": 1500.0,
+        "VisibilityRangeAltitudeRelativeSizeMultiplier": "Shader",
+        "MaxRadiusExpander": 3000.0,
+        "GeometrySubTiling_OneCircle": 3,
+        "MinStepCount": 3,
+        "MaxStepCount": 32,
+        "MinStepCountRadius": 5000.0,
+        "MaxStepCountRadius": 52000.0,
+        "MaxRange": 9000000.0
+      }
+    },
+    {
+      "id": 6,
+      "role": "select",
+      "top": true,
+      "vvd": 7,
+      "render_layer": "Calque_SelectionCircles",
+      "used_by_halo_ops": [
+        81201,
+        81335,
+        94083
+      ],
+      "unit_coverage": 1686,
+      "coverage": {
+        "vehicule_ship": 1291,
+        "infantry": 372,
+        "helicopter": 0,
+        "fixed_wing": 0,
+        "fob": 23
+      },
+      "props": {
+        "Color": [
+          255,
+          255,
+          255,
+          128
+        ],
+        "ViewVariantDescriptor": 7,
+        "World": "$",
+        "SceneForCallbacks": "M3D",
+        "MeshMaterialOneCircle": "Scene",
+        "MinWidth": 250.0,
+        "MaxWidth": 200.0,
+        "Camera": "DefaultWorld",
+        "VisibilityRange": "JustAfterShadingScene",
+        "MinZOffset": 50.0,
+        "MaxZOffset": 500.0,
+        "VisibilityRangeAltitudeRelativeSizeMultiplier": "Shader",
+        "MaxRadiusExpander": 3000.0,
+        "GeometrySubTiling_OneCircle": 3,
+        "MinStepCount": 3,
+        "MaxStepCount": 3,
+        "MaxRange": 9000000.0
+      }
+    },
+    {
+      "id": 8,
+      "role": "highlight",
+      "top": true,
+      "vvd": 9,
+      "render_layer": "Calque_HighlightCircles",
+      "used_by_halo_ops": [
+        81202,
+        81336,
+        94084
+      ],
+      "unit_coverage": 1686,
+      "coverage": {
+        "vehicule_ship": 1291,
+        "infantry": 372,
+        "helicopter": 0,
+        "fixed_wing": 0,
+        "fob": 23
+      },
+      "props": {
+        "Color": [
+          255,
+          255,
+          255,
+          128
+        ],
+        "ViewVariantDescriptor": 9,
+        "World": "$",
+        "SceneForCallbacks": "M3D",
+        "MeshMaterialOneCircle": "Material_FeedbackSelection_Halo",
+        "MinWidth": 250.0,
+        "MaxWidth": 7000.0,
+        "Camera": "DefaultWorld",
+        "VisibilityRange": "JustAfterShadingScene",
+        "MinZOffset": 50.0,
+        "MaxZOffset": 500.0,
+        "VisibilityRangeAltitudeRelativeSizeMultiplier": "Shader",
+        "MinRadiusExpander": 250.0,
+        "MaxRadiusExpander": 10200.0,
+        "GeometrySubTiling_OneCircle": 3,
+        "MinStepCount": 3,
+        "MaxStepCount": 3,
+        "MaxRange": 9000000.0
+      }
+    },
+    {
+      "id": 10,
+      "role": "select_avion",
+      "top": true,
+      "vvd": 11,
+      "render_layer": "Calque_SelectionCirclesAvion",
+      "used_by_halo_ops": [
+        89829,
+        91320
+      ],
+      "unit_coverage": 541,
+      "coverage": {
+        "vehicule_ship": 0,
+        "infantry": 0,
+        "helicopter": 262,
+        "fixed_wing": 279,
+        "fob": 0
+      },
+      "props": {
+        "Color": [
+          255,
+          255,
+          255,
+          128
+        ],
+        "ViewVariantDescriptor": 11,
+        "World": "$",
+        "SceneForCallbacks": "M3D",
+        "MeshMaterialOneCircle": "Scene",
+        "MinWidth": 250.0,
+        "MaxWidth": 200.0,
+        "Camera": "DefaultWorld",
+        "VisibilityRange": "JustAfterShadingScene",
+        "VisibilityRangeAltitudeRelativeSizeMultiplier": "Shader",
+        "MaxRadiusExpander": 3000.0,
+        "GeometrySubTiling_OneCircle": 3,
+        "MinStepCount": 3,
+        "MaxStepCount": 3,
+        "MaxRange": 9000000.0
+      }
+    },
+    {
+      "id": 12,
+      "role": "highlight_avion",
+      "top": true,
+      "vvd": 13,
+      "render_layer": "Calque_HighlightCirclesAvion",
+      "used_by_halo_ops": [
+        89830,
+        91321
+      ],
+      "unit_coverage": 541,
+      "coverage": {
+        "vehicule_ship": 0,
+        "infantry": 0,
+        "helicopter": 262,
+        "fixed_wing": 279,
+        "fob": 0
+      },
+      "props": {
+        "Color": [
+          255,
+          255,
+          255,
+          128
+        ],
+        "ViewVariantDescriptor": 13,
+        "World": "$",
+        "SceneForCallbacks": "M3D",
+        "MeshMaterialOneCircle": "Material_FeedbackSelection_Halo",
+        "MinWidth": 250.0,
+        "MaxWidth": 7000.0,
+        "Camera": "DefaultWorld",
+        "VisibilityRange": "JustAfterShadingScene",
+        "VisibilityRangeAltitudeRelativeSizeMultiplier": "Shader",
+        "MinRadiusExpander": 250.0,
+        "MaxRadiusExpander": 10200.0,
+        "GeometrySubTiling_OneCircle": 3,
+        "MinStepCount": 3,
+        "MaxStepCount": 3,
+        "MaxRange": 9000000.0
+      }
+    },
+    {
+      "id": 14,
+      "role": "unused_select",
+      "top": true,
+      "vvd": 15,
+      "render_layer": "Calque_SelectionCircles",
+      "used_by_halo_ops": [],
+      "unit_coverage": 0,
+      "coverage": {
+        "vehicule_ship": 0,
+        "infantry": 0,
+        "helicopter": 0,
+        "fixed_wing": 0,
+        "fob": 0
+      },
+      "props": {
+        "Color": [
+          255,
+          255,
+          255,
+          128
+        ],
+        "ViewVariantDescriptor": 15,
+        "World": "$",
+        "SceneForCallbacks": "M3D",
+        "MeshMaterialOneCircle": "Scene",
+        "MinWidth": 6000.0,
+        "MaxWidth": 2000.0,
+        "Camera": "DefaultWorld",
+        "VisibilityRange": "JustAfterShadingScene",
+        "MinZOffset": 50.0,
+        "MaxZOffset": 500.0,
+        "VisibilityRangeAltitudeRelativeSizeMultiplier": "Shader",
+        "MaxRadiusExpander": 3000.0,
+        "GeometrySubTiling_OneCircle": 3,
+        "MinStepCount": 3,
+        "MaxStepCount": 3,
+        "MaxRange": 9000000.0
+      }
+    },
+    {
+      "id": 16,
+      "role": "unused_highlight",
+      "top": true,
+      "vvd": 17,
+      "render_layer": "Calque_HighlightCircles",
+      "used_by_halo_ops": [],
+      "unit_coverage": 0,
+      "coverage": {
+        "vehicule_ship": 0,
+        "infantry": 0,
+        "helicopter": 0,
+        "fixed_wing": 0,
+        "fob": 0
+      },
+      "props": {
+        "Color": [
+          255,
+          255,
+          255,
+          128
+        ],
+        "ViewVariantDescriptor": 17,
+        "World": "$",
+        "SceneForCallbacks": "M3D",
+        "MeshMaterialOneCircle": "Material_FeedbackSelection_Halo",
+        "MinWidth": 6000.0,
+        "MaxWidth": 15000.0,
+        "Camera": "DefaultWorld",
+        "VisibilityRange": "JustAfterShadingScene",
+        "MinZOffset": 50.0,
+        "MaxZOffset": 500.0,
+        "VisibilityRangeAltitudeRelativeSizeMultiplier": "Shader",
+        "MinRadiusExpander": 6000.0,
+        "MaxRadiusExpander": 20000.0,
+        "GeometrySubTiling_OneCircle": 3,
+        "MinStepCount": 3,
+        "MaxStepCount": 3,
+        "MaxRange": 9000000.0
+      }
+    }
+  ],
+  "branch_table": [
+    {
+      "template": 59025,
+      "branch": "车/舰（vehicule/ship）",
+      "units": 1291,
+      "operators": [
+        {
+          "id": 81201,
+          "property": "haloSelect",
+          "default_radius": 780.0,
+          "drawer": 6
+        },
+        {
+          "id": 81202,
+          "property": "haloHighlight",
+          "default_radius": 780.0,
+          "progressive": true,
+          "drawer": 8
+        },
+        {
+          "id": 81203,
+          "property": "haloSupply",
+          "default_radius": 52000.0,
+          "drawer": 4
+        }
+      ]
+    },
+    {
+      "template": 59215,
+      "branch": "步兵（infantry）",
+      "units": 372,
+      "operators": [
+        {
+          "id": 81335,
+          "property": "haloSelect",
+          "default_radius": 520.0,
+          "drawer": 6
+        },
+        {
+          "id": 81336,
+          "property": "haloHighlight",
+          "default_radius": 520.0,
+          "progressive": true,
+          "drawer": 8
+        }
+      ]
+    },
+    {
+      "template": 74525,
+      "branch": "直升机（helicopter）",
+      "units": 262,
+      "operators": [
+        {
+          "id": 89829,
+          "property": "haloSelect",
+          "default_radius": 1690.0,
+          "is_flyer": true,
+          "drawer": 10
+        },
+        {
+          "id": 89830,
+          "property": "haloHighlight",
+          "default_radius": 1690.0,
+          "progressive": true,
+          "is_flyer": true,
+          "drawer": 12
+        },
+        {
+          "id": 89831,
+          "property": "haloSupply",
+          "default_radius": 52000.0,
+          "is_flyer": true,
+          "drawer": 4
+        }
+      ]
+    },
+    {
+      "template": 77148,
+      "branch": "固定翼（fixed-wing）",
+      "units": 279,
+      "operators": [
+        {
+          "id": 91320,
+          "property": "haloSelect",
+          "default_radius": 3900.0,
+          "is_flyer": true,
+          "drawer": 10
+        },
+        {
+          "id": 91321,
+          "property": "haloHighlight",
+          "default_radius": 3900.0,
+          "progressive": true,
+          "is_flyer": true,
+          "drawer": 12
+        },
+        {
+          "id": 89831,
+          "property": "haloSupply",
+          "default_radius": 52000.0,
+          "is_flyer": true,
+          "drawer": 4
+        }
+      ]
+    },
+    {
+      "template": 81098,
+      "branch": "FOB 建筑（building）",
+      "units": 23,
+      "operators": [
+        {
+          "id": 94083,
+          "property": "haloSelect",
+          "default_radius": 13000.0,
+          "drawer": 6
+        },
+        {
+          "id": 94084,
+          "property": "haloHighlight",
+          "default_radius": 13000.0,
+          "progressive": true,
+          "drawer": 8
+        },
+        {
+          "id": 81203,
+          "property": "haloSupply",
+          "default_radius": 52000.0,
+          "drawer": 4
+        }
+      ]
+    }
+  ],
+  "roles_and_coverage": {
+    "select": {
+      "drawers": [
+        6,
+        10
+      ],
+      "unit_coverage": 2227,
+      "breakdown": "#6=1,291车/舰+372步兵+23FOB=1,686；#10=262直升机+279固定翼=541"
+    },
+    "highlight": {
+      "drawers": [
+        8,
+        12
+      ],
+      "unit_coverage": 2227,
+      "breakdown": "#8=1,291+372+23=1,686；#12=262+279=541"
+    },
+    "supply": {
+      "drawers": [
+        4
+      ],
+      "unit_coverage": 1855,
+      "breakdown": "1,291车/舰+262直升机+279固定翼+23FOB；步兵模板无 supply 算子"
+    },
+    "unused": {
+      "drawers": [
+        14,
+        16
+      ],
+      "unit_coverage": 0,
+      "breakdown": "零入边；三组关系完整但没有任何模板 Operators 指向它们的 VVD #15/#17"
+    }
+  },
+  "relations": {
+    "references": [
+      "TViewVariantDescriptor ×7（唯一 ObjectReference 出边，7/7 各 1 条）：4→5、6→7、8→9、10→11、12→13、14→15、16→17；目标的 RenderLayerName 见 key_fields/ViewVariantDescriptor。",
+      "TransTableReference token（不是对象边、无入/出度）：World→TRAN[0] '$'；SceneForCallbacks→TRAN[1] M3D；MeshMaterialOneCircle→TRAN[2] Scene（#4/#6/#10/#14）或 TRAN[6] Material_FeedbackSelection_Halo（#8/#12/#16）；Camera→TRAN[3] DefaultWorld；VisibilityRange→TRAN[4] JustAfterShadingScene；VisibilityRangeAltitudeRelativeSizeMultiplier→TRAN[5] Shader。"
+    ],
+    "referenced_by": [
+      "TCosmeticHaloDesc.CircleDrawer ×12（全库唯一入边来源，12 个不同 halo 算子）：81203、89831→#4；81201、81335、94083→#6；81202、81336、94084→#8；89829、91320→#10；89830、91321→#12。#14、#16 入边 0。7 个对象全部 top=True。",
+      "间接（不是直接入边）：12 个 halo 算子 ← 5 个 TDepictionTemplate.Operators（59025/59215/74525/77148/81098）← TTimelyReceiverFactoryCarrier ← THaloModuleDescriptor ← TModuleSelector（Modules['Halo']）← 2,227 个单位。",
+      "按模板算的覆盖：#4=1,855（1291车/舰+262直升机+279固定翼+23FOB，经 #81203 与 #89831）；#6/#8=1,686（1291车/舰+372步兵+23FOB）；#10/#12=541（262直升机+279固定翼）。distinct=2,227；5 个在用 drawer 的按算子累计覆盖=6,309。"
+    ],
+    "in_t34": "Unit_T34_85M #19914（TUniteAuSolDescriptor）→ Modules['Halo'] → TModuleSelector #20871（ControllerName=HaloController）→ Default THaloModuleDescriptor #34422 → Depiction TTimelyReceiverFactoryCarrier #47332 → DepictionTemplate #59025 → Operators[0..2]=TCosmeticHaloDesc #81201/#81202/#81203 → CircleDrawer #6/#8/#4。逐条：#81201 haloSelect DefaultRadius=780 → #6（VV#7→Calque_SelectionCircles；白50%；Width250/200；Z50/500；MaxRadiusExpander3000；Step3/3；材质Scene）；#81202 haloHighlight Progressive=True DefaultRadius=780 → #8（VV#9→Calque_HighlightCircles；Width250/7000；Z50/500；Min/MaxRadiusExpander250/10200；材质Material_FeedbackSelection_Halo）；#81203 haloSupply DefaultRadius=52000 → #4（VV#5→Calque_SelectionCircles；Color金黄；Width250/200；Z250/1500；MaxRadiusExpander3000；Step3/32；StepCountRadius5000/52000）。T-34 不用 #10/#12（航空专用）、#14/#16（未用）。"
+  },
+  "exe_evidence": [
+    "WarGame3.exe（D:/Program Files/Epic Games/WargameRedDragon/WarGame3.exe）30,103,040 B，SHA-256 FE70E785B8961A4F579F49111D3F319863ACE0170395471C984591B50482ECDE；只读字节扫描/反汇编，未启动游戏。",
+    "RTTI：re_rtti.txt:2828 = .?AVTMetaCircleDrawer@Eugen@@；其后紧邻的 2840/2841/2842 三个 trait 恰与本类 3 个引用型字段相符（TPropertyFastAndDumbReadWriteField<refptr<TViewVariantDescriptor>>、<checkedptr<TWorld3D>>、<refptr<TVisibilityRange>>；相邻关系为静态推断）；2843 = TDeferredMemberFunctionCallWithParams<TMetaCircleDrawer, storage_struct3<refptr<SoftwareCommandBufferWritePort>, float4, float4x4>>，说明绘制走延迟 GPU 命令缓冲（float4 + float4x4 参数）。",
+    "RTTI 另有 TAbstractCircleDrawer（re_rtti.txt:2270、9763–9765）与 TMetaCircleDrawerItem（9773）；TCosmeticHaloDesc.CircleDrawer 的 trait 是 TPropertyFastAndDumbReadWriteField<refptr<TAbstractCircleDrawer>>（9779）——NDF 的 CircleDrawer 类型写 ObjectReference，实际接受 AbstractCircleDrawer 派生（本库 12/12 实际都指 TMetaCircleDrawer）。",
+    "EXE ASCII 反射字段名单 @file 0x156D1A4：TMetaCircleDrawer | MeshMaterialOneCircle | SeparateItemsByColor | VisibilityRange | MinZOffset | MaxZOffset | VisibilityRangeAltitudeRelativeSizeMultiplier | MinRadiusExpander | MaxRadiusExpander | GeometrySubTiling_OneCircle | MinStepCount | MaxStepCount | MinStepCountRadius | MaxStepCountRadius | MaxRange。SeparateItemsByColor 只在 EXE 名单/注册里出现，不在 NDF 的 20 个声明属性中。",
+    "字段注册函数 @file 0x33C0E0（同型于 TCosmeticHaloDesc 的注册函数 @0xA0F820，后者可核对 0x144860=Bool、0x143c60=Float32；0x143be0 现用于 GeometrySubTiling/StepCount 三个 UInt32 字段）：按 (数值,0,字段名常量) + 类型工厂依次注册 ViewVariantDescriptor(0x32d4b0)、World(0x32d0b0)、SceneForCallbacks(0x313830)、MeshMaterialOneCircle(0x2f0cd0)、SeparateItemsByColor(0x144860=Bool 同型)、MinWidth(0x143c60)、MaxWidth、Camera(0x2e72c0)、VisibilityRange(0x32d530)、MinZOffset、MaxZOffset、VisibilityRangeAltitudeRelativeSizeMultiplier(0x32d530)、MinRadiusExpander、MaxRadiusExpander、GeometrySubTiling_OneCircle(0x143be0)、MinStepCount、MaxStepCount、MinStepCountRadius、MaxStepCountRadius、MaxRange。该函数没有注册 Color（可能走基类/通用颜色路径）。",
+    "注册序列中每个字段名前的数值疑似对象内字节偏移：VVD 0x74、World 0x78、MeshMaterialOneCircle 0x7C、Camera 0x80、SceneForCallbacks 0x84、SeparateItemsByColor 0x88、MaxRange 0x8C、VisibilityRange 0x94、VisAlt 0x98、MinRadiusExpander 0x9C、MaxRadiusExpander 0xA0、MinWidth 0xA4、MaxWidth 0xA8、MinZOffset 0xAC、MaxZOffset 0xB0、GeometrySubTiling 0xB8、MinStepCount 0xBC、MaxStepCount 0xC0、MinStepCountRadius 0xC4、MaxStepCountRadius 0xC8（0x90 空位未注册，疑似 Color/基类字段；仅推断）。"
+  ],
+  "pitfalls": [
+    "不是单位模块：不要往 Units.Modules 里加，找不到 ControllerName/InitStage；它在 TCosmeticHaloDesc.CircleDrawer 下面，是纯视觉参数对象。加了自己也不会跑。",
+    "共享面极大：改原对象会改整类。#6/#8 各被 3 个 halo 算子引用，各 1,686 个单位；#4 被 2 个算子引用，1,855 个单位（车/舰+FOB+直升机+固定翼，仅步兵无 supply）；#10/#12 各 2 个算子、541 个单位（直升机+固定翼）。只改一个单位必须 clone 整链：drawer → operator → template（Operators[i]）→ carrier → THaloModuleDescriptor → selector（或整段 Halo selector）；只 clone drawer 不重接就没作用。",
+    "clone 是浅的：core/unit_model.py clone_module 只复制 JSON 属性；core/deep_clone.py 的 CLONE_CLASSES（12 个类）不含本类、TCosmeticHaloDesc、TViewVariantDescriptor、TTimelyReceiverFactoryCarrier、TDepictionTemplate、THaloModuleDescriptor；整单位 deep_clone 会克隆 TModuleSelector，但其 Default 仍指向原链。必须手工逐层 clone+set 重接。",
+    "本类没有“半径”：别指望改 MaxRange 或 MaxRadiusExpander 来整体缩放选中的圈，半径基准在 TCosmeticHaloDesc.DefaultRadius。改半径也不用 clone drawer；改颜色/线宽/层/材质/Z 才要 clone drawer。",
+    "原版有 4 个对象 MinWidth > MaxWidth（#4/#6/#10=250>200；#14=6000>2000），这与“min 必须 ≤ max”的常识冲突。原样复制别乱改；这暗示 Min/Max 可能不是简单的数值上下界，或存在反向插值/特殊语义。",
+    "很多字段缺省（#10/#12 无 MinZOffset/MaxZOffset；#4/#6/#10/#14 无 MinRadiusExpander；除 #4 外无 StepCountRadius；#10/#12 也无 Min/MaxZOffset）。缺省不是显式 0：复制时保持缺失，别按“补齐”思路填 50/500/0。",
+    "只有 #4 有 Min/MaxStepCountRadius 且 MaxStepCount=32；若把它复制去画别的半径，要同步看 5000/52000 与 32；若把别的 drawer 拿去画大半径，MaxStepCount 仍是 3，效果未测。",
+    "Color 的 4 字节读法：按 B,G,R,A。$color 字符串 (0,232,255,255) 是金黄不是青色；A=128 是约 50% 透明。把 alpha 当强度或按 RGBA 填会错色。",
+    "ViewVariantDescriptor 是对象引用：要改层必须 clone VVD 并改其 RenderLayerName（TableString，名字须在 scene.ndfbin 的 TRenderLayer 存在），不是改本类的字符串/TRAN。4 个在用层：Calque_SelectionCircles / Calque_HighlightCircles / Calque_SelectionCirclesAvion / Calque_HighlightCirclesAvion；航空 supply 圈（#4）仍用地面 Selection 层，原版如此。",
+    "#14（粗 select 变体）和 #16（粗 highlight 变体）及其 VVD #15/#17 是零入边孤儿，改了不影响任何单位；反过来，若想把它们派上用场，必须自己把某个算子的 CircleDrawer 指过去（clone 后）。它们不是“隐藏正在用”的对象：全库 126,019 对象扫描无入边。",
+    "6 个 TransTableReference 字段不是 ObjectReference（World/SceneForCallbacks/MeshMaterialOneCircle/Camera/VisibilityRange/VisibilityRangeAltitudeRelativeSizeMultiplier），不能写成 @ref；CLI 用 tran: 值。不要用 TAreaEffect 的 MaxRange 语义套本类。",
+    "EXE 有 NDF 没有的运行时字段 SeparateItemsByColor（疑似 Bool）。NDF 严格 schema 不允许给对象加这个属性；想研究只能走 EXE 补丁/内存，不在本档可编辑范围。",
+    "data/editor/project.json 目前只导入了 tmetacircledrawer_4/6/8（及 VVD 5/7/9）；#10/#12（航空）和 #14/#16 不在工程里，/unit 页也可能只显示这 3 个。改航空圈先得导入 89829/89830/89831→模板 74525/77148 的链。",
+    "不要把 data/reports/schema_reference.json 的 samples 里 '-> TViewVariantDescriptor' 或 'TRAN DefaultWorld' 当字符串值；VVD 是对象引用、其余是 TRAN 下标。"
+  ],
+  "evidence": [
+    "数据（全量只读重算）：data/ndf/everything.ndfbin 1,578,004 B，SHA-256 6B829A65C485346A03117F9074B1772198ACC3FC28195ABE923513B8799DC2C8。TMetaCircleDrawer class_id=4，7 个对象 id=4,6,8,10,12,14,16（全部 top=True）；20 个声明属性（prop id 21–39、41，无 40），与 data/reports/schema_reference.json 的 objects=7 / 20 props 条目逐项一致。",
+    "填充：15 个属性 7/7；MinZOffset/MaxZOffset 5/7（#4,#6,#8,#14,#16）；MinRadiusExpander 3/7（#8,#12,#16）；MinStepCountRadius / MaxStepCountRadius 1/7（仅 #4）。",
+    "全库 126,019 对象递归扫描（List/MapList/Map 内嵌也走）：7 个对象只有 12 条入边，全部来自 TCosmeticHaloDesc.CircleDrawer：81203,89831→4；81201,81335,94083→6；81202,81336,94084→8；89829,91320→10；89830,91321→12；#14/#16 入边 0。没有任何其它类/字段指向这 7 个对象。",
+    "出边：每个对象恰 1 条 ObjectReference（ViewVariantDescriptor）：4→5、6→7、8→9、10→11、12→13、14→15、16→17。7 个 VVD 各只有 1 条入边（来自本类），RenderLayerName：5/7/15=Calque_SelectionCircles；9/17=Calque_HighlightCircles；11=Calque_SelectionCirclesAvion；13=Calque_HighlightCirclesAvion。",
+    "另有 6 个 TransTableReference 字段（不计 ObjectReference 边）：World→TRAN[0] '$'；SceneForCallbacks→TRAN[1] 'M3D'；MeshMaterialOneCircle→TRAN[2] 'Scene'（#4,#6,#10,#14）或 TRAN[6] 'Material_FeedbackSelection_Halo'（#8,#12,#16）；Camera→TRAN[3] 'DefaultWorld'；VisibilityRange→TRAN[4] 'JustAfterShadingScene'；VisibilityRangeAltitudeRelativeSizeMultiplier→TRAN[5] 'Shader'。",
+    "模板→算子：59025(车/舰)→[81201,81202,81203]；59215(步兵)→[81335,81336]；74525(直升机)→[89829,89830,89831]；77148(固定翼)→[91320,91321,89831]；81098(FOB)→[94083,94084,81203]。5 个 TModuleSelector（HaloController：#20871/#20998/#30800/#32302/#34314）经 Modules['Halo'] 分别覆盖 1,291 / 372 / 262 / 279 / 23 个 TUniteAuSolDescriptor/TUniteDescriptor（重算引用）。",
+    "按模板×算子汇总覆盖：#4=1,291(车/舰)+262(直升机)+279(固定翼)+23(FOB)=1,855；#6/#8=1,291+372+23=1,686；#10/#12=262+279=541；#14/#16=0；distinct=2,227（全部带 Halo 槽的单位），按算子累计=6,309。",
+    "T-34 实链：Unit_T34_85M #19914 → TModuleSelector #20871 → THaloModuleDescriptor #34422 → TTimelyReceiverFactoryCarrier #47332 → TDepictionTemplate #59025 → #81201→#6（haloSelect, r780）、#81202→#8（haloHighlight, r780, Progressive=True）、#81203→#4（haloSupply, r52000）；与 TCosmeticHaloDesc 深档的 circle_drawers 完全一致。",
+    "EXE RTTI/字段表：见 exe_evidence；WarGame3.exe 30,103,040 B，SHA-256 FE70E785B8961A4F579F49111D3F319863ACE0170395471C984591B50482ECDE；RTTI 行号引用 archive/shelved/reverse_engineering/re_rtti.txt:2270、2828–2843、9763–9779。",
+    "WSD 文本样本（rd_mod 的 mod 副本）：archive/research/rd_mod-src/development/mod/model_sources/ztz85iia_axis_probe/source/units/Type_85_IIA_CHI.unit.wsd:945–1045 有 3 个 TMetaCircleDrawer 文本块，数值参数与原版 #6/#8/#4 接近；材质是 mod 修改版（select/supply 都写 Material_FeedbackSelection_Halo，原版是 Scene），颜色恰与原版一致；把 6 个 TRAN 字段展开成 $ 路径（World=$/M3D/Scene/DefaultWorld、SceneForCallbacks=$/M3D/Scene/JustAfterShadingScene、Camera=$/M3D/Scene/CameraPrincipale、VisibilityRange=$/GFX/Visibility/AllRanges/Zoom1234、VisibilityRangeAltitudeRelativeSizeMultiplier=$/GFX/Visibility/AllRanges/ZoomSelection、MeshMaterialOneCircle=$/M3D/Shader/Material_FeedbackSelection_Halo|Highlight）。只作字段角色的旁证，路径/leaf 与原版 NDF 不完全一致，不能当原版字符串值。",
+    "rd_mod 电子战（实机 Mod）复用证据：archive/research/rd_mod-src/development/tools/runtime/electronic_warfare/build_data.py:42–45 clone 原版 drawer #4，patch Color=[220,65,190,255]、MinRadiusExpander=0.0、MaxRadiusExpander=0.0；clone TCosmeticHaloDesc #81203，改 CircleDrawer 指新 drawer、Property='haloElectronicSuppression'、DefaultRadius=104000.0；文档 ELECTRONIC_WARFARE.md:20–21 记录“圈复用原版补给 TCosmeticHaloDesc 与 TMetaCircleDrawer，独立紫色材质参数、半径104000世界单位”。verify_data.py:27–29 断言新圈 Color=[220,65,190,255] 且 MeshMaterialOneCircle 与原 #4 相同。",
+    "data/editor/project.json：tmetacircledrawer_6/8/4、tviewvariantdescriptor_7/9/5、tcosmetichalodesc_81201/81202/81203、tdepictiontemplate_59025、ttimelyreceiverfactorycarrier_47332、thalomoduledescriptor_34422 等 T-34 Halo 链对象已在工程里；颜色以 $color 字符串保存；World 等 6 个字段用 $tran 保存（如 $、M3D、Scene、DefaultWorld、JustAfterShadingScene、Shader）。",
+    "core/deep_clone.py 的 CLONE_CLASSES 只有 12 个类（TAmmunition、TApparenceModelModuleDescriptor、TCriticalEffectModuleDescriptor、TModernWarfareDamageModuleDescriptor、TModernWarfareHitRollRule、TModernWarfareScannerModuleDescriptor、TModuleSelector、TMountedWeaponDescriptor、TTurretSkeletonModuleDescriptor、TTurretTwoAxisDescriptor、TTypeUnitModuleDescriptor、TWeaponManagerModuleDescriptor），不含本类/TCosmeticHaloDesc/TViewVariantDescriptor。",
+    "旧浅档：docs/modules/03-visual.md:169 只在 THalo 小节提到“圈大小/颜色看 TCosmeticHaloDesc.DefaultRadius/CircleDrawer（TMetaCircleDrawer），不是 mesh”；docs/modules/00-overview.md 无本类条目；docs/UNIT_SCHEMA.md:417 只有“7 实例 / 20 属性”的清单行。"
+  ],
+  "sources": [
+    "docs/modules/DEEP_PLAN.md §2（深度档案字段与验收标准）",
+    "data/reports/schema_reference.json › TMetaCircleDrawer（objects=7；20 props；fill/samples）",
+    "data/ndf/everything.ndfbin（1,578,004 B，SHA-256 6B829A65C485346A03117F9074B1772198ACC3FC28195ABE923513B8799DC2C8 的同文件只读重算；class_id=4；全对象引用扫描）",
+    "data/editor/project.json（T-34 Halo 链与 tmetacircledrawer_4/6/8 的 $color/$tran 写法）",
+    "data/modules/deep/TCosmeticHaloDesc.json 与 docs/modules/deep/TCosmeticHaloDesc.md（batch21：circle_drawers 12 算子→5 drawer；单位覆盖 1855/1686/1686/541/541 的来源）",
+    "data/modules/deep/TViewVariantDescriptor.json 与 docs/modules/deep/TViewVariantDescriptor.md（batch18：本类 7 条 VVD 入边与层名解析 scene.ndfbin）",
+    "data/modules/deep/THaloModuleDescriptor.json 与 docs/modules/deep/THaloModuleDescriptor.md（5 个 Halo 分支 1,291/372/262/279/23 与整链克隆）",
+    "data/modules/deep/TViewVariantDescriptor.json exe_evidence 里记录的同版 EXE SHA-256 FE70E785B8961A4F579F49111D3F319863ACE0170395471C984591B50482ECDE（本次重算一致）",
+    "archive/shelved/reverse_engineering/re_rtti.txt:2270、2828–2843、9763–9779（TMetaCircleDrawer / TAbstractCircleDrawer / TMetaCircleDrawerItem / CircleDrawer trait）",
+    "WarGame3.exe（D:/Program Files/Epic Games/WargameRedDragon/WarGame3.exe）只读字节扫描：ASCII 字段名单 @0x156D1A4、字段注册函数 @0x33C0E0、RTTI 字符串；未启动游戏",
+    "archive/research/rd_mod-src/development/docs/ELECTRONIC_WARFARE.md:20–21（实机 EW Mod 复用原版 TCosmeticHaloDesc+TMetaCircleDrawer，紫色 104000 半径圈）",
+    "archive/research/rd_mod-src/development/tools/runtime/electronic_warfare/build_data.py:42–45 与 verify_data.py:27–29（clone drawer #4、Color=[220,65,190,255]、Min/MaxRadiusExpander=0.0、DefaultRadius=104000、材质不变断言）",
+    "archive/research/rd_mod-src/development/mod/model_sources/ztz85iia_axis_probe/source/units/Type_85_IIA_CHI.unit.wsd:945–1045（同构 TMetaCircleDrawer 文本块，TRAN 路径展开与 mod 取值旁证）",
+    "archive/research/WGRD-Mod-Toolkit-src/Mod-SDK-Public/src/content/docs/parameters/visuals.md（通读；grep Halo|halo|Circle|circle 无本类/字段命中，只有材质/贴图/LOD/动画说明）",
+    "docs/NDF_DATA_GRAMMAR.md:54–59、75–80（ObjectReference / TransTableReference / 类型表）；docs/UNIT_AUTHORING_GUIDE.md:221（Halo 模块槽=HaloController→THaloModuleDescriptor）；docs/UNIT_SCHEMA.md:417",
+    "docs/modules/03-visual.md:157–171（THalo 浅层条目，只在 169 行提及 CircleDrawer/TMetaCircleDrawer）；docs/modules/00-overview.md:38（模块表 HaloController）",
+    "Web 搜索关键词 TMetaCircleDrawer / MinStepCountRadius / GeometrySubTiling_OneCircle / MaxRadiusExpander / SeparateItemsByColor（2026-12-21）：无有效字段语义资料；只命中 cr173.com/soft/83311.html（2014 Wargame: AirLand Battle moddingSuite 修改教程，截图/正文只出现 TMetaCircleDrawer 类名，无字段解释；https://www.cr173.com/soft/83311.html）"
+  ],
+  "tests": [
+    {
+      "id": "MCD-01-color-bgra-alpha",
+      "status": "not_run",
+      "what": "clone T-34 的 Halo 全链（或至少 clone #81201 + template #59025 + 其上游并重接），再 clone drawer #6 做三组：A 保持 Color=(255,255,255,128)；B 改成 (0,0,255,255)；C 改成 (255,255,255,64)。在遭遇战/军械库选中 T-34，与未改的对照单位同屏比较圈的颜色和不透明度。",
+      "result": "未执行（not_run）。判读：若 B 显示红圈，则 Color 确按 B,G,R,A 读（(0,0,255,255)=红）；若显示蓝圈，则字节序/RGBA 读法需修正。C 若比 A 明显更透明，确认 A=alpha；若看不出差别，可能 Color 被材质覆盖或 alpha 另有来源。若改 Color 全无变化，先确认选中圈确实走 #6/材质 Scene 这条链。"
+    },
+    {
+      "id": "MCD-02-width-range",
+      "status": "not_run",
+      "what": "clone T-34 Halo 链与 drawer #6，做 A 组 MinWidth=MaxWidth=2000、B 组 MinWidth=250/MaxWidth=7000、C 组原版 250/200。分别在近景/中景/远景（以及不同镜头缩放）选中 T-34，截图比较圈环带厚度是否变化、是否随镜头距离/缩放渐变，量像素厚度。可另用 #8 高亮环做同组对照（它的 Progressive=True）。",
+      "result": "未执行（not_run）。判读：若 A 明显比 C 粗，Min/MaxWidth 确控制线宽；若 B 的厚度随镜头缩放或悬停时间从 250 变化到 7000、而 C 基本不变，则支持“按缩放/动画插值”的解释。若 A/B 都无差异，则这些字段可能需要 Progressive 或仅在别的高度/缩放条件下生效（或单位并非想象）。同时可解释原版 #6 的 250>200。"
+    },
+    {
+      "id": "MCD-03-expander-progressive",
+      "status": "not_run",
+      "what": "clone T-34 的 highlight 链（#81202→#8，Progressive=True）与 select 链（#81201→#6），保持算子 Progressive 不变。对高亮组：A 原版 #8（MinRadiusExpander 250 / Max 10200）；B clone #8 把两者都设 0；C clone #8 只把 Min 设 0。对选中组：D clone #6 并把算子 Progressive 设 True，E 原版 #6。在战斗中悬停/选中 T-34，录屏观察高亮圈是否随时间向外扩散/变粗，以及把 Progressive 加给 select 圈后是否出现同样的动画。",
+      "result": "未执行（not_run）。判读：若 A 有由小到大的扩散/变粗动画而 B 无，则 Min/MaxRadiusExpander 是 Progressive 高亮动画的半径增量端点，MinWidth/MaxWidth 是同组宽度端点；若 C 仍扩散但起始半径不同，可定出 Min 的作用；若高亮在 B 中也照常显示（只是不扩散），说明它只影响动画不影响基准半径。D/E 对照可判 Progressive 是否是这些成对字段生效的前提。"
+    },
+    {
+      "id": "MCD-04-stepcount-radius",
+      "status": "not_run",
+      "what": "clone T-34 的 supply 链（#81203→#4，DefaultRadius=52000，MaxStepCount=32，Min/MaxStepCountRadius=5000/52000）。变体：A 原版；B MaxStepCount 32→3；C MinStepCount 3→32；D MinStepCountRadius 5000→50000（Max 仍 52000）；E MaxStepCountRadius 52000→9000；F GeometrySubTiling_OneCircle 3→1 或 6。在战斗中开启 T-34 的 haloSupply 状态（或在补给范围内观察其黄圈），在不同镜头缩放下截图/录屏，看大圈轮廓是否出现明显多边形折角、折角数量是否随半径变化。",
+      "result": "未执行（not_run）。判读：若 B（MaxStepCount=3）的 52000 大圈出现可见折角，而 A 平滑，则 StepCount 是圆周分段/平滑度因子，Min/MaxStepCountRadius 是 3→32 的半径阈值；若 C/D/E 改变折角在不同半径/缩放下的出现点，可验证阈值。若 A/B/C 完全一样而 F 改变外形，则真正控制几何细分的是 GeometrySubTiling_OneCircle，StepCount 可能是别的东西（波纹/虚线/采样步）。"
+    },
+    {
+      "id": "MCD-05-zoffset",
+      "status": "not_run",
+      "what": "clone T-34 Halo 链与 drawer #6：A 原版 MinZOffset=50/MaxZOffset=500；B 两者都改 0；C 改 5000/10000（若过大可改 1000/3000）；D 在平原、斜坡和近水面分别选中 T-34，从贴近地面到高视角观察圈面是被地形遮挡、浮空还是 z-fighting。另可 clone 航空分支（如 Unit_A109_CM_ITOW_ITA 的 Halo 链，drawer #10/#12 原本无 ZOffset）并给它的 clone 加 50/500，观察是否从贴机身平面变为抬起。",
+      "result": "未执行（not_run）。判读：若 C 的圈明显离地/被地形遮挡关系改变，ZOffset 确为高度/深度偏移；若 B/C 与 A 无差异，可能它不是可见高度，而是内部裁剪/防 z-fight 的微调或随缩放插值。航空 D 若加 ZOffset 有变化，可解释 #10/#12 为何缺省（以及缺失是否等于 0）。"
+    },
+    {
+      "id": "MCD-06-orphan-drawers",
+      "status": "not_run",
+      "what": "把 T-34 highlight 链 clone 后，用 clone 的 #16（未用粗 highlight：Width 6000/15000、RadiusExpander 6000/20000、VV#17→Calque_HighlightCircles、材质 Material_FeedbackSelection_Halo）替换 #81202.CircleDrawer；另做 clone #8 作对照。再把 select 链的 #6 换成 clone #14（Width 6000/2000、Z50/500、VV#15→Calque_SelectionCircles）。悬停/选中 T-34 对比。",
+      "result": "未执行（not_run）。判读：若 #16/#14 能照常画出（只是线/圈更夸张），说明这两个孤儿是可用的旧版“粗圈”配置，只是无人引用，也可顺便直观验证 Width/RadiusExpander 的量级；若完全不显示/报错，则它们可能依赖缺失的别的东西。尤其注意 #14/#16 的 MinWidth>MaxWidth 或大宽度是否会异常。"
+    },
+    {
+      "id": "MCD-07-maxrange-cull",
+      "status": "not_run",
+      "what": "clone T-34 select 链与 drawer #6，把 MaxRange 从 9,000,000 分别改成 5000、50000、500000（每组一个 clone），从近到远移动镜头/与目标拉开距离，观察选中圈在何时消失/不再绘制；另做原版对照。若需要，可把 Multiplier 字段也改到别的已有 token 做对照。",
+      "result": "未执行（not_run）。判读：若 MaxRange=5000/50000 的圈在对应距离（与镜头距离、单位距离或屏幕半径的哪一种相关未知）外消失而原版不会，则 MaxRange 是绘制距离/范围上限（cull），单位可能为世界单位；若圈一直显示，则它只是半径 clamp 或根本无可见作用。"
+    },
+    {
+      "id": "MCD-08-material-token",
+      "status": "not_run",
+      "what": "低优先、仅为语义探索：clone T-34 select 链与 drawer #6，A 把 MeshMaterialOneCircle 从 Scene 换成 Material_FeedbackSelection_Halo（同时保留 Color=(255,255,255,128)）；B 把 VisibilityRange 换成另一个已存的 TRAN token（如 CommandZoneManagerProxy）；C 把 World/Camera/SceneForCallbacks 保持原值。用可丢弃 mod，检查日志与画面，不改原对象。",
+      "result": "未执行（not_run）。判读：A 若高亮质感/描边变化，说明材质字段确实选中了着色器；若圈消失可能是缺材质 fallback。B 若圈在特定渲染阶段消失/改变遮挡，则是渲染 pass 开关。若游戏崩溃/日志报错，记录 token 合法性边界并回滚。"
+    }
+  ],
+  "open_questions": [
+    "MinWidth/MaxWidth 到底是什么单位（世界单位、像素、1/100 像素或经缩放值）、在什么变量上从 Min 插值到 Max（镜头缩放、距离、动画时间还是半径）；为何 4 个原版对象 MinWidth > MaxWidth（#4/#6/#10/#14）。",
+    "MinRadiusExpander/MaxRadiusExpander 的作用：是否只用于 Progressive 高亮圈的扩散动画？为何 #4/#6/#10/#14 缺 Min 却有 Max=3000，而 #8/#12 是 250→10200、#16 是 6000→20000？缺省时是不是等价于 0？",
+    "MinZOffset/MaxZOffset 的单位与含义（高度抬升？屏幕深度偏移？防 z-fight 的 bias？）以及为何航空 #10/#12 完全不写，而 #4 用 250→1500、#6/#8 用 50→500。",
+    "StepCount/GeometrySubTiling_OneCircle 的几何模型：是圆周多边形分段数、波纹层数还是别的？Min/MaxStepCountRadius（仅 #4 有）是不是按半径 5000→52000 把 3 段插值到 32 段？为什么 6 个对象 MaxStepCount 只有 3 也能画平滑的小半径圈？",
+    "MaxRange=9,000,000 的语义：绘制距离 cull、半径 clamp 还是安全上限？它的单位与 DefaultRadius 是否一致？",
+    "VisibilityRangeAltitudeRelativeSizeMultiplier 的公式：值 'Shader' 是什么 token（WSD 文本副本写 $/GFX/Visibility/AllRanges/ZoomSelection），它如何影响高度相关的圈大小/可见性？",
+    "6 个 TRAN token 的真实解析方式：World='$'、Camera='DefaultWorld'、SceneForCallbacks='M3D' 在运行时分别解析成什么对象/回调；为什么 WSD 文本样本的 Camera/材料/可见性 leaf 与原版 NDF 不同？'$' 是根路径还是特殊“当前世界”名？",
+    "EXE 的运行时字段 SeparateItemsByColor（只出现在字段注册函数 0x33C0E0，类型工厂与 Bool 相同）具体是什么、默认值是什么、控制什么？为什么 NDF 没有它（是否所有对象都默认 False/按 Color 分批）？",
+    "抽象基类 TAbstractCircleDrawer 是否定义了 Color 及其它字段（EXE 注册函数不注册 Color）？运行时 TMetaCircleDrawerItem 与 TMetaCircleDrawer 的关系、每帧绘制参数如何从 float4/float4x4 组成？",
+    "MeshMaterialOneCircle 的三种取值 Scene / Material_FeedbackSelection_Halo（以及 WSD 的 Highlight）各自实际解析到哪个材质/着色器？为什么 select/supply 用 Scene 也能画出白色圈？",
+    "为什么 #14/#16 会成为零入边孤儿（是旧版“粗圈”配置、跨 NDF 文件用法，还是某功能被删）？把它们接到现有 halo 算子能否正常显示？",
+    "rd_mod 的 EW 实例把 #4 的 Min/MaxRadiusExpander 置 0 且 DefaultRadius 改 104000（2000m×52），而 MaxStepCountRadius 仍 52000——若 StepCount 按半径插值，这种用法是否可行？需要实机确认 135 米/世界单位换算。",
+    "本类 7 个实例的 top=True 全为真，但 top=True 不等于被使用（#14/#16 是无入边）；引擎是否还有按对象 ID 或其它 NDF 文件的隐式引用无法在此库证明？"
+  ],
+  "dossier_author": "deep-metacircle",
+  "updated": "2026-12-21"
+}

@@ -1,0 +1,1062 @@
+{
+  "class": "TCosmeticHaloDesc",
+  "title_zh": "外观光环描述（脚下圆环算子）",
+  "status": "needs_user",
+  "confidence": "确定",
+  "confidence_note": "数据层（12 实例、5 个声明属性、全部取值/引用/共享/覆盖计数、5 个在用 drawer 的取值、EXE 字符串表、rd_mod 钩子代码、离线克隆验证）为只读重算 / 静态扫描 = 确定；运行期语义（haloSelect/haloHighlight/haloSupply 由谁在何时置位、Progressive 与 IsFlyer 的精确作用、DefaultRadius 的米制换算、active 权重怎么用）= 推测，见 open_questions。",
+  "summary": "TCosmeticHaloDesc 是 `TDepictionTemplate.Operators` 里的「脚下光环算子」：按命名外观属性（haloSelect / haloHighlight / haloSupply）的激活权重，用 DefaultRadius 与 CircleDrawer（TMetaCircleDrawer）画一个圆。全库只有 12 个实例、14 条 Operators 引用、5 个类级模板（车/舰 3 个、步兵 2 个、直升机 3 个、固定翼 3 个、FOB 建筑 3 个）；两条跨类共享算子（#81203 车+建筑、#89831 直升机+固定翼）让 12 个对象覆盖全部 2,227 个带 Halo 槽的单位。它只是视觉：模板网格是共用的空文件 Rien，没有任何玩法数值。",
+  "what_it_does": "TCosmeticHaloDesc 是 TDepictionTemplate.Operators 的 16 个算子类之一（14/14,168 个 Operators 条目、12/196 个 operator 对象、只出现在 5/2,606 个含 Operators 的模板里），是单位脚下那个圆的算子。它不产生网格：完整链是 unit.Modules['Halo'] → TModuleSelector → THaloModuleDescriptor → TTimelyReceiverFactoryCarrier → TDepictionTemplate → Operators[i] → 本类 → CircleDrawer（TAbstractCircleDrawer 的 TMetaCircleDrawer 实现）→ ViewVariantDescriptor（RenderLayerName）。5 个模板分别供 5 个分支：车/舰 #59025（3 个算子：#81201 haloSelect r780、#81202 haloHighlight r780 + Progressive、#81203 haloSupply r52000）、步兵 #59215（2 个：#81335/#81336，r520，无 supply）、直升机 #74525（3 个：#89829/#89830/#89831，1690/52000，全部 IsFlyer）、固定翼 #77148（3 个：#91320/#91321 + 共享 #89831，3900/52000，全部 IsFlyer）、FOB 建筑 #81098（3 个：#94083/#94084 + 共享 #81203，13000/52000）。\n五个声明属性各管一件事：CircleDrawer 指向真正画圈的颜色/线宽/渲染层/步数配置；Property 选择要读的命名外观属性（不是标签）；DefaultRadius 是圆的基准半径（运行期 float，位于描述符 +0x18）；Progressive 只出现在 5 个 highlight 上（全 True）；IsFlyer 只出现在 5 个空中分支算子上（全 True）。rd_mod 的 131544 版运行时钩子证明 Property 是一张数值属性表的键、DefaultRadius 是运行时读的半径：它把 active(properties,key,context)（0x1495210）替换为对私有描述符恒返 1.0，并在 evaluate（0xe0aae0）里直接读描述符 +0x18 的 float。没有 hook 时，原版 3 个名字由引擎的外观属性表驱动（谁在何时把哪个属性置位没有在静态/数据中钉死）。\n全库 12 个对象全部在用、无孤儿、全部 top=False；14 条入边全部来自 5 个 TDepictionTemplate.Operators；每个算子只有 1 条 ObjectReference 出边（CircleDrawer，12/12）。间接覆盖 2,227 个单位（全库全部带 Halo 槽的实体：1,291 车/舰 + 372 步兵 + 262 直升机 + 279 固定翼 + 23 FOB），按算子×单位累计 6,309 次。模板的网格是共用空文件 Rien.Ase2NdfBin（#94137）：可见的圈完全来自本类 + drawer，不来自 mesh。",
+  "how_to_use": "【先认链（T-34）】/unit 打开 Unit_T34_85M #19914 → Modules['Halo']（HaloController）→ THaloModuleDescriptor #34422 → Depiction #47332（TTimelyReceiverFactoryCarrier）→ DepictionTemplate #59025 → Operators[0]=#81201（haloSelect, r780, drawer #6→VV #7 Calque_SelectionCircles）、[1]=#81202（haloHighlight, r780, Progressive, drawer #8→VV #9 Calque_HighlightCircles）、[2]=#81203（haloSupply, r52000, drawer #4→VV #5 Calque_SelectionCircles）。这些对象都已导入 data/editor/project.json：tcosmetichalodesc_81201/81202/81203、tmetacircledrawer_6/8/4、tviewvariantdescriptor_7/9/5、tdepictiontemplate_59025、ttimelyreceiverfactorycarrier_47332、thalomoduledescriptor_34422。\n【只给一个单位换圈：clone 整条链，别原位改】12 个算子都是 5 个共享模板的一部分（见 §共享）；原位改 #81201 会动 1,291 个单位。最小做法（已在 %TEMP% 的项目副本上离线验证：clone/set/link 后 check 0 errors，仅剩原本就有的 2 条 Unset 警告）：\n  python core\\unit_editor.py clone-module tdepictiontemplate_59025 --id g_tpl\n  python core\\unit_editor.py clone-module tcosmetichalodesc_81201 --id g_op   （要改的 select/highlight/supply 各自 clone）\n  python core\\unit_editor.py set g_op DefaultRadius 2000\n  python core\\unit_editor.py set g_tpl Operators refs:g_op,...   （填克隆后的三个/两个算子引用，保持原顺序）\n  python core\\unit_editor.py clone-module ttimelyreceiverfactorycarrier_47332 --id g_car\n  python core\\unit_editor.py set g_car DepictionTemplate @g_tpl\n  python core\\unit_editor.py clone-module thalomoduledescriptor_34422 --id g_halo\n  python core\\unit_editor.py set g_halo Depiction @g_car\n  python core\\unit_editor.py link Unit_T34_85M HaloController g_halo\n  python core\\unit_editor.py check\nlink 只改该单位 modules 中 HaloController 的 default，不动 selection（仍是共享 filter #34410，已核对）。NDF 侧的 selector 包装层（#20871 等）不改也能工作；若要连 selector 一起私有化，另 clone TModuleSelector 并把 Default 指向 g_halo。\n【改大小】只动克隆算子的 DefaultRadius（float，世界/内部单位）：同一分支 select 与 highlight 取同一个值（780 车/舰、520 步兵、1690 直升机、3900 固定翼、13000 建筑）；supply 两个共享算子都是 52000。半径只影响显示，与补给规则无关（只改 TModernWarfareSupplyDescriptor #21.DefaultSupplyRange 不会挪这个圈）。改大 supply 半径时把 clone 的 drawer #4 的 MinStepCountRadius / MaxStepCountRadius / MaxStepCount（5000 / 52000 / 32）一起看；#6/#8/#10/#12 只有 3 步且无 StepCountRadius，放大半径后效果未测。\n【改颜色 / 线宽 / 层】clone 对应的 TMetaCircleDrawer（#4/#6/#8/#10/#12），再 set 克隆算子的 CircleDrawer 指向它。颜色在 project JSON 里是 {\"$color\":\"(B,G,R,A)\"} 字符串，按 BGRA 读：supply #4 的 (0,232,255,255) = R255/G232/B0 金黄，其余四个 (255,255,255,128) = 白 50%；/unit 页面有颜色控件。线宽看 MinWidth/MaxWidth，半径扩展看 MinRadiusExpander/MaxRadiusExpander，步数看 Min/MaxStepCount。换渲染层还要 clone TViewVariantDescriptor（#5/#7/#9/#11/#13）改 RenderLayerName（须是场景 scene.ndfbin 里已有的 TRenderLayer 名）。drawer 共享：#6、#8 各被 3 个算子 / 1,686 单位；#4 被 2 个算子 / 1,855 单位；#10、#12 各 2 个算子 / 541 单位 → 一律 clone 后再改。\n【改 Property】原版只用 3 个值。除它们之外，WarGame3.exe 的外观属性名表还有 haloOverHighlight / haloOffset / haloHarvest（本库 0 个对象用）。改名 = 换触发通道。rd_mod 改私有名（haloIllumination、haloElectronicSuppression）时都同时用 C++ hook 让 active 恒为 1.0 才显示 → 无 hook 不要自造名字。\n【Progressive / IsFlyer】Progressive 只加在 highlight 克隆上（5/12 全 True；删键/置 False 的对照效果未测）。IsFlyer 必须与 THaloModuleDescriptor.IsFlyer（仅 #43701/#45199）一起改，并且两分支各 3 个算子（89829/89830/89831、91320/91321）全体一致；89831 虽是 IsFlyer=True，仍用地面 drawer #4，不要顺手换层。\n【增删算子】只改 clone 模板的 Operators 列表：删 1 个 → 去掉该类圈；想加新圈就 clone 一个算子对象（可试 haloOverHighlight/haloHarvest）追加。惯例顺序 [haloSelect, haloHighlight, haloSupply]。rd_mod 的记录：同一外观多个同类 halo 算子只显示最后一个圈（HaloController 一次只发布一个圆），别指望叠层；顺序/优先级未测。TDepictionDescriptor.DisabledOperators 的 20 个原版名字里没有 halo 名（本类也无 OperatorId）→ 想按 LOD 禁 halo 只能删 Operators 项或换模板（未测）。\n【不要做】不要把它加到单位 Modules（它不是模块，没有 ControllerName）；不要改 5 个模板共用的空网格 #81200/#94137；不要原地改共享 drawer / VV / 算子；不要用 TCosmeticHaloDesc 改补给范围或任何玩法数值。",
+  "key_fields": [
+    {
+      "name": "CircleDrawer",
+      "type": "ObjectReference → TMetaCircleDrawer（schema 类型为 ObjectReference；RTTI 里存在 TAbstractCircleDrawer 的 refptr property traits，暗示基类；12/12 数据实际都指 TMetaCircleDrawer）",
+      "meaning": "真正执行绘制的「圆绘制器」：颜色、线宽（MinWidth/MaxWidth）、渲染层（ViewVariantDescriptor.RenderLayerName）、材质（MeshMaterialOneCircle）、Z 偏移与高度相关尺寸、半径扩展（Min/MaxRadiusExpander）、分段步数（Min/MaxStepCount 与 *StepCountRadius）、最大距离（MaxRange）。本类只决定『什么时候画、多大半径』，颜色/线宽/层都在 drawer。",
+      "typical": "12/12 有值；5 个在用的 drawer（全库 7 个，#14/#16 无入边）：haloSupply → #4（2 个算子）；地面 haloSelect → #6（3 个）；地面 haloHighlight → #8（3 个）；飞行 haloSelect → #10（2 个）；飞行 haloHighlight → #12（2 个）。#4 = 金黄 (0,232,255,255)（BGRA→R255,G232,B0）、Calque_SelectionCircles、3 步增至 32 步、MinStepCountRadius 5000 / MaxStepCountRadius 52000；#6 = 白 50% (255,255,255,128)、Calque_SelectionCircles、宽 250/200、MaxRadiusExpander 3000、3 步、材质 Scene；#8 = 白 50%、Calque_HighlightCircles、宽 250/7000、Min/MaxRadiusExpander 250/10200、3 步、材质 Material_FeedbackSelection_Halo；#10/#12 是飞行版（Calque_SelectionCirclesAvion / Calque_HighlightCirclesAvion），不写 Min/MaxZOffset。",
+      "edit_tip": "改颜色/线宽/层前先 clone drawer（共享面：#6、#8 各 3 个算子 / 1,686 单位，#4 2 个算子 / 1,855 单位，#10、#12 各 2 个算子 / 541 单位），再让 clone 算子 CircleDrawer 指过去；换层还要 clone ViewVariantDescriptor 改 RenderLayerName。只改半径不用 clone drawer。Color 的 4 字节是 BGRA 序（supply 的 (0,232,255,255) 是金黄；rd_mod [220,65,190,255] 被称紫色也与此序一致）。#6/#4 的 MinWidth 250 > MaxWidth 200 是原版值，含义未证，不要当 bug 随手改。"
+    },
+    {
+      "name": "Property",
+      "type": "TableString（STRG 下标 20236 / 20237 / 20238）",
+      "meaning": "要读取的命名「外观数值属性」：引擎按这个键从单位的 appearance 属性表取一个 float 权重来决定算子是否显示/多强（rd_mod 钩住 0x1495210 的 active 查询并把它恒置 1.0，就能让私有圈常显）。它是指向引擎属性表的键，不是注释或标签；原版数据里它与 select / highlight / supply 三种状态一一对应。",
+      "typical": "12/12 有值：haloSelect 5（81201、81335、89829、91320、94083）、haloHighlight 5（81202、81336、89830、91321、94084）、haloSupply 2（81203、89831）。每个模板的 Operators 顺序都是 [select, highlight, supply]（步兵无 supply）。",
+      "edit_tip": "不要随便改成自定义串：rd_mod 的照明（haloIllumination）和电子战（haloElectronicSuppression）都同时用运行时 hook 把 active 强置 1.0 才在实机显示。WarGame3.exe 的同一张外观属性名表里另有 haloOverHighlight、haloOffset、haloHarvest 三个本库未用的名字——可作实验值，但未验证语义；无 hook 的自定义名字很可能返回 0（或按 missile.md 记的 0x1495210 查空数值属性表会崩，未测）。改名还会改变圈的出现时机，不只是改名。"
+    },
+    {
+      "name": "DefaultRadius",
+      "type": "Float32（世界/内部长度单位，不是米）",
+      "meaning": "圆的基准半径。运行期在描述符偏移 +0x18 的 float：rd_mod 的 evaluate 钩子直接 field<float>(descriptor,0x18) 读它、按私有半径匹配并在电子战里动态改副本。名称含 Default，暗示运行期还可能有权重/动态缩放（未证实）。",
+      "typical": "12/12 有值；6 个值各恰好出现 2 次：520（步兵 select+highlight；按项目 ÷74.2857 ≈ 7 m）、780（车/舰 ≈ 10.5 m）、1690（直升机 ≈ 22.75 m）、3900（固定翼 ≈ 52.5 m）、13000（FOB 建筑 ≈ 175 m）、52000（全部 haloSupply 2 个 ≈ 700 m）。同一分支 select 与 highlight 相等；haloSupply 恒 52000。",
+      "edit_tip": "只改半径：clone 算子后 set DefaultRadius <float>，把同分支 select/highlight 成对改。52000 与 TModernWarfareSupplyDescriptor #21.DefaultSupplyRange=52000 数值相同（≈700 m，且 #4 金黄），但它们是两套独立对象：改它不改补给规则，反之亦然。尺度有争议：项目换算 ÷74.2857 → 52000≈700 m；rd_mod 按 ×52 设（750 m→39000、2000 m→104000，实机也见圈），差约 1.43 倍，哪个对未实测。改大 supply 半径要同时看 drawer #4 的 MinStepCountRadius 5000 / MaxStepCountRadius 52000 / MaxStepCount 32（clone drawer 改）；#6/#8/#10/#12 只有 3 步。"
+    },
+    {
+      "name": "Progressive",
+      "type": "Bool（稀疏：只写 True，不写 False）",
+      "meaning": "推测：让高亮圈按「渐进 / 动画」方式显示（脉动、淡入或扩张，未测）。它只出现在 haloHighlight 的 5 个算子上，是 highlight 专属开关最可能。",
+      "typical": "5/12，全为 True，恰好是 5 个 haloHighlight：81202（车/舰）、81336（步兵）、89830（直升机）、91321（固定翼）、94084（建筑）。select / supply 的 7 个对象完全没有此键；全库无显式 False。",
+      "edit_tip": "只在 clone 的 highlight 上试：删键（或 False）与 True 做对照，观察高亮圈是否不再渐进。不要顺手复制到 select/supply。缺省按引擎 Bool 行为= False（推断，未测）。"
+    },
+    {
+      "name": "IsFlyer",
+      "type": "Bool（稀疏：只写 True，不写 False）",
+      "meaning": "告诉光环算子它属于飞行单位：只在直升机 / 固定翼分支出现且全 True，与 THaloModuleDescriptor.IsFlyer 两层 100% 同步。推测用于飞行高度、飞行层或相机相关；空中 select/highlight 的 drawer 确实换成了 *Avion 层。",
+      "typical": "5/12，全 True：89829、89830、89831、91320、91321 = 直升机 #74525 与固定翼 #77148 的全部算子。其余 7 个对象（车/舰、步兵、建筑）没有该键；无显式 False。",
+      "edit_tip": "改飞行/非飞行时同时改模块级 THaloModuleDescriptor.IsFlyer（#43701 直升机、#45199 固定翼）与本分支全部 3 个算子的 IsFlyer；数据里两层永远一致。注意 89831（haloSupply，IsFlyer=True）的 drawer 仍是地面 #4（Calque_SelectionCircles，且带 ZOffset），不要为「一致」改成 #12/#10。两层各自的作用未测。"
+    }
+  ],
+  "instance_stats": {
+    "objects": 12,
+    "object_id_range": "81201–94084",
+    "class_id": 203,
+    "declared_properties": 5,
+    "property_ids": {
+      "CircleDrawer": 1211,
+      "Property": 1212,
+      "DefaultRadius": 1213,
+      "Progressive": 1214,
+      "IsFlyer": 1266
+    },
+    "placements": 14,
+    "distinct_templates": 5,
+    "templates_with_operators_total": 2606,
+    "operator_entries_total": 14168,
+    "distinct_operator_objects_total": 196,
+    "all_instances_top": false,
+    "property_fill_objects": {
+      "CircleDrawer": 12,
+      "Property": 12,
+      "DefaultRadius": 12,
+      "Progressive": 5,
+      "IsFlyer": 5
+    },
+    "property_distribution": {
+      "haloSelect": 5,
+      "haloHighlight": 5,
+      "haloSupply": 2
+    },
+    "default_radius_distribution": {
+      "780.0": 2,
+      "52000.0": 2,
+      "520.0": 2,
+      "1690.0": 2,
+      "3900.0": 2,
+      "13000.0": 2
+    },
+    "default_radius_objects": {
+      "520.0": [
+        81335,
+        81336
+      ],
+      "780.0": [
+        81201,
+        81202
+      ],
+      "1690.0": [
+        89829,
+        89830
+      ],
+      "3900.0": [
+        91320,
+        91321
+      ],
+      "13000.0": [
+        94083,
+        94084
+      ],
+      "52000.0": [
+        81203,
+        89831
+      ]
+    },
+    "progressive_true_objects": [
+      81202,
+      81336,
+      89830,
+      91321,
+      94084
+    ],
+    "isflyer_true_objects": [
+      89829,
+      89830,
+      89831,
+      91320,
+      91321
+    ],
+    "circle_drawer_distribution": {
+      "6": 3,
+      "8": 3,
+      "4": 2,
+      "10": 2,
+      "12": 2
+    },
+    "object_indegree_distribution": {
+      "1": 10,
+      "2": 2
+    },
+    "operators_index_distribution": {
+      "0": 5,
+      "1": 5,
+      "2": 4
+    },
+    "operators_per_template": {
+      "59025": 3,
+      "59215": 2,
+      "74525": 3,
+      "77148": 3,
+      "81098": 3
+    },
+    "distinct_units_reached": 2227,
+    "total_operator_unit_incidences": 6309,
+    "unit_coverage_by_operator": {
+      "81201": 1291,
+      "81202": 1291,
+      "81203": 1314,
+      "81335": 372,
+      "81336": 372,
+      "89829": 262,
+      "89830": 262,
+      "89831": 541,
+      "91320": 279,
+      "91321": 279,
+      "94083": 23,
+      "94084": 23
+    }
+  },
+  "all_instances": [
+    {
+      "id": 81201,
+      "templates": [
+        59025
+      ],
+      "operator_indices": [
+        0
+      ],
+      "branches": [
+        "车/舰（非步兵 TUniteAuSolDescriptor）"
+      ],
+      "property": "haloSelect",
+      "default_radius": 780.0,
+      "metres_estimate_div_74_2857": 10.5,
+      "progressive": null,
+      "is_flyer": null,
+      "circle_drawer": 6,
+      "view_variant": 7,
+      "render_layer": "Calque_SelectionCircles",
+      "units_covered": 1291
+    },
+    {
+      "id": 81202,
+      "templates": [
+        59025
+      ],
+      "operator_indices": [
+        1
+      ],
+      "branches": [
+        "车/舰（非步兵 TUniteAuSolDescriptor）"
+      ],
+      "property": "haloHighlight",
+      "default_radius": 780.0,
+      "metres_estimate_div_74_2857": 10.5,
+      "progressive": true,
+      "is_flyer": null,
+      "circle_drawer": 8,
+      "view_variant": 9,
+      "render_layer": "Calque_HighlightCircles",
+      "units_covered": 1291
+    },
+    {
+      "id": 81203,
+      "templates": [
+        59025,
+        81098
+      ],
+      "operator_indices": [
+        2,
+        2
+      ],
+      "branches": [
+        "车/舰（非步兵 TUniteAuSolDescriptor）",
+        "FOB 建筑（TUniteDescriptor）"
+      ],
+      "property": "haloSupply",
+      "default_radius": 52000.0,
+      "metres_estimate_div_74_2857": 700.0,
+      "progressive": null,
+      "is_flyer": null,
+      "circle_drawer": 4,
+      "view_variant": 5,
+      "render_layer": "Calque_SelectionCircles",
+      "units_covered": 1314
+    },
+    {
+      "id": 81335,
+      "templates": [
+        59215
+      ],
+      "operator_indices": [
+        0
+      ],
+      "branches": [
+        "步兵（TUniteAuSolDescriptor）"
+      ],
+      "property": "haloSelect",
+      "default_radius": 520.0,
+      "metres_estimate_div_74_2857": 7.0,
+      "progressive": null,
+      "is_flyer": null,
+      "circle_drawer": 6,
+      "view_variant": 7,
+      "render_layer": "Calque_SelectionCircles",
+      "units_covered": 372
+    },
+    {
+      "id": 81336,
+      "templates": [
+        59215
+      ],
+      "operator_indices": [
+        1
+      ],
+      "branches": [
+        "步兵（TUniteAuSolDescriptor）"
+      ],
+      "property": "haloHighlight",
+      "default_radius": 520.0,
+      "metres_estimate_div_74_2857": 7.0,
+      "progressive": true,
+      "is_flyer": null,
+      "circle_drawer": 8,
+      "view_variant": 9,
+      "render_layer": "Calque_HighlightCircles",
+      "units_covered": 372
+    },
+    {
+      "id": 89829,
+      "templates": [
+        74525
+      ],
+      "operator_indices": [
+        0
+      ],
+      "branches": [
+        "直升机（TUniteAuSolDescriptor）"
+      ],
+      "property": "haloSelect",
+      "default_radius": 1690.0,
+      "metres_estimate_div_74_2857": 22.75,
+      "progressive": null,
+      "is_flyer": true,
+      "circle_drawer": 10,
+      "view_variant": 11,
+      "render_layer": "Calque_SelectionCirclesAvion",
+      "units_covered": 262
+    },
+    {
+      "id": 89830,
+      "templates": [
+        74525
+      ],
+      "operator_indices": [
+        1
+      ],
+      "branches": [
+        "直升机（TUniteAuSolDescriptor）"
+      ],
+      "property": "haloHighlight",
+      "default_radius": 1690.0,
+      "metres_estimate_div_74_2857": 22.75,
+      "progressive": true,
+      "is_flyer": true,
+      "circle_drawer": 12,
+      "view_variant": 13,
+      "render_layer": "Calque_HighlightCirclesAvion",
+      "units_covered": 262
+    },
+    {
+      "id": 89831,
+      "templates": [
+        74525,
+        77148
+      ],
+      "operator_indices": [
+        2,
+        2
+      ],
+      "branches": [
+        "直升机（TUniteAuSolDescriptor）",
+        "固定翼（TUniteAuSolDescriptor）"
+      ],
+      "property": "haloSupply",
+      "default_radius": 52000.0,
+      "metres_estimate_div_74_2857": 700.0,
+      "progressive": null,
+      "is_flyer": true,
+      "circle_drawer": 4,
+      "view_variant": 5,
+      "render_layer": "Calque_SelectionCircles",
+      "units_covered": 541
+    },
+    {
+      "id": 91320,
+      "templates": [
+        77148
+      ],
+      "operator_indices": [
+        0
+      ],
+      "branches": [
+        "固定翼（TUniteAuSolDescriptor）"
+      ],
+      "property": "haloSelect",
+      "default_radius": 3900.0,
+      "metres_estimate_div_74_2857": 52.5,
+      "progressive": null,
+      "is_flyer": true,
+      "circle_drawer": 10,
+      "view_variant": 11,
+      "render_layer": "Calque_SelectionCirclesAvion",
+      "units_covered": 279
+    },
+    {
+      "id": 91321,
+      "templates": [
+        77148
+      ],
+      "operator_indices": [
+        1
+      ],
+      "branches": [
+        "固定翼（TUniteAuSolDescriptor）"
+      ],
+      "property": "haloHighlight",
+      "default_radius": 3900.0,
+      "metres_estimate_div_74_2857": 52.5,
+      "progressive": true,
+      "is_flyer": true,
+      "circle_drawer": 12,
+      "view_variant": 13,
+      "render_layer": "Calque_HighlightCirclesAvion",
+      "units_covered": 279
+    },
+    {
+      "id": 94083,
+      "templates": [
+        81098
+      ],
+      "operator_indices": [
+        0
+      ],
+      "branches": [
+        "FOB 建筑（TUniteDescriptor）"
+      ],
+      "property": "haloSelect",
+      "default_radius": 13000.0,
+      "metres_estimate_div_74_2857": 175.0,
+      "progressive": null,
+      "is_flyer": null,
+      "circle_drawer": 6,
+      "view_variant": 7,
+      "render_layer": "Calque_SelectionCircles",
+      "units_covered": 23
+    },
+    {
+      "id": 94084,
+      "templates": [
+        81098
+      ],
+      "operator_indices": [
+        1
+      ],
+      "branches": [
+        "FOB 建筑（TUniteDescriptor）"
+      ],
+      "property": "haloHighlight",
+      "default_radius": 13000.0,
+      "metres_estimate_div_74_2857": 175.0,
+      "progressive": true,
+      "is_flyer": null,
+      "circle_drawer": 8,
+      "view_variant": 9,
+      "render_layer": "Calque_HighlightCircles",
+      "units_covered": 23
+    }
+  ],
+  "branch_table": [
+    {
+      "branch": "车/舰（非步兵 TUniteAuSolDescriptor）",
+      "selector": 20871,
+      "selector_short_name": "HaloModuleDescriptor",
+      "selector_top": true,
+      "module_descriptor": 34422,
+      "carrier": 47332,
+      "template": 59025,
+      "units": 1291,
+      "unit_classes": {
+        "TUniteAuSolDescriptor": 1291
+      },
+      "operators": [
+        81201,
+        81202,
+        81203
+      ],
+      "operator_indices": [
+        0,
+        1,
+        2
+      ],
+      "example_units": [
+        [
+          18633,
+          "Unit_152mm_SpGH_Dana"
+        ],
+        [
+          18634,
+          "Unit_2K12_Kub"
+        ],
+        [
+          18635,
+          "Unit_2K22M_Tunguska_M"
+        ]
+      ]
+    },
+    {
+      "branch": "步兵（TUniteAuSolDescriptor）",
+      "selector": 20998,
+      "selector_short_name": "InfantryHaloModuleDescriptor",
+      "selector_top": true,
+      "module_descriptor": 34544,
+      "carrier": 47435,
+      "template": 59215,
+      "units": 372,
+      "unit_classes": {
+        "TUniteAuSolDescriptor": 372
+      },
+      "operators": [
+        81335,
+        81336
+      ],
+      "operator_indices": [
+        0,
+        1
+      ],
+      "example_units": [
+        [
+          18648,
+          "Unit_2eme_REP"
+        ],
+        [
+          18649,
+          "Unit_2eme_REP_FAMAS"
+        ],
+        [
+          18650,
+          "Unit_75_Highlanders"
+        ]
+      ]
+    },
+    {
+      "branch": "直升机（TUniteAuSolDescriptor）",
+      "selector": 30800,
+      "selector_short_name": "HeliHaloModuleDescriptor",
+      "selector_top": true,
+      "module_descriptor": 43701,
+      "carrier": 55622,
+      "template": 74525,
+      "units": 262,
+      "unit_classes": {
+        "TUniteAuSolDescriptor": 262
+      },
+      "operators": [
+        89829,
+        89830,
+        89831
+      ],
+      "operator_indices": [
+        0,
+        1,
+        2
+      ],
+      "example_units": [
+        [
+          20295,
+          "Unit_A109_CM_ITOW_ITA"
+        ],
+        [
+          20296,
+          "Unit_A109_EOA_1_ITA"
+        ],
+        [
+          20297,
+          "Unit_A109_EOA_2_ITA"
+        ]
+      ]
+    },
+    {
+      "branch": "固定翼（TUniteAuSolDescriptor）",
+      "selector": 32302,
+      "selector_short_name": "PlaneHaloModuleDescriptor",
+      "selector_top": true,
+      "module_descriptor": 45199,
+      "carrier": 56842,
+      "template": 77148,
+      "units": 279,
+      "unit_classes": {
+        "TUniteAuSolDescriptor": 279
+      },
+      "operators": [
+        91320,
+        91321,
+        89831
+      ],
+      "operator_indices": [
+        0,
+        1,
+        2
+      ],
+      "example_units": [
+        [
+          20557,
+          "Unit_A10_Thunderbolt_II"
+        ],
+        [
+          20558,
+          "Unit_A37B_ROK"
+        ],
+        [
+          20559,
+          "Unit_A4K_Kahu_ANZ"
+        ]
+      ]
+    },
+    {
+      "branch": "FOB 建筑（TUniteDescriptor）",
+      "selector": 34314,
+      "selector_short_name": "BuildingHaloModuleDescriptor",
+      "selector_top": true,
+      "module_descriptor": 47210,
+      "carrier": 58910,
+      "template": 81098,
+      "units": 23,
+      "unit_classes": {
+        "TUniteDescriptor": 23
+      },
+      "operators": [
+        94083,
+        94084,
+        81203
+      ],
+      "operator_indices": [
+        0,
+        1,
+        2
+      ],
+      "example_units": [
+        [
+          20835,
+          "Building_FOB_ANZ"
+        ],
+        [
+          20836,
+          "Building_FOB_CAN"
+        ],
+        [
+          20837,
+          "Building_FOB_CHINE"
+        ]
+      ]
+    }
+  ],
+  "circle_drawers": [
+    {
+      "id": 4,
+      "used_by_halo_ops": [
+        81203,
+        89831
+      ],
+      "halo_unit_coverage": 1855,
+      "view_variant": 5,
+      "render_layer": "Calque_SelectionCircles",
+      "color_bgra": [
+        0,
+        232,
+        255,
+        255
+      ],
+      "min_width": 250.0,
+      "max_width": 200.0,
+      "min_z_offset": 250.0,
+      "max_z_offset": 1500.0,
+      "min_radius_expander": null,
+      "max_radius_expander": 3000.0,
+      "min_step_count": 3,
+      "max_step_count": 32,
+      "min_step_count_radius": 5000.0,
+      "max_step_count_radius": 52000.0,
+      "max_range": 9000000.0,
+      "geometry_sub_tiling_one_circle": 3,
+      "material": "Scene",
+      "visibility_range": "JustAfterShadingScene",
+      "altitude_size_multiplier": "Shader"
+    },
+    {
+      "id": 6,
+      "used_by_halo_ops": [
+        81201,
+        81335,
+        94083
+      ],
+      "halo_unit_coverage": 1686,
+      "view_variant": 7,
+      "render_layer": "Calque_SelectionCircles",
+      "color_bgra": [
+        255,
+        255,
+        255,
+        128
+      ],
+      "min_width": 250.0,
+      "max_width": 200.0,
+      "min_z_offset": 50.0,
+      "max_z_offset": 500.0,
+      "min_radius_expander": null,
+      "max_radius_expander": 3000.0,
+      "min_step_count": 3,
+      "max_step_count": 3,
+      "min_step_count_radius": null,
+      "max_step_count_radius": null,
+      "max_range": 9000000.0,
+      "geometry_sub_tiling_one_circle": 3,
+      "material": "Scene",
+      "visibility_range": "JustAfterShadingScene",
+      "altitude_size_multiplier": "Shader"
+    },
+    {
+      "id": 8,
+      "used_by_halo_ops": [
+        81202,
+        81336,
+        94084
+      ],
+      "halo_unit_coverage": 1686,
+      "view_variant": 9,
+      "render_layer": "Calque_HighlightCircles",
+      "color_bgra": [
+        255,
+        255,
+        255,
+        128
+      ],
+      "min_width": 250.0,
+      "max_width": 7000.0,
+      "min_z_offset": 50.0,
+      "max_z_offset": 500.0,
+      "min_radius_expander": 250.0,
+      "max_radius_expander": 10200.0,
+      "min_step_count": 3,
+      "max_step_count": 3,
+      "min_step_count_radius": null,
+      "max_step_count_radius": null,
+      "max_range": 9000000.0,
+      "geometry_sub_tiling_one_circle": 3,
+      "material": "Material_FeedbackSelection_Halo",
+      "visibility_range": "JustAfterShadingScene",
+      "altitude_size_multiplier": "Shader"
+    },
+    {
+      "id": 10,
+      "used_by_halo_ops": [
+        89829,
+        91320
+      ],
+      "halo_unit_coverage": 541,
+      "view_variant": 11,
+      "render_layer": "Calque_SelectionCirclesAvion",
+      "color_bgra": [
+        255,
+        255,
+        255,
+        128
+      ],
+      "min_width": 250.0,
+      "max_width": 200.0,
+      "min_z_offset": null,
+      "max_z_offset": null,
+      "min_radius_expander": null,
+      "max_radius_expander": 3000.0,
+      "min_step_count": 3,
+      "max_step_count": 3,
+      "min_step_count_radius": null,
+      "max_step_count_radius": null,
+      "max_range": 9000000.0,
+      "geometry_sub_tiling_one_circle": 3,
+      "material": "Scene",
+      "visibility_range": "JustAfterShadingScene",
+      "altitude_size_multiplier": "Shader"
+    },
+    {
+      "id": 12,
+      "used_by_halo_ops": [
+        89830,
+        91321
+      ],
+      "halo_unit_coverage": 541,
+      "view_variant": 13,
+      "render_layer": "Calque_HighlightCirclesAvion",
+      "color_bgra": [
+        255,
+        255,
+        255,
+        128
+      ],
+      "min_width": 250.0,
+      "max_width": 7000.0,
+      "min_z_offset": null,
+      "max_z_offset": null,
+      "min_radius_expander": 250.0,
+      "max_radius_expander": 10200.0,
+      "min_step_count": 3,
+      "max_step_count": 3,
+      "min_step_count_radius": null,
+      "max_step_count_radius": null,
+      "max_range": 9000000.0,
+      "geometry_sub_tiling_one_circle": 3,
+      "material": "Material_FeedbackSelection_Halo",
+      "visibility_range": "JustAfterShadingScene",
+      "altitude_size_multiplier": "Shader"
+    },
+    {
+      "id": 14,
+      "used_by_halo_ops": [],
+      "halo_unit_coverage": 0,
+      "view_variant": 15,
+      "render_layer": "Calque_SelectionCircles",
+      "color_bgra": [
+        255,
+        255,
+        255,
+        128
+      ],
+      "min_width": 6000.0,
+      "max_width": 2000.0,
+      "min_z_offset": 50.0,
+      "max_z_offset": 500.0,
+      "min_radius_expander": null,
+      "max_radius_expander": 3000.0,
+      "min_step_count": 3,
+      "max_step_count": 3,
+      "min_step_count_radius": null,
+      "max_step_count_radius": null,
+      "max_range": 9000000.0,
+      "geometry_sub_tiling_one_circle": 3,
+      "material": "Scene",
+      "visibility_range": "JustAfterShadingScene",
+      "altitude_size_multiplier": "Shader"
+    },
+    {
+      "id": 16,
+      "used_by_halo_ops": [],
+      "halo_unit_coverage": 0,
+      "view_variant": 17,
+      "render_layer": "Calque_HighlightCircles",
+      "color_bgra": [
+        255,
+        255,
+        255,
+        128
+      ],
+      "min_width": 6000.0,
+      "max_width": 15000.0,
+      "min_z_offset": 50.0,
+      "max_z_offset": 500.0,
+      "min_radius_expander": 6000.0,
+      "max_radius_expander": 20000.0,
+      "min_step_count": 3,
+      "max_step_count": 3,
+      "min_step_count_radius": null,
+      "max_step_count_radius": null,
+      "max_range": 9000000.0,
+      "geometry_sub_tiling_one_circle": 3,
+      "material": "Material_FeedbackSelection_Halo",
+      "visibility_range": "JustAfterShadingScene",
+      "altitude_size_multiplier": "Shader"
+    }
+  ],
+  "property_name_evidence": {
+    "note": "本机安装的 WarGame3.exe（30,103,040 字节，只读扫描；用 archive/shelved/tools_legacy/re_pe.py 的 PE 映射）里，与 Properties 同名的一张外观属性名表（由 0xF76350 处函数构造，名字被逐个 push 后存进一个 100+ 槽的哈希表）包含 6 个 halo 名。",
+    "exe_strings": [
+      {
+        "name": "haloHighlight",
+        "va": "0x19eda08",
+        "xref_push_at": "0xf766c7"
+      },
+      {
+        "name": "haloOverHighlight",
+        "va": "0x19eda18",
+        "xref_push_at": "0xf766d4"
+      },
+      {
+        "name": "haloOffset",
+        "va": "0x19eda2c",
+        "xref_push_at": "0xf766e6"
+      },
+      {
+        "name": "haloSelect",
+        "va": "0x19eda38",
+        "xref_push_at": "0xf766f8"
+      },
+      {
+        "name": "haloSupply",
+        "va": "0x19eda44",
+        "xref_push_at": "0xf7670a"
+      },
+      {
+        "name": "haloHarvest",
+        "va": "0x19edaa0",
+        "xref_push_at": "0xf7679a"
+      }
+    ],
+    "ndf_strings": {
+      "haloSelect": 20236,
+      "haloHighlight": 20237,
+      "haloSupply": 20238,
+      "haloOverHighlight": null,
+      "haloOffset": null,
+      "haloHarvest": null
+    },
+    "conclusion": "NDF 的 Property 是 TableString 而不是 0x1A 的哈希；3 个原版值都能在 EXE 的 halo 属性名表找到同名项，另外 3 个名字只在 EXE 有。说明引擎词表至少 6 个 halo 属性，shipped 数据只用了 3 个；未用的三个是否真的可挂到 TCosmeticHaloDesc.Property 未测。"
+  },
+  "relations": {
+    "references": [
+      "TMetaCircleDrawer（CircleDrawer，12/12，唯一出边）：81201→6、81202→8、81203→4、81335→6、81336→8、89829→10、89830→12、89831→4、91320→10、91321→12、94083→6、94084→8。分布 #4×2、#6×3、#8×3、#10×2、#12×2；没有任何算子指 #14/#16。",
+      "间接（drawer → TViewVariantDescriptor → 场景 TRenderLayer）：#4→VV#5 Calque_SelectionCircles；#6→VV#7 Calque_SelectionCircles；#8→VV#9 Calque_HighlightCircles；#10→VV#11 Calque_SelectionCirclesAvion；#12→VV#13 Calque_HighlightCirclesAvion。层名在 scene.ndfbin 的 TRenderLayer 中解析（见 TViewVariantDescriptor 深档）。"
+    ],
+    "referenced_by": [
+      "TDepictionTemplate.Operators：5 个模板 / 14 条 / 12 个不同对象，全部 12 个 TCosmeticHaloDesc 都在用（无孤儿）。#59025[0..2]=81201,81202,81203；#59215[0..1]=81335,81336；#74525[0..2]=89829,89830,89831；#77148[0..2]=91320,91321,89831；#81098[0..2]=94083,94084,81203。入度：10 个对象各 1 条；#81203、#89831 各 2 条（唯一跨类共享）。全库 126,019 个对象递归 ObjectReference 扫描：没有其它任何类/字段指向这 12 个对象。",
+      "上游（经模板的使用者，不是本类的直接入边）：#59025←carrier #47332←THaloModuleDescriptor #34422←TModuleSelector #20871←1,291 单位；#59215←#47435←#34544←#20998←372；#74525←#55622←#43701←#30800←262；#77148←#56842←#45199←#32302←279；#81098←#58910←#47210←#34314←23。合计 2,227 个单位（2,204 个 TUniteAuSolDescriptor + 23 个 TUniteDescriptor），= 全库带 Halo 槽的全部实体。",
+      "同一 TDepictionTemplate.Operators 词表里的邻居（不是本类的引用）：共 16 个算子类、196 个对象、14,168 条；本类按条目最少（14 条，0.10%）。"
+    ],
+    "in_t34": "Unit_T34_85M #19914（TUniteAuSolDescriptor）→ Modules['Halo'] → TModuleSelector #20871（ControllerName=HaloController、_ShortDatabaseName=HaloModuleDescriptor、Selection=[#34410]、Default=#34422、top=True）→ THaloModuleDescriptor #34422 → Depiction #47332（TTimelyReceiverFactoryCarrier）→ DepictionTemplate #59025 → Operators=[#81201 haloSelect r780 → drawer #6 → VV #7 Calque_SelectionCircles; #81202 haloHighlight r780 Progressive=True → drawer #8 → VV #9 Calque_HighlightCircles; #81203 haloSupply r52000 → drawer #4 → VV #5 Calque_SelectionCircles]（Selector=#18562，DepictionAlternatives=[#81200 high]，mesh #94137 Rien 空文件）。#19914 是 1,291 个用 #20871 的单位之一；T-34 不连其余 9 个算子。objects 已在 data/editor/project.json：tcosmetichalodesc_81201/81202/81203、tmetacircledrawer_6/8/4、tviewvariantdescriptor_7/9/5 等。",
+    "unit_coverage": {
+      "ground_vehicle_ship": 1291,
+      "infantry": 372,
+      "helicopter": 262,
+      "fixed_wing": 279,
+      "building_fob": 23,
+      "total": 2227,
+      "per_operator": {
+        "81201": 1291,
+        "81202": 1291,
+        "81203": 1314,
+        "81335": 372,
+        "81336": 372,
+        "89829": 262,
+        "89830": 262,
+        "89831": 541,
+        "91320": 279,
+        "91321": 279,
+        "94083": 23,
+        "94084": 23
+      }
+    },
+    "indirect_consumers": "这 12 个算子的属性最终被 5 个 HaloController 模板消费；模板的 DepictionAlternatives 网格是 TDepictionDescriptor #81200→TResourceMultiMaterialMesh #94137（Rien，空文件，被 26 个模板共享）；5 个模板还共用 TDebugDepictionSelector #18562。"
+  },
+  "pitfalls": [
+    "共享面（原位改会波及整类）：#81201/#81202 各 1,291 车/舰；#81203 1,314（1,291 车/舰 + 23 FOB）；#81335/#81336 各 372 步兵；#89829/#89830 各 262 直升机；#89831 541（262 直升机 + 279 固定翼）；#91320/#91321 各 279 固定翼；#94083/#94084 各 23 FOB。全库 12 个都在用、无未用对象。改单个单位必须 clone 整链（selector→THaloModuleDescriptor→carrier→template→算子→drawer→VV）。",
+    "共享 drawer 的波及更大：#6、#8 各被 3 个算子引用（各 1,686 单位）；#4 被 2 个算子引用（1,855 单位）；#10、#12 各 2 个（541 单位）。只 clone 算子不 clone drawer，改颜色会同时改全部分支的 select（或 highlight / supply）。",
+    "clone 是浅的：core/unit_model.py 的 clone_module 只做 JSON 浅拷贝；core/deep_clone.py 的 CLONE_CLASSES 不含 TCosmeticHaloDesc，也不含 THaloModuleDescriptor / TTimelyReceiverFactoryCarrier / TDepictionTemplate / TMetaCircleDrawer / TViewVariantDescriptor → 整单位 deep_clone 不会隔离 halo 链。必须按 how_to_use 逐层 set 重接。",
+    "每个模板的算子数不是 3/3/3/3/3：步兵模板 #59215 只有 2 个（haloSelect + haloHighlight，无 haloSupply）；建筑模板的第 3 个 supply 借车/舰 #81203；固定翼模板的第 3 个 supply 借直升机 #89831。旧浅档 03-visual.md:157-171 只按 T-34 模板写了 3 个算子、未逐模板列；逐模板实为 3/2/3/3/3，不能推广成「每个模板 3 个」。",
+    "Property 不是注释：原版只有 haloSelect / haloHighlight / haloSupply；EXE 里另有 haloOverHighlight / haloOffset / haloHarvest 未被 NDF 使用。改名会换显示时机；自造名必须配运行时 hook（rd_mod 两例：haloIllumination / haloElectronicSuppression），否则可能不显示甚至崩（0x1495210 查空数值属性表崩在别的算子上下文里见过，见 missile.md）。",
+    "DefaultRadius 的单位不是米：÷74.2857 得 10.5 / 7 / 22.75 / 52.5 / 175 / 700 m；但 rd_mod 照明/电子战按 ×52 设（750 m→39000、2000 m→104000）且实机见圈，两者相差约 1.43 倍，未实测定论，别把换算写死进工具。",
+    "52000 与补给：TModernWarfareSupplyDescriptor #21.DefaultSupplyRange=52000 只是数值相同、语义对齐；这是两套独立对象，TCosmeticHaloDesc 不读取补给模块。改补给射程不会挪圈，改圈也不会改补给/玩法（预期，未实测）。",
+    "haloSupply 不证明该分支有补给单位：有 Supply 模块的单位共 92 个 = 车 43 + 直升机 26 + FOB 23；步兵 0、固定翼 0。固定翼模板却有 #89831（从直升机共享）→ 固定翼的 supply 圈是否显示、何时显示，完全未知；不要想当然。",
+    "半径改大要看 drawer 上限：#4 supply 有 MinStepCountRadius 5000 / MaxStepCountRadius 52000 / MaxStepCount 32；#6/#8/#10/#12 只有 3 步且无 StepCountRadius；#8/#12 还有 Min/MaxRadiusExpander 250/10200、#6/#10 MaxRadiusExpander 3000。只改 DefaultRadius 而不同步这些值的后果（圆变粗、被裁、宽度异常）未测。",
+    "布尔键是稀疏的：12 个对象里 Progressive / IsFlyer 只有 True，没有显式 False。缺键按默认 False（推断）。别给 select / supply 复制 Progressive；也别只改模块级 IsFlyer 或只改算子级——数据里两层 100% 同步（模块 2/5、算子 5/12）。",
+    "两层 IsFlyer 的旁边两个事实：air drawer #10/#12 用 *Avion 层且没写 Min/MaxZOffset；但 89831（haloSupply，IsFlyer=True）仍用地面 drawer #4。改 IsFlyer 到底影响层、高度还是尺寸未测，保持原版组合。",
+    "一个 HaloController 只发布一个圆：rd_mod 日志「同一外观放入多个同类光环操作器，只看到最后的圆圈，无法靠16个同心圆环填充」，改成单个宽圆面才显示。原版三个算子共存是不同 Property 的状态切换，不是叠加三个环；不要靠追加多个算子做叠加。",
+    "TDepictionDescriptor.DisabledOperators 的 20 个原版名字（Chassis/Tracks/Wheels/tourelle*/chaleur*/radar/physic_effect/fx_deplacement 等）里没有 halo 名，TCosmeticHaloDesc 本身也没有 OperatorId → 估计不能按名禁用，只能删 Operators 项或换模板（未测）。",
+    "圈不是 mesh：5 个模板的 DepictionAlternatives 都是共享 TDepictionDescriptor #81200 → TResourceMultiMaterialMesh #94137（CommonData:/Assets/3D/Misc/Rien.Ase2NdfBin，空文件，UsefulnessMask=81920）。改 mesh 对圈无效还会波及 26 个模板。",
+    "12 个对象全部 top=False、无 ClassNameForDebug / _ShortDatabaseName，是内嵌算子不是顶层表对象；在 project.json 里键是 tcosmetichalodesc_<id>，引用用对象 id / 引用，不要按 debug 名找。7 个 TMetaCircleDrawer 里的 #14/#16 零入边（6000/2000、6000/15000 的未用宽度配置），不是缺的飞行 supply 或隐藏分支。",
+    "rd_mod 的电子战 hook 在 evaluate 里按帧临时把半径改成 104000×factor；这说明运行期半径可以不是固定 DefaultRadius。只改 NDF 的 DefaultRadius 只改默认值；没有 hook 的原版路径是否另有动态缩放/进度缩放未测。"
+  ],
+  "evidence": [
+    "schema_reference（data/reports/schema_reference.json → TCosmeticHaloDesc）：objects=12；props=CircleDrawer(ObjectReference,12/12, sample '-> TMetaCircleDrawer')、DefaultRadius(Float32,12/12, samples 780.0/52000.0/520.0)、Property(TableString,12/12, samples 20236/20237/20238)、IsFlyer(Bool,5/12, True)、Progressive(Bool,5/12, True)。同表 TMetaCircleDrawer objects=7。",
+    "只读重算（core/ndf.py 加载 data/ndf/everything.ndfbin；126,019 对象 / 375 类 / 1,996 属性；未改任何 NDF）：TCosmeticHaloDesc class_id=203；声明属性恰 5 个（PROP id 1211 CircleDrawer、1212 Property、1213 DefaultRadius、1214 Progressive、1266 IsFlyer）；12 个对象 #81201、81202、81203、81335、81336、89829、89830、89831、91320、91321、94083、94084，id 范围 81201–94084；全部 top=False；对象上没有任何额外字段（无 ClassNameForDebug / _ShortDatabaseName / OperatorId）；声明属性之外无字段。",
+    "12 个对象逐值（确定性）：81201{C=6,haloSelect,780}；81202{C=8,haloHighlight,780,Progressive=True}；81203{C=4,haloSupply,52000}；81335{C=6,haloSelect,520}；81336{C=8,haloHighlight,520,Progressive=True}；89829{C=10,haloSelect,1690,IsFlyer=True}；89830{C=12,haloHighlight,1690,Progressive=True,IsFlyer=True}；89831{C=4,haloSupply,52000,IsFlyer=True}；91320{C=10,haloSelect,3900,IsFlyer=True}；91321{C=12,haloHighlight,3900,Progressive=True,IsFlyer=True}；94083{C=6,haloSelect,13000}；94084{C=8,haloHighlight,13000,Progressive=True}。属性填充：CircleDrawer 12、Property 12、DefaultRadius 12、Progressive 5（只 5 个 haloHighlight）、IsFlyer 5（只 5 个空中算子）；全库无显式 False。",
+    "取值分布：Property haloSelect 5 / haloHighlight 5 / haloSupply 2；DefaultRadius 520/780/1690/3900/13000/52000 各恰好 2 个（同分支 select+highlight 相等，supply 恒 52000）；CircleDrawer #4×2 / #6×3 / #8×3 / #10×2 / #12×2；声明属性填充见上。",
+    "14 条入边全部来自 TDepictionTemplate.Operators（逐模板）：#59025=[81201,81202,81203]（3 项）、#59215=[81335,81336]（2 项）、#74525=[89829,89830,89831]（3 项）、#77148=[91320,91321,89831]（3 项）、#81098=[94083,94084,81203]（3 项）。入度 10 个 ×1、#81203/#89831 ×2。Operators 内位置分布：[0]×5、[1]×5、[2]×4。递归扫描全库 126,019 个对象的全部 ObjectReference（含 List/Map/MapList）：指向这 12 个 id 的边恰好是上面 14 条；没有 TUniteDescriptor、TModuleSelector、TDepictionDescriptor、别类对象直接引用它们。",
+    "出边：12 条 ObjectReference 全部是 CircleDrawer（每条 1 条）；12 条再经 drawer.ViewVariantDescriptor 到 5 个 VV。drawer 逐值已在 circle_drawers：[4,6,8,10,12] 的颜色/层/宽度/ZOffset/RadiusExpander/步数/材质等取自全量重算；#14/#16 无 halo 入边。",
+    "单位覆盖（按 unit.Modules['Halo'] 指向的 5 个 TModuleSelector 计数；含 TUniteAuSolDescriptor 与 TUniteDescriptor，全库 2,204 + 23）：#20871→1,291、#20998→372、#30800→262、#32302→279、#34314→23，合计 2,227（全库所有 Halo 槽持有者）。逐算子覆盖：81201/81202 1291；81203 1314；81335/81336 372；89829/89830 262；89831 541；91320/91321 279；94083/94084 23；12 个算子累计 6,309 算子×单位次。每个对象至少 23，无零覆盖。",
+    "5 条分支链逐条（均实读属性）：#20871 HaloModuleDescriptor→#34422→#47332→#59025；#20998 InfantryHaloModuleDescriptor→#34544→#47435→#59215；#30800 HeliHaloModuleDescriptor→#43701→#55622→#74525；#32302 PlaneHaloModuleDescriptor→#45199→#56842→#77148；#34314 BuildingHaloModuleDescriptor→#47210→#58910→#81098。5 个 selector 都 top=True、ControllerName=HaloController、Selection=[#34410]。",
+    "T-34 全链逐值：#19914 → Modules['Halo'] → #20871 → #34422 → #47332 → #59025 → [81201/81202/81203] → drawer #6/#8/#4 → VV #7/#9/#5。template #59025 的 DepictionAlternatives=[#81200 high]、Selector=#18562；#81200 是 26 个模板共用的 TDepictionDescriptor（Mesh=#94137 Rien）。",
+    "EXE 静态（本机 WarGame3.exe，只读；archive/shelved/tools_legacy/re_pe.py PE 映射 + capstone）：在一张由 0xF76350 构造的外观属性名表里扫描到 6 个 halo 名及其 push 引用：haloHighlight 0x19eda08 @0xf766c7、haloOverHighlight 0x19eda18 @0xf766d4、haloOffset 0x19eda2c @0xf766e6、haloSelect 0x19eda38 @0xf766f8、haloSupply 0x19eda44 @0xf7670a、haloHarvest 0x19edaa0 @0xf7679a。NDF 的 strings 表只有 haloSelect(20236)/haloHighlight(20237)/haloSupply(20238)；另外三个名字 NDF 0 次。→ 引擎词表 6 个，shipped 只用 3 个。",
+    "rd_mod 131544 运行时钩子（archive/research/rd_mod-src/development/tools/runtime/electronic_warfare/halo.h:12-41）：evaluate 原函数 0xe0aae0、active 原函数 0x1495210（在 0xe0ab3e 的调用点被替换）；descriptor=self+0x10 指向 TCosmeticHaloDesc，代码以 field<unsigned>(descriptor)==0x19c8dc0（.rdata 里的函数指针表首 dword，形态像 vtable）识别类型，以 field<float>(descriptor,0x18)==私有半径识别自己 clone 的算子，并读 +0x18 改临时副本半径；active 被替换后对匹配描述符恒返 1.0。→ 证明 DefaultRadius 是运行期读的 float（偏移 0x18）、Property 查到的是 num-property 表里的 float、私有 Property 名要靠 hook 才常显。",
+    "rd_mod 改造例（已归档实测，不是本轮）：照明：clone #81203 + drawer #4，Property='haloIllumination'、DefaultRadius=39000（=750×52），MinWidth=MaxWidth=radius、Min/MaxRadiusExpander=0、Color 红半透明，挂世界0最小 HaloController 实体；日志称看到红色填充圆面、到期随圆消失、无崩溃（development/logs/2026-12-10-illumination.md:27-45；build_data.py:45-59）。电子战：clone #81203 + #4，Property='haloElectronicSuppression'、DefaultRadius=104000，drawer Color [220,65,190,255]；用户确认紫圈（ELECTRONIC_WARFARE.md:20-21; build_data.py:41-49）。两例 verify_data 都断言私有半径的 TCosmeticHaloDesc 恰好 1 个。",
+    "rd_mod 归档中对本类运行方式的观察（logs/2026-12-10-illumination.md:33-45）：「同一外观放入多个同类光环操作器，只看到最后的圆圈，无法靠16个同心圆环填充。改为单个宽圆面后显示正常。」；「世界0最小 HaloController 标记已实测生成和清理，无崩溃」；「直接向烟雾实体加入普通 HaloController 两次在模块工厂 0xBB2963 崩溃；烟雾世界没有注册这一控制器」；SmokeApparenceController 计算圆圈但主视图不显示。→ 一个 HaloController 只发布一个圆、多算子会相互覆盖；HaloController 需注册在对应世界。",
+    "补给单位的分布（只读重算）：带 TModuleModernWarfareSupplyDescriptor 的 TUniteAuSolDescriptor/TUniteDescriptor 共 92 个 = 车/舰 43 + 直升机 26 + FOB 23（全部 23 个 FOB）；步兵 0、固定翼 0（A-10 等 279 个固定翼无 Supply 模块）。→ haloSupply 的存在与「有补给单位」在车/舰、直升机、建筑上吻合；固定翼分支的 #89831 是共享来的例外，是否显示未知。",
+    "社区：Intrepid Toad《Logistics》（2021-05-17，https://intrepidtoad.com/pijove/articles/Logistics.html）原文「The yellow ring around the unit indicates the area that units can receive supplies from.」→ 黄色圈 = 可接受补给的范围；与 #4 Color (0,232,255,255)=金黄、haloSupply 默认 52000 对齐。web_search（TCosmeticHaloDesc / haloSelect / haloHighlight / Wargame Red Dragon halo）无字段级资料；WGRD-Mod-Toolkit visuals.md（41 行）无 Halo/圆环内容（查过）。",
+    "RTTI（archive/shelved/reverse_engineering/re_rtti.txt:9774-9775, 9797-9798）：.?AVTCosmeticHaloDesc@Eugen@@、.?AVTCosmeticHalo@Eugen@@（运行期对象）、.?AVTCosmeticRectHaloDesc@Eugen@@ / TCosmeticRectHalo（矩形版）；另有 TAbstractCircleDrawer / TMetaCircleDrawerItem 等 traits 名。everything.ndfbin 无 RectHalo 类/字符串（TCosmeticRectHaloDesc 0 实例）。",
+    "WSD 结构旁证：archive/research/rd_mod-src/development/mod/model_sources/ztz99a_chi/source/units/Type_85_IIA_CHI.unit.wsd:926-1029 是 mod 作者手写的同构 Halo 段（TCosmeticHaloDesc ×3：haloSelect / haloHighlight / haloSupply；drawer/材质/颜色等与原版不全同），只证明 NDF 文本结构，不作原版取值依据。",
+    "补丁工具：archive/research/WRG-Patcher-src/src/ndf/classification/GraphEquivalence.h:81-117 的 CopySafe 白名单包含 TCosmeticHaloDesc、TMetaCircleDrawer、TViewVariantDescriptor（与 THaloModuleDescriptor、TTimelyReceiverFactoryCarrier、TDepictionTemplate 等一起），说明复制/重编号这类算子对象在该工具被视为安全（不含 DescriptorId）。",
+    "编辑器与离线验证：data/editor/project.json 已有 T-34 的 halo 子图（tcosmetichalodesc_81201/81202/81203、tmetacircledrawer_6/8/4、tviewvariantdescriptor_7/9/5、tdepictiontemplate_59025、ttimelyreceiverfactorycarrier_47332、thalomoduledescriptor_34422、tmoduleselectorfilter_34410）；T-34 的 modules[13]={controller:HaloController, default:thalomoduledescriptor_34422, selection:[tmoduleselectorfilter_34410]}。本次在 %TEMP% 的 project 副本上实际执行 clone-module（op/template/carrier/descriptor/drawer/VV）+ set（DefaultRadius=2000、引用、Operators refs:…）+ link Unit_T34_85M HaloController g_halo + check：0 errors，2 个原有 Unset 警告（GhostManager/Cadavre），clone 后 unit 的 selection 仍为 tmoduleselectorfilter_34410。这是离线编辑链路验证，不是游戏内验证。",
+    "上下文计数：TDepictionTemplate 全库 5,175 个，2,606 个带 Operators（共 14,168 条、196 个不同 operator 对象、16 类）；本类占 14 条 / 12 对象 / 5 模板，按条目是最少的一类（14/14,168 = 0.10%；12/196 = 6.12%；5/2,606 = 0.19%）。TDepictionTemplate 深档的 Operators 表同值；THaloModuleDescriptor / TViewVariantDescriptor 深档的 halo 分支数与本次重算一致。",
+    "旧浅层 docs/modules/03-visual.md:14,44-45,157-171（THaloModuleDescriptor 节）只对 T-34 模板写了「3 个 TCosmeticHaloDesc」，未逐模板列（逐模板实为 3/2/3/3/3：步兵 2 个，建筑/固定翼各借用 1 个共享算子）；「圈由 TCosmeticHaloDesc 绘制、网格是 Rien 空文件」为真。docs/modules/DEEP_COVERAGE.md / THalo 深档已给出 12 个算子同表大部分数值，本次是新类目深档并补全：属性级含义、EXE 的 6 个 halo 属性名、补给单位按分支统计、drawer/单位覆盖、离线编辑验证。"
+  ],
+  "sources": [
+    "docs/modules/DEEP_PLAN.md §2（深度档案格式）",
+    "data/reports/schema_reference.json → TCosmeticHaloDesc / TMetaCircleDrawer / TDepictionTemplate / THaloModuleDescriptor / TViewVariantDescriptor / TModuleModernWarfareSupplyDescriptor",
+    "data/ndf/everything.ndfbin 只读全量重算（core/ndf.py 126,019 objects / 375 classes / 1,996 properties；%TEMP% 的一次性统计脚本）",
+    "docs/modules/03-visual.md:14,44-45,157-171（Halo/THaloModuleDescriptor 旧浅层节）",
+    "docs/modules/00-overview.md:38,66（Halo 槽、距离换算 ÷74.2857）",
+    "docs/UNIT_SCHEMA.md:392（TCosmeticHaloDesc 12 实例 / 5 属性）",
+    "docs/UNIT_AUTHORING_GUIDE.md:221,244,353（Halo 槽、HaloController、Depiction 指向）",
+    "docs/NDF_DATA_GRAMMAR.md:254（Halo 模块槽）",
+    "docs/modules/deep/THaloModuleDescriptor.json 与 .md（§4.3 Operators 12 个、§4.4 drawer 表、how_to_use、pitfalls、HALO 测试）",
+    "docs/modules/deep/TViewVariantDescriptor.json 与 .md（drawer→VV→层名；Calque_SelectionCircles/HighlightCircles/Avion 等）",
+    "docs/modules/deep/TDepictionTemplate.json 与 .md（Operators 14,168 / 196 对象 / 16 类；2,606 模板；T-34 主外观模板 #53658 的 8 个算子与 halo 模板 #59025 的 3 个 halo 算子不同）",
+    "docs/modules/deep/TTimelyReceiverFactoryCarrier.json 与 .md（5 条 halo carrier→template）",
+    "docs/modules/deep/TModuleModernWarfareSupplyDescriptor.json 与 .md（DefaultSupplyRange 52000=700m；SUP-T5 与 halo 独立）",
+    "archive/research/rd_mod-src/development/tools/runtime/electronic_warfare/halo.h:12-41（evaluate/active 钩子；0x19c8dc0、+0x18 float、active 强 1.0）",
+    "archive/research/rd_mod-src/development/tools/runtime/electronic_warfare/build_data.py:41-49（clone #81203/#4、Color [220,65,190,255]、DefaultRadius 104000、Property haloElectronicSuppression）",
+    "archive/research/rd_mod-src/development/tools/runtime/illumination/build_data.py:45-59（clone #81203/#4、haloIllumination、39000=750×52、盘面参数、Selection=[]）",
+    "archive/research/rd_mod-src/development/docs/ILLUMINATION.md:16-20,43-53 与 logs/2026-12-10-illumination.md:27-45（实机观察：单圈宽盘、多算子只显示最后一个、0xBB2963 崩、世界0最小 HaloController）",
+    "archive/research/rd_mod-src/development/docs/ELECTRONIC_WARFARE.md:20-21（复用补给 TCosmeticHaloDesc/TMetaCircleDrawer、紫圈、active 恒 1）",
+    "archive/research/rd_mod-src/missile.md:895-920（0x1495210 → 14839C0 查数值属性表；缺 key 崩 149525F；说明 active 是数值属性查表）",
+    "archive/research/rd_mod-src/development/tools/runtime/smoke_self/runtime.cpp:1206-1207 等（hook 挂点：evaluate 0xe0aae0、active 0x1495210；circle_scale）",
+    "archive/research/rd_mod-src/development/mod/model_sources/ztz99a_chi/source/units/Type_85_IIA_CHI.unit.wsd:926-1029（WSD 结构旁证）",
+    "archive/shelved/reverse_engineering/re_rtti.txt:9774-9775, 9797-9798（TCosmeticHaloDesc / TCosmeticHalo / TCosmeticRectHaloDesc / TCosmeticRectHalo；TAbstractCircleDrawer traits）",
+    "archive/research/WRG-Patcher-src/src/ndf/classification/GraphEquivalence.h:81-117（CopySafe 含 TCosmeticHaloDesc / TMetaCircleDrawer / TViewVariantDescriptor）",
+    "archive/research/WGRD-Mod-Toolkit-src/Mod-SDK-Public/src/content/docs/parameters/visuals.md（41 行；查过，无 Halo/圆环内容）",
+    "archive/shelved/tools_legacy/re_pe.py、re_query.py 与本机 WarGame3.exe 只读扫描（外观属性名表 6 个 halo 名及 xref；实际读 archive/shelved/reverse_engineering/re_xrefs.pkl）",
+    "data/editor/project.json（T-34 halo 子图 14+ 对象与 unit.modules[13]）；core/unit_editor.py；core/unit_model.py:148,232,359；core/deep_clone.py CLONE_CLASSES（不含 halo 链）",
+    "https://intrepidtoad.com/pijove/articles/Logistics.html（Intrepid Toad《Logistics》，2021-05-17；本次 web_fetch 成功，原文 yellow ring = area that units can receive supplies from）",
+    "web_search：TCosmeticHaloDesc / haloSelect haloHighlight Wargame / Wargame Red Dragon haloSupply halo circle modding（均无字段级公开资料）"
+  ],
+  "tests": [
+    {
+      "id": "CHD-01",
+      "status": "not_run",
+      "what": "三 Property 的分工：clone T-34 全链（tdepictiontemplate_59025 + 81201/81202/81203），A 组模板 Operators 只留 [haloSelect, haloHighlight]（删 supply），B 组只留 [haloSelect, haloSupply]，C 组只留 [haloHighlight, haloSupply]；分别 link 到 Unit_T34_85M 的测试克隆、保持单位其余不变。战斗内观察点击选中、鼠标悬停、选中补给车 / 让 T-34 在补给范围内的三种圈。",
+      "result": "未执行（not_run）。预期 A：选中/高亮圈在、黄 supply 圈消失；B：无 highlight；C：无 select。若删掉后某圈仍在，说明还有别的来源或该 Property 不只这一个算子。用途：把 3 个名字对应到真实状态。"
+    },
+    {
+      "id": "CHD-02",
+      "status": "not_run",
+      "what": "半径与尺度：clone T-34 全链，只把 #81201 的 DefaultRadius 780→2000（同步把 #81202 也改 2000 以保持等高）；对比原版 T-34 与克隆体选中圈大小。另在已知间距（用地图坐标/相邻单位）测一次 haloSupply 的 52000 圈实际覆盖米数，并与 TModuleModernWarfareSupplyDescriptor 的 700 m（52000）对照。",
+      "result": "未执行（not_run）。预期克隆体选中圈变大且只影响克隆；用于判定 ÷74.2857（52000≈700 m）还是 rd_mod ×52（52000≈1000 m）才是实机换算。需同时回读数据：只改 780→2000 时 drawer #6 上限（MaxRadiusExpander 3000、3 步）是否够用。"
+    },
+    {
+      "id": "CHD-03",
+      "status": "not_run",
+      "what": "Progressive：clone #81202 得 A（保留 Progressive=True）与 B（rm-prop Progressive / 设 False）；clone #81201 得 C（给它加 Progressive=True）。分别接到 T-34 克隆的模板。游戏内悬停/选中，录屏观察高亮圈是否脉动/淡入/扩张，以及把 True 加到 select 上是否出现同样效果。",
+      "result": "未执行（not_run）。预期 A 动画、B 静态；C 若无变化说明 Progressive 只对 highlight 的 Property/材质有意义。若 A/B 无差别 → Progressive 语义另有其他或无效（写 open_questions）。"
+    },
+    {
+      "id": "CHD-04",
+      "status": "not_run",
+      "what": "IsFlyer 两层：A 组 clone 直升机链 #74525，仅删 3 个算子的 IsFlyer（保留 THaloModuleDescriptor #43701.IsFlyer=True）；B 组仅删模块级 IsFlyer（保留算子 IsFlyer=True）；C 组 clone T-34 链，把 THaloModuleDescriptor 与 3 个算子都设 IsFlyer=True 后挂到 T-34 克隆体。分别选择/悬停观察是否仍显示、是否换层、是否随高度缩放异常。",
+      "result": "未执行（not_run）。预期若两层必须一致，A/B 至少一种出现不显示/层错；C 可检验是否被当成飞行单位（层 Calque_*Avion、无 ZOffset 的 drawer 是否正常）。用于回答两份 IsFlyer 的分工。"
+    },
+    {
+      "id": "CHD-05",
+      "status": "not_run",
+      "what": "Property 名是否只认引擎词表：T-34 clone 的 #81201 A 组改 Property='haloTest'（无任何 hook）；B 组='haloOverHighlight'；C 组='haloOffset'；D 组='haloHarvest'；E 组='haloSelect' 正常对照。观察选中时圈是否显示、是否崩溃/日志报错。",
+      "result": "未执行（not_run）。预期 A 无圈（或失败）；B/C/D 若某组出现圈，则 EXE 里那 3 个未用名字是可用的额外通道（重要新发现）；若全无，则 shipped 只认 3 个原版名。需要日志确认 0x1495210 是否报缺 key。"
+    },
+    {
+      "id": "CHD-06",
+      "status": "not_run",
+      "what": "drawer 的颜色/宽度/层：clone #81201 + drawer #6（+ VV #7）。A 组 drawer.Color 改 BGRA [0,0,255,255]（红）与 [255,0,0,255]（蓝）各一份；B 组 MinWidth=MaxWidth=600；C 组 VV.RenderLayerName 改 Calque_HighlightCircles。分别接到克隆模板，选中后看颜色、粗细、是否跑到其它层。",
+      "result": "未执行（not_run）。预期选中圈变红/变粗/换层，验证 BGRA 字节序（若 [0,0,255,255] 出蓝说明序反）。若换层后不显示，说明层名解析失败或该层不画；用于确认 drawer 是颜色/宽度的真实来源。"
+    },
+    {
+      "id": "CHD-07",
+      "status": "not_run",
+      "what": "同一模板多个 halo 算子的覆盖规律：clone T-34 模板，A 组 Operators=[红 haloSelect r780, 绿 haloSelect r2000]（两个同 Property，无 hook）；B 组=[红 haloSelect r780, 绿 haloHighlight r2000] 并设法让两个属性同时激活（例如选中+悬停）；C 组把 B 的两个顺序对调。观察显示哪个颜色/半径、是否叠加。",
+      "result": "未执行（not_run）。预期同 Property 时后一个覆盖前一个（rd_mod 归档：只看到最后圆圈）；不同 Property 同时激活时的优先级/顺序未知，本测可钉死。若都能同时显示，则推翻『一个 HaloController 一个圆』的解释。"
+    },
+    {
+      "id": "CHD-08",
+      "status": "not_run",
+      "what": "增删算子与禁用：A 组 clone T-34 模板删掉 haloSupply（81203），看黄圈是否消失、选中/高亮是否仍在；B 组追加第 4 个算子（clone #81201 改 Property='haloOverHighlight' 或 'haloHarvest'）；C 组在 TDepictionDescriptor（#81200 或克隆）的 DisabledOperators 填 ['haloSelect','haloHighlight']，看能否按名禁 halo。",
+      "result": "未执行（not_run）。预期 A 去掉 supply 圈；B 若显示则说明可加第 4 种圈（否则未用名不生效）；C 大概率无效（原版 20 个 DisabledOperators 名字里没有 halo，本类也无 OperatorId），若有效则补一条可用禁用方式。"
+    },
+    {
+      "id": "CHD-09",
+      "status": "not_run",
+      "what": "haloSupply 的触发条件与固定翼异常：用有 Supply 模块的补给车 Unit_Alvis_Stalwart（#18726）与普通 T-34；分别观察黄圈：选中补给车时？未选中时？让 T-34 进入/离开它的 700 m 补给范围时？再给步兵模板 #59215 clone 追加一份 81203 的克隆（Property=haloSupply）并选步兵看是否出现黄圈；对固定翼（A-10，链含 89831）重复选中观察。",
+      "result": "未执行（not_run）。预期黄圈只在选中补给单位（或补给显示模式）时围绕补给单位出现，半径 = 52000 对应米数；普通 T-34 附近不出现。步兵加 supply 算子若能出现，说明缺的是『模板没给算子』而非『引擎不给步兵画』。固定翼的 89831 若永不显示，则只是共享冗余；若显示则是意外/其它条件。"
+    },
+    {
+      "id": "CHD-10",
+      "status": "not_run",
+      "what": "显示与规则脱钩验证：A 组改 TModuleModernWarfareSupplyDescriptor（补给单位所用对象）的 DefaultSupplyRange 或 TModernWarfareSupplyDescriptor #21 的范围（做隔离测试克隆），选补给车看黄圈半径是否变；B 组只把 #81203.DefaultRadius 52000→26000（clone 链 + drawer #4 同步 MaxStepCountRadius），看补给车实际能补给的距离是否变。",
+      "result": "未执行（not_run）。预期 A 圈不变、B 实际补给距离不变（两套独立对象）；若任一组联动则推翻『TCosmeticHaloDesc 只是纯视觉』并需写清。也验证 700 m 口径与 #4 step 上限。"
+    },
+    {
+      "id": "CHD-11",
+      "status": "not_run",
+      "what": "rd_mod 填充圆面配方复现（需运行时 hook，不只是 NDF 编辑）：clone #81203 + drawer #4，MinWidth=MaxWidth=DefaultRadius=39000，MinRadiusExpander=MaxRadiusExpander=0，Color 带低 alpha 红；Property='haloIllumination'，用与 electronic_warfare/halo.h 相同的 evaluate/active hook 把匹配描述符的 active 恒置 1.0；挂到只带 TypeUnit/Position/LinkTeam/Halo 的世界0最小实体（参考 illumination/build_data.py）并让 HaloController 处理。",
+      "result": "未执行（not_run）。rd_mod 归档称已看到红色半透明圆面、到期消失、无崩溃；本轮不复测。用于确认『单算子宽圆盘 = 填充』与自定义 Property 需 hook；顺带记录把 HaloController 加到烟雾世界会崩（0xBB2963）为已知边界。"
+    }
+  ],
+  "open_questions": [
+    "haloSelect / haloHighlight / haloSupply 究竟由哪个系统、在何时置位/置多大？数据只能证明 Property 指向它们；疑似分别是『被选中』『悬停高亮』『补给显示』，但未在引擎里找到 publisher，也没有实机验证。",
+    "EXE 外观属性名表里另外三个 halo 名 haloOverHighlight / haloOffset / haloHarvest 是什么、能否作为 Property 值？如果可用，是否意味着 3 种额外状态（如 over-highlight 鼠标在子对象上、offset 偏移、harvest 采集）？本库 0 个用例。",
+    "Progressive 的精确语义：是淡入、脉动、半径渐进扩张、还是权重随时间 ramp？缺键或 False 时是什么行为？引擎如何用它（在哪段代码读这个 bool）？",
+    "IsFlyer 在算子层到底改变什么（渲染层？高度 offset？尺寸缩放？）。为什么 THaloModuleDescriptor 与 TCosmeticHaloDesc 两层都要存？缺一层会怎样？为什么 89831（IsFlyer=True）仍使用地面 drawer #4（带 ZOffset、Calque_SelectionCircles）？",
+    "DefaultRadius 的米制换算：÷74.2857（52000≈700 m，与 DefaultSupplyRange 对齐）还是 ×52（rd_mod 实机按 750 m→39000、2000 m→104000 设，量级差约 1.43 倍）？需要实测圈的实际半径/覆盖米数。Default 的『default』是否暗示还有动态值（rd_mod 的 EW hook 确实按帧改半径）？",
+    "active 返回的 float 如何参与绘制：是 0..1 的显示权重（alpha？半径倍数？Progressive 的进度？），还是单纯开关？rd_mod 只把它强行设 1.0，未记录中间值下的表现。",
+    "Property 自定义名在无 hook 时到底怎样：查不到 key 是返回 0（不显示）还是崩溃？missile.md 里 0x1495210→14839C0 在空数值属性表查 key 崩在 149525F 是别的算子上下文，本类是否同样，未知。引擎是否只认 EXE 的 6 个 halo 名（而不是任何字符串）？",
+    "同一模板 3 个算子的选择/优先级：三个 Property 各自激活时是否只有一个圈；若 select 与 highlight 同时有值，是看 operators 顺序（后面的覆盖，rd_mod 见到的）还是取最大 active 权重？删掉前面的算子会不会改变后者？",
+    "haloSupply 在固定翼分支（含 89831）何时显示？固定翼 279 个都没有 Supply 模块（车/舰 43、直升机 26、FOB 23 才有）；是永不显示、还是飞机在机场/未被选中等条件下显示？【为什么步兵模板没有 haloSupply——数据上步兵没有补给单位，但这只是相关性】",
+    "TDepictionDescriptor.DisabledOperators 能否按名禁用 halo 算子（列 'haloSelect'/'haloHighlight' 等）？原版 20 个名字里无 halo 名且本类无 OperatorId，但引擎是否另有按 Property 名匹配的机制未测。",
+    "drawer 中与半径相关的量（#4 的 MinStepCountRadius 5000 / MaxStepCountRadius 52000 / MaxStepCount 32；#6/#8/#10/#12 的 3 步；#8/#12 的 MaxRadiusExpander 10200；#6/#4 的 MinWidth 250 > MaxWidth 200）是如何与 DefaultRadius 配合的？调大半径时哪些必须同步？这些数字是否为对应默认半径（780/520/…）定制？",
+    "未用的 TMetaCircleDrawer #14（VV #15，Calque_SelectionCircles，宽 6000/2000）与 #16（VV #17，Calque_HighlightCircles，宽 6000/15000、Min/MaxRadiusExpander 6000/20000）是留给什么（更大的建筑/界面？）还是历史残留？是否被代码按 id 直接取用？",
+    "RTTI 有 TCosmeticRectHaloDesc / TCosmeticRectHalo（矩形 halo）与 TAbstractCircleDrawer / TMetaCircleDrawerItem，但 everything.ndfbin 0 个 RectHalo 类/实例；矩形版是否存在于其它 NDF/旧版本？CircleDrawer 是否还能填 TMetaCircleDrawer 外的 TAbstractCircleDrawer 子类？",
+    "这 12 个对象对引擎是否真的纯视觉、不影响任何模拟（比如选择/拾取半径、血条范围、补给判定读取 DefaultRadius）？目前只有『rd_mod 用它当纯视觉、改它没改规则』的旁证，没有专门反证测试。",
+    "为什么 12 个算子全部 top=False（不是顶层表对象）而 5 个 Halo selector / 5 个 carrier / 7 个 TMetaCircleDrawer 是 top=True？top 对这些内嵌对象的加载/保存/复制有何实际影响？"
+  ],
+  "dossier_author": "deep-halodesc",
+  "updated": "2026-12-21"
+}

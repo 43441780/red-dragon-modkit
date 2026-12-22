@@ -1,0 +1,524 @@
+{
+  "class": "TModernWarfareLabelTransformation",
+  "title_zh": "现代战争标签变换（3D 标签单体参照系）",
+  "status": "needs_user",
+  "confidence": "确定",
+  "confidence_note": "结构/字段/计数/引用/值分布/类注册与 apply 指令读取 = 确定（全量只读复算 everything.ndfbin + 静态只读反汇编）。参数字面视觉语义、单位/方向、实机触发 = 推测；未启动游戏、未改 NDF，tests 全部 not_run。",
+  "summary": "TModernWarfareLabelTransformation 是 3D 浮动标签的『单体参照系』：一个对象同时打包 Camera/Scene2D 取景依据、按高度与相机距离的缩放（ScalePerAltitudeConstReso、ConstnessFactor）、相机朝向重建，以及 PreTranslate/PostTranslate 两个位移。4 个 top-level 实例均为全局标签服务：3 个 TDebugLabelDescriptor（校射/暴击/眩晕）各占 1 个，另 1 个（#113607）被 5 条 TFeedbackLabelDescriptor 共用。它没有 ObjectReference 出边、没有列表，也无单位/模块引用。",
+  "what_it_does": "它回答 3D 标签（TFeedbackLabelDescriptor / TDebugLabelDescriptor 的 LabelReferentiel）在哪儿、多大、朝哪。native 上它继承 TLabelTransformation（NDF 375 类中没有这个基类）；标签描述符把 LabelReferentiel 当弱类型 ObjectReference 指向本类实例，标签实例在更新/绘制中调用本类的 apply（vtable 末项 0xe670b0，vtable+0x28）。静态读 apply：先按全局更新戳 [0x1fddd68] 缓存，用 Camera 的视场/位置与 Scene2D 的两个 float 跨度算出两个缩放候选（ScalePerAltitudeConstReso 直接除以跨度），用 ConstnessFactor 线性混合；读相机矩阵 cam+0x140..0x160 重建标签朝向基（billboard 式，和 TLabelTransformFaceCam 同类动作），最后把 PreTranslate 经该朝向/缩放后的基向量加到平移行、把 PostTranslate 直接加到平移行。它不存文字、样式、颜色、时间或触发条件，也不持有任何子对象/列表：4 个实例的出边 ObjectReference = 0。",
+  "how_to_use": "入口不在 /unit（Unit_T34_85M #19914 的 295 对象前向闭包与本类交集 0）；从全局链按 id 进入。调试 3 条：TWorldConstantes #115029 → GfxTextAdjustedArtilleryShot #113479 → TGfxDescriptorDebugLabel #113479.DebugLabelDescriptor=#113480 → LabelReferentiel #113478；GfxTextCritic→#113485→#113486→#113484；GfxTextStun→#113499→#113500→#113498。反馈 5 条：TWorldInterface #115030.FeedbackTextManager → TFeedbackTextManager #115033.FeedbackDescriptors[0..4] = [#113608,#113611,#113613,#113615,#113617] → LabelReferentiel 均 #113607。改前备份 everything.ndfbin；一次只改一个对象、一个变量。① 调高度首选 PostTranslate.z：三条调试参考系（#113478/#113484/#113498）各只有 1 条入边，但都是全局对象；#113484 的 800 与另两条的 200 是最直观的对照。② 5 条反馈浮字共享 #113607；只想动一条：clone #113607 → g_fb，改 g_fb.PostTranslate，再把对应 TFeedbackLabelDescriptor.LabelReferentiel 指过去。③ PreTranslate=(0,-50,0) 只在 3 个调试参考系存在，#113607 没有（构造器清零→默认 (0,0,0)）；要给反馈补，先 clone #113607 再新增 PreTranslate（Vector）。④ 缩放：ScalePerAltitudeConstReso（4/4=1.5）是乘性常量，ConstnessFactor（4/4=0.5）是两候选项的混合权重；一次只动一个，用 #113484 做实验。⑤ Camera/Scene2D 写 TRAN 下标（tran: 3 / tran: 192），不是 @对象引用，不要随手换；_ShortDatabaseName 是 4 个不同的可读名（AdjustedArtilleryShotLabelReferentiel / CriticLabelReferentiel / StunLabelReferentiel / FeedbackLabelReferentiel），改它大概只是调试标识。⑥ 实机触发：3 个调试标签对应事件未跑（TDebugLabelDescriptor 的 T-DBG-01 未跑），5 条反馈槽位对应文案也未定（TFeedbackLabelDescriptor 的 T-FBL-01 未跑）。",
+  "key_fields": [
+    {
+      "name": "_ShortDatabaseName",
+      "type": "TableString",
+      "prop_id": 1423,
+      "offset": "0x0c（基类 TLabelTransformation 的字段；基类字段注册 0xe65b80 挂到 +0xc）",
+      "meaning": "对象内部短名（STRG 字符串），用于人读/调试，不是显示文本、不是本地化键、不是变换参数。4 个值分别点名用途：AdjustedArtilleryShotLabelReferentiel / CriticLabelReferentiel / StunLabelReferentiel / FeedbackLabelReferentiel。schema 的通用释义写『内部短名（Descriptor_ 前缀）』，本类 4 个名字都没有 Descriptor_ 前缀。",
+      "typical": "4/4 填，4 个不同值（STRG idx 29401 / 29404 / 29410 / 29423）。",
+      "edit_tip": "只做可读性重命名；未找到按该名字分派的引擎代码（T-MWT-08 未跑）。定位对象优先用 id，不要靠名字猜。"
+    },
+    {
+      "name": "ScalePerAltitudeConstReso",
+      "type": "Float32",
+      "prop_id": 1424,
+      "offset": "0x10（EXE 字段注册 0xe65e20，helper 0x544860 = float）",
+      "meaning": "『按高度恒定的缩放（分辨率基准）』常数。apply 重算时写 +0x1c = 本值 / span（span = Scene2D[+0x12c] − Scene2D[+0x124]），与 +0x24 的相机项一起成为两个缩放候选之一。",
+      "typical": "1.5，4/4 都相同。",
+      "edit_tip": "乘性常量，小步试（1.0 / 3.0）；0 或负数后果未知。每次只动它一个并固定机位比较大小。运行时若 RefResolution 非零还要乘分辨率因子（本数据未设→跳过）。"
+    },
+    {
+      "name": "Camera",
+      "type": "TransTableReference",
+      "prop_id": 1425,
+      "offset": "0x14（EXE helper 0x6e7ec0；字段名串 VA 0x193b5cc）",
+      "meaning": "相机上下文。apply 把运行时解析到的相机对象当指针读：+0x140/+0x150/+0x160 三行 4×4 矩阵用于重建朝向基，+0x188..+0x19c 位置、+0x2dc 视场项参与缩放。它决定标签朝哪、按哪个相机的距离/视角量大小。",
+      "typical": "TRAN[3] DefaultWorld，4/4 相同。",
+      "edit_tip": "只写 TRAN 下标（如 tran: 3），不是 ObjectReference、不能写 @id。TRAN[3] 全库 114 次（大量视觉对象共用同类 token）；不要用改 token 当调偏移手段。换 token 未测，可能崩溃/不显示（T-MWT-07）。"
+    },
+    {
+      "name": "Scene2D",
+      "type": "TransTableReference",
+      "prop_id": 1426,
+      "offset": "0x18（EXE helper 0x6f1950；字段名串 VA 0x1969944）",
+      "meaning": "apply 把解析对象当指针读 +0x124 与 +0x12c 两个 float，用差值作 span 去归一化两个 scale 候选（+0x24 = 2×…/span；+0x1c = ScalePerAltitudeConstReso/span）。token 名像船只运动特效，真实类型/两字段含义未定位；它并不是『一张 2D 贴图』的证明。",
+      "typical": "TRAN[192] Fx_Deplacement_Boat_Front，4/4 相同。",
+      "edit_tip": "同样只写 TRAN 下标；不要按 token 名『修正』或用对象引用写。全库同 token 7 次：本类 4 + TLabelTransformFakePerspective #113491 + TLabelTransformPixelConstant #113592 + TGFxInstanceDirectRenderHandler.Scene 1。"
+    },
+    {
+      "name": "ConstnessFactor",
+      "type": "Float32",
+      "prop_id": 1427,
+      "offset": "0x28（EXE helper 0x544860；字段名串 VA 0x19ddfc4）",
+      "meaning": "缩放候选的混合权重。apply 在算出两个候选 a（含 +0x24 项）与 b 后，取 min(a,b) 并朝 a 线性混合：min + (a−min)×factor（0xe672cf–0xe672f9）。名字里的 constness 更像『保持屏幕尺度不变的程度』权重，不是 const 常量；精确语义未实机。",
+      "typical": "0.5，4/4 都相同。",
+      "edit_tip": "0 = 完全取两候选的较小者，1 = 完全取 a；0.5 是中间权重。只动一个项并固定机位；极端值可能让标签异常大/小。"
+    },
+    {
+      "name": "PreTranslate",
+      "type": "Vector",
+      "prop_id": 1428,
+      "offset": "0x2c（Vector 12 B，占 +0x2c..+0x37；EXE helper 0x544c60；字段名串 VA 0x19de120）",
+      "meaning": "前置平移（局部空间）。apply 末尾把它乘当前 camera-facing/缩放后的 orientation 行 0/1/2，再与平移行相加，所以它是标签自身基里的偏移（受朝向与缩放影响）。缺省时构造器把 +0x2c..+0x34 清零 → 等效 (0,0,0)。",
+      "typical": "(0.0, -50.0, 0.0)，3/4（#113478、#113484、#113498）；#113607 无此字段。",
+      "edit_tip": "要调『相对标签自身方向』的偏移用它（3 个 debug 都一致 y=-50；负 y 的屏幕方向未实机确认）。给 #113607 补 PreTranslate 先 clone；Vector 不是对象引用。单位/坐标系未实测。"
+    },
+    {
+      "name": "PostTranslate",
+      "type": "Vector",
+      "prop_id": 1429,
+      "offset": "0x38（Vector 12 B，占 +0x38..+0x43；EXE helper 0x544c60；字段名串 VA 0x19de130）",
+      "meaning": "后置平移（外部/输出空间）。apply 最后把三个分量广播后直接加到状态矩阵的平移行（state+0x30），不乘朝向基；因此是不随笔相机朝向旋转的叠加位移。z 在 4 个实例分别 200 / 800 / 200 / 1000。",
+      "typical": "(0.0, 0.0, 200.0)×2（#113478、#113498）；(0.0, 0.0, 800.0)×1（#113484）；(0.0, 0.0, 1000.0)×1（#113607）。",
+      "edit_tip": "改竖直位置优先改 z；单位与正方向未实测（200/800/1000 的量级提示世界空间大单位，而不是 UI 像素）。#113607 被 5 条反馈共用：单条改先 clone。"
+    }
+  ],
+  "relations": {
+    "references": [
+      "无 ObjectReference 出边（0 条 / 4 对象）。没有子对象、列表、纹理或引用；每个对象只有 6–7 条标量或 TRAN 值。",
+      "TRAN 引用（不是 ObjectReference）：Camera → TRAN[3] DefaultWorld ×4；Scene2D → TRAN[192] Fx_Deplacement_Boat_Front ×4。共 8 条。",
+      "native 基类：TLabelTransformation（NDF 375 类中没有；EXE 类工厂 0xe61e00 → 类描述符 [0x2053e6c]，对象大小 0x10，ctor 0x4de3b0，`_ShortDatabaseName` 注册在 +0xc）。同父兄弟：TLabelTransformationComposition（5 个实例，只存 Transformations 列表）。",
+      "语义位置：本类自己的 apply 0xe670b0 一次完成相机朝向、缩放和两段平移；没有子变换列表。4 个实例都不在 TLabelTransformationComposition 的任何 Transformations 列表里（数据复核：5 个 composition × 16 条列表项 → 11 个 TLabelTransform* 对象，无本类）。"
+    ],
+    "referenced_by": [
+      "TFeedbackLabelDescriptor.LabelReferentiel ×5 → #113607（同一个对象，入度 5）：#113608、#113611、#113613、#113615、#113617；它们由 TFeedbackTextManager #115033.FeedbackDescriptors（List，顺序 #113608→#113611→#113613→#113615→#113617）统一指向，再上为 TWorldInterface #115030.FeedbackTextManager。",
+      "TDebugLabelDescriptor.LabelReferentiel ×3： #113480→#113478（AdjustedArtilleryShot）、#113486→#113484（Critic）、#113500→#113498（Stun）；每个入度 1。各自上游：TGfxDescriptorDebugLabel #113479/#113485/#113499 ← TWorldConstantes #115029.GfxTextAdjustedArtilleryShot / GfxTextCritic / GfxTextStun。",
+      "TDebugLabelDescriptor #113496（DebugIA）指向 TLabelTransformationComposition #113489，不走本类。",
+      "合计 8 条入边 / 8 个不同源对象 / 2 个源类（TFeedbackLabelDescriptor 5、TDebugLabelDescriptor 3）。全库递归扫描（所有对象的所有属性，含 List/MapList/Map 的 key 与 value）除此之外无入边，也没有隐藏的 Map key 入边。",
+      "TViewVariantDescriptor 不是引用者：它只有 1 个 TableString 字段 RenderLayerName、0 个 ObjectReference 出边，与 LabelReferentiel/本类没有关系。",
+      "没有任何 TUnite* / 单位模块 / TGfxDescriptor 类直接引用本类。"
+    ],
+    "in_t34": "不可达：Unit_T34_85M #19914 的前向闭包 295 个对象 ∩ 本类 4 个实例 = 0。TWorldInterface #115030 的前向闭包 18,364 个对象包含 #113607（仅此 1 个）；TWorldConstantes #115029 的前向闭包 27 个对象包含 #113478/#113484/#113498。core/deep_clone.py 的 CLONE_CLASSES 不含本类；单位深克隆不会复制它，也不应该把它挂进 Modules。",
+    "ancestor_closure": "反向闭包（含自身）18 个对象 / 7 个类：4 TModernWarfareLabelTransformation + 3 TDebugLabelDescriptor (#113480/#113486/#113500) + 3 TGfxDescriptorDebugLabel (#113479/#113485/#113499) + 1 TWorldConstantes (#115029) + 5 TFeedbackLabelDescriptor + 1 TFeedbackTextManager (#115033) + 1 TWorldInterface (#115030)。两个 0 入边的根：TWorldInterface #115030、TWorldConstantes #115029。",
+    "shared_objects": [
+      "#113607（FeedbackLabelReferentiel）被 5 个 TFeedbackLabelDescriptor 共用（入度 5）——唯一被多个对象引用的本类实例。原地改其 PostTranslate 会同时改 5 条反馈浮字的位置。",
+      "#113478/#113484/#113498 入度各 1，无跨父共享；但都是 top-level 全局对象，被改后全局生效于对应标签。",
+      "本类没有任何共享子对象（ObjectReference 出边 0）。共享只发生在入边与 TRAN token 层。",
+      "TRAN 共享（改 token 本身影响全库同 token 的其它对象）：Camera=TRAN[3] 全库 114 次（本类 4）；Scene2D=TRAN[192] 全库 7 次（本类 4 + TLabelTransformFakePerspective #113491 + TLabelTransformPixelConstant #113592 + TGFxInstanceDirectRenderHandler.Scene 1）。"
+    ]
+  },
+  "pitfalls": [
+    "不是单位模块：不要挂进 Modules、不要找 ControllerName/InitStage。T-34 前向闭包 295 个对象交集 0；core/deep_clone.py 的 CLONE_CLASSES 不含本类。编辑走全局标签链/对象页按 id 进入。",
+    "严格 schema 只有 7 个字段（prop 1423–1429）；不要加 Translation / Offset / Scale / Duration 等未声明字段。平移只存在于 PreTranslate 与 PostTranslate 两个 Vector 里；偏移不在 TDebugLabelDescriptor / TFeedbackLabelDescriptor 自己身上。",
+    "#113607 被 5 条 TFeedbackLabelDescriptor 共用：改它 PostTranslate 会改 5 条反馈浮字；只想改一条必须 clone #113607 并把对应 descriptor.LabelReferentiel 重指。三个 debug 参考系入度各 1，可以原地改，但它们仍是全局对象，且改完仍要备份。",
+    "Camera / Scene2D 是 TransTableReference（TRAN 下标），不是 ObjectReference：写 tran: 3 / tran: 192，不要写 @对象 id。它们全库被很多对象共用（TRAN[3] 114 次；TRAN[192] 7 次）；Scene2D 的 token 名 Fx_Deplacement_Boat_Front 像船只特效，只是 token 名，不要按名字『修正』。",
+    "TViewVariantDescriptor 与本类完全无关：前者只有 RenderLayerName（TableString）并控制渲染层，0 个 ObjectReference 出边；本类也不引用它。不要因为名字里都有 View/Variant 之类就把两条链连起来。",
+    "不要与 TLabelTransformationComposition 混：二者是同父（TLabelTransformation）兄弟；composition 的 Transformations 列表里是 11 个 TLabelTransform* 对象，没有本类。TDebugLabelDescriptor 的 4 个中只有 #113496 用 composition；其余 3 个才用本类。5 条 TFeedbackLabelDescriptor 全部用本类 #113607，完全不经过 composition。",
+    "#113607 缺 PreTranslate 不是未知值：EXE 构造器 0xe64630 把 +0x10..+0x48 全清 0 → 缺省即 (0,0,0)。不要以为它继承 3 个 debug 的 (0,-50,0)，也不要直接给 #113607 原地加字段（先 clone 做隔离）。",
+    "EXE 在 0x44 还有一个 NDF 不暴露的已注册字段 `RefResolution`（EugFloat2，helper 0x544be0，名字串 0x19de140，ctor 清 0）。它不是本类 NDF 的 7 个字段之一，别往 JSON/schema 里硬加；当前数据 (0,0) 会跳过屏幕分辨率补偿。另有 4 个未注册的运行时缓存 +0x1c/+0x20/+0x24/+0x4c（ctor 初值 0,0,0,1.0），也不是可编辑字段。",
+    "单位未知：PreTranslate.y=−50、PostTranslate.z=200/800/1000 都没实机；不要当像素、米或 UI 单位。正方向也未必是屏幕向上。先小步改（÷2、×2）并固定镜头/分辨率比较。",
+    "ConstnessFactor 不是『常量/固定值』：静态代码显示它是两个缩放候选的线性混合权重（min + (a−min)×factor），0.5 是中间。ScalePerAltitudeConstReso 也不是百分比；先只改一个、一个对象。",
+    "docs/UNIT_SCHEMA.md L444 汇总 4 实例 / 7 属性，但列出的属性名只有 6 个、漏了 PreTranslate；以 data/reports/schema_reference.json L21727 起与 everything.ndfbin 的 7 字段为准。旧 docs/modules/03-visual.md、00-overview.md 对本类 0 命中。",
+    "不要把它只当 TFeedback 的链：TFeedback 5 条只覆盖 #113607；另有 #113478/#113484/#113498 通过 TWorldConstantes #115029 的 3 个 GfxText* 生效。两个根（TWorldInterface vs TWorldConstantes）是两条独立入口；改其中一条不会影响另一条。",
+    "即使 apply 静态读法清楚，行/列约定、billboard 朝向的精确数学、0x5a1000/0x1816270 的返回值与 0x1fddd68 的语义未完全逆向；本档不把视觉行为当实测。所有 tests 都是 not_run，需要 lead 的统一测试通道。"
+  ],
+  "evidence": [
+    "数据：data/ndf/everything.ndfbin，1,578,004 B，SHA-256 6B829A65C485346A03117F9074B1772198ACC3FC28195ABE923513B8799DC2C8；core/ndf.py 重算 375 类 / 126,019 对象 / 1,996 属性 / 30,362 字符串 / 16,219 TRAN / 30,258 top。TModernWarfareLabelTransformation 的 class_id（0-based n.classes.index）= 240；恰 4 个实例 #113478/#113484/#113498/#113607，4/4 top=True，4/4 无 ClassNameForDebug。",
+    "声明：prop id 1423–1429 共 7 个，按声明顺序为 _ShortDatabaseName、ScalePerAltitudeConstReso、Camera、Scene2D、ConstnessFactor、PreTranslate、PostTranslate；填充 27/28 = 96.43%。_ShortDatabaseName 4/4（STRG idx 29401/29404/29410/29423，值分别为 AdjustedArtilleryShotLabelReferentiel / CriticLabelReferentiel / StunLabelReferentiel / FeedbackLabelReferentiel）；ScalePerAltitudeConstReso 4/4=1.5；Camera 4/4=TRAN[3] DefaultWorld；Scene2D 4/4=TRAN[192] Fx_Deplacement_Boat_Front；ConstnessFactor 4/4=0.5；PreTranslate 3/4=(0.0,-50.0,0.0)，#113607 缺；PostTranslate 4/4：200×2（#113478/#113498）、800×1（#113484）、1000×1（#113607）。与 data/reports/schema_reference.json L21727 起 objects=4、7 props 一致。",
+    "入边：递归扫描所有对象的所有属性（含 List / MapList / Map 的键和值）后恰 8 条，来自 8 个不同源、2 个类：TFeedbackLabelDescriptor ×5 全指 #113607（#113608/#113611/#113613/#113615/#113617.LabelReferentiel）；TDebugLabelDescriptor ×3（#113480→#113478、#113486→#113484、#113500→#113498）。入度 #113607=5，另三个各 1。无其它类入边，无 Map key 入边。",
+    "出边：ObjectReference 0 条（每个实例都是纯标量/TRAN，没有子对象）；TransTableReference 8 条 = Camera×4 + Scene2D×4。每个实例的前向闭包 = {自身}（大小 1）；4 个并集 = 4。",
+    "上游/祖先闭包 18 个对象 / 7 个类：4 本类 + 3 TDebugLabelDescriptor + 3 TGfxDescriptorDebugLabel + 1 TWorldConstantes #115029 + 5 TFeedbackLabelDescriptor + 1 TFeedbackTextManager #115033 + 1 TWorldInterface #115030。两条 0 入边根：TWorldConstantes #115029（GfxTextAdjustedArtilleryShot→#113479、GfxTextCritic→#113485、GfxTextStun→#113499；它另有 GfxTextDebugIA→#113495 不经过本类）与 TWorldInterface #115030（FeedbackTextManager→#115033.FeedbackDescriptors）。",
+    "可达性：Unit_T34_85M #19914 前向闭包 295 个对象与本类 4 个实例交集 0；TWorldInterface #115030 前向闭包 18,364 个对象只含 #113607；TWorldConstantes #115029 前向闭包 27 个对象含 #113478/#113484/#113498。没有 TUnite* 或 TGfxDescriptor 类引用。",
+    "TRAN 统计：Camera=TRAN[3] 全库 114 次（本类 4，其余最多的是 TDepictionMissileSelector 55、TCosmeticSkeletalAnimationOperatorDesc 27 等）；Scene2D=TRAN[192] 全库 7 次（本类 4 + TLabelTransformFakePerspective #113491 + TLabelTransformPixelConstant #113592 + TGFxInstanceDirectRenderHandler.Scene 1）。",
+    "文档/旧表：docs/UNIT_SCHEMA.md L444 写 4 实例 / 7 属性，但列出的属性名只有 6 个、漏 PreTranslate。docs/modules/03-visual.md、docs/modules/00-overview.md 对本类 0 命中；docs/UNIT_AUTHORING_GUIDE.md 无相关字段。data/reports/schema_reference.json 的 7 条含义是自动释义（ConstnessFactor/PostTranslate/ScalePerAltitudeConstReso/PreTranslate 标 auto-partial），本档用 apply 代码纠正。",
+    "社区资料：archive/research/rd_mod-src/development/docs/DATA_MODEL.md L285 只把 3D 浮动标签列为数据驱动并点名本类(4)（连同 TGfxDescriptorInfoPanelEtiquette3D 25、TFeedbackLabelDescriptor 5、TRuseChronoLabelDescriptor 4），没有字段说明；WGRD-Mod-Toolkit-src 的 visuals.md（41 行）grep LabelTransform|PostTranslate|PreTranslate|ScalePerAltitudeConstReso 0 命中；web_search 的三个查询（类名、字段名）也没有相关结果。",
+    "同批深档交叉核对：TFeedbackLabelDescriptor（batch24）5/5 LabelReferentiel→#113607、记其无 PreTranslate、PostTranslate=(0,0,1000)；TDebugLabelDescriptor（batch25）3 条→#113478/#113484/#113498、第 4 条 #113496→TLabelTransformationComposition #113489；TLabelTransformationComposition（batch25）5 实例/16 条列表项无本类；TViewVariantDescriptor（batch24/12-21）28 实例、0 ObjectReference 出边。数字一致。",
+    "EXE 静态概要与逐指令读取见 exe_evidence：类注册 0xe62170、ctor 0xe64630、字段注册 0xe65e20（+ 基类 0xe65b80）、vtable 0x19ddd58、apply 0xe670b0；NDF 7 字段全部可在注册表找到对应偏移，EXE 另有隐藏 RefResolution（+0x44）与 4 个缓存字段（+0x1c/+0x20/+0x24/+0x4c）。"
+  ],
+  "sources": [
+    "docs/modules/DEEP_PLAN.md §2（深度档案键与标准）",
+    "data/reports/schema_reference.json L21727 起（TModernWarfareLabelTransformation：objects=4，7 props；_ShortDatabaseName 的 STRG 样本 29401/29404/29410）",
+    "data/ndf/everything.ndfbin + core/ndf.py（只读复算；SHA-256 6B829A65C485346A03117F9074B1772198ACC3FC28195ABE923513B8799DC2C8）",
+    "docs/modules/deep/TFeedbackLabelDescriptor.json / TFeedbackLabelDescriptor.md（batch24，deep-feedbacklabel；5 个 LabelReferentiel 全→#113607）",
+    "docs/modules/deep/TDebugLabelDescriptor.json / TDebugLabelDescriptor.md（batch25，deep-debuglabel；3 个实例用本类，PostTranslate z=200/800/200）",
+    "docs/modules/deep/TLabelTransformationComposition.json / TLabelTransformationComposition.md（batch25，deep-labeltranscomp；Sibling、EXE apply/vtable 与字段注册背景）",
+    "docs/modules/deep/TViewVariantDescriptor.json / TViewVariantDescriptor.md（batch24，deep-viewvariant；确认其只有 RenderLayerName、0 出边，与本类无关）",
+    "docs/UNIT_SCHEMA.md L444（汇总 4/7，属性名列表漏 PreTranslate）",
+    "docs/NDF_DATA_GRAMMAR.md、docs/UNIT_AUTHORING_GUIDE.md（通读/检索：无本类专门说明）",
+    "archive/research/rd_mod-src/development/docs/DATA_MODEL.md L285（唯一社区文档提及：3D 浮动标签表，点名本类 4 个）",
+    "archive/research/WGRD-Mod-Toolkit-src/Mod-SDK-Public/src/content/docs/parameters/visuals.md L1–41（通读；LabelTransform/PostTranslate/PreTranslate/ScalePerAltitudeConstReso 0 命中）",
+    "archive/shelved/reverse_engineering/re_rtti.txt（RTTI 名 .?AVTModernWarfareLabelTransformation@Eugen@@ 位于 VA 0x1f241ac）；re_xrefs.pkl（字段名/类名 xref）",
+    "data/orig/WarGame3.exe.orig（30,103,040 B，SHA-256 FE70E785B8961A4F579F49111D3F319863ACE0170395471C984591B50482ECDE；pefile+capstone 只读静态，未启动）",
+    "web_search：\"TModernWarfareLabelTransformation\" / \"ScalePerAltitudeConstReso\" / \"LabelReferentiel\" \"PreTranslate\" 三个查询无相关结果（2026-12-22）"
+  ],
+  "tests": [
+    {
+      "id": "T-MWT-01",
+      "status": "not_run",
+      "what": "验证 PostTranslate.z 是否控制竖直位置：先备份 everything.ndfbin。只改 #113484.PostTranslate.z 800→1600（其余不动），进游戏触发 Critic 标签（配合 T-DBG-01 的暴击/严重命中触发），固定镜头/分辨率截图，与原始 800 对照；恢复后再只改 #113478.PostTranslate.z 200→400，触发 AdjustedArtilleryShot 标签比较。",
+      "result": "not_run（未启动游戏）。判读：若对应标签出现明显竖直位移（近似与 z 增量成正比）→ z 是输出空间竖直位移；若完全不变化→可能该标签未启用/被别的参数覆盖，需查 T-DBG-01。"
+    },
+    {
+      "id": "T-MWT-02",
+      "status": "not_run",
+      "what": "PreTranslate vs PostTranslate 空间：clone #113478→g_ref，A 组把 g_ref.PreTranslate.y 从 -50 改到 -300，B 组恢复 -50 并把 g_ref.PostTranslate.z 从 200 改到 600；把 #113480.LabelReferentiel 重指 g_ref，触发炮弹校射标签。除正对视角外，再在斜角/不同距离各截一张。",
+      "result": "not_run。判读：若 Pre 位移随镜头朝向/缩放方向变化、Post 的 z 相对稳定 → 与静态读法一致（pre 在局部基、post 在输出）；若两者随镜头完全一样 → 说明朝向基与输出基在该场景等价或读法有偏差。"
+    },
+    {
+      "id": "T-MWT-03",
+      "status": "not_run",
+      "what": "验证 #113607 的 5 路共享与克隆隔离：clone #113607→g_fb（保留 6 字段），只把 g_fb.PostTranslate 改 (0,0,2000)；只把 #113608.LabelReferentiel 从 #113607 重指 g_fb。触发 5 条反馈浮字并截图。另一次实验：不改指针，直接原地把 #113607.PostTranslate.z 从 1000 改 2000。需先做 T-FBL-01 识别 #113608 对应哪条文案。",
+      "result": "not_run。判读：克隆实验只有 1 条反馈浮字位移 → 隔离有效、槽位对应 #113608；原地实验 5 条都变 → 共享确认。若克隆后 5 条仍全变/全不变 → 引擎按其它键查参考系或缓存，需重查。"
+    },
+    {
+      "id": "T-MWT-04",
+      "status": "not_run",
+      "what": "验证缩放字段：clone #113484→g_ref，把 g_ref.ScalePerAltitudeConstReso 从 1.5 改为 3.0；重指 #113486.LabelReferentiel。进游戏后在近距离/远距离分别截图 Critic 标签，比较它与原版 1.5 的大小。恢复 1.5 后，再把 g_ref.ConstnessFactor 从 0.5 改 0.0 与 1.0 各拍一组。",
+      "result": "not_run。判读：若 3.0 让标签大小在远/近距离整体按比例放大 → 是乘性缩放常量；若 ConstnessFactor=0 与 1 的远近大小曲线不同 → 混合权重成立。完全无变化 → 可能该参数只在相机/尺度特定条件生效。"
+    },
+    {
+      "id": "T-MWT-05",
+      "status": "not_run",
+      "what": "给 #113607 补 PreTranslate：clone #113607→g_fb（6 字段），在 g_fb 上新增 PreTranslate=(0.0,-50.0,0.0)（Vector），并把 #113608.LabelReferentiel 重指 g_fb。触发反馈浮字，与原始（无 PreTranslate）对照。",
+      "result": "not_run。判读：若该反馈浮字的位移方向和幅度与 3 个 debug 标签加 PreTranslate 时的效果相似 → 缺字段=0、该字段确实生效；若无变化 → PreTranslate 可能只对 3D debug 标签路径生效，或 -50 太小看不出来（可再试 -500）。"
+    },
+    {
+      "id": "T-MWT-06",
+      "status": "not_run",
+      "what": "删掉 PreTranslate 看默认：clone #113484→g_ref，从 g_ref 删除 PreTranslate（其余保留），重指 #113486.LabelReferentiel；触发 Critic 标签与原始 -50 对照。",
+      "result": "not_run。判读：若标签立刻按 y=-50 的位移量上下跳（复原到缺省 0）→ 删除字段=0 成立、构造器清零被证实；若不变或游戏报错 → 加载/序列化对缺失字段另有规则。"
+    },
+    {
+      "id": "T-MWT-07",
+      "status": "not_run",
+      "what": "TRAN 语义：clone #113484→g_ref，分两组：(A) g_ref.Scene2D 从 TRAN[192] 改成 TRAN[3]；(B) g_ref.Camera 从 TRAN[3] 改成 TRAN[192]。每组重指 #113486 并带日志启动，观察加载/渲染是否崩溃、标签是否消失或异常。备份并每次只改一个。",
+      "result": "not_run。判读：都正常但标签外观变化 → 两 token 可能可互换；崩溃/黑屏/标签消失 → 两个 token 的运行时对象类型/字段布局不可互换，字段必须用 schema 推荐的 token。"
+    },
+    {
+      "id": "T-MWT-08",
+      "status": "not_run",
+      "what": "_ShortDatabaseName 是否只是标识：把 #113484._ShortDatabaseName 从 CriticLabelReferentiel 改成 ZZ_Test_CriticReferentiel（其余不动），触发 Critic 标签并检查是否有日志/显示差异。",
+      "result": "not_run。判读：无任何可观察变化 → 纯工具/调试名；若标签消失/日志报找不到 referentiel → 说明有按名查找，需改回并记录。"
+    }
+  ],
+  "open_questions": [
+    "PreTranslate/PostTranslate 的确切坐标单位与符号方向：静态只证明 pre 在已旋转/缩放的基里、post 直接加输出行；世界单位是米/厘米/引擎格？z 正方向是否屏幕向上？负 y 是下还是上？全部未实机（T-MWT-01/02）。",
+    "为什么 3 个 debug 的 PostTranslate 分别是 200、800、200（Critic 特别高）且都有 PreTranslate=(0,-50,0)，而反馈 #113607 是 1000 且无 PreTranslate——是视线高度调校、反馈浮字更远/更高，还是历史遗留？缺 PreTranslate 是有意还是遗漏？未证。",
+    "Scene2D 的真实语义：apply 把它当指针读 +0x124 与 +0x12c 两个 float，用差值作缩放归一 span；但 TRAN[192] 的 token 名是 Fx_Deplacement_Boat_Front，像特效。它解析成什么运行时类型？两个 float 是什么（2D 场景的 z 范围？高度带？）？为什么 FakePerspective/PixelConstant/TGFxInstanceDirectRenderHandler.Scene 也共用该 token？",
+    "EXE-only 的 RefResolution（+0x44，EugFloat2，与 TDebugLabelDescriptor.Margins 同一个注册 helper 0x544be0）不在 NDF 7 字段 schema。它由哪里设置（编辑器/另一份 NDF/运行时全局/历史字段）？若设成非零，apply 会用 min(屏幕宽/refX, 屏幕高/refY) 缩放标签（0x4c）。会不会本应在当前版本为 1280×720 但被遗漏？本数据全为 (0,0)→跳过。",
+    "apply 的精确数学与边界条件只逆到读表层面：0x5a1000(camera) 的返回值、0x1816270 的函数、全局常量 0x194a07c、[0x1fddd68] 是否帧号、两个 scale 候选各代表『屏幕恒定』还是『高度恒定』、ConstnessFactor 的混合方向（min→a），以及 clamp 的准确边界；都没有实机或完整符号化。另：cache 只在更新戳变化时重算，改值后下一帧是否立即生效也未测。",
+    "3 个 TDebugLabelDescriptor（AdjustedArtilleryShot/Critic/Stun）与 5 条反馈浮字各自的实际触发条件/文案/显示时序未实机（沿用 T-DBG-01、T-FBL-01 的缺口）；因此『改 z 后在哪条浮字上看到』仍待实验。",
+    "LabelReferentiel 是弱类型 ObjectReference、native 基类同为 TLabelTransformation：数据里只有本类与 TLabelTransformationComposition 两种；其它标签描述符（城市/山/RuseChrono/增援）能否合法指向本类？反过来，把本类对象塞进 composition.Transformations 列表或把 composition 指给反馈/调试标签能否运行？逻辑上可能（同父）但数据无样本、未测。",
+    "4 个对象全是 top=True；是否意味着它们在任何场景都加载/常驻，还是 top 只影响编辑器枚举？未验证。TWorldConstantes/TWorldInterface 两个根的 0 入边是全局单例机制，但源码入口未定位。",
+    "若把 PreTranslate 加到 #113607 或从 debug 参考系删掉 PreTranslate，NDF 读写/校验是否允许（字段可选，缺失由 ctor 清零）？本轮只做了静态构造器推断，未走存盘/重打包回路（T-MWT-05/06）。"
+  ],
+  "instances": [
+    {
+      "id": 113478,
+      "name": "AdjustedArtilleryShotLabelReferentiel",
+      "top": true,
+      "prop_count": 7,
+      "fields": {
+        "_ShortDatabaseName": "AdjustedArtilleryShotLabelReferentiel",
+        "ScalePerAltitudeConstReso": 1.5,
+        "Camera": "TRAN[3] DefaultWorld",
+        "Scene2D": "TRAN[192] Fx_Deplacement_Boat_Front",
+        "ConstnessFactor": 0.5,
+        "PreTranslate": [
+          0.0,
+          -50.0,
+          0.0
+        ],
+        "PostTranslate": [
+          0.0,
+          0.0,
+          200.0
+        ]
+      },
+      "used_by": [
+        {
+          "id": 113480,
+          "class": "TDebugLabelDescriptor",
+          "field": "LabelReferentiel",
+          "label": "AdjustedArtilleryShot"
+        }
+      ],
+      "upstream": [
+        "#113480 ← TGfxDescriptorDebugLabel #113479.DebugLabelDescriptor ← TWorldConstantes #115029.GfxTextAdjustedArtilleryShot"
+      ],
+      "context": "炮兵校射/落点提示的调试浮字参考系（名字直译；触发与文案未实机）。入度 1。"
+    },
+    {
+      "id": 113484,
+      "name": "CriticLabelReferentiel",
+      "top": true,
+      "prop_count": 7,
+      "fields": {
+        "_ShortDatabaseName": "CriticLabelReferentiel",
+        "ScalePerAltitudeConstReso": 1.5,
+        "Camera": "TRAN[3] DefaultWorld",
+        "Scene2D": "TRAN[192] Fx_Deplacement_Boat_Front",
+        "ConstnessFactor": 0.5,
+        "PreTranslate": [
+          0.0,
+          -50.0,
+          0.0
+        ],
+        "PostTranslate": [
+          0.0,
+          0.0,
+          800.0
+        ]
+      },
+      "used_by": [
+        {
+          "id": 113486,
+          "class": "TDebugLabelDescriptor",
+          "field": "LabelReferentiel",
+          "label": "Critic"
+        }
+      ],
+      "upstream": [
+        "#113486 ← TGfxDescriptorDebugLabel #113485.DebugLabelDescriptor ← TWorldConstantes #115029.GfxTextCritic"
+      ],
+      "context": "暴击/严重命中提示的调试浮字参考系（名字直译）；4 个实例中唯一 PostTranslate.z=800 的对象。入度 1。"
+    },
+    {
+      "id": 113498,
+      "name": "StunLabelReferentiel",
+      "top": true,
+      "prop_count": 7,
+      "fields": {
+        "_ShortDatabaseName": "StunLabelReferentiel",
+        "ScalePerAltitudeConstReso": 1.5,
+        "Camera": "TRAN[3] DefaultWorld",
+        "Scene2D": "TRAN[192] Fx_Deplacement_Boat_Front",
+        "ConstnessFactor": 0.5,
+        "PreTranslate": [
+          0.0,
+          -50.0,
+          0.0
+        ],
+        "PostTranslate": [
+          0.0,
+          0.0,
+          200.0
+        ]
+      },
+      "used_by": [
+        {
+          "id": 113500,
+          "class": "TDebugLabelDescriptor",
+          "field": "LabelReferentiel",
+          "label": "Stun"
+        }
+      ],
+      "upstream": [
+        "#113500 ← TGfxDescriptorDebugLabel #113499.DebugLabelDescriptor ← TWorldConstantes #115029.GfxTextStun"
+      ],
+      "context": "压制/眩晕状态的调试浮字参考系（名字直译）。与 #113478 全字段同值（PostTranslate z=200）。入度 1。"
+    },
+    {
+      "id": 113607,
+      "name": "FeedbackLabelReferentiel",
+      "top": true,
+      "prop_count": 6,
+      "fields": {
+        "_ShortDatabaseName": "FeedbackLabelReferentiel",
+        "ScalePerAltitudeConstReso": 1.5,
+        "Camera": "TRAN[3] DefaultWorld",
+        "Scene2D": "TRAN[192] Fx_Deplacement_Boat_Front",
+        "ConstnessFactor": 0.5,
+        "PostTranslate": [
+          0.0,
+          0.0,
+          1000.0
+        ]
+      },
+      "used_by": [
+        {
+          "id": 113608,
+          "class": "TFeedbackLabelDescriptor",
+          "field": "LabelReferentiel",
+          "slot": 0
+        },
+        {
+          "id": 113611,
+          "class": "TFeedbackLabelDescriptor",
+          "field": "LabelReferentiel",
+          "slot": 1
+        },
+        {
+          "id": 113613,
+          "class": "TFeedbackLabelDescriptor",
+          "field": "LabelReferentiel",
+          "slot": 2
+        },
+        {
+          "id": 113615,
+          "class": "TFeedbackLabelDescriptor",
+          "field": "LabelReferentiel",
+          "slot": 3
+        },
+        {
+          "id": 113617,
+          "class": "TFeedbackLabelDescriptor",
+          "field": "LabelReferentiel",
+          "slot": 4
+        }
+      ],
+      "upstream": [
+        "#113608/#113611/#113613/#113615/#113617 ← TFeedbackTextManager #115033.FeedbackDescriptors[0..4] ← TWorldInterface #115030.FeedbackTextManager"
+      ],
+      "context": "5 条反馈浮字共用的参考系（入度 5）；无 PreTranslate，PostTranslate z=1000 为该类最大。5 个反馈 descriptor 各自无 _ShortDatabaseName，槽位→文案/事件未知（T-FBL-01 未跑）。"
+    }
+  ],
+  "distribution": {
+    "instances": 4,
+    "declared_props": 7,
+    "prop_ids": [
+      1423,
+      1424,
+      1425,
+      1426,
+      1427,
+      1428,
+      1429
+    ],
+    "total_field_fills": 27,
+    "fill_ratio": "27/28 = 96.43%",
+    "field_fill": [
+      {
+        "prop": "_ShortDatabaseName",
+        "type": "TableString",
+        "used": 4,
+        "fill": 1.0,
+        "values": {
+          "AdjustedArtilleryShotLabelReferentiel": 1,
+          "CriticLabelReferentiel": 1,
+          "StunLabelReferentiel": 1,
+          "FeedbackLabelReferentiel": 1
+        }
+      },
+      {
+        "prop": "ScalePerAltitudeConstReso",
+        "type": "Float32",
+        "used": 4,
+        "fill": 1.0,
+        "values": {
+          "1.5": 4
+        }
+      },
+      {
+        "prop": "Camera",
+        "type": "TransTableReference",
+        "used": 4,
+        "fill": 1.0,
+        "values": {
+          "TRAN[3] DefaultWorld": 4
+        }
+      },
+      {
+        "prop": "Scene2D",
+        "type": "TransTableReference",
+        "used": 4,
+        "fill": 1.0,
+        "values": {
+          "TRAN[192] Fx_Deplacement_Boat_Front": 4
+        }
+      },
+      {
+        "prop": "ConstnessFactor",
+        "type": "Float32",
+        "used": 4,
+        "fill": 1.0,
+        "values": {
+          "0.5": 4
+        }
+      },
+      {
+        "prop": "PreTranslate",
+        "type": "Vector",
+        "used": 3,
+        "fill": 0.75,
+        "values": {
+          "(0.0, -50.0, 0.0)": 3
+        },
+        "missing_on": [
+          113607
+        ]
+      },
+      {
+        "prop": "PostTranslate",
+        "type": "Vector",
+        "used": 4,
+        "fill": 1.0,
+        "values": {
+          "(0.0, 0.0, 200.0)": 2,
+          "(0.0, 0.0, 800.0)": 1,
+          "(0.0, 0.0, 1000.0)": 1
+        }
+      }
+    ],
+    "in_edges": 8,
+    "in_edge_source_classes": {
+      "TFeedbackLabelDescriptor": 5,
+      "TDebugLabelDescriptor": 3
+    },
+    "in_edge_source_objects": 8,
+    "in_edges_by_instance": {
+      "113478": 1,
+      "113484": 1,
+      "113498": 1,
+      "113607": 5
+    },
+    "out_edges_objectref": 0,
+    "out_edges_trans": 8,
+    "trans_by_prop": {
+      "Camera": 4,
+      "Scene2D": 4
+    },
+    "top_true": 4,
+    "all_have_short_database_name": true,
+    "all_have_class_name_for_debug": false,
+    "ancestor_closure_objects": 18,
+    "ancestor_classes": {
+      "TModernWarfareLabelTransformation": 4,
+      "TDebugLabelDescriptor": 3,
+      "TGfxDescriptorDebugLabel": 3,
+      "TWorldConstantes": 1,
+      "TFeedbackLabelDescriptor": 5,
+      "TFeedbackTextManager": 1,
+      "TWorldInterface": 1
+    },
+    "t34_closure_objects": 295,
+    "t34_closure_intersection": 0,
+    "worldinterface_closure_objects": 18364,
+    "worldinterface_closure_intersection": [
+      113607
+    ],
+    "worldconstantes_closure_objects": 27,
+    "worldconstantes_closure_intersection": [
+      113478,
+      113484,
+      113498
+    ],
+    "shared_instance": {
+      "113607": 5
+    },
+    "exe_only_fields": [
+      "RefResolution"
+    ],
+    "runtime_only_cache_offsets": [
+      "0x1c",
+      "0x20",
+      "0x24",
+      "0x4c"
+    ]
+  },
+  "exe_evidence": [
+    "data/orig/WarGame3.exe.orig，30,103,040 B，SHA-256 FE70E785B8961A4F579F49111D3F319863ACE0170395471C984591B50482ECDE，imagebase 0x400000；pefile + capstone 只读静态，未启动、未修改。以下均为 VA。",
+    "类名字符串 TModernWarfareLabelTransformation @0x19de0fc（file 0x15dd4fc），xref push 0xe621d3。RTTI 名 .?AVTModernWarfareLabelTransformation@Eugen@@ 的 type descriptor name @0x1f241ac。",
+    "类注册 0xe62170–0xe62213：若 [0x2053e6c]（TLabelTransformation；其工厂 0xe61e00，名字 @0x19ddda4，对象大小 0x10，ctor 0x4de3b0，父 [0x2011cd4]）为空则先调用 0xe61e00 创建。分配 0xac 字节类描述对象后，push 0x50（对象大小）、push 0x19de0fc（类名）、push 0xe64630（构造器）、push [0x2053e6c]（父）→ call 0x54f140；返回的类描述符存 [0x2053eb8]。这与 TLabelTransformationComposition（0xe61eb0，父同为 [0x2053e6c]）互为兄弟。",
+    "构造器 0xe64630–0xe6471c：分配 0x50 字节；call 0x54ec90（基类初始化）；set vtable 0x19ddd58；[+0xc]=0（_ShortDatabaseName）；[+0x10..+0x48] 15 个 dword 全清 0；[+0x4c]=0x3f800000（1.0f）。即缺省字段全为 0/null，含 PreTranslate 与 RefResolution。",
+    "字段注册 0xe65e20–0xe65ed7（由 0xe65500 包装函数的 `push 0xe65e20; call 0x56d3c0` 挂到类 [0x2053eb8]；包装前会先经 0xe62170/基类 [0x2053e6c] 做基类注册）。它按 (offset,0,name) 逐项调 0x5658a0 注册 7 个字段：0x10 ScalePerAltitudeConstReso（helper 0x544860 float；name @0x19ddfa8）、0x14 Camera（0x6e7ec0；name @0x193b5cc）、0x18 Scene2D（0x6f1950；name @0x1969944）、0x28 ConstnessFactor（0x544860；name @0x19ddfc4）、0x2c PreTranslate（0x544c60 Vector；name @0x19de120）、0x38 PostTranslate（0x544c60；name @0x19de130）、0x44 RefResolution（0x544be0；name @0x19de140）。NDF 的 `_ShortDatabaseName` 属基类：0xe65b80 用 0x572630 注册到 +0xc（name @0x194fc80）。",
+    "字段对照：NDF 7 字段 = 基类 _ShortDatabaseName（+0xc）+ 本类 6 个（0x10/0x14/0x18/0x28/0x2c/0x38）；EXE 还注册了 NDF 没有的第 8 个 `RefResolution`（+0x44，8 字节；与 TDebugLabelDescriptor.Margins 同一个注册 helper 0x544be0，故判为 EugFloat2）。运行时另有未注册的缓存：+0x1c、+0x20、+0x24、+0x4c（ctor 清 0，+0x4c=1.0）。没有任何 NDF 字段漏映射。",
+    "vtable 0x19ddd58 共 11 项：[0]=0xe60890、[1]=0x5690b0、[2]=0xe679f0（getClass，返回 [0x2053eb8]）、[3]=0x557690、[4]=0x55ab50、[5]=0x55ac80、[6]=0x530b30、[7]=0x55d190、[8]=0x55d5d0、[9]=0x563b90、[10]=0xe670b0（apply；vtable+0x28）。TLabelTransformationComposition::apply 0xe67080 正是 `call [elem_vtable+0x28]`。",
+    "apply 0xe670b0–0xe67389（ret 4）。入口：cmp 全局 [0x1fddd68] 与 [esi+0x20]；相等跳到 0xe671de（复用缓存）。不等：写 [esi+0x20]=全局值；读 Camera [esi+0x14] → call 0x5a1000 → fmul 全局 [0x194a07c] 存 double → call 0x1816270 → cvt；读 Scene2D [esi+0x18] 的 [eax+0x12c]−[eax+0x124] 为 span；写 [esi+0x24]=2×结果/span、[esi+0x1c]=[esi+0x10]/span。随后用 ucomiss/lahf 分支检查 RefResolution 的两个 float (+0x44/+0x48) 是否全 0；若有非 0 → call [0x201a09c]+0x5bab20 取屏幕宽高，factor=min(W/refX,H/refY) 写 [esi+0x4c] 并乘到 +0x24、+0x1c。",
+    "apply 中段 0xe671de–0xe6724c：读 Camera 的 +0x140、+0x150、+0x160 三组 4 float（相机矩阵）经 shufps 重排后写 state 的 4 行（+0/+0x10/+0x20；保留 +0x30 平移行），即从相机基重建标签朝向（与 TLabelTransformFaceCam 0xe66550 的需求同类；FaceCam 也读 cam+0x140..0x160）。0xe67250–0xe67318：读 Camera 位置 (+0x188..+0x19c)、Camera +0x2dc 视场项、state 平移行，做点积/取 max，得两个缩放候选，`min` 后用 ConstnessFactor [esi+0x28] 做 `min + (a−min)*factor`，再把前三行乘以该标量。",
+    "apply 末段 0xe67328–0xe67377：读 PreTranslate [esi+0x2c,0x30,0x34] 与 PostTranslate [esi+0x38,0x3c,0x40]；把 Pre 三分量分别乘当前 state 的 orientation 行 0/1/2 相加，再加平移行；Post 广播后直接加到结果行；写 state+0x30。即 PreTranslate 被朝向/缩放影响（局部），PostTranslate 不（输出空间）。",
+    "背景对照：TLabelTransformFakePerspective 的 apply 0xe665c0–0xe66740 使用与本类相同的 Camera/Scene2D/ScalePerAltitudeConstReso/ConstnessFactor 缩放块（+0x10/+0x14/+0x18/+0x28）但只缩放矩阵、不做朝向或平移；这支持『本类=朝相机+透视缩放+两段平移的单体打包』。本类 4 个实例不在任何 TLabelTransformationComposition.Transformations 里（数据复核）。",
+    "以上为静态只读推断，未实机：视觉数值、坐标单位、正负方向、标签触发/显示、缓存刷新时机均未验证。"
+  ],
+  "dossier_author": "deep-mwlabeltrans",
+  "updated": "2026-12-22"
+}

@@ -1,0 +1,217 @@
+{
+  "class": "TSuppressDamagesEffects",
+  "title_zh": "压制档位减益包（压制效果表）",
+  "status": "needs_user",
+  "confidence": "确定",
+  "summary": "压制 4 档减益包：9 个 Float32 倍率，按 Common 的 PaliersSuppressDamages=[0,.25,.5,.75] 与 SuppressDamagesEffects 同下标选档（下标 0 的标准档全 1.0，为中性档）。8 个实例全部在用——标准 4 件套 #59016–#59019 被 150 个 Common / 2,204 个 AuSol 单位共用；另一套 4 件 #81090–#81093 被 2 个 Common / 55 个 TUniteDescriptor（23 个 FOB + 32 个反舰导弹）使用。原版标准档把压制 25/50/75% 映射为：散布 ×1.5/2/2.5（Inf+Canon）、×1.25/1.67/2.5（载具）、×2/3/3（炮兵）；射速 ×0.83/0.625/0.33（步兵、载具）；步兵+Canon 速度 ×1/0.5/0.5；命中 −0.05/−0.15/−0.30。Canon 射速只在 25–50% 档有 0.66、50–75% 档有 0.5，≥75% 档该字段缺失；InfDamagesMultiplier 恒 1.0。",
+  "what_it_does": "它是 TModernWarfareCommonDamageDescriptor.SuppressDamagesEffects（List<ObjectRef>，4 项）按位置指向的纯数值叶子：9 个声明字段全 Float32、零对象引用、无控制器，不是模块。152 个 Common 的 PaliersSuppressDamages 全是 [0.0,0.25,0.5,0.75]、SuppressDamagesEffects 长度全是 4 且只有两种列表（150 个 [59016,59017,59018,59019]，2 个 [81090,81091,81092,81093]）→ 下标 i 一对一取用；i=0 的标准档是未压制中性档。WGRD Toolkit 对 Suppression bands 写 “Choose penalties from suppression divided by effective capacity”；effectiveCapacity = floor(MaxSuppressionDamages × MaxSuppressionDamagesMultiplier)，6 个经验等级的乘数都为 1.0；145/150 个标准 Common 的 MaxSuppressionDamages=800 → 阈值 0/200/400/600（对应 2016 Values Manual 的 Fine/Worried/Shaken/Panicked），T-34 #47511 是 800。按字段名与社区资料，倍率作用于被压制单位自身：散布（Inf+Canon / Vehicule / Artillery 三列）、射速（Inf / Canon / Vehicule 三列）、Inf+Canon 移动速度、命中 HitModifier，以及恒 1.0 的 InfDamagesMultiplier。Toolkit 只公开了射速公式 firingDelay = baseDelay / (suppressionFiringFactor * damageFiringFactor)；散布/命中的精确定义与合成未公开（见 open_questions）。全库入边唯一字段就是 SuppressDamagesEffects：608 条（152×4）→ 150 个标准 Common（经 205 个 Damage 模块覆盖 2,204 个 AuSol）+ 2 个特殊 Common（经 4 个模块覆盖 55 个 TUniteDescriptor：23 个 FOB + 32 个反舰导弹）。",
+  "how_to_use": "① 定位：Unit.Modules[\"Damage\"] → TModuleSelector.Default → TModernWarfareDamageModuleDescriptor.CommonDamageDescriptor → TModernWarfareCommonDamageDescriptor.SuppressDamagesEffects[i] → 本类。T-34_85M #19914：selector #21116 → Damage #34656 → Common #47511 → [#59016,#59017,#59018,#59019] ↔ PaliersSuppressDamages [0.0,0.25,0.5,0.75]。\n② 普通单位用 T-34 的标准 4 件套；只有 FOB/反舰弹的 2 个 Common（#58906、#111318）用精简套 #81090–#81093（每个只有 3 个散布字段），不要把精简套塞给普通单位，也不要沿用旧说把它们叫“未用对象”。\n③ 改某档的标准流程（缺一不可）：clone 该档效果对象并改字段 → clone 所属 Common 并把 SuppressDamagesEffects 写成 4 项、下标不变的列表（只替换目标项，其余 3 项保留）→ clone Damage 模块并改 CommonDamageDescriptor → link 回新单位 → check。clone-module 只浅拷贝对象自身，效果/Common/模块必须都 clone。\n④ 例（在默认项目 data/editor/project.json 的 %TEMP% 副本上本轮干跑通过，check errors 0 / warnings 4 为原版 Unset）：\n   python core\\unit_editor.py new-unit Unit_PE_SUP --clone Unit_T34_85M\n   python core\\unit_editor.py clone-module tsuppressdamageseffects_59019 --id g_sup_fx\n   python core\\unit_editor.py set g_sup_fx HitModifier -0.9\n   python core\\unit_editor.py clone-module tmodernwarfarecommondamagedescriptor_47511 --id g_sup_common\n   python core\\unit_editor.py set g_sup_common SuppressDamagesEffects refs:tsuppressdamageseffects_59016,tsuppressdamageseffects_59017,tsuppressdamageseffects_59018,g_sup_fx\n   python core\\unit_editor.py clone-module tmodernwarfaredamagemoduledescriptor_34656 --id g_sup_dmg\n   python core\\unit_editor.py set g_sup_dmg CommonDamageDescriptor '@g_sup_common'\n   python core\\unit_editor.py link Unit_PE_SUP DamageController g_sup_dmg\n   python core\\unit_editor.py check\n   （PowerShell 里 '@g_sup_common' 的单引号不能省；refs: 是无空格逗号列表。）\n⑤ 取值：全是乘数。1.0=不变；射速 0.33 = 33% 射速（延迟约 ×3.03），不是 −33%；散布 >1 = 更散（2.5=×2.5）；InfAndCanonSpeedModifier 0.5=半速；HitModifier 是负数（−0.30，按字面= −30 个百分点，加性还是乘性未测）。\n⑥ 换档点不在本类：clone Common 后改 PaliersSuppressDamages（0–1 的比例，升序、与效果列表等长）或 MaxSuppressionDamages；后者是压制容量（默认 800，T-34=800）。\n⑦ 原版缺口：只有 #59019 没有 CanonFiringRateMultiplier（#59016 没有 HitModifier）。要给 ≥75% 档补 Canon 射速惩罚，clone #59019 后显式写该字段（可照 #59018 的 0.5），不能指望它继承 #59018 的值。",
+  "key_fields": [
+    {
+      "name": "InfAndCanonSpeedModifier",
+      "type": "Float32",
+      "meaning": "步兵及 Canon 类单位的移动速度乘数（与基础速度相乘）；1.0=不减，0.5=半速。按字段名，Canon 更可能指拖曳/反坦克炮一类（NDF 的队形类别里有独立 CanonAT，且它与 Inf 共用同一个速度倍率）；确切归类未实测。不要与 TPhysicalDamagesEffects.VehiculeSpeedModifier（掉血档的载具速度）或 TGameplayTerrain.SpeedModifier* 混淆。",
+      "typical": "4/8 填（只标准 4 件套）：#59016=1.0、#59017=1.0、#59018=0.5、#59019=0.5；FOB/反舰弹的 #81090–#81093 没写该字段。T-34 用标准值：≥50% 压制（400/800）起为 0.5。",
+      "edit_tip": "改法同总流程（clone 效果 + clone Common + 换列表项 + clone Damage）。乘数写法：0.5=半速，0.05=几乎不动（旧 D10 的建议值）。0、负数、>1 未实测；它只改 Inf/Canon 的步速，不改载具/炮兵速度。名字是 InfAndCanon（不是 Infantry）。"
+    },
+    {
+      "name": "InfAndCanonDispersionMultiplier",
+      "type": "Float32",
+      "meaning": "步兵与 Canon 类单位/武器（被压制方）的散布倍率：>1 变差。标准套 1.0→1.5→2.0→2.5；精简套 1.0→2.0→3.0→1.0（顶档反而回 1.0，数据如此）。只确定是“散布乘数”，乘的是 AngleDispersion 还是 DispersionAtMin/MaxRange、是否与经验层 DispersionMultiplier 叠乘均未验证。",
+      "typical": "8/8 填（唯一在全部 8 个对象里都有的三个字段之一）。标准：1.0 / 1.5 / 2.0 / 2.5；FOB/反舰弹精简套：1.0 / 2.0 / 3.0 / 1.0。T-34 = 标准值。",
+      "edit_tip": "写倍率不是增幅百分比：2.5=散布×2.5。想更散写 >1；0–1 会收拢（未测）。精简套顶档 #81093=1.0 可能是为专属宿主特留/历史值，不要无脑改成 2.5；要改先 clone。"
+    },
+    {
+      "name": "InfDamagesMultiplier",
+      "type": "Float32",
+      "meaning": "步兵伤害倍率；标准 4 件套全为 1.0，精简套未写——原版是“未启用的改装位”。方向（被压制步兵打出的伤害 vs 步兵受到的伤害）未证实；从该类作为受压制方减益看，较可能乘前者。",
+      "typical": "4/8 全 1.0（#59016–#59019）；#81090–#81093 缺。T-34 = 1.0。",
+      "edit_tip": "原版没有非 1.0 样本；要尝试就 clone 后再设（如 0.5=伤害减半）并做隔离测试。别直接改多单位共用的原对象；它可能连压制伤害一起乘或只乘物理伤害，未知。"
+    },
+    {
+      "name": "InfFiringRateMultiplier",
+      "type": "Float32",
+      "meaning": "步兵类武器的射速倍率（Toolkit: firing factor，按武器类别选一列）；与损伤/射速因子一起进 firingDelay = baseDelay / (suppressionFiringFactor * damageFiringFactor)，因此 0.83≈延迟×1.20、0.625=×1.6、0.33≈×3.03；不是“减 33%”。",
+      "typical": "4/8（标准 4 件套）：1.0 / 0.8299999833106995 / 0.625 / 0.33000001311302185；精简套未写。T-34 = 标准值。",
+      "edit_tip": "想“降 50% 射速”写 0.5（延迟×2），不是 50。改后必须 clone Common 并换列表项。武器类别具体覆盖（步枪/机枪/ATGM）未知；要先做 SUP-02 类测试。"
+    },
+    {
+      "name": "CanonFiringRateMultiplier",
+      "type": "Float32",
+      "meaning": "Canon 类武器的射速倍率（按武器类别选列，与 Inf/Vehicule 是三个独立类别）。标准：1.0 / 0.66 / 0.5 / 缺失；#59019 没声明这个属性（整个对象只有 8 个属性），所以 ≥75% 压制时 Canon 的射速倍率回落到引擎默认（是 1.0 还是 0 未知，见 open_questions）。精简套也没有该字段。",
+      "typical": "3/8 填：#59016=1.0、#59017=0.6600000262260437、#59018=0.5；#59019 缺失；#81090–#81093 缺失。",
+      "edit_tip": "这是原版最可疑的一处：要验证/修顶档，clone #59019 后补 CanonFiringRateMultiplier（可照 #59018 写 0.5 或更小），并 clone Common/换列表，对比 50–75% 与 ≥75% 的射速。不要直接改原对象。先做 SUP-02 测清“Canon 是哪些武器”。"
+    },
+    {
+      "name": "VehiculeFiringRateMultiplier",
+      "type": "Float32",
+      "meaning": "载具类武器射速倍率（独立类别，不是 Canon 的别名）；标准 4: 1.0/0.83/0.625/0.33；精简套未写。与 InfFiringRateMultiplier 原版数值相同，但字段独立。",
+      "typical": "4/8：#59016=1.0、#59017=0.8299999833106995、#59018=0.625、#59019=0.33000001311302185；#81090–#81093 缺。T-34 = 标准值。",
+      "edit_tip": "乘数写法（0.33→延迟×3.03）。坦克主炮、并列机枪、机炮、导弹、舰炮各归哪列未知，不能凭名字认定；改前先 clone，再跑类别映射测试。"
+    },
+    {
+      "name": "VehiculeDispersionMultiplier",
+      "type": "Float32",
+      "meaning": "载具（Vehicule，法语拼写不是 Vehicle）武器的散布倍率；1.0=不变，>1 更散。标准 1.0/1.25/1.67/2.5，精简套 1.0/1.0/1.5/2.0（精简套的 25–50% 档不惩罚载具散布）。",
+      "typical": "8/8；标准 4: 1.0 / 1.25 / 1.6699999570846558 / 2.5；精简套: 1.0 / 1.0 / 1.5 / 2.0；T-34 = 标准值。",
+      "edit_tip": "同乘数写法。1.67 是 Float32 存 1.6699999…，写 1.67 即可。不要写成 VehicleDispersionMultiplier（少 i 的未声明字段会被严格 schema 拒）。"
+    },
+    {
+      "name": "ArtilleryDispersionMultiplier",
+      "type": "Float32",
+      "meaning": "炮兵（Artillery）的散布倍率；标准与精简套同值 1.0/2.0/3.0/3.0。顶两档都是 3.0：从 50% 到 100% 压制不再追加（除非改 #59019）。对迫击炮/自行火炮/MLRS 哪几类生效未测。",
+      "typical": "8/8；8 个对象全一致：1.0 / 2.0 / 3.0 / 3.0；T-34 = 同值。",
+      "edit_tip": "要顶档更狠就 clone #59019 后显式改 3.0 的值（如 5.0）；两个档都是 3.0 是原版数据，不是错。别把它和 InfAndCanonDispersionMultiplier 对调测试。"
+    },
+    {
+      "name": "HitModifier",
+      "type": "Float32",
+      "meaning": "命中率修正器；只在标准 4 件套的 3 个档出现（−0.05/−0.15/−0.30），第 0 档和精简套未写。按名字与数值读作“命中概率的直接加性修正（百分点）”：基础 0.40 的 T-34 炮在 ≥75% 压制下 −0.30 → 约 0.10（若加性，且未撞下限；未实测）。与 2016 手册按士气状态的 −20/−40/−60% 不是同一组数。",
+      "typical": "3/8：#59017=−0.05000000074505806、#59018=−0.15000000596046448、#59019=−0.30000001192092896；#59016 缺失（预期 0）；#81090–#81093 缺失。T-34 = 标准值。",
+      "edit_tip": "写负数（-0.3），不要写 0.3 或 -30。若加性，−0.30=−30 个百分点；与下限 MinimalHitProbability（多数 0.05）和士气/尺寸/ECM 的组合未知。把 −0.3 改 −0.9 很可能被 0.05 下限截断，建议改用高基础命中武器，或对比 0.0 与 −0.3。"
+    }
+  ],
+  "relations": {
+    "references": [],
+    "referenced_by": [
+      "TModernWarfareCommonDamageDescriptor.SuppressDamagesEffects（List<ObjectRef>）：152 个 Common × 4 项 = 608 条直接入边；150 个 Common 全为 [59016,59017,59018,59019]（每个效果对象各 150 条），2 个（#58906、#111318）为 [81090,81091,81092,81093]（每个各 2 条）；对全库 126,019 个对象递归反查，无其它类/字段入边",
+      "（间接）209 个 TModernWarfareDamageModuleDescriptor → 152 个 Common → 2,259 个宿主：2,204 个 TUniteAuSolDescriptor（标准 4 件套）+ 23 个 Building_FOB_*（#58906 套）+ 32 个反舰导弹 TUniteDescriptor（#111318 套）"
+    ],
+    "in_t34": "Unit_T34_85M #19914 → Modules[\"Damage\"] → TModuleSelector #21116 → Default → TModernWarfareDamageModuleDescriptor #34656 → CommonDamageDescriptor #47511 → SuppressDamagesEffects = [#59016,#59017,#59018,#59019]，PaliersSuppressDamages=[0.0,0.25,0.5,0.75]，MaxSuppressionDamages=800.0。8 个对象都只被本类列表下标引用；#47511 被 #34656（28 台）与 #34677（5 台）共 2 个 Damage 模块 / 33 台 AuSol 单位使用（含 T34_85M、T34B、T_34_URSS、BMP1D、BTR90_URSS 等）。"
+  },
+  "pitfalls": [
+    "别直接改 #59016–#59019 或 Common #47511：每个标准效果对象被 150 个 Common 引用，经 205 个 Damage 模块覆盖全部 2,204 个 AuSol 单位；直接改会全库生效。要改就连效果 + Common + Damage 模块一起 clone。",
+    "clone-module 只浅拷贝自身：clone Common 后列表仍指向原 4 个效果；clone 效果也不会自动进入列表。必须两端都克隆再 set SuppressDamagesEffects（4 项全写、下标不变）。",
+    "列表长度/顺序=阈值下标：152/152 都是 4 项，PaliersSuppressDamages 全是 [0,.25,.5,.75]；[0]→#59016、[1]→#59017、[2]→#59018、[3]→#59019。重排、漏项、只留 1 项都会错位（或加载出错）。",
+    "值是乘数不是百分数：0.33=射速 33%（延迟约 ×3.03），不是 −33%；2.5=散布 ×2.5（变差）；0.5=速度减半；只有 HitModifier 是加负数（−0.30）。",
+    "#59019 缺 CanonFiringRateMultiplier（整个对象 8 个属性，但有 InfAndCanonSpeedModifier=0.5、HitModifier=−0.30）。原版在 50–75% 档 Canon=0.5、到 ≥75% 档却无该字段；fallback 是 1.0/0/沿用前档未知 → 不要据此认定“顶档炮类不减射速”，也先别把它当 bug 改，先做 SUP-03。",
+    "精简套 #81090–#81093 不是“未用遗留”：被 #58906（23 个 FOB）与 #111318（32 个反舰导弹）两个 Common 引用，合计 55 个 TUniteDescriptor 宿主。但这两个 Common 缺 MaxSuppressionDamages 与 TestMoralRollRule，宿主是否真的会进入压制档未验证；不要把它们当普通单位模板。",
+    "不要和 TPhysicalDamagesEffects 混：那个是掉血 3 档（[0,.5,.75] → #59021–#59023，只改载具速度/转向）；本类是压制 4 档，还多出散布、射速、InfAndCanon 速度、HitModifier。TPhysicalDamagesEffects 的 VehiculeSpeedModifier 与本类的 InfAndCanonSpeedModifier 不是同一字段。",
+    "HitModifier 不是 2016 手册的士气命中惩罚：手册说 Worried −20% / Shaken −40% / Panicked −60%；本类原版 −0.05/−0.15/−0.30。两者是否叠加、是否同一系统的不同部分、以及 HitModifier 是加性（百分点）还是乘性都未验证；不要拿手册公式直接算本类。",
+    "名字是法语拼写 Vehicule（不是 Vehicle）、InfAndCanon（不是 Infantry/InfantryAndCannon）；写未声明字段会在严格 schema 下报错/丢失。",
+    "阈值（PaliersSuppressDamages）和容量（MaxSuppressionDamages）都在 Common 上，不在本类；只改效果不换 Common 列表引用 = 无效。改容量/阈值也要 clone Common。",
+    "第 0 档 #59016 全部 1.0（HitModifier 未写），是 0–25% 压制时的中性档；若把它改成 <1，未压制/轻度压制也会吃减益（按语义推断，未测）。",
+    "ArtilleryDispersionMultiplier 在标准与精简套都是 1.0→2.0→3.0→3.0：50–75% 与 ≥75% 相同，顶档不再更差；这不是漏值，别自动“补”。要改必须 clone #59019。",
+    "精简套 #81091–#81093 的 InfAndCanon 散布不是单调：1.0→2.0→3.0→1.0（顶档回落）。原版数据如此，不要未测就当成笔误改。",
+    "所有 8 个对象没有 ClassNameForDebug/短名，只能按类或 id 找；在 unit.Modules 里也找不到——它是 Common 下的第 4 层叶子。"
+  ],
+  "evidence": [
+    "声明与实例：TSuppressDamagesEffects 声明 9 个属性（声明顺序 InfAndCanonSpeedModifier、InfAndCanonDispersionMultiplier、InfDamagesMultiplier、InfFiringRateMultiplier、CanonFiringRateMultiplier、VehiculeFiringRateMultiplier、VehiculeDispersionMultiplier、ArtilleryDispersionMultiplier、HitModifier），全 Float32；everything.ndfbin 恰 8 个实例，均无 ClassNameForDebug，出边 0；schema_reference.json 记 objects=8、9 个 props，逐字段 used/total 与本轮重算一致。",
+    "原值（标准套，#59016–#59019，按上述 9 字段顺序；—=属性缺失）：#59016 1.0/1.0/1.0/1.0/1.0/1.0/1.0/1.0/—；#59017 1.0/1.5/1.0/0.83/0.66/0.83/1.25/2.0/−0.05；#59018 0.5/2.0/1.0/0.625/0.5/0.625/1.67/3.0/−0.15；#59019 0.5/2.5/1.0/0.33/—/0.33/2.5/3.0/−0.30。",
+    "原值（另一套，#81090–#81093，仅三散布字段 InfAndCanon/Vehicule/Artillery）：#81090 1.0/1.0/1.0；#81091 2.0/1.0/2.0；#81092 3.0/1.5/3.0；#81093 1.0/2.0/3.0；其余 6 字段全部未写。",
+    "填充计数：9 字段分别 4/8、8/8、4/8、4/8、3/8、4/8、8/8、8/8、3/8（合计 46 次属性使用）；#59016/#59019 各 8 个属性、#59017/#59018 各 9 个、#81090–#81093 各 3 个。",
+    "入边：对全部 126,019 个对象递归扫 ObjectReference，指向 8 个对象共 608 条边，全部来自 TModernWarfareCommonDamageDescriptor.SuppressDamagesEffects：59016–59019 各 150 条（分别在 index 0/1/2/3），81090–81093 各 2 条（分别 index 0/1/2/3）；无其它类/字段入边；8 个对象出边 0。",
+    "列表契约：152/152 个 Common 的 PaliersSuppressDamages = Float32 [0.0,0.25,0.5,0.75]；SuppressDamagesEffects 长度 152/152 = 4；组合仅两种：150 个 [59016,59017,59018,59019]、2 个 [81090,81091,81092,81093]（没有其它长度/顺序/重复）。",
+    "共享与在用（全库）：152/152 个 Common 都有宿主、209/209 个 Damage 模块都用 Common。标准套：150 Common ← 205 个 Damage 模块 ← 2,204 个 TUniteAuSolDescriptor（全部 AuSol）；另一套：2 Common ← 4 个模块 ← 55 个 TUniteDescriptor = 23 个 Building_FOB_*（#47204 → selector #34309 → Common #58906）+ 32 个 Missile_* 反舰弹（#108789 30 台 / #109238 1 台 / #109370 1 台 → selectors #103421/#105498/#106182 → Common #111318）。合计 2,259 个宿主、8/8 个效果对象在用。旧 02-defense 的“4 个在用、4 个未用”只是 2,204 个 AuSol 的口径。",
+    "容量：150 个标准 Common 的 MaxSuppressionDamages 为 800×145、1000×2、2000×2、4000×1（#55313/#55391=1000，#55284/#55322=2000，#55357=4000），另 2 个（#58906/#111318）缺失；6 个 TModernWarfareExperienceLevelDescriptor 的 MaxSuppressionDamagesMultiplier 全 1.0，故有效容量=该字段。T-34 #47511=800 → 阈值 0/200/400/600；4000 的 #55357 → 0/1000/2000/3000；1000 → 0/250/500/750；2000 → 0/500/1000/1500。",
+    "T-34 链：#19914 → selector #21116 → Damage #34656（MaxDamages=10、MaxHPForHUD=10）→ Common #47511 → [#59016,#59017,#59018,#59019]，MaxSuppressionDamages=800、StunDamagesToGetStunned=300、StunDamagesRegen=5。",
+    "#47511 被 #34656（28 台）与 #34677（5 台：AMX13_VTT、AMX_10_P、AMX_PRI_NL、BMP1D、BTR90_URSS）共 2 个 Damage 模块 / 33 台 AuSol 单位引用；与旧文 33 台一致。",
+    "读数纠正：deep/TModernWarfareCommonDamageDescriptor.json 的 evidence 写 #59019 “无 CanonFiringRateMultiplier / InfAndCanonSpeedModifier”，实际 #59019 有 InfAndCanonSpeedModifier=0.5，只缺 CanonFiringRateMultiplier（本轮逐属性 dump 并二次核对）。",
+    "类别线索（弱）：TFormationConstantes #3 的 OrdreCategory 为 [Char, Infanterie, CanonAT, Reco, DCA, Artillerie, Avion, Batiment, NotDefined]——游戏确有独立于 Infanterie 的 CanonAT 概念，与字段名 InfAndCanon 把两者归为一组相容；但没有任何引擎/文档枚举证明这四个类别怎样归类武器（见 open_questions SUP-02）。",
+    "干跑：%TEMP% 副本上按 how_to_use 第④段命令 clone 成功，回读 g_sup_fx.HitModifier=-0.9、g_sup_common.SuppressDamagesEffects=[tsuppressdamageseffects_59016, tsuppressdamageseffects_59017, tsuppressdamageseffects_59018, g_sup_fx]、g_sup_dmg.CommonDamageDescriptor=g_sup_common、单位 Damage 槽 → g_sup_dmg；check errors 0、warnings 4（原版 GhostManager/Cadavre Unset）。只证明改写/引用链可走通，不是游戏内验证。",
+    "检索：web_search 查 TSuppressDamagesEffects、InfAndCanonDispersionMultiplier、CanonFiringRateMultiplier、ArtilleryDispersionMultiplier、HitModifier 的 WGRD 结果无专门拆解；GitHub code search 401、grep.app 429、Sourcegraph 403。找到并引用的社区文字：WGRD Mod Toolkit units.md 的 suppression bands 与 firingDelay 公式；2016 Values Manual 的 suppression 阈值表/士气数值；Eugen 官方 Morale 页（定性）；WARNO In-Depth Guide（仅作同类系统类比，非 WGRD）。"
+  ],
+  "sources": [
+    "docs/modules/DEEP_PLAN.md §2（深度档案字段规格）",
+    "data/reports/schema_reference.json › TSuppressDamagesEffects（objects=8；9 个 Float32 属性）与 TModernWarfareCommonDamageDescriptor",
+    "docs/modules/02-defense.md › TSuppressDamagesEffects（L96–102；旧浅层口径 4/8 在用已纠正）、TModernWarfareCommonDamageDescriptor（L66–68）",
+    "docs/modules/deep/TModernWarfareCommonDamageDescriptor.json / .md（L61、L96–105、L199、L218；清单与 152/152 口径）",
+    "docs/modules/deep/TModernWarfareDamageModuleDescriptor.md（T-34 链、209 模块 / 2,259 宿主、152 Common 口径）",
+    "docs/modules/deep/TPhysicalDamagesEffects.md / .json（掉血档对照；同类命名/共享/缺失语义的写法与 D8 类别问题）",
+    "docs/UNIT_SCHEMA.md L323、L412（152 Common；8 实例/9 属性）",
+    "docs/UNIT_AUTHORING_GUIDE.md L316–339（伤害/护甲层级）、L455–475（clone-module/set/link）、L499–519（check）",
+    "docs/NDF_DATA_GRAMMAR.md §1.3（严格 schema）、§4.2（Modules 形状）",
+    "docs/modules/00-overview.md L54（Common 下游对象列表）",
+    "archive/research/WGRD-Mod-Toolkit-src/Mod-SDK-Public/src/content/docs/parameters/units.md L25–26、L52–75（Damage/Suppression bands、effectiveCapacity、firingDelay 公式）",
+    "archive/research/WGRD-Mod-Toolkit-src/Mod-SDK-Public/src/content/docs/parameters/values-and-ownership.md L30–34（Unset ≠ 0/False）",
+    "archive/research/rd_mod-src/development/docs/DATA_MODEL.md §5 L166–178（伤害模型/压制分级）",
+    "https://github.com/ResidentMario/wargame/blob/master/Wargame_Values_Manual.tex — §9 Morale（Suppression 表 0/200/400/600/800；Worried −20%/Shaken −40%/Panicked −60% 命中；aim/reload +33%/+100%/+200%；Dispersion 的 Morale Malus: Unknown）",
+    "https://github.com/ResidentMario/wargame-data — README Data Dictionary（SuppressionCeiling usually 800）",
+    "http://www.wargame-rd.com/en/rd-gameplay-morale.html（Eugen 官方 Morale 页；定性：Worried/Panic/Rout 降低瞄准/射速/精度）",
+    "https://steamcommunity.com/sharedfiles/filedetails/?id=247884292 — 200-Page Guide to Wargame: Red Dragon（士气降低 aim time/accuracy；步兵 lower morale 吃速度惩罚）",
+    "https://github-wiki-see.page/m/dreamfarer/WARNO-DATA/wiki/In-Depth-Guide（WARNO 同类系统：每压制档带 HitRollModifier/EffectsPacks；仅类比，非 WGRD 证据）",
+    "https://blacktearemos.github.io/WGRD-Mod-Toolkit/parameters/units/（Toolkit 在线版；与本地镜像一致）",
+    "archive/shelved/bigmek_data/schema/component_audit.json / class_schema_all.json（8 objects、9 props、逐字段 4/8…；zh_label 仅直译，不作语义依据）",
+    "web_search 关键词：TSuppressDamagesEffects、PaliersSuppressDamages、SuppressDamagesEffects、InfAndCanonSpeedModifier、InfAndCanonDispersionMultiplier、VehiculeDispersionMultiplier、ArtilleryDispersionMultiplier、HitModifier、CanonFiringRateMultiplier、WGRD suppression dispersion firing rate；未找到专门拆解（GitHub code search 401、grep.app 429、Sourcegraph 403）"
+  ],
+  "tests": [
+    {
+      "id": "D9",
+      "status": "not_run",
+      "what": "沿用旧 D9（补充下限问题）。复制 Unit_T34_85M；克隆 #47511→g_c、#59019→g_fx 并把 HitModifier −0.30→−0.90；g_c.SuppressDamagesEffects 第 4 项→g_fx；克隆 #34656→g_d、Common→g_c、link 回。用迫击炮/火炮把克隆 T-34 压到 ≥75%（≥600/800）后让它打固定靶：(a) 未改克隆、(b) HitModifier=0.0 克隆、(c) −0.90 克隆，各记同距离 30–50 发命中比例；压满前同条件也记一组。",
+      "result": "not_run。若 HitModifier 是加性百分点且 0.05 下限生效：T-34 主炮基础 .40，−.30 时约 .10、−.90 时贴近 .05（被 floor 截断），0.0 时不减；解除压制后应恢复。若 −.90 与 −.30 无差 → 命中下限或非线性/无效。建议另用基础 .6 以上的武器复测以免下限混淆。"
+    },
+    {
+      "id": "D10",
+      "status": "not_run",
+      "what": "沿用旧 D10。在 Unit_CHI_85_Riflemen #18880（Common #47434，Maxspeed=1560→30 km/h，UnitMovingType=1，Damage 模块 #34567）上，克隆 #47434→g_c 与 #59018→g_fx（g_fx.InfAndCanonSpeedModifier 0.5→0.05），clone Damage 模块换 Common 并 link；用火炮压到 50–75%（400–600/800），测同一条 100 m 直路的通过时间；对照组为未改克隆、克隆但不加压、压到 75%+。",
+      "result": "not_run。若 0.5 是移动速度乘数：50–75% 档约 15 km/h（未改）；改成 0.05 则约 1.5 km/h（通过时间 ×20）。若 0.05 无效果 → 字段不作用于步兵/仅对特定兵种；若步兵无效而对牵引炮有效 → 支持 Canon 是另一类。"
+    },
+    {
+      "id": "SUP-01",
+      "status": "not_run",
+      "what": "clone #47511→g_c（MaxSuppressionDamages 保留 800），clone #59017/#59018/#59019 三档并设可区分效果：g1.InfFiringRateMultiplier=0.5、g2=0.25、g3=0.1；g_c.SuppressDamagesEffects=[#59016,g1,g2,g3]，阈值试 [0,0.05,0.10,0.15]（800→40/80/120）便于快速到档。用可精确控制单发压制量的武器（或把弹药 SuppressDamages 改小）逐点把压制推到阈值两侧（40±1、80±1、120±1）并测射击间隔。",
+      "result": "not_run。预期：≤最高已过阈值的单档被选中（不叠加）→ 120+ 看到 0.1× 而不是 0.5×0.25×0.1=0.0125×；边界若含等号则 =40 就生效，否则要 >40。若换档点与 [0,.25,.5,.75]×800 不符，核对有效容量/比例算法。"
+    },
+    {
+      "id": "SUP-02",
+      "status": "not_run",
+      "what": "类别映射。把 #59018 克隆为 g_fx，给三个散布列设互异值（InfAndCanon=5、Vehicule=2、Artillery=1.2），三个射速列设互异值（Inf=0.8、Canon=0.4、Vehicule=0.2），克隆 T-34 的 Common 与 Damage；对四类宿主（步兵 Unit_CHI_85_Riflemen、坦克 Unit_T34_85M、牵引炮/高炮单位、自行榴弹炮 Unit_M109_Howitzer）分别压到 50–75%，观察哪种武器的散布/射速变了（散布用 fire-pos 落点或对地齐射；射速读主炮/并列机枪/步枪射击间隔）。",
+      "result": "not_run。若每类宿主只吃一列，可把 Inf/Canon/Vehicule/Artillery 对应到武器类别；特别确认坦克主炮（T-34 #87905/#87906，TempsEntreDeuxSalves=10s）属 Canon 还是 Vehicule，并列机枪（#81197）属哪列；若所有列都影响 → 类别不是互斥的宿主池。"
+    },
+    {
+      "id": "SUP-03",
+      "status": "not_run",
+      "what": "#59019 缺失 CanonFiringRateMultiplier 的 fallback。只改 #59019 的克隆 g_fx（clone Common 后替换第 4 项）；分别测 (a) 原样（缺字段），(b) 显式补 CanonFiringRateMultiplier=0.5，(c) 显式补 1.0。在一门已经确认吃 Canon 列的武器（先做 SUP-02；或先用主炮做探索）上：压到 50–75% 先测 #59018 Canon=0.5 的基准，再压到 ≥75% 测 g_fx，记录射击间隔/是否停火。",
+      "result": "not_run。若原样在 ≥75% 时恢复正常射速 → 缺省=1.0；若与 #59018 一样慢 → 引擎沿用上一档/有 fallback；若完全不开火 → 缺省≈0。补 0.5 后若与 (a) 不同，基本证实缺失是原版数据缺口而非有意。"
+    },
+    {
+      "id": "SUP-04",
+      "status": "not_run",
+      "what": "缺省/边界值。clone g_fx=#59018 及其 Common，接 T-34 压到 50–75% 对比基线；分轮 (a) 删除 InfFiringRateMultiplier、(b) 删除 VehiculeDispersionMultiplier、(c) 删除 HitModifier、(d) 某字段设 0、(e) 某字段设 2.0/10.0。另删 #59017 的 HitModifier（−0.05）看该档是否变 0 还是沿用。",
+      "result": "not_run。若删除后该效果消失/中性 → 缺省为 1.0（或 0 对 HitModifier）；若变 0 导致停火/零散布 → 说明默认是 0。原版仅有缺 Canon/缺 HitModifier 的 3 例可对照。"
+    },
+    {
+      "id": "SUP-05",
+      "status": "not_run",
+      "what": "阈值与容量。clone Common #47511→g_c：把 PaliersSuppressDamages 从 [0,.25,.5,.75] 改为 [0,.05,.10,.15]（不改效果），clone Damage 给 T-34；对照原版测 25/50/75% 换档点是否按比例提前到 5/10/15%。另 clone 一版把 MaxSuppressionDamages 800→100，测“阈值=比例×有效容量”是否成立（0/25/50/75）。",
+      "result": "not_run。若 Toolkit effectiveCapacity 公式成立：改阈值后 40/80/120 压制值即换档；改容量到 100 后 25/50/75 换档。若不变 → 阈值/容量不来自这两个字段或有缓存。"
+    },
+    {
+      "id": "SUP-06",
+      "status": "not_run",
+      "what": "精简套宿主可达性。先不改数值：用火炮/航空炸弹压制一个 FOB（如 Building_FOB_FR #20841，Common #58906 → #81090–#81093）和一枚反舰导弹（如 Missile_Kh35_Sol #94801，Common #111318），观察是否出现压制状态/减益；再 clone #58906→g_c，把第 2 档 #81091 的 VehiculeDispersionMultiplier 1.0→5.0，看宿主是否变化；如引擎因缺 MaxSuppressionDamages 不换档，再给 g_c 补 MaxSuppressionDamages=800 与 TestMoralRollRule 再试。",
+      "result": "not_run。结构上 55 个宿主都引用精简套，但两 Common 缺 MaxSuppressionDamages/TestMoralRollRule，是否会进入压制档、按什么容量换档未知；本测试判定是“活的专属效果”还是“只有引用没有实际作用”。"
+    },
+    {
+      "id": "SUP-07",
+      "status": "not_run",
+      "what": "InfDamagesMultiplier 方向。clone #59018 及其 Common 给 Unit_CHI_85_Riflemen（或高杀伤步兵）；把 InfDamagesMultiplier 1.0→0.1，压到 50–75%，测被压制步兵对固定软目标的每发伤害（5–10 发样本）。再做反向：不压制的步兵打被压制目标，看伤害是否变化（区分 inflicted vs received）。",
+      "result": "not_run。若只有被压方造成的伤害降至 10% → 是步兵输出伤害倍率；若未压方打被压步兵的伤害变 → 是承伤倍率；若完全不变 → 该字段当前版本未接或只对某弹种生效。"
+    },
+    {
+      "id": "SUP-08",
+      "status": "not_run",
+      "what": "散布合成。clone #59019 把三列散布倍率分别设 4.0/2.0/1.2（避免互相掩盖），在 T-34 与 Unit_M109_Howitzer 上压到 ≥75%；用 fire-pos/对地射击测落点散布半径，与无压制基线比较；另在 50–75%（#59018）下用 Veteran 单位（经验层 DispersionMultiplier=0.8）测是否相乘。",
+      "result": "not_run。若散布半径 ×4 → 倍率直接乘 AngleDispersion / DispersionAtMin/MaxRange；若只有部分弹药/武器变化 → 看哪个入口被乘。经验层是否叠乘未知。"
+    }
+  ],
+  "open_questions": [
+    "HitModifier 的数学：加性百分点还是乘性？是直接加在 HitProbability 上，还是命中掷骰修正？与目标尺寸、ECM、距离、老兵、士气（−20/−40/−60%）、MinimalHitProbability 下限的组合顺序？超过 1 / 负值是否截断？为什么第 0 档不写（隐含 0）？",
+    "四个类别（Inf / Canon / Vehicule / Artillery）怎样映射到武器/单位类型：坦克主炮、并列机枪、机炮、导弹、舰炮、飞机武器各吃哪列？Canon 是否指拖曳/反坦克炮（NDF 有 CanonAT 类别）还是所有直射炮？InfAndCanon 共用同一倍率是否说明两类同属“步兵式”武器？",
+    "档位是“不超过比例的最高档、只取一个、不叠乘”吗？边界（恰 25/50/75%）含等号吗？压制掉档后立即回上一档还是每帧刷新？剩余压制仍在高档但被 stun 时怎样？",
+    "缺省语义：#59019 缺 CanonFiringRateMultiplier → 1.0（顶档炮类恢复原速）、0（停火）、还是沿用前档？#59016 缺 HitModifier 是否=0？精简套只有 3 个散布字段，其它 6 个是否=1.0/0？Unset ≠ 0（Toolkit）但引擎 fallback 未知。",
+    "为何 #59019 缺 CanonFiringRateMultiplier？原版 bug 还是有意留白？为何精简套 #81093 的 InfAndCanon 散布回落到 1.0，而 Vehicule/Artillery 仍上升？是宿主专用设计还是旧版本残留？",
+    "散布倍率具体乘哪里：AngleDispersion（开火散布）、DispersionAtMinRange/MaxRange（间瞄/MLRS），还是按武器类型选？是否也乘 CorrectedShotDispersionMultiplier？如何与经验等级 DispersionMultiplier 叠乘？",
+    "射速倍率作用在哪个时间：TempsEntreDeuxTirs（齐射内间隔）、TempsEntreDeuxSalves（装填）、TempsDeVisee（瞄准）或全部？是否影响 burst 长度？Toolkit 的 firingDelay 是单个 baseDelay，未说明。",
+    "InfAndCanonSpeedModifier 的落点：只乘步兵/牵引炮的 Maxspeed，还是也乘加速度/转向/乘员速度/上下车？载具与炮兵完全不受本类速度字段影响吗（本类没有 Vehicule 速度字段，掉血档才有）？",
+    "InfDamagesMultiplier 的方向（outgoing vs incoming）与作用对象：只乘物理伤害还是也乘压制伤害/HE/AP？为什么原版恒 1.0？",
+    "HitModifier 的 −0.30 是 −30 个百分点还是 −30%？是否只是“另一个士气命中修正”而被引擎当作乘数/概率？无文档可查。",
+    "压制阈值分母：Toolkit 的 effectiveCapacity = floor(MaxSuppressionDamages × MaxSuppressionDamagesMultiplier) 在 WGRD 是否原样成立？MaxSuppressionDamagesMultiplier 现在 6 个等级全 1.0，无法从数据区分；缺失该字段的 FOB/反舰弹 Common 用什么容量？",
+    "精简套宿主：23 个 FOB + 32 个反舰弹的 Common 缺 MaxSuppressionDamages/TestMoralRollRule；它们到底会不会进压制档（结构在用 ≠ 玩法有效）？",
+    "与 2016 手册士气数值的关系：手册写 Worried −20%/Shaken −40%/Panicked −60% 命中、aim/reload +33%/+100%/+200%；本表 HitModifier −5/−15/−30、射速 0.83/0.625/0.33，两者不同。是两套同时生效、不同版本，还是本表只是其中一层？未找到引擎说明。",
+    "全部 2,204 个 AuSol 单位共用同一套 4 件（含 372 步兵、541 飞机/直升机、32 舰船）；本类三列散布与三列射速对飞机/舰船/导弹等 Category 是否按同一套分类生效？船用 Common 的 5 个不同阈值（800/1000/2000/4000）下档位效果是否都仍为同 4 件？"
+  ],
+  "dossier_author": "deep-suppresseffects",
+  "updated": "2026-12-21"
+}

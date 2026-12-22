@@ -1,0 +1,550 @@
+{
+  "class": "TSoundStream",
+  "title_zh": "声音流（逻辑音频资源指针）",
+  "status": "needs_user",
+  "confidence": "确定",
+  "confidence_note": "结构、唯一属性 FileName、5,938 个实例、6,117 条入边、共享、路径/扩展名/目录、资源存在性均由 data/ndf/everything.ndfbin + data/reports/vfs_index.json 全量只读复算；运行期行为（扩展名如何解析、.ol 的语言选择与回退、缺资源时是否静音/报错、共享 stream 的缓存/settings 语义、是否支持相对路径）未实测，tests 全部 not_run。",
+  "summary": "TSoundStream 是 NDF 声音三层（TSoundDescriptor → TSoundStream → .ess）最底层的叶子对象：只有一个 TableStringFile 属性 FileName，存 GameData:/Assets/Sons/... 的逻辑音频名。全库 5,938 个实例对应 5,938 个互异的 FileName（.ogg 5,465 / .wav 234 / .ol 239），全部恰好被 TSoundDescriptor.TheSoundStream 引用（6,117 条 / 6,117 个 descriptor）；它不决定何时播、音量、循环或距离。",
+  "what_it_does": "TSoundStream 是 NDF 的“音频资源引用”对象，在声音管线中充当 TSoundDescriptor.TheSoundStream 指向的资源句柄：唯一字段 FileName 给出逻辑音频名（GameData:/Assets/Sons/...），游戏再把它映射为包内 .ess（.ogg/.wav 直接改后缀；.ol 是本地化逻辑名，同一 stem 在 fr/ger/us 各有一份 .ess）。本档全量复算 5,938 个实例 / 5,938 个互异 FileName，扩展名 .ogg 5,465 / .wav 234 / .ol 239，映射到 6,416 个存在的 .ess（5,699 个直接文件 + 239 个 .ol × 3 语言）。它不声明也不存储播放参数、触发时机、重复次数、3D/衰减或音量——这些在同层的 TSoundDescriptor（SoundSettingsForLoading → TSoundSettings、UseSpecialLoop）和上层 TSoundHappening 等对象里。全库唯一入边是 TSoundDescriptor.TheSoundStream：6,117 条边来自 6,117 个不同 descriptor，5,938 个 stream 全部被引用（0 孤儿）；131 个 .wav stream 被 2–5 个 descriptor 共享（多出 179 条边）。RTTI 中另有 TSoundStream、TEssSoundStream、TAsyncFileOpSoundStreamJob/Manager、TRemapSoundFile、TSoundStreamManager、TSoundStreamIdManager 等运行期类型（re_rtti.txt L2149–2202），支持“被音频资源加载/流式层使用”的解读，但未反编译验证其具体实现。",
+  "how_to_use": "1) 找目标：从 TSoundDescriptor.TheSoundStream 读目标 id，再看该 TSoundStream 唯一的 FileName。TSoundStream 没有 ClassNameForDebug/_ShortDatabaseName，不能按名字搜，只能按 id 或从 descriptor/owner 链进入。T-34 主炮示例：#19914→…→#53658.Actions['weapon_effet_tag1','tir','1']→#59858→[1] #81412→SoundDesc #94350→TheSoundStream #103182→GameData:/Assets/Sons/SFX_Wargame/Canon/SFX_Tir_Canon_85.wav。\n2) 只换音频（推荐整链克隆）：克隆 TSoundHappening → 克隆 TSoundDescriptor → 克隆 TSoundStream → 只把新 stream 的 FileName 改成目标逻辑名。原 descriptor 的 SoundSettingsForLoading / Settings_Identifier 可原样保留（它们不属于 TSoundStream）。例：克隆 #103182→st2，FileName 改 GameData:/Assets/Sons/SFX_Wargame/Canon/SFX_Tir_Canon_120.wav。必须克隆：T-34 的 #103182 还被 #94923 用；#103183 被 #94351/#94837 用；#102843 被 #94122/#94802 用；#102845 被 5 个 descriptor 用；#18459 被 3 个发动机怠速 descriptor 用。\n3) 复用现成音频、不建新资源：克隆 descriptor 后直接把 TheSoundStream 指向已有 stream（如 #102908 = SFX_Tir_Canon_120.wav，被 4 个 descriptor 共用）；无需新建 TSoundStream，但音频仍共享。\n4) 新建声音：按 docs/NDF_DATA_GRAMMAR.md §3.3 的顺序——先放 .ess，再新建 TSoundStream（FileName 写 GameData:/Assets/Sons/... 逻辑名，后缀沿用 .ogg/.wav；不要写 .ess），再新建 TSoundDescriptor（Settings_Identifier、TheSoundStream，可选 SoundSettingsForLoading），最后接到 owner/事件。WGRD Mod Toolkit 的 Add sound 只是从现有 sound library 选条目，不是文件导入器；Change sound 改变音频而保留 playback settings。\n5) 新音频落盘/映射：.ogg/.wav 逻辑名 → allplatforms/sound/assets/sons/<同相对路径>.ess（包内路径小写）；.ol 是本地化逻辑名 → allplatforms/sound/assets/sons/<目录>/{fr,ger,us}/<同 stem>.ess 三份，不能当普通音频文件直接放。原版 5,699+717 个映射全部命中 vfs_index；索引另有 60 个 .ess 不被任何 TSoundStream 引用（含 19 首 perpetualmusic、hud/ingame/outgame 与 34 个 SFX 风格的孤立文件）。\n6) 改完校验：所有 TheSoundStream 都解析到 TSoundStream；新 FileName 对应的 .ess 存在（或已加入包）；没有改到共享 stream；原版参照链仍读到原 FileName。运行时逐项验证见 tests TS-T1…TS-T8。",
+  "key_fields": [
+    {
+      "name": "FileName",
+      "prop_id": 177,
+      "type": "TableStringFile",
+      "type_code": "0x1C",
+      "required": true,
+      "fill": "5938/5938（100%）",
+      "meaning": "TSoundStream 唯一声明、也唯一实际出现的属性：逻辑音频路径。它不是 ObjectReference，不指向另一个 NDF 对象，而是字符串表里的一个 TableStringFile 项（编译后为 4 字节下标；表中值即 GameData:/Assets/Sons/... 文本；WSD 文本写作 t1c = w'…'）。5,938 个实例的值全部互异（5,938 个不同字符串表下标 → 5,938 个不同 FileName；大小写不敏感也互异），basename 同样 5,938 个互异；全部以 GameData:/Assets/Sons/ 开头、正斜杠、纯 ASCII、无空格，长度 46–113 字符。除此之外没有 ClassNameForDebug/_ShortDatabaseName/任何其它 prop。",
+      "typical": "后缀（按唯一 stream）：.ogg 5,465（5,464 个单位应答 + 1 个孤儿对白）、.wav 234（开火/命中/运动/HUD/连续命中）、.ol 239（HQ 语音，全部在 Generated/Acknows）。11 个目录（唯一/链接）：Generated/Acknows 5703/5703（.ogg 5464 + .ol 239）、SFX_Wargame/Bullet 89/147、Bushmaster 58/101、Canon 45/108、SFX_Deplacement 21/23、SFX_Moteur 7/7、Acknows/Alarms 5/5、Missile 4/12、Smoke 4/6、Generated/Dialogues 1/1、LanceFlammes 1/4。例：T-34 主炮 #103182=GameData:/Assets/Sons/SFX_Wargame/Canon/SFX_Tir_Canon_85.wav；#103183=同目录 SFX_Tir_Canon_85_LR.wav；#102843=…/Bullet/SFX_Tir_127_Auto_550.wav；#102845=…_LR.wav；单位应答 #12972=GameData:/Assets/Sons/Generated/Acknows/TankSelect1_US.ogg；本地化 HQ #685=GameData:/Assets/Sons/Generated/Acknows/HQ_Score_VictoryCondition_VictoireMineure_1.ol。85 个文件名以 _LR 结尾且全是 .wav（Bullet 43 / Bushmaster 30 / Canon 11 / Smoke 1）。",
+      "edit_tip": "换音频的正确单位是「克隆 TSoundStream 再改 FileName」，或「在克隆 descriptor 上把 TheSoundStream 指到另一个现成 stream」（后者不新建资源但音频仍共享）。不要就地改共享 stream：131/5,938 个 stream 被 2–5 个 descriptor 用（多 179 条边），T-34 的 #103182/#103183/#102843 各被 2 个、#102845 被 5 个、#18459 被 3 个。FileName 写逻辑名——.ogg/.wav → allplatforms/sound/assets/sons/<rel>.ess；.ol → allplatforms/sound/assets/sons/<dir>/{fr,ger,us}/<stem>.ess；不要把 FileName 写成 .ess 物理路径或反斜杠（原版 0 例，未测是否可识别）。原版 0 个重复 FileName / 0 个重复 basename；要新音频就换新路径并加入对应 .ess。本文引用的 SD44 手册说 FileName 可相对于 GameData/Assets/SoundModding/，但那是 Steel Division: Normandy 44，不保证 WGRD；是否可相对路径/换根目录见 TS-T6。"
+    }
+  ],
+  "relations": {
+    "references": [
+      "无出边：唯一字段 FileName 是 TableStringFile 标量（字符串表下标），不是 ObjectReference/TRAN/List；全库没有从 TSoundStream 指向任何对象的引用，也不直接指向 TSoundSettings、TSoundDescriptor、TSoundDescriptorList 或 TSoundHappening。"
+    ],
+    "referenced_by": [
+      "TSoundDescriptor.TheSoundStream：6,117 条边 / 6,117 个不同 descriptor / 5,938 个不同 TSoundStream —— 全库唯一入边；所有 6,117 条的引用类 id 都是 32（TSoundStream）；0 个 TSoundStream 未被引用。",
+      "共享：1 个 descriptor=5,807、2=104、3=11、4=11、5=5 个 stream（131 个共享 stream，多出 179 条边）。Top：被 5 个用 = #102845（SFX_Tir_127_Auto_550_LR.wav）、#113808–#113811（4 个 CanonAP Impact wav）；被 4 个用 = #102908、#103337、#103437、#103548、#103992、#104539、#106777、#113758、#113761、#113806、#113807；被 3 个用 = #18459、#94146、#94333、#102921 等 11 个。",
+      "stream 级用途 = 引用它的 descriptor 的 owner 类别并集：单位语音 ack_unit 5,464 个（全 .ogg，全部 1:1）；HQ 应答 ack_hq 239 个（全 .ol，1:1）；仅开火 197、仅运动 20、仅 HUD 5、仅连续命中 3、连续命中+开火共用 1（#113651 = SFX_Impact_Ground_Bullet_1_01.wav，descriptor #113628 + #113750）、仅被孤儿 descriptor 用 9 个（1 个 .ogg 对白 + 8 个 .wav motor）。合计 5,938。全部 131 个共享 stream 都在非应答 .wav 中；5,464 个 ack_unit 与 239 个 ack_hq 的 stream 都是 1:1。",
+      "共享 stream 的 descriptor 属性并不相同：131 个中有 126 个被至少两种 TSoundSettings 的 descriptor 共用（仅 5 个全同 settings）；51 个的 descriptor Settings_Identifier 全带 _LR、50 个全不带、30 个 _LR/非 _LR 混用；13 个同时被 UseSpecialLoop=True 与未写该字段的 descriptor 引用。",
+      "上游定位链（TSoundStream 只是叶子）：TSoundDescriptor.TheSoundStream ← TSoundDescriptor ← TSoundDescriptorList.Items / TSoundHappening.SoundDesc·SoundDescLR·SoundDescList·SoundDescLRList / TAcknowUnitDescriptor.FXName / TAcknowHQIntelDescriptor.FXName / TCosmeticMovementSoundOperatorDesc.RunSound·IdleAndStopSound / THudSoundDescriptor.SoundDescriptor / TContinuousSoundImpactHappening 的 4 个 SoundDesc* 字段。详细入边 7,397 条见 data/modules/deep/TSoundDescriptor.json；TSoundStream 自身没有这些入口。",
+      "规模排名：TSoundStream 5,938 个是全库 375 类第 6 大（前面：TDepictionDescriptor 15,909、TModuleSelector 10,918、TResourceMultiMaterialMesh 10,871、TAcknowUnitDescriptor 6,580、TSoundDescriptor 6,117）；唯一 top-level 的 TSoundStream 是 #103337（SFX_Tir_Rocket.wav，descriptor #94642/#94643/#100132/#100133 共用），其余 5,937 个都是嵌套对象。",
+      "运行时类型线索（非 NDF schema 字段）：re_rtti.txt L2149 TSoundStream、L2156 TEssSoundStream、L2158–2159 TAsyncFileOpSoundStreamJob / TAsyncFileOpSoundStreamManager、L2162 TRemapSoundFile、L2181 TSoundStreamIdManager、L2195 TSoundStreamManager、L2226 TProperty<H,TSoundStream>、L2236–2239 持有 refptr<TSoundStream> 的 property traits。它们说明运行时确有流式播放/资源管理层；NDF 没有对应的 TSoundStreamManager 类或额外字段。"
+    ],
+    "in_t34": "Unit_T34_85M #19914 可达 8 个 TSoundDescriptor，各指向 1 个 stream，共 8 个不同 TSoundStream（8 个不同 FileName；对应 .ess 在 vfs_index 全部命中）：\n主炮：#94350→#103182 = GameData:/Assets/Sons/SFX_Wargame/Canon/SFX_Tir_Canon_85.wav；#94351→#103183 = …/Canon/SFX_Tir_Canon_85_LR.wav。链：#53658.Actions['weapon_effet_tag1','tir','1']→#59858→[1] #81412→SoundDesc #94350 / SoundDescLR #94351。#103182 共被 2 个 descriptor 用（另一个 #94923，settings #94147/ident SoundSettings_Tir_1147069069960530902）；#103183 也被 #94837 用（settings #94148）。\n12.7mm：#94122→#102843 = …/SFX_Wargame/Bullet/SFX_Tir_127_Auto_550.wav（还被 #94802 共用，ident/settings 同为 102844 但 UseSpecialLoop 未写；#94122 的 UseSpecialLoop=True）；#94123→#102845 = …/SFX_Wargame/Bullet/SFX_Tir_127_Auto_550_LR.wav（共 5 个 descriptor：#94123/#94803/#94841/#99982/#100348，settings 分别 102846/102924/103440/102846/103440）。链：Actions['weapon_effet_tag3','tir_c','1']→#59002→[1] #81185→#94122/#94123。\n烟雾：#111218→#111896 = …/SFX_Wargame/Smoke/SFX_Looping_Smoke.wav；#111219→#111898 = …/SFX_Wargame/Smoke/SFX_Looping_Smoke_LR.wav（各 1 个 descriptor）。链经 DeathExplosionAmmo #20901→#34434→#47339→#59029→#81208→#94139→#102855→Actions['fx_smoke_sound']→TSoundHappening #108474→SoundDesc #111218 / SoundDescLR #111219。\n运动：#18460→#18461 = …/SFX_Deplacement/vehicle_loop_move_medium_track.wav（仅 #18460）；#18462→#18459 = …/SFX_Deplacement/engine_shutdown_0.wav（还被 #18458 MOTOR_CHAR_LEGER_IDDLE、#18465 MOTOR_CHAR_LOURD_IDDLE 共用，共 3 个 descriptor）。\n合计 8 个 stream：103182、103183、102843、102845、111896、111898、18461、18459；其中 5 个不是 T-34 独占（103182、103183、102843、102845、18459），只有 111896、111898、18461 这 3 个是 1:1。"
+  },
+  "distribution": {
+    "objects": 5938,
+    "schema_objects": 5938,
+    "rank_by_object_count": 6,
+    "class_id": 32,
+    "object_id_range": [
+      685,
+      113861
+    ],
+    "top_level": 1,
+    "top_level_ids": [
+      103337
+    ],
+    "non_top_level": 5937,
+    "declared_prop_count": 1,
+    "actual_prop_count": 1,
+    "unknown_props": 0,
+    "classNameForDebug": 0,
+    "field_fill": {
+      "FileName": {
+        "prop_id": 177,
+        "type": "TableStringFile",
+        "type_code": "0x1C",
+        "used": 5938,
+        "fill": 1.0
+      }
+    },
+    "top_level_stream": {
+      "id": 103337,
+      "file": "GameData:/Assets/Sons/SFX_Wargame/Missile/SFX_Tir_Rocket.wav",
+      "descriptors": [
+        94642,
+        94643,
+        100132,
+        100133
+      ]
+    },
+    "file_names": {
+      "unique": 5938,
+      "unique_case_insensitive": 5938,
+      "unique_basenames": 5938,
+      "unique_stems_lower": 5938,
+      "duplicate_basenames": 0,
+      "distinct_string_table_indices": 5938,
+      "all_prefix_GameData:/Assets/Sons/": true,
+      "backslash_paths": 0,
+      "spaces_or_non_ascii": 0,
+      "length_min": 46,
+      "length_max": 113,
+      "stem_endswith_LR": 85,
+      "stem_endswith_LR_by_dir": {
+        "SFX_Wargame/Bullet": 43,
+        "SFX_Wargame/Bushmaster": 30,
+        "SFX_Wargame/Canon": 11,
+        "SFX_Wargame/Smoke": 1
+      },
+      "stem_endswith_LR_all_wav": true
+    },
+    "links": {
+      "descriptor_edges": 6117,
+      "distinct_descriptor_owners": 6117,
+      "distinct_TSoundStream_targets": 5938,
+      "other_owner_classes": 0,
+      "orphan_streams": 0,
+      "edges_by_extension": {
+        ".ogg": 5465,
+        ".wav": 413,
+        ".ol": 239
+      },
+      "unique_streams_by_extension": {
+        ".ogg": 5465,
+        ".wav": 234,
+        ".ol": 239
+      }
+    },
+    "extensions_by_directory": {
+      "GameData:/Assets/Sons/Generated/Acknows": {
+        ".ogg": 5464,
+        ".ol": 239
+      },
+      "GameData:/Assets/Sons/Generated/Dialogues": {
+        ".ogg": 1
+      },
+      "GameData:/Assets/Sons/Acknows/Alarms": {
+        ".wav": 5
+      },
+      "GameData:/Assets/Sons/SFX_Deplacement": {
+        ".wav": 21
+      },
+      "GameData:/Assets/Sons/SFX_Moteur": {
+        ".wav": 7
+      },
+      "GameData:/Assets/Sons/SFX_Wargame/Bullet": {
+        ".wav": 89
+      },
+      "GameData:/Assets/Sons/SFX_Wargame/Bushmaster": {
+        ".wav": 58
+      },
+      "GameData:/Assets/Sons/SFX_Wargame/Canon": {
+        ".wav": 45
+      },
+      "GameData:/Assets/Sons/SFX_Wargame/LanceFlammes": {
+        ".wav": 1
+      },
+      "GameData:/Assets/Sons/SFX_Wargame/Missile": {
+        ".wav": 4
+      },
+      "GameData:/Assets/Sons/SFX_Wargame/Smoke": {
+        ".wav": 4
+      }
+    },
+    "directories": [
+      {
+        "dir": "GameData:/Assets/Sons/Generated/Acknows",
+        "unique_streams": 5703,
+        "descriptor_links": 5703
+      },
+      {
+        "dir": "GameData:/Assets/Sons/SFX_Wargame/Bullet",
+        "unique_streams": 89,
+        "descriptor_links": 147
+      },
+      {
+        "dir": "GameData:/Assets/Sons/SFX_Wargame/Bushmaster",
+        "unique_streams": 58,
+        "descriptor_links": 101
+      },
+      {
+        "dir": "GameData:/Assets/Sons/SFX_Wargame/Canon",
+        "unique_streams": 45,
+        "descriptor_links": 108
+      },
+      {
+        "dir": "GameData:/Assets/Sons/SFX_Deplacement",
+        "unique_streams": 21,
+        "descriptor_links": 23
+      },
+      {
+        "dir": "GameData:/Assets/Sons/SFX_Moteur",
+        "unique_streams": 7,
+        "descriptor_links": 7
+      },
+      {
+        "dir": "GameData:/Assets/Sons/Acknows/Alarms",
+        "unique_streams": 5,
+        "descriptor_links": 5
+      },
+      {
+        "dir": "GameData:/Assets/Sons/SFX_Wargame/Missile",
+        "unique_streams": 4,
+        "descriptor_links": 12
+      },
+      {
+        "dir": "GameData:/Assets/Sons/SFX_Wargame/Smoke",
+        "unique_streams": 4,
+        "descriptor_links": 6
+      },
+      {
+        "dir": "GameData:/Assets/Sons/Generated/Dialogues",
+        "unique_streams": 1,
+        "descriptor_links": 1
+      },
+      {
+        "dir": "GameData:/Assets/Sons/SFX_Wargame/LanceFlammes",
+        "unique_streams": 1,
+        "descriptor_links": 4
+      }
+    ],
+    "stream_reuse_distribution_by_descriptor_count": {
+      "1": 5807,
+      "2": 104,
+      "3": 11,
+      "4": 11,
+      "5": 5
+    },
+    "shared_streams": 131,
+    "reuse_extra_links": 179,
+    "top_shared_streams": [
+      {
+        "id": 102845,
+        "descriptors": 5,
+        "file": "GameData:/Assets/Sons/SFX_Wargame/Bullet/SFX_Tir_127_Auto_550_LR.wav"
+      },
+      {
+        "id": 113808,
+        "descriptors": 5,
+        "file": "GameData:/Assets/Sons/SFX_Wargame/Canon/SFX_Impact_Ground_CanonAP_4_01.wav"
+      },
+      {
+        "id": 113809,
+        "descriptors": 5,
+        "file": "GameData:/Assets/Sons/SFX_Wargame/Canon/SFX_Impact_Ground_CanonAP_4_02.wav"
+      },
+      {
+        "id": 113810,
+        "descriptors": 5,
+        "file": "GameData:/Assets/Sons/SFX_Wargame/Canon/SFX_Impact_Ground_CanonAP_5_01.wav"
+      },
+      {
+        "id": 113811,
+        "descriptors": 5,
+        "file": "GameData:/Assets/Sons/SFX_Wargame/Canon/SFX_Impact_Ground_CanonAP_5_02.wav"
+      },
+      {
+        "id": 102908,
+        "descriptors": 4,
+        "file": "GameData:/Assets/Sons/SFX_Wargame/Canon/SFX_Tir_Canon_120.wav"
+      },
+      {
+        "id": 103337,
+        "descriptors": 4,
+        "file": "GameData:/Assets/Sons/SFX_Wargame/Missile/SFX_Tir_Rocket.wav"
+      },
+      {
+        "id": 103437,
+        "descriptors": 4,
+        "file": "GameData:/Assets/Sons/SFX_Wargame/Bullet/SFX_Tir_GMG_Single.wav"
+      },
+      {
+        "id": 103548,
+        "descriptors": 4,
+        "file": "GameData:/Assets/Sons/SFX_Wargame/Canon/SFX_Tir_Canon_155.wav"
+      },
+      {
+        "id": 103992,
+        "descriptors": 4,
+        "file": "GameData:/Assets/Sons/SFX_Wargame/LanceFlammes/SFX_Tir_lanceFlammes.wav"
+      },
+      {
+        "id": 104539,
+        "descriptors": 4,
+        "file": "GameData:/Assets/Sons/SFX_Wargame/Canon/SFX_Tir_CanonAP_2_Instant_01.wav"
+      },
+      {
+        "id": 106777,
+        "descriptors": 4,
+        "file": "GameData:/Assets/Sons/SFX_Wargame/Bullet/SFX_Tir_Bullet_1_Repeat_01.wav"
+      },
+      {
+        "id": 113758,
+        "descriptors": 4,
+        "file": "GameData:/Assets/Sons/SFX_Wargame/Canon/SFX_Impact_Ground_CanonAP_3_01.wav"
+      },
+      {
+        "id": 113761,
+        "descriptors": 4,
+        "file": "GameData:/Assets/Sons/SFX_Wargame/Canon/SFX_Impact_Ground_CanonAP_3_02.wav"
+      },
+      {
+        "id": 113806,
+        "descriptors": 4,
+        "file": "GameData:/Assets/Sons/SFX_Wargame/Canon/SFX_Impact_Ground_CanonAP_1_01.wav"
+      },
+      {
+        "id": 113807,
+        "descriptors": 4,
+        "file": "GameData:/Assets/Sons/SFX_Wargame/Canon/SFX_Impact_Ground_CanonAP_1_02.wav"
+      },
+      {
+        "id": 18459,
+        "descriptors": 3,
+        "file": "GameData:/Assets/Sons/SFX_Deplacement/engine_shutdown_0.wav"
+      },
+      {
+        "id": 94146,
+        "descriptors": 3,
+        "file": "GameData:/Assets/Sons/SFX_Wargame/Missile/SFX_Tir_Missile_Medium.wav"
+      },
+      {
+        "id": 94333,
+        "descriptors": 3,
+        "file": "GameData:/Assets/Sons/SFX_Wargame/Missile/SFX_Tir_Missile_Small.wav"
+      },
+      {
+        "id": 102921,
+        "descriptors": 3,
+        "file": "GameData:/Assets/Sons/SFX_Wargame/Bullet/SFX_Tir_762_Auto_600.wav"
+      }
+    ],
+    "streams_by_descriptor_consumer_union": {
+      "ack_unit_only": {
+        "streams": 5464,
+        "ext": {
+          ".ogg": 5464
+        }
+      },
+      "ack_hq_only": {
+        "streams": 239,
+        "ext": {
+          ".ol": 239
+        }
+      },
+      "firing_only": {
+        "streams": 197,
+        "ext": {
+          ".wav": 197
+        }
+      },
+      "movement_only": {
+        "streams": 20,
+        "ext": {
+          ".wav": 20
+        }
+      },
+      "hud_only": {
+        "streams": 5,
+        "ext": {
+          ".wav": 5
+        }
+      },
+      "continuous_only": {
+        "streams": 3,
+        "ext": {
+          ".wav": 3
+        }
+      },
+      "continuous_and_firing": {
+        "streams": 1,
+        "ids": [
+          113651
+        ],
+        "ext": {
+          ".wav": 1
+        }
+      },
+      "orphan_TSoundDescriptors_only": {
+        "streams": 9,
+        "ext": {
+          ".ogg": 1,
+          ".wav": 8
+        }
+      }
+    },
+    "shared_stream_property_mix": {
+      "all_descriptors_same_settings": 5,
+      "at_least_two_settings": 126,
+      "ident_all_LR": 51,
+      "ident_all_non_LR": 50,
+      "ident_mixed_LR_nonLR": 30,
+      "mixed_UseSpecialLoop_or_absent": 13
+    },
+    "settings_related_streams": {
+      "streams_with_any_settings_bearing_descriptor": 196,
+      "streams_with_any_UseSpecialLoop_descriptor": 75
+    },
+    "vfs": {
+      "direct_streams_ogg_or_wav": 5699,
+      "direct_logical_ess_found": 5699,
+      "ol_streams": 239,
+      "ol_languages_checked": [
+        "fr",
+        "ger",
+        "us"
+      ],
+      "ol_language_ess_found": 717,
+      "distinct_ess_referenced": 6416,
+      "index_ess_total": 6476,
+      "index_ess_not_referenced_by_any_TSoundStream": 60,
+      "missing_referenced_ess": 0,
+      "referenced_ess_size_min_bytes": 1948,
+      "referenced_ess_size_max_bytes": 232052,
+      "referenced_ess_total_bytes": 292688249,
+      "unreferenced_ess_breakdown": {
+        "perpetualmusic": 19,
+        "hud": 2,
+        "ingame": 2,
+        "outgame": 2,
+        "sfx_env_ambience": 1,
+        "sfx_wargame_bullet": 13,
+        "sfx_wargame_canon": 13,
+        "sfx_wargame_dest": 6,
+        "sfx_wargame_env": 1,
+        "sfx_wargame_missile": 1
+      }
+    }
+  },
+  "pitfalls": [
+    "TSoundStream 只有一个字段 FileName，没有任何音量/距离/3D/循环/音高/优先级/触发字段。不要在这里找怎么把声音调大或改成循环——那在 TSoundDescriptor.SoundSettingsForLoading → TSoundSettings（或上层 TSoundHappening）。",
+    "它不是声音事件/播放实例：TSoundStream 没有条件、延迟、重复、概率字段，也不直接引用 TSoundHappening/TSoundDescriptorList/TSoundSettings；唯一用法是被 TSoundDescriptor.TheSoundStream 引用（6,117 条，全库唯一入边）。",
+    "FileName 是逻辑名不是可直接播放的文件：.ogg/.wav → allplatforms/sound/assets/sons/<相对路径>.ess（包内路径小写）；.ol → allplatforms/sound/assets/sons/<目录>/{fr,ger,us}/<stem>.ess 三份。全库 5,699+717 个映射全部存在；把 FileName 写成 .ess 物理路径、反斜杠路径或 .ess 后缀均 0 原版例、未测。",
+    "schema_reference.json 的 TSoundStream.FileName.samples 是 \"102\",\"103\",\"104\"——那是字符串表下标（val.value 原样），不是文件名！#685/#686/#687 的 102/103/104 经 n.strings 解析后是 GameData:/Assets/Sons/Generated/Acknows/HQ_Score_VictoryCondition_Victoire{Mineure,Majeure,Totale}_1.ol。自动读取 schema_reference 时别把这些数字当路径。",
+    "共享是常态，改前必须克隆：131/5,938 个 stream 被 2–5 个 descriptor 共用（多 179 条边）。被 5 个用：#102845、#113808–#113811；被 4 个用：#102908、#103337、#103437、#103548、#103992、#104539、#106777、#113758、#113761、#113806、#113807；被 3 个用含 #18459、#94146、#94333、#102921 等 11 个。直接改 FileName 会同时改掉所有引用者的声音。",
+    "T-34 的 stream 也不独占/不全是 T-34：#103182 还被 #94923 用；#103183 还被 #94837 用；#102843 还被 #94802 用；#102845 被 5 个 descriptor 用；#18459（engine_shutdown_0.wav）还被 #18458/#18465（轻/重型怠速）用。8 个 T-34 stream 里只有 #111896/#111898/#18461 是 1:1。",
+    "只克隆 TSoundStream 不够：descriptor 和上层 happening/composite 也共享（例如 #94350 被 2 个 TSoundHappening 直接引用、#94351 被 4 个；T-34 有 8 个可达 TSoundDescriptor）。要真正只改 T-34，按 TSoundDescriptor/TSoundHappening 深档整链克隆：TSoundHappening→TSoundDescriptor→TSoundStream（再视需要克隆 TSoundSettings）。",
+    "原版 5,938 个 FileName 全互异，basename 也全互异（大小写不敏感仍互异）。「克隆 stream 后不改 FileName」= 两个对象仍指同一音频，不会得到新声音；要新声音必须换 FileName 并准备对应 .ess。反过来，原版没有重复 FileName 的证明，不能推断引擎要求全局唯一（未测，TS-T7）。",
+    ".ogg 5,465、.wav 234、.ol 239 只是逻辑后缀与用途强相关：.ogg 几乎全是单位语音（5,464 个 ack + 1 个孤儿对白），.wav 是开火/命中/运动/HUD/连续命中（及 8 个 motor 孤儿），.ol 全部是 239 个 GENERATED_ACKNOW_HQ 语音。不要以为换扩展名会换 codec；映射后全是 .ess，扩展名在 NDF 原文里只以 .ogg/.wav/.ol 小写出现。",
+    "别用 _LR 文件名推断 LR 声道：全库只有 85 个 stream 的 stem 以 _LR 结尾（全是 .wav，Bullet 43/Bushmaster 30/Canon 11/Smoke 1），而 TSoundDescriptor 有 102 个 LR descriptor 对应 123 个不同 stream，其中 24 个 LR descriptor 文件名不带 _LR（见 TSoundDescriptor 深档）。另外 30 个共享 stream 被 _LR 与非 _LR ident 的 descriptor 共用；LR 是 descriptor/SoundSettings 层面的概念。",
+    "stream 的用途不能只看一个 owner：按 stream 汇总，197 个只用于开火、20 个只运动、5 个只 HUD、3 个只连续命中，另有 1 个（#113651 = SFX_Impact_Ground_Bullet_1_01.wav）同时被连续命中 descriptor #113628 和开火 descriptor #113750 用；9 个只被孤儿 descriptor 用（1 个 .ogg 对白 + 8 个 .wav motor）。所以「开火 stream 集合」与「连续命中 stream 集合」有且仅有 1 个交集。",
+    "131 个共享 stream 全都是非应答 .wav；5,464 个 ack_unit（.ogg）和 239 个 ack_hq（.ol）的 stream 全部 1:1（0 共享）。这是数据实际分布，不要拿 ack stream 去改来验证共享语义。",
+    "5,938 个 stream 中只有 1 个是 top-level（#103337 = SFX_Tir_Rocket.wav，descriptor #94642/#94643/#100132/#100133 共用，其中前两条无 SoundSettingsForLoading）；其余 5,937 个嵌套。按 top_objects 枚举 TSoundStream 只会拿到 1 条；必须扫全库。",
+    "TSoundStream 全类没有 ClassNameForDebug 也没有 _ShortDatabaseName（实际 prop 只有 FileName），不能靠名字检索/显示；只能按 id（如 #103182）或从 TSoundDescriptor/owner 走。",
+    "没有 0 入边孤儿 TSoundStream，但包里有 60 个 .ess 不被任何 TSoundStream 引用：perpetualmusic 19、hud 2、ingame 2、outgame 2、sfx_env 1、sfx_wargame bullet 13/canon 13/dest 6/env 1/missile 1。音乐/UI 等可能由别的系统按文件名加载，不能据此说「所有 .ess 归 TSoundStream 管」或「可以随便删」；也不能把未被引用的 .ess 当已有 TSoundStream。",
+    "全库只有 TSoundStream 持有以 GameData:/Assets/Sons/ 开头的字符串（5,938 个不同字符串，全部由 TSoundStream 使用；其它类 0 条）。不要期待在 TSoundHappening/TSoundDescriptor 里找到第二份可改的路径副本。",
+    "原版 TSoundStream 的 FileName 全部是混合大小写的逻辑名（如 SFX_Tir_Canon_85.wav），而 VFS 索引键是小写（sfx_tir_canon_85.ess）。做路径匹配必须大小写不敏感；不要因为大小写差异判定资源缺失。",
+    "本地化 .ol 的 239 个 stream 全部在 Generated/Acknows，每个 1:1 对应 GENERATED_ACKNOW_HQ 的 239 个 descriptor。.ol 不是「Ogg Localized」缩写意义上的普通 OGG，也不是包内实存名；连文件名 stem 在包内都变成小写并放在 fr/ger/us 子目录。",
+    "有一处 WGRD 外的旁证：Steel Division: Normandy 44 官方 Modding Manual 的 SOUND 段（搜索摘要）说替换 TSoundStream→SoundStreamModded，然后 FileName 写相对于 GameData/Assets/SoundModding/ 的路径（如 MG_shot.wav），支持 OGG/WAV。但那是 SD44 的引擎/打包流程，WGRD 原版 0 个相对路径、0 个 SoundModding 路径；未测前不要照搬到 WGRD 的 FileName。",
+    "RTTI 里的 TSoundStream/TEssSoundStream/TAsyncFileOpSoundStreamManager 等是运行期 C++ 类（NDF 没有 TSoundStreamManager 类）。不要把 RTTI 名字当 NDF 字段，也不能据此断定扩展名选择 codec 或缓存规则（未测）。"
+  ],
+  "evidence": [
+    "数据源：data/ndf/everything.ndfbin，1,578,004 B，SHA-256 6b829a65c485346a03117f9074b1772198acc3fc28195abe923513b8799dc2c8，126,019 对象 / 375 类。只读 Python 全量复算：TSoundStream=5,938（=schema_reference.objects=5938），全库类规模第 6；class_id=32，id 685–113861，top-level 1（#103337），nested 5,937。",
+    "结构：NDF 声明只有 1 个 property（id 177，FileName）；5,938 个实例的实际 prop 全是 id 177（5938/5938），值类型全是 0x1C TableStringFile；0 个未知 prop、0 个 ClassNameForDebug/_ShortDatabaseName。schema_reference 条目：objects=5938、FileName/TableStringFile/used 5938/total 5938/fill 1.0。",
+    "schema_reference.samples 是原始字符串表下标：\"102\",\"103\",\"104\" 对应 #685/#686/#687 的 val.value（102/103/104），经 n.strings 解析为 GameData:/Assets/Sons/Generated/Acknows/HQ_Score_VictoryCondition_Victoire{Mineure,Majeure,Totale}_1.ol；不是路径。",
+    "FileName 值：5,938 个不同字符串表下标 → 5,938 个不同 FileName；大小写不敏感 5,938 个不同；basename 与 stem 也各 5,938 个不同（0 重复）；长度 46–113；全部以 GameData:/Assets/Sons/ 开头、正斜杠、纯 ASCII、无空格（0 异常路径）；无空值。",
+    "扩展名（唯一 stream）：.ogg 5,465、.wav 234、.ol 239；按 descriptor 链接：.ogg 5,465、.wav 413、.ol 239。11 个目录（unique/links）：Generated/Acknows 5703/5703（.ogg 5464 + .ol 239）、SFX_Wargame/Bullet 89/147、Bushmaster 58/101、Canon 45/108、SFX_Deplacement 21/23、SFX_Moteur 7/7、Acknows/Alarms 5/5、Missile 4/12、Smoke 4/6、Generated/Dialogues 1/1、LanceFlammes 1/4。",
+    "入边全量扫描（对 126,019 个对象的所有 prop，递归 ObjectReference/List/MapList/Map 值）：6,117 条引用全部来自 TSoundDescriptor.TheSoundStream；6,117 个不同 descriptor、5,938 个不同目标；引用元组里的 class id 全为 32；没有其它类/字段/列表/TRAN 入口；0 个 TSoundStream 未被引用。",
+    "共享：每 stream 的 descriptor 数 1=5,807、2=104、3=11、4=11、5=5；131 个共享 stream、额外 179 条边。Top：102845/113808/113809/113810/113811 各 5；102908/103337/103437/103548/103992/104539/106777/113758/113761/113806/113807 各 4；18459/94146/94333/102921 等 11 个各 3。共享 stream 的 descriptor：5 个 settings 全同、126 个至少两种 settings；ident 全 _LR 51、全非 _LR 50、混用 30；13 个 mixed UseSpecialLoop。",
+    "按 stream 归并 descriptor 的 owner 类别：ack_unit only 5,464（.ogg）、ack_hq only 239（.ol）、firing only 197（.wav）、movement only 20、hud only 5、continuous only 3、continuous+firing 1（#113651，descriptor #113628 + #113750）、orphan-descriptor only 9（1 .ogg + 8 .wav）。合计 5,938；全部 131 个共享 stream 都属 non-ack .wav。",
+    "VFS 复核（data/reports/vfs_index.json 的 files 键，统一小写）：5,699 个 .ogg/.wav stream → allplatforms/sound/assets/sons/<rel>.ess 全命中（5699/5699）；239 个 .ol → fr/ger/us 三个子目录各 1 个 .ess 全命中（239×3=717/717）；被引用不同 .ess=6,416；索引 .ess 总 6,476，剩 60 个未被任何 TSoundStream 引用；被引用 .ess 大小 1,948–232,052 B，总 292,688,249 B。",
+    "60 个未引用 .ess 分解：perpetualmusic 19、hud 2、ingame 2、outgame 2、sfx_env 1、sfx_wargame bullet 13、canon 13、dest 6、env 1、missile 1；没有 ack/dialogue。它们是音乐、菜单/胜负音与一组 SFX 风格文件（如 sfx_tir_bullet_2_instant_01.ess、sfx_preimpact_he_01.ess、sfx_dest_1.ess），用途未追查。",
+    "全库以 GameData:/Assets/Sons/ 开头的字符串共 5,938 个；值持有者统计只有 TSoundStream（5,938 条），其它类 0 条。TSoundStream 的 FileName 值自身无重复，无别的类共用这些字符串。",
+    "T-34 可达 8 个 stream：主炮 #103182（2 desc: 94350/94923）、#103183（2: 94351/94837）；12.7mm #102843（2: 94122/94802）、#102845（5: 94123/94803/94841/99982/100348）；烟雾 #111896、#111898（各 1: 111218/111219）；运动 #18461（1: 18460）、#18459（3: 18458/18462/18465）。路径见 relations.in_t34；8 个都对上 vfs 中的 .ess。",
+    "#102845 的 5 个 descriptor settings 不同（94123→102846 UseSpecialLoop True；94803→102924 False；94841→103440 True；99982→102846 False；100348→103440 False）；#102843 的 #94122（UseSpecialLoop True）与 #94802（未写）同 settings 102844。说明同一个 TSoundStream 被不同 descriptor 属性复用时，data 里没有任何 stream 侧标记去区分它们。",
+    "唯一 top-level stream #103337 = GameData:/Assets/Sons/SFX_Wargame/Missile/SFX_Tir_Rocket.wav，被 descriptor #94642/#94643（无 SoundSettingsForLoading）/ #100132/#100133 共用；与其它 5,937 个嵌套 stream 没有可见的字段差别。",
+    "RTTI（archive/shelved/reverse_engineering/re_rtti.txt）：L2149 TSoundStream，L2156 TEssSoundStream，L2158–2159 TAsyncFileOpSoundStreamJob/TAsyncFileOpSoundStreamManager，L2162 TRemapSoundFile，L2181 TSoundStreamIdManager，L2195 TSoundStreamManager，L2226 TProperty<H,TSoundStream>，L2236–2239 property traits for refptr<TSoundStream>。",
+    "rd_mod 社区 WSD 实际形态：ztz99a-toolkit-original.unit.wsd L344/350 的 RunSound : TSoundDescriptor → TheSoundStream : TSoundStream ( FileName : t1c = w'GameData:/Assets/Sons/SFX_Deplacement/vehicle_loop_move_heavy_track.wav' )，IdleAndStopSound → engine_shutdown_0.wav；文件里另有多处 (L429…L617) 同形 TSoundStream，仅 FileName。",
+    "社区文档（仓库内）：WGRD Mod Toolkit weapon-editor.md L28–55：sound library 的 Add sound 选现有条目而非导入；Change sound 改音频保留 playback settings；同样音频可出现在 Normal/Long-range 两个独立声道；这些 UI 的 Playback settings（Use_3D、UseLoopMarker、Looping、Fade、Pitch、VolumeRef）属于 TSoundSettings，不是 TSoundStream。",
+    "社区外部检索：Eugen 的 Steel Division: Normandy 44 Modding Manual SOUND 段（PDF 直链现 404，Google 搜索摘要）说 redirect 已有 sound 需替换 TA 的 TSoundStream / Template_GlobalAcknow / Template_UnitAcknow / TemplateSoundDescriptor 为 modded 版本，并把 FileName 设为相对 GameData/Assets/SoundModding/ 的路径（例 MG_shot.wav），只支持 OGG/WAV；这是 SD44 旁证不是 WGRD 实测。Zenhax「Wargame *.ess」帖（搜索摘要）说 WGRD 的武器音效是 .wav、语音是 .ogg，.ess 是实际包格式（有解码器、缺可靠编码器）；Steam 社区 SD44 报错日志出现 TOggSoundStream.cpp 的 OGG 断言，说明引擎有按格式分派的 sound stream 实现。",
+    "可复核命令/脚本：%TEMP%\\ts_analysis.py（全量实例/字段/扩展名/目录/inbound/共享/vfs）、%TEMP%\\ts_extra.py（consumer union、T-34 数）、%TEMP%\\ts_unref2.py（60 个未引用 .ess）、%TEMP%\\ts_extra2.py（类排名）——均只读 everything.ndfbin 与 vfs_index.json，未改库。"
+  ],
+  "sources": [
+    "docs/modules/DEEP_PLAN.md §2（深度档案字段标准）、§3（子 Agent 范围与只读规则）",
+    "data/reports/schema_reference.json — TSoundStream：objects=5938；FileName / TableStringFile / used 5938 / total 5938 / fill 1.0 / samples [\"102\",\"103\",\"104\"]（→ 字符串表下标陷阱）",
+    "data/ndf/everything.ndfbin（SHA-256 6b829a65c485346a03117f9074b1772198acc3fc28195abe923513b8799dc2c8；1,578,004 B；126,019 对象 / 375 类）+ core/ndf.py：2026-12-21 用 %TEMP% 只读脚本全量复算（实例、字段、文件名、扩展名、目录、入边、共享、类别、vfs）",
+    "data/reports/vfs_index.json — files 键逐项核对 5,699 个 .ogg/.wav → .ess、239 个 .ol × fr/ger/us = 717 个 .ess；索引 .ess 总数 6,476，60 个未被引用；大小统计",
+    "docs/NDF_DATA_GRAMMAR.md §3.1–3.3（L140–195：TSoundDescriptor→TSoundStream→.ess 三层、5,699/239 映射、加声音 4 步）",
+    "docs/SCHEMA_AUDIT.md L206（TSoundStream 5938、扩展名 {ol:239, ogg:5465, wav:234}、.ess 覆盖 100%）",
+    "docs/UNIT_SCHEMA.md L277（TSoundStream | 5938 | 1 | FileName）",
+    "docs/modules/00-overview.md §3–§5（共享/克隆通则、数据口径）",
+    "docs/modules/03-visual.md L259–274（旧浅层 TSoundHappening 节；TSoundStream #103182/#103183 样本）",
+    "docs/modules/deep/TSoundDescriptor.json / TSoundDescriptor.md §2.2、§3、§4（6,117 条 TheSoundStream、5,938 个 stream、6,416 .ess、共享与 T-34 链）",
+    "docs/modules/deep/TSoundHappening.json / TSoundHappening.md §2–§4（TSoundStream 198 个下游/全 .wav/6 目录、T-34 三链）",
+    "docs/modules/deep/TCompositeHappening.md L125–148、L165、L173（T-34 4 条链、发射效果与声音的 composite 关系）",
+    "docs/modules/deep/TAcknowUnitDescriptor.md（5,464 个 ack_unit stream 全 .ogg、5,464 个 TSoundDescriptor 仅两属性）",
+    "archive/shelved/docs/FIELD_GLOSSARY.md L103 / L332 / L374（FileName 行，样例与 #685 相同）与 L381（TheSoundStream 声音流）",
+    "archive/shelved/docs/ESS_AUDIO_RESEARCH.md（.ess 是实际包内音频、不是 WAV/OGG/MP3；WGRD 引擎的 ESS 编解码研究记录）",
+    "archive/shelved/reverse_engineering/re_rtti.txt L2149–2202、L2226、L2236–2239（TSoundStream、TEssSoundStream、TAsyncFileOpSoundStreamJob/Manager、TRemapSoundFile、TSoundStreamManager/IdManager 等运行期类型）",
+    "archive/research/WGRD-Mod-Toolkit-src/Mod-SDK-Public/src/content/docs/tutorials/weapons/weapon-editor.md L28–55（sound library、Change sound 保留 settings、两声道、Playback settings 属 TSoundSettings）",
+    "archive/research/WGRD-Mod-Toolkit-src/Mod-SDK-Public/src/content/docs/parameters/effects.md 与 visuals.md（已查，无 TSoundStream 条目；讲效果/视觉）",
+    "archive/research/rd_mod-src/development/docs/DATA_MODEL.md L31（.ess=音效、.spk=资源包）",
+    "archive/research/rd_mod-src/development/archive/local-investigations/v1.1.0-dev.1/development/build/modeling/ztz99a/ztz99a-toolkit-original.unit.wsd L344–352、L429…（RunSound/IdleAndStopSound 的 TSoundDescriptor→TSoundStream→FileName WSD 实际文本）",
+    "archive/research/rd_mod-src/development/mod/model_sources/ztz99a_chi/source/units/XJU9_ZTZ_99A_CHI.unit.wsd、Type_85_IIA_CHI.unit.wsd 等（含 TSoundStream WSD，仅 FileName）",
+    "web_search：\"TSoundStream\" Wargame Red Dragon / \"SoundStreamModded\" / \"GameData:/Assets/Sons\" / Wargame Red Dragon sound mod .ess 等；有效命中为 Eugen 的 SD44 Modding Manual SOUND 段（https://eugensystems.com/wp-content/uploads/2017/05/Modding_Manual_SteelDivisionNormandy44.pdf ，现 404 仅搜索摘要）、Steel Division 报错日志（https://steamcommunity.com/app/572410/discussions/0/3163190952017298717/ ）、Zenhax Wargame *.ess 帖（https://www.aluigi.zenhax.com/viewtopic.php@t=988&start=20.html ）。WGRD 没有找到 TSoundStream 字段级社区文档。"
+  ],
+  "tests": [
+    {
+      "id": "TS-T1",
+      "status": "not_run",
+      "what": "FileName 是否唯一换音频入口（T-34 主炮）：克隆 #81412→tsh2、#94350→sd2、#103182→st2，把 st2.FileName 从 GameData:/Assets/Sons/SFX_Wargame/Canon/SFX_Tir_Canon_85.wav 改为 GameData:/Assets/Sons/SFX_Wargame/Canon/SFX_Tir_Canon_120.wav（原版已有 stream #102908 为同一路径）；LR 侧复制 #94351→#103183 并改为 SFX_Tir_Canon_85_LR.wav 或保留；sd2.TheSoundStream=st2；接回克隆 #81412→克隆 #59858→克隆 #53658 的 ['weapon_effet_tag1','tir','1']。开一炮，近/远距离听；对照原版 T-34 仍是 85mm。B：不克隆 stream，只把 sd2.TheSoundStream 指到已有 stream #102908。",
+      "result": "未执行（本轮不启动游戏）。预期 A/B 克隆链变 120mm、原版链仍 85mm；若 A 不变而 B 变，检查克隆链/引用；若都无声，检查 FileName 目标 .ess 是否存在与资源打包。"
+    },
+    {
+      "id": "TS-T2",
+      "status": "not_run",
+      "what": "共享 stream 的修改隔离：取 #102843（descriptor #94122=T-34 12.7mm 普通、#94802；两者 ident/settings 同 102844，UseSpecialLoop 分别 True/未写）或 #102845（5 个 descriptor）。克隆 #94802→sd2 并克隆 stream #102843→st2（FileName 改 GameData:/Assets/Sons/SFX_Wargame/Bullet/SFX_Tir_127_YakB.wav），或克隆 #102845→st2 改 SFX_Tir_127_YakB_LR.wav；让另一条独立链（如 T-34 原链）继续用旧 stream；分别播放/连射，比较两条链。",
+      "result": "未执行。预期克隆链只有自己的 owner 变声，原共享链保持 127 Auto 550；若原链也变，说明改到了共享对象。附带记录两链同时使用同路径资源时是否有互斥/缓存问题（与 TS-T7 相关）。"
+    },
+    {
+      "id": "TS-T3",
+      "status": "not_run",
+      "what": "扩展名是否只是逻辑名：克隆 T-34 主炮 descriptor #94350→sd2；A：令 sd2.TheSoundStream=#12972（GameData:/Assets/Sons/Generated/Acknows/TankSelect1_US.ogg 的 stream），B：令其指向 #685（…HQ_Score_VictoryCondition_VictoireMineure_1.ol 的 stream），C：原 #103182（.wav）；用 T-34 克隆链开炮，看 A/B 是否播放对应语音/报错/静音。也可克隆 #103182→st2 只把 FileName 改成 .ogg/.ol 路径再试。",
+      "result": "未执行。若 A/B 能播，说明引擎按实际 .ess 装载、扩展名只是逻辑后缀；若只有 C 能播、A/B 静音或报错，说明开火通道/格式有额外限制，不能把 ack 的 .ogg/.ol 混进开火链。"
+    },
+    {
+      "id": "TS-T4",
+      "status": "not_run",
+      "what": "本地化 .ol 的语言选择与缺文件回退：取 #685（…/HQ_Score_VictoryCondition_VictoireMineure_1.ol；VFS 中 fr/ger/us 各一 .ess）。用一个可触发的 HQ/情报语音条目的克隆 descriptor 指向它（或令既有 HQ 条目改指），分别在游戏语言 fr/ger/us 下触发；再临时移除/改名其中一个语言的 .ess 或把设置改成非 fr/ger/us 语言，观察播放的是哪份、是否回退、是否静音、是否报错。",
+      "result": "未执行。若三语各播对应版本、缺一份的其他语言仍可播 → 按当前语言选文件；若始终播同一份/无差别 → 可能硬编码；若缺一即全静音 → 三份都必须存在。用于给新 .ol 的制作规范定论。"
+    },
+    {
+      "id": "TS-T5",
+      "status": "not_run",
+      "what": "FileName 指向不存在/空资源时的行为：克隆 #103182→st2，把 FileName 设为不存在的 GameData:/Assets/Sons/SFX_Wargame/Canon/TS_Not_Exist.wav（无对应 .ess），接克隆 T-34 主炮链开炮。B：把 FileName 置空串（需确认 NDF 编辑器允许）；C：保留 FileName 但引用一个 .txt 或其他不存在的后缀。观察是否静音、打印错误、回退原声、卡死或崩溃。",
+      "result": "未执行。预期无 .ess → 静音/报错；若崩溃说明加载期无容错，mod 必须保证 .ess 存在；若回退到别的音，需要排查回退规则。"
+    },
+    {
+      "id": "TS-T6",
+      "status": "not_run",
+      "what": "FileName 允许哪些路径形态：克隆 #103182→st2，分别试 A：相对路径 SoundModding/TS_Test.wav（SD44 手册风格，把测试音频放到对应目录）；B：换根 GameData:/Assets/SoundModding/TS_Test.wav；C：反斜杠 GameData:\\Assets\\Sons\\SFX_Wargame\\Canon\\SFX_Tir_Canon_85.wav；D：直接写 .ess 路径。每次只改一个变量，替换 T-34 主炮克隆的 stream 后开炮。注意 WGRD 实际打包可能只认 .ess；若要新声音，先按 allplatforms/sound/assets/sons/… 放 .ess。",
+      "result": "未执行。A/B/C/D 全部未知：若仅原路径形式能播，WGRD 的 FileName 必须沿用 GameData:/Assets/Sons/... 逻辑名；若相对路径也可用，可简化 mod；若 .ess 直写也能播，说明加载器接受物理路径。不要把 SD44 结果直接套用为 WGRD 结论。"
+    },
+    {
+      "id": "TS-T7",
+      "status": "not_run",
+      "what": "两个 TSoundStream 对象可否指向同一 FileName / 缓存以路径还是对象为键：克隆 #103182→st2（不改 FileName，仍为 SFX_Tir_Canon_85.wav），克隆 #94350→sd2 令 TheSoundStream=st2，把 sd2 放进克隆 #81412/#59858/#53658；与原版 T-34 同时开炮。B：把 st2.FileName 改成另一路径后观察 sd2 声音是否变、与原 #103182 是否彻底解耦；C：把两个不同 TSoundStream 都指向相同路径，能否并存/是否只加载一次。",
+      "result": "未执行。预期克隆后改 FileName 只影响 sd2；若两个对象同名路径混用/被引擎合并缓存，会出现一改全变或只读一份行为。原版无重复 FileName，不能由数据判定。"
+    },
+    {
+      "id": "TS-T8",
+      "status": "not_run",
+      "what": "同一 stream 被不同 settings / UseSpecialLoop 的 descriptor 共用时，运行期按哪层参数播放：用 #102845（5 个 descriptor：settings 102846/102924/103440，UseSpecialLoop True/False 混合）或 #102843（#94122 settings 102844+special True，#94802 settings 102844+未写）。分别触发这些 descriptor 的原 owner（或克隆到易触发的测试链），比较声音的音量/淡出/尾音/连发循环；再在克隆 stream 上换 FileName 看是否各 descriptor 保持自己 settings。",
+      "result": "未执行。预期 settings/UseSpecialLoop 由 descriptor 侧决定、stream 只负责资源；若同一 stream 的多个 descriptor 相互影响（如后加载者覆盖 settings/缓存错位），说明共享 stream 的运行时状态是共享的，改参数必须给每个 descriptor 独立 stream（或至少独立 descriptor）。"
+    }
+  ],
+  "open_questions": [
+    "引擎具体如何把 FileName 变成包内资产：是否在加载期把扩展名替换成 .ess、是否按当前语言给 .ol 选目录、按文件名查找还是按路径 hash？本档只验证了静态映射 100% 存在。",
+    ".ogg / .wav / .ol 后缀在运行期是否区分 loader（如 OGG 流、WAV 流、本地化流）还是纯逻辑标签？SD44 报错日志里的 TOggSoundStream 与 RTTI 的 TEssSoundStream 提示可能存在不同实现，但没有 WGRD 反编译证据，TS-T3 未跑。",
+    ".ol 的语言解析顺序、回退规则与缺失一份语言文件时的行为；除 fr/ger/us 外的语言（其他本地化语言）使用什么路径；.ol 名称中的大小写/hash 规则？TS-T4 未跑。",
+    "FileName 是否允许相对路径（SD44 手册的 GameData/Assets/SoundModding/）、换根目录、反斜杠或 .ess 后缀？WGRD 原版 0 例，TS-T6 未跑。",
+    "缺少对应 .ess 时引擎是静音、日志报错、回退到别的音频还是崩溃？加载器是否校验 FileName 的存在性？TS-T5 未跑。",
+    "两个 TSoundStream 对象指向同一个 FileName 是否合法；运行期以对象 id 还是路径作为缓存键；同一 path 的流是否只加载一次或被共享解码状态？TS-T7 未跑，原版无重复 FileName。",
+    "同一 TSoundStream 被不同 TSoundSettings/UseSpecialLoop 的 descriptor 共用时，运行期播放参数是否仍各自生效？131 个共享 stream 里 126 个至少两种 settings、13 个 mixed UseSpecialLoop；是否会导致状态互相影响未测（TS-T8）。",
+    "共享 stream 的运行时所有权：TSoundStream 究竟是数据资源描述（由 TSoundDescriptor 创建播放实例），还是运行时也承担一个共享流/解码缓存？RTTI 显示 TSoundStream/TEssSoundStream/TAsyncFileOpSoundStreamManager，但无反编译。",
+    "模块 top-level 标记的语义：为什么只有 #103337 是 top-level？是否意味着加载顺序/常驻/便于导出，还是制作工具遗留？对加载/热重载是否有影响未知。",
+    "131 个共享 stream 全是非应答 .wav，5,703 个应答 stream 全部 1:1；这是原版作者有意的（同一个声音给多条应答各自独立 stream？）还是生成/打包工具的产物？没有证据。",
+    "60 个不被任何 TSoundStream 引用的 .ess（19 首 perpetualmusic、hud/ingame/outgame 6 个、sfx_env 1 个、34 个 SFX 风格文件）由谁加载？是否由其它 NDF/代码按文件名、音乐配置或 UI 资源引用？能否被新 TSoundStream 复用（逻辑名如何写）？",
+    "有没有 TSoundStream 的额外运行期属性/隐藏字段（NDF 只显示 FileName）？RTTI 的 TProperty<H,TSoundStream>、TPropertyFastAndDumbReadWriteField<refptr<TSoundStream>> 是 C++ 属性模板，不能当作 NDF 字段。",
+    "Filename 大小写规则：VFS 键全小写，原 NDF 路径混合大小写且全部命中；引擎/打包工具是否不区分大小写、新文件是否必须匹配原始大小写未知。",
+    "40 个未引用/孤儿相关数据（9 个零入边 TSoundDescriptor：1 dialogue + 8 motor）仍各有一个 TSoundStream；这些 stream 引用完整但无人触发。是否属于新批次/被删内容，未知。",
+    "同一个 TSoundStream 被多个事件同时触发时是同时播放多份还是互相打断/复用同一播放实例？共享 stream 是否意味着共享播放状态？TS-T8 只能覆盖 settings 侧，需专门的并发实验。"
+  ],
+  "dossier_author": "deep-soundstream",
+  "updated": "2026-12-21"
+}

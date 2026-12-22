@@ -1,0 +1,114 @@
+{
+  "class": "TFloatArmeArmureContainer",
+  "title_zh": "浮点武器-装甲系数容器（9×25 稀疏浮点矩阵）",
+  "status": "needs_user",
+  "confidence": "不确定",
+  "summary": "全库唯一的顶层对象 #113377，只声明 Values 一个属性：9 行×25 列 Float32 稀疏表（225 格，只有 0/0.2/0.3/0.8/1.0 五种值）。行键 0,1,2,3,5,6,7,8,9 与 TGameplayArmeArmureContainer 的 Arme 编码同域（缺 4 与 10–64），列 0–24 很像装甲 raw 档；但 0 个 ObjectReference 入边、没有 TSingleton 包装，也找不到消费者。结构完全实读；它到底是旧表、辅助系数还是未被使用的残留——未定，不能当第二张伤害表。",
+  "what_it_does": "它是 NDF 的一条独立顶层表对象（n.top_objects 成员，id #113377），类只声明 1 个属性 Values：MapList，9 个 UInt32 键各对 25 个 Float32，共 225 格。键集合 {0,1,2,3,5,6,7,8,9} 和 TGameplayArmeArmureContainer #112746（正式 Arme×装甲伤害表）的 Arme 行同一套编码（缺 4，也没有 10–64），列宽 25 又恰好等于 TGameplay 的 Arme=2 行；所以「行=Arme、列=BaseBlindage raw 0–24」是很强但未证的读法。若按这个轴读：HE 行 3 对列 5–24 恒为 0.3（正式表列 5 是 1.0）；KE 行 5–9 五行完全同形，列 3=1、列 4=0.2、列 5–24=1.0（正式表 AP1 在列 6 起就已是 0）；每一行的列 4 都是 0.2。它和 TGameplay 不是同一张表的子集：同 key×列 的 225 格里只有 89 格相等、136 格不同，不能互相替代。没有任何 NDF 引用链到它（0 入边；Values 仅数值，出边 0），当前 exe 里它没有 TSingleton 包装（TGameplay 有），静态找不出读它的消费者；旧 rd_mod 研究也只写「用途尚待完整确认，不能据其存在认定每次扣血均查两张表」。因此本档只能定「结构与数值」，语义/是否参与任何结算列为待测。",
+  "how_to_use": "它不在对象图里：全库 126,019 个对象的 ObjectReference 递归扫描中，指向 #113377 的边=0；它自己也只有数值 MapList、出边=0。所以从 /unit 的 Unit → Modules['Damage'] → TModuleSelector → Damage → Common → BlindageProperties → TArmorDescriptor 一路点不到它，也没有任何字段可以把一张表挂给某辆 T-34——clone 它只会得到一个无人引用的副本。只能把它当「独立全局表」直接打开/编辑唯一对象 #113377.Values（若引擎真读它，则对全库生效，且是否生效未证实）。正式的、社区已核对过的 Arme×装甲伤害倍率是另一张对象 TGameplayArmeArmureContainer #112746（65 行，64 行 30 列 + key2 行 25 列），不要改错表。读/写时按 key 找行（原始 MapList 顺序是 5,6,7,8,9,0,1,2,3，不是 0..9 升序），每行写满 25 个 Float32；不要按 65 行/30 列去构造。先按 tests 的 F1 用「改一格、比伤害」判它是否被读取，再决定要不要碰它。",
+  "key_fields": [
+    {
+      "name": "Values",
+      "type": "MapList（UInt32 → List<Float32>）",
+      "meaning": "类声明的唯一属性（属性 id 1420），也是 #113377 唯一写入的属性（fill 1/1）。9 个 UInt32 键 → 各 25 个 Float32，共 225 格。键集合 {0,1,2,3,5,6,7,8,9}（缺 4；10–64 也不在表里）；原始 MapList 迭代顺序是 [5,6,7,8,9,0,1,2,3]。键的取值和 TGameplayArmeArmureContainer 的 Arme 行同一套编码（0=小口径/缺省，1=重机枪，3=HE，5–9=KE AP1–5），行轴几乎可以确定是 Arme；25 列（0–24）最像 BaseBlindage raw 装甲列（TGameplay 的 Arme=2 行也正好 25 列），但列语义未证。数值只有 5 种：0、0.2、0.3、0.8、1.0。",
+      "typical": "行模式（列 0..24）：0=[0,0,1,1,.2,0×20]；1=[0,1,0,0,.2,0×20]；2=[0,0,0,0,.2,0×20]；3=[1,0,1,.8,.2,.3×20]；5–9 都是 [0,0,0,1,.2,1×20]（五行完全相同）。直方图：1.0×110、0×85、0.3×20、0.2×9、0.8×1；列 4 在每一行都是 0.2，0.3 只在行 3 的列 5–24，0.8 只在行 3 的列 3。",
+      "edit_tip": "先别改正式存档；在隔离副本里只改唯一对象 #113377.Values，绝不要顺手改 TGameplay #112746。按 key 找行（原始顺序 5 在 0 前面），每行必须写满 25 个 Float32；缺行/缺列会怎样未知，也不要试图补成 30 列或 65 行。要验证作用先做 tests F1（row3/col5 的 0.3 改 0.0，比较 HE 打 1 甲目标的掉血）。要按 Arme 调 AP1–5 就得五行一起改：它们目前数值相同但仍是 5 条独立行。0.2/0.3/0.8 是 Float32（0.20000000298…），比较要带容差。"
+    }
+  ],
+  "relations": {
+    "references": [],
+    "referenced_by": [],
+    "in_t34": "不在 T-34 链上：Unit_T34_85M #19914 → Modules['Damage'] selector #21116 → TModernWarfareDamageModuleDescriptor #34656 → Common #47511 → TBlindageProperties #59365 → 四向 TArmorDescriptor（Front #81262 raw7 / Sides #81198 raw6 / Rear #81199 raw5 / Top #81199 raw5）；这条对象链（乃至全库）没有任何字段指向 #113377。注意：正式的 TGameplayArmeArmureContainer #112746 同样是 0 入边（靠引擎按类型取），所以「不在对象图上」本身不能证明 TFloat 没被读——它同样不能证明被读。"
+  },
+  "pitfalls": [
+    "别和 TGameplayArmeArmureContainer #112746 混：后者才是 65 行×30 列（key2 行 25 列、1945 格）的正式 Arme×装甲伤害表，rd_mod 的 CLU 研究确认每次物理伤害查它；TFloat 只有 9 行×25 列（225 格），在 225 个同位置格里 136 格和正式表不同，不能互换或当子集。",
+    "「0 入边」不等于「没被用」：TGameplay 同样 0 入边却确被伤害代码按类型读取。反过来「表存在」也不等于被用：TFloat 在 exe 里没有 TSingleton 包装（TGameplay 有），也找不到消费者。两件事都没定论，别下绝对结论。",
+    "行顺序不是升序：原始 MapList 迭代是 5,6,7,8,9,0,1,2,3。按位置读会错行；必须按键（0–3,5–9）查。",
+    "稀疏且只覆盖一部分：缺 key 4，也缺 10–64；每行仅 25 列（0–24）。如果 `Values[arme][armor]` 那样直接下标，会越界/读错。缺失 key/列时回退到什么（0？1？TGameplay？崩溃？）完全没数据。",
+    "若列确实=BaseBlindage raw，它只覆盖 raw 0–24（卡面 0–20）；原版有 raw 25–34 的装甲描述符（卡面 21–30，包括在用 raw 25–27）。这些目标在本表里无列，别假设会被 clamp 到最后一列。",
+    "KE 行 5–9 是五行完全相同的值：它们不是共享对象，只是数值相同。只改一行只会改那一行；反过来改任意一行前先意识到另四行还保持原值，可能出现 AP1 与 AP5 行为不一致。",
+    "多数「1.0」不一定代表无修正：在不知道消费者公式前，不要把 1.0 当「原样通过」，也不要在 0.3/0.8 等位置套正式表的 AP/HE 公式。TGameplay 与 TFloat 在同行列上大量不同（例如 HE 行 col5：正式 1.0 vs TFloat 0.3；HMG 行 col2：正式 1.0 vs TFloat 0）。",
+    "0.2 在每一行都出现在列 4；0.3 只出现在 HE 行 3 的列 5–24；0.8 只在行 3 列 3；0 有 85 格。这个分布像是照某个「目标/装甲类别」写死的系数——但列语义未证，不要把它当已解出的「特殊装甲档」表。",
+    "旧文档 docs/NDF_WEAPONS.md 说 TGameplay「第 62 行只有 25 列」是错的：本库实读 25 列的是 key=2（该文档整体还是把 TGameplay 当 1 个实例、语义未定）。别名/行号不要照抄。",
+    "这是顶层对象（n.top_objects 有 #113377），不是被引用对象；clone 它不会接到任何单位。编辑 #113377 若是全局表就会全库生效，务必隔离副本/备份，且先做 F1 判定是否被读。",
+    "当前 exe 是 2026 年的 FE70E785… 版本；rd_mod 的地址（如 A9E380、CFA2A1）是在 5eaa6d61… 的旧版 exe 上得到的，不能直接套到本 exe 的地址上。语义引用可以，地址不行。",
+    "没有 `TSingleton<TFloatArmeArmureContainer>` 这个 RTTI 字符串，不等于它一定被弃用：引擎也可能按类型注册或经 NDF 动态查找。只能写「未找到消费者/未证实」，不能写「已确认废弃」。",
+    "「Float」到底指浮点还是别的（浮点版/预览版/旧版）没有资料；不要根据类名造故事，也不要把它写进 /unit 的「伤害矩阵」说明里去冒充正式表。"
+  ],
+  "evidence": [
+    "数据计数：data/ndf/everything.ndfbin 共 126,019 个对象、375 个类、1,996 个属性声明；TFloatArmeArmureContainer 恰 1 个实例 = #113377；schema_reference.objects=1，唯一属性 Values（MapList），used 1/1、fill 1.0、samples=MapList[9]。类 id 238，Values 属性 id 1420。",
+    "对象实读：TFloatArmeArmureContainer #113377 只有 1 个属性 #1420=Values；MapList 9 个 pair（key 类型 UInt32），原始迭代顺序 [5,6,7,8,9,0,1,2,3]；每个 value 为 List，元素类型 Float32，长度全部 25（9×25=225 格）。",
+    "取值直方图（225 格）：1.0×110、0.0×85、0.3×20、0.2×9、0.8×1。逐行：0=[0,0,1,1,.2,0×20]；1=[0,1,0,0,.2,0×20]；2=[0,0,0,0,.2,0×20]；3=[1,0,1,.8,.2,.3×20]；5、6、7、8、9 均=[0,0,0,1,.2,1×20]。5 个不同行模式。",
+    "引用扫描：对 126,019 个对象的全部 ObjectReference（递归进 List/MapList）扫描，指向 #113377 的入边=0；#113377 的 Values 全是数值，出边=0。它和 TGameplay #112746 都在 n.top_objects（顶层对象）集合里。",
+    "同轴对照（实读 TGameplay #112746）：65 个 key（0–64），key=2 行 25 列、其余 64 行 30 列（合计 1,945 格）。TFloat 只含 key 0–3,5–9、列 0–24。对两者都存在的 225 个 key×列位置，89 格相等、136 格不同。差异例：key5 col3 1.0 vs 2.0；key5 col4 0.2 vs 2.0；key5 col6 1.0 vs 0.0；key0 col3 1.0 vs 0.1；key0 col4 0.2 vs 1.0；key1 col2 0.0 vs 1.0；key3 col5 0.3 vs 1.0。",
+    "TAmmunition 对照（本库 2,092 个 TAmmunition）：1,634 个有 Arme 字段、458 个缺字段；显式 Arme 的取值与前 10 个 key 的计数：1→37、3→969、4→3、5→14、6→43、7→26、8→18、9→8，显式 0 与 2 均 0 个。TFloat 的 9 个 key（0–3,5–9）覆盖了所有这些低 Arme 值，只缺 key4（有 3 个弹药显式 Arme=4）。0 可能对应 458 个缺 Arme 的弹药，但未证实。",
+    "T-34 实链（与 TArmorDescriptor 档一致）：Unit_T34_85M #19914 → Modules['Damage'] selector #21116 → TModernWarfareDamageModuleDescriptor #34656 → TModernWarfareCommonDamageDescriptor #47511 → TBlindageProperties #59365 → Front #81262(raw7)/Sides #81198(raw6)/Rear #81199(raw5)/Top #81199(raw5)。链上任何对象的任何字段都不指向 #113377。",
+    "本机 exe 只读检查（D:/Program Files/Epic Games/WargameRedDragon/WarGame3.exe，30,103,040 B，sha256 FE70E785B8961A4F579F49111D3F319863ACE0170395471C984591B50482ECDE，与 data/orig/WarGame3.exe.orig 一致）：ASCII 串 TFloatArmeArmureContainer 共 3 次（.rdata 名称串 VA 0x19a8760 一次、RTTI 两次）；RTTI 里有 `.?AVTFloatArmeArmureContainer@IA@Eugen@@`，但没有 `TSingleton<…TFloat…>`；TGameplay 侧有 `.?AV?$TSingleton@VTGameplayArmeArmureContainer@IA@Eugen@@$0A@@Meta@Eugen@@`。代码中引用 0x19a8760 的唯一处是 0xaa47a4（位于 0xaa4740 的 NDF 惰性包装构造里），0x19a877c（TGameplay）在 0xaa4cc0 里；两者都是通用 NDF 注册/包装，不是伤害调用。",
+    "当前 exe 的静态追查只到「NDF 包装/注册」层，没有找到读取 #113377.Values 的消费者；对 TFloat 的包装 getter（0xaa7830）只有一个调用者（0xaa7a50，注册器内），而不是伤害代码。rd_mod 对旧版 exe（5eaa6d61…）的研究也只是记录「另有 TFloat，9行×25列，用途尚待完整确认，不能据其存在认定每次扣血均查两张表」。",
+    "归档 RTTI dump archive/shelved/reverse_engineering/re_rtti.txt L7024–7026 与此一致：TFloatArmeArmureContainer 之后紧跟 TGameplayArmeArmureContainer 和 TSingleton<TGameplayArmeArmureContainer>，但没有 TSingleton<TFloat…>。同批姊妹档 data/modules/deep/TGameplayArmeArmureContainer.json（deep-gameplayarmearmour，2026-12-22）也独立复核：key 都是 UInt32；TFloat 225 格中 89 同/136 不同、0 入 0 出、无 TSingleton；其 relations.comparison_tfloat 引用了本档。",
+    "rd_mod 研究原文（旧版 exe，仅语义可参考）：DATA_MODEL.md L180–184 —「原生伤害记录会以 Arme 和目标内部装甲档查表…TGameplayArmeArmureContainer：65行，多数30列…另有 TFloatArmeArmureContainer（9行×25列），用途尚待完整确认，不能据其存在认定每次扣血均查两张表」；CLU_DAMAGE_RESEARCH.md L40–56 — 实际物理伤害用 Arme 和命中方向装甲档查全局表（A9E380）；WEAPON_TARGET_SYSTEM.md L189–190 —「毁伤：Arme与命中方向装甲档查TGameplayArmeArmureContainer」。",
+    "社区文档没有 TFloat 的记载：WGRD Toolkit weapons.md 只写 Arme=damage family、PhysicalDamages 是 armor table 之前的基础伤害、armor table 影响最终伤害；units.md 的 BaseBlindage=Protection rating；Internal Values Manual 的 BaseBlindage 节只讲 1–4 / 5–34=AV+4；均未提 TFloat 或第二张表。web_search 对 TFloatArmeArmureContainer / TGameplayArmeArmureContainer / ArmeArmure 无有效公开结果。",
+    "旧浅层 docs/NDF_WEAPONS.md L288 对 TGameplay 行的描述有误：「第 62 行只有 25 列」——本库实读 key=2 行才是 25 列，key=62 是 30 列（长度表：仅 key2=25，其余 64 行=30）。"
+  ],
+  "sources": [
+    "docs/modules/DEEP_PLAN.md §2（深度档案规格）",
+    "data/reports/schema_reference.json › TFloatArmeArmureContainer（对象 1、Values MapList、samples MapList[9]）",
+    "data/reports/schema_reference.json › TGameplayArmeArmureContainer（对象 1、Values MapList[65]）",
+    "docs/NDF_WEAPONS.md L288（TGameplay 65 行/锯齿/语义未定；其中「第 62 行 25 列」与本库实读不符）",
+    "docs/UNIT_SCHEMA.md L551–552（两类的 objects/fields 概览）",
+    "docs/modules/02-defense.md（BaseBlindage 列号、TBlindageProperties→TArmorDescriptor）",
+    "data/modules/deep/TArmorDescriptor.json（BaseBlindage raw 2/3/4 特殊档、TGameplay 对照）",
+    "archive/research/rd_mod-src/development/docs/DATA_MODEL.md L180–184（TGameplay 是正式伤害表；TFloat 9×25 用途待确认）",
+    "archive/research/rd_mod-src/development/docs/CLU_DAMAGE_RESEARCH.md L32–56（Arme×装甲档查全局表；TFloat 只确认存在）",
+    "archive/research/rd_mod-src/development/docs/WEAPON_TARGET_SYSTEM.md L189–190（毁伤查 TGameplayArmeArmureContainer）",
+    "archive/shelved/reverse_engineering/re_rtti.txt L7024–7026（TFloat 后紧跟 TGameplay 与 TSingleton<TGameplay…>；无 TFloat 的 TSingleton）",
+    "data/modules/deep/TGameplayArmeArmureContainer.json（同批姊妹档，2026-12-22；对照节引用本档并独立复核 89/136、UInt32 key）",
+    "archive/research/WGRD-Mod-Toolkit-src/Mod-SDK-Public/src/content/docs/parameters/weapons.md L21–33（Arme / PhysicalDamages / armor table）",
+    "archive/research/WGRD-Mod-Toolkit-src/Mod-SDK-Public/src/content/docs/parameters/units.md L18–33（Health and armor）",
+    "archive/research/WGRD-Mod-Toolkit-src/Mod-SDK-Public/src/content/docs/parameters/values-and-ownership.md（Unset 与 0/False 不同）",
+    "https://github.com/ResidentMario/wargame/blob/master/Wargame_Internal_Values_Manual.tex（BaseBlindage 1–4 / 5–34；未提 TFloat）",
+    "https://wargame.fandom.com/wiki/Damage（社区 AP×装甲公式；未提 TFloat）",
+    "https://steamcommunity.com/app/251060/discussions/0/1698293255133608347（How does armor work?；未提 TFloat）",
+    "本机只读静态检查：D:/Program Files/Epic Games/WargameRedDragon/WarGame3.exe（sha256 FE70E785…，同 data/orig/WarGame3.exe.orig）的 RTTI/字符串/反汇编",
+    "web_search / grep 关键词：TFloatArmeArmureContainer、TGameplayArmeArmureContainer、ArmeArmure、FloatArme、Armure（未找到 TFloat 语义资料）"
+  ],
+  "tests": [
+    {
+      "id": "F1",
+      "status": "not_run",
+      "what": "隔离副本只改 #113377.Values：把 key=3（HE）行 col=5 的 0.3 改为 0.0（TGameplay 同行列=1.0，可明显区分乘算）。用任一 Arme=3 的 HE 弹药，射击一个受击面 BaseBlindage=5（卡面 1 甲；例如 T-34 的 #81199 面）的目标，记录每发 HP 损失/击杀弹数，与原版对照。若 TFloat 被当作倍率读，伤害应明显下降（0.3→0 或按比例）；若完全无变化，至少物理伤害不读它。再还原，另做 key=5（KE AP1）col=5 1.0→0.0 的对照（找任一 Arme=5 弹药打同目标）。",
+      "result": "not_run；待 lead 统一测试通道（子 Agent 不启动游戏）。"
+    },
+    {
+      "id": "F2",
+      "status": "not_run",
+      "what": "整体清零探测：隔离副本里把 #113377 的 225 格全部写 0.0（TGameplay 不动），跑一次混合部队战斗（含小口径、HMG、HE、KE5–9 各自打不同类型目标），与原版逐项比较 HP 伤害、压制、目标可被选中/可被攻击的资格。若所有弹药的伤害都与原版相同 → 强提示 TFloat 在当前 exe 不参与这些结算；若某些武器归零/变化 → 说明存在读它的路径，再按 F1 逐格定位。高危，需备份并用隔离副本。",
+      "result": "not_run。"
+    },
+    {
+      "id": "F3",
+      "status": "not_run",
+      "what": "缺失行/列与额外行的容错：在隔离副本给 #113377 增加 key=4 的一行（25 个 1.0）或把某行补到 30 列，观察载入是否报错、是否改变 Arme=4 的 3 个弹药/其它弹药的伤害或压制（并检查日志/菜单是否崩溃）。另可用 raw 装甲 25+（如 #84729 raw25）的目标看 25 列之外的列是否被读成 0/最后一列/越界。",
+      "result": "not_run。仅在隔离副本做；无样本可推默认行为。"
+    },
+    {
+      "id": "F4",
+      "status": "not_run",
+      "what": "对照组验证「0 入边不代表没被按类型读」：不改 TFloat，而把 TGameplay #112746 的 HE 行 col=6（raw6/卡面2）0.4 改 0.0，用 HE 打 2 甲目标；确认当前 exe 的伤害确实走 TGameplay。这是 F1/F2 的阳性对照，也可修正旧版地址/版本差异带来的不确定性。",
+      "result": "not_run。"
+    }
+  ],
+  "open_questions": [
+    "列 0–24 到底是什么？最像 BaseBlindage raw 装甲列（与 TGameplay key2 行同宽 25，且类名含 Arme/Armure），但没有任何注释/社区/代码证实；也可能是另一类「目标分类」列。",
+    "TFloat 有没有消费者？当前 exe 无 TSingleton 包装、无 NDF 引用、找不到读取 Values 的代码；是旧版遗留、未启用数据，还是按类型动态查找，没有证据。",
+    "若被读，它与 TGameplay 怎么组合：第二乘数？保底/最低伤害？只对某些目标类/武器类？还是 UI 预览表？",
+    "缺 key 4 / 10–64 与缺列 25–29 时会返回什么（0/1.0/回落 TGameplay/越界）？原版表为何恰好只覆盖这 9 行（是否只针对有 PhysicalDamages 的低 Arme 段）。",
+    "为什么 KE 行 5–9 完全相同（复制/占位/旧版遗留）？为什么所有行列 4 都是 0.2？如果列是装甲 raw 4=车辆 0 甲，这个 0.2 意味着什么？",
+    "458 个没有 Arme 字段的 TAmmunition 是否默认用 row 0（小口径）？若默认不是 0，TFloat 的 row0 就没有已知对应物。",
+    "原始 MapList 的键顺序 [5,6,7,8,9,0,1,2,3] 是否有含义（如添加顺序/旧版残留），还是 map 无序存储；按 key 查应当无影响。",
+    "「Float」的命名来源/是否代表浮点版、旧版、预览版；找不到任何说明。",
+    "旧文档 NDF_WEAPONS.md 的「第62行25列」是笔误（实测 key2）还是来自别的版本？这与 TFloat 无关，但同属该表系列，建议 TGameplay 档一并更正。"
+  ],
+  "dossier_author": "deep-floatarmearmour",
+  "updated": "2026-12-22"
+}

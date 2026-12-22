@@ -1,0 +1,382 @@
+{
+  "class": "TMouvementHandler_BarycentreModuleDescriptor",
+  "title_zh": "移动处理器·重心模块描述符（UnitBarycentre 的控制器空壳 / 坐标平均）",
+  "status": "needs_user",
+  "confidence": "确定",
+  "confidence_note": "结构/计数/唯一实例/字段值/引用/EXPR/BFS/全库分布：2026-12-22 对 data/ndf/everything.ndfbin (1,578,004 B，SHA-256 6B82…C2C8) 只读重算，确定。原生类 RTTI 继承、vtable 规模与“取坐标平均”的算术：WarGame3.exe 只读静态检查（字符串 + RTTI + capstone 反汇编），是可复核事实，但不是运行验证。运行期创建时机、跟随列表的填充、实际游戏表现未测（tests 全部 not_run）。",
+  "summary": "UnitBarycentre（TUniteDescriptorBarycentre #114238）专用的“重心”移动处理器描述符：全库只有 1 个实例 #114242，只有 1 个属性 ControllerName='MouvementHandlerController'，没有任何速度、加速度、转向数值。它由 #114238.Modules['MouvementHandler']（Modules[3]）直接引用，不经 TModuleSelector；原生 TMouvementHandler_Barycentre 的静态代码把列表成员坐标的 x/y/z 取算术平均作为该单位位置（不是 NDF 字段）。UnitBarycentre 不在 TAllUnits、0 入边，只由 EXPR 名 $/GFX/Everything/Descriptor_Unit_UnitBarycentre 暴露。",
+  "what_it_does": "它是 `MouvementHandlerController` 的“重心/质心”实现：NDF 描述符只有 TableString 分派名 `ControllerName='MouvementHandlerController'`，没有 Maxspeed、MaxAcceleration、TempsDemiTour、Mass 等任何数值，也没有 ObjectReference 出边。唯一实例 #114242 只出现在 `TUniteDescriptorBarycentre #114238.Modules[3]`（键 `MouvementHandler`，直挂，无 TModuleSelector）这一条入边上；该单位另有 Flags #114239 [97]、Position #114240、ApparenceModel #114241 三个槽，全库 1 个、0 入边、top=True、EXPR 路径 `$/GFX/Everything/Descriptor_Unit_UnitBarycentre`，不在 TAllUnits.PlayableUnits 的 2,225 项中。\n\n原生侧（WarGame3.exe 只读）：`TMouvementHandler_Barycentre : TMouvementHandler : TModuleInstance`，描述符 `TMouvementHandler_BarycentreModuleDescriptor : TMouvementHandlerDescriptor : TModuleDescriptor`；实例 vtable 0x19AE694（连续 39 个 .text 指针，基类 0x19ADD90 为 28 个）。vtable[33]（0-based）= 0xB2A180：遍历 this+0x160 的容器，对每个成员从 `[成员+0xE4]` 所指结构读 +0x30/+0x34/+0x38 三个 float 累加（若 +0x164 非空且谓词 0xA77520 为真则跳过），再除以计数 edi，得到 (Σx/N, Σy/N, Σz/N)，最后交给 0xB23780。vtable[11]=0xB2A650 从输入数组里按 id 0x2D/0x2E 取两个条目写 this+0x160/+0x164 并清 +0x168；vtable[19]=0xB2A160 清 this+0x160。按这段算术，这个 handler 的作用是让一个位置等于一组单位位置的算术平均，即名字里的 barycentre（重心）；该静态读法未进游戏验证。\n\n旁证（EXE 字符串与 RTTI）：`CreateUniteBarycentre`、`ChangeListUnitToFollow`、`ComputeBarycentreForUnitList`、单位标签 `UniteBarycentre`、`TVariableUnitGroup`（ScriptLD）与 `TSingleton<…TBaseUniteListWithEvent<TUniteBarycentre, OnKilledEvent>>`。它们说明另有一条脚本/动态运行时路线在创建和操作 `TUniteBarycentre`。\n\n它不是普通单位的移动表：全库 559 个 `ControllerName='MouvementHandlerController'` 的 TModuleSelector 的 Default 只指向 Airplane 279 / Land 211 / Helicopter 69，0 个指向本类；本类和 GuidedMissile（360 弹直挂）是仅有的两条非 selector 直挂路线。T-34 #19914 走 Land #36088，与其无交集。",
+  "how_to_use": "① 先定用途——不是可调机动表。普通单位机动用 TMouvementHandlerLandVehicleDescriptor / Helicopter / Airplane（经 TModuleSelector，ControllerName 均为 'MouvementHandlerController'）；导弹用 TMouvementHandler_GuidedMissileDescriptor（直挂 360 弹）。本类只服务 UnitBarycentre：它是 1 个实例的控制器空壳 + 原生坐标平均，没有任何 NDF 数值可设。\n② 打开：`python core\\ndf_explore.py object 114238 --depth 1` 或 object 114242；或在 data/ndf/everything.ndfbin 按 class_id 276 / id 查。它在 TAllUnits（2,225 项）与 data/editor/project.json 都没有条目，所以 /unit 的单位列表和当前编辑器 project 里找不到它；它只是 EXPR 命名根 $/GFX/Everything/Descriptor_Unit_UnitBarycentre。\n③ 能改的字段：严格 schema 下只有 ControllerName（prop_id 1587，TableString，1/1 填充）；原版值唯一且应保持 'MouvementHandlerController'。不要原地改/删；没有同类的第二个合法取值可参考。想加 Maxspeed 等字段会被 schema 拒绝，更不会产生运动。\n④ 要调重心行为只能走 native/脚本层：EXE 字符串显示 TVariableUnitGroup.CreateUniteBarycentre、TUniteBarycentre.ChangeListUnitToFollow 等（实际脚本调用未找到，见 open_questions）。NDF 里既没有跟随列表字段，也没有排除对象字段。\n⑤ 克隆/接线：先备份，再克隆 #114242，只把 #114238.Modules[3]（键 'MouvementHandler'）改指克隆；不要给普通 T-34/导弹加它（0 个 selector 指向它，TUniteBarycentre 的运行时依赖也未知）。#114238 自身 0 入边、靠 EXPR 名发现：克隆 #114238 不会自动注册第二个名字，除非确认引擎/脚本会按新名或新引用取它；唯一活跃模板是 #114238。\n⑥ 其它模块要一起看：UnitBarycentre 只有 4 个槽 — Flags #114239 [97] / Position #114240 → GfxDescriptorPorteur #18535 / ApparenceModel #114241 → TGfxDescriptor #113507 'GfxFeedbackPrincipal_Batiment' / MouvementHandler #114242。改外形走 ApparenceModel 或 GfxDescriptor；改 Flags / Position 也不是本类。\n⑦ 实验前备份 everything.ndfbin 或只改副本；按 tests 的 BARY-T1..T6 做。",
+  "key_fields": [
+    {
+      "name": "ControllerName",
+      "prop_id": 1587,
+      "type": "TableString",
+      "required": true,
+      "fill": "1/1（100%）",
+      "meaning": "模块控制器分派名（字符串）。本类唯一声明属性；值 'MouvementHandlerController'（STRG #10434；全库 1,192 个对象写同一串）。它说明这个描述符应交给移动处理器 controller，而不是直接指向另一个对象；与父单位 Modules 的槽键 'MouvementHandler' 不是同一个概念。本类无 ObjectReference 出边，该字段也不是引用。",
+      "typical": "1/1 = 'MouvementHandlerController'；无其它原版值。",
+      "edit_tip": "保持原值；克隆后也不要改。删除或换成不存在的 controller 名可能让该模块在分派时找不到实现（未测）。本类没有可调数值；想调速度/加速度/转向请换用正确的 handler 类，而不是改这个串。"
+    }
+  ],
+  "relations": {
+    "references": [],
+    "references_note": "没有声明 ObjectReference 字段；唯一字段 ControllerName 是 TableString（非引用）。",
+    "referenced_by": [
+      "TUniteDescriptorBarycentre #114238.Modules[3] key='MouvementHandler' → #114242：全库唯一入边（1 条 / 1 个源，ObjectReference 直挂，无 TModuleSelector）。",
+      "父对象 #114238 自身 0 入边、top=True，EXPR 路径 $/GFX/Everything/Descriptor_Unit_UnitBarycentre；不在 TAllUnits.PlayableUnits（2,225 项）；不在 data/editor/project.json。",
+      "全库 4,846 个单位根（2,204 TUniteAuSolDescriptor + 2,641 TUniteDescriptor + 1 TUniteDescriptorBarycentre）中只有 #114238 可沿 ObjectReference 到达 #114242；#114242 只被 #114238 的 7 对象闭包包含。",
+      "0/559 个 MouvementHandlerController selector 指向本类（559 个 Default → Airplane 279 / Land 211 / Helicopter 69）。"
+    ],
+    "in_t34": "不在 T-34 链上。T-34 #19914 → Modules['MouvementHandler'] → TModuleSelector #22640 → TMouvementHandlerLandVehicleDescriptor #36088。T-34 的 295 对象闭包不含 #114238/#114242；本类只出现在 UnitBarycentre #114238 的 7 对象闭包中。",
+    "logical_companions": [
+      "TUniteDescriptorBarycentre #114238（NDF 唯一实例，class_id 275，top=True，EXPR 名 Descriptor_Unit_UnitBarycentre；5 字段：DescriptorId、Modules[4]、_ShortDatabaseName、ClassNameForDebug、GfxDescriptorPorteur→#18535）。",
+      "TUniteBarycentre（原生运行时类；re_rtti 6598；继承 TBaseUnite；无 NDF 对象；应由脚本/引擎创建）。",
+      "TVariableUnitGroup（ScriptLD）与 TVariableUnitGroupManager / TVariableUnitGroupListener（RTTI）；EXE 字符串 CreateUniteBarycentre 位于 TVariableUnitGroup 的方法名区。",
+      "TSingleton<TPoolAllocation<TBaseUniteListWithEvent<TUniteBarycentre, OnKilledEvent>>>（re_rtti 7887；全局 barycentre 单位列表单例）。",
+      "TUniteDescriptorBarycentre 的另 3 个模块：TFlagsModuleDescriptor #114239 [97]、TPositionModuleDescriptor #114240（GfxDescriptorPorteur→#18535，PorteurMustBeVisible=True）、TApparenceModelModuleDescriptor #114241（GfxDescriptor→#113507 'GfxFeedbackPrincipal_Batiment'）。",
+      "TMouvementHandler_GuidedMissileDescriptor：同为 MouvementHandlerController 的直挂 ObjectReference 特例（360 弹）；559 个 selector 之外的另一个直挂描述符类。"
+    ]
+  },
+  "family_comparison": [
+    {
+      "class": "TMouvementHandlerLandVehicleDescriptor",
+      "instances": 211,
+      "declared_props": 10,
+      "attach": "TModuleSelector.Default（211 个 selector）",
+      "has_numeric_tunables": true,
+      "note": "陆/步/舰 Maxspeed、MaxAcceleration、MaxDeceleration、TempsDemiTour、UnitMovingType、SpeedBonusOnRoad、…"
+    },
+    {
+      "class": "TMouvementHandlerHelicopterDescriptor",
+      "instances": 69,
+      "declared_props": 16,
+      "attach": "TModuleSelector.Default（69）",
+      "has_numeric_tunables": true,
+      "note": "Maxspeed、UpwardSpeed、CyclicManoeuvrability、GFactorLimit、Mass、…"
+    },
+    {
+      "class": "TMouvementHandlerAirplaneDescriptor",
+      "instances": 279,
+      "declared_props": 12,
+      "attach": "TModuleSelector.Default（279）",
+      "has_numeric_tunables": true,
+      "note": "Maxspeed、FlyingAltitude、MinimalAltitude、PhysicsConfiguration→TAirplanePhysicsConfiguration、…"
+    },
+    {
+      "class": "TMouvementHandler_GuidedMissileDescriptor",
+      "instances": 73,
+      "declared_props": 15,
+      "attach": "TUniteDescriptor.Modules['MouvementHandler'] 直挂（360 枚 Missile_*）",
+      "has_numeric_tunables": true,
+      "note": "Maxspeed、MaxAcceleration、AutoGyr、RangeChaos、失控扰动、FX token"
+    },
+    {
+      "class": "TMouvementHandler_BarycentreModuleDescriptor",
+      "instances": 1,
+      "declared_props": 1,
+      "attach": "TUniteDescriptorBarycentre #114238.Modules['MouvementHandler'] 直挂（1 条）",
+      "has_numeric_tunables": false,
+      "note": "仅 ControllerName；位置平均在 native 代码里"
+    }
+  ],
+  "instances": [
+    {
+      "id": 114242,
+      "class": "TMouvementHandler_BarycentreModuleDescriptor",
+      "class_id": 276,
+      "top": false,
+      "props_count": 1,
+      "props": {
+        "ControllerName": "MouvementHandlerController"
+      },
+      "incoming_refs": 1,
+      "incoming_from": [
+        "TUniteDescriptorBarycentre #114238.Modules[3]"
+      ],
+      "outgoing_object_refs": 0,
+      "has_identity_fields": false,
+      "note": "唯一实例；top=false；无 ClassNameForDebug / _ShortDatabaseName / DescriptorId。"
+    }
+  ],
+  "coverage": {
+    "class_id": 276,
+    "instances": 1,
+    "declared_properties": 1,
+    "fill": "1/1 × 1/1 = 100%",
+    "id_range": [
+      114242,
+      114242
+    ],
+    "object_reference_out": 0,
+    "incoming_reference_edges": 1,
+    "incoming_reference_sources": 1,
+    "selector_targets": 0,
+    "unit_roots_reaching": 1,
+    "all_unit_roots": 4846,
+    "unit_root_class_breakdown": {
+      "TUniteAuSolDescriptor": 2204,
+      "TUniteDescriptor": 2641,
+      "TUniteDescriptorBarycentre": 1
+    },
+    "all_tunit_descriptor": 2641,
+    "barycentre_root_bfs_objects": 7,
+    "tallunits_contains": false,
+    "editor_project_contains": false,
+    "expr_path": "$/GFX/Everything/Descriptor_Unit_UnitBarycentre",
+    "all_objects_with_controller_name_MouvementHandlerController": 1192,
+    "controller_name_breakdown": {
+      "TModuleSelector": 559,
+      "TMouvementHandlerLandVehicleDescriptor": 211,
+      "TMouvementHandlerHelicopterDescriptor": 69,
+      "TMouvementHandlerAirplaneDescriptor": 279,
+      "TMouvementHandler_GuidedMissileDescriptor": 73,
+      "TMouvementHandler_BarycentreModuleDescriptor": 1
+    }
+  },
+  "distribution": {
+    "ControllerName": {
+      "MouvementHandlerController": 1
+    },
+    "fill_by_property": {
+      "ControllerName": "1/1"
+    },
+    "by_inbound_source": {
+      "TUniteDescriptorBarycentre.Modules": 1
+    },
+    "by_selector": {
+      "0 个 selector；100% 直挂": 1
+    },
+    "module_slot_index": 3,
+    "module_slot_key": "MouvementHandler",
+    "parent_class_counts": {
+      "TUniteDescriptorBarycentre": 1
+    }
+  },
+  "unit_barycentre": {
+    "id": 114238,
+    "class": "TUniteDescriptorBarycentre",
+    "class_id": 275,
+    "top": true,
+    "inbound_refs": 0,
+    "short_database_name": "Descriptor_Unit_UnitBarycentre",
+    "class_name_for_debug": "UnitBarycentre",
+    "descriptor_id_hex": "0000000000000000000000000f000000",
+    "expr": "$/GFX/Everything/Descriptor_Unit_UnitBarycentre",
+    "gfx_descriptor_porteur": {
+      "id": 18535,
+      "class": "TGfxDescriptorPorteur",
+      "short": "GfxPorteurBatiment",
+      "PlaqueSurLeSol": true,
+      "CreeSoundSlot": true
+    },
+    "modules": [
+      {
+        "index": 0,
+        "key": "Flags",
+        "target": 114239,
+        "target_class": "TFlagsModuleDescriptor",
+        "props": {
+          "ControllerName": "FlagsController",
+          "InitialFlagSet": [
+            97
+          ]
+        }
+      },
+      {
+        "index": 1,
+        "key": "Position",
+        "target": 114240,
+        "target_class": "TPositionModuleDescriptor",
+        "props": {
+          "ControllerName": "PositionController",
+          "GfxDescriptorPorteur": 18535,
+          "PorteurMustBeVisible": true
+        }
+      },
+      {
+        "index": 2,
+        "key": "ApparenceModel",
+        "target": 114241,
+        "target_class": "TApparenceModelModuleDescriptor",
+        "props": {
+          "ControllerName": "MainApparenceController",
+          "GfxDescriptor": 113507
+        }
+      },
+      {
+        "index": 3,
+        "key": "MouvementHandler",
+        "target": 114242,
+        "target_class": "TMouvementHandler_BarycentreModuleDescriptor",
+        "props": {
+          "ControllerName": "MouvementHandlerController"
+        }
+      }
+    ],
+    "bfs_ids": [
+      18535,
+      113507,
+      114238,
+      114239,
+      114240,
+      114241,
+      114242
+    ],
+    "gfx_descriptor_113507": {
+      "class": "TGfxDescriptor",
+      "short": "GfxFeedbackPrincipal_Batiment",
+      "props": [
+        "_ShortDatabaseName"
+      ]
+    },
+    "notes": "无 TTypeUnit / Experience / Scanner / Damage / Fuel 模块；不在 TAllUnits.PlayableUnits（2,225 项）。TUniteDescriptorBarycentre 是 375 个 NDF 类里独立的一类，不可与 TUniteDescriptor 混为一谈。"
+  },
+  "native_evidence": {
+    "binary": "D:\\Program Files\\Epic Games\\WargameRedDragon\\WarGame3.exe (30,103,040 bytes; 只读静态检查，未启动游戏)",
+    "rtti": [
+      "archive/shelved/reverse_engineering/re_rtti.txt L7351: .?AVTMouvementHandler_Barycentre@IA@Eugen@@",
+      "同文件 L7352: .?AVTMouvementHandler_BarycentreModuleDescriptor@IA@Eugen@@；L6598: TUniteBarycentre；L7872: TUniteDescriptorBarycentre；L7873/L7886/L7887: TBaseUniteListWithEvent<TUniteBarycentre,OnKilledEvent> 及其 pool/singleton",
+      "解析 COL/CHD：TMouvementHandler_Barycentre → TMouvementHandler → TModuleInstance；TMouvementHandler_BarycentreModuleDescriptor → TMouvementHandlerDescriptor → TModuleDescriptor → TBaseClass → …",
+      "vtable：实例 0x19AE694 起 39 个 .text 指针（基类 TMouvementHandler 0x19ADD90 = 28）；描述符 0x19AE734 起 21 个（基类 TMouvementHandlerDescriptor 0x19ADD38 = 19）"
+    ],
+    "vtable_slots_0based": {
+      "11": "0xB2A650 — 调基类 0xB22BF0；随后扫描输入数组（[arg+8] 指针，[arg+0xC] 计数，元素 0xB4 字节）找 dword0==0x2D / 0x2E 且 dword4==-1 的条目，把 entry+8 写入 this+0x160 / this+0x164，并清 this+0x168。",
+      "19": "0xB2A160 — 调基类 0xB08D90，然后 this+0x160=0。",
+      "33": "0xB2A180 — 坐标平均，见 centroid_code（ret 8）。"
+    },
+    "centroid_code": {
+      "function": "0xB2A180 (instance vtable[33], 0-based, ret 8)",
+      "reads": "this+0x160 容器；对每个迭代成员取 [成员+0xE4] & ~3 所指结构，累加 +0x30 / +0x34 / +0x38 三个 float；若 this+0x164 != 0，先用 0xA77520(成员, this+0x164) 判定，为真则跳过该成员；另调用 0xA765F0 复制 +0x3C/+0x40/+0x44 三元组到栈（不在 x/y/z 累加路径上，用途未确认）。",
+      "compute": "xmm 累加三个 float；edi = 计入的成员数；edi==0 直接返回；把计数转 double/float 相除；把计数写入 this+0x168；用 0x9919C0/0x991A30 组一个临时结构，最后调 0xB23780（ecx=该虚方法的第一个参数对象）。",
+      "formula": "(Σ x_i/N, Σ y_i/N, Σ z_i/N)",
+      "confidence": "静态反汇编；把这三个 float 称为 position/centroid 是根据偏移模式与类名推断，未运行验证。"
+    },
+    "python_binding_strings": [
+      "0x1DAFFE0 'CreateUniteBarycentre' — 在 TVariableUnitGroup 的方法名簇里（0x1D...；该簇末有 'TVariableUnitGroup' 字符串）；推断为 TVariableUnitGroup 的 Python 方法，未核对签名。",
+      "0x1DAF634 'ChangeListUnitToFollow' — 与 'TUniteBarycentre' 相邻出现；推断为 TUniteBarycentre 的 Python 方法，未核对签名。",
+      "0x1DA3AC0 'ComputeBarycentreForUnitList' — 附近是 ReinitHud/CreateHudElements 等界面方法名；推断为 HUD/界面侧方法。",
+      "0x199BC68 / 0x1D95F5C 'UniteBarycentre' — 单位 flag/名称字符串簇中出现；可能对应 #114239.InitialFlagSet=[97]（未证）。",
+      "0x1D69183 …TBaseUniteListWithEvent<TUniteBarycentre, OnKilledEvent> pool 的 mangled 名；与 L7887 的 TSINGLETON 对应。",
+      "已在 26 个出货 .xyz（Python 2.7 字节码容器）的 code objects 中搜索 Barycentre / CreateUniteBarycentre / ComputeBarycentreForUnitList：0 命中。"
+    ],
+    "not_done": "未运行游戏、未挂调试器、未做动态验证；未把 vtable slot 映射到源码函数名（无 PDB）。"
+  },
+  "conversions_and_formulas": {
+    "centroid_mean": {
+      "formula": "position ≈ (Σx_i/N, Σy_i/N, Σz_i/N)",
+      "source": "WarGame3.exe 0xB2A180 静态反汇编",
+      "note": "N = 未跳过成员数；N=0 直接返回、不写位置；+0x164 过滤谓词 0xA77520 的含义未定。未实机验证。"
+    },
+    "ndf_numeric_conversion": "本类没有 Float32，不涉及 raw/52、raw/74.2857 等换算；不要套用导弹/陆战 handler 的换算。"
+  },
+  "errata_checked": "E-001 / E-004 不适用于本类：声明字段只有 TableString ControllerName（STRG #10434），原始字节类型是 0x07，不是 0x09+0xAAAAAAAA 的 import 引用，也不是 TRAN 下标；本类无 TRAN/IMPR 字段。",
+  "prior_dossier_check": "旧浅档 docs/modules/04-move-sense.md 只写 4 个主移动 handler（Land/Helicopter/Airplane/GuidedMissile），未收录本类，故无矛盾。已有深档：TMouvementHandler_GuidedMissileDescriptor.md L56 提到 TUniteDescriptorBarycentre→本类直挂；TModuleSelector.md §2 说 MouvementHandlerController 559 个 selector 只到 Land 211 / Heli 69 / Airplane 279；TFlagsModuleDescriptor.md 记 #114239 [97] 仅 UnitBarycentre；TGfxDescriptor.md / TGfxDescriptorModifyLevelBuild.md 记 UnitBarycentre BFS 7 对象；TPositionModuleDescriptor.md 记 #114240 三属性；TGfxDescriptorPorteur.md 记 #18535 四入边；TApparenceModelModuleDescriptor.md 记 #114241 的 GfxDescriptor 支路 —— 本轮全部重算，吻合。",
+  "pitfalls": [
+    "三者别混：TMouvementHandler_BarycentreModuleDescriptor（本类，NDF 1 个对象 #114242）≠ TUniteDescriptorBarycentre（单位描述符 #114238，1 个）≠ TUniteBarycentre（原生运行时类，NDF 无对象）。",
+    "本类只有 ControllerName 一个字段；严格 schema 下不能再加 Maxspeed 等字段。实际位置平均在 native 代码里，NDF 没有可调数值。",
+    "不是所有 MouvementHandler 都走 selector：本类与 GuidedMissile 是直挂 ObjectReference；普通 Land/Heli/Airplane 才经 TModuleSelector。不要把 T-34 的 selector 三跳套到本类。",
+    "全库 559 个 MouvementHandlerController selector 的 Default 没有一个指向本类；0 个 selector 指向 GuidedMissile。",
+    "不要原样把本类挂给普通 T-34/导弹：没有 selector 引用它；该 handler 依赖 this+0x160 的列表（由 native/脚本填），普通单位不一定有；未测可能静止/崩溃。",
+    "ControllerName 是唯一可写字段；原版只取 'MouvementHandlerController'，改/删可能导致分派失败；没有替代原版值。",
+    "父对象 #114238 是 0 入边、top=True、只靠 EXPR 名发现；克隆 #114238 不会自动注册新名字。data/editor/project.json 与 TAllUnits 都不含它，/unit 项目列表看不到。",
+    "全库只有 1 个副本；但它是全局唯一模板/命名根，原地改仍会影响所有引用它的运行时。改前备份、优先 clone #114242 并把 Modules[3] 指过去。",
+    "别把 #18535（GfxDescriptorPorteur）或 #113507（TGfxDescriptor）当成本类出边：它们由 #114238/#114240/#114241 引用；#18535 还有 4 个入边（含 23 FOB Position #34306 和 TBaseUniteConstantes），原地改会波及 FOB。",
+    "UnitBarycentre 没有 TTypeUnit 模块、没有 ShowInMenu、不在 TAllUnits 与 deck；不要指望它在军械库/牌组出现。它只有 Flags/Position/ApparenceModel/MouvementHandler 4 个槽。",
+    "UnitBarycentre 的 Flags InitialFlagSet=[97] 仅它使用；#114238 0 入边；不要把这个 flag 当普通单位可用的位。",
+    "静态读法不是实机证据：0xB2A180 的“坐标平均”是反汇编推断；是否每帧、是否包含阵亡单位、+0x164 谓词、N=0 后的状态都不确定（tests 全 not_run）。",
+    "E-001 的 0x09+0xAAAAAAAA 误读不适用于本类（没有此类字段）；若在别处将本类的 ControllerName 当 TRAN 下标会出错。"
+  ],
+  "evidence": [
+    "全库重算（2026-12-22，data/ndf/everything.ndfbin 1,578,004 B，SHA-256 6B829A65C485346A03117F9074B1772198ACC3FC28195ABE923513B8799DC2C8；375 类 / 126,019 对象 / 1,996 属性）：TMouvementHandler_BarycentreModuleDescriptor = class_id 276，对象数 1；唯一实例 #114242，top=false，1 个属性 ControllerName=TableString 10434 'MouvementHandlerController'；填充 1/1 = 100%。",
+    "声明属性 1 个（ControllerName，prop_id 1587，TableString）；无 ObjectReference、数值、import 字段。ObjectReference 出边 0；E-001/E-004 不适用。",
+    "全库入边到 #114242 只有 1 条：#114238（TUniteDescriptorBarycentre，class_id 275）.Modules[3] key='MouvementHandler' → #114242（ObjectReference 直挂；无 TModuleSelector）。4 个 key 为 Flags / Position / ApparenceModel / MouvementHandler。",
+    "#114238：top=True、入边 0、_ShortDatabaseName='Descriptor_Unit_UnitBarycentre'、ClassNameForDebug='UnitBarycentre'、DescriptorId 原始 16 字节 0000000000000000000000000f000000、GfxDescriptorPorteur→#18535；解析 EXPR 得 #114238 → $/GFX/Everything/Descriptor_Unit_UnitBarycentre（EXPR 15,874 个命名 slot；IMPR 328）。",
+    "#114238 前向 BFS 7 个对象：#114238、#114239 TFlagsModuleDescriptor、#114240 TPositionModuleDescriptor、#114241 TApparenceModelModuleDescriptor、#114242 本类、#113507 TGfxDescriptor（GfxFeedbackPrincipal_Batiment）、#18535 TGfxDescriptorPorteur（GfxPorteurBatiment）。#114242 自己的闭包只有自身。",
+    "UnitBarycentre 不在 TAllUnits #18632.PlayableUnits（2,225 项）中，也不在 data/editor/project.json（UnitBarycentre / 114238 / 114242 均 0 命中）。",
+    "全库 4,846 个单位根（2,204 TUniteAuSolDescriptor + 2,641 TUniteDescriptor + 1 TUniteDescriptorBarycentre）里只有 #114238 可经 ObjectReference 到达 #114242。T-34 #19914 → selector #22640 → Land #36088，BFS 295 不含本类。",
+    "全库 ControllerName='MouvementHandlerController' 的对象 1,192 个：TModuleSelector 559 + Land 211 + Helicopter 69 + Airplane 279 + GuidedMissile 73 + 本类 1。559 个 selector 的 Default 只到 Land 211 / Airplane 279 / Helicopter 69；0 个指向本类或 GuidedMissile。",
+    "UnitBarycentre 的其余槽：#114239 FlagsController + InitialFlagSet=[97]（全库仅它使用 97）；#114240 PositionController + GfxDescriptorPorteur→#18535 + PorteurMustBeVisible=True；#114241 MainApparenceController + GfxDescriptor→#113507；#114242 MouvementHandlerController。",
+    "EXE RTTI（re_rtti.txt L7351-7352、L6598、L7872-7873、L7886-7887）：TMouvementHandler_Barycentre / ...ModuleDescriptor / TUniteBarycentre / TUniteDescriptorBarycentre / TBaseUniteListWithEvent<TUniteBarycentre,OnKilledEvent> + pool + singleton。解析得到实例继承 TMouvementHandler→TModuleInstance，描述符继承 TMouvementHandlerDescriptor→TModuleDescriptor→…；vtable 分别 0x19AE694（39 项）/ 0x19AE734（21 项）。",
+    "EXE 静态反汇编 0xB2A180（instance vtable[33]）：遍历 this+0x160 的容器元素，从 [elem+0xE4]→+0x30/+0x34/+0x38 累加 float；+0x164 非空时 0xA77520 为真则跳过；除以计数 edi；把 (Σx/N,Σy/N,Σz/N) 结构交 0xB23780；edi==0 早退。",
+    "EXE 静态反汇编 0xB2A650（vtable[11]）：调基类 0xB22BF0 后扫描一个元素 0xB4 字节的数组，找 dword0==0x2D / 0x2E 且 dword4==-1 两条，写入 this+0x160 / this+0x164，清 this+0x168；0xB2A160（vtable[19]）清 this+0x160。",
+    "EXE 字符串：0x1DAFFE0 'CreateUniteBarycentre'、0x1DAF634 'ChangeListUnitToFollow'、0x1DA3AC0 'ComputeBarycentreForUnitList'、0x199BC68/0x1D95F5C 'UniteBarycentre'；RTTI 有 TVariableUnitGroup（ScriptLD）、TVariableUnitGroupManager、TVariableUnitGroupListener 与 TBaseUniteListWithEvent<TUniteBarycentre,OnKilledEvent> 单例。已解码全部 26 个出货 .xyz 脚本的 code objects，无 Barycentre 命中。",
+    "schema_reference.json 本类 objects=1、props=[ControllerName]（used=1,total=1,samples=['10434']）；class_schema_all.json 的类对象 property_count=1；UNIT_SCHEMA.md L571 同。"
+  ],
+  "sources": [
+    "data/ndf/everything.ndfbin（Build 131544，1,578,004 B，SHA-256 6B829A65C485346A03117F9074B1772198ACC3FC28195ABE923513B8799DC2C8）2026-12-22 全量只读重算",
+    "data/reports/schema_reference.json：TMouvementHandler_BarycentreModuleDescriptor / TUniteDescriptorBarycentre 条目",
+    "data/schema/unit_schema/class_schema_all.json、unit_inventory.csv、units_index.json（UnitBarycentre）",
+    "docs/modules/DEEP_PLAN.md §2（档案字段标准）",
+    "docs/modules/DEEP_ERRATA.md E-001/E-004（本类无 0x09+0xAAAAAAAA；ControllerName 是普通 TableString）",
+    "docs/NDF_DATA_GRAMMAR.md §1.3（严格 schema、无继承；对象只能带本类声明过的属性）",
+    "docs/UNIT_SCHEMA.md L570-571",
+    "docs/modules/04-move-sense.md（旧浅档，只写 4 个主移动 handler，未收录本类）",
+    "docs/modules/deep/TMouvementHandler_GuidedMissileDescriptor.md L56（TUniteDescriptorBarycentre→本类直挂；direct attach 对照）及 .json",
+    "docs/modules/deep/TMouvementHandlerLandVehicleDescriptor.md（T-34 的 Land handler 链）",
+    "docs/modules/deep/TModuleSelector.md §1-2（559 个 MouvementHandlerController selector 的 3 个 Default 目标；直挂模块概念）",
+    "docs/modules/deep/TModuleSelectorFilter.md（selector filter 结构）",
+    "docs/modules/deep/TFlagsModuleDescriptor.md（#114239 的 [97] 仅 UnitBarycentre）",
+    "docs/modules/deep/TGfxDescriptor.md（UnitBarycentre BFS 7、#113507 GfxFeedbackPrincipal_Batiment）",
+    "docs/modules/deep/TGfxDescriptorPorteur.md（#18535 4 入边、GfxPorteurBatiment）",
+    "docs/modules/deep/TPositionModuleDescriptor.md（#114240 只有 3 属性）",
+    "docs/modules/deep/TApparenceModelModuleDescriptor.md（UnitBarycentre 的 GfxDescriptor 支路）",
+    "docs/modules/deep/TUniteDescriptor.md（TUniteDescriptorBarycentre 是另一类）",
+    "docs/modules/deep/TUniteAuSolDescriptor.json / .md（T-34 的 Modules['MouvementHandler'] 链）",
+    "archive/shelved/reverse_engineering/re_rtti.txt L6598、L7351-7352、L7872-7873、L7886-7887",
+    "archive/research/WRG-Patcher-src/src/ndf/composition/wire/ReferenceTree.h（IMPR/EXPR 引用树解析法；用于 $/GFX/Everything/Descriptor_Unit_UnitBarycentre）",
+    "WarGame3.exe 只读静态：字符串 0x19AE788 / 0x19AE694 / 0x19AE734 / 0x1DAFFE0 / 0x1DAF634 / 0x1DA3AC0；RTTI 解析；capstone 反汇编 0xB2A650 / 0xB2A180 / 0xB2A160 / 0xB23780 / 0xA77520 / 0xA765F0；未启动游戏",
+    "社区检索：web_search 查询 “Wargame Red Dragon UnitBarycentre / TUniteBarycentre / CreateUniteBarycentre / Barycentre modding” 未得 Wargame 专属结果；archive/research（rd_mod、WGRD-Mod-Toolkit、WRG-Patcher）无 'Barycentre' 命中。没有外部字段释义可用。"
+  ],
+  "tests": [
+    {
+      "id": "BARY-T1",
+      "status": "not_run",
+      "what": "重心=位置平均（脚本/运行时）：在支持脚本的动态战役或场景副本用 TVariableUnitGroup 放 2–4 个可移动单位，调用 CreateUniteBarycentre()（实际签名待确认，本档只从 EXE 字符串知名字），再用 ChangeListUnitToFollow 设成员；每 0.2 s 读该 barycentre 单位位置，与成员坐标算术平均比较（N=2、N=3、会移动的成员各一组）。",
+      "result": "未执行。若位置=(Σx/N,Σy/N,Σz/N) → 支持 0xB2A180 的均值读法；若不等 → 有插值/权重或仅部分成员计入，需再查 +0x164。"
+    },
+    {
+      "id": "BARY-T2",
+      "status": "not_run",
+      "what": "改 ControllerName：一次性副本把 #114242.ControllerName 从 'MouvementHandlerController' 改成不存在的 'MouvementHandlerController_Test'（或删字段），运行会创建 UnitBarycentre 的动态战役地图（CampDyn_*），记录加载日志、barycentre 是否出现、报错/崩溃。",
+      "result": "未执行。若加载失败/找不到 controller/崩溃 → ControllerName 是分派键且必要；若照常 → 该路径可能未用此模块或可缺省（需先证明 UnitBarycentre 出现）。"
+    },
+    {
+      "id": "BARY-T3",
+      "status": "not_run",
+      "what": "删模块：副本删 #114238.Modules[3]（'MouvementHandler'→#114242），保留 3 个槽；在同一动态战役触发 UnitBarycentre，看创建/位置/日志。",
+      "result": "未执行。若崩溃 → 必需模块；若创建但不动 → 位置更新确来自此 handler；若无差异 → 该场景未用它或另有实现。"
+    },
+    {
+      "id": "BARY-T4",
+      "status": "not_run",
+      "what": "挂到普通单位（破坏性）：副本克隆 T-34 #19914（或其 MouvementHandler selector #22640），把该单位 Modules['MouvementHandler'] 直挂 #114242（或 selector.Default 改指）；开一局，选中 T-34 下移动令，看能否移动、位置是否跳变/崩溃。",
+      "result": "未执行。若 T-34 静止/不响应且不报错 → 本类只会在有列表时写位置；若崩溃 → 不可替代普通 handler。不要作为可发布改法。"
+    },
+    {
+      "id": "BARY-T5",
+      "status": "not_run",
+      "what": "读列表/过滤对象（调试器）：在会创建 barycentre 的场景断 0xB2A650 与 0xB2A180，读 this+0x160、+0x164、+0x168 及计数 edi，与当时单位列表对照；调用 ChangeListUnitToFollow 后看 +0x160 是否更换、+0x164 是否像被排除的对象。",
+      "result": "未执行。预期 +0x160 指向出现这些成员的容器；+0x164 语义（过滤/排除）待确认。"
+    },
+    {
+      "id": "BARY-T6",
+      "status": "not_run",
+      "what": "flag 97：副本把 #114239.InitialFlagSet 由 [97] 改成 [] 或别的值，运行同一动态战役；看 unit 的 'UniteBarycentre' flag/标签或脚本分支是否随改（若场景能暴露该信息）。",
+      "result": "未执行。只影响按 flag 名查询的脚本分支，不能直接证明本类代码；判读：'UniteBarycentre' 字符串与 97 是否映射。"
+    }
+  ],
+  "open_questions": [
+    "哪些官方脚本/地图会调用 TVariableUnitGroup.CreateUniteBarycentre 和 TUniteBarycentre.ChangeListUnitToFollow？26 个出货 .xyz 脚本中无 Barycentre 命中；动态战役（CampDyn_*）逻辑可能在 native 或未解码的脚本里，未找到调用点。",
+    "0xB2A650 扫描的 0xB4 字节数组是什么？按 dword0==0x2D / 0x2E、dword4==-1 取出的两条目指向什么东西（TVariableUnitGroup？模块表？策略对象？）。",
+    "0xB2A180 中 +0x164 的过滤谓词 0xA77520 是什么语义（排除自己/排除阵亡/排除队长/只取队内成员？）；N=0 时直接返回，之后单位位置保持什么状态。",
+    "UnitBarycentre 在实际游戏中的用途：动态战役/脚本锚点、镜头取景（ComputeBarycentreForUnitList 的旁证）、队形跟随、AI 还是开发者内测对象？它没有 Damage/Scanner/TypeUnit 模块，如何被脚本访问/是否影响目标选取，未知。",
+    "InitialFlagSet=[97] 是否就是 EXE 字符串 'UniteBarycentre' 的 flag id；'UniteBarycentre' 是否用于脚本条件（我们在 0x9EC4D9 的 if 链看到它被用作 flag 名）。",
+    "TBaseUniteListWithEvent<TUniteBarycentre,OnKilledEvent> 单例的职责（全局查找/池/事件广播）；barycentre 单位是否存档、是否随战局重载而重新生成。",
+    "改变 ControllerName / 删除模块 / 把本类挂到普通单位的真实后果（BARY-T2/T3/T4）。",
+    "TUniteDescriptorBarycentre 的 DescriptorId 16 字节中末 4 字节为 0x0F 的意义；仅 1 个实例无法比较。",
+    "本类是 375 个 NDF 类之一；EXE RTTI 另有 TMouvementHandlerDynamicCampaignUnit(Descriptor)、TMouvementHandlerMimeticBattleGroup(Descriptor)、TFormationPseudoMouvementHandler(Descriptor)、TMouvementHandlerCinematicPathFinder 等移动类，但不在 everything.ndfbin 的 375 类里、没有 NDF 实例；它们是否由其它 ndfbin 提供，未逐个文件核。"
+  ],
+  "dossier_author": "deep-barycentre",
+  "updated": "2026-12-22"
+}

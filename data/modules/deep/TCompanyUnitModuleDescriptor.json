@@ -1,0 +1,626 @@
+{
+  "class": "TCompanyUnitModuleDescriptor",
+  "title_zh": "单位—公司（编成/兵牌）链接模块表",
+  "status": "needs_user",
+  "confidence": "确定",
+  "confidence_note": "实例数、2 个声明属性、1:1:1 的 selector/描述符/公司计数、全部入边出边、公司实体 5 字段与 11 种模块槽、T-34 链与共享数、7 个 UnitListCompany 模板均由 data/ndf/everything.ndfbin 全库重算，结构层面确定。运行时如何消费这条链有 rd_mod 的实测/反汇编记录（C4FF20/D9AD40、CompanyUnit VT 19B2350、删 GroupableUnit 崩溃、J20 4/4→1/1 用户实测）；ToSpawn/Max 的完整玩法边界、ParamId=11 语义、删各公司模块的后果没有受控实机结论，见 tests（全部 not_run）与 open_questions。",
+  "summary": "`Modules['CompanyUnit']` 的唯一终点：2,227 个单位各有一个私有 TCompanyUnitModuleDescriptor，经 `CompanyDescriptor` 指向一个唯一的 `Company_*`（类 TUniteDescriptor）；它是单位→公司（兵牌/编成）的单向入口，自己没有数值。公司本体 1:1 不共享，但公司模块高度共享（UnitListCompany 全库仅 7 个对象，T-34 的 #58979 被 1,520 家公司共用）。",
+  "what_it_does": "`TUniteAuSolDescriptor` / `TUniteDescriptor` 的 `Modules['CompanyUnit']` 不是数值模块，而是单位→公司的唯一接线。全库 2,227 个单位各挂 1 个私有的 `TModuleSelector`（ControllerName=CompanyUnitController）→ 1 个本类实例（TCompanyUnitModuleDescriptor）→ `CompanyDescriptor` → 1 个 `Company_<...>`（类 TUniteDescriptor，2,227 个目标互不重复）。本类只有两个声明属性，唯一的数据载荷就是这一条 ObjectReference 出边（2,227 条）；没有数值、开关或列表。\n公司实体才是兵牌/编成的实际载体：它自带 7 个所有 2,227 家都有的槽（直挂的 UnitListCompany，以及 Label、StateEngine、ModernWarfareOrderable、GroupableUnit、IAStratModule、Selection 六个 selector），并按单位能力追加 TargetManager（2,204 家）、LinkToDistrict（372）、TransporterCompany（287）、Airplane（279）。地图标签/名称/图标在公司的 Label（CompanyName 与单位 NameInMenuToken 2,227/2,227 相等，HintToken 与单位 TypeUnit 模块的 TypeUnitHintToken 2,227/2,227 相等）；命令许可在公司 ModernWarfareOrderable（24 套）；初始状态 CompanyInit 在公司 StateEngine。\nrd_mod 的实测/反汇编证据表明引擎确实按这条链走：CompanyUnit 运行期模块 VT 19B2350 的 +10 是公司 UID（ENGINEER.md:31）；FPV 的 native_factory.h:240-243 说原生 C4FF20 只在创建属性 tag 0x22/scope 0xA 已持有公司 UID 时才建出 CompanyUnit（否则会解引用那个公司），公司必须先存在；native_factory.h:276-284 随后用 D9AD40 把新单位加入该公司的运行期 UnitList。静态 NDF 里公司没有反向指针，也没有成员表：UnitListCompany 模块声明的 7 个属性全是容量/间距/半径，没有 `UnitList` 字段；成员列表是 C++ 运行期容器（由引擎/脚本维护），不应在 NDF 里找它或试图新增字段。\n覆盖：2,204 个 TUniteAuSolDescriptor 全部有 CompanyUnit，另有 23 个 Building_FOB_* 型 TUniteDescriptor 也有；2,227 个公司（Company_*）自身和其余 391 个 TUniteDescriptor（360 Missile、14 Smoke、8 Fire、9 ghost/fake/test）没有。每个持有者恰好 1 个，无例外、无孤儿实例。",
+  "how_to_use": "读链（/unit 的对象页路径）：Unit_T34_85M #19914 → Modules['CompanyUnit']（0 基第 8 项、1 基第 9 项）→ TModuleSelector #28610（Selection[0]=共享 #34407；Default=#41577）→ TCompanyUnitModuleDescriptor #41577 → CompanyDescriptor=#53657 → TUniteDescriptor Company_T34_85M（5 字段 + 8 个模块槽，见 t34_snapshot）。\n新建/克隆单位：① 从同 archetype 的现成单位起手，复制单位本体和它的 CompanyUnit selector + 本类实例（新实例/新 selector 各一份；共享 filter #34407 保持原引用）。② 读取原公司 cid，克隆整个公司 TUniteDescriptor 得到新对象（rd_mod `e.clone(cid, key+'/company')` 会自动生成新的 16 字节 DescriptorId；绝不复用原公司 GUID）；把公司 `_ShortDatabaseName` 改成 `Descriptor_Company_<新后缀>`、`ClassNameForDebug` 改成 `Company_<新后缀>`。③ 新 selector 的 Default 指向新本类实例，新实例的 CompanyDescriptor 指向新公司。④ 把原公司的 Modules 逐槽拷到新公司：原版 2,227 家全有 UnitListCompany、Label、StateEngine、ModernWarfareOrderable、GroupableUnit、IAStratModule、Selection；TUniteAuSol 单位再加 TargetManager（2204/2204）；有 GroupeCombat 的加 LinkToDistrict（372/372 相等）、有 Transporter 的加 TransporterCompany（287/287）、有 AttacheAeroport 的加 Airplane（279/279）。FOB 模板没有 TargetManager/UnitMovingType（只有 7 槽），不要强行补齐。⑤ 只克隆要改的模块链：selector 模块用 rd_mod 的 `e.selector(原 selector, key, **字段)` 一次克隆 selector + Default 并 patch 字段；直挂的 UnitListCompany 用 `e.clone(原 ULC, key)` 再 patch。绝不能原地改任何共享对象，也不要只克隆 Default 却让原 selector 继续指向旧对象。⑥ 如用 rd_mod 的 EXPR 导出：给新单位和新公司各登记 `$/GFX/Everything` 路径（`Descriptor_Unit_...` + `Descriptor_Company_...`）；只把 unit 加进 TShowRoomDeckSerializer.PactUnitIds 与 TAllUnits.PlayableUnits（公司不占卡组 ID、不进 PlayableUnits）。\n常用参数：显示名改公司 Label（CompanyName = 单位 NameInMenuToken；HintToken = TypeUnit 模块 TypeUnitHintToken；改名时单位本体 NameInMenuToken、TypeUnit 的 NameInMenuToken、Label.CompanyName 三处同步）；编成规模改 UnitListCompany（NbUniteInCompagnieToSpawn=首生数、NbUniteInCompagnieMax=上限；T-34 是 1/4，固定翼是 1/1；先 clone 再改）；可用命令改公司的 ModernWarfareOrderable（原版 24 套组合，如 T-34 公司 #81174 的 13 个 True：CanMove, CanAttack, CanStop, CanFollowFormation, CanShoot, CanMerge, CanMoveAndAttack, CanSplitCompany, CanSpread, CanReverse, CanAskForSupply, CanGoGetSupply, CanLoadIntoTransport）；指挥资格改公司 Label.IsCommandementUnit，并保留单位 CommandManager（163/163 一一配对）。",
+  "key_fields": [
+    {
+      "name": "CompanyDescriptor",
+      "type": "ObjectReference → TUniteDescriptor",
+      "group": "唯一出边 / 公司实体",
+      "confidence": "确定（结构、1:1 计数、T-34 链）；运行时消费有 rd_mod 证据",
+      "meaning": "本类唯一的数据载荷：指向这个单位的唯一公司实体（不是公司界面，也不是牌组 deck）。2,227 个目标全是 TUniteDescriptor 的 Company_<...> 实例（没有 TUniteAuSolDescriptor）。公司带 Label（地图标签/名称/图标/Is* 标记）、ModernWarfareOrderable（命令布尔）、StateEngine（CompanyInit）、UnitListCompany（编成规模/间距/合并半径）、Selection/GroupableUnit/IAStratModule，以及按能力追加的 TargetManager/LinkToDistrict/TransporterCompany/Airplane。运行期 CompanyUnit 模块的 +10 保存公司 UID（VT 19B2350）；C4FF20 需要创建属性 tag 0x22/scope 0xA 已有公司 UID，D9AD40 再把单位加入公司的运行期 UnitList。",
+      "typical": "2,227/2,227 填；2,227 个目标全部不同（无共享）；T-34 #41577 → Company_T34_85M #53657。公司目标 id 范围 47327–113258。公司名 = `Company_` + 单位后缀：2,204 个 `Unit_<X>`→`Company_<X>`，23 个 `Building_FOB_<X>`→`Company_FOB_<X>`（2,227/2,227，无例外）；`_ShortDatabaseName` 同规则 `Descriptor_Company_<X>`。",
+      "edit_tip": "克隆单位时，必须新建公司（克隆原公司 TUniteDescriptor 并把这里改指新公司）；不要把它指向别单位的原公司。公司只被本字段引用（入边 2,227 条全部来自本字段），没有反向指针；两家单位共用一家公司会让 Label/Orderable/StateEngine/UnitListCompany 等全部共享。即使只做同名同参数的第二张卡，rd_mod 的 SPECIAL_CATEGORY 与 RUS 试作也要求 Unit 与 Company 各有独立 GUID、私有 CompanyUnit/TypeUnit selector，且公司要有自己的 EXPR 导出路径。新公司需与单位一样可达（新对象克隆；不要手工拼 DescriptorId）。"
+    },
+    {
+      "name": "ControllerName",
+      "type": "TableString",
+      "group": "接线 / 分派",
+      "confidence": "确定（结构）/ 改值未测",
+      "meaning": "模块控制器分派键。本类 2,227 个实例 100% 写 `CompanyUnitController`，与所属 TModuleSelector.ControllerName 逐字相同（2,227/2,227）；用于把 `CompanyUnit` 槽接到 TCompanyUnitModule 控制器实现。RTTI 中有 TCompanyUnitModule / TCompanyUnitModuleDescriptor（re_rtti.txt:8448-8451）。",
+      "typical": "`CompanyUnitController` 2,227/2,227（唯一值）；同 controller 的 TModuleSelector 也正好 2,227 个（一 selector 一 module）。",
+      "edit_tip": "保持 `CompanyUnitController`；若复制 selector/描述符，二者必须仍同名。换成别的字符串或拼错没有原版样本，加载/行为未测，不要改。"
+    }
+  ],
+  "relations": {
+    "references": [
+      "TUniteDescriptor — `CompanyDescriptor`，2,227 条边 / 2,227 个不同目标（每个目标恰好 1 条入边；目标对象名总是 Company_*；其中类都是 TUniteDescriptor）",
+      "（无其它 ObjectReference 出边；另一属性 ControllerName 是内联 TableString）"
+    ],
+    "referenced_by": [
+      "TModuleSelector.Default — 2,227 条 → 2,227 个本类实例（每个实例恰好 1 条入边、每个 selector 恰好 1 个 Default）；入边总计 2,227，无其它来源",
+      "→ 这些 2,227 个 selector 全为 CompanyUnitController，Selection 长度 1 = 共享 filter #34407（无 Descriptor 覆盖）；被 2,204 个 TUniteAuSolDescriptor 的 Modules[8].CompanyUnit 和 23 个 TUniteDescriptor（Building_FOB_*）的 Modules[21].CompanyUnit 各引用 1 次",
+      "→ 间接：2,227 个公司 TUniteDescriptor 的 Modules 共 18,731 条边，指向 Label / ModernWarfareOrderable / StateEngine / UnitListCompany 等 2,313 个不同模块对象（11 种槽，见 company_entity/company_module_sharing）",
+      "无：TModuleSelectorFilter.Descriptor 0 条；TUniteAuSolDescriptor.Modules 直挂本类 0 条；TAllUnits/PactUnitIds 不引用公司（公司不是 deck 条目）"
+    ],
+    "in_t34": "Unit_T34_85M #19914（TUniteAuSolDescriptor）→ Modules['CompanyUnit']（0 基第 8 项）= TModuleSelector #28610 → Selection[0]=#34407（ParamId=11/值=1，无 Descriptor）→ Default = TCompanyUnitModuleDescriptor #41577 → CompanyDescriptor = #53657 TUniteDescriptor Company_T34_85M = {UnitListCompany:#58979(直挂), Label:#70656→#87907, TargetManager:#58981→#81172, StateEngine:#58982→#81173, ModernWarfareOrderable:#58983→#81174, GroupableUnit:#58984→#81175, IAStratModule:#21184→#34723, Selection:#20882→#34432}。T-34 自己的 TypeUnit selector #28609→#41576、HintToken=935153265904，与公司 Label 的 HintToken 相等；单位 NameInMenuToken=32280711575 与 Label.CompanyName 相等。"
+  },
+  "pitfalls": [
+    "不要把两个单位指向同一个原公司：公司本体 1:1 不共享（2,227 个目标全不同），但公司一被共用，Label（名称/图标）、ModernWarfareOrderable（命令）、StateEngine、IAStratModule、UnitListCompany（生成数/合并上限）与运行期 UnitList 都会共享；还会违反原版 1 单位 1 公司的接线。新建单位必须 clone 公司；rd_mod（SPECIAL_CATEGORY/DECK_AND_FACTIONS）还要求单位为 Company 各拿独立 DescriptorId、并各自登记导出路径。",
+    "公司本体私有 ≠ 公司子模块私有：全库 18,731 条 company→module 引用落到 2,313 个不同模块对象。UnitListCompany 全库只有 7 个对象，T-34 公司用的 #58979 被 1,520 家公司共用；#81175 GroupableUnit 全 2,227 家共用；#81172 TargetManager 2,204 家；#81173 StateEngine 1,948 家；#81174 Orderable 875 家；#34432 Selection 2,227 家（selector #20882 共 4,454 次：公司 2,227 + 单位 2,227）；IAStrat 在 T-34 公司的 #21184 共 52 次引用（公司 26 + 单位 26）。原地改任何一个都会串到别的单位/公司。",
+    "改公司字段必须沿 selector→Default 一起克隆（rd_mod `e.selector(原 selector, key, **字段)` 会克隆 selector 和默认描述符并 patch 字段）；只 clone Default 却保留旧 selector 的 Default 引用 = 没生效；只 patch Default 不动 selector 且 Default 共享 = 串改。直挂槽（UnitListCompany、LinkToDistrict、Airplane）直接 clone 描述符。",
+    "共享 filter 不能动：本类全部 selector 的 Selection[0] 是 #34407（P11=1、无 Descriptor），全库 4,927 个 selector 共用（TypeUnit 2,227、CompanyUnit 2,227、GroupeCombat 372、ScannerConfiguration 97、Experience 2、Selection 1、Label 1）。公司侧 #34410（OR(11=1,11=2)，被 3,741 个不同 selector 引用）、#81169（被 2,194 个 Label selector 引用、覆盖 2,204 家公司）、#81171（3 个 selector：TargetManager 1 + TransporterCompany 2）同样是共享 filter。",
+    "`UnitListCompany` 没有 `UnitList` 成员列表字段：它只声明 7 个属性（ControllerName、PorteurDescriptor、CompanyMergeRadius、NbUniteInCompagnieToSpawn、NbUniteInCompagnieMax、EspaceEntreMembreCompany、CanBeSupplied），全库 2,227 家共用 7 个模板。成员列表是运行期 UnitList（引擎 D9AD40 发布；FPV native_factory.h:281-284），不要在 NDF 里找或自造字段；旧浅层文档『UnitListCompany 的成员列表』说法不准确。",
+    "`NbUniteInCompagnieToSpawn` 不是『一卡几台』的展示数：全库 2,227 家 ToSpawn 都是 1；Max=4 的 1,521 家、Max=2 的 247 家、Max=1 的 459 家。ToSpawn 是初始生成数（J20 把独立公司 ToSpawn/Max 都设 4 后，用户实测主预览多机、切换后残留；恢复 1/1 后用户确认恢复）；Max 是允许的连队规模（很可能是合并/拆分上限，需 CU-T3）。T-34 公司 #58979 是 ToSpawn=1/Max=4，不要以为一张 T-34 卡会初始生 4 台。",
+    "固定翼用固定翼模板：279 家飞机公司的 UnitListCompany 是 #77119，ToSpawn/Max=1/1、CompanyMergeRadius=19500、Espace=8000、无 CanBeSupplied；把 T-34 的 #58979（1/4、26000、4000、CanBeSupplied=True）套给飞机会生成多机/错编成。T-34 模板也不适合 FOB（#81099：5720/无 spacing）或 15 家指挥直升机（#74909：1/1）。",
+    "公司槽按单位能力成组出现（集合完全相等）：LinkToDistrict 372 = 单位 GroupeCombat 372；TransporterCompany 287 = 单位 Transporter 287；Airplane 279 = 单位 AttacheAeroport 279；TargetManager 2,204 = 除 23 FOB 外的所有地面 TUniteAuSol。只抄 T-34 的 8 槽做步兵/飞机/运输机会漏槽；FOB 只有 7 槽（没有 TargetManager、没有 UnitMovingType），不要当坏数据补上。",
+    "GroupableUnit 不能因为禁用命令就删：rd_mod FPV 2026-12-08 删掉它会在 company 行为谓词 BE4C2A 空指针崩溃，恢复后正常；禁用编组/合并/拆分应保留 GroupableUnit，改公司 ModernWarfareOrderable 的 CanMerge/CanSplitCompany 等布尔（或按 FPV 做法保留所有内部模块，只关显示的命令）。",
+    "公司 Label 也会共享：2,195 个描述符中 2,184 个仅 1 家、10 个各 2 家（同名的国家变体，如 Unit_Ferret_Entac_ANZ/SA 共用 #83481，Unit_Mig29_POL/RDA 共用 #93243）、#94085 被 23 个 FOB 共用；10 对 Label selector 各被 2 家共用。默认假设 Label 私有会串名/串图标；修改前 clone selector+描述符。",
+    "Label 的 2,204 家非 FOB 用 filter #81169 = OR(AND(P11=2, ParamEquals_Boolean(ParamId=23)), P11=1)；23 个 FOB 用 #34407（P11=1）。公司选择器 Selection 全 2,227 家用 #34407（P11=1），TargetManager/TransporterCompany 用 #81171（P11=2），其余公司模块用 #34410（P11=1 或 2 均可）。不要把所有公司模块都当成两个上下文都开：Selection 只在 P11=1，TargetManager/TransporterCompany 只在 P11=2。",
+    "不要把 `CompanyDescriptor` 填成 TUniteAuSolDescriptor 或别的类：目标一律是 TUniteDescriptor 的 Company_*（2,227/2,227）；引用本身带类号。不要把 T-34 与 T-34_85M1 混淆（#53657 vs #53662；#41577 vs 另一个对象）。",
+    "`Company_*` 不是 deck/排表条目：TAllUnits.PlayableUnits / TShowRoomDeckSerializer.PactUnitIds 引用的是 unit，不引用公司；公司不占卡组序列化 ID。但公司仍要有 EXPR 导出路径（`$/GFX/Everything`），rd_mod `special_category.build.export_units` 每次给 unit 和 company 各加一条；漏掉公司路径/复用公司 GUID 的存档回读风险见 CU-T7。",
+    "不要把公司当作有工厂/名称/国家的单位：公司只有 DescriptorId、Modules、_ShortDatabaseName、ClassNameForDebug、UnitMovingType（23 个 FOB 连 UnitMovingType 都没有）；没有 Factory/NameInMenuToken/MotherCountry/ProductionPrice。所有玩家可见信息从公司 Label 或单位本体来。"
+  ],
+  "evidence": [
+    "类计数（data/ndf/everything.ndfbin，2026-12-21 重算）：class_id=101 的 TCompanyUnitModuleDescriptor 恰 2,227 个对象；该类声明属性只有 ControllerName、CompanyDescriptor（PROP #592/#593）；两字段填充均 2,227/2,227。ControllerName 100% = `CompanyUnitController`。",
+    "入边/出边（全库 385,763 条对象边扫描，含 List/Map/MapList）：2,227 个本类实例各恰 1 条入边，合计 2,227，来源全部是 TModuleSelector.Default；0 条来自 TModuleSelectorFilter.Descriptor，0 条来自其它类。每个实例恰 1 条出边 CompanyDescriptor → TUniteDescriptor；2,227 个目标 id 全部不同、全部存在；无孤儿实例、无多重入边。",
+    "持有者：2,227 个 selector 各恰 1 个单位持有者 → 2,204 个 TUniteAuSolDescriptor（Modules[8].CompanyUnit，0 基）+ 23 个 TUniteDescriptor（Modules[21].CompanyUnit，全部 Building_FOB_*）。TUniteAuSolDescriptor 2,204/2,204 有 CompanyUnit；2,641 个 TUniteDescriptor 的构成 = 2,227 个 Company_*（自身不挂 CompanyUnit）+ 23 个 FOB 单位（挂）+ 391 个其它（无：360 Missile、14 Smoke、8 Fire、9 ghost/fake/test）。",
+    "selector 接线：2,227 个 TModuleSelector 全为 CompanyUnitController；每个 Selection 长度 1、唯一元素是共享 filter #34407；#34407 的 Condition 是 #47302 = TModuleSelectorCondition_ParamEquals_Integer(ParamId=11, ParamValue=1)，无 Descriptor，所有 2,227 条链无覆盖。全库 #34407 共被 4,927 个 selector 引用（TypeUnit 2,227、CompanyUnit 2,227、GroupeCombat 372、ScannerConfiguration 97、Experience 2、Selection 1、Label 1）。全部 CompanyUnit selector 的 ControllerName 与 Default 描述符的 ControllerName 相等（2,227/2,227）。",
+    "公司实体字段：2,227/2,227 有 DescriptorId、Modules、_ShortDatabaseName、ClassNameForDebug；UnitMovingType 只有 2,204（23 个 FOB 缺）。ClassNameForDebug 命名规则验证 2,227/2,227：Unit_<X>→Company_<X>（2,204），Building_FOB_<X>→Company_FOB_<X>（23）；_ShortDatabaseName 为 Descriptor_Company_<X>（2,227/2,227）。UnitMovingType 与持有单位逐家相等（2,227/2,227，含 FOB 双边缺省）。",
+    "公司模块：2,227 家公司 Modules 共 18,731 条边、平均 8.41 槽；7 槽 23 家（FOB）、8 槽 1,266 家、9 槽 938 家。全 2,227 家都有：UnitListCompany（直挂，UnitListCompanyController）、Label（LabelController）、StateEngine（StateEngineController）、ModernWarfareOrderable（ModernWarfareOrderableController）、GroupableUnit（GroupableUnitController）、IAStratModule（IAStratController）、Selection（SelectionController）；另 TargetManager 2,204 家（TargetManagerController）；LinkToDistrict 372 家（直挂 LinkToDistrictController）；TransporterCompany 287 家（TransporterCompanyController）；Airplane 279 家（直挂 AirplaneController）。selector 与 Default 的 ControllerName 2,227 链全部一致。",
+    "按能力对齐（集合完全相等）：LinkToDistrict 372 = 有 GroupeCombat 的单位 372；TransporterCompany 287 = 有 Transporter 的单位 287；Airplane 279 = 有 AttacheAeroport 的单位 279；TargetManager 2,204 = 除 23 FOB 外的全部 TUniteAuSol 单位。公司槽位组合 = 基础 7 槽 + 0/1 个额外槽（共 7/8/9 槽三档）。",
+    "公司槽共享：UnitListCompany 7 个不同描述符（#58979 1,520 家、#77119 279、#74508 247、#59731 142、#81099 23、#74909 15、#113253 1）；Label 2,195 个描述符/2,195 个 selector（2,184 个 ×1、10 个 ×2、#94085 ×23 家 FOB）；TargetManager 1 个描述符 #81172 ×2,204；StateEngine 2 个（#81173 ×1,948 且 UpdateMode=4、#91302 ×279 且 UpdateMode=12，两者 InitialStateId 都是 CompanyInit）；ModernWarfareOrderable 24 个（#81174 ×875、#81342 ×349、#91303 ×279、#81459 ×183、#89819 ×122 为前五）；GroupableUnit 1 个 #81175 ×2,227；IAStratModule 78 个（#34474 ×117、#34661 ×107 等）；Selection 1 个 #34432 ×2,227（selector #20882 全库 4,454 = 公司 2,227 + 单位 2,227）；LinkToDistrict 1 个 #59208 ×372；TransporterCompany 2 个（#81457 LoadRadius=5720 ×285、#89634 LoadRadius=11440 ×2）；Airplane 1 个 #77121 EvacuationTime=8.0 ×279。",
+    "UnitListCompany（TUnitListCompanyModuleDescriptor）声明 7 个属性、无 UnitList：ControllerName、PorteurDescriptor（7 模板全指 #81168 TGfxDescriptorPorteur，其 _ShortDatabaseName='GfxPorteurCompany'）、CompanyMergeRadius、NbUniteInCompagnieToSpawn、NbUniteInCompagnieMax、EspaceEntreMembreCompany、CanBeSupplied。7 个模板全部 ToSpawn=1；Max=4 的 1,521 家、Max=2 的 247 家、Max=1 的 459 家。模板级数值全部见 md §6 与 t34_snapshot 的 #58979。",
+    "Label：2,227 个描述符；字段填充 ControllerName 2,227、DisplayDescriptor 2,227、CompanyName 2,227、HintToken 2,227、RTSTexture 2,227、NATOTexture 2,227、UnidentifiedNATO 2,204、UnidentifiedRTS 2,204、NATOTextureName 2,204、IsAltitudeDependent 541、IsTransporter 287、IsPlane 279、IsCommandementUnit 163、IsSupply 92、IsBuilding 23。CompanyName == 单位 NameInMenuToken 2,227/2,227；HintToken == 单位 TypeUnit 模块的 TypeUnitHintToken 2,227/2,227。Is* 标记与单位模块/属性集合逐项完全相等：IsCommandementUnit 163↔CommandManager 163、IsTransporter 287↔Transporter 287、IsPlane 279↔AttacheAeroport 279、IsSupply 92↔Supply 92、IsBuilding 23↔Building 23、IsAltitudeDependent 541↔UnitMovingType=6 541。",
+    "Label selector 条件：2,204 家非 FOB 的 LabelController selector 用 filter #81169（2194 个不同 selector；2204 条公司边）= OR(AND(#47303, ParamEquals_Boolean(ParamId=23)), #47302)，即 P11=2 且 Boolean 23 为真，或 P11=1；23 个 FOB 用 #34407（P11=1）的 selector #81100 → 共享标签 #94085。10 个 Label selector 各被 2 家共用（例：Unit_Ferret_Entac_ANZ/SA 共用 selector #62796 → 标签 #83481；Unit_Mig29_POL/RDA 共用 #79910 → 标签 #93243）。",
+    "公司模块 selector 条件汇总（无任何 filter.Descriptor 覆盖）：OR(P11=1, P11=2)（filter #34410，被 3,741 个不同 selector 引用）覆盖 StateEngine 2,227 家、ModernWarfareOrderable 2,227 家、GroupableUnit 2,227 家、IAStratModule 2,227 家；P11=1（#34407）覆盖 Selection 2,227 家（以及 23 个 FOB Label）；P11=2（#81171，3 个 selector）覆盖 TargetManager 2,204 家 + TransporterCompany 287 家。可见同一个公司内不同模块的上下文门不同（Selection 仅 11=1，TargetManager/TransporterCompany 仅 11=2）。",
+    "T-34 精确链：Unit_T34_85M #19914 → Modules[8].CompanyUnit #28610（私有 selector；Selection[0]=#34407；Default=#41577 私有）→ #41577（ControllerName=CompanyUnitController、CompanyDescriptor=#53657）→ Company_T34_85M #53657（TUniteDescriptor；_ShortDatabaseName=Descriptor_Company_T34_85M；UnitMovingType=5；DescriptorId=00000000000000000300000023070000）。#53657 的 8 槽为 UnitListCompany #58979（直挂，共享 1,520）、Label #70656→#87907（私有，CompanyName=32280711575，HintToken=935153265904）、TargetManager #58981→#81172（共享 2,204）、StateEngine #58982→#81173（共享 1,948；CompanyInit/UpdateMode 4）、ModernWarfareOrderable #58983→#81174（共享 875；13 个 True）、GroupableUnit #58984→#81175（共享 2,227）、IAStratModule #21184→#34723（公司 26 家 + 单位 26 = 52 次；InitStage=2, ComportementIAStrat=3, Fuite_IAStrat=-26.0, TypeForPoolSelection=21）、Selection #20882→#34432（公司 2,227 + 单位 2,227 = 4,454；IsSelectable/IsHighlightable 都 True）。其余 6 个共享 selector 的 filter：StateEngine/Orderable/Groupable/IAStrat=#34410；TargetManager=#81171；Selection=#34407；Label=#81169。",
+    "公司 GUID：带 DescriptorId 的对象共 6,958 个，16 字节值 6,958 个全不同（公司 2,227 个全不同）；T-34 公司 DescriptorId=00000000000000000300000023070000 vs 单位=00000000000000000000000023070000。观察到 2,204 对地面 unit/company 的 DescriptorId 末 4 字节相同、第 3 个 u32 公司=3/单位=0（23 个 FOB 对不满足）；像成对生成但机制未知，不要按位拼 ID。rd_mod 的 Editor.clone 为每个克隆的带 DescriptorId 对象生成 sha256(别名) 前 16 字节作新 GUID。",
+    "社区侧（WGRD Mod Toolkit，parameters/units.md §Command and company，L93-101）只给出 4 个公司参数的人话：NbUniteInCompagnieMax / NbUniteInCompagnieToSpawn = allowed and initial company size；CompanyMergeRadius = company-merging distance；EspaceEntreMembreCompany = distance between company members。Toolkit docs 全文搜索 company/battalion 只在 units.md 命中；decks.md、text-settings.md 无 company/battalion 条目，也没有 TCompanyUnitModuleDescriptor/UnitListCompany 专页。",
+    "rd_mod 旁证（已实测，非本档案 tests）：tank_model_creation.md:171、model.md:334、logs/2026-12-08-model-refinement.md:116-118 — 歼-20 独立公司 UnitListCompany 126364 的 ToSpawn/Max 误设 4/4，用户看到选中后两侧出现额外机体、切换后残留、主预览异常；只改回 1/1 后用户确认解决。FPV（fpv.md:9,22,67,83；development/docs/FPV.md:12,22,30；ENGINEER.md:31,42-43）— 独立 company 必须在单位前创建（C4FF20 要 tag 0x22/scope 0xA 的公司 UID）；D9AD40 加入 UnitList；CompanyUnit VT 19B2350 的 +10 是公司 UID；删 GroupableUnit 在 BE4C2A 空指针崩溃；同组成员共享公司命令状态（StateEngine 公司层），不能逐人覆盖公司 Move；CompanyUnit/TypeUnit/Selection 的 selector 条件需允许 spawned context，否则新实体缺选择/兵牌模块。",
+    "克隆流程旁证：airborne_ew/build_data.py:31-42 对所有机型克隆 Company 后遍历其 Modules，用 e.selector(..., **字段) 克隆 selector+Default（改 CompanyName、把 NbUniteInCompagnieMax/ToSpawn 设 1/1），再 patch 新公司 ClassNameForDebug='Company_RD_...'/ShortDatabaseName；engineer/build_data.py:20-31 同样克隆公司、改 Label CompanyName 与 Orderable 的 CanShoot/CanAttack/CanMoveAndAttack；special_category/build.py:18-57 的 export_units 给 Unit 和 Company 各加一条 `$/GFX/Everything` 路径（Descriptor_Unit_/Descriptor_Company_），L91-97 克隆公司并改 CompanyUnit 指向新公司，L100-119 仅把 unit 加 PactUnitIds、PlayableUnits；DECK_AND_FACTIONS.md:64-65 记 RUS 试作给单位及 Company 独立 GUID、私有 CompanyUnit/TypeUnit selector。",
+    "NDF 语法侧：Modules 的二进制必须是 list(17)+pair(34)，不是 map(18)（rd_mod/SRC/... 的 fpv.md:59）；本类所在对象只存对象引用，clone 时不要改变类型。公司字段 UnitListCompany 等声明的属性由 PROP 定义；文档 data/reports/schema_reference.json 的 TCompanyUnitModuleDescriptor 条目为 objects=2227、props=[CompanyDescriptor(ObjectReference, sample '-> TUniteDescriptor', 2227/2227), ControllerName(TableString, 2227/2227)]。",
+    "battalion 层不存在：375 个 NDF 类、1,996 个属性里没有 battalion/bataillon 命名的类或字段（只在少量 deck 规则/文本字符串里见到 FirstBattalionMoral 等名字，非对象实体）。本类只连接 Company_*；不要把它当牌组 deck，也不要假设 2,227 家公司之外还有营级对象。"
+  ],
+  "sources": [
+    "docs/modules/DEEP_PLAN.md §2（深度档案规格与对象页式拼装目标）",
+    "data/reports/schema_reference.json — TCompanyUnitModuleDescriptor 条目（objects=2227；CompanyDescriptor、ControllerName）",
+    "docs/modules/05-identity-logic.md §TCompanyUnitModuleDescriptor（旧浅层参考 L67–81；本档案校正其『UnitListCompany 成员列表』与共享范围）",
+    "docs/modules/00-overview.md（T-34 25 槽表；共享结论）",
+    "docs/UNIT_AUTHORING_GUIDE.md §3.2（模块表 L201–236）与 L244（CompanyUnit 全勤）、L601（TUniteDescriptor 说明）",
+    "docs/NDF_DATA_GRAMMAR.md L254、L288（ModuleSelector 条件词表）",
+    "docs/UNIT_SCHEMA.md L286（TCompanyUnit 2,227 实例/2 属性）、L418（TUnitListCompany 7 属性）",
+    "docs/modules/deep/TModuleSelector.md L55–81（共享 filter #34407/#34410/#81169/#81171 与 6 个 condition）、L124（T-34 第 9 槽行）",
+    "docs/modules/deep/TUIResourceTexture.md L21、L205、L229（T-34 → CompanyDescriptor #53657 → Label #87907 路径、标签图在外部公司上）",
+    "docs/modules/06-misc.md L120–135（TCommandManager 与公司 Label.IsCommandementUnit 的 163/163 配对；06-misc 的 E10）",
+    "archive/research/WGRD-Mod-Toolkit-src/Mod-SDK-Public/src/content/docs/parameters/units.md §Command and company（L93–101；社区文档）",
+    "archive/research/rd_mod-src/development/docs/DATA_MODEL.md L58、L90（TCompanyUnit 2,227、Label/CompanyUnit/UnitListCompany）",
+    "archive/research/rd_mod-src/tank_model_creation.md L171；archive/research/rd_mod-src/model.md L334；archive/research/rd_mod-src/development/logs/2026-12-08-model-refinement.md L116–118（歼-20 公司 ToSpawn/Max 4/4 用户实测）",
+    "archive/research/rd_mod-src/development/docs/FPV.md L12、L22、L28–30；archive/research/rd_mod-src/fpv.md L57、L65–67、L79–83（CompanyUnit 运行期、D9AD40、GroupableUnit 崩溃、spawned context）",
+    "archive/research/rd_mod-src/development/tools/runtime/fpv/native_factory.h L240–243、L276–284（C4FF20/D9AD40 与属性 tag 0x22/scope 0xA）",
+    "archive/research/rd_mod-src/development/docs/ENGINEER.md L31、L42–43（CompanyUnit VT 19B2350 +10 公司 UID；同组共享公司命令状态）",
+    "archive/research/rd_mod-src/development/docs/SPECIAL_CATEGORY.md L10、L23–25；archive/research/rd_mod-src/development/tools/runtime/special_category/build.py L18–57、L91–119（独立 GUID/EXPR 路径/公司克隆）",
+    "archive/research/rd_mod-src/development/docs/DECK_AND_FACTIONS.md L64–65（独立 GUID、私有 CompanyUnit/TypeUnit selector）",
+    "archive/research/rd_mod-src/development/tools/runtime/fpv/build_data.py L42–72（Editor.clone 生成新 DescriptorId；e.selector 克隆 selector+Default）",
+    "archive/research/rd_mod-src/development/tools/runtime/airborne_ew/build_data.py L31–42；engineer/build_data.py L20–31（公司克隆/字段 patch 的真实配方）",
+    "archive/shelved/reverse_engineering/re_rtti.txt L8448–8452、L9179–9184（TCompanyUnitModuleDescriptor / TCompanyUnitModule / TUnitListCompanyModuleDescriptor / UnitListCompanyModule 的 RTTI）",
+    "archive/shelved/bigmek_data/schema/Unit_T80U_full.json（同库旧版快照中 TUnitListCompany #58979 的 7 字段，与当前库一致）",
+    "查询过的关键词（未找到更多）：Toolkit docs 全文 company/battalion/platoon、decks.md、text-settings.md；rd_mod docs `CompanyUnit|UnitListCompany|CompanyDescriptor|CompanyMergeRadius|NbUniteInCompagnie|CompanyUnitController`；NDF strings 中 battalion/bataillon（仅 28 个 deck 规则字符串，无实体类/字段）"
+  ],
+  "tests": [
+    {
+      "id": "CU-T1",
+      "status": "not_run",
+      "what": "换公司指针验证唯一编制入口：在一次性 NDF 副本里克隆 Unit_T34_85M #19914 及其私有 CompanyUnit selector #28610 / 本类 #41577（保留共享 filter #34407），不改武器/外观/TypeUnit。A：把克隆描述符的 CompanyDescriptor 指向 Company_M1A1_Abrams #51083（同为坦克，Label 不同）；B：另建一份指向 Company_AH64_Apache #55738（直升机公司，ULC #74508、Max=2、Orderable #89819 不同）。分别进军械库与战斗部署，记录卡面名称/图标、兵牌标签、首次生成台数、Merge/Split/命令按钮。",
+      "result": "未执行。判据：若 CompanyDescriptor 是唯一编制入口，A 的公司 Label 名称/图标应改读 M1A1（而单位自身 NameInMenuToken/TypeUnit 还是 T-34，可同时观察谁赢）；B 若命令/编成随公司变，说明 Orderable/ULC 完全读公司；若跨移速类型（公司 UnitMovingType=6 vs 单位=5）异常/崩溃，则公司必须与单位 archetype 匹配。"
+    },
+    {
+      "id": "CU-T2",
+      "status": "not_run",
+      "what": "UnitListCompany 共享边界：A：在一次性副本中不改共享 ULC #58979，只把 NbUniteInCompagnieToSpawn 1→3；查看 T-34、M1A1、Tunguska 等共用 #58979 的 1,520 家公司是否都串到 3，并观察原版。B：重来一份，先 clone #58979，把克隆的新公司 UnitListCompany 槽指向新 ULC，再改 ToSpawn=3；只让新单位生效。C：对照全部原始对象字节不变（除目标新对象）。",
+      "result": "未执行。判据：A 应使 1,520 家全部受影响（或崩溃）→ 证明不能原地改；B 只有新单位变化 → 证明正确克隆。另记录 #81174 Orderable、#81173 StateEngine 等共享对象的同类串扰，验证与 #58979 同类。"
+    },
+    {
+      "id": "CU-T3",
+      "status": "not_run",
+      "what": "ToSpawn 与 Max 解耦：克隆 T-34 并逐级克隆公司 8 槽及其 selector/Default（或按 deep clone）。A：ToSpawn=2, Max=4；B：ToSpawn=1, Max=1；C：ToSpawn=4, Max=4；D：ToSpawn=1, Max=4（原版）。部署/军械库观察首次生成台数、是否存在多余机体/预览残留、能否 Merge/Split、切换后是否残留。",
+      "result": "未执行。已有旁证：J20 的 4/4 时用户实测多机/主预览异常/切换残留，改回 1/1 后用户确认正常（rd_mod tank_model_creation.md:171 等）。预期 ToSpawn 管初始生成（A=2、C=4），Max 管合编上限（不是初始生成）。本实验钉死 B 的合并能力和 Max 的精确定义。"
+    },
+    {
+      "id": "CU-T4",
+      "status": "not_run",
+      "what": "CompanyUnit selector 的门控：克隆 T-34（保留其公司）后 A：克隆 selector 的 Selection=[]（FPV 做法）；B：把 Selection 从 #34407 改成 #47303（P11=2）；C：删掉整个 CompanyUnit selector 槽；D：原样对照。分别经军械库部署、战斗、FPV spawned context 测试，并在 P11=1/2 场景观察是否仍能选中/出兵牌。",
+      "result": "未执行。目的：判断 #34407（P11=1）对 CompanyUnit 是否必需、无 Selection 是否无条件、未命中时落回 Default 还是模块消失、P11=1/2 各是什么上下文。FPV 文档称 CompanyUnit/TypeUnit/Selection 的 selector 条件需允许 spawned context，否则新实体缺选择和兵牌相关模块（fpv.md:67）——可与本实验互相验证。"
+    },
+    {
+      "id": "CU-T5",
+      "status": "not_run",
+      "what": "公司模块最小必要集 / 删除后果：克隆 T-34 与其 8 槽公司（各 selector 链独立），逐份删除：A GroupableUnit；B ModernWarfareOrderable；C Selection；D IAStratModule；E 对有 Transporter 的单位克隆后删 TransporterCompany；F 删 TargetManager。每份部署、选中、移动、下命令、合并/拆分并读错误日志。",
+      "result": "未执行。已有旁证：FPV 2026-12-08 删除 GroupableUnit 会在 company 行为谓词 BE4C2A 空指针崩溃，恢复即正常（fpv.md:9,22）——不能把它当 UI 开关删；禁命令应改公司 Orderable 的布尔而保留 GroupableUnit。其余槽缺失后果（能否加载/崩溃/静默退化）未知。"
+    },
+    {
+      "id": "CU-T6",
+      "status": "not_run",
+      "what": "Label 共享与改名同步：A：克隆 T-34 公司但继续共用 Label selector #70656/#87907，给新单位 NameInMenuToken 改成新 hash，部署看卡面是否仍读 T-34 的 CompanyName；B：克隆 Label selector 与其 Default，改 CompanyName 为新 hash、HintToken 为 TypeUnit 新 hint，并同步新单位 NameInMenuToken + TypeUnit NameInMenuToken，部署看卡面；C：克隆 Label 后只设 IsCommandementUnit=True（不加 CommandManager），看是否获得 HQ 行为（对照 06-misc E10）；D：对同名对（如 Ferret_Entac_ANZ/SA 共用 #62796）只改其中一个 selector 看是否串另一个。",
+      "result": "未执行。判据：CompanyName / HintToken / 图标均由公司 Label 提供（静态 2,227/2,227 相等）；A 若沿用旧 Label，新单位名不会变；B 应只改新单位；C 判断 IsCommandementUnit 是否足以拿指挥资格；D 验证 Label 共享确实串扰。"
+    },
+    {
+      "id": "CU-T7",
+      "status": "not_run",
+      "what": "独立公司 GUID/导出/存档：用 rd_mod 的克隆流程生成一个 T-34 变体（新单位 + 新 CompanyUnit selector/本类 + 新公司 + 其 8 槽拷贝）。A：单位与公司各登记 `$/GFX/Everything` 路径（Descriptor_Unit_... / Descriptor_Company_...），只把单位加入 ShowRoomDeckSerializer.PactUnitIds 与 TAllUnits.PlayableUnits，保存、退出、重启、读档、部署；B：故意不给新公司加 EXPR 路径；C：把新单位的 CompanyDescriptor 指向原 Company_T34_85M（共享公司）。记录存档是否解析、兵牌是否可选中、是否串原 T-34。",
+      "result": "未执行。rd_mod SPECIAL_CATEGORY 的 export_units 每次给 Unit 与 Company 各加一条路径（L18–57）；其 test_recipe 只做过离线断言。失败候选 RUS 的教训是新增国家需要运行时支持，不能归因于独立公司；本实验只判断公司导出路径/共享公司对存档与兵牌的影响。"
+    }
+  ],
+  "open_questions": [
+    "ParamId=11 的 1/2 到底是什么场景：所有 CompanyUnit selector 只有 P11=1 的 #34407（无 Descriptor）；而公司内部 StateEngine/Orderable/Groupable/IAStrat 用 OR(P11=1,P11=2)，Selection 仅 P11=1，TargetManager/TransporterCompany 仅 P11=2。未命中时是落回 Default 还是模块消失？单位在 P11≠1 时是否就没有 CompanyUnit？FPV 清掉 CompanyUnit/TypeUnit/Selection 的 Selection 才能让 spawned 实体有兵牌，说明『11=1=spawned context』与现有读法有张力。需 CU-T4。",
+    "UnitListCompany 的精确玩法语义只来自 Toolkit 字段表：CompanyMergeRadius（26000/19500/5720）是合并距离、EspaceEntreMembreCompany（4000/8000）是成员间距；NDF 无单位说明，是否与位置字段同为 ×7/520（约 350m/262.5m/77m 与 53.8m/107.7m）未验证。CanBeSupplied 只有飞机模板 #77119 省略（6/7 为 True），其效果未知。PorteurDescriptor→TGfxDescriptorPorteur #81168（GfxPorteurCompany）在编成/出生中的角色未知。",
+    "运行期 UnitList：静态 NDF 没有成员表；D9AD40 在 FPV 工厂路径里把单位加入公司 UnitList。正常玩家购买/部署时由哪段引擎代码填充该列表、能否预填/新增成员、单位与公司的成员资格是否必须靠 CompanyUnit 模块才能建立，未从 NDF 验证。",
+    "ToSpawn/Max 与 Orderable 的组合边界：全 2,227 家 ToSpawn=1；Max=4 的 1,521 家中有 24 家 Orderable 不写 CanMerge、另 417 家 Max=1 的 Orderable 不写 CanMerge；23 个 FOB Max=1 却有 CanMerge/CanSplitCompany=True（#94086），19 家 Max=1 也写 CanMerge=True。Max 是否真的允许合并、CanMerge 是显示还是硬限制、ToSpawn 改大是否必然多生，需 CU-T3。",
+    "2,204 家非 FOB 单位公司的 Company Label 中，Is* 布尔（IsCommandementUnit=163 等）与单位模块存在 100% 对应（本次重算），但这些标记是否由引擎在运行时校验、只改 Label 不改单位模块（或反过来）是否生效未测；尤其 IsCommandementUnit 是否足以给指挥资格（06-misc E10）。",
+    "Label 的 filter #81169 含 ParamEquals_Boolean(ParamId=23)（类上没有 ParamValue 字段，仅 ParamId=23）；它为什么只出现在 2,194 个 Label selector 上、23 个 FOB 为何不用，ParamId=23 的运行时含义未知（TModuleSelector 深档也未解）。",
+    "2,204 对地面单位/公司的 DescriptorId 末 4 字节相同、第 3 个 u32 公司=3 单位=0（23 个 FOB 不符合），是否意味着公司 GUID 由单位 GUID 成对派生、引擎是否依赖这层关系，未知。只能确认 6,958 个带 DescriptorId 的对象两两不同、T-34 两值不同；克隆时应生成全新 GUID（rd_mod Editor.clone 用 sha256(alias)[:16]），不要按此规律手拼。",
+    "Company_* / TUniteDescriptor 的 UnitMovingType 与持有单位 2,227/2,227 相等；若用跨 archetype 的公司（如坦克单位指向直升机公司），引擎是否按公司 UnitMovingType 处理编队/移动、是否允许，需 CU-T1。",
+    "删除或省略公司某些槽的后果：仅知删 GroupableUnit 会崩溃（rd_mod FPV）；删 ModernWarfareOrderable/Selection/TargetManager/Airplane/LinkToDistrict/TransporterCompany 是否可加载、是否只是丢功能，没有受控结果。FOB 本来就只有 7 槽（无 TargetManager/UnitMovingType），说明这些槽不是硬性统一要求。",
+    "公司克隆后的导出/存档路径：rd_mod 的 export_units 给 unit 与 company 都加 `$/GFX/Everything` 路径，但没有公开的受控失败记录表明漏掉 company 路径一定怎样；CU-T7 应确认。DECK_AND_FACTIONS 说新国家失败在原生国家索引（A67F40 的 23 国硬编码），不是 CompanyUnit 本身。",
+    "battalion 级：NDF 无 battalion/bataillon 类或字段（字符串里只有 deck 规则名 FirstBattalionMoral 等 28 个，未挂成实体）；wiki/Toolkit 也没有 battalion 文档。仅有 Company_* 这一层；若用户说的 battalion 指更高层编制，应另查 deck/战役层，而非本类。",
+    "少数值异常：Unit_HEMTT_E3 的独占 ULC #113253（1/4、merge19500、spacing4000）是否为开发遗留；10 个 Label selector 各被 2 家共用（10 对同名国家变体）中是否仅为拼写/国家变体、是否有意设计；23 个 FOB 共享同一标签 #94085（CompanyName=67148）是否为本地化省略。均不影响本类接线，但改这些共享对象时会串。"
+  ],
+  "dossier_author": "deep-companyunit",
+  "updated": "2026-12-21",
+  "coverage": {
+    "instances": 2227,
+    "declared_properties": 2,
+    "fill": {
+      "ControllerName": 2227,
+      "CompanyDescriptor": 2227
+    },
+    "out_edges": {
+      "total": 2227,
+      "distinct_targets": 2227,
+      "target_class": "TUniteDescriptor",
+      "orphans": 0
+    },
+    "in_edges": {
+      "total": 2227,
+      "distinct_sources": 2227,
+      "via": "TModuleSelector.Default",
+      "other_sources": 0
+    },
+    "owner_units": {
+      "TUniteAuSolDescriptor": 2204,
+      "TUniteDescriptor": 23
+    },
+    "owner_module_slots_0_based": {
+      "TUniteAuSolDescriptor": "Modules[8].CompanyUnit",
+      "TUniteDescriptor": "Modules[21].CompanyUnit"
+    },
+    "owners_note": "23 个持有 CompanyUnit 的 TUniteDescriptor 全部是 Building_FOB_*；2,227 个 Company_* 本身没有 CompanyUnit。",
+    "tunite_descriptor_breakdown": {
+      "Company_*": 2227,
+      "Building_FOB_*_with_CompanyUnit": 23,
+      "other_without_CompanyUnit": 391
+    },
+    "tunite_au_sol": {
+      "total": 2204,
+      "with": 2204,
+      "without": 0
+    }
+  },
+  "selector_wiring": {
+    "selectors": 2227,
+    "selectors_per_cu": {
+      "1": 2227
+    },
+    "selector_fields": [
+      "ControllerName",
+      "Selection",
+      "Default"
+    ],
+    "controller": "CompanyUnitController",
+    "default_targets_distinct": 2227,
+    "selection_length": {
+      "1": 2227
+    },
+    "filters_used": {
+      "34407": 2227
+    },
+    "condition_34407": {
+      "class": "TModuleSelectorCondition_ParamEquals_Integer",
+      "id": 47302,
+      "ParamId": 11,
+      "ParamValue": 1
+    },
+    "filter_descriptor_overrides": 0,
+    "filter_34407_total_selector_uses": 4927,
+    "filter_34407_uses_by_controller": {
+      "TypeUnitController": 2227,
+      "CompanyUnitController": 2227,
+      "GroupeCombatController": 372,
+      "ScannerConfigurationController": 97,
+      "ExperienceController": 2,
+      "SelectionController": 1,
+      "LabelController": 1
+    },
+    "note": "本类全部 selector 的 Selection[0] 都是共享 filter #34407（ParamId=11、ParamValue=1，无 Descriptor 覆盖）；T-34 的 CompanyUnit selector #28610 私有，但它的 Selection[0] 仍是 #34407，绝不能原地改。"
+  },
+  "company_entity": {
+    "class": "TUniteDescriptor",
+    "count": 2227,
+    "identity": "TUniteDescriptor 的 2,227 个 Company_* 实例；不是单独 Company 类；不是 TUniteAuSolDescriptor；无 Factory/NameInMenuToken/MotherCountry/ProductionPrice 等玩家字段",
+    "fields_fill": {
+      "DescriptorId": 2227,
+      "Modules": 2227,
+      "_ShortDatabaseName": 2227,
+      "ClassNameForDebug": 2227,
+      "UnitMovingType": 2204
+    },
+    "naming": {
+      "ClassNameForDebug": "Unit_<X> → Company_<X>（2,204）；Building_FOB_<X> → Company_FOB_<X>（23）；2,227/2,227",
+      "_ShortDatabaseName": "Descriptor_Unit_<X> → Descriptor_Company_<X>；Descriptor_Building_FOB_<X> → Descriptor_Company_FOB_<X>；2,227/2,227",
+      "unit_moving_type_equals_owner_unit": "2,227/2,227（含 FOB 双边缺省）"
+    },
+    "descriptor_id": {
+      "width_bytes": 16,
+      "unique_among_companies": 2227,
+      "descriptor_id_objects_total": 6958,
+      "descriptor_id_objects_distinct": 6958,
+      "t34_company_hex": "00000000000000000300000023070000",
+      "t34_unit_hex": "00000000000000000000000023070000",
+      "observation": "2,204 对地面 unit/company 的 DescriptorId 末 4 字节相同、第 3 个 u32 公司=3/单位=0；23 个 FOB 不满足；成对派生机制未知，不要按位拼 ID。"
+    },
+    "module_edges": 18731,
+    "module_edges_per_company_avg": 8.41,
+    "module_count_distribution": {
+      "7": 23,
+      "8": 1266,
+      "9": 938
+    },
+    "module_slots": [
+      {
+        "slot": "UnitListCompany",
+        "companies": 2227,
+        "value_form": "direct TUnitListCompanyModuleDescriptor",
+        "distinct_descriptors": 7,
+        "top_shared": "#58979 ×1,520；#77119 ×279；#74508 ×247；#59731 ×142；#81099 ×23；#74909 ×15；#113253 ×1"
+      },
+      {
+        "slot": "Label",
+        "companies": 2227,
+        "value_form": "TModuleSelector → TWargameLabelModuleDescriptor",
+        "distinct_descriptors": 2195,
+        "distinct_selectors": 2195,
+        "top_shared": "2,184 个 ×1；10 个 ×2；#94085 ×23（FOB，label selector #81100）"
+      },
+      {
+        "slot": "TargetManager",
+        "companies": 2204,
+        "value_form": "TModuleSelector → TTargetManagerModuleDescriptor",
+        "distinct_descriptors": 1,
+        "top_shared": "#81172 ×2,204（selector #58981，filter #81171=P11=2）"
+      },
+      {
+        "slot": "StateEngine",
+        "companies": 2227,
+        "value_form": "TModuleSelector → TStateEngineModuleDescriptor",
+        "distinct_descriptors": 2,
+        "top_shared": "#81173 ×1,948（UpdateMode=4）；#91302 ×279（UpdateMode=12，全部飞机）；两者 InitialStateId=CompanyInit；filter #34410=OR(P11=1,11=2)"
+      },
+      {
+        "slot": "ModernWarfareOrderable",
+        "companies": 2227,
+        "value_form": "TModuleSelector → TModernWarfareOrderableModuleDescriptor",
+        "distinct_descriptors": 24,
+        "top_shared": "#81174 ×875；#81342 ×349；#91303 ×279（航空）；#81459 ×183；#89819 ×122；filter #34410；24 个组合见 md 附录 A"
+      },
+      {
+        "slot": "GroupableUnit",
+        "companies": 2227,
+        "value_form": "TModuleSelector → TGroupableUnitModuleDescriptor",
+        "distinct_descriptors": 1,
+        "top_shared": "#81175 ×2,227（selector #58984；filter #34410）；FPV 删它会崩溃（BE4C2A）"
+      },
+      {
+        "slot": "IAStratModule",
+        "companies": 2227,
+        "value_form": "TModuleSelector → TIAStratModuleDescriptor",
+        "distinct_descriptors": 78,
+        "top_shared": "#34474 ×117；#34661 ×107；#34576 ×97；#34681 ×97；#34449 ×90；#34694 ×83；filter #34410"
+      },
+      {
+        "slot": "Selection",
+        "companies": 2227,
+        "value_form": "TModuleSelector → TSelectionModuleDescriptor",
+        "distinct_descriptors": 1,
+        "top_shared": "#34432 ×2,227（IsSelectable=True、IsHighlightable=True；selector #20882 共 4,454 = 公司 2,227 + 单位 2,227；filter #34407=P11=1）"
+      },
+      {
+        "slot": "LinkToDistrict",
+        "companies": 372,
+        "value_form": "direct TLinkToDistrictModuleDescriptor",
+        "distinct_descriptors": 1,
+        "top_shared": "#59208 ×372（RelativeScanningPosition=(0,0,520.0)）；恰好等于有 GroupeCombat 的单位 372"
+      },
+      {
+        "slot": "TransporterCompany",
+        "companies": 287,
+        "value_form": "TModuleSelector → TTransporterCompanyModuleDescriptor",
+        "distinct_descriptors": 2,
+        "top_shared": "#81457 LoadRadius=5720 ×285；#89634 LoadRadius=11440 ×2；filter #81171=P11=2；恰好等于有 Transporter 的单位 287"
+      },
+      {
+        "slot": "Airplane",
+        "companies": 279,
+        "value_form": "direct TAirplaneModuleDescriptor",
+        "distinct_descriptors": 1,
+        "top_shared": "#77121 ×279（EvacuationTime=8.0）；恰好等于有 AttacheAeroport 的单位 279"
+      }
+    ],
+    "extra_slots_mirror_unit_slots": {
+      "LinkToDistrict": {
+        "companies": 372,
+        "unit_slot": "GroupeCombat",
+        "equal_sets": true
+      },
+      "TransporterCompany": {
+        "companies": 287,
+        "unit_slot": "Transporter",
+        "equal_sets": true
+      },
+      "Airplane": {
+        "companies": 279,
+        "unit_slot": "AttacheAeroport",
+        "equal_sets": true
+      }
+    },
+    "label": {
+      "objects": 2227,
+      "distinct_descriptors": 2195,
+      "distinct_selectors": 2195,
+      "companyname_eq_unit_NameInMenuToken": 2227,
+      "hint_eq_unit_TypeUnit_HintToken": 2227,
+      "fields_fill": {
+        "ControllerName": 2227,
+        "DisplayDescriptor": 2227,
+        "CompanyName": 2227,
+        "HintToken": 2227,
+        "RTSTexture": 2227,
+        "NATOTexture": 2227,
+        "UnidentifiedNATO": 2204,
+        "UnidentifiedRTS": 2204,
+        "NATOTextureName": 2204,
+        "IsAltitudeDependent": 541,
+        "IsTransporter": 287,
+        "IsPlane": 279,
+        "IsCommandementUnit": 163,
+        "IsSupply": 92,
+        "IsBuilding": 23
+      },
+      "is_flags_mirror": {
+        "IsCommandementUnit_163": "CommandManager 163（同一集合）",
+        "IsTransporter_287": "Transporter 287（同一集合）",
+        "IsPlane_279": "AttacheAeroport 279（同一集合）",
+        "IsSupply_92": "Supply 92（同一集合）",
+        "IsBuilding_23": "Building 23（同一集合）",
+        "IsAltitudeDependent_541": "UnitMovingType=6 541（同一集合）"
+      },
+      "selector_conditions": {
+        "OR(AND(P11=2, ParamEquals_Boolean(ParamId=23)), P11=1) via filter #81169": 2204,
+        "P11=1 via filter #34407 / selector #81100": 23
+      }
+    }
+  },
+  "company_module_sharing": {
+    "company_module_edges": 18731,
+    "distinct_direct_module_objects": 2313,
+    "distinct_resolved_descriptors": 2313,
+    "top_shared_objects": [
+      {
+        "id": 58979,
+        "class": "TUnitListCompanyModuleDescriptor",
+        "kind": "direct",
+        "companies": 1520
+      },
+      {
+        "id": 81175,
+        "class": "TGroupableUnitModuleDescriptor",
+        "kind": "selector default",
+        "companies": 2227
+      },
+      {
+        "id": 81172,
+        "class": "TTargetManagerModuleDescriptor",
+        "kind": "selector default",
+        "companies": 2204
+      },
+      {
+        "id": 34432,
+        "class": "TSelectionModuleDescriptor",
+        "kind": "selector default",
+        "companies": 2227
+      },
+      {
+        "id": 81173,
+        "class": "TStateEngineModuleDescriptor",
+        "kind": "selector default",
+        "companies": 1948
+      },
+      {
+        "id": 81174,
+        "class": "TModernWarfareOrderableModuleDescriptor",
+        "kind": "selector default",
+        "companies": 875
+      },
+      {
+        "id": 81342,
+        "class": "TModernWarfareOrderableModuleDescriptor",
+        "kind": "selector default",
+        "companies": 349
+      },
+      {
+        "id": 91303,
+        "class": "TModernWarfareOrderableModuleDescriptor",
+        "kind": "selector default",
+        "companies": 279
+      },
+      {
+        "id": 59208,
+        "class": "TLinkToDistrictModuleDescriptor",
+        "kind": "direct",
+        "companies": 372
+      },
+      {
+        "id": 77121,
+        "class": "TAirplaneModuleDescriptor",
+        "kind": "direct",
+        "companies": 279
+      }
+    ],
+    "note": "公司本体 2,227 个互不共享；共享的是它们引用的模块对象。UnitListCompany 全库 7 个、Label 2,195 个（2,184 私用 + 10 对 + 23 FOB 共用 1）、TargetManager 1 个、StateEngine 2 个、Orderable 24 个、GroupableUnit 1 个、IAStrat 78 个、Selection 1 个、LinkToDistrict 1 个、TransporterCompany 2 个、Airplane 1 个。"
+  },
+  "t34_snapshot": {
+    "unit": {
+      "id": 19914,
+      "class": "TUniteAuSolDescriptor",
+      "debug": "Unit_T34_85M",
+      "NameInMenuToken": 32280711575,
+      "UnitMovingType": 5,
+      "Factory": 9
+    },
+    "slot": "Modules[8] (0-based) / 9th key",
+    "selector": {
+      "id": 28610,
+      "class": "TModuleSelector",
+      "ControllerName": "CompanyUnitController",
+      "Selection": [
+        34407
+      ],
+      "filter_condition": "ParamEquals_Integer(ParamId=11, ParamValue=1)",
+      "Default": 41577
+    },
+    "module": {
+      "id": 41577,
+      "class": "TCompanyUnitModuleDescriptor",
+      "ControllerName": "CompanyUnitController",
+      "CompanyDescriptor": 53657
+    },
+    "company": {
+      "id": 53657,
+      "class": "TUniteDescriptor",
+      "ClassNameForDebug": "Company_T34_85M",
+      "_ShortDatabaseName": "Descriptor_Company_T34_85M",
+      "DescriptorId": "00000000000000000300000023070000",
+      "UnitMovingType": 5,
+      "modules": [
+        {
+          "slot": "UnitListCompany",
+          "value": 58979,
+          "kind": "direct",
+          "class": "TUnitListCompanyModuleDescriptor",
+          "companies_using": 1520,
+          "fields": {
+            "ControllerName": "UnitListCompanyController",
+            "PorteurDescriptor": 81168,
+            "CompanyMergeRadius": 26000.0,
+            "NbUniteInCompagnieToSpawn": 1,
+            "NbUniteInCompagnieMax": 4,
+            "EspaceEntreMembreCompany": 4000.0,
+            "CanBeSupplied": true
+          }
+        },
+        {
+          "slot": "Label",
+          "selector": 70656,
+          "filter": 81169,
+          "descriptor": 87907,
+          "class": "TWargameLabelModuleDescriptor",
+          "companies_using_selector": 1,
+          "descriptor_private": true,
+          "fields": {
+            "CompanyName": 32280711575,
+            "HintToken": 935153265904,
+            "DisplayDescriptor": 98,
+            "RTSTexture": 94390,
+            "NATOTexture": 94391,
+            "UnidentifiedNATO": 94112,
+            "UnidentifiedRTS": 94113,
+            "NATOTextureName": "NATO_Armored"
+          }
+        },
+        {
+          "slot": "TargetManager",
+          "selector": 58981,
+          "filter": 81171,
+          "descriptor": 81172,
+          "class": "TTargetManagerModuleDescriptor",
+          "companies_using_selector": 2204
+        },
+        {
+          "slot": "StateEngine",
+          "selector": 58982,
+          "filter": 34410,
+          "descriptor": 81173,
+          "class": "TStateEngineModuleDescriptor",
+          "companies_using_selector": 1948,
+          "fields": {
+            "InitialStateId": "CompanyInit",
+            "StateEngineUpdateMode": 4
+          }
+        },
+        {
+          "slot": "ModernWarfareOrderable",
+          "selector": 58983,
+          "filter": 34410,
+          "descriptor": 81174,
+          "class": "TModernWarfareOrderableModuleDescriptor",
+          "companies_using_selector": 875,
+          "true_flags": [
+            "CanMove",
+            "CanAttack",
+            "CanStop",
+            "CanFollowFormation",
+            "CanShoot",
+            "CanMerge",
+            "CanMoveAndAttack",
+            "CanSplitCompany",
+            "CanSpread",
+            "CanReverse",
+            "CanAskForSupply",
+            "CanGoGetSupply",
+            "CanLoadIntoTransport"
+          ]
+        },
+        {
+          "slot": "GroupableUnit",
+          "selector": 58984,
+          "filter": 34410,
+          "descriptor": 81175,
+          "class": "TGroupableUnitModuleDescriptor",
+          "companies_using_selector": 2227
+        },
+        {
+          "slot": "IAStratModule",
+          "selector": 21184,
+          "filter": 34410,
+          "descriptor": 34723,
+          "class": "TIAStratModuleDescriptor",
+          "companies_using_selector": 26,
+          "selector_total_uses_unit_plus_company": 52,
+          "fields": {
+            "InitStage": 2,
+            "ComportementIAStrat": 3,
+            "Fuite_IAStrat": -26.0,
+            "TypeForPoolSelection": 21
+          }
+        },
+        {
+          "slot": "Selection",
+          "selector": 20882,
+          "filter": 34407,
+          "descriptor": 34432,
+          "class": "TSelectionModuleDescriptor",
+          "companies_using_selector": 2227,
+          "selector_total_uses_unit_plus_company": 4454,
+          "fields": {
+            "IsSelectable": true,
+            "IsHighlightable": true
+          }
+        }
+      ]
+    }
+  }
+}

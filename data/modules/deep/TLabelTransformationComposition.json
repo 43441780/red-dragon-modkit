@@ -1,0 +1,960 @@
+{
+  "class": "TLabelTransformationComposition",
+  "title_zh": "标签变换组成（3D 浮动标签的变换管线容器）",
+  "status": "needs_user",
+  "confidence": "确定",
+  "confidence_note": "5 个实例、2 个声明属性、10/10 填充、8 条入边、16 条列表出边（11 个目标/9 个类）均由 data/ndf/everything.ndfbin 全量只读复算；EXE 的 RTTI、类注册、构造器、字段注册与 apply 循环已静态核对。标签视觉数值/单位未实机验证，所以 status=needs_test。",
+  "summary": "TLabelTransformationComposition 是 3D 浮动标签的『参照系/变换管线』容器：它只声明 _ShortDatabaseName 与 Transformations，5 个全局实例分别为 RuseChrono、ReinforcementText、Debug、City、Mountain 五套 LabelReferentiel；Transformations 按列表顺序串行调用各 TLabelTransform* 子对象的 apply，改写同一个标签矩阵，本身不存任何平移/旋转/缩放参数。",
+  "what_it_does": "3D 浮动标签描述符（TCityLabelDescriptor / TMountainLabelDescriptor / TDebugLabelDescriptor / TRuseChronoLabelDescriptor）的 LabelReferentiel 字段是弱类型 ObjectReference，可指向两类同为 TLabelTransformation 子类的参照系：整体的 TModernWarfareLabelTransformation，或本类这个『变换组合』。本类实例只做一件事——保存有序的 Transformations 列表；每个列表项是一个独立变换对象（TLabelTransformFaceCam、TLabelTransformVerticalFollowView、TLabelTransformVerticalQuantizedOrientation、TLabelTransformPixelConstant、TLabelTransformFakePerspective、TLabelTransformPostTranslate、TLabelTransformPostTranslateForArea、TLabelTransformPreTranslate、TLabelTransformScaleAsInterface）。EXE 的 TLabelTransformationComposition::apply（vtable 末项 0xe67080）按向量顺序逐个调用元素 vtable+0x28 的 apply，实参是同一个 4×4 矩阵状态，因此列表顺序就是变换顺序；空列表/缺省等价于无变换。它不存任何几何参数，全部参数在被引用的子对象里。",
+  "how_to_use": "① 入口不是 /unit，也不是单位模块：Unit_T34_85M #19914 的前向闭包 295 个对象与本类交集 0。到全局 3D 标签链里按对象 id 进入：城市 #113594/#113600 → LabelReferentiel #113590；山 #113604 → #113602；调试 #113496 → #113489；RuseChrono 的 CommandPoint 标签 #18595 → #18604、增援文本 #18601/#18602/#18603 → #18609。② 先读 composition 的两个字段，再沿 Transformations 逐项看子对象字段（transform_elements 有 11 个对象的全值）。③ 隔离改法：clone 整个 composition，再 clone 要动的子变换（子变换有共享：#18613 被 2 个 composition 用，#113494 被 3 个用，#113591/#113592 各被 2 个用），把目标 label 的 LabelReferentiel 重指新 composition，再改副本。只有想全局生效时才原地改；#113590 被 2 个城市标签共用、#18609 被 3 个增援标签共用。④ 调节参数：先试 PostTranslate.Translation（城市 #113593 z=18000；debug #113492 z=1000；山 #113603 z=100）；局部偏移试 PreTranslate.Translation=(0,-50,0)（仅 debug）。透视/缩放感试 FakePerspective.ScalePerAltitudeConstReso=1.5 与 ConstnessFactor=0.5（仅 debug）。朝向试 VerticalQuantizedOrientation 的 IsLabelHorizontal=True、TimeConstante=4.0、HysteresisFactor≈1.4、AnimDuration=0.5（RuseChrono CommandPoint）。Camera 都是 TRAN[3] DefaultWorld；PixelConstant/FakePerspective 的 Scene2D 都是 TRAN[192] Fx_Deplacement_Boat_Front。ScaleAsInterface 无字段，只能通过保留/移除列表项启停。⑤ 增删元素：Transformations 是按顺序执行的 ObjectReference 列表，不要排序；只能放具有 TLabelTransformation 行为的对象。严格 schema：不要给 composition 本身写 Translation 等字段。⑥ 回归：改城市看战略视图城市名；改 #18609 看增援文本（陆/海/空）；改 #113489 看 debug IA 标签；反馈浮字（TFeedbackLabelDescriptor 5 条）不经过本类，别去那里找。",
+  "key_fields": [
+    {
+      "name": "_ShortDatabaseName",
+      "type": "TableString",
+      "meaning": "对象内部短名/数据库名（native 字段注册偏移 +0xc，EXE 注册函数 0xe65b80 使用 _ShortDatabaseName 串）。它是给工具/调试用的 referentiel 标识（如 CityLabelReferentiel），不是标签显示文本、不是本地化 hash，也不决定变换。5/5 填充，5 个对象都没有 ClassNameForDebug。",
+      "typical": "5 个值互不相同：RuseChronoLabelReferentiel (#18604)、ReinforcementTextReferentiel (#18609)、DebugLabelReferentiel (#113489)、CityLabelReferentiel (#113590)、MountainLabelReferentiel (#113602)。",
+      "edit_tip": "改名基本只影响对象表可读性；EXE 未发现按这个名字做运行时分派的证据。不要写成单位式的 Descriptor_... 命名；定位优先用 id。别和 label 的 TextTypefaceName、TextStyleName、TFSName 等混淆。"
+    },
+    {
+      "name": "Transformations",
+      "type": "List",
+      "meaning": "标签变换步骤的有序列表。每项是 ObjectReference，运行时是 refptr<TLabelTransformation> 子类对象（native 是 evector<refptr<TLabelTransformation>>，字段注册 offset 0x10、size 0x10）。TLabelTransformationComposition::apply（vtable 末项 0xe67080）按列表顺序对每个元素 call [vtable+0x28]，传入同一个 4×4 标签矩阵状态；没有条件分支，顺序敏感。",
+      "typical": "5/5 有值。长度分布：1（#18609=[#18613]）、2（#18604=[#18612,#18613]）、4（#113590 与 #113602=[FaceCam,PixelConstant,PostTranslate,ScaleAsInterface]）、5（#113489=[VerticalFollowView,FakePerspective,PostTranslate,PreTranslate,ScaleAsInterface]）。16 条列表项→11 个对象/9 个类；4 个对象被复用：#18613×2、#113494×3、#113591×2、#113592×2。",
+      "edit_tip": "顺序=执行顺序，不要排序。schema 只允许两个字段：不要往 composition 上写 Translation/Camera 等子对象字段。要试验单步：clone composition，再 clone child 后调换/删/重指。元素多数无 _ShortDatabaseName（仅 #18613 有），只能按 id 找。数据中没有把 TModernWarfareLabelTransformation 或 TLabelNoTransformation 放进列表的样本——虽同为 native TLabelTransformation 子类，混用未测。"
+    }
+  ],
+  "relations": {
+    "references": [
+      "TLabelTransformation（native 基类；NDF 375 类里没有它）。EXE 类注册：TLabelTransformation #0xe61e00 → 本类 #0xe61eb0 以 [0x2053e6c] 为父描述符；TModernWarfareLabelTransformation 同样以它为父描述符。Transformations 的原生元素类型是 refptr<TLabelTransformation>。",
+      "直接子对象（16 条 ObjectReference 列表项 → 11 个对象 → 9 个类）：TLabelTransformFaceCam #113591；TLabelTransformVerticalFollowView #113490；TLabelTransformVerticalQuantizedOrientation #18612；TLabelTransformPixelConstant #113592；TLabelTransformFakePerspective #113491；TLabelTransformPostTranslate #113492/#113593/#113603；TLabelTransformPostTranslateForArea #18613；TLabelTransformPreTranslate #113493；TLabelTransformScaleAsInterface #113494。",
+      "子对象的 TRAN（不是本类直接字段）：Camera=TRAN[3] DefaultWorld（5 个有 Camera 的元素全都是它）；Scene2D=TRAN[192] Fx_Deplacement_Boat_Front（FakePerspective #113491、PixelConstant #113592）。",
+      "相关兄弟类 TModernWarfareLabelTransformation（4 个：#113478/#113484/#113498/#113607；被 #113480/#113486/#113500 三个 TDebugLabelDescriptor 与 #113608/#113611/#113613/#113615/#113617 五个 TFeedbackLabelDescriptor 直接指向）；它不在本类任何一个 Transformations 列表中。"
+    ],
+    "referenced_by": [
+      "TRuseChronoLabelDescriptor.LabelReferentiel ×4：#18595→#18604 RuseChronoLabelReferentiel（CommandPoint 槽）；#18601/#18602/#18603→#18609 ReinforcementTextReferentiel（陆/海/空增援文本，三个描述符）。",
+      "TCityLabelDescriptor.LabelReferentiel ×2：#113594 与 #113600→#113590 CityLabelReferentiel（两个 city label 共用；两个 descriptor 都是 top-level、入边 0）。",
+      "TMountainLabelDescriptor.LabelReferentiel ×1：#113604→#113602 MountainLabelReferentiel（top-level、入边 0）。",
+      "TDebugLabelDescriptor.LabelReferentiel ×1：#113496→#113489 DebugLabelReferentiel。其余 3 个 TDebugLabelDescriptor（#113480/#113486/#113500）用 TModernWarfareLabelTransformation #113478/#113484/#113498，不走本类。",
+      "合计 8 条入边，来自 4 个类、8 个不同的 label descriptor 对象。全库 126,019 对象属性递归扫描（含 List/MapList/Map 与 key）无其它入边；无任何单位/模块/TGfxDescriptor 直接引用。",
+      "上游背景（不是本类直接入边）：#18604/#18609 的 4 个 TRuseChronoLabelDescriptor 各被 3 个 TGfxDescriptorRuseChrono 指向，上游是 TCommandementZoneManagerDescriptor #18574 / TDeploiementZoneManagerDescriptor #18575 / TScriptZoneManagerDescriptor #115036；#113489 的 #113496 被 TGfxDescriptorDebugLabel #113495 指向，再上为 TWorldConstantes #115029.GfxTextDebugIA；#113590/#113602 的 city/mountain descriptor 为 top-level、入边 0，引擎应经类枚举访问。"
+    ],
+    "in_t34": "不可达：Unit_T34_85M #19914 的前向闭包（递归展开 List/MapList/Map）共 295 个对象，与本类 5 个实例交集 0；与 11 个 TLabelTransform* 子对象及 4 个 TModernWarfareLabelTransformation 也全部交集 0。它们只属于全局 3D 标签系统（城市名、山名、debug IA 标签、CommandPoint / 增援文本），不是任何 TUnite* 模块或外观链成员。"
+  },
+  "pitfalls": [
+    "不是单位模块：T-34（#19914）前向闭包 295 对象中没有本类也没有任何 TLabelTransform* 元素；不要从 /unit 的 Modules 表或 TApparenceModelModuleDescriptor/Depiction 链找它。",
+    "只有 2 个声明属性，严格 schema：不能把 Translation / Camera / ScalePerAltitudeConstReso 等写到 composition 上；那些都在 Transformations[i] 指向的子对象里。",
+    "Transformations 是有序管线：EXE apply 循环直接按向量顺序调用每个元素的 vtable+0x28。重排、删项都会改数学结果，不要按字母排序或‘整理’顺序。",
+    "共享下游对象（不 clone 就改会波及多处）：#18613 被 #18604 与 #18609 共用；#113494 被 #113489/#113590/#113602 共用；#113591、#113592 各被 #113590 与 #113602 共用。#113590 本身还被 2 个 TCityLabelDescriptor 共用，#18609 被 3 个 TRuseChronoLabelDescriptor 共用。",
+    "TFeedbackLabelDescriptor 5 条全部用 TModernWarfareLabelTransformation #113607（共 5 条入边），完全不经过本类；改本类不会改命中/暴击/压制等屏幕反馈浮字。TDebugLabelDescriptor 的 4 条中也只有 #113496 这一条用本类。",
+    "TLabelTransformPostTranslateForArea #18613 是特殊项：native 类派生自 PostTranslate，但 NDF 只声明 _ShortDatabaseName（没有 Translation）。它的 vtable apply 与 PostTranslate 同为 0xe66950，ctor 0xe63d90 把 +0x10..+0x18 清零，且没有找到用其类描述符做动态分支的代码。静态推断当前数据下它相当于零位移；不能把它当成可填 Translation 的节点（待 T-LTC-05）。",
+    "TLabelTransformScaleAsInterface（#113494）声明 0 个属性，所以 data/reports/schema_reference.json（只收录有属性的 365 类）与 docs/UNIT_SCHEMA.md 都没有它；但原始 NDF 里确实有 1 个实例（0 字段）且被 3 处引用。不能因为搜不到就判定类/对象不存在。",
+    "Camera=TRAN[3] DefaultWorld 与 Scene2D=TRAN[192] Fx_Deplacement_Boat_Front 都是 TRAN 下标，不是 ObjectReference；Scene2D 的名字像船只运动特效只是 token 复用（#113491/#113592 及 4 个 TModernWarfareLabelTransformation 都这样写），不要按名字“修正”或用对象引用写。",
+    "多数子变换没有 _ShortDatabaseName 也没有 ClassNameForDebug（11 个里只有 #18613 有 LabelTranslateForArea）。搜索/引用它们只能靠 object id；写实验前先按 id 备份。",
+    "5 个 composition 都是 top=True，但其中 #113590/#113602 的消费 descriptor 是 0 入边（top-level city/mountain）；不要以为没有入边就是死数据，也不要删它们。反过来，所有对象都是全局数据，改了影响全地图/所有对局。",
+    "不要被 TAreaColor 深档里的 EXE 字符串邻接误导：`LabelTransformPostTranslateForArea` 是这里的类名（EXE 字符串池/类注册名），不是 TAreaManager 的 NDF 字段。NDF 375 类中没有 TAreaManager，也没有名为 LabelTransformPostTranslateForArea 的属性。",
+    "`_ShortDatabaseName` 不是运行时行为开关：没有证据显示改短名会切换变换/标签；它更可能是工具/调试标识。不要用改名做实验，除非专门测它是否被读取。"
+  ],
+  "evidence": [
+    "data/ndf/everything.ndfbin（1,578,004 B；SHA-256 6B829A65C485346A03117F9074B1772198ACC3FC28195ABE923513B8799DC2C8；375 类 / 126,019 对象 / 1,996 属性 / 30,258 top）：TLabelTransformationComposition 恰 5 个实例 #18604、#18609、#113489、#113590、#113602，全部 top=True；每个只有 2 个属性（_ShortDatabaseName、Transformations），共 10/10 填充（100%）。class 声明 prop_id 407=_ShortDatabaseName、408=Transformations；与 data/reports/schema_reference.json L6192 的 objects=5 / 2 props 一致。",
+    "Transformations 列表长度：2（#18604）、1（#18609）、5（#113489）、4（#113590）、4（#113602）；合计 16 条 ObjectReference，去重 11 个目标、9 个类。类分布：FaceCam 1、VerticalFollowView 1、VerticalQuantizedOrientation 1、PixelConstant 1、FakePerspective 1、PostTranslate 3、PostTranslateForArea 1、PreTranslate 1、ScaleAsInterface 1。复用：#18613=2 次、#113494=3 次、#113591=2 次、#113592=2 次。",
+    "入边 8 条，来源恰 4 个类：TRuseChronoLabelDescriptor×4（#18595→#18604；#18601/#18602/#18603→#18609）、TCityLabelDescriptor×2（#113594/#113600→#113590）、TMountainLabelDescriptor×1（#113604→#113602）、TDebugLabelDescriptor×1（#113496→#113489）。用全库对象属性递归扫描（List / MapList / Map 的 key 与 value）复核，无其它引用。",
+    "前向可达：Unit_T34_85M #19914 的闭包 295 个对象，与本类 5 个实例、11 个 TLabelTransform* 子对象、4 个 TModernWarfareLabelTransformation 的交集均为 0。",
+    "schema 例外：schema_reference.json 只含 365 个类（10 个 0 属性类缺省，包含 TLabelTransformScaleAsInterface）；该类的 1 个对象 #113494（0 字段、top=False、3 条入边）仍存在于 everything.ndfbin。schema_classes.json 有 375 类，UNIT_SCHEMA 同样只列有属性的类。",
+    "EXE 静态只读核对（data/orig/WarGame3.exe.orig，未运行）：类注册 0xe61eb0 以 [0x2053e6c] 为父描述符创建 TLabelTransformationComposition（对象大小 0x24，ctor 0xe64440，vtable 0x19dda28，末方法 apply 0xe67080）；字段注册 0xe65ce0 把 Transformations 注册在 offset 0x10、size 0x10；apply 0xe67080 从 this+0x1c 取 begin、this+0x20 取 count，循环对每个元素 call [element_vtable+0x28]，参数是同一矩阵状态指针。这直接证明“列表顺序=执行顺序”。",
+    "EXE 子对象语义（静态读法）：PostTranslate 0xe66950 把 (x,y,z)@[ecx+0x10..0x18] 加到 state+0x30；PreTranslate 0xe66ad0 用当前矩阵 0..2 行做局部→平移；FaceCam 0xe66550 用 camera+0x140..0x160 重写方向基并保留平移；ScaleAsInterface 0xe66b20 用 [0x204b150]+0x118 的 float 同乘矩阵 4 行；ForArea 的 vtable 末项与 PostTranslate 同为 0xe66950，ctor 0xe63d90 将 +0x10..+0x18 清零；VerticalFollowView 0xe66ee0 和 VerticalQuantizedOrientation 0xe66f10、PixelConstant 0xe66800、FakePerspective 0xe665c0 也有各自的 apply 实现。",
+    "RTTI（re_rtti.txt L10239–10258）列出 TLabelTransformation 基类、TLabelNoTransformation、TLabelTransformationComposition、16 个 TLabelTransform* 子类与 TModernWarfareLabelTransformation。16 个 TLabelTransform* 里只有 9 个在 NDF 有 class/object（本档 element_classes 的 9 个）；其余 7 个只在 native RTTI：VerticalFollowCam、ScaleFromZCamera、YRatioConstant、TieToFloor、PreRotate、PreScale、LerpScale。TLabelNoTransformation / TLabelTransformation 也不在 NDF 375 类中。",
+    "文档交叉核对：TGfxDescriptorRuseChrono.md L136–139/L199–201/L217–231 与 TFeedbackLabelDescriptor.md L127–128 的数字与 id 与本档一致；TTextStyle.md L231–235/L398 记两个 TCityLabelDescriptor 指向 #113590，L398 还标明 #113590 属 TLabelTransformationComposition；TParagraphStyle.md L174 记 city/mountain 的 #113590/#113602。",
+    "文档缺口：archive/research/rd_mod-src/development/docs/DATA_MODEL.md L285 只把 3D 浮动标签标为数据驱动并点名 TRuseChronoLabelDescriptor(4)、TModernWarfareLabelTransformation(4)，没有本类/字段的专门说明；WGRD-Mod-Toolkit-src 的 visuals.md（41 行）全库 grep `LabelTransform|TLabelTransformation|TModernWarfareLabelTransformation` 0 命中；UNIT_AUTHORING_GUIDE.md 391 行无相关字段。"
+  ],
+  "sources": [
+    "docs/modules/DEEP_PLAN.md §2（深度档案字段规格）",
+    "data/reports/schema_reference.json L6192 起（TLabelTransformationComposition：objects=5、2 props）",
+    "docs/UNIT_SCHEMA.md L425、L434、L439、L444、L446、L462、L485、L520–521、L553–559、L563（类-属性计数行）",
+    "docs/modules/deep/TGfxDescriptorRuseChrono.md L136–139、L186、L199–201、L217–231、L347",
+    "docs/modules/deep/TFeedbackLabelDescriptor.md L127–128、L315、L331（兄弟类 #113607 与 5 个 feedback 标签）",
+    "docs/modules/deep/TTextStyle.md L231–235、L398；docs/modules/deep/TParagraphStyle.md L174",
+    "docs/modules/deep/TAreaColor.md L57–61（仅用于反证：EXE 字符串池邻接不等于 TAreaManager 字段）",
+    "archive/research/rd_mod-src/development/docs/DATA_MODEL.md L285（3D 浮动标签族；唯一直接相关社区/仓库文档）",
+    "archive/research/WGRD-Mod-Toolkit-src/Mod-SDK-Public/src/content/docs/parameters/visuals.md L1–41（通读；LabelTransform/TLabelTransformation/TModernWarfareLabelTransformation 0 命中）",
+    "docs/UNIT_AUTHORING_GUIDE.md（391 行；grep Label/标签/Transformation 仅有 UnitTypeTokens，无本类）",
+    "docs/NDF_DATA_GRAMMAR.md §1、§5.1（NDF 类型；严格 schema；弱类型 ObjectReference；TApparenceModel/Depiction 链）",
+    "archive/shelved/reverse_engineering/re_rtti.txt L10239–10258（TLabelTransformation 基类与全部 TLabelTransform* / TModernWarfareLabelTransformation 的 RTTI 类名）",
+    "data/orig/WarGame3.exe.orig（只读 pefile/capstone 静态核对；未执行）",
+    "core/ndf.py / core/ndf_explore.py + %TEMP%\\ltc_*.py（只读加载 everything.ndfbin 复算；未改 NDF）"
+  ],
+  "tests": [
+    {
+      "id": "T-LTC-01",
+      "status": "not_run",
+      "what": "验证 PostTranslate 的 Translation 是否控制城市标签位置且 clone 隔离成立。备份 everything.ndfbin；clone #113590→g_city，clone #113593（PostTranslate，z=18000）→g_post，将 g_post.Translation 改为 (0,0,36000) 或 (0,0,0)；把 g_city.Transformations 中指向 #113593 的项改为 g_post；把 #113594.LabelReferentiel 从 #113590 重指 g_city，#113600 保留原 #113590 作对照。进战略视图/大地图，固定镜头截图对比城市标签。",
+      "result": "not_run（未启动游戏）。判读：若仅 #113594 对应的城市标签垂直位置变化、对照 #113600 不变 → z 是位移且 clone 隔离有效；若两条都不变 → 可能该 descriptor 在当前视图不显示、z 被覆盖，或值单位/方向另有含义。"
+    },
+    {
+      "id": "T-LTC-02",
+      "status": "not_run",
+      "what": "验证 Transformations 列表顺序敏感（EXE 证明的是静态事实，实机再确认）。clone #113489→g_dbg，clone 其 PreTranslate #113493→g_pre 并把 Translation 从 (0,-50,0) 放大到 (0,-500,0)；在 g_dbg 中把 g_pre 与 PostTranslate #113492 在列表中的先后互换（原序 …#113492,#113493…）。把 TDebugLabelDescriptor #113496.LabelReferentiel 重指 g_dbg；开启 debug IA 标签、进入战斗观察。",
+      "result": "not_run（未启动游戏）。判读：若与原来（#113489）相比位置/朝向不同 → 顺序确实参与运算；若完全无差别 → 可能 PreTranslate/PostTranslate 都只做小量偏移、被 PixelConstant/FaceCam 抵消，或 debug 标签未显示（先做 T-LTC-01 确认标签可见）。"
+    },
+    {
+      "id": "T-LTC-03",
+      "status": "not_run",
+      "what": "验证 FakePerspective 参数。clone #113489→g_dbg；clone #113491→g_fp；一组把 ScalePerAltitudeConstReso 从 1.5 改 3.0（ConstnessFactor 不动），另一组把 ConstnessFactor 从 0.5 改 1.0（Scale 不动）；各自单独挂到 #113496.LabelReferentiel（其余 4 个元素复用或 clone 不变）。在多个镜头高度/距离下观察 debug IA 标签大小。",
+      "result": "not_run（未启动游戏）。判读：若标签大小随高度/距离变化的曲线或幅度改变 → 两字段参与伪透视缩放；完全无变化 → 可能 FakePerspective 被后续 PixelConstant/FaceCam 覆盖或 debug 标签未显示。"
+    },
+    {
+      "id": "T-LTC-04",
+      "status": "not_run",
+      "what": "验证 ScaleAsInterface（#113494）是否使标签随界面缩放。clone #113590→g_city；从 g_city.Transformations 移除 #113494，得到 [FaceCam,PixelConstant,PostTranslate]；把 #113594.LabelReferentiel 重指 g_city，保留 #113600→#113590 对照。在两种 UI 缩放/分辨率设置下截战略视图城市标签对比。",
+      "result": "not_run（未启动游戏）。判读：若仅 #113594 的标签相对 UI 的尺寸随 UI 缩放而变（对照不变）→ #113494 确实按全局 [0x204b150]+0x118 做界面缩放；若不变 → 可能该全局在战略标签不适用或 city 不走此路径。"
+    },
+    {
+      "id": "T-LTC-05",
+      "status": "not_run",
+      "what": "解决 TLabelTransformPostTranslateForArea #18613 的实际语义。clone #18609→g_reinf，将 g_reinf.Transformations 设为空列表 []；把 #18601（陆增援）LabelReferentiel 重指 g_reinf，#18602/#18603 仍用原 #18609 作对照；在部署区触发增援文本（Land）。第二组：clone #113492（PostTranslate）→p，把 Translation 改成 (0,0,5000)，用 [p] 替 g_reinf 的空列表，观察陆增援标签是否移动。",
+      "result": "not_run（未启动游戏）。判读：第一组若陆/海/空三标签位置完全一致 → 原数据 #18613 的 ForArea 对增援文本没有可见作用（与‘native apply=PostTranslate 且 Translation=0’的静态推断一致）；第二组若标签随 p 移动 → 管线允许任意 PostTranslate；若不动 → 该 pipeline 对增援文本的位移被别处覆盖。"
+    },
+    {
+      "id": "T-LTC-06",
+      "status": "not_run",
+      "what": "验证 VerticalQuantizedOrientation 的字段。clone #18604→g_cp；clone #18612→g_orient；第一组 IsLabelHorizontal True→False；第二组 DynamicOrientationAnimDuration 0.5→3.0、DynamicOrientationTimeConstante 4.0→0.5；分别重指 #18595.LabelReferentiel。进入战斗，旋转镜头观察 CommandPoint 标签朝向/过渡。",
+      "result": "not_run（未启动游戏）。判读：若朝向基准或过渡速度按预期变化 → 该元素控制 3D 标签的量化 billboard；无变化 → 可能 CommandPoint 标签不显示、字段被其它矩阵覆盖或值只在特定镜头下生效。"
+    }
+  ],
+  "open_questions": [
+    "Translation 的单位/坐标系：PostTranslate z=100/1000/18000、PreTranslate y=-50 在矩阵行上可算出相对位移，但单位（世界单位/厘米/英寸）、方向、是否随 PixelConstant/ScaleAsInterface 缩放均未实测；城市 z=18000 与山 z=100 的量级差需实机解释。",
+    "TLabelTransformPostTranslateForArea 的真实用途：当前 NDF 只有类名；native 类派生自 PostTranslate，apply 与 PostTranslate 同地址 0xe66950、ctor 清零 Translation；未找到按类身份的分支。它是零位移或另有外部语义（如给 area label 专用补充处理）？需 T-LTC-05。",
+    "Camera=TRAN[3] DefaultWorld 与 Scene2D=TRAN[192] Fx_Deplacement_Boat_Front 如何被渲染器解析？Scene2D 的 token 名像船只运动特效，却在 6 个变换对象中复用；是占位、错名还是相机模式 token？",
+    "TLabelTransformVerticalFollowView（ZOrientation=-9）、VerticalQuantizedOrientation（4.0/≈1.4/0.5）、PixelConstant、FakePerspective（1.5/0.5）、ScaleAsInterface 的精确公式/视觉强度没有逆完；只能静态看到它们读哪些字段和大致矩阵操作。",
+    "LabelReferentiel 传给 TLabelInstance ctor（0xe5e840 把对象指针存到 instance+0x3c）之后，哪段 update/render 代码调用 TLabelTransformation::apply？本轮只验证了类/apply 和构造器存储，未追到调用点；也就不能断言所有 3D 标签类型对组成类完全等价。",
+    "Transformations 的元素声明为弱类型 ObjectReference；native 上 TModernWarfareLabelTransformation 与 TLabelNoTransformation 也继承 TLabelTransformation。混用它们作为列表元素能否运行？NDF 数据没有样本。",
+    "为何 native RTTI 有 16 个 TLabelTransform* 子类而 NDF 只有 9 个类/对象（缺 VerticalFollowCam、ScaleFromZCamera、YRatioConstant、TieToFloor、PreRotate、PreScale、LerpScale）？是旧版本遗留、仅编辑器/调试用，还是可在扩充 schema 后使用？",
+    "_ShortDatabaseName 是否在运行时被读取（例如调试标签查找或按名解析）？除类注册/字段注册外未找运行分支；改它会不会改变行为未知。",
+    "5 个 composition 均 top=True，city/mountain descriptor 入边 0；引擎按类枚举找到它们还是另有隐藏引用？截图中城市/山标签是否按期望出现，需实机确认。"
+  ],
+  "dossier_author": "deep-labeltranscomp",
+  "updated": "2026-12-22",
+  "instances": [
+    {
+      "id": 18604,
+      "name": "RuseChronoLabelReferentiel",
+      "top": true,
+      "prop_count": 2,
+      "transformations": [
+        {
+          "id": 18612,
+          "class": "TLabelTransformVerticalQuantizedOrientation"
+        },
+        {
+          "id": 18613,
+          "class": "TLabelTransformPostTranslateForArea"
+        }
+      ],
+      "length": 2,
+      "used_by": [
+        {
+          "id": 18595,
+          "class": "TRuseChronoLabelDescriptor",
+          "field": "LabelReferentiel"
+        }
+      ],
+      "context": "CommandPoint 提示标签：TRuseChronoLabelDescriptor #18595 的 LabelReferentiel；#18595 被 3 个 TGfxDescriptorRuseChrono（#18582/#18591/#115041）指向，分别来自 TCommandementZoneManagerDescriptor #18574、TDeploiementZoneManagerDescriptor #18575、TScriptZoneManagerDescriptor #115036 的 CommandPointFeedbackDescriptor。"
+    },
+    {
+      "id": 18609,
+      "name": "ReinforcementTextReferentiel",
+      "top": true,
+      "prop_count": 2,
+      "transformations": [
+        {
+          "id": 18613,
+          "class": "TLabelTransformPostTranslateForArea"
+        }
+      ],
+      "length": 1,
+      "used_by": [
+        {
+          "id": 18601,
+          "class": "TRuseChronoLabelDescriptor",
+          "field": "LabelReferentiel"
+        },
+        {
+          "id": 18602,
+          "class": "TRuseChronoLabelDescriptor",
+          "field": "LabelReferentiel"
+        },
+        {
+          "id": 18603,
+          "class": "TRuseChronoLabelDescriptor",
+          "field": "LabelReferentiel"
+        }
+      ],
+      "context": "增援文本标签：#18601（陆）/ #18602（海）/ #18603（空）三个 TRuseChronoLabelDescriptor 共用；三者又分别由 TCommandementZoneManagerDescriptor、TDeploiementZoneManagerDescriptor、TScriptZoneManagerDescriptor 的 ReinforcementText{Land,Sea,Air}FeedbackDescriptor 经各自 TGfxDescriptorRuseChrono 指向。"
+    },
+    {
+      "id": 113489,
+      "name": "DebugLabelReferentiel",
+      "top": true,
+      "prop_count": 2,
+      "transformations": [
+        {
+          "id": 113490,
+          "class": "TLabelTransformVerticalFollowView"
+        },
+        {
+          "id": 113491,
+          "class": "TLabelTransformFakePerspective"
+        },
+        {
+          "id": 113492,
+          "class": "TLabelTransformPostTranslate"
+        },
+        {
+          "id": 113493,
+          "class": "TLabelTransformPreTranslate"
+        },
+        {
+          "id": 113494,
+          "class": "TLabelTransformScaleAsInterface"
+        }
+      ],
+      "length": 5,
+      "used_by": [
+        {
+          "id": 113496,
+          "class": "TDebugLabelDescriptor",
+          "field": "LabelReferentiel"
+        }
+      ],
+      "context": "调试 IA 标签：TDebugLabelDescriptor #113496 的 LabelReferentiel；#113496 被 TGfxDescriptorDebugLabel #113495（GfxDescriptorDebugLabel）的 DebugLabelDescriptor 指向，后者被 TWorldConstantes #115029.GfxTextDebugIA 引用。"
+    },
+    {
+      "id": 113590,
+      "name": "CityLabelReferentiel",
+      "top": true,
+      "prop_count": 2,
+      "transformations": [
+        {
+          "id": 113591,
+          "class": "TLabelTransformFaceCam"
+        },
+        {
+          "id": 113592,
+          "class": "TLabelTransformPixelConstant"
+        },
+        {
+          "id": 113593,
+          "class": "TLabelTransformPostTranslate"
+        },
+        {
+          "id": 113494,
+          "class": "TLabelTransformScaleAsInterface"
+        }
+      ],
+      "length": 4,
+      "used_by": [
+        {
+          "id": 113594,
+          "class": "TCityLabelDescriptor",
+          "field": "LabelReferentiel"
+        },
+        {
+          "id": 113600,
+          "class": "TCityLabelDescriptor",
+          "field": "LabelReferentiel"
+        }
+      ],
+      "context": "城市标签：TCityLabelDescriptor #113594（TIR_Missile / MaxDistance 340000）与 #113600（FX_Tir_bombe / MaxDistance 2147483648）共用；两个 descriptor 都是 top-level、入边 0。"
+    },
+    {
+      "id": 113602,
+      "name": "MountainLabelReferentiel",
+      "top": true,
+      "prop_count": 2,
+      "transformations": [
+        {
+          "id": 113591,
+          "class": "TLabelTransformFaceCam"
+        },
+        {
+          "id": 113592,
+          "class": "TLabelTransformPixelConstant"
+        },
+        {
+          "id": 113603,
+          "class": "TLabelTransformPostTranslate"
+        },
+        {
+          "id": 113494,
+          "class": "TLabelTransformScaleAsInterface"
+        }
+      ],
+      "length": 4,
+      "used_by": [
+        {
+          "id": 113604,
+          "class": "TMountainLabelDescriptor",
+          "field": "LabelReferentiel"
+        }
+      ],
+      "context": "山标签：TMountainLabelDescriptor #113604 的 LabelReferentiel（MinDistance 6000 / MaxDistance 270000 / SymbolSize (15,13,0)）；descriptor 为 top-level、入边 0。"
+    }
+  ],
+  "transform_elements": [
+    {
+      "id": 18612,
+      "class": "TLabelTransformVerticalQuantizedOrientation",
+      "short_name": null,
+      "top": false,
+      "declared_prop_count": 5,
+      "fields": {
+        "Camera": "TRAN[3] DefaultWorld",
+        "IsLabelHorizontal": true,
+        "DynamicOrientationTimeConstante": 4.0,
+        "DynamicOrientationHysteresisFactor": 1.399999976158142,
+        "DynamicOrientationAnimDuration": 0.5
+      },
+      "used_in_compositions": [
+        18604
+      ],
+      "reference_count": 1,
+      "referenced_by": [
+        {
+          "id": 18604,
+          "class": "TLabelTransformationComposition",
+          "field": "Transformations"
+        }
+      ],
+      "role": "垂直量化朝向：IsLabelHorizontal=True、TimeConstante=4.0、Hysteresis≈1.4、AnimDuration=0.5；apply 0xe66f10 读 Camera 后做朝向量化/平滑（细节未逆完）。"
+    },
+    {
+      "id": 18613,
+      "class": "TLabelTransformPostTranslateForArea",
+      "short_name": "LabelTranslateForArea",
+      "top": true,
+      "declared_prop_count": 1,
+      "fields": {
+        "_ShortDatabaseName": "LabelTranslateForArea"
+      },
+      "used_in_compositions": [
+        18604,
+        18609
+      ],
+      "reference_count": 2,
+      "referenced_by": [
+        {
+          "id": 18604,
+          "class": "TLabelTransformationComposition",
+          "field": "Transformations"
+        },
+        {
+          "id": 18609,
+          "class": "TLabelTransformationComposition",
+          "field": "Transformations"
+        }
+      ],
+      "role": "区域后平移：native 类派生自 PostTranslate，但 NDF 只声明 _ShortDatabaseName；apply 与 PostTranslate 共用 0xe66950，Translation 缺省为 0，当前 NDF 没有可配位移。"
+    },
+    {
+      "id": 113490,
+      "class": "TLabelTransformVerticalFollowView",
+      "short_name": null,
+      "top": false,
+      "declared_prop_count": 2,
+      "fields": {
+        "Camera": "TRAN[3] DefaultWorld",
+        "ZOrientation": -9.0
+      },
+      "used_in_compositions": [
+        113489
+      ],
+      "reference_count": 1,
+      "referenced_by": [
+        {
+          "id": 113489,
+          "class": "TLabelTransformationComposition",
+          "field": "Transformations"
+        }
+      ],
+      "role": "垂直跟随视角：ZOrientation=-9.0、Camera=DefaultWorld；apply 0xe66ee0 调用 0xe67690 计算方向基后写入状态矩阵（保留平移行）。"
+    },
+    {
+      "id": 113491,
+      "class": "TLabelTransformFakePerspective",
+      "short_name": null,
+      "top": false,
+      "declared_prop_count": 4,
+      "fields": {
+        "ScalePerAltitudeConstReso": 1.5,
+        "Camera": "TRAN[3] DefaultWorld",
+        "Scene2D": "TRAN[192] Fx_Deplacement_Boat_Front",
+        "ConstnessFactor": 0.5
+      },
+      "used_in_compositions": [
+        113489
+      ],
+      "reference_count": 1,
+      "referenced_by": [
+        {
+          "id": 113489,
+          "class": "TLabelTransformationComposition",
+          "field": "Transformations"
+        }
+      ],
+      "role": "伪透视：ScalePerAltitudeConstReso=1.5、ConstnessFactor=0.5、Camera=DefaultWorld、Scene2D=TRAN[192]；apply 0xe665c0 按相机/高度算缩放（字段与 TModernWarfareLabelTransformation 同名）。"
+    },
+    {
+      "id": 113492,
+      "class": "TLabelTransformPostTranslate",
+      "short_name": null,
+      "top": false,
+      "declared_prop_count": 1,
+      "fields": {
+        "Translation": [
+          0.0,
+          0.0,
+          1000.0
+        ]
+      },
+      "used_in_compositions": [
+        113489
+      ],
+      "reference_count": 1,
+      "referenced_by": [
+        {
+          "id": 113489,
+          "class": "TLabelTransformationComposition",
+          "field": "Transformations"
+        }
+      ],
+      "role": "后平移：Translation=(0,0,1000)；apply 0xe66950 直接把向量加到矩阵平移行（state+0x30）。"
+    },
+    {
+      "id": 113493,
+      "class": "TLabelTransformPreTranslate",
+      "short_name": null,
+      "top": false,
+      "declared_prop_count": 1,
+      "fields": {
+        "Translation": [
+          0.0,
+          -50.0,
+          0.0
+        ]
+      },
+      "used_in_compositions": [
+        113489
+      ],
+      "reference_count": 1,
+      "referenced_by": [
+        {
+          "id": 113489,
+          "class": "TLabelTransformationComposition",
+          "field": "Transformations"
+        }
+      ],
+      "role": "前平移：Translation=(0,-50,0)；apply 0xe66ad0 用当前矩阵 0..2 行把局部平移向量送入平移行（局部→世界）。"
+    },
+    {
+      "id": 113494,
+      "class": "TLabelTransformScaleAsInterface",
+      "short_name": null,
+      "top": false,
+      "declared_prop_count": 0,
+      "fields": {},
+      "used_in_compositions": [
+        113489,
+        113590,
+        113602
+      ],
+      "reference_count": 3,
+      "referenced_by": [
+        {
+          "id": 113489,
+          "class": "TLabelTransformationComposition",
+          "field": "Transformations"
+        },
+        {
+          "id": 113590,
+          "class": "TLabelTransformationComposition",
+          "field": "Transformations"
+        },
+        {
+          "id": 113602,
+          "class": "TLabelTransformationComposition",
+          "field": "Transformations"
+        }
+      ],
+      "role": "按界面缩放：无声明属性；apply 0xe66b20 读全局 [0x204b150]+0x118 的 float，非 0 时把矩阵 4 行同乘该系数。"
+    },
+    {
+      "id": 113591,
+      "class": "TLabelTransformFaceCam",
+      "short_name": null,
+      "top": false,
+      "declared_prop_count": 1,
+      "fields": {
+        "Camera": "TRAN[3] DefaultWorld"
+      },
+      "used_in_compositions": [
+        113590,
+        113602
+      ],
+      "reference_count": 2,
+      "referenced_by": [
+        {
+          "id": 113590,
+          "class": "TLabelTransformationComposition",
+          "field": "Transformations"
+        },
+        {
+          "id": 113602,
+          "class": "TLabelTransformationComposition",
+          "field": "Transformations"
+        }
+      ],
+      "role": "面向相机：Camera=DefaultWorld；apply 0xe66550 用相机矩阵（+0x140..+0x160）重写方向基、保留平移行。"
+    },
+    {
+      "id": 113592,
+      "class": "TLabelTransformPixelConstant",
+      "short_name": null,
+      "top": false,
+      "declared_prop_count": 2,
+      "fields": {
+        "Camera": "TRAN[3] DefaultWorld",
+        "Scene2D": "TRAN[192] Fx_Deplacement_Boat_Front"
+      },
+      "used_in_compositions": [
+        113590,
+        113602
+      ],
+      "reference_count": 2,
+      "referenced_by": [
+        {
+          "id": 113590,
+          "class": "TLabelTransformationComposition",
+          "field": "Transformations"
+        },
+        {
+          "id": 113602,
+          "class": "TLabelTransformationComposition",
+          "field": "Transformations"
+        }
+      ],
+      "role": "像素常数：Camera=DefaultWorld、Scene2D=TRAN[192]；apply 0xe66800 用相机 FOV/视口算像素恒定缩放。"
+    },
+    {
+      "id": 113593,
+      "class": "TLabelTransformPostTranslate",
+      "short_name": null,
+      "top": false,
+      "declared_prop_count": 1,
+      "fields": {
+        "Translation": [
+          0.0,
+          0.0,
+          18000.0
+        ]
+      },
+      "used_in_compositions": [
+        113590
+      ],
+      "reference_count": 1,
+      "referenced_by": [
+        {
+          "id": 113590,
+          "class": "TLabelTransformationComposition",
+          "field": "Transformations"
+        }
+      ],
+      "role": "后平移：Translation=(0,0,18000)；城市标签的 Z 位移。"
+    },
+    {
+      "id": 113603,
+      "class": "TLabelTransformPostTranslate",
+      "short_name": null,
+      "top": false,
+      "declared_prop_count": 1,
+      "fields": {
+        "Translation": [
+          0.0,
+          0.0,
+          100.0
+        ]
+      },
+      "used_in_compositions": [
+        113602
+      ],
+      "reference_count": 1,
+      "referenced_by": [
+        {
+          "id": 113602,
+          "class": "TLabelTransformationComposition",
+          "field": "Transformations"
+        }
+      ],
+      "role": "后平移：Translation=(0,0,100)；山标签的 Z 位移。"
+    }
+  ],
+  "element_classes": [
+    {
+      "class": "TLabelTransformFaceCam",
+      "instances": 1,
+      "instance_ids": [
+        113591
+      ],
+      "declared_props": [
+        "Camera"
+      ],
+      "apply_va": "0xe66550",
+      "in_schema_reference": true
+    },
+    {
+      "class": "TLabelTransformVerticalFollowView",
+      "instances": 1,
+      "instance_ids": [
+        113490
+      ],
+      "declared_props": [
+        "Camera",
+        "ZOrientation"
+      ],
+      "apply_va": "0xe66ee0",
+      "in_schema_reference": true
+    },
+    {
+      "class": "TLabelTransformVerticalQuantizedOrientation",
+      "instances": 1,
+      "instance_ids": [
+        18612
+      ],
+      "declared_props": [
+        "Camera",
+        "IsLabelHorizontal",
+        "DynamicOrientationTimeConstante",
+        "DynamicOrientationHysteresisFactor",
+        "DynamicOrientationAnimDuration"
+      ],
+      "apply_va": "0xe66f10",
+      "in_schema_reference": true
+    },
+    {
+      "class": "TLabelTransformPixelConstant",
+      "instances": 1,
+      "instance_ids": [
+        113592
+      ],
+      "declared_props": [
+        "Camera",
+        "Scene2D"
+      ],
+      "apply_va": "0xe66800",
+      "in_schema_reference": true
+    },
+    {
+      "class": "TLabelTransformFakePerspective",
+      "instances": 1,
+      "instance_ids": [
+        113491
+      ],
+      "declared_props": [
+        "ScalePerAltitudeConstReso",
+        "Camera",
+        "Scene2D",
+        "ConstnessFactor"
+      ],
+      "apply_va": "0xe665c0",
+      "in_schema_reference": true
+    },
+    {
+      "class": "TLabelTransformPostTranslate",
+      "instances": 3,
+      "instance_ids": [
+        113492,
+        113593,
+        113603
+      ],
+      "declared_props": [
+        "Translation"
+      ],
+      "apply_va": "0xe66950",
+      "in_schema_reference": true
+    },
+    {
+      "class": "TLabelTransformPostTranslateForArea",
+      "instances": 1,
+      "instance_ids": [
+        18613
+      ],
+      "declared_props": [
+        "_ShortDatabaseName"
+      ],
+      "apply_va": "0xe66950",
+      "in_schema_reference": true
+    },
+    {
+      "class": "TLabelTransformPreTranslate",
+      "instances": 1,
+      "instance_ids": [
+        113493
+      ],
+      "declared_props": [
+        "Translation"
+      ],
+      "apply_va": "0xe66ad0",
+      "in_schema_reference": true
+    },
+    {
+      "class": "TLabelTransformScaleAsInterface",
+      "instances": 1,
+      "instance_ids": [
+        113494
+      ],
+      "declared_props": [],
+      "apply_va": "0xe66b20",
+      "in_schema_reference": false
+    }
+  ],
+  "distribution": {
+    "instances": 5,
+    "declared_props": 2,
+    "total_field_fills": 10,
+    "fill_ratio": 1.0,
+    "field_fill": [
+      {
+        "prop": "_ShortDatabaseName",
+        "type": "TableString",
+        "used": 5,
+        "fill": 1.0,
+        "values": {
+          "RuseChronoLabelReferentiel": 1,
+          "ReinforcementTextReferentiel": 1,
+          "DebugLabelReferentiel": 1,
+          "CityLabelReferentiel": 1,
+          "MountainLabelReferentiel": 1
+        }
+      },
+      {
+        "prop": "Transformations",
+        "type": "List",
+        "used": 5,
+        "fill": 1.0,
+        "list_lengths": {
+          "1": 1,
+          "2": 1,
+          "4": 2,
+          "5": 1
+        }
+      }
+    ],
+    "in_edges": 8,
+    "in_edge_source_classes": {
+      "TRuseChronoLabelDescriptor": 4,
+      "TDebugLabelDescriptor": 1,
+      "TCityLabelDescriptor": 2,
+      "TMountainLabelDescriptor": 1
+    },
+    "in_edge_source_objects": 8,
+    "out_edges_objectref": 16,
+    "distinct_element_targets": 11,
+    "element_class_counts": {
+      "TLabelTransformVerticalQuantizedOrientation": 1,
+      "TLabelTransformPostTranslateForArea": 1,
+      "TLabelTransformVerticalFollowView": 1,
+      "TLabelTransformFakePerspective": 1,
+      "TLabelTransformPostTranslate": 3,
+      "TLabelTransformPreTranslate": 1,
+      "TLabelTransformScaleAsInterface": 1,
+      "TLabelTransformFaceCam": 1,
+      "TLabelTransformPixelConstant": 1
+    },
+    "list_lengths": {
+      "1": 1,
+      "2": 1,
+      "4": 2,
+      "5": 1
+    },
+    "shared_element_reference_counts": {
+      "18613": 2,
+      "113494": 3,
+      "113591": 2,
+      "113592": 2
+    },
+    "all_top": true,
+    "all_have_short_database_name": true,
+    "t34_closure_objects": 295,
+    "t34_closure_intersection": 0
+  },
+  "sibling_modern_warfare": {
+    "class": "TModernWarfareLabelTransformation",
+    "relation": "同为 TLabelTransformation 子类，但它是把 Camera/Scene2D/尺度/PreTranslate/PostTranslate 合在一个对象里的‘单体’参照系；本类是‘组合’参照系。数据中二者互斥使用：composition 的元素没有它，它也不引用任何 composition。",
+    "instances": [
+      {
+        "id": 113478,
+        "name": "AdjustedArtilleryShotLabelReferentiel",
+        "fields": {
+          "_ShortDatabaseName": "AdjustedArtilleryShotLabelReferentiel",
+          "ScalePerAltitudeConstReso": 1.5,
+          "Camera": "TRAN[3] DefaultWorld",
+          "Scene2D": "TRAN[192] Fx_Deplacement_Boat_Front",
+          "ConstnessFactor": 0.5,
+          "PreTranslate": [
+            0.0,
+            -50.0,
+            0.0
+          ],
+          "PostTranslate": [
+            0.0,
+            0.0,
+            200.0
+          ]
+        },
+        "used_by": [
+          {
+            "id": 113480,
+            "class": "TDebugLabelDescriptor",
+            "field": "LabelReferentiel"
+          }
+        ]
+      },
+      {
+        "id": 113484,
+        "name": "CriticLabelReferentiel",
+        "fields": {
+          "_ShortDatabaseName": "CriticLabelReferentiel",
+          "ScalePerAltitudeConstReso": 1.5,
+          "Camera": "TRAN[3] DefaultWorld",
+          "Scene2D": "TRAN[192] Fx_Deplacement_Boat_Front",
+          "ConstnessFactor": 0.5,
+          "PreTranslate": [
+            0.0,
+            -50.0,
+            0.0
+          ],
+          "PostTranslate": [
+            0.0,
+            0.0,
+            800.0
+          ]
+        },
+        "used_by": [
+          {
+            "id": 113486,
+            "class": "TDebugLabelDescriptor",
+            "field": "LabelReferentiel"
+          }
+        ]
+      },
+      {
+        "id": 113498,
+        "name": "StunLabelReferentiel",
+        "fields": {
+          "_ShortDatabaseName": "StunLabelReferentiel",
+          "ScalePerAltitudeConstReso": 1.5,
+          "Camera": "TRAN[3] DefaultWorld",
+          "Scene2D": "TRAN[192] Fx_Deplacement_Boat_Front",
+          "ConstnessFactor": 0.5,
+          "PreTranslate": [
+            0.0,
+            -50.0,
+            0.0
+          ],
+          "PostTranslate": [
+            0.0,
+            0.0,
+            200.0
+          ]
+        },
+        "used_by": [
+          {
+            "id": 113500,
+            "class": "TDebugLabelDescriptor",
+            "field": "LabelReferentiel"
+          }
+        ]
+      },
+      {
+        "id": 113607,
+        "name": "FeedbackLabelReferentiel",
+        "fields": {
+          "_ShortDatabaseName": "FeedbackLabelReferentiel",
+          "ScalePerAltitudeConstReso": 1.5,
+          "Camera": "TRAN[3] DefaultWorld",
+          "Scene2D": "TRAN[192] Fx_Deplacement_Boat_Front",
+          "ConstnessFactor": 0.5,
+          "PostTranslate": [
+            0.0,
+            0.0,
+            1000.0
+          ]
+        },
+        "used_by": [
+          {
+            "id": 113608,
+            "class": "TFeedbackLabelDescriptor",
+            "field": "LabelReferentiel"
+          },
+          {
+            "id": 113611,
+            "class": "TFeedbackLabelDescriptor",
+            "field": "LabelReferentiel"
+          },
+          {
+            "id": 113613,
+            "class": "TFeedbackLabelDescriptor",
+            "field": "LabelReferentiel"
+          },
+          {
+            "id": 113615,
+            "class": "TFeedbackLabelDescriptor",
+            "field": "LabelReferentiel"
+          },
+          {
+            "id": 113617,
+            "class": "TFeedbackLabelDescriptor",
+            "field": "LabelReferentiel"
+          }
+        ]
+      }
+    ],
+    "note": "4 个实例入边合计 8 条：#113607←5 个 TFeedbackLabelDescriptor；#113478/#113484/#113498←TDebugLabelDescriptor #113480/#113486/#113500。"
+  },
+  "native_rtti_transform_classes": {
+    "instantiated_in_ndf": [
+      "TLabelTransformFaceCam",
+      "TLabelTransformVerticalFollowView",
+      "TLabelTransformVerticalQuantizedOrientation",
+      "TLabelTransformPixelConstant",
+      "TLabelTransformFakePerspective",
+      "TLabelTransformPostTranslate",
+      "TLabelTransformPostTranslateForArea",
+      "TLabelTransformPreTranslate",
+      "TLabelTransformScaleAsInterface"
+    ],
+    "rtti_only_no_ndf_class": [
+      "TLabelTransformVerticalFollowCam",
+      "TLabelTransformScaleFromZCamera",
+      "TLabelTransformYRatioConstant",
+      "TLabelTransformTieToFloor",
+      "TLabelTransformPreRotate",
+      "TLabelTransformPreScale",
+      "TLabelTransformLerpScale"
+    ],
+    "base_or_alternative_not_ndf": [
+      "TLabelTransformation",
+      "TLabelNoTransformation"
+    ]
+  },
+  "exe_evidence": [
+    "data/orig/WarGame3.exe.orig（30,103,040 B，Build 131544，imagebase 0x400000；只读 pefile/capstone，未运行、未改）。",
+    "类注册：0xe61e00 创建 TLabelTransformation（类描述符 [0x2053e6c]）；0xe61eb0 以它为父创建 TLabelTransformationComposition（[0x2053e74]；size 0x24；ctor 0xe64440；vtable 0x19dda28）。TModernWarfareLabelTransformation 也在 0xe621b7 用 [0x2053e6c] 作父（size 0x50；vtable 0x19ddd58）。",
+    "字段注册：0xe65b80 给 TLabelTransformation 基类注册 _ShortDatabaseName 等；0xe65ce0 把 Transformations 以 (offset 0x10, size 0x10) 注册到 composition，注册时用 class descriptor [0x2053e74]。",
+    "组合 apply：0xe67080 读 this+0x20 count 与 this+0x1c begin，循环 mov ecx,[esi]; mov eax,[ecx]; call [eax+0x28]（每元素一次，参数为状态指针）；不是并行、不是选最大权重，严格串行。",
+    "各子类 vtable 末项 apply：FaceCam 0xe66550；VerticalFollowView 0xe66ee0；VerticalQuantizedOrientation 0xe66f10；PixelConstant 0xe66800；FakePerspective 0xe665c0；PostTranslate 0xe66950；PostTranslateForArea 0xe66950（同一个函数）；PreTranslate 0xe66ad0；ScaleAsInterface 0xe66b20；ModernWarfare 0xe670b0。",
+    "PostTranslate 0xe66950：movss xmm3,[ecx+0x18]; movsd xmm2,[ecx+0x10]; shufps; addps xmm2,[eax+0x30]; movups [eax+0x30],xmm2。PreTranslate 0xe66ad0：把 x/y/z 分别乘 state 的行 0/1/2 后加到平移行。ScaleAsInterface 0xe66b20：eax=[0x204b150]，若 eax!=0 且 [eax+0x118]!=0，把 4 行都乘以它。FaceCam 0xe66550：用 camera+0x140..+0x160 的矩阵重写行 0..2，并把 [edx+0x30] 原样保留。",
+    "TLabelTransformPostTranslateForArea 的类注册：0xe616b7 以父描述符 [0x2053e98]（=TLabelTransformPostTranslate，不是 TLabelTransformation 直接子类）建；ctor 0xe63d90 把 +0xc、+0x10、+0x14、+0x18 清零；注册函数只登记 _ShortDatabaseName。",
+    "TLabelInstance ctor 0xe5e840：把第二个参数（LabelReferentiel 对象指针）经过 0x10c0730 处理后存到 instance+0x3c（同时把 UI3DLayer 数值存 +0x38）；这证明 label descriptor 的 LabelReferentiel 确实作为对象指针传入 3D 标签实例，但本轮未追到后续调用 vtable 的位置。",
+    "RTTI 类清单见 archive/shelved/reverse_engineering/re_rtti.txt L10239–10258；vtable 首项/末项与 apply 地址来自 COL→vtable 读取。"
+  ],
+  "lead_errata_2026_12_22": "E-002/E-003（docs/modules/DEEP_ERRATA.md）：ScaleAsInterface 只乘行0-2、行3保持1.0、s==1.0跳过（不是四行同乘）；PostTranslate 的平移广播 lane4 为0不是z；Pre/Post代数可交换。旧档中相关句子以勘误为准。"
+}

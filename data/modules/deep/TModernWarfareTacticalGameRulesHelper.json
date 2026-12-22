@@ -1,0 +1,630 @@
+{
+  "class": "TModernWarfareTacticalGameRulesHelper",
+  "title_zh": "现代战争·战术游戏规则辅助（TSingleton 全局常量）",
+  "status": "needs_user",
+  "confidence": "推测",
+  "confidence_note": "结构面 = 确定：1 实例 #46、6 属性 6/6 填、值、0 OREF 入/出、0 EXPR 导出、11 历史层同值、全 VFS 唯一、EXE 的 RTTI/字段绑定/读取点都从数据与 WarGame3.exe.orig 直接复核。语义面 = 推测：字段的玩法含义未实机验证；经济宽限与流血公式系静态反汇编读法（变量 k/x 的身份未证），尤其 ConquestModeStepMessageInPercent 在 .text 中未找到 static reader（见 pitfalls / open_questions）。",
+  "summary": "现代战争（Wargame: Red Dragon）的全局战术规则单例：只放 6 个常量——Conquest/Economy 的比分进度提示百分比阈值（各 [70,80,90]）与提示显示秒数（各 5.0 s），外加 Economy 的 5 分钟宽限与 100.0 流血常数。全库唯一 #46，0 ObjectReference 入/出、无 EXPR 导出名、不在任何单位链；EXE 以 TSingleton 类注册定位，静态代码把阈值、显示时长、经济宽限/流血用于比分提示与 Economy 目标分递减。",
+  "what_it_does": "它是引擎的全局 TSingleton 数据对象（EXE RTTI 有 TModernWarfareTacticalGameRulesHelper 和 TSingleton<...>::Meta），不是单位模块，不参与任何 ObjectReference 链：全库仅 #46 一个实例，class_id 12，top=True，6 个声明属性全填，0 入/0 出，无 EXPR 导出名，靠类注册与单例机制加载。它承载现代战争的 6 个『战术游戏规则』共享常量：Conquest 与 Economy 的进度提示阈值 List（各 [70.0, 80.0, 90.0]）、提示显示时长（各 5.0 s）、Economy 的宽限 5 分钟和『流血』常数 100.0。静态数据流：两个比分提示函数 0x11E0740（CQST 文案）与 0x11E0AE0（ECO/DES 文案）读取阈值数组（数据指针 helper+0x24、元素数 helper+0x28；属于 offset 0x1C 的 List 字段），按『阈值 × 目标分 ÷ 100.0』与比分比较，再用 CQSTLOCWIN/CQSTOTHWIN、ECOLOCWIN/ECOOTHWIN/DES* 的本地化键拼百分比消息，显示时长分别取 helper+0x48 / helper+0x2C；Economy 时间推进 0xC215A0 在累计时间越过 helper[+0x30]×60 秒宽限后，把目标分 [this+0x78] 减去 k÷helper[+0x34]×(60÷x)。所以它是『规则常量袋』：改它不改变某单位或模块，而是改变（静态上）每局的比分提示节奏与经济模式的得分衰减；完整公式与未证变量见 open_questions。",
+  "how_to_use": "【入口】它不在单位/模块链上，/unit 从 T-34 逐层点不到；在表编辑器（python core\\table_server.py → http://127.0.0.1:8766/）的「其他类表」打开 TModernWarfareTacticalGameRulesHelper，唯一行 #46；或从 data/ndf/everything.ndfbin 按 class/id 读取。\n【修改】只写草稿叠加层 data/editor/table_edits.json，例如：{\"schema\":\"wgr-table-edits-v1\",\"ndf\":\"wargame-rd-131544\",\"cells\":{\"TModernWarfareTacticalGameRulesHelper\":{\"46\":{\"EconomyTimeOfGraceInMinutes\":1}}}}。列表用 nums:70,80,90（表编辑器数值列表语法）；Float32 直接写数字（5.0）；UInt32 写整数分钟。不要编辑 data/orig 下的历史层，也不要改 data/ndf 原文件。\n【不能克隆隔离】没有任何字段接受本类引用，引擎靠类元数据/TSingleton 直接拿唯一实例；clone 成 #47 没有入口，因此原版里这是『改一处、所有对局/模式共变』的全局旋钮。想要 A/B 只能改 #46 的草稿值后做两局对局对照（或另做带改动的构建）。\n【推荐顺序】每次只改一个字段（lead 的统一测试通道）：先把 EconomyTimeOfGraceInMinutes 5→1（分钟），再 EconomyBleedConstante 100→200（分母翻倍应使流血减半），再分别改 EconomyModeStepMessageInPercent 与 ConquestModeStepMessageInPercent（测『Conquest 是否其实读 Economy 表』），最后 EconomyTimeToShowMessageInSecond / ConquestTimeToShowMessageInSecond 5→1（测提示显示时长）。\n【不要】用 /unit 的 clone-module/add_unit_module 去挂它；不要把它当成脚本 DSL 的 WargameTacticalGameRulesDefault或 native 的 TWargameTacticalGameRulesConquest/Economy；不要 0 除 EconomyBleedConstante。",
+  "key_fields": [
+    {
+      "name": "EconomyModeStepMessageInPercent",
+      "prop_id": 99,
+      "type": "List<Float32>",
+      "group": "进度提示阈值（经济）——当前 EXE 实际读取的阈值数组",
+      "native_field_offset": "0x1C",
+      "native_list_layout": "数组数据指针 +0x24、元素数 +0x28（工厂 0xCAF17E 把 +0x1C/+0x24/+0x28 清 0）",
+      "meaning": "经济模式（且静态看也供 Conquest 提示函数读取）的『比分进度提示百分比阈值』列表。原版 [70.0, 80.0, 90.0]，自然读法是比分达到目标分的 70%、80%、90% 时提示。EXE：两个提示函数 0x11E0740（CQST 键）与 0x11E0AE0（ECO/DES 键）都从 helper+0x24 取数组、+0x28 取元素数；每项 × 目标分参数 ÷ 100.0 后与两个比分比较，然后使用 CQSTLOCWIN/CQSTOTHWIN 或 ECOLOCWIN/ECOOTHWIN/DESLOCWIN/DESOTHWIN 本地化键（US 文案：Your team owns %1%% of the conquest/command/destruction points needed to win.）。注意：带 CQST 键的 0x11E0740 也读这个 List，而不是 ConquestModeStepMessageInPercent。",
+      "typical": "唯一实例 #46 = [70.0, 80.0, 90.0]（3 个 Float32；bits 0x428C0000 / 0x42A00000 / 0x42B40000）。1/1 填；11 个历史层逐项同值。",
+      "edit_tip": "table editor 用数值列表语法 nums:70,80,90；写百分比点（70.0=70%），不是 0.7。空列表时两个提示函数在元素数=0 就 return，不发该消息。原版与 Conquest 列表逐值相同；只改本项可同时观察 CQST/ECO 提示是否都变（TGRH-T03），这是验证『Conquest 读 Economy 表』的最直接实验。"
+    },
+    {
+      "name": "ConquestModeStepMessageInPercent",
+      "prop_id": 100,
+      "type": "List<Float32>",
+      "group": "进度提示阈值（征服）——静态未找到读取点",
+      "native_field_offset": "0x38",
+      "native_list_layout": "数组数据指针 +0x40、元素数 +0x44（工厂 0xCAF1AF/+0xCAF1B6 清 0）",
+      "meaning": "按字段名应是 Conquest 模式的进度提示百分比阈值列表（原版 [70.0, 80.0, 90.0]，与 Economy 列表逐值相同）。但本轮对 .text 的全量直接引用扫描：带 CQSTLOCWIN/CQSTOTHWIN 文案的 0x11E0740 从 helper+0x24/+0x28 读的却是 offset 0x1C（EconomyModeStepMessageInPercent）的 List 存储；除类加载、工厂与析构外，没有找到读 +0x38/+0x40/+0x44 的指令。因此当前 EXE 里它可能是一个未被消费的影子/预留字段；也不能完全排除某个间接路径没被这轮找到。",
+      "typical": "唯一实例 #46 = [70.0, 80.0, 90.0]（3 个 Float32；同 bits）。1/1 填；11 层同值。",
+      "edit_tip": "先别把它当生效字段：按静态结论单独改它应『没变化』（TGRH-T04）。若真出现变化，说明另有读取路径，要回改本档。要马上影响提示，按静态读法改 EconomyModeStepMessageInPercent。"
+    },
+    {
+      "name": "EconomyTimeToShowMessageInSecond",
+      "prop_id": 101,
+      "type": "Float32",
+      "group": "提示显示时长（经济/非征服）",
+      "native_field_offset": "0x2C",
+      "meaning": "经济等模式（0x11E0AE0 的 ECO/DES 文案）的比分进度提示显示时长（秒）。0x11E0DD9 从 helper+0x2C 读 float，写入待显示消息记录（[ebp-0x28]），然后调用 0x11F39A0。字段名里的 InSecond 与值 5.0 一致指向秒；精确显示行为是强推断（未追进消息队列）。",
+      "typical": "唯一实例 #46 = 5.0（Float32，bits 0x40A00000）；1/1 填；11 层同值。",
+      "edit_tip": "Float32 秒，写 5.0 之类；改 1.0 或 10.0 可做 TGRH-T05（提示停留时间）。按静态代码只改提示，不影响目标分/阈值。"
+    },
+    {
+      "name": "ConquestTimeToShowMessageInSecond",
+      "prop_id": 102,
+      "type": "Float32",
+      "group": "提示显示时长（征服）",
+      "native_field_offset": "0x48",
+      "meaning": "Conquest 分支 0x11E0740 的比分进度提示显示时长（秒）。0x11E0A61 从 helper+0x48 读 float，写入待显示消息记录（[ebp-0x28]），再调用 0x11F3970。原版 5.0 s；精确 UI 停留时长未实机。",
+      "typical": "唯一实例 #46 = 5.0（Float32，bits 0x40A00000）；1/1 填；11 层同值。",
+      "edit_tip": "Float32 秒；只改本项应只影响 Conquest 提示（按 0x11E0740 的读取点）。与 EconomyTimeToShowMessageInSecond 成对但独立；做 TGRH-T05 对照。"
+    },
+    {
+      "name": "EconomyTimeOfGraceInMinutes",
+      "prop_id": 103,
+      "type": "UInt32",
+      "group": "经济模式宽限",
+      "native_field_offset": "0x30",
+      "meaning": "经济模式宽限时长，单位分钟（UInt32）。0xC215A0 的经济时间推进里：xmm1 = 已累计秒 [this+0x70] + dt；xmm2 = float(helper[+0x30])×60.0；若 xmm2 > xmm1 直接 return（宽限内不流血）；此后还要累计时间 ≥ 宽限秒 + [this+0x74] + 1.0 才首次做扣分，[this+0x74] 每做一步自增。原版 5 → 300 秒。该字段不控制部署阶段时长或单位部署动作时长。",
+      "typical": "唯一实例 #46 = 5（UInt32，0x00000005）；1/1 填；11 层同值，无缺省样本。",
+      "edit_tip": "写整数分钟，不是秒：5→1 即 300→60 s（TGRH-T01）。0 合法（无宽限，满足 +0x74+1.0 秒条件后可能很快扣分）；不要写负（UInt32 不接受）。不要与 TDeploiementGamePhaseDescriptor / TGracePeriodStepForDeploiementTimer / 服务器 DeploiementTimeMax / TCommandManagerModuleDescriptor.DeploymentDuration 混。"
+    },
+    {
+      "name": "EconomyBleedConstante",
+      "prop_id": 104,
+      "type": "Float32",
+      "group": "经济模式目标分流血常数",
+      "native_field_offset": "0x34",
+      "meaning": "经济模式目标分的『流血』（随时间降低）常数，Float32。0xC21724–0xC21765 的静态式：target=[this+0x78]；xmm1 = float(k) / helper[+0x34]；xmm1 *= 60.0 / x；target -= xmm1；x = [[this+0x64]+0x10]（若 ≤0 用 3600.0）；k = 玩家对象 [obj+0x30]（getter 0x5B8750 返 int；k 的对象/字段身份未证）。所以 100.0 在分母：数值越大，目标分掉得越慢。这是静态反汇编读法，未实机验。",
+      "typical": "唯一实例 #46 = 100.0（Float32，bits 0x42C80000）；1/1 填；11 层同值；无范围/第二样本。",
+      "edit_tip": "Float32；TGRH-T02 可试 100→200（按静态式流血减半）。不要设 0（分母除零）或负（反号）除非专测边界。拼写是 Constante（非法语 Constant），字段名必须照原样。若实测方向相反/不变，先回看 k 与 x 的身份（open_questions）。"
+    }
+  ],
+  "instance_stats": {
+    "object_count": 1,
+    "object_ids": [
+      46
+    ],
+    "class_id": 12,
+    "class_index_in_ndf_classes": 12,
+    "declared_property_count": 6,
+    "filled_slots": "6/6（100%；schema_reference 每项 used=1/total=1/fill=1.0）",
+    "top_level": true,
+    "top_objects_total": 30258,
+    "object_offset_decompressed_data": 4317,
+    "object_offset_hex": "0x10DD",
+    "object_offset_nfdeditor_body": 4277,
+    "object_size_bytes": 128,
+    "next_object_id": 47,
+    "next_object_offset": 4445,
+    "expr_export_paths_total": 15874,
+    "expr_paths_pointing_to_46": 0,
+    "objectreference_outbound_edges": 0,
+    "objectreference_inbound_edges": 0,
+    "references_scanned_objects": 126019,
+    "all_ndfbin_files_scanned": 12093,
+    "ndfbin_files_with_class": 1,
+    "ndfbin_file_with_class": "pc\\ndf\\patchable\\gfx\\everything.ndfbin",
+    "everything_size_bytes": 1578004,
+    "everything_sha256": "6b829a65c485346a03117f9074b1772198acc3fc28195abe923513b8799dc2c8",
+    "history_layers_scanned": 11,
+    "history_layers_same_values": 11,
+    "t34_closure_objects": 295,
+    "t34_closure_classes": 107,
+    "t34_closure_edges": 420,
+    "t34_closure_contains_46": false,
+    "impr_refs_in_object": 0,
+    "has_debug_name": false,
+    "has_short_database_name": false,
+    "native_class_metadata_pointer": "0x0204DD38",
+    "native_instance_pointer": "0x0204CDE0",
+    "native_instance_size_bytes": 76,
+    "native_class_metadata_size_bytes": 172
+  },
+  "all_instances": [
+    46
+  ],
+  "declared_props": [
+    {
+      "prop_id": 99,
+      "name": "EconomyModeStepMessageInPercent",
+      "schema_type": "List",
+      "element_type": "Float32",
+      "list_len": 3,
+      "filled": true
+    },
+    {
+      "prop_id": 100,
+      "name": "ConquestModeStepMessageInPercent",
+      "schema_type": "List",
+      "element_type": "Float32",
+      "list_len": 3,
+      "filled": true
+    },
+    {
+      "prop_id": 101,
+      "name": "EconomyTimeToShowMessageInSecond",
+      "schema_type": "Float32",
+      "filled": true
+    },
+    {
+      "prop_id": 102,
+      "name": "ConquestTimeToShowMessageInSecond",
+      "schema_type": "Float32",
+      "filled": true
+    },
+    {
+      "prop_id": 103,
+      "name": "EconomyTimeOfGraceInMinutes",
+      "schema_type": "UInt32",
+      "filled": true
+    },
+    {
+      "prop_id": 104,
+      "name": "EconomyBleedConstante",
+      "schema_type": "Float32",
+      "filled": true
+    }
+  ],
+  "relations": {
+    "references": [
+      "0 条 ObjectReference 出边：#46 的 6 个属性全是 List<Float32> / Float32 / UInt32 叶子，没有 ObjectReference、TableString、Map 或 import；对象内 0 个 OREF 槽、0 个 IMPR 引用。",
+      "0 条 EXPR 导出（EXPR 路径也不是引用边）：15,874 条导出路径的 oid 集合不含 46；#46 没有 $/GFX/Everything/... 名字。",
+      "引擎代码会读它（静态，非 NDF 边）：0x11E0740/0x11E0AE0/0xC215A0 等，详见 exe_static_evidence。"
+    ],
+    "referenced_by": [
+      "0 条 ObjectReference 入边：对 everything.ndfbin 的 126,019 个对象、全部属性（含 List/MapList/Map 的 value）递归扫描，指向 #46 的 OREF = 0 条。",
+      "0 条 EXPR 路径指向 #46。没有 TModuleSelector / TUniteAuSolDescriptor / TUniteDescriptor / 公司 / 容器指向它。",
+      "EXE：由类注册 + TSingleton<TModernWarfareTacticalGameRulesHelper>::Meta 找到唯一实例，不靠 NDF 引用；见 how_the_engine_finds_it。"
+    ],
+    "in_t34": "不在 T-34-85M #19914 的闭包：从 #19914 做 ObjectReference BFS 重算 = 295 对象 / 107 类 / 420 条出边，不含 #46；/unit 从 T-34 逐层点不到。它是全局单例，对 T-34（以及所有单位）的影响只通过对局中的全局规则，不通过单位引用的字段。",
+    "objectreference_edges": {
+      "outbound": 0,
+      "inbound": 0,
+      "scope": "data/ndf/everything.ndfbin：126,019 个对象 / 375 类；6 个属性 → 0 个 OREF；全库递归 List/MapList/Map value 扫描 → 0 条指向 #46"
+    },
+    "expr_export": {
+      "paths_total": 15874,
+      "pointing_to_46": 0,
+      "note": "top=True 但无导出名（与 #50 TModernWarfarePlayerXPCalculatorDescriptor 不同）"
+    },
+    "impr_refs": "0（6 个属性均无 0x09+0xAAAAAAAA import 字段；DEEP_ERRATA E-001 不影响本档字段值）",
+    "how_the_engine_finds_it": "NDF：唯一 #46、top=True，但 0 EXPR 导出、无名字字段 → 不是按导出名查。EXE：RTTI 有 TModernWarfareTacticalGameRulesHelper 与 TSingleton<...>::Meta（re_rtti L8695–8696）；0xCAD500 类注册块在 0xCAD563 push 类名 VA 0x19C5D2C，0x54F140 构造 0xAC B 类元数据存 0x0204DD38，工厂回调 0xCAF0F0 再经 0x556F90(0x4C B) 分配实例，0xCAF164 写实例指针 0x0204CDE0 并安装 vtable 0x19C5CFC；6 个属性由 0xCB1790（经 0xCB10A0 的 NDF 绑定路径）注册。",
+    "native_global": "类元数据指针 0x0204DD38（0xAC B，不等于实例）；实例指针 0x0204CDE0（0x4C B，0xCAF164 写入）。.text 对 0x0204CDE0 的直接引用共 9 处：1 写（0xCAF164）、4 析构/清理（0xCA9C5C, 0xCA9C7D, 0xCAA48A, 0xCAA4AB）、4 读（0xC215DA, 0xC21725, 0x11E07F3, 0x11E0B9B）。",
+    "static_consumers": [
+      "0xC215DA 与 0xC21725：经济时间推进 0xC215A0 中读 helper[+0x30]（宽限）与 helper[+0x34]（流血常数）。",
+      "0x11E07F3：提示函数 0x11E0740 取 helper → 读 +0x24/+0x28（阈值数组）与 +0x48（显示时长）。",
+      "0x11E0B9B：提示函数 0x11E0AE0 取 helper → 读 +0x24/+0x28（阈值数组）与 +0x2C（显示时长）。",
+      "未找到读 +0x38/+0x40/+0x44（ConquestModeStepMessageInPercent 的 List 存储）的指令。"
+    ]
+  },
+  "native_bindings": [
+    {
+      "name": "EconomyModeStepMessageInPercent",
+      "prop_id": 99,
+      "native_offset": "0x1C",
+      "accessor": "0x545060",
+      "accessor_kind": "List",
+      "xref_push_site": "0xCB179B",
+      "name_va": "0x19C5D54"
+    },
+    {
+      "name": "ConquestModeStepMessageInPercent",
+      "prop_id": 100,
+      "native_offset": "0x38",
+      "accessor": "0x545060",
+      "accessor_kind": "List",
+      "xref_push_site": "0xCB17B4",
+      "name_va": "0x19C5D74"
+    },
+    {
+      "name": "EconomyTimeToShowMessageInSecond",
+      "prop_id": 101,
+      "native_offset": "0x2C",
+      "accessor": "0x544860",
+      "accessor_kind": "Float32",
+      "xref_push_site": "0xCB17CD",
+      "name_va": "0x19C5D98"
+    },
+    {
+      "name": "ConquestTimeToShowMessageInSecond",
+      "prop_id": 102,
+      "native_offset": "0x48",
+      "accessor": "0x544860",
+      "accessor_kind": "Float32",
+      "xref_push_site": "0xCB17E6",
+      "name_va": "0x19C5DBC"
+    },
+    {
+      "name": "EconomyTimeOfGraceInMinutes",
+      "prop_id": 103,
+      "native_offset": "0x30",
+      "accessor": "0x5447E0",
+      "accessor_kind": "UInt32",
+      "xref_push_site": "0xCB17FF",
+      "name_va": "0x19C5DE0"
+    },
+    {
+      "name": "EconomyBleedConstante",
+      "prop_id": 104,
+      "native_offset": "0x34",
+      "accessor": "0x544860",
+      "accessor_kind": "Float32",
+      "xref_push_site": "0xCB1818",
+      "name_va": "0x19C5DFC"
+    }
+  ],
+  "exe_static_evidence": [
+    {
+      "topic": "RTTI 类型名与 TSingleton",
+      "where": "archive/shelved/reverse_engineering/re_rtti.txt L8695–8696；RTTI name VA 0x1EECA3C / 0x1EECA80",
+      "finding": "存在 .?AVTModernWarfareTacticalGameRulesHelper@IA@Eugen@@ 与 .?AV?$TSingleton@VTModernWarfareTacticalGameRulesHelper@IA@Eugen@@$0A@@Meta@Eugen@@ → 是 C++ TSingleton<...> 模板类（Eugen::IA 命名空间）。re_rtti L6421–6423、L8288–8296 还有 TWargameTacticalGameRules / ...Conquest / ...Economy / ...TimeDestruction / ...StrategicBattle / TModernWarfareTacticalGameRulesParams 的相关名字；它们不是 NDF 类，不应和本类的 ObjectReference 混。"
+    },
+    {
+      "topic": "类名与 6 个属性名的字符串/xref",
+      "where": "类名 VA 0x19C5D2C（文件 0x15C512C）→ push @0xCAD563；属性名 VA 0x19C5D54/0x19C5D74/0x19C5D98/0x19C5DBC/0x19C5DE0/0x19C5DFC，push @0xCB179B/0xCB17B4/0xCB17CD/0xCB17E6/0xCB17FF/0xCB1818",
+      "finding": "这些字符串在 .rdata 各只出现 1 次（类名除外有 RTTI 副本）；xref 全部落在类注册/属性注册代码里。名称顺序 = NDF 声明顺序（prop 99→104）。"
+    },
+    {
+      "topic": "类注册 / 类元数据",
+      "where": "0xCAD500（调用 0x54F140，size 0xAC，name 0x19C5D2C，callback 0xCAF0F0）→ [0x0204DD38]；0xCB10A0 调用它并传 callback 0xCB1790 给 0x56D3C0",
+      "finding": "if [0x0204DD38]==0 才构造类元数据；保存到 [0x0204DD38]。0xCB10A0（NDF 载入期间的包装）先拿类元数据，再以 0x56D3C0(..., 0xCB1790) 注册字段。类元数据对象布局里 [0x204DD38] 是描述符/类元数据指针（不是 #46 的实例对象）。"
+    },
+    {
+      "topic": "TSingleton 实例 / 工厂 / vtable",
+      "where": "回调 0xCAF0F0；分配 0x556F90(.,0x4C)；0xCAF164 mov [0x0204CDE0],edi；vtable 0x19C5CFC；0x19C5CFC slot2=0xCB4E10",
+      "finding": "0xCAF0F0 为 helper 分配 0x4C B 实例，安装 vtable 0x19C5CFC（10 槽：0xCAA400, 0x5690B0, 0xCB4E10, 0x557690, 0x55AB50, 0x55AC80, 0x530B30, 0x55D190, 0x55D5D0, 0x563B90），并把字段 0x1C,0x24,0x28,0x2C,0x30,0x34,0x38,0x40,0x44,0x48 清 0（0xCAF17E–0xCAF1BD）。slot2 的 0xCB4E10 是 mov eax,[0x0204DD38]; ret（类元数据 getter，不是实例）。"
+    },
+    {
+      "topic": "6 个属性的 native 偏移（字段注册）",
+      "where": "0xCB1790–0xCB182E；访问器 0x545060（List）/ 0x544860（Float32）/ 0x5447E0（UInt32）；详细见 native_bindings",
+      "finding": "push 0x1C/'EconomyModeStepMessageInPercent' → +0x1C；push 0x38/'ConquestModeStepMessageInPercent' → +0x38；push 0x2C/'EconomyTimeToShowMessageInSecond' → +0x2C；push 0x48/'ConquestTimeToShowMessageInSecond' → +0x48；push 0x30/'EconomyTimeOfGraceInMinutes' → +0x30；push 0x34/'EconomyBleedConstante' → +0x34。对照工厂清零的字段集，偏移对得上。"
+    },
+    {
+      "topic": "实例指针的 9 处直接引用（consumer 全集）",
+      "where": "0x0204CDE0：0xC215DA/0xC21725（经济推进），0x11E07F3/0x11E0B9B（提示），0xCA9C5C/0xCA9C7D/0xCAA48A/0xCAA4AB（析构、清理，会把 [0x0204CDE0] 置 0），0xCAF164（写）",
+      "finding": "除工厂/析构/清理外，只有 4 条读点：两条在经济时间推进，两条在比分提示函数。没有别的直接读点。"
+    },
+    {
+      "topic": "比分提示函数（Conquest）0x11E0740",
+      "where": "0x11E0740 起；阈值比较 0x11E07F2–0x11E0865；文案 0x11E08AA（CQSTLOCWIN）/0x11E094C（CQSTOTHWIN）；显示时长 [helper+0x48] @0x11E0A61；调用 0x11F3970 @0x11E0AA0",
+      "finding": "从 helper+0x24 取得 pct 数组、helper+0x28 取数量；loop: threshold = pct[i] * total / 100.0（0x1940808 是 float 100.0），与两个比分比较；命中最新档后，按自己/敌方拼 CQSTLOCWIN/CQSTOTHWIN 消息并把 [helper+0x48] 的 float 写进消息结构。读取的数组是 offset 0x1C 的 List（数据 +0x24, count +0x28），不是 +0x38。"
+    },
+    {
+      "topic": "比分提示函数（非征服：Economy / Destruction）0x11E0AE0",
+      "where": "0x11E0AE0 起；阈值比较 0x11E0B9A–0x11E0C07；文案分支 0x11E0C44–0x11E0D27（ECOLOCWIN/ECOOTHWIN/DESLOCWIN/DESOTHWIN）；显示时长 [helper+0x2C] @0x11E0DD9；调用 0x11F39A0",
+      "finding": "同型：helper+0x24/+0x28 阈值、pct×目标分/100 与比分比较；按参数 [ebp+0x20]（值 4→ECO，2→DES 的另一侧，其余→DES）选择本地化键；用 [helper+0x2C] 作 float 消息参数。因此它读的是同一个 EconomyModeStepMessageInPercent 数组。"
+    },
+    {
+      "topic": "模式分支：哪些模式调用哪个提示函数",
+      "where": "0x11E0357: [eax+0xC] 读模式；0x11E035D cmp eax,3; jump table @0x11E0404 = [0x11E0369,0x11E0369,0x11E0387,0x11E0369]；0x11E0380 call 0x11E0AE0；0x11E039D call 0x11E0740",
+      "finding": "只有 mode 值==3 走 0x11E0740（CQST 消息），值 1/2/4 走 0x11E0AE0（ECO/DES 消息）。模式 enum 的名字和数值的对应未定（见 open_questions）；Destruction 也会经过 0x11E0AE0，所以 Economy 阈值表可能同时影响 Destruction 的提示。"
+    },
+    {
+      "topic": "经济时间推进 0xC215A0：宽限与流血",
+      "where": "0xC215A0 起；宽限 0xC215DA–0xC21634；首个扣分门 0xC2160A–0xC21634；流血 0xC21724–0xC21765；常量 0x194B4F0=60.0、0x1940808=100.0、0x19AE974=3600.0",
+      "finding": "xmm1 = dt + [this+0x70]（累计）；a = float(helper[+0x30])*60.0；若 a > xmm1 则 return；再算 float([this+0x74]) + a + 1.0；若 > xmm1 则 return；否则在 0xC2170F inc [this+0x74]，在 0xC21745–0xC21765 做 [this+0x78] -= (float(k)/helper[+0x34])*(60.0/x)；k=[playerObj+0x30]（0x5B8750），x=[[this+0x64]+0x10]（>0 时用，否则 3600.0）。0xC215A0 的调用者未定位（可能经 vtable 调用），但它是唯一读 helper+0x30/+0x34 的静态点。"
+    },
+    {
+      "topic": "析构/清理",
+      "where": "0xCA9C48–0xCA9CAC、0xCAA400–0xCAA4C8",
+      "finding": "析构会先对 [0x0204CDE0]+0xC 的某对象调用 0x514C30 并清 [0x0204CDE0]=0；0xCAA4AB slot 等还会释放实例。未发现其它隐藏消费者。"
+    }
+  ],
+  "localisation": [
+    {
+      "key": "GRL_ECO",
+      "hash": 1198674735961,
+      "file": "pc\\localisation\\us\\localisation\\interface_outgame.dic",
+      "text_us": "Mode: economy"
+    },
+    {
+      "key": "HGM_ECO",
+      "hash": 1255599829849,
+      "file": "pc\\localisation\\us\\localisation\\interface_outgame.dic",
+      "text_us": "As deployment points increase when you control command zones, the first team to reach the target score wins.\n\nTarget score decreases within time."
+    },
+    {
+      "key": "GRL_CONQ",
+      "hash": 76715182626331,
+      "file": "pc\\localisation\\us\\localisation\\interface_outgame.dic",
+      "text_us": "Mode: conquest"
+    },
+    {
+      "key": "HGM_CQST",
+      "hash": 80358388643678,
+      "file": "pc\\localisation\\us\\localisation\\interface_outgame.dic",
+      "text_us": "Each zone is worth points that can be secured with a Command unit.\n\nWhen your team earns more points, you start scoring Conquest points.\n\nThe first team to reach the score limit, or to be in the lead at the end of the timit limit, wins.\n\nThe amount of deployment points earned every 4sec is fixed and not related to the zones.\n\nDestruction points are not taken in account. "
+    },
+    {
+      "key": "CQSTLOCWIN",
+      "hash": 241916633972872408,
+      "file": "pc\\localisation\\us\\localisation\\interface_ingame.dic",
+      "text_us": "Your team owns %1%% of the conquest points needed to win"
+    },
+    {
+      "key": "CQSTOTHWIN",
+      "hash": 241916637279294680,
+      "file": "pc\\localisation\\us\\localisation\\interface_ingame.dic",
+      "text_us": "The enemy team owns %1%% of the conquest points needed to win."
+    },
+    {
+      "key": "ECOLOCWIN",
+      "hash": 4281041287517400,
+      "file": "pc\\localisation\\us\\localisation\\interface_ingame.dic",
+      "text_us": "Your team owns %1%% of the command points needed to win."
+    },
+    {
+      "key": "ECOOTHWIN",
+      "hash": 4281044593939672,
+      "file": "pc\\localisation\\us\\localisation\\interface_ingame.dic",
+      "text_us": "The enemy team owns %1%% of the command points needed to win."
+    },
+    {
+      "key": "DESLOCWIN",
+      "hash": 4008637281735896,
+      "file": "pc\\localisation\\us\\localisation\\interface_ingame.dic",
+      "text_us": "Your team owns %1%% of the destruction points needed to win."
+    },
+    {
+      "key": "DESOTHWIN",
+      "hash": 4008640588158168,
+      "file": "pc\\localisation\\us\\localisation\\interface_ingame.dic",
+      "text_us": "The enemy team owns %1%% of the destruction points needed to win."
+    }
+  ],
+  "historical_layers": {
+    "count": 11,
+    "all_same_class_id": 12,
+    "all_same_object_id": 46,
+    "all_same_offset": 4317,
+    "all_top": true,
+    "all_values_same": true,
+    "layers": [
+      {
+        "layer": "48574",
+        "objects": 115093,
+        "object_id": 46,
+        "offset": 4317,
+        "top": true,
+        "values_same": true
+      },
+      {
+        "layer": "49125",
+        "objects": 115093,
+        "object_id": 46,
+        "offset": 4317,
+        "top": true,
+        "values_same": true
+      },
+      {
+        "layer": "49964",
+        "objects": 115093,
+        "object_id": 46,
+        "offset": 4317,
+        "top": true,
+        "values_same": true
+      },
+      {
+        "layer": "58710",
+        "objects": 120313,
+        "object_id": 46,
+        "offset": 4317,
+        "top": true,
+        "values_same": true
+      },
+      {
+        "layer": "59095",
+        "objects": 120514,
+        "object_id": 46,
+        "offset": 4317,
+        "top": true,
+        "values_same": true
+      },
+      {
+        "layer": "59638",
+        "objects": 120516,
+        "object_id": 46,
+        "offset": 4317,
+        "top": true,
+        "values_same": true
+      },
+      {
+        "layer": "68335",
+        "objects": 120516,
+        "object_id": 46,
+        "offset": 4317,
+        "top": true,
+        "values_same": true
+      },
+      {
+        "layer": "72352",
+        "objects": 120516,
+        "object_id": 46,
+        "offset": 4317,
+        "top": true,
+        "values_same": true
+      },
+      {
+        "layer": "116084",
+        "objects": 120516,
+        "object_id": 46,
+        "offset": 4317,
+        "top": true,
+        "values_same": true
+      },
+      {
+        "layer": "130278",
+        "objects": 126019,
+        "object_id": 46,
+        "offset": 4317,
+        "top": true,
+        "values_same": true
+      },
+      {
+        "layer": "131544",
+        "objects": 126019,
+        "object_id": 46,
+        "offset": 4317,
+        "top": true,
+        "values_same": true
+      }
+    ],
+    "note": "11 个 data/orig/_ndfL_*.orig（EDAT 内 pc\\ndf\\patchable\\gfx\\everything.ndfbin）全部解析成功；class_id/对象 id/offset/top/6 字段值逐项一致（两 List 都是 [70,80,90]，两个 5.0、5、100.0）。对象总数变化不影响本类。"
+  },
+  "community_notes": "社区资料只覆盖『模式级』机制，未找到任何提到这 6 个字段名/数值/公式的资料：Steam 讨论『Victory conditions doubt』、Wargame Fandom 的 Gameplay、The Beginner's Guide to Wargame 都描述经济模式要点：部署/指挥点来自占区、剩余指挥点=胜利进度（买单位会扣），达到目标分获胜，且目标分随时间下降（Wargame 欧洲战区/Fandom 称作 Economy 模式）。Conquest 的本地化说明：占区得分、先到分数上限或时间到领先者赢。另有社区公式/数值手册（ResidentMario Wargame Values Manual）不含本类字段。本地化 HGM_ECO 的官方文本直接写『Target score decreases within time.』，与 0xC215A0 的流血代码相吻合，但无法从社区证实『100.0 就是分母』或具体每秒公式（本档把它标为静态读法）。",
+  "related_not_referenced": [
+    {
+      "name": "TWargameTacticalGameRules / TWargameTacticalGameRulesConquest / TWargameTacticalGameRulesEconomy / TWargameTacticalGameRulesTimeDestruction / TWargameTacticalGameRulesStrategicBattle",
+      "kind": "EXE RTTI 里的原生规则类（不是 NDF 类）",
+      "relation": "名字最近、逻辑最可能相关，但本轮未把它们的方法映射到 helper 的 6 字段；不构成 NDF 引用边。"
+    },
+    {
+      "name": "TModernWarfareTacticalGameRulesParams",
+      "kind": "EXE RTTI（TGameRulesParams 的派生）",
+      "relation": "只有 RTTI/名字；不是 NDF 类，也不在本库对象里。未找到它与 helper 的对象引用。"
+    },
+    {
+      "name": "TModernWarfareResourcesAccesser (#19)",
+      "kind": "同批 TSingleton 资源编号单例",
+      "relation": "同为 0 入/0 出、无 EXPR、top；vtable/工厂模式几乎相同，是方法论对照，不是引用。"
+    },
+    {
+      "name": "TModernWarfarePlayerXPCalculatorDescriptor (#50)",
+      "kind": "同区 TSingleton / 表达式描述符",
+      "relation": "同为 top 单例；#50 有 EXPR 导出 $/GFX/Everything/WargamePlayerXPCalculatorDescriptor，本类没有；无引用。"
+    },
+    {
+      "name": "WargameTacticalGameRulesDefault (script DSL, 2 实例)",
+      "kind": "XYZ 脚本里的 leveldesign_specific.game_rules 类",
+      "relation": "同名近似的脚本 DSL 类（AllianceMode/InitialGamePhase 等 16 参数）；不在 everything.ndfbin 的 375 类中，和 NDF #46 无关系。"
+    },
+    {
+      "name": "TDeploiementGamePhaseDescriptor / TGracePeriodStepForDeploiementTimer",
+      "kind": "部署阶段/部署倒计时",
+      "relation": "都含 grace/deployment 名称，但没有 OREF 边；不要把它当本类 EconomyTimeOfGraceInMinutes。"
+    },
+    {
+      "name": "TCommandManagerModuleDescriptor.DeploymentDuration",
+      "kind": "单位命令模块的部署动作时间（0.2 s）",
+      "relation": "无 OREF；与编辑器的部署时长混同名，不是本类字段。"
+    }
+  ],
+  "pitfalls": [
+    "不是单位模块：全库唯一 #46、top=True、0 ObjectReference 入/出、0 EXPR 导出、无 ClassNameForDebug/_ShortDatabaseName；不在 T-34 的 295 对象/107 类闭包里。不要尝试用 /unit 的 clone-module/add_unit_module 来挂它。",
+    "不能靠克隆隔离：没有任何字段接受本类引用，引擎通过类元数据/TSingleton 取唯一实例；clone 出 #47 不会变成第二个生效实例。要对照只能改 #46 本身（全局共变）或做独立构建。",
+    "ConquestModeStepMessageInPercent 很可能未生效：带 CQST 文案的 0x11E0740 读的是 +0x24/+0x28（Economy 的 List），不是 +0x38 的 Conquest List；改它前先做 TGRH-T04。",
+    "两个 List 都是百分比点（70.0=70%），EXE 再除 100.0（0x1940808）；写 0.7 会变成 0.7%，提示几乎不会出现。table editor 用 nums:70,80,90。",
+    "EconomyTimeOfGraceInMinutes 是 UInt32 的分钟（EXE 乘 60.0）；不是秒、不是部署阶段宽限、也不是 DeploymentDuration。原版 5=300 s。",
+    "EconomyBleedConstante 的拼写就是 Constante（不是 Constant）；它在静态公式的分母里，设 0 会除零（未测），设大→流血慢。别因为名字像『常数』就以为单位/方向确定。",
+    "TimeToShowMessageInSecond 是 Float32 秒（5.0），不是毫秒/游戏 tick；显示时长仅由静态路径推断到消息记录与调用 0x11F3970/0x11F39A0，未实测。",
+    "当前 EXE 中只有 +0x30/+0x34/+0x24/+0x28/+0x48/+0x2C 这些字段被静态读到；不要以为 6 个字段都同等生效（+0x38 系列没有找到读点）。",
+    "11 层历史全部同值，说明版本稳定但不能说明语义；若改后无效果，先确认读的是当前 data/ndf/everything.ndfbin（或 table_edits overlay），不是 data/orig/_ndfL_*.orig 历史层。",
+    "它不是脚本 DSL 的 WargameTacticalGameRulesDefault，也不是 RTTI 的 TWargameTacticalGameRules*/TModernWarfareTacticalGameRulesParams；名字相近但都不是 NDF 类/不是同一个对象。",
+    "6/6 全填没有缺省样本；工厂在载入前把 6 字段（及 List 内部指针）都清 0。删除字段/置 0 的运行时行为未测（空列表会不发提示；0 宽限可能立刻开始流血；0 流血常数会除零）。"
+  ],
+  "evidence": [
+    "data/ndf/everything.ndfbin（1,578,004 B；SHA-256 6b829a65c485346a03117f9074b1772198acc3fc28195abe923513b8799dc2c8）：375 类 / 1,996 属性 / 126,019 对象 / 30,258 top / 15,874 EXPR 导出。本类 class_id=12；唯一实例 #46（top=True，data offset 4317=0x10DD，128 B，next #47 at 4445）；6 属性 prop_id 99–104 全填 6/6；无 _ShortDatabaseName / ClassNameForDebug。",
+    "值：#46.EconomyModeStepMessageInPercent = [70.0,80.0,90.0]；#46.ConquestModeStepMessageInPercent = [70.0,80.0,90.0]（均 List[3] of Float32；bits 0x428C0000/0x42A00000/0x42B40000）；EconomyTimeToShowMessageInSecond = 5.0；ConquestTimeToShowMessageInSecond = 5.0（Float32 bits 0x40A00000）；EconomyTimeOfGraceInMinutes = 5（UInt32）；EconomyBleedConstante = 100.0（Float32 bits 0x42C80000）。",
+    "引用：对 126,019 个对象全部属性（含 List/MapList/Map value）递归扫 ObjectReference，指向 #46 = 0 条；#46 自身 0 条 OREF。EXPR 树 15,877 节点 / 15,874 条唯一路径 / 15,874 oid，0 条指向 #46。T-34-85M #19914 BFS = 295 对象 / 107 类 / 420 边，不含 #46。",
+    "全 VFS：core/game_data.GameData() 的 12,093 个 .ndfbin 全部解析（0 失败）；只有 pc\\ndf\\patchable\\gfx\\everything.ndfbin 的 class 列表含 TModernWarfareTacticalGameRulesHelper。",
+    "11 个历史层 data/orig/_ndfL_*.orig（48574/49125/49964/58710/59095/59638/68335/72352/116084/130278/131544）逐层 edat 取 everything.ndfbin：11/11 class_id 12、唯一 #46、offset 4317、top、6 字段值逐项完全一致；对象总数 115,093→126,019。",
+    "EXE 只读：data/orig/WarGame3.exe.orig = 30,103,040 B，SHA-256 fe70e785b8961a4f579f49111d3f319863ace0170395471c984591b50482ecde，imagebase 0x400000，与安装目录 WarGame3.exe 同哈希。RTTI re_rtti.txt L8695–8696 = TModernWarfareTacticalGameRulesHelper 与 TSingleton<...>::Meta；类名 VA 0x19C5D2C，push @0xCAD563；6 个属性名 VA 0x19C5D54..0x19C5DFC push @0xCB179B..0xCB1818。",
+    "EXE 载入/绑定：0xCAD500 → 0x54F140 构造 0xAC B 类元数据（存 [0x0204DD38]），factory callback 0xCAF0F0 → 0x556F90 分配 0x4C B 实例 → 0xCAF164 写 [0x0204CDE0] → vtable 0x19C5CFC；0xCB1790（经 0xCB10A0 绑定）把 6 个属性绑到 +0x1C/+0x38/+0x2C/+0x48/+0x30/+0x34；vtable slot2 0xCB4E10 取 [0x0204DD38]。",
+    "EXE 消费者：.text 对 [0x0204CDE0] 的 9 处引用 = 1 写（0xCAF164）+ 4 析构/清理（0xCA9C5C/0xCA9C7D/0xCAA48A/0xCAA4AB）+ 4 读（0xC215DA/0xC21725 经济；0x11E07F3/0x11E0B9B 提示）。无其它直接读取点。",
+    "EXE 提示：0x11E0740（CQSTLOCWIN/CQSTOTHWIN；+0x48 时长；读 helper+0x24/+0x28；阈值 = pct × 目标分 / 100.0；调用 0x11F3970）与 0x11E0AE0（ECOLOCWIN/ECOOTHWIN/DESLOCWIN/DESOTHWIN；+0x2C 时长；也读 +0x24/+0x28；调用 0x11F39A0）；模式 switch 0x11E0357 / jump table 0x11E0404：值 3→0x11E0740，其余 1/2/4→0x11E0AE0。",
+    "EXE 经济：0xC215A0 累计 [this+0x70]+=dt；宽限=float(helper[+0x30])×60.0；未到→return，再到 grace+[this+0x74]+1.0→可扣；[this+0x74]++；target [this+0x78] -= (float(k)/helper[+0x34]) × (60.0/x)；x=[[this+0x64]+0x10] 或 3600.0；k=[玩家对象+0x30]（0x5B8750）。静态常量 60.0 @0x194B4F0、100.0 @0x1940808、3600.0 @0x19AE974。",
+    "本地化（core/game_data + schema_audit.load_dic_index(us)，325 .dic / 11,992 keys）：GRL_ECO/HGM_ECO = interface_outgame.dic；CQSTLOCWIN/CQSTOTHWIN、ECOLOCWIN/ECOOTHWIN、DESLOCWIN/DESOTHWIN = interface_ingame.dic。US 原文：『Your team owns %1%% of the conquest points needed to win』/『...command points...』/『...destruction points...』；HGM_ECO：『...first team to reach the target score wins. Target score decreases within time.』",
+    "schema_reference.json → TModernWarfareTacticalGameRulesHelper：objects=1，props=6（按字母序显示），每项 used=1/total=1/fill=1.0；samples：ConquestModeStepMessageInPercent List[3]，ConquestTimeToShowMessageInSecond 5.0，EconomyBleedConstante 100.0，EconomyModeStepMessageInPercent List[3]，EconomyTimeOfGraceInMinutes 5，EconomyTimeToShowMessageInSecond 5.0。schema 的 meaning 是自动直译（meaning_source auto-partial 等），不能当语义证据。"
+  ],
+  "sources": [
+    "docs/modules/DEEP_PLAN.md §2（深度档案标准）",
+    "docs/modules/DEEP_ERRATA.md E-001（0x09+0xAAAAAAAA = IMPR import；本类无 import 字段，无旧读法误判）",
+    "data/reports/schema_reference.json → TModernWarfareTacticalGameRulesHelper（objects=1；props 6；used/total 1/1、fill 1.0）",
+    "data/ndf/everything.ndfbin（SHA-256 6b829a65c485346a03117f9074b1772198acc3fc28195abe923513b8799dc2c8；375 类 / 1,996 属性 / 126,019 对象 / 30,258 top / 15,874 EXPR）",
+    "data/orig/WarGame3.exe.orig（30,103,040 B；SHA-256 fe70e785b8961a4f579f49111d3f319863ace0170395471c984591b50482ecde）",
+    "archive/shelved/reverse_engineering/re_rtti.txt L8695–8696（helper / TSingleton），L6421–6423、L8288–8296（TWargame*/Params 相关类名）",
+    "archive/shelved/reverse_engineering/re_xrefs.pkl（字符串/函数 xref）",
+    "data/orig/_ndfL_*.orig ×11（48574/49125/49964/58710/59095/59638/68335/72352/116084/130278/131544；core/edat.py → pc\\ndf\\patchable\\gfx\\everything.ndfbin）",
+    "docs/UNIT_SCHEMA.md L497（TModernWarfareTacticalGameRulesHelper：1 实例 / 6 属性）",
+    "docs/NDF_DATA_GRAMMAR.md §1（strict schema、ObjectReference、类型/字符串口径）",
+    "docs/modules/05-identity-logic.md（旧浅层文档；不涉及本类字段，只作背景）",
+    "docs/SCRIPT_DSL.md L48 / L379–398（WargameTacticalGameRulesDefault：同名近似的脚本 DSL 类，不是本类）",
+    "docs/modules/deep/TModernWarfareResourcesAccesser.md（同为 TSingleton、0 入/0 出、无 EXPR；方法论对照）",
+    "docs/modules/deep/TModernWarfarePlayerXPCalculatorDescriptor.md（同区 TSingleton #50、有 EXPR 导出；对照）",
+    "docs/modules/deep/TModernWarfareDistanceMultiplierRollRuleDescriptor.md（MW 规则类深档写法与实验格式）",
+    "docs/TABLE_EDITOR.md（「其他类表」入口、table_edits.json、nums: 语法）",
+    "https://steamcommunity.com/app/251060/discussions/0/2592234299549147691（Victory conditions doubt：Economy 中剩余点数是胜利进度、目标阈值随时间降）",
+    "https://wargame.fandom.com/wiki/Gameplay（Game modes / Economy：目标分随时间下降）",
+    "https://www.matchstickeyes.com/2014/08/24/the-beginners-guide-to-wargame/（Conquest vs Economy 的社区说明）",
+    "https://steamcommunity.com/app/251060/discussions/0/558752450595562608（Income Rate：Economy 靠攒点获胜）",
+    "本机 us .dic：pc\\localisation\\us\\localisation\\interface_ingame.dic（CQST/ECO/DES 进度消息）、interface_outgame.dic（GRL_*/HGM_* 模式名与说明）"
+  ],
+  "tests": [
+    {
+      "id": "TGRH-T01",
+      "status": "not_run",
+      "what": "宽限/单位：用 table_edits 只把 #46.EconomyTimeOfGraceInMinutes 5→1（其余不动），Economy 模式、同一张图/时间/分数设置/AI，固定随机种子；记录目标分首次下降的墙钟/游戏时间（并在 HUD/比分读前后确认）。原版按静态应 300 s 后、改为 1 应 60 s 后（还要满足 +0x74+1.0 s）。",
+      "result": "未执行（仅规格）。判读：约 60 s 才开始扣 vs 300 s → 字段确为宽限且单位是分钟；仍 300 s 不变 → 不读此字段或以别处为准。"
+    },
+    {
+      "id": "TGRH-T02",
+      "status": "not_run",
+      "what": "流血常数：只把 #46.EconomyBleedConstante 100→200，Economy 模式；过宽限后固定间隔（如 30 s）记录目标分/比分，至少 60–120 s；与未改基线比较斜率。",
+      "result": "未执行（仅规格）。判读：斜率约减半 → 常数在分母（与静态式 target -= k/const × 60/x 一致）；若加倍/不变 → k、x 身份或公式读法需改。"
+    },
+    {
+      "id": "TGRH-T03",
+      "status": "not_run",
+      "what": "经济阈值表：只把 #46.EconomyModeStepMessageInPercent [70,80,90]→[10,20,30]；分别打 Conquest 与 Economy（可再打一局 Destruction）小局，记录百分比进度提示出现在 10/20/30 还是 70/80/90，以及具体文本。",
+      "result": "未执行（仅规格）。判读：若 Conquest 也变 10/20/30 → 证实 0x11E0740 读 Economy 表（静态结论）；若只 Economy 变 → 我们的 offset/路径结论错，回头修订；Destruction 也变 → 确认它也共享此表。"
+    },
+    {
+      "id": "TGRH-T04",
+      "status": "not_run",
+      "what": "征服阈值表是否被读：只把 #46.ConquestModeStepMessageInPercent [70,80,90]→[10,20,30]（Economy 列表保持原版）；打 Conquest 小局，记录百分比提示出现位置。",
+      "result": "未执行（仅规格）。判读：仍是 70/80/90 → 该字段未被直接消费（与静态扫描一致）；变成 10/20/30 → 存在另一条未发现的读取路径，应记录并回改档案。"
+    },
+    {
+      "id": "TGRH-T05",
+      "status": "not_run",
+      "what": "显示时长：A) 只把 EconomyTimeToShowMessageInSecond 5→1，Economy 局用录屏/停表看 ECO 百分比消息的停留秒数；B) 只把 ConquestTimeToShowMessageInSecond 5→1，Conquest 局看 CQST 提示。",
+      "result": "未执行（仅规格）。判读：提示停留随字段变短 → 该字段是提示停留时长（方向与单位）；若不变或反着来 → 不是显示时长/是别的显示参数。"
+    },
+    {
+      "id": "TGRH-T06",
+      "status": "not_run",
+      "what": "列表边界：EconomyModeStepMessageInPercent 改成 [50]（单元素）与 []（空）各打一局；记录是否只在 50% 提示、是否完全不提示、是否异常。",
+      "result": "未执行（仅规格）。判读：空列表时两函数在 count=0 就 return（静态预期，无提示、不崩）；单元素只出现该档 → 列表确实是阈值表；若崩溃记录日志。"
+    },
+    {
+      "id": "TGRH-T07",
+      "status": "not_run",
+      "what": "百分比口径：EconomyModeStepMessageInPercent 改成 [0.7,0.8,0.9]（小数而非百分点）；对局看是否还出现 70/80/90% 附近的提示（或几乎永远不出现/仅在极端低分出现）。",
+      "result": "未执行（仅规格）。判读：提示阈值从 70/80/90% 变成 0.7/0.8/0.9% 附近 → 确认字段是百分比点且 EXE 再 /100.0；若仍与 70/80/90 相近 → 代码不是除 100 而是按 0–1 解释（推翻静态常量读法）。"
+    },
+    {
+      "id": "TGRH-T08",
+      "status": "not_run",
+      "what": "零宽限/缺省：只把 EconomyTimeOfGraceInMinutes 5→0，记录目标分是否在开局约 1 s 后开始掉（静态条件 elapsed ≥ 0 + [this+0x74] + 1.0）；另在测试副本把 EconomyBleedConstante 设 0（或删除该字段）看除零/崩溃/不流血（高风险，先备份，单局观察）。",
+      "result": "未执行（仅规格）。判读：0 宽限若 1 s 后即可扣 → 宽限可关；若 0 反而永不扣 → 0 有特殊语义；0 流血常数若崩溃/NaN → 证明其为除数且没有保护。"
+    }
+  ],
+  "open_questions": [
+    "EconomyBleedConstante 的完整公式/单位和 k、x 的身份：静态式为 target -= (float(k)/[helper+0x34])×(60.0/x)，k=[玩家对象+0x30]（0x5B8750 只表现为通用 +0x30 getter，同一 getter 还用于 ConsecutiveThrashFrames/HighPrecision/MipMapBias 等不同类），x=[[this+0x64]+0x10]（≤0 时 3600.0）。k 是人数/分数/其他量？x 是否就是对局总时长？未证。",
+    "ConquestModeStepMessageInPercent 是否真的未消费：全 .text 对实例指针 0x0204CDE0 的 4 个读点都不触发 +0x38/+0x40/+0x44；带 CQST 文案的 0x11E0740 读的是 offset 0x1C 的 Economy 表。是否有 getter/复制/非直接路径没被本轮找到，需 TGRH-T03/T04 判别。",
+    "两个 TimeToShowMessageInSecond 是否真的就是 UI 停留时长：只追到 +0x48/+0x2C 被写入消息记录并把 float 传给 0x11F3970/0x11F39A0；未追进消息队列实现，也未实测。",
+    "模式编号的含义：0x11E0357 用 [eax+0xC]，只知 ==3 走 CQST 函数、1/2/4 走 ECO/DES 函数；enum 名对应未定。Destruction 也走 0x11E0AE0，是否因此也读 EconomyMode 阈值表未测。",
+    "0x11E0AE0 的 own/other 分支对 mode==2 用 DESOTHWIN/DESLOCWIN（看起来 own/other 互换）；这是否是 [ebp+0x20] 不是模式而是别的标志，未考清。",
+    "TSingleton 实例何时/如何被填值：#46 的 6 个 NDF 值写入 0x0204CDE0 的指令级链路未定位（0xCAF0F0 只做分配/清零，0xCB1790 只注册字段描述符；推测是通用 NDF object loader 完成），要单步/断点确认。",
+    "缺省/缺失行为：工厂把 6 个字段与 List 指针全部清 0；#46 原版 6/6 全填，没有缺省样本。空列表会不提示（静态）；0 宽限/0 流血常数/删字段的运行时结果未测（0 分母疑似除零）。",
+    "TModernWarfareTacticalGameRulesParams、TWargameTacticalGameRulesConquest/Economy 与 helper 的实际调用关系（它们很可能是模式规则的 C++ 类/参数载体，但本轮没定位到它们的 vtable 方法读 helper 的 +0x30/+0x34；经济流血代码是在另一个对象 0xC215A0 里）。",
+    "为何定义并加载了一个没有静态读点的 ConquestModeStepMessageInPercent：是遗留数据、给别的工具/模式、还是我们未找到读取者？"
+  ],
+  "reproduction": "# data (只读)：\nimport sys; sys.path.insert(0,'core'); import ndf\nn=ndf.load('data/ndf/everything.ndfbin')\ncid=n.classes.index('TModernWarfareTacticalGameRulesHelper')\nprint(cid, [(o.id,o.top,o.offset) for o in n.objects if o.class_id==cid])  # 12 [(46, True, 4317)]\n# 6 props / values: pn={p.id:p.name for p in n.properties}; o=n.objects[46]; [(pn[pid], v.value if v.type!=17 else [i.value for i in v.items]) for pid,v in o.props]\n# OREF scan: recursive walk of List/MapList/Map value; target #46 → 0 in / 0 out\n# EXPR: tree=(token,oid,count)+count*rel; visit(0,[]) → 15,874 paths, none oid=46\n# history: core.edat.EdatContainer('data/orig/_ndfL_*.orig').read(everything entry) → ndf.Ndf(...) ; 11/11 same values\n# EXE: pefile + capstone; RVA=VA-0x400000; loader metadata 0x0204DD38; instance 0x0204CDE0; 0xCB1790 field registration; consumers 0x11E0740/0x11E0AE0/0xC215A0",
+  "coverage": {
+    "schema_reference": true,
+    "everything_ndfbin_full_rescan": true,
+    "all_12093_vfs_ndfbin_class_scan": true,
+    "history_11_layers": true,
+    "exe_rtti_xrefs_disassembly": true,
+    "localisation_us": true,
+    "t34_closure": true,
+    "runtime_game_test": false,
+    "game_started": false,
+    "ndf_or_game_files_modified_by_this_dossier": false
+  },
+  "dossier_author": "deep-tacticalruleshelper",
+  "updated": "2026-12-22"
+}

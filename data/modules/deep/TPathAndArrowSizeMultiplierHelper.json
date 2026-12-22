@@ -1,0 +1,469 @@
+{
+  "class": "TPathAndArrowSizeMultiplierHelper",
+  "title_zh": "路径与箭头尺寸倍率辅助",
+  "status": "needs_user",
+  "confidence": "确定",
+  "confidence_note": "数据拓扑、字段类型/偏移、3 个运行时读取点与倍率公式都由全量只读 NDF 重算 + EXE 静态反汇编互证（唯一实例 #18551、2 字段 2/2、17 入边、0x99BE50/0x99BED0 的 clamp 公式）。未启动游戏，故 status=needs_test；『结构与公式』确定，『实际画面效果、世界单位、是否同时缩放线宽』未实测。",
+  "summary": "TPathAndArrowSizeMultiplierHelper 是路径/箭头样式的共享「缩放参数袋」：唯一实例 #18551 的 LineSizeMultiplierParam=(0.3,7.0,16000.0) + HelperVisibility→#18559，被引擎读成 clamp((camZ − 点z)/16000, 0.3, 7.0) 的随镜头高度倍率；13 条 TGfxDescriptorPath + 4 个 TGfxDescriptorPathZonePortee 的 SizeMultiplierHelper 全部指向它。",
+  "what_it_does": "TPathAndArrowSizeMultiplierHelper 是给路径/箭头几何做“随镜头相对高度缩放”的共享参数对象（不是单位模块、不是绘制器）：全库只有 #18551 一个实例、2 个 NDF 字段。LineSizeMultiplierParam 是 float3 (0.3, 7.0, 16000.0)。EXE 中 0x99BE50（入参为点结构指针，取 [arg+8]=z）与 0x99BED0（入参为 float z）用同一公式：经 HelperVisibility (#18559) 的 0x7176D0 取当前相机，读相机 +0x190 的坐标，再算 clamp((camZ − z)/[helper+0x14], [helper+0xC], [helper+0x10])。这两个函数只有 3 个调用点：TGfxInstancePath 绘制链 0x97E4A0（由 vtable 0x1992B58 slot25 的 0x97DE80 在 0x97E08A 调用；0x97E62C→0x99BE50）；TPathShapeCommandLine 的 vtable slot2 0x997A90（0x997B57→0x99BED0）；TPathShapeCommandParabolicMultiplier 的 slot2 0x997EA0（0x997F8E→0x99BED0）。返回的倍率随后进 0x969C30：它读描述符 ArrowLength(+0x60) 与 AutoScaleArrowPathRatio(+0x80)，若“ArrowLength×倍率 ≤ 线长×ratio”不成立，就把系数压回 ratio×线长/(ArrowLength×倍率)（自动缩放上限）；这 3 个倍率读点正好是 0x969C30 的 3 个调用者。因此它是“相机→路径/箭头尺寸”链条上的共享样式数据：17 个描述符（13 Path + 4 ZonePortee）经 SizeMultiplierHelper 引用它；数据与静态证据齐全，实机视觉效果、以及它是否也直接缩放路径线宽，未测。",
+  "how_to_use": "① 定位：按 id 18551 / 类 TPathAndArrowSizeMultiplierHelper。它没有 ClassNameForDebug、没有 _ShortDatabaseName，不在 T-34 的 295 对象 BFS，也不在 /unit；用表编辑器（row 18551）或 core/ndf.py 遍历。② 全局调缩放：直接改 #18551 的 LineSizeMultiplierParam（vec3）。表编辑器 cell 的文本是 JSON `{\"$vec\":[0.3,7.0,16000.0]}`（unit_model.TYPE_CHECKS 的 Vector 要求 $vec）；core/ndf_edit.py 的 NdfEditor.set_scalar 不支持 Vector（会 TypeError），不要用它对三个 float 直接写。③ 公式：mult = clamp((camZ − pointZ)/z, x, y)，x=下限、y=上限、z=斜率分母：x=0.3 → 高度差≤4800 恒 0.3；16000 → 1.0；≥112000 → 7.0。想全局放大：减小 z（同高度倍率按比例变大）或提高 y；想关闭缩放：x=y=1.0（恒 1 倍）或把 AutoScaleArrowPathRatio 设 0（0x969C30 直接返回 1.0）。④ 单条路径/圈单独调：clone #18551→g_size（带原值）；如需独立相机再 clone #18559→g_hv；把目标描述符的 SizeMultiplierHelper 指 g_size，并把 g_size.HelperVisibility 指 g_hv；其余 16 条不动。不要改共享 #18551。⑤ HelperVisibility 在本链只是“取相机高度的入口”（0x7176D0→THelperVisibility 的相机缓存 +0x28/+0x2C→相机 +0x190）；World/RangeList 未被这条链读取。⑥ 不要把 SizeMultiplierHelper 置空：3 个读点对 [desc+0x58] 没有空检查，空指针会崩（静态推断）。⑦ 克隆工具 core/deep_clone.py 的 CLONE_CLASSES 不含本类及其下游；深克隆单位不会复制 #18551/#18559，需手工克隆对象或直接改 NDF。",
+  "key_fields": [
+    {
+      "name": "LineSizeMultiplierParam",
+      "type": "Vector（3×Float32；EXE: EugVector<float,3>；NDF type 0x0B）",
+      "prop_id": 317,
+      "fill": "1/1（1.0）",
+      "runtime_offset": "+0x0C（12 B）；属性对象 vtable 0x194F1DC = TPropertyFastAndDumbReadWriteField<EugVector<float,3>>",
+      "meaning": "三元组 (x, y, z)，EXE 里正好读成倍率的 (下限, 上限, 斜率分母)：0x99BE50/0x99BED0 算 t=(camPos.z − pointZ)/[+0x14]，用 [+0xC] 做下界、[+0x10] 做上界 → clamp(t, 0.3, 7.0)。相机高度来自 HelperVisibility → 0x7176D0 → 相机 +0x190（+0x188/+0x18C/+0x190 三元组的第 3 项）。不是颜色/半径/时长；也不是距离阈值本身。",
+      "typical": "唯一实例 #18551 = (0.30000001192092896, 7.0, 16000.0)；float32 bits 0x3E99999A / 0x40E00000 / 0x467A0000。x=0.3 在相机与点高度差≤4800 时恒为 0.3；高度差 16000 → 1.0；高度差≥112000 → 封顶 7.0。17 个引用者（13 Path + 4 ZonePortee）都只间接共享这一个值，没有逐项改值。",
+      "edit_tip": "表编辑器 row 18551 的编辑文本：`{\"$vec\":[0.3,7.0,16000.0]}`（JSON，因 Vector 的 TYPE_CHECK 是含 $vec 的 dict；NdfEditor.set_scalar 不支持 Vector）。x=下限、y=上限、z=分母：z 减半→同高度倍率翻倍；x=y=1→恒 1 倍（关闭缩放）。x/y 需自洽（y<x 时结果被 min 钳到 y）。就地改会同时动 17 条样式；改前 clone #18551 并把目标 SizeMultiplierHelper 重接。单位是游戏世界坐标（未换算为米）。"
+    },
+    {
+      "name": "HelperVisibility",
+      "type": "ObjectReference → THelperVisibility（NDF 0xBBBBBBBB；8 B = id,class）",
+      "prop_id": 318,
+      "fill": "1/1（1.0）",
+      "runtime_offset": "+0x18（4 B）；属性对象 vtable 0x19948E0 = TPropertyFastAndDumbReadWriteField<THelperVisibility*>",
+      "meaning": "→ 全库唯一 THelperVisibility #18559（World=$、Camera=DefaultWorld、RangeList=UILayer_3D_Label）。EXE 属性类型是裸指针 THelperVisibility*（PAV），不是 refptr。3 个倍率读点都做 [helper+0x18] → 0x7176D0：取 THelperVisibility 的相机缓存（+0x28/+0x2C）→ 读相机 +0x190 的高度作为 camZ；也就是说在本链上它是“拿当前相机”的入口，不是布尔可见性开关，World/RangeList 在这条链未被读。",
+      "typical": "→ #18559（class 54，THelperVisibility）。THelperVisibility 另有 4 个直接消费者：TWorldConstantes #115029、TWorldInterface #115030、TDynamicPathDrawerDescriptor #115039、TPathGroupManager #115102。",
+      "edit_tip": "默认别动；改 #18559 的 Camera/World/RangeList 会波及它 5 个直接消费者。要给单独路径换 helper：clone #18559→hv1、clone #18551→g_size，g_size.HelperVisibility=@hv1，目标描述符.SizeMultiplierHelper=@g_size。必须指向真实的 THelperVisibility（强类型 THelperVisibility*）；不要置空/指错类：0x99BE62、0x99BED3 直接读 [esi+0x18] 交 0x7176D0，且 0x997B4F/0x997F86/0x97E623 取 [desc+0x58] 后无空检查直接调用。"
+    }
+  ],
+  "relations": {
+    "references": [
+      "THelperVisibility #18559 — HelperVisibility 字段（唯一 ObjectReference 出边；其余只有 Vector 值，无对象引用）"
+    ],
+    "referenced_by": [
+      "TGfxDescriptorPath ×13 — 字段 SizeMultiplierHelper: #18542,#18543,#18583,#18584,#18585,#18586,#18587,#113502,#113505,#115046,#115093,#115095,#115097",
+      "TGfxDescriptorPathZonePortee ×4 — 字段 SizeMultiplierHelper: #18539,#18540,#18541,#18546"
+    ],
+    "in_t34": "否：Unit_T34_85M #19914 的 295 对象 BFS 不含 #18551/#18559，反向闭包 31 对象/16 类里没有任何单位或模块类。但 TBaseUniteConstantes #18529 的 GfxChemin #18542 等是全局共享路径样式——T-34 运行时下命令若走该样式，会间接受 #18551 数值影响（不在单位对象图闭包里）。",
+    "in_edges": [
+      {
+        "id": 18539,
+        "class": "TGfxDescriptorPathZonePortee",
+        "field": "SizeMultiplierHelper"
+      },
+      {
+        "id": 18540,
+        "class": "TGfxDescriptorPathZonePortee",
+        "field": "SizeMultiplierHelper"
+      },
+      {
+        "id": 18541,
+        "class": "TGfxDescriptorPathZonePortee",
+        "field": "SizeMultiplierHelper"
+      },
+      {
+        "id": 18542,
+        "class": "TGfxDescriptorPath",
+        "field": "SizeMultiplierHelper"
+      },
+      {
+        "id": 18543,
+        "class": "TGfxDescriptorPath",
+        "field": "SizeMultiplierHelper"
+      },
+      {
+        "id": 18546,
+        "class": "TGfxDescriptorPathZonePortee",
+        "field": "SizeMultiplierHelper"
+      },
+      {
+        "id": 18583,
+        "class": "TGfxDescriptorPath",
+        "field": "SizeMultiplierHelper"
+      },
+      {
+        "id": 18584,
+        "class": "TGfxDescriptorPath",
+        "field": "SizeMultiplierHelper"
+      },
+      {
+        "id": 18585,
+        "class": "TGfxDescriptorPath",
+        "field": "SizeMultiplierHelper"
+      },
+      {
+        "id": 18586,
+        "class": "TGfxDescriptorPath",
+        "field": "SizeMultiplierHelper"
+      },
+      {
+        "id": 18587,
+        "class": "TGfxDescriptorPath",
+        "field": "SizeMultiplierHelper"
+      },
+      {
+        "id": 113502,
+        "class": "TGfxDescriptorPath",
+        "field": "SizeMultiplierHelper"
+      },
+      {
+        "id": 113505,
+        "class": "TGfxDescriptorPath",
+        "field": "SizeMultiplierHelper"
+      },
+      {
+        "id": 115046,
+        "class": "TGfxDescriptorPath",
+        "field": "SizeMultiplierHelper"
+      },
+      {
+        "id": 115093,
+        "class": "TGfxDescriptorPath",
+        "field": "SizeMultiplierHelper"
+      },
+      {
+        "id": 115095,
+        "class": "TGfxDescriptorPath",
+        "field": "SizeMultiplierHelper"
+      },
+      {
+        "id": 115097,
+        "class": "TGfxDescriptorPath",
+        "field": "SizeMultiplierHelper"
+      }
+    ],
+    "out_edges": [
+      {
+        "field": "HelperVisibility",
+        "to": 18559,
+        "to_class": "THelperVisibility"
+      }
+    ],
+    "in_degree": 17,
+    "out_degree": 1,
+    "direct_consumer_classes": {
+      "TGfxDescriptorPath": 13,
+      "TGfxDescriptorPathZonePortee": 4
+    },
+    "runtime_consumers": [
+      "TGfxInstancePath 绘制链：vtable 0x1992B58 slot25 = 0x97DE80 → 0x97E4A0 → 0x97E62C 调 0x99BE50（入参点指针，z=[arg+8]）→ 0x97E64F 调 0x969C30",
+      "TPathShapeCommandLine：vtable 0x1993E48 slot2 = 0x997A90 → 0x997B57 调 0x99BED0（入参 float z）→ 0x997B7B 调 0x969C30",
+      "TPathShapeCommandParabolicMultiplier：vtable 0x1993E68 slot2 = 0x997EA0 → 0x997F8E 调 0x99BED0 → 0x997FB2 调 0x969C30"
+    ]
+  },
+  "distribution": {
+    "class_index": 51,
+    "object_ids": [
+      18551
+    ],
+    "count": 1,
+    "top_true": 1,
+    "has_class_name_for_debug": 0,
+    "has_short_database_name": 0,
+    "property_count_groups": {
+      "2": [
+        18551
+      ]
+    },
+    "declared_props": [
+      {
+        "prop": "LineSizeMultiplierParam",
+        "prop_id": 317,
+        "type": "Vector",
+        "used": 1,
+        "total": 1,
+        "fill": 1.0
+      },
+      {
+        "prop": "HelperVisibility",
+        "prop_id": 318,
+        "type": "ObjectReference",
+        "used": 1,
+        "total": 1,
+        "fill": 1.0
+      }
+    ],
+    "by_id": [
+      {
+        "id": 18551,
+        "name": null,
+        "top": true,
+        "props": 2,
+        "in_degree": 17,
+        "out_degree": 1,
+        "objectref_out_degree": 1,
+        "note": "全库唯一实例；无 ClassNameForDebug、无 _ShortDatabaseName；OBJE chunk offset 1255459；top=True 但有 17 条入边，不是入度 0 根。"
+      }
+    ],
+    "value_counts": [
+      {
+        "field": "LineSizeMultiplierParam",
+        "filled": 1,
+        "values": {
+          "(0.30000001192092896, 7.0, 16000.0)": 1
+        }
+      },
+      {
+        "field": "HelperVisibility",
+        "filled": 1,
+        "values": {
+          "-> THelperVisibility #18559 (class 54)": 1
+        }
+      }
+    ],
+    "field_fill": {
+      "declared": 2,
+      "filled": 2,
+      "empty": 0
+    },
+    "duplicate_configs": [],
+    "unique_config_count": 1,
+    "forward_closure_size": 2,
+    "forward_closure_object_ids": [
+      18551,
+      18559
+    ],
+    "forward_closure_class_counts": {
+      "TPathAndArrowSizeMultiplierHelper": 1,
+      "THelperVisibility": 1
+    },
+    "reverse_closure_size": 31,
+    "reverse_closure_class_counts": {
+      "TGfxDescriptorPath": 13,
+      "TGfxDescriptorPathZonePortee": 4,
+      "TPathAndArrowSizeMultiplierHelper": 1,
+      "TBaseUniteConstantes": 1,
+      "TGamePhaseManagerDescriptor": 1,
+      "TWargameGamePhaseDescriptor": 1,
+      "TDeploiementGamePhaseDescriptor": 1,
+      "TCommandementZoneManagerDescriptor": 1,
+      "TDeploiementZoneManagerDescriptor": 1,
+      "TCurrentSelectionFeedbackManager": 1,
+      "TCurrentProductionFeedbackManager": 1,
+      "TScriptZoneManagerDescriptor": 1,
+      "TWorldInterface": 1,
+      "TPathDrawingManager": 1,
+      "TDynamicPathDrawerDescriptor": 1,
+      "TPathGroupManager": 1
+    },
+    "reverse_closure_object_ids": [
+      18529,
+      18539,
+      18540,
+      18541,
+      18542,
+      18543,
+      18546,
+      18551,
+      18571,
+      18572,
+      18573,
+      18574,
+      18575,
+      18583,
+      18584,
+      18585,
+      18586,
+      18587,
+      113502,
+      113505,
+      115030,
+      115032,
+      115034,
+      115035,
+      115036,
+      115039,
+      115046,
+      115093,
+      115095,
+      115097,
+      115102
+    ],
+    "reverse_closure_depth_histogram": {
+      "0": 1,
+      "1": 17,
+      "2": 7,
+      "3": 4,
+      "4": 2
+    },
+    "reverse_closure_internal_edges": 47,
+    "reverse_closure_root_count": 7,
+    "reverse_closure_roots": [
+      18529,
+      18571,
+      115030,
+      115102,
+      115093,
+      115095,
+      115097
+    ],
+    "in_degree": 17,
+    "in_degree_sources": [
+      18539,
+      18540,
+      18541,
+      18542,
+      18543,
+      18546,
+      18583,
+      18584,
+      18585,
+      18586,
+      18587,
+      113502,
+      113505,
+      115046,
+      115093,
+      115095,
+      115097
+    ],
+    "in_degree_by_field": {
+      "SizeMultiplierHelper": 17
+    },
+    "t34_bfs_size": 295,
+    "t34_has_helper": false,
+    "direct_17_all_via_size_multiplier_helper": true,
+    "reaches_helper_from_in_edges": {
+      "TGfxDescriptorPath": 13,
+      "TGfxDescriptorPathZonePortee": 4
+    }
+  },
+  "runtime_fields": [
+    {
+      "name": "LineSizeMultiplierParam",
+      "type": "EugVector<float,3>（12 B）",
+      "where": "EXE 字段注册 0x9A04C0：0x9A04CB 名字 0x1993DE8 → 0x544C60（size 0xc）→ 0x5658A0 入类注册表 [0x202DBB8]；工厂把 [prop+0xC] 设为 arg3−arg2 = 0xC。属性 vtable 0x194F1DC。",
+      "used_in_ndf": "有：#18551 = (0.30000001192092896, 7.0, 16000.0)",
+      "note": "TPropertyFastAndDumbReadWriteField<EugVector<float,3>>；原生偏移 +0x0C；与构造 0x99D6A0 清零 +0xC..+0x14 一致。"
+    },
+    {
+      "name": "HelperVisibility",
+      "type": "THelperVisibility*（4 B；NDF ObjectReference）",
+      "where": "EXE 字段注册 0x9A04C0：0x9A04E4 名字 0x1993E00 → 0x98E620（size 0x18）→ 0x5658A0 入类注册表；工厂把 [prop+0xC] 设为 0x18。属性 vtable 0x19948E0。",
+      "used_in_ndf": "有：#18551 → (18559, 54) = THelperVisibility",
+      "note": "TPropertyFastAndDumbReadWriteField<THelperVisibility*>（PAV，裸指针）；原生偏移 +0x18；与构造 0x99D6A0 清零 [esi+0x18] 一致。"
+    }
+  ],
+  "exe_evidence": [
+    "只读对象：data/ndf/everything.ndfbin（1,578,004 B，SHA-256 6b829a65c485346a03117f9074b1772198acc3fc28195abe923513b8799dc2c8，126,019 对象 / 375 类 / 1,996 property 声明 / 602,046 次属性使用）与 data/orig/WarGame3.exe.orig（30,103,040 B，SHA-256 fe70e785b8961a4f579f49111d3f319863ace0170395471c984591b50482ecde）。全库对象引用边走查（含 List/MapList/Map 的键和值）共 385,812 条；本类入边 17、ObjectReference 出边 1。",
+    "RTTI：re_rtti.txt:6006 的 .?AVTPathAndArrowSizeMultiplierHelper@Eugen@@ 在 VA 0x1E96B98 → TypeDescriptor 0x1E96B90；COL 0x1B89450（pTD=0x1E96B90, pCHD=0x1B89464）→ 主 vtable 0x1993D9C，共 10 个方法槽（0x994610,0x5690B0,0x9640E0,0x557690,0x55AB50,0x55AC80,0x530B30,0x55D190,0x55D5D0,0x563B90）。没有第二个子对象 vtable（与 THelperVisibility 的双 vtable 不同）。",
+    "继承链（CHD 0x1B89464 的 BaseClassArray 解出）：TPathAndArrowSizeMultiplierHelper → TBaseClass → TAbstractBaseClass → TWeakAndRefCountableWithVirtualDestructor → TWeakAndRefCountable → TSafeCountable → TClassWithVirtualDestructor。属性相关模板在 re_rtti.txt:5726–5729（TPropertyTraits<refptr<…>> 等 4 条）与 5813（TPropertyFastAndDumbReadWriteField<refptr<TPathAndArrowSizeMultiplierHelper>>）。",
+    "类元数据/注册：0x9989C3 push 类名 0x1993DC4、工厂 0x99D6A0、大小 0x1C、父类元数据 [0x2011CD4] → 0x54F140 → [0x202DBB8]；vtable slot2 0x9640E0 = `mov eax,[0x202DBB8]; ret`。构造 0x994610 写 vtable 0x1993D9C、调 0x550380（基类）、test al,1 后经 0x55DCC0 入注册表；工厂 0x99D6A0 经 0x556F90 分配 0x1C 字节、写 vtable、清零 [esi+0xC]/[esi+0x10]/[esi+0x14]/[esi+0x18]。",
+    "字段注册函数 0x9A04C0（两字段）：0x9A04CB `push 0x1993DE8`（LineSizeMultiplierParam）→ 0x544C60(size=0xC) → 0x5658A0；0x9A04E4 `push 0x1993E00`（HelperVisibility）→ 0x98E620(size=0x18) → 0x5658A0。两工厂都 `[esi+0xC]=arg3−arg2`：0xC 与 0x18，即原生偏移。0x544C60 建出的属性 vtable 0x194F1DC → RTTI TPropertyFastAndDumbReadWriteField<EugVector<float,3>>；0x98E620 建出的 vtable 0x19948E0 → TPropertyFastAndDumbReadWriteField<THelperVisibility*>。",
+    "倍率函数：0x99BE50（ecx=helper，唯一调用者 0x97E62C）先 `mov eax,[esp+4]`、`movss xmm0,[eax+8]`（点 z），`mov ecx,[esi+0x18]` → `call 0x7176D0`；0x99BED0（ecx=helper，float 参数；调用者 0x997B57/0x997F8E）同体、`subss xmm3,[esp+8]` 直接取 float z。两者均读返回相机 +0x188/+0x18C/+0x190（unpcklps+shufps 0xAA 取 +0x190），`subss z` → `divss [esi+0x14]` → `comiss` 与 [esi+0xC] 取大（下界）→ `minss` 与 [esi+0x10]（上界）→ `fld` 返回。公式：clamp((camPos.z − z)/[+0x14], [+0xC], [+0x10])。",
+    "0x7176D0 的实现：`call [0x1921334]` → `cmp` 0x52AF00 的返回值；相等取 [edi+0x2C]，否则取 [edi+0x28]（都是 THelperVisibility 的相机缓存；据 THelperVisibility 深档，0x71A4C0 从 [this+0x28] Camera 经 0x59DF50 填 +0x2C/+0x30）。它在 re_xrefs 中仅 2 个 caller：0x99BE65、0x99BED6。0x717700 把同样的 +0x188/+0x18C/+0x190 三元组拷成 vec3（另一个独立函数），支持它是相机位置 x/y/z 的判读。",
+    "3 个调用点（re_xrefs 全量）：(1) 0x97E62C in 0x97E4A0 ← 0x97E08A in 0x97DE80（TGfxInstancePath vtable 0x1992B58 的 slot25，offset +0x64）；0x97E4A0 开头 `esi=ecx`，0x97E51A `ecx=[esi+0x28]`（descriptor）→ [ebp-0x68]；0x97E5AA 读 descriptor+0x10 的 flag，0x97E623 `mov ecx,[ecx+0x58]` 取 helper；0x97E64F 调 0x969C30。(2) 0x997B57 in 0x997A90（TPathShapeCommandLine vtable 0x1993E48，slot2 at 0x1993E50）；0x997B3F `edi=[arg2+0x28]`=descriptor，0x997B4F `mov ecx,[edi+0x58]`。(3) 0x997F8E in 0x997EA0（TPathShapeCommandParabolicMultiplier vtable 0x1993E68，slot2 at 0x1993E70）；0x997EC2 `esi=[ecx+0x28]`=descriptor，0x997F86 `mov ecx,[esi+0x58]`。另外 4 个 IPathShapeCommand 子类（Parabolic 0x997DA0、PointList 0x998050、AirToFloor 0x997950、FloorToAir 0x9979F0）都不调用倍率函数。",
+    "倍率之后的用法：0x969C30（3 个 caller 正好是 0x97E64F/0x997B7B/0x997FB2）参数为 (ecx=descriptor, float len, float mult)：若 len≤0 或 [ecx+0x80](AutoScaleArrowPathRatio)==0 或 [ecx+0x60](ArrowLength)≤0 → 返回 1.0；否则若 ArrowLength*mult/len ≤ ratio → 1.0；否则返回 ratio*len/(ArrowLength*mult)。也就是说 mult 放大/缩小 ArrowLength 的期望值，但被“箭头长 ≤ 线长×AutoScaleArrowPathRatio”上限截断。0x97E4A0 处还把 0x969C30 返回系数再乘 [this+0x84]（TGfxInstancePath 构造默认 1.0）。",
+    "没有找到的证据边界：本类的 vtable 10 个方法都是通用 TBaseClass 方法（构造/析构/注册表 getter/属性系统等），没有专属的“倍率计算”虚方法；倍率是 0x99BE50/0x99BED0 两个非虚函数按 [helper+0xC..0x14]、[helper+0x18] 直接读字段。除这 3 个调用点外没有其它代码使用 0x99BE50/0x99BED0/0x969C30；THelperVisibility 的可见性谓词 0x71D190 仍只有 0xA98E61 一个 caller，路径链没有调用它。",
+    "搜索完备性：以 capstone 线性反汇编 734 万条指令筛 [reg+0x58] 读（1194 条候选）逐一跟踪，只有上述 3 处把 0x58 的“描述符字段”当 helper 用；re_xrefs 对 0x99BE50/0x99BED0/0x969C30/0x7176D0 的直接 caller 计数分别 1/2/3/2，全部落在这些位置。未发现其它直接内联同款 clamp 的代码。",
+    "E-001/E-004 口径检查：本类两个字段是 Vector 与 ObjectReference（0xBBBBBBBB），没有 0x09+0xAAAAAAAA 的 import 字段；不需要 IMPR 重解，结论不受旧 TRAN 误读影响。"
+  ],
+  "pitfalls": [
+    "不是单位模块，也不是 TGfxDescriptor 描述符：没有 ControllerName/InitStage，不进 Modules；不在 T-34 #19914 的 295 对象 BFS，也不在任何反向闭包的单位/模块类。别在 /unit 里找它。",
+    "只有 2 个声明属性（LineSizeMultiplierParam、HelperVisibility），2/2 填满；没有继承（NDF_DATA_GRAMMAR §1.3 严格 schema）。不要发明 Width/ArrowWidth/Enable/Threshold 等字段。",
+    "LineSizeMultiplierParam 是 Vector（3 float），不是单个「线尺寸」。表编辑器要用 `{\"$vec\":[0.3,7.0,16000.0]}`；core/ndf_edit.py 的 NdfEditor.set_scalar 对 Vector 会 TypeError。",
+    "三项的真实顺序是 (下限, 上限, 分母)：x 做 max 下界、y 做 min 上界、z 做除法。别把 16000 当最大距离/最大倍率，也别把 0.3 当系数乘到 Width 上。",
+    "#18551 有 17 条入边（13 Path + 4 ZonePortee，全部 SizeMultiplierHelper），并且它自己 top=True 但不是入度 0 根；就地改 LineSizeMultiplierParam=同时改所有路径/射程圈/阶段反馈的缩放。改前先 clone #18551（若动相机再 clone #18559）。",
+    "HelperVisibility 不是「可见性总开关」：本链 0x99BE50/0x99BED0 只借它经 0x7176D0 拿相机（+0x190 的高度），不调用 0x71D190 投影谓词、也没有读 World/RangeList。把该字段理解成“相机来源”更准确；改 World/RangeList 很可能不影响倍率（未测）。",
+    "不要置空 SizeMultiplierHelper 或 HelperVisibility：0x997B4F/0x997F86/0x97E623 取 [desc+0x58] 后没有空检查直接调用 0x99BED0/0x99BE50；0x99BE62/0x99BED3 直接读 [helper+0x18]。静态推断空指针会崩。",
+    "HelperVisibility 的 #18559 同时被 5 个消费者直接引用（#18551、TWorldConstantes #115029、TWorldInterface #115030、TDynamicPathDrawerDescriptor #115039、TPathGroupManager #115102）；不要把改 #18559 当成只改本 helper。",
+    "13 条 TGfxDescriptorPath 里 #115093/#115095/#115097 是零入边孤儿；它们仍共享 #18551，但改了很可能看不到画面变化，除非先把某处 GfxPath/PathDrawerBank 接过去。",
+    "0x969C30 在 AutoScaleArrowPathRatio([desc+0x80])==0 或 ArrowLength([desc+0x60])≤0 时直接返回 1.0：想让倍率无效可设 AutoScaleArrowPathRatio=0（但会同时改变原来宽度自适应的行为）。",
+    "改 #18551 时别只改一个 float 就忘记 x≤y：若 x>y，min 上界会把它压回去；标称结构必须 (下限≤上限)。",
+    "17 个样式共用同一 helper：想只给一条路径换倍率，必须 clone #18551 并改该路径的 SizeMultiplierHelper；只 clone helper 不改指针=没效果。",
+    "无 ClassNameForDebug、无 _ShortDatabaseName：按名搜不到，只能按 id 18551 或按类名；top=True 不代表入度 0。",
+    "core/deep_clone.py 的 CLONE_CLASSES 不包含本类，也不含 TGfxDescriptorPath/ZonePortee 等下游；深克隆单位不会复制它们。data/editor/project.json 0 命中，编辑器标准单位页看不到。",
+    "所有 tests 都是 not_run；没有实机验证。三项数值/公式是世界坐标下的静态推导，单位（米？厘米？）未知。"
+  ],
+  "evidence": [
+    "data/ndf/everything.ndfbin 全量只读重算（core/ndf.py）：class_id 51，TPathAndArrowSizeMultiplierHelper 恰好 1 个对象 #18551，top=True，OBJE chunk offset 1255459，2 个属性，无 ClassNameForDebug、无 _ShortDatabaseName；两个属性 2/2 填充：LineSizeMultiplierParam=(0.30000001192092896, 7.0, 16000.0)（float32 bits 0x3E99999A/0x40E00000/0x467A0000，VECTOR 0x0B），HelperVisibility=(18559, 54)（ObjectReference）。",
+    "property id：317=LineSizeMultiplierParam、318=HelperVisibility（对象属性顺序即此）；schema_reference.json → TPathAndArrowSizeMultiplierHelper：objects=1、props 2 条均 used=1/total=1/fill=1.0；doc 的 meaning 仍是自动直译 “线尺寸倍率参数（直译）”，本档用 EXE 公式纠正为 (下限,上限,分母)。",
+    "引用图全量重算（126,019 对象 / 385,812 条 ObjectReference，含 List/MapList/Map 遍历）：入边 17 条，全部是名为 SizeMultiplierHelper 的 ObjectReference 字段，来自 13 个 TGfxDescriptorPath（#18542,#18543,#18583,#18584,#18585,#18586,#18587,#113502,#113505,#115046,#115093,#115095,#115097）和 4 个 TGfxDescriptorPathZonePortee（#18539,#18540,#18541,#18546）；无 List/Map 内引用。",
+    "出边 1 条：HelperVisibility → #18559（class 54 THelperVisibility）。正向闭包（含自身）2 个对象 / 2 个类：{TPathAndArrowSizeMultiplierHelper:1, THelperVisibility:1}；THelperVisibility 自身 0 个 ObjectReference 出边。",
+    "反向闭包（沿入边，含自身）31 个对象 / 16 个类，深度直方图 {0:1,1:17,2:7,3:4,4:2}，内部边 47，入度 0 根 7 个：18529,18571,115030,115102,115093,115095,115097。逐层：0=#18551；1=17 个描述符；2={18529,18574,18575,115034,115035,115036,115039}；3={18572,18573,115030,115032}；4={18571,115102}。",
+    "schema 事实：data/schema/unit_schema/class_schema_all.json:9622-9638 objects=1/property_count=2/properties HelperVisibility ObjectReference 1、LineSizeMultiplierParam Vector 1；docs/UNIT_SCHEMA.md:512 汇总行 `TPathAndArrowSizeMultiplierHelper | 1 | 2 | HelperVisibility, LineSizeMultiplierParam`；只有 TGfxDescriptorPath（13）与 TGfxDescriptorPathZonePortee（4）声明 SizeMultiplierHelper，全库无其它类。",
+    "样本（唯一实例）：#18551 TPathAndArrowSizeMultiplierHelper（top=True，2 props）→ LineSizeMultiplierParam=(0.30000001192092896, 7.0, 16000.0)、HelperVisibility→#18559 THelperVisibility（World=TRAN[0] `$`、Camera=TRAN[3] `DefaultWorld`、RangeList=TRAN[53] `UILayer_3D_Label`；三值见 THelperVisibility 深档）。",
+    "可读数值阈值（由公式）：camZ−pointZ ≤4800 → 0.3；=16000 → 1.0；≥112000 → 7.0。0x99BE50/0x99BED0 返回 float 的 3 个调用者 = 0x97E62C、0x997B57、0x997F8E；0x969C30 的 3 个调用者 = 0x97E64F、0x997B7B、0x997FB2。",
+    "反向闭包的 7 个根不是“全都有入边 0”：18529/18571/115030/115102 及 3 个孤儿路径 #115093/#115095/#115097 在闭包内无入边；#115030 通过 SelectionFeedbackManager #115034 → SpawnLocationFeedback #113505 → #18551 入链，不是经 HelperVisibility。",
+    "T-34 关系：Unit_T34_85M #19914 的 BFS（含自身）295 个对象，不含 #18551/#18559；data/editor/project.json 中 `18551` 0 命中；core/deep_clone.py 的 CLONE_CLASSES 不含本类。全库 4,846 个单位根（2,204 TUniteAuSolDescriptor + 2,641 TUniteDescriptor + 1 TUniteDescriptorBarycentre）都不可能沿 ObjectReference 到达它。",
+    "备份一致性：archive/builds/pre-restore/everything_live.ndfbin（1,578,005 B，126,019 对象/375 类，class_id 51）中 #18551 的两个值完全相同（LineSizeMultiplierParam=(0.30000001192092896, 7.0, 16000.0)、HelperVisibility=(18559,54)）。",
+    "与旧深档一致：THelperVisibility.md:119 记 #18551 入边 17（13 Path + 4 ZonePortee）并以 +0x18 的 HelperVisibility 指向 #18559；TGfxDescriptorPath.md:47,96、ZonePortee.md:48,135 也记全部 SizeMultiplierHelper=#18551；TBaseUniteConstantes.md:156 记 #18551 入度 17。本档把这些数据接上了 EXE 公式与 3 个调用点（旧档明确写“三个 float 含义未证”）。"
+  ],
+  "sources": [
+    "docs/modules/DEEP_PLAN.md §2–§3（深度档案字段与验收标准；子 Agent 只写 tests 规格、不启动游戏）",
+    "data/reports/schema_reference.json → TPathAndArrowSizeMultiplierHelper：objects=1；props 2 条（HelperVisibility ObjectReference、LineSizeMultiplierParam Vector），各 used=1/total=1/fill=1.0；samples 有 (0.30000001192092896, 7.0, 16000.0) 与 → THelperVisibility",
+    "data/schema/unit_schema/class_schema_all.json:9622-9638（objects 1 / property_count 2 / HelperVisibility occurrences 1 / LineSizeMultiplierParam occurrences 1）",
+    "docs/UNIT_SCHEMA.md:512（TPathAndArrowSizeMultiplierHelper | 1 | 2 | HelperVisibility, LineSizeMultiplierParam）",
+    "docs/NDF_DATA_GRAMMAR.md:39–80（Vector 0x0B / ObjectReference 0xBB…；§1.3 严格 schema、无继承、稀疏；§1.4 标识）",
+    "docs/modules/03-visual.md（grep PathAndArrow|SizeMultiplier|18551 0 命中——旧视觉总览未收录本类）",
+    "data/modules/deep/THelperVisibility.json + docs/modules/deep/THelperVisibility.md:6,17,47,53,119,158,228,259,295,297（#18559 的 5 入边、#18551 经 SizeMultiplierHelper 的 17 入边、T-HV-06 双层 clone 规格）",
+    "data/modules/deep/TGfxDescriptorPath.json + .md:47,92–96,158,367（13 条 Path 全经 SizeMultiplierHelper → #18551；旧档写三项 float 未证）",
+    "data/modules/deep/TGfxDescriptorPathZonePortee.json + .md:48,92,135,171,184,290（4 个射程圈同经 #18551；17 入边=13+4）",
+    "data/modules/deep/TBaseUniteConstantes.json + .md:86,91,144,156（#18529 的 GfxChemin/GfxCercle → #18551；#18551 入度 17）",
+    "data/modules/deep/TDynamicPathDrawerDescriptor.json + .md:129,135,225（GfxPath #115046 的 SizeMultiplierHelper=#18551；17 入边共享）",
+    "data/modules/deep/TDeploiementZoneManagerDescriptor.md:120,168；TCurrentSelectionFeedbackManager.md:34,116,163；TCurrentProductionFeedbackManager.md:36,120,131,174（反向闭包旁证，只提到 #18551）",
+    "archive/research/WGRD-Mod-Toolkit-src/Mod-SDK-Public/src/content/docs/parameters/visuals.md、interface.md（grep PathAndArrow|SizeMultiplier|GfxChemin|TGfxDescriptorPath|ArrowLength 0 命中）",
+    "archive/research/rd_mod-src/development/docs/*.md 与源码（grep SizeMultiplierHelper|LineSizeMultiplierParam|GfxChemin 0 命中；fpv.md 只谈路径克隆/运行时调用）",
+    "archive/shelved/reverse_engineering/re_rtti.txt:5726–5729,5813,6006,6010,6012（本类与 TPathShapeCommandLine/ParabolicMultiplier 的 RTTI）",
+    "archive/shelved/reverse_engineering/re_xrefs.pkl（0x99BE50 1 caller 0x97E62C；0x99BED0 2 callers 0x997B57/0x997F8E；0x969C30 3 callers 0x97E64F/0x997B7B/0x997FB2；0x7176D0 2 callers 0x99BE65/0x99BED6）",
+    "data/orig/WarGame3.exe.orig（30,103,040 B，SHA-256 fe70e785…ecde）只读 PE+capstone/RTTI 解析；data/ndf/everything.ndfbin（1,578,004 B，SHA-256 6b829a65…2c8）逐对象全量重算",
+    "archive/builds/pre-restore/everything_live.ndfbin（1,578,005 B）同 #18551 值一致（LineSizeMultiplierParam=(0.3,7,16000)、HelperVisibility=(18559,54)）",
+    "data/editor/project.json（18551 0 命中）；core/deep_clone.py:19–32 CLONE_CLASSES 不含本类；core/table_store.py:155-156,567-589 与 core/unit_model.py:223-225,355（$vec JSON 与 Vector 类型检查）",
+    "archive/shelved/bigmek_data/schema/component_audit.json:5519-5531,15390-15440（旧审计 count 1 / 2 props；旧 label LineSizeMultiplierParam=“大小参数”只是直译）",
+    "web_search 2026-12-22：`\"LineSizeMultiplierParam\"`、`\"TPathAndArrowSizeMultiplierHelper\"`、`\"PathAndArrowSizeMultiplierHelper\" Wargame Red Dragon`、`\"SizeMultiplierHelper\" Wargame`、`Wargame Red Dragon modding arrow size path width zoom \"helper\"`、`Eugen NDF \"LineSizeMultiplierParam\" OR \"PathAndArrowSizeMultiplierHelper\"`、`Wargame Red Dragon NDF visual path descriptor GfxChemin` —— 无相关/字段级命中，只有无关的 Unity/引擎文档，不采信",
+    "docs/modules/DEEP_ERRATA.md E-001/E-004（本类无 TransTableReference/0x09 import 字段，不受影响）"
+  ],
+  "tests": [
+    {
+      "id": "T-SIZE-01",
+      "status": "not_run",
+      "what": "备份 NDF；clone #18551→g_size（保持 LineSizeMultiplierParam 原值），clone #18559→g_hv；g_size.HelperVisibility→g_hv；只把全局 GfxChemin #18542.SizeMultiplierHelper 从 #18551 改指 g_size；其余 16 条样式不动。进战斗下达普通移动命令，在相同镜头高度对比基线路径/箭头。",
+      "result": "not_run（未启动游戏）。判读：画面与基线一致 → top=True 的本类 clone 可被引用，隔离路线成立；路径消失/报错/崩 → 引擎对该 helper 的 clone 或类注册有要求，只能就地改共享 #18551；只有 #18542 变而其它 16 条不变 → 单样式隔离成立。"
+    },
+    {
+      "id": "T-SIZE-02",
+      "status": "not_run",
+      "what": "全局改 #18551 的 LineSizeMultiplierParam（每次恢复）：基线 (0.3,7,16000) → (0.3,7,8000) → (0.3,7,32000)。在同一地图同一位置、选 3 档镜头高度（低/中/高，可用相机高度读数或截图量像素），观察 GfxChemin/GfxCheminGhost（#18542/#18543）与 4 个射程圈的线宽/箭头长。",
+      "result": "not_run。判读：z 减半→同高度下箭头/线条明显变大、z 翻倍→明显变小 → 分母 16000 语义证实；倍率随高度单调变化且到高/低端饱和 → clamp 证实；完全无变化 → 当前触发没有走这 3 个读点（或该样式仅预览、非活动 UI 路径）。"
+    },
+    {
+      "id": "T-SIZE-03",
+      "status": "not_run",
+      "what": "全局改 #18551 的 LineSizeMultiplierParam 做端值对照：(7,7,16000)（应恒 7.0）、(0.3,0.3,16000)（应恒 0.3）、(1,1,16000)（应恒 1.0）。各在一局里切换低/高镜头，观察同一路径的箭头/线条是否随高度变化。",
+      "result": "not_run。判读：端值组合下尺寸不再随镜头高度变 → x/y 是 max 下界/min 上界、公式为 clamp；若仍随高度变 → 公式或读取字段判读有误；若三种都把图形尺寸乘成一个怪值 → 可能倍率不直接作用于该可见形状（例如被 0x969C30 的 ratio 上限截掉）。"
+    },
+    {
+      "id": "T-SIZE-04",
+      "status": "not_run",
+      "what": "clone #18551→g_size，LineSizeMultiplierParam=(7,7,16000)；只把直连校验路径 #115046 (GfxCheminDirectValidationOrdre_PathDescriptor) 的 SizeMultiplierHelper 改指 g_size（#18539 视野圈可另做一遍）。同一局下达右键移动命令，比较直连校验路径、主路径 #18542、视野圈 #18539 的箭头/线条尺寸。",
+      "result": "not_run。判读：只有直连路径变 → 单条描述符的 SizeMultiplierHelper 确实生效且 clone 隔离成功；全部 17 个变 → 仍共享旧 helper/clone 未生效；都不变 → #115046 这条样式在本局未被绘制（它属于 direct validation order，可能有自己的触发条件）。"
+    },
+    {
+      "id": "T-SIZE-05",
+      "status": "not_run",
+      "what": "仅实验副本：clone #18551→g_size，删除其 LineSizeMultiplierParam（稀疏实例）或用 #18542→g_size 但保持无此字段；触发 GfxChemin，看是否仍正常绘制、是否有报错/崩溃。另把 g_size.HelperVisibility 置空做同样对照（每次只做一种）。",
+      "result": "not_run。静态预期：0x99BE50/0x99BED0 直接读 [helper+0x18]，缺 HelperVisibility 或指空会访问非法地址；LineSizeMultiplierParam 缺省为零向量 → 除零→clamp 到 0（可能尺寸为 0）。若游戏没有崩而是回退/无变化 → 引擎有额外默认/校验，记录之。此实验可能崩溃，仅用一次性副本。"
+    },
+    {
+      "id": "T-SIZE-06",
+      "status": "not_run",
+      "what": "clone #18559→hv1（三 token 原样），clone #18551→g_size（原值），g_size.HelperVisibility→hv1；只把 #115046.SizeMultiplierHelper→g_size。另在 hv1 上分别改 World=TRAN[0] $、RangeList=TRAN[53] UILayer_3D_Label 以外的候选 token，或把 Camera 改到另一可用相机；触发 direct validation 路径，看尺寸随高度倍率是否改变。",
+      "result": "not_run。判读：只换 hv1/helper 不改 token → 倍率不变（clone 链成立）；改 World/RangeList → 若倍率不变，证实本链不读它们（只经 0x7176D0 读 Camera 高度）；改 Camera → 若倍率改变，说明 HelperVisibility.Camera 是相机来源。若 World/RangeList 使路径直接不显示 → 说明它们在该消费端另有作用（超出静态判断）。"
+    }
+  ],
+  "open_questions": [
+    "公式只做过静态反汇编，未实机：clamp((camPos.z−pointZ)/16000,0.3,7.0) 的视觉后果（是否正是画面上箭头的缩放、箭头/线宽各自变化多少）待 T-SIZE-01..04。",
+    "相机 +0x190 的字段名/坐标系未由符号证明：只能证明 0x7176D0 返回 THelperVisibility 的相机缓存、+0x188/+0x18C/+0x190 被按 vec3 读取且取第 3 项；它是否严格为世界 z（高度）还是视图空间的某轴，需实机或更深入 RTTI。",
+    "“路径/箭头尺寸”的覆盖面未逐一钉死：0x969C30 明确用 ArrowLength(+0x60) 与 AutoScaleArrowPathRatio(+0x80) 算箭头长上限；之后的几何乘数、[command+0x24]、[实例+0x84] 等哪些对应箭头宽/线宽，未逐项命名；“line size”是否真被此倍率缩放（还是只缩箭头）未证。",
+    "LineSizeMultiplierParam 的第三个值 16000 的单位（世界坐标/像素/缩放系数）未定；0.3/7.0 是硬 clamp 边界，0.3 以下/7.0 以上的画面效果与 perf 未测。",
+    "0x7176D0 的 `call [0x1921334]` 与 `cmp 0x52AF00` 的选择分支是什么（线程？渲染 vs 主线程？当前相机 vs 默认相机）？不改变两个缓存的语义结论，但决定“当前相机”到底是哪台。",
+    "THelperVisibility 的 World/RangeList 在这条链上未被读（静态只看到 +0x28/+0x2C 相机缓存）；它们是否会经其它 5 个消费者间接影响路径可见性/缩放，未知（THelperVisibility 档 open questions）。",
+    "三个倍率读点里 0x97E4A0 的调用者只定位到 TGfxInstancePath vtable slot25（0x97DE80）；该 slot 在多条运行路径/线程中的触发时机、是否会同时被 TGfxInstancePathZonePortee 通过继承调用，未运行时验证。",
+    "top=True 的 helper clone（#18551/#18559）是否被引擎接受、能否按描述符逐个替换（T-HV-06 / T-SIZE-01），未测。T-SIZE-04 需要 lead 统一测试通道。",
+    "由于 #115093/#115095/#115097 零入边，三条“Avion/Attack”路径样式是否实际显示未知；改指标后它们可能永远不可见。",
+    "只全量检查了 data/ndf/everything.ndfbin（并与 archive/builds/pre-restore/everything_live.ndfbin 对照同值）；其它 NDF 包/热更层/其它 EXE 版本（rd_mod 的 hash 不同）未扫。",
+    "社区没有可引的语义说明：WGRD-Mod-Toolkit docs、rd_mod docs/code、本地 archived docs 的 grep 均无 SizeMultiplierHelper/LineSizeMultiplierParam/GfxChemin 命中；web_search 同样无相关结果。"
+  ],
+  "reproduction": [
+    "python core/ndf.py data/ndf/everything.ndfbin objects TPathAndArrowSizeMultiplierHelper  → #18551 两属性原值",
+    "core/ndf.py 全量 walk：按对象遍历 props 的 ObjectReference/List/MapList/Map，得到 in_degree=17、out_degree=1、reverse closure=31、forward closure=2",
+    "EXE：RTTI name VA 0x1E96B98 → TD 0x1E96B90 → COL 0x1B89450 → vtable 0x1993D9C；CHD 0x1B89464；字段注册 0x9A04C0；0x99BE50/0x99BED0 → 0x7176D0 → 0x969C30 的 caller 用 re_xrefs.pkl 或 capstone 交叉复核",
+    "静态工具链：archive/shelved/tools_legacy/re_pe.py（PE VA↔file offset）、archive/shelved/reverse_engineering/re_rtti.txt、re_xrefs.pkl；仅只读，未改 NDF、未启动游戏"
+  ],
+  "dossier_author": "deep-sizehelper",
+  "updated": "2026-12-22",
+  "lead_errata_2026_12_22": "E-001/E-004 口径已核：本类只有 Vector 与 ObjectReference（0xBBBBBBBB）字段，无 TransTableReference / 0x09 import 字段，不受旧 TRAN[n] 误读影响。"
+}

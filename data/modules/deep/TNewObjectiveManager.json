@@ -1,0 +1,637 @@
+{
+  "class": "TNewObjectiveManager",
+  "title_zh": "新目标管理器（任务目标通知标签的 IExecutor 队列管理器）",
+  "status": "needs_user",
+  "confidence": "确定",
+  "confidence_note": "NDF 层（1 实例 / 1 声明属性 / 全部取值 / 24 条 ObjectReference 入边 / 271 个 mapia import / 全 VFS 12,093 个 ndfbin 只有 1 实例）和 EXE 层（RTTI、类描述符、构造器、字段注册、vtable、IExecutor 回调 0xE98FE0、4 个入队入口、运行时标签调用链）均为只读全量复算/反汇编；**未启动游戏、未实测**。state 0–5 与 OBJ_NEW/OBJ_FAIL/OBJ_OK 的对应、颜色常量、2D/3D 标签协作由 EXE 字符串/常量/调用链静态推断，故 status=needs_test。",
+  "summary": "TNewObjectiveManager 是《红龙》任务目标通知 UI 的全局『新目标』队列/执行器管理器：全库唯一 NDF 实例 #113511（top-level，无名字，导出 $/GFX/Everything/NewObjectiveManager）。它有 1 个字段 SceneForCallbacks（实际是 IMPR import slot 1 → $/M3D/Scene/JustAfterShadingScene；不是 TRAN[1] M3D），自身实现 IExecutor，加载时注册到 scene.ndfbin TScene3D #11 的执行器容器；执行器回调 0xE98FE0 消费内部队列，把 OBJ_NEW / OBJ_FAIL / OBJ_OK 状态推给运行时目标标签。它不是单位模块，被 24 个 3D info-panel 描述符与 271 张地图（全部 mapia.ndfbin）的 TObjectiveManagerLifeTimeManager 共用。",
+  "what_it_does": "它是任务目标通知标签的『新目标』队列管理器，NDF 里不存目标数据/文本/颜色，只提供一个场景引用。NDF 唯一字段 SceneForCallbacks（pid 1457，native +0x2c）的 raw 是 09 00 00 00 AA AA AA AA 01 00 00 00：按 E-001 是 IMPR import slot 1 → $/M3D/Scene/JustAfterShadingScene → scene.ndfbin TScene3D #11（_ShortDatabaseName='JustAfterShadingScene'）的对象指针，不是旧工具显示的 TRAN[1] M3D。EXE 的 RTTI 基链为 TNewObjectiveManager → TBaseClass → … → IExecutor（IExecutor 子对象在 +0xc）；类大小 0x30，构造器 0xE9E860 只初始化 vtable、+0x14 起的内部容器和 +0x2c 场景指针。加载钩子 vtable[7]=0xE98C10 把 +0xc 的 IExecutor 注册到 [scene+0x38]（call 0x584ED0），析构 0xE929B0 用 0x586790 注销；IExecutor 回调 0xE98FE0 消费内部状态表，按 state 0→OBJ_NEW（0x11F2F50，字符串 OBJ_NEW）、1→OBJ_FAIL（0x11F3110，OBJ_FAIL 颜色 0xFF0000FF/0xFF000000）、2→OBJ_OK（0x11F3060，OBJ_OK 颜色 0xFF00FF00），3/4/5 做隐藏与结束后清理。运行时 GFx 3D 标签实例 TGfxInstanceInfoPanelEtiquette3D（vtable 0x1990EF8）从其 descriptor +0x44 取本对象（实例 +0x28 = descriptor），并调用入队入口 0xE936A0（新目标 state 0）/ 0xEA2880（完成 state 2）/ 0xEA2900（失败 state 1）/ 0xEA2980（隐藏 state 4）；这些入口把 {label_ptr, state, arg, byte} 插入 this+0x14 的容器（0xEAB040）。每张地图的 mapia.ndfbin 都含 top-level 的 TObjectiveManagerLifeTimeManager #33，其唯一字段 NewObjectiveManager（+0xc，refptr<TNewObjectiveManager>）通过 import $/GFX/Everything/NewObjectiveManager 指向 #113511；全 VFS 271/271 张地图都这样引用。",
+  "how_to_use": "① 定位（只读）：python core/ndf_explore.py class-objs TNewObjectiveManager，或直接对象 #113511；这是 everything.ndfbin 的 top-level 单例，/unit 看不到（不在任何单位闭包）。它的 EXPR 导出是 $/GFX/Everything/NewObjectiveManager；地图侧入口是任一 mapia.ndfbin 的 TObjectiveManagerLifeTimeManager #33.NewObjectiveManager；3D info panel 侧入口是 24 个 TGfxDescriptorInfoPanelEtiquette3D 的 ObjectiveManager 字段。② 读 SceneForCallbacks 必须按 import：value=1 是 IMPR slot 1 → $/M3D/Scene/JustAfterShadingScene → scene.ndfbin TScene3D #11，**不要**读 n.trans[1]='M3D'（E-001 旧误读）。③ 不要原地改 #113511：它由 24 个 info panel preset 与 271 张地图共用；也没有颜色/字体/文本/时长字段。要改 3D 目标标签样式，去那 24 个 TGfxDescriptorInfoPanelEtiquette3D 的 5 个 Color32 字段（TextColor/BackgroundColor/TitleColor/TitleBackgroundColor/LineColor；最后一个只有 8/25 有）与渲染字段；要改 2D HUD 的 OBJ_* 颜色/动画，是在 EXE 常量/运行时类里，不在本类。④ 必须实验隔离时：先整份备份；core/deep_clone.py 的 CLONE_CLASSES 当前不含 TNewObjectiveManager，需走 lead 统一编辑通道手工复制 #113511 并给新 id（引擎是否接受第二个 manager 未知）；只把某一个 panel（例 #113510）的 ObjectiveManager 重指 clone，其余 23 个保持原对象；另可 clone 该 panel 做删字段/改字段对照。⑤ 换场景/换导出路径风险高：SceneForCallbacks 是 import，写 tran:1 无效；改 IMPR 引用要保留 raw 0x09+0xAAAAAAAA+slot 并维护引用树。把 $/GFX/Everything/NewObjectiveManager 路径改名，会同时打断全部 271 张地图的 import。⑥ 每次改后校验：everything 里 24 条 panel.ObjectManager→#113511（或目标对象）、271 个 mapia 的 import 路径、scene.ndfbin #11 的 hash 与导出，以及 scene 的 +0x38 注册能否发生（未测）。⑦ 验证要触发『目标通知』（新目标/完成/失败）并区分 3D info panel 与 2D HUD 两种表现。",
+  "key_fields": [
+    {
+      "name": "SceneForCallbacks",
+      "type": "TransTableReference（schema 旧显示名；真实编码 0x09+0xAAAAAAAA → IMPR import，不是 TRAN 下标）",
+      "prop_id": 1457,
+      "fill": "1/1",
+      "raw": "09 00 00 00 AA AA AA AA 01 00 00 00（import slot 1）",
+      "meaning": "回调/执行器场景引用（native +0x2c；加载后是场景对象指针）。正确解析：IMPR slot 1 → $/M3D/Scene/JustAfterShadingScene → scene.ndfbin TScene3D #11（_ShortDatabaseName='JustAfterShadingScene'，导出 $/M3D/Scene/JustAfterShadingScene）。vtable[7]=0xE98C10 读 [this+0x2c]，+0x38 得场景执行器容器，以 this+0xc（IExecutor 子对象）为参数 call 0x584ED0 注册；析构 0xE929B0 读 [this+0x2c]+0x38，call 0x586790 注销。旧档的 TRAN[1] M3D 是 n.trans[1] 的误读（E-001）。",
+      "typical": "1/1 → import slot 1 → $/M3D/Scene/JustAfterShadingScene。everything 中 slot 1 共 11 个字段用法：SceneForCallbacks 9（TMetaCircleDrawer×7、TNewObjectiveManager×1、TLabelManager×1）+ TGFxInstanceDirectRenderHandler.Scene×2。",
+      "edit_tip": "强烈不建议改：它是加载期场景/执行器注册句柄，不是数值参数；全 everything 共 12,963 个 T_TRANSTABLE 字段全是带 0x09 的 import，没有第二个可对照的已用场景值。编辑器/`$tran` 的 tran:1 是 display-only 且对 import 无效（E-001）；写回只能改 raw slot 或重写 IMPR 引用树并保持 ReferenceTree 结构。要测试只在副本上做，并准备崩溃恢复。"
+    }
+  ],
+  "relations": {
+    "references": [
+      "无 ObjectReference 出边（0 条）；前向闭包（含自身）只有 #113511 自己。",
+      "唯一 import：SceneForCallbacks → IMPR slot 1 → $/M3D/Scene/JustAfterShadingScene；该路径全 VFS 唯一由 scene.ndfbin #11 TScene3D 导出（_ShortDatabaseName='JustAfterShadingScene'；3 属性；top=True），被 320 个 .ndfbin import（含 everything 的 11 个字段与 271 个 mapia 的 import）。",
+      "跨文件 EXPR 导出路径：$/GFX/Everything/NewObjectiveManager（everything.ndfbin #113511；全 VFS 仅此一条导出该路径）。",
+      "RTTI/运行时关联（非 NDF ObjectReference）：TObjectiveManagerLifeTimeManager.NewObjectiveManager（refptr<TNewObjectiveManager>，271 张地图的 import）；TGfxInstanceInfoPanelEtiquette3D 从 descriptor+0x44 取本对象并调用入队入口；本对象的 IExecutor 回调调用 TUIWargame2InGameObjectiveLabel 的 OBJ_NEW/OBJ_FAIL/OBJ_OK 方法。"
+    ],
+    "referenced_by": [
+      "everything.ndfbin 内恰 24 条 ObjectReference：TGfxDescriptorInfoPanelEtiquette3D.ObjectiveManager（prop 1456）← #113510,#113514,#113517,#113520,#113523,#113526,#113529,#113532,#113535,#113538,#113541,#113544,#113547,#113550,#113553,#113556,#113559,#113562,#113565,#113568,#113571,#113574,#113577,#113580（24 个匿名 info-panel 预设；#18545 烟雾样式没有此字段）。",
+      "VFS 跨文件 import：271/271 个 mapia.ndfbin 的 TObjectiveManagerLifeTimeManager #33.NewObjectiveManager（top-level；唯一属性；raw 09 00 00 00 AA AA AA AA 17 00 00 00 → slot 23）→ $/GFX/Everything/NewObjectiveManager → #113511。271 个 mapia = 全部地图文件；每个 mapia 恰 1 个该对象，id 恒为 #33。",
+      "EXE RTTI 字段类型：TPropertyTraits<refptr<TNewObjectiveManager>> / TPropertyFastAndDumbReadWriteField<refptr<TNewObjectiveManager>>（0x1E8C058..、0x1E8F790）；TObjectiveManagerLifeTimeManager 类描述符 [0x2054850] 的 NewObjectiveManager 字段（+0xc；field registration 0xEA1B20）。",
+      "全 everything 126,019 对象递归扫描后，除上述 24 条外无任何 ObjectReference/List/MapList/Map 入边；TWorldInterface #115030、TGamePhaseManagerDescriptor #18571/#18628、TCommandementZoneManagerDescriptor #18574、TDeploiementZoneManagerDescriptor #18575 的前向闭包均不含 #113511。"
+    ],
+    "in_t34": "不在 Unit_T34_85M #19914 的 295 对象前向闭包（也不在任何单位闭包）；无 ControllerName/InitStage，不是模块，/unit 模块表不可见。在 everything 中能通过 ObjectReference 到达 #113511 的反向闭包为 73 个对象：24 TGfxBuilder + 24 TGfxDescriptor + 24 TGfxDescriptorInfoPanelEtiquette3D + #113511 本身。"
+  },
+  "pitfalls": [
+    "E-001 口径：SceneForCallbacks 的 raw 是 09 00 00 00 AA AA AA AA 01 00 00 00，是 IMPR import slot 1 → $/M3D/Scene/JustAfterShadingScene，不是 n.trans[1]='M3D'，也不是 TRAN[1]。旧档（TGfxDescriptorInfoPanelEtiquette3D/TGfxDescriptor/TGfxBuilder/TGFxInstanceDirectRenderHandler/TLabelManager/TMetaCircleDrawer 等）的 TRAN 语义均需按 E-001 重核；写 tran:1 会写坏 import。",
+    "共享全局：24 个 info panel preset 的 ObjectiveManager 都指 #113511；全部 271 张地图的 TObjectiveManagerLifeTimeManager.NewObjectiveManager 都 import 同一导出路径。改 #113511（尤其 SceneForCallbacks）会影响全游戏所有目标通知，没有单位级隔离。",
+    "不是单位模块：0 条 ObjectReference 出边、无 ControllerName/InitStage；不要往 Units.Modules 里接它；T-34 #19914 的 295 对象前向闭包不含它，/unit 页面找不到它。",
+    "严格 schema：全类只有 1 个声明属性（pid 1457 SceneForCallbacks）；没有颜色、文本、目标列表、时长、回调名等字段；不要从 TLabelManager（3 字段）或 TMetaCircleDrawer（20 字段）抄字段名。",
+    "SceneForCallbacks 不是数值、不是 TRAN 下标、不是 ObjectReference；不能写成 @#113511，也不能 tran:1；它只能按 IMPR import 读/写，写回需要保留 0x09 包装与 ReferenceTree。",
+    "换 SceneForCallbacks 的后果未验证：会把 IExecutor 注册到另一个场景的 +0x38（如果该对象也是 TScene3D）或读取无效对象导致注册失败/崩溃；全库没有第二个已用且可对照的场景值。",
+    "删除 #113511、去掉它的 top-level 标记、或改导出路径 $/GFX/Everything/NewObjectiveManager，会同时打断 24 条 ObjectReference 与 271 条 mapia import；预期目标通知失效/加载报错，未测。",
+    "克隆的单例性未知：core/deep_clone.py 的 CLONE_CLASSES 不含 TNewObjectiveManager；手工复制并给新 id 后，引擎是否把它当第二个 manager（双 IExecutor、双 tick、或只选一个）未知；先 clone 一个 panel 指向 clone，不要 24 个一起指。",
+    "不要混淆三个名字：类 TNewObjectiveManager；字段/导出路径名 NewObjectiveManager（由 mapia 的 TObjectiveManagerLifeTimeManager 持有）；字段 ObjectiveManager（在 TGfxDescriptorInfoPanelEtiquette3D 上）。TObjectiveManagerLifeTimeManager 是另一个类（不在 everything 的 375 类里），不是本类实例。",
+    "状态/颜色在 EXE：OBJ_NEW/OBJ_FAIL/OBJ_OK 字符串（0x1A100D4/DC/E8）、颜色常量（0xFF00FF00 OBJ_OK；0xFF0000FF/0xFF000000 OBJ_FAIL）与 state 0–5 分派都是编译进 EXE 的代码，不是 NDF 字段。别想通过改本类改颜色；NDF 的 5 个 Color32 在 info panel 描述符上是 3D 标签样式层。",
+    "两套标签：TUIWargame2InGameObjectiveLabel（2D/HUD，RTTI，无 NDF 类）与 TGfxInstanceInfoPanelEtiquette3D（3D info panel 实例）通过本 manager 协作；不要假设改某一块的样式就同时改另一块。",
+    "VFS 类集合 ≠ everything 的 375 类：TObjectiveManagerLifeTimeManager 只出现在 271 个 mapia.ndfbin（每图 #33 / top / 1 属性），everything 的 class_schema_all.json 没有它；按 375 类 schema 分析时要分开。",
+    "全量扫描 ObjectReference 时要跳过空值 0xFFFFFFFF（否则 KeyError）；引用计数按 OR 递归时要同时遍历 List/MapList/Map 的键和值（本轮做到了）。",
+    "TFreeScreenSpaceForObjective、TSingleton<TFreeScreenSpaceForObjective>、TObjectivesTracker、TObjectiveIA 只是 RTTI 名字邻接；本轮没有找到与本类的直接 ObjectReference/import/调用关系，不要据此推断它们会自动处理目标通知。"
+  ],
+  "evidence": [
+    "数据文件 data/ndf/everything.ndfbin：1,578,004 B，SHA-256 6b829a65c485346a03117f9074b1772198acc3fc28195abe923513b8799dc2c8；375 类 / 1,996 属性 / 126,019 对象 / 30,362 字符串 / 16,219 TRAN / 30,258 top。全 VFS 12,093 个 .ndfbin 全量扫描：只有 pc/ndf/patchable/gfx/everything.ndfbin 含 TNewObjectiveManager，且只 1 个对象 #113511（12,093 个文件解析 0 错误）。",
+    "类：TNewObjectiveManager = CLAS 索引 250（0-based；相邻 249 TGfxBuilder、251 TAreaColor）；PROP 中 class_id=250 的只有 pid 1457 SceneForCallbacks（1 个）；schema_reference.json objects=1、props 1 条 used=1 total=1 fill=1.0、type=TransTableReference、meaning=回调场景（auto-exact）、samples=['TRAN M3D']（E-001 旧误读）。",
+    "对象 #113511：top=True；object offset 0x107a05e；恰 1 个属性且已填；Value.type=0xAAAAAAAA、Value.value=1、value.off=0x107a06e；raw bytes 09 00 00 00 AA AA AA AA 01 00 00 00；无 ClassNameForDebug、无 _ShortDatabaseName。TOPO 原始数组 index 11066/30258；按 top-id 排序 rank 23956；相邻 id 113510 TGfxDescriptorInfoPanelEtiquette3D、113512 TGfxBuilder。",
+    "everything EXPR：导出 #113511 → $/GFX/Everything/NewObjectiveManager；全 VFS 12,093 个 .ndfbin 解析后仅此一条该路径导出。271 个 mapia.ndfbin 的 TObjectiveManagerLifeTimeManager #33.NewObjectiveManager 字段 import 该路径（slot 23；raw 09 00 00 00 AA AA AA AA 17 00 00 00；271/271 个 mapia 都有，对象 id 恒为 33、top=True、1 属性）；无其它文件/字段 import 该路径。",
+    "IMPR 解析（E-001 同法）：everything IMPR slot 1 = $/M3D/Scene/JustAfterShadingScene；全 VFS 仅 scene.ndfbin #11 TScene3D 导出该路径（_ShortDatabaseName='JustAfterShadingScene'，3 属性，top=True；文件 pc/ndf/nonpatchable/system3d/scene.ndfbin，21,943 B，EXPR export slot 11）；该路径被 320 个 .ndfbin import。",
+    "全 everything 对象字段中 type=0xAAAAAAAA 的值有 12,963 条，全部带 0x09 前缀（import），0 条裸 TRAN；slot 1 字段用法 11 条 = SceneForCallbacks 9（TMetaCircleDrawer×7、TNewObjectiveManager×1、TLabelManager×1）+ TGFxInstanceDirectRenderHandler.Scene×2。",
+    "入边：对 126,019 个对象的全部属性递归扫 ObjectReference/List/MapList/Map → 恰 24 条，全为 TGfxDescriptorInfoPanelEtiquette3D.ObjectiveManager（prop id 1456）→ #113511；24 个对象 id：#113510,#113514,#113517,#113520,#113523,#113526,#113529,#113532,#113535,#113538,#113541,#113544,#113547,#113550,#113553,#113556,#113559,#113562,#113565,#113568,#113571,#113574,#113577,#113580。无其它类/字段入边。",
+    "可达性/反向闭包：T-34 #19914 前向闭包 295 对象，不含 #113511；TWorldInterface #115030 闭包 18,364 不含；TGamePhaseManagerDescriptor #18571/#18628 闭包 61/4 不含；TCommandementZoneManagerDescriptor #18574 49、TDeploiementZoneManagerDescriptor #18575 48 均不含；everything 中能通过 ObjectReference 到达 #113511 的反向闭包 = 73 对象（24 TGfxBuilder + 24 TGfxDescriptor + 24 TGfxDescriptorInfoPanelEtiquette3D + #113511）。",
+    "EXE 类工厂：类名串 'TNewObjectiveManager' @0x19E0E24（唯一 xref 0xE96B23）；类描述符全局 [0x2054864]；工厂 0xE96AC0；vtable[2]=0x964090 为类描述符 getter（mov eax,[0x2054864]; ret）；工厂分配 0xAC；ctor=0xE9E860、size=0x30；字段注册 0xEA1AF0：offset 0x2c / push 0x196D01C('SceneForCallbacks') / helper 0x722AF0 / 0x5658A0；只注册这 1 个字段。",
+    "EXE 构造器 0xE9E860：0x556F90 分配 0x30；0x54EC90 基类构造；对 +0xc 调 0x5821E0；写 [edi]=0x19E0DA8、[edi+0xc]=0x19E0DD4；清 +0x18..+0x28；在 +0x18 置 8 字节自引用头；[edi+0x2c]=0。字段注册证据与 NDF 唯一属性一致。",
+    "RTTI：TD 0x1F3812C（.?AVTNewObjectiveManager@Eugen@@，名字 +8）；COL primary 0x1BF10A0、COL secondary 0x1BF1104、CHD 0x1BF10B4（numBaseClasses=8）：TNewObjectiveManager → TBaseClass(RTTI::Eugen) → TAbstractBaseClass → TWeakAndRefCountableWithVirtualDestructor → TWeakAndRefCountable → TSafeCountable → TClassWithVirtualDestructor → IExecutor（IExecutor mdisp 0 / pdisp 0xc）。",
+    "主 vtable 0x19E0DA8：[0]0xE929B0、[1]0x5690B0、[2]0x964090、[3]0x557690、[4]0x55AB50、[5]0x55AC80、[6]0x530B30、[7]0xE98C10、[8]0x55D5D0、[9]0x563B90（10 项；其后为 IExecutor 的 COL/副 vtable，不是方法）。副 vtable 0x19E0DD4：[0]0xE98FE0、[1]0xE8F450（sub ecx,0xc; jmp 0xE929B0 析构 thunk）。",
+    "注册/注销：0xE98C10 读 [this+0x2c]、+0x38、push this+0xc、call 0x584ED0；0xE929B0 析构读 [this+0x2c]、+0x38、push this+0xc、call 0x586790。与 TLabelManager 的注册/注销同一对 helper（0x584ED0 / 0x586790）。",
+    "IExecutor 回调 0xE98FE0：检查 [esi+0x1c] 非 0 → 从内部表取 entry；state 0 调 0x11F2F50（用 'OBJ_NEW'@0x1A100D4）并置 state=5；state 1 调 0x11F3110（'OBJ_FAIL'@0x1A100DC，设色 0xFF0000FF/0xFF000000）并置 state=5；state 2 调 0x11F3060（'OBJ_OK'@0x1A100E8，设色 0xFF00FF00）并置 state=5；state 3 置 [label+0xc8]=1 并移除；state 4 置 [label+0xc8]=1、state=5；state 5 调 0x11F27A0(label)，返回 0 则移除，否则等待。",
+    "入队入口（均 ecx=manager，插 this+0x14 容器，helper 0xEAB040）：0xE936A0(label,byte,int)→state 0（调用者 0x96EB01）；0xEA2880(label,int)→state 2（0x972EFD）；0xEA2900(label,int)→state 1（0x972F24）；0xEA2980(label)→state 4（0x9692CD GFx 实例析构、0x973B0B）。0x96EAFE/0x9692C6 均从 [instance+0x28]+0x44 取 descriptor.ObjectiveManager。",
+    "运行时标签：TUIWargame2InGameObjectiveLabel@Wargame@Eugen（TD 0x1F8A434；vtable 0x1A0FF90）被 tick 调用；TGfxInstanceInfoPanelEtiquette3D（TD 0x1E8EBCC；vtable 0x1990EF8）实例 +0x28 = descriptor；Lua 绑定表 0x1DA3120 的方法名含 ObjectiveAnimStart/ObjectiveOnMap/ObjectiveScore/ObjectiveFailed/ObjectiveCompleted/IsObjective（类名 TGfxInstanceInfoPanelEtiquette3D 紧随该组）。",
+    "TObjectiveManagerLifeTimeManager（271 个 mapia 的 #33）：RTTI 名 @0x1F38160；类描述符 [0x2054850]；工厂 0xE96B70；size 0x10；ctor 0xE9E950；字段注册 0xEA1B20：offset 0xc name 0x19E0E10('NewObjectiveManager') helper 0x964750；vtable 0x19E0D7C；析构 0xE92A90 递减 [this+0xc] 的 refcount。RTTI traits TProperty<refptr<TNewObjectiveManager>>（0x1E8C058/0x1E8C0B8/0x1E8C168/0x1E8C230/0x1E8F790）。"
+  ],
+  "sources": [
+    "docs/modules/DEEP_PLAN.md §2（深度档案字段标准）",
+    "docs/modules/DEEP_ERRATA.md E-001（0x09+0xAAAAAAAA 是 IMPR import，不是 TRAN 下标；含对 TLabelManager/Camera/SceneForCallbacks 等旧读法的纠正）",
+    "data/reports/schema_reference.json → TNewObjectiveManager（objects=1；唯一 prop SceneForCallbacks；used=1 total=1 fill=1.0；samples ['TRAN M3D'] 需按 E-001 重读）；data/reports/schema_classes.json（列表含 TNewObjectiveManager）；data/schema/unit_schema/class_schema_all.json（TNewObjectiveManager objects=1 property_count=1 properties={SceneForCallbacks:[TransTableReference]}; 无其它字段）",
+    "docs/UNIT_SCHEMA.md L556：`| TNewObjectiveManager | 1 | 1 | SceneForCallbacks |`",
+    "docs/NDF_DATA_GRAMMAR.md（值类型/场景的旧说明；其中 TransTableReference=TRAN 下标一句已被 E-001 推翻，保留此条作为对照）",
+    "docs/modules/deep/TGfxDescriptorInfoPanelEtiquette3D.json/.md（25 个 info panel；24/25 有 ObjectiveManager 且全指 #113511；#18545 无；其 SceneForCallbacks/ObjectiveManager 的 TRAN 语义待按 E-001 重核）",
+    "docs/modules/deep/TGfxBuilder.json/.md、TGfxDescriptor.json/.md（24 组 TGfxBuilder→TGfxDescriptor→InfoPanel；74 对象闭包含 #113511；24 个 panel 共享 #113511）",
+    "docs/modules/deep/TGFxInstanceDirectRenderHandler.json/.md（SceneForCallbacks 的同类字段；其 TRAN[1] M3D 读法按 E-001 需改为 import slot 1 → JustAfterShadingScene）",
+    "docs/modules/deep/TLabelManager.json/.md（同为 IExecutor 的旧标签管理器；注册/注销 helper 0x584ED0/0x586790；其 3 字段非本类；TRAN 语义按 E-001 重核）",
+    "docs/modules/deep/TMetaCircleDrawer.json/.md（另 7 个 SceneForCallbacks 的 TMetaCircleDrawer 实例；旧 TRAN[1] M3D 读法待改）",
+    "forums/web：web_search 查询 `\"TNewObjectiveManager\" Wargame Red Dragon`、`\"TNewObjectiveManager\" Eugen`、`\"TObjectiveManagerLifeTimeManager\"`、`\"NewObjectiveManager\" Wargame Red Dragon NDF`、`\"TGfxDescriptorInfoPanelEtiquette3D\" ObjectiveManager` —— 没有相关社区资料（只返回 Wargame 维基/通用页面，未采信）",
+    "archive/research/WGRD-Mod-Toolkit-src 与 archive/research/rd_mod-src 全量 grep（Objective/NewObjectiveManager/ObjectiveManager）：无相关文档；仅 rd_mod-src/development/tools/maps/shoreline_scenario.py 的一行 'sea objectives' 注释（与 NDF 类无关）",
+    "docs/modules/05-identity-logic.md、03-visual.md：grep Objective/NewObjectiveManager/ObjectiveManager/目标 无相关内容（旧浅档未覆盖本类）",
+    "archive/shelved/reverse_engineering/re_rtti.txt L5698–5701、L5805、L10588（TNewObjectiveManager traits/类名），L?（TUIWargame2InGameObjectiveLabel 0x1F8A43C、TObjectiveManagerLifeTimeManager 0x1F38160、TFreeScreenSpaceForObjective 0x1F38198）；re_xrefs.pkl（字段名/类名 xref）；re_hits.txt（无 ObjectiveManager 符号命中）",
+    "data/orig/WarGame3.exe.orig（30,103,040 B；SHA-256 FE70E785B8961A4F579F49111D3F319863ACE0170395471C984591B50482ECDE）只读 pefile 2024.8.26 + capstone 5.0.7；未修改 EXE、未启动游戏",
+    "data/orig VFS（game_data.GameData() 只读）：pc/ndf/nonpatchable/system3d/scene.ndfbin #11 TScene3D（_ShortDatabaseName='JustAfterShadingScene'，export $/M3D/Scene/JustAfterShadingScene）；全部 271 个 mapia.ndfbin 的 TObjectiveManagerLifeTimeManager #33"
+  ],
+  "tests": [
+    {
+      "id": "T-NEWOBJ-01",
+      "status": "not_run",
+      "what": "删掉单个 info panel clone 的 ObjectiveManager：备份后用 mod 副本 clone TGfxDescriptorInfoPanelEtiquette3D #113510（沿 TGfxBuilder→TGfxDescriptor→SousElements['info_panel'] 链让 builder 指 clone），在 clone 上删除 ObjectiveManager 字段（或设为空）；启动一张有目标通知的地图（如 2x2_port_wonsan skirmish），触发新目标/完成/失败通知，分别看 3D info panel 提示与 2D HUD 目标条。",
+      "result": "not_run（未启动游戏）。判读：若仅对应预设的 3D 目标提示不再出现/不更新而 HUD 正常 → ObjectiveManager 是 3D label 的目标 UI 回调上下文；若两者都正常 → 该字段在 3D 路径不是必需；若加载崩溃 → 字段/空值被强解引用。"
+    },
+    {
+      "id": "T-NEWOBJ-02",
+      "status": "not_run",
+      "what": "clone #113511 并让单个 panel 指向 clone：复制 #113511 为 g_obj（仅改 id、尽量不改字段；旧路径导出不动），把 #113510 的 ObjectiveManager 指向 g_obj（其余 23 个仍指 #113511）；进入同一张地图触发目标通知。",
+      "result": "not_run（未启动游戏）。判读：若该 panel 的 3D 目标提示正常而其它 23 个按样式也正常 → 引擎允许第二个 manager 且按 descriptor 指针分派；若该 panel 失效或整个 HUD/通知崩溃 → manager 是单例/需固定导出路径。用于回答‘per-panel 隔离是否可能’。"
+    },
+    {
+      "id": "T-NEWOBJ-03",
+      "status": "not_run",
+      "what": "在 clone 上改 SceneForCallbacks 的 import slot：复制 #113511 → g_obj；用低层编辑把 g_obj 的 SceneForCallbacks raw slot 1 改成 slot 0（$/M3D/Scene/DefaultWorld；以及一个不存在的 slot 作为阴性），把 #113510.ObjectiveManager 指 g_obj；进入地图触发目标通知。",
+      "result": "not_run（未启动游戏）。判读：若 g_obj 对应的 3D 目标提示不显示/不更新或崩溃，而其它 panel（仍指 #113511）正常 → SceneForCallbacks 是执行器注册场景且改错场景即失效；若完全无差异 → +0x2c 被其它路径重新赋值，或 slot 0 也是可注册场景。"
+    },
+    {
+      "id": "T-NEWOBJ-04",
+      "status": "not_run",
+      "what": "地图 lifetime manager 的 import 测试：复制一张 mapia.ndfbin（如 _2x2_port_wonsan）→把副本中 TObjectiveManagerLifeTimeManager #33.NewObjectiveManager 的 import slot 23 改指一个不存在的路径/另一个导出（或复制对象后删该字段）；只改 mapia 副本。启动该地图，观察加载日志与目标通知。",
+      "result": "not_run（未启动游戏）。判读：若目标通知消失/该地图加载报未解析 import → 证明地图通过 TObjectiveManagerLifeTimeManager.NewObjectiveManager 持有并使用全局 manager；若仍正常 → 还有其它实例化/持有路径（例如直接 top-level 载入 everything）。"
+    },
+    {
+      "id": "T-NEWOBJ-05",
+      "status": "not_run",
+      "what": "全图删除 #113511（或去掉 top-level 标记）：在 everything 副本中把 #113511 去掉 top_objects 成员（或改导出路径、不删对象）；保留 panel 的 ObjectiveManager 指针并观察加载。只在一个可恢复 mod 中做。",
+      "result": "not_run（未启动游戏）。判读：若进入任何地图即崩溃/报错或所有目标通知失效 → #113511 是启动时必需的单例；若可加载但目标通知不变 → 引擎由别处持有/重建；若仅 3D panel 失效 → 地图 import 另路仍载入而不走 panel 对象。"
+    },
+    {
+      "id": "T-NEWOBJ-06",
+      "status": "not_run",
+      "what": "重命名导出路径联动测试：everything 副本中把 #113511 的 EXPR 路径 $/GFX/Everything/NewObjectiveManager 改为 $/GFX/Everything/NewObjectiveManager_Test，并把一个 mapia 副本的 slot 23 同步改到新路径（另一个 mapia 副本不改作对照）；分别启动两张地图。",
+      "result": "not_run（未启动游戏）。判读：未同步改的 mapia 若在该路径找不到对象（报错/目标通知失效），同步改的 mapia 若恢复 → 证明 271 条 mapia import 是真实消费链；同步改的也失败 → 说明还有别处（或路径名硬编码）依赖旧名。"
+    },
+    {
+      "id": "T-NEWOBJ-07",
+      "status": "not_run",
+      "what": "Lua/脚本驱动目标通知：在可运行的任务或测试地图中，通过引擎脚本对 TGfxInstanceInfoPanelEtiquette3D 调用 ObjectiveAnimStart / ObjectiveOnMap / ObjectiveScore / ObjectiveCompleted / ObjectiveFailed / IsObjective 等（按 Lua 绑定表 0x1DA3120），分别触发新目标/成功/失败，记录 3D 提示与 2D HUD 目标条。",
+      "result": "not_run（未启动游戏）。判读：若 ObjectiveCompleted/Failed 分别出现绿/红（或对应色）通知并且 2D HUD 同步出现 → 证实 state 0/1/2 与 OBJ_* 的映射及本类作为队列管理器的角色；若 GFx 属性只改自身缓存、不影响 HUD → 说明 2D 标签另走脚本 API（如 TObjectivesTracker）。"
+    },
+    {
+      "id": "T-NEWOBJ-08",
+      "status": "not_run",
+      "what": "调试器验证场景注册：只读用调试器在加载后断在 0xE98C10 与 0x584ED0，确认 ecx=[this+0x2c] 是 scene.ndfbin 的 #11（TScene3D）且 0x584ED0 收到 this+0xc；再在析构 0xE929B0 确认 0x586790 以同参数注销。也可在 0xE98FE0 下断，在目标通知时观察 state 0/1/2 的进入顺序。",
+      "result": "not_run（未启动游戏；需调试器/可恢复环境）。判读：若 0xE98C10 的 [this+0x2c] 指向 TScene3D #11 且 0x584ED0 的 this+0xc 为本对象 → 证实 SceneForCallbacks 的注册语义；若断点不命中 → vtable[7] 不是加载路径，需重查。"
+    }
+  ],
+  "open_questions": [
+    "state 0–5 的精确时间语义与 entry 的 key/hash 规则：本轮只从 0xE98FE0 的静态分派与 OBJ_NEW/OBJ_FAIL/OBJ_OK 字符串/颜色推断；0xE99001–0xE9900C 的内部表查找（[esi+0x18] & (n-1)）具体键是什么，未证。",
+    "4 个入队入口（0xE936A0/0xEA2880/0xEA2900/0xEA2980）与 Lua 属性（ObjectiveAnimStart / ObjectiveOnMap / ObjectiveScore / ObjectiveCompleted / ObjectiveFailed / IsObjective）的精确一一对应；例如 0xE936A0 的 byte/int 参数究竟是动画时长、分数还是状态 id。",
+    "OBJ_NEW / OBJ_OK / OBJ_FAIL 是本地化 token 还是内部名；目标通知的最终文本/本地化资源在哪里（.dic/本地化表）？本轮未定位。",
+    "TObjectiveManagerLifeTimeManager 的实例化者（MapIA loader？）以及它是否在地图切换/重载时重建；为何 271 张地图对象 id 恒为 #33（模板生成？）。",
+    "TObjectiveManagerLifeTimeManager.NewObjectiveManager 改指别的导出路径是否合法（是否可让一张地图用独立 manager）、是否还有其它初始化/校验依赖 $/GFX/Everything/NewObjectiveManager 这个路径字面量。",
+    "除 4 个已知入队入口外，本类是否还有别的非虚方法入口（0xEA2980 的调用点还有 0x973B0B；0xE936A0 仅 0x96EB01；未穷尽所有间接调用）；C++ 方法符号名未知。",
+    "为何 24 个 info panel 共享一个 manager，而 #18545 烟雾样式没有 ObjectiveManager：是否说明只有 24 个匿名 preset 参与任务目标提示，烟雾文本永不是目标。",
+    "TFreeScreenSpaceForObjective / TSingleton<TFreeScreenSpaceForObjective>、TObjectivesTracker / TObjectiveIA 与本类是否有运行期调用关系？RTTI 邻接不是引用证据，本轮未找到直接引用。",
+    "SceneForCallbacks 改到别的场景/移除后的确切行为（注册失败、IExecutor 不执行、还是崩溃）；全库没有第二个已用值可对照。",
+    "多个 TNewObjectiveManager（clone）是否被引擎接受？两个 top-level 同类的选取规则（先注册/最后一个/全部执行）未知；panel 指向 clone 与 mapia import 原路径并存时行为未知。",
+    "3D info panel 的 3D 目标标签何时创建、由谁触发第一帧（GFx 实例注册/descriptor 驱动）；本轮只追到实例读取 descriptor+0x44 并调用入队入口，未追创建链。",
+    "TNewObjectiveManager 的运行期对象是否必须由 top-level 标记 load，还是 mapia import 就足以实例化？#113511 同时 top-level 且被 import，二者贡献未分。",
+    "TUIWargame2InGameObjectiveLabel 的完整字段布局与 0x11F2F50/0x11F3060/0x11F3110/0x11F27A0 的官方命名；本轮按字符串/调用关系/邻近方法归到该类，未见符号表。"
+  ],
+  "dossier_author": "deep-newobjectivemgr",
+  "updated": "2026-12-22",
+  "class_id": 250,
+  "declared_property_ids": [
+    1457
+  ],
+  "instance_count": 1,
+  "instance_stats": {
+    "count": 1,
+    "class_id": 250,
+    "class_index": 250,
+    "object_ids": [
+      113511
+    ],
+    "top_level": 1,
+    "declared_properties": 1,
+    "property_ids": {
+      "SceneForCallbacks": 1457
+    },
+    "fill": {
+      "1/1": [
+        "SceneForCallbacks"
+      ]
+    },
+    "property_count": 1,
+    "distinct_class_count": 1,
+    "inbound_objectreference_edges": 24,
+    "inbound_objectreference_distinct_sources": 24,
+    "inbound_objectreference_source_classes": [
+      "TGfxDescriptorInfoPanelEtiquette3D"
+    ],
+    "outbound_objectreference_edges": 0,
+    "import_edges_out": 1,
+    "import_slot": 1,
+    "import_target": "$/M3D/Scene/JustAfterShadingScene",
+    "export_path": "$/GFX/Everything/NewObjectiveManager",
+    "exported_from": "everything.ndfbin",
+    "topo_raw_index": 11066,
+    "topo_raw_len": 30258,
+    "top_id_sorted_rank": 23956,
+    "reverse_closure_objectreference_count": 73,
+    "t34_closure_contains": false,
+    "world_interface_closure_contains": false
+  },
+  "instances": [
+    {
+      "id": 113511,
+      "top": true,
+      "class": "TNewObjectiveManager",
+      "class_id": 250,
+      "object_offset": "0x107a05e",
+      "property_count": 1,
+      "props": {
+        "SceneForCallbacks": {
+          "type": "TransTableReference(actual Reference/IMPR)",
+          "raw_type": "0xAAAAAAAA",
+          "value": 1,
+          "raw": "09 00 00 00 AA AA AA AA 01 00 00 00",
+          "import_slot": 1,
+          "import_path": "$/M3D/Scene/JustAfterShadingScene"
+        }
+      },
+      "export_path": "$/GFX/Everything/NewObjectiveManager",
+      "name": null,
+      "short_name": null,
+      "topo_raw_index": 11066,
+      "top_id_sorted_rank": 23956
+    }
+  ],
+  "value_distribution": {
+    "note": "唯一实例，1/1 属性被写满；无缺省，无超出 schema 的属性。旧工具把 value 1 读成 TRAN[1] M3D；E-001 纠正为 IMPR slot 1 → $/M3D/Scene/JustAfterShadingScene。",
+    "SceneForCallbacks": [
+      {
+        "value_old_display": "TRAN[1] M3D",
+        "value_true": "IMPR slot 1 -> $/M3D/Scene/JustAfterShadingScene",
+        "count": 1
+      }
+    ]
+  },
+  "inbound_edges": {
+    "everything_objectreference": {
+      "count": 24,
+      "source_class": "TGfxDescriptorInfoPanelEtiquette3D",
+      "source_field": "ObjectiveManager",
+      "source_prop_id": 1456,
+      "source_ids": [
+        113510,
+        113514,
+        113517,
+        113520,
+        113523,
+        113526,
+        113529,
+        113532,
+        113535,
+        113538,
+        113541,
+        113544,
+        113547,
+        113550,
+        113553,
+        113556,
+        113559,
+        113562,
+        113565,
+        113568,
+        113571,
+        113574,
+        113577,
+        113580
+      ],
+      "note": "24/25 个 info panel 有 ObjectiveManager，全部指 #113511；#18545（GfxDescriptorFumigeneText3D）无此字段。"
+    },
+    "vfs_import": {
+      "path": "$/GFX/Everything/NewObjectiveManager",
+      "importing_files": 271,
+      "importing_files_total_ndfbin": 12093,
+      "importing_mapia_total": 271,
+      "slot": 23,
+      "owner_class": "TObjectiveManagerLifeTimeManager",
+      "owner_object_id": 33,
+      "owner_top": true,
+      "owner_prop": "NewObjectiveManager",
+      "owner_prop_offset": "0xc",
+      "owner_prop_raw": "09 00 00 00 AA AA AA AA 17 00 00 00",
+      "note": "全部 271 个 mapia.ndfbin 各 1 个 TObjectiveManagerLifeTimeManager #33，恰 1 个属性 NewObjectiveManager，均 import 此路径；无其它文件/字段 import 此路径。"
+    }
+  },
+  "cross_file_imports": {
+    "export_path": "$/GFX/Everything/NewObjectiveManager",
+    "export_object": 113511,
+    "export_file": "pc/ndf/patchable/gfx/everything.ndfbin",
+    "importing_files": 271,
+    "all_mapia": true,
+    "import_slot": 23,
+    "paths": {
+      "$/GFX/Everything/NewObjectiveManager": [
+        {
+          "file": "pc/ndf/patchable/scenario/_2x2_port_wonsan/scenario/mapia.ndfbin",
+          "slot": 23
+        }
+      ]
+    },
+    "scene_import": {
+      "path": "$/M3D/Scene/JustAfterShadingScene",
+      "everything_slot": 1,
+      "export_file": "pc/ndf/nonpatchable/system3d/scene.ndfbin",
+      "export_object": 11,
+      "export_class": "TScene3D",
+      "export_short_name": "JustAfterShadingScene",
+      "importing_files": 320
+    }
+  },
+  "export_paths": [
+    {
+      "path": "$/GFX/Everything/NewObjectiveManager",
+      "object": 113511,
+      "file": "pc/ndf/patchable/gfx/everything.ndfbin",
+      "expr_slot": 113511
+    }
+  ],
+  "vfs_scan": {
+    "ndfbin_files": 12093,
+    "parsed": 12093,
+    "parse_errors": 0,
+    "files_containing_class": [
+      "pc/ndf/patchable/gfx/everything.ndfbin"
+    ],
+    "class_instances": 1,
+    "files_with_lifetime_manager": 271,
+    "lifetime_manager_instances": 271,
+    "files_importing_export_path": 271,
+    "files_importing_scene_path": 320,
+    "files_exporting_export_path": [
+      "pc/ndf/patchable/gfx/everything.ndfbin"
+    ],
+    "files_exporting_scene_path": [
+      "pc/ndf/nonpatchable/system3d/scene.ndfbin"
+    ]
+  },
+  "exe_evidence": {
+    "asset": "data/orig/WarGame3.exe.orig",
+    "sha256": "FE70E785B8961A4F579F49111D3F319863ACE0170395471C984591B50482ECDE",
+    "imagebase": "0x400000",
+    "tools": "只读 pefile 2024.8.26 + capstone 5.0.7 + re_xrefs.pkl / re_rtti.txt；未启动游戏、未改 EXE/NDF",
+    "class_name_string_va": "0x19E0E24",
+    "class_descriptor_global": "0x2054864",
+    "factory_va": "0xE96AC0",
+    "factory_allocation": "0xAC (类描述符对象)",
+    "object_size": "0x30 (48 B)",
+    "constructor_va": "0xE9E860",
+    "field_registration_va": "0xEA1AF0",
+    "base_descriptor_ptr": "[0x2011CD4] (TBaseClass)",
+    "rtti": {
+      "TD": "0x1F3812C",
+      "COL_primary": "0x1BF10A0",
+      "COL_secondary": "0x1BF1104",
+      "CHD": "0x1BF10B4",
+      "base_count": 8,
+      "bases": [
+        "TNewObjectiveManager",
+        "TBaseClass(RTTI::Eugen)",
+        "TAbstractBaseClass",
+        "TWeakAndRefCountableWithVirtualDestructor",
+        "TWeakAndRefCountable",
+        "TSafeCountable",
+        "TClassWithVirtualDestructor",
+        "IExecutor (mdisp 0, pdisp 0xc)"
+      ]
+    },
+    "vtable_primary": {
+      "va": "0x19E0DA8",
+      "entries": [
+        "0xE929B0",
+        "0x5690B0",
+        "0x964090",
+        "0x557690",
+        "0x55AB50",
+        "0x55AC80",
+        "0x530B30",
+        "0xE98C10",
+        "0x55D5D0",
+        "0x563B90"
+      ],
+      "note": "[0]=析构 0xE929B0（注销场景执行器并销毁容器）；[2]=0x964090 类描述符 getter；[7]=0xE98C10 覆写（加载时注册场景执行器）。10 项之后紧接 IExecutor 的 COL 与副 vtable，不是方法。"
+    },
+    "vtable_secondary": {
+      "va": "0x19E0DD4",
+      "entries": [
+        "0xE98FE0",
+        "0xE8F450"
+      ],
+      "note": "IExecutor 子对象（this+0xc）vtable：[0]=0xE98FE0（消费队列的 IExecutor 回调）；[1]=0xE8F450（sub ecx,0xc; jmp 0xE929B0 析构 thunk）。"
+    },
+    "field_table": [
+      {
+        "offset": "0x2c",
+        "name": "SceneForCallbacks",
+        "prop_id": 1457,
+        "registry_helper": "0x722AF0",
+        "name_string_va": "0x196D01C",
+        "ndf_type": "TransTableReference (actual Reference/IMPR slot 1)",
+        "live_read": "0xE98C15 `mov ecx,[esi+0x2c]`→+0x38→0x584ED0 注册；0xE929FA `mov ecx,[esi+0x2c]`→+0x38→0x586790 注销"
+      }
+    ],
+    "hidden_fields": {
+      "+0x00": "主 vtable 0x19E0DA8",
+      "+0x0c": "IExecutor 子对象 vtable 0x19E0DD4",
+      "+0x14": "内部队列/表容器起始（ctor 及入队 helper 对 this+0x14 操作；精确类型未反推）",
+      "+0x18": "8 字节自引用头（ctor 写入；tick 通过双重解引用后取 +0x1c/+0x20 等，疑为容器元数据）",
+      "+0x1c..+0x28": "tick 读取的计数/桶/索引字段（非 NDF；语义未完全反推）",
+      "+0x2c": "SceneForCallbacks 加载后的场景对象指针（NDF 字段；指向 TScene3D #11）"
+    },
+    "class_descriptor_xrefs": [
+      "0x964091（getter 0x964090 内）",
+      "0xE8E4C7（描述符释放路径）",
+      "0xE92A5C（deleting dtor 释放路径）",
+      "0xE96AF2/0xE96B3B/0xE96B51（工厂）",
+      "0xE9E889（构造器）",
+      "0xEA1AF3（字段注册）"
+    ],
+    "registration_chain": {
+      "register": "vtable[7]=0xE98C10: call 0x55D190; ecx=[this+0x2c]; ecx+=0x38; edx=this+0xc; push edx; call 0x584ED0",
+      "unregister": "dtor 0xE929B0: ecx=[this+0x2c]; ecx+=0x38; push this+0xc; call 0x586790",
+      "analog": "TLabelManager #113595 用同一对 helper 0x584ED0/0x586790 注册/注销（旧标签管理器；其字段语义另外按 E-001 重核）"
+    },
+    "enqueue_api": [
+      {
+        "va": "0xE936A0",
+        "args": "ecx=manager; label_ptr, byte, int",
+        "state": 0,
+        "inferred": "OBJ_NEW",
+        "callers": [
+          "0x96EB01"
+        ]
+      },
+      {
+        "va": "0xEA2880",
+        "args": "ecx=manager; label_ptr, int",
+        "state": 2,
+        "inferred": "OBJ_OK",
+        "callers": [
+          "0x972EFD"
+        ]
+      },
+      {
+        "va": "0xEA2900",
+        "args": "ecx=manager; label_ptr, int",
+        "state": 1,
+        "inferred": "OBJ_FAIL",
+        "callers": [
+          "0x972F24"
+        ]
+      },
+      {
+        "va": "0xEA2980",
+        "args": "ecx=manager; label_ptr",
+        "state": 4,
+        "inferred": "hide/remove",
+        "callers": [
+          "0x9692CD",
+          "0x973B0B"
+        ]
+      }
+    ],
+    "state_machine": [
+      {
+        "state": 0,
+        "call": "0x11F2F50(label,arg,byte)",
+        "string": "OBJ_NEW @0x1A100D4",
+        "next": "state=5"
+      },
+      {
+        "state": 1,
+        "call": "0x11F3110(label)",
+        "string": "OBJ_FAIL @0x1A100DC",
+        "color": "0xFF0000FF, 0xFF000000",
+        "next": "state=5"
+      },
+      {
+        "state": 2,
+        "call": "0x11F3060(label)",
+        "string": "OBJ_OK @0x1A100E8",
+        "color": "0xFF00FF00",
+        "next": "state=5"
+      },
+      {
+        "state": 3,
+        "call": "set [label+0xc8]=1; erase entry",
+        "string": null,
+        "next": "removed"
+      },
+      {
+        "state": 4,
+        "call": "set [label+0xc8]=1",
+        "string": null,
+        "next": "state=5"
+      },
+      {
+        "state": 5,
+        "call": "0x11F27A0(label) -> active?",
+        "string": null,
+        "next": "if not active: erase else wait"
+      }
+    ],
+    "runtime_label": {
+      "2d_class": "TUIWargame2InGameObjectiveLabel@Wargame@Eugen",
+      "2d_TD": "0x1F8A434",
+      "2d_vtable": "0x1A0FF90",
+      "3d_class": "TGfxInstanceInfoPanelEtiquette3D",
+      "3d_TD": "0x1E8EBCC",
+      "3d_vtable": "0x1990EF8",
+      "lua_binding_table": "0x1DA3120",
+      "lua_methods": [
+        "FoldedText",
+        "ObjectiveAnimStart",
+        "ObjectiveOnMap",
+        "ObjectiveScore",
+        "ObjectiveFailed",
+        "ObjectiveCompleted",
+        "IsObjective",
+        "Yaw",
+        "Position",
+        "Name",
+        "color",
+        "ChangeStateTexture"
+      ],
+      "inference_note": "2D 标签类归属由 RTTI/vtable 与代码邻近推断：0x1A0FF90 的 [16]=0x11F2E80，其后紧邻 tick 调用的 0x11F2F50/0x11F3060/0x11F3110/0x11F27A0；未见符号表。",
+      "descriptor_manager_read": "instance+0x28 -> TGfxDescriptorInfoPanelEtiquette3D; descriptor+0x44 -> ObjectiveManager; seen at 0x96EAFE/0x9692C6/0x973B04"
+    },
+    "lifetime_manager": {
+      "class": "TObjectiveManagerLifeTimeManager",
+      "rtti_name_va": "0x1F38160",
+      "class_descriptor_global": "0x2054850",
+      "factory_va": "0xE96B70",
+      "object_size": "0x10",
+      "constructor_va": "0xE9E950",
+      "field_registration_va": "0xEA1B20",
+      "field": {
+        "offset": "0xc",
+        "name": "NewObjectiveManager",
+        "name_string_va": "0x19E0E10",
+        "registry_helper": "0x964750",
+        "ndf_type": "refptr<TNewObjectiveManager> (TProperty)"
+      },
+      "vtable": "0x19E0D7C",
+      "destructor": "0xE92A90（递减 [this+0xc] 的 refcount）",
+      "instances": "271 mapia.ndfbin × 1（id 33, top, 1 prop, NewObjectiveManager import slot 23 → $/GFX/Everything/NewObjectiveManager）",
+      "in_everything_schema": false
+    }
+  },
+  "runtime_call_chain": [
+    "NDF：everything #113511 (top-level) 导出 $/GFX/Everything/NewObjectiveManager；SceneForCallbacks=IMPR slot 1 → $/M3D/Scene/JustAfterShadingScene（scene.ndfbin TScene3D #11）",
+    "ctor 0xE9E860：vtable 0x19E0DA8；IExecutor vtable +0xc 0x19E0DD4；初始化 +0x14 起内部容器；+0x2c=0（等待 NDF 场景 import 解析）",
+    "加载钩子 0xE98C10（primary vtable[7]）：ecx=[this+0x2c]; +0x38; push this+0xc; call 0x584ED0 → 注册 IExecutor 到场景执行器容器",
+    "地图：271 个 mapia.ndfbin 的 TObjectiveManagerLifeTimeManager #33.NewObjectiveManager（refptr）import $/GFX/Everything/NewObjectiveManager，持有 #113511 的引用",
+    "GFx 3D info panel：descriptor = [instance+0x28]；manager = [descriptor+0x44]；按其状态调用 0xE936A0 / 0xEA2880 / 0xEA2900 / 0xEA2980 入队（state 0/2/1/4）",
+    "IExecutor 回调 0xE98FE0：按 entry.state 调 0x11F2F50 (OBJ_NEW) / 0x11F3110 (OBJ_FAIL) / 0x11F3060 (OBJ_OK) / 0x11F27A0（活动检查），并清理（0xEAAFA0/erase）",
+    "析构 0xE929B0：ecx=[this+0x2c]; +0x38; push this+0xc; call 0x586790 → 从场景执行器容器注销；销毁 +0x14 容器"
+  ],
+  "related_objects": {
+    "direct_inbound_ndf": {
+      "class": "TGfxDescriptorInfoPanelEtiquette3D",
+      "field": "ObjectiveManager",
+      "count": 24,
+      "ids": [
+        113510,
+        113514,
+        113517,
+        113520,
+        113523,
+        113526,
+        113529,
+        113532,
+        113535,
+        113538,
+        113541,
+        113544,
+        113547,
+        113550,
+        113553,
+        113556,
+        113559,
+        113562,
+        113565,
+        113568,
+        113571,
+        113574,
+        113577,
+        113580
+      ],
+      "all_same_target": 113511
+    },
+    "cross_file_holder": {
+      "class": "TObjectiveManagerLifeTimeManager",
+      "field": "NewObjectiveManager",
+      "files": 271,
+      "object_id": 33
+    },
+    "scene_target": {
+      "file": "pc/ndf/nonpatchable/system3d/scene.ndfbin",
+      "object": 11,
+      "class": "TScene3D",
+      "short_name": "JustAfterShadingScene",
+      "export": "$/M3D/Scene/JustAfterShadingScene"
+    },
+    "runtime_2d_label": "TUIWargame2InGameObjectiveLabel@Wargame@Eugen",
+    "runtime_3d_label": "TGfxInstanceInfoPanelEtiquette3D",
+    "rtti_neighbours_not_linked": [
+      "TFreeScreenSpaceForObjective",
+      "TSingleton<TFreeScreenSpaceForObjective>",
+      "TObjectivesTracker",
+      "TObjectiveIA"
+    ],
+    "not_reachable": [
+      "Unit_T34_85M #19914 (295-object closure)",
+      "TWorldInterface #115030 (18,364-object closure)",
+      "TGamePhaseManagerDescriptor #18571/#18628",
+      "TCommandementZoneManagerDescriptor #18574",
+      "TDeploiementZoneManagerDescriptor #18575"
+    ]
+  },
+  "corrections_to_prior_dossiers": [
+    "E-001（全局）：本类 SceneForCallbacks 应是 IMPR import slot 1 → $/M3D/Scene/JustAfterShadingScene，不是 TRAN[1] M3D。TGFxDescriptorInfoPanelEtiquette3D/TGfxDescriptor/TGfxBuilder/TGFxInstanceDirectRenderHandler/TLabelManager/TMetaCircleDrawer 等旧档中把 SceneForCallbacks（或 Scene）写作 TRAN[1] M3D / TRAN[192] ... 的语义与任何由 n.trans 名字推断出的结论需重核；对象图/OR 边/数值偏移不受影响。",
+    "旧档把 TNewObjectiveManager 说成『只有 SceneForCallbacks=TRAN[1] M3D；场景/回调用途未知』；本档用 EXE 证据补全：它是 IExecutor 队列管理器，SceneForCallbacks 是注册到真实场景 TScene3D #11 的句柄。",
+    "旧档（TGfxInstanceDirectRenderHandler.md 等）对 TRAN[1] 的『全库 11 次』统计在字段计数上仍成立（9 SceneForCallbacks + 2 Scene）；但应改为 import slot 1 → $/M3D/Scene/JustAfterShadingScene，而不是 token 'M3D'。",
+    "旧档把 TOPO 位置写成 23956（= top-id 排序 rank）；TOPO 原始数组 index 是 11066/30258。用哪个数请注明口径；两者都正确（一个是原始顺序，一个是按 top 对象 id 排序后的 rank）。",
+    "旧档说本类『入边 24（24 个匿名 info panel）』正确；另需补上全 VFS 的 271 个 mapia import（TObjectiveManagerLifeTimeManager #33.NewObjectiveManager）— 这是之前未记录的跨文件引用。"
+  ],
+  "errata_applied": [
+    "E-001"
+  ],
+  "lead_errata_2026_12_22": "E-001（docs/modules/DEEP_ERRATA.md）：0x09+0xAAAAAAAA 是 IMPR import 引用，不是 TRAN 下标。本档已按 IMPR 解析重核；旧 n.trans[...] 名字不再用于语义。",
+  "reproduction": [
+    "python core\\ndf_explore.py class-objs TNewObjectiveManager   # 唯一 #113511",
+    "import sys,struct; sys.path.insert(0,'core'); import ndf; n=ndf.load('data/ndf/everything.ndfbin'); cid=n.classes.index('TNewObjectiveManager'); print(cid) # 250",
+    "o=n.objects[113511]; pn={p.id:p.name for p in n.properties}; print([(pn[pid],hex(v.type),v.value,v.off) for pid,v in o.props]); print(n.data[v.off-8:v.off+4].hex(' ')) # 09 00 00 00 aa aa aa aa 01 00 00 00",
+    "off,size=n.section('IMPR'); blob=n.data[off:off+size]; imp={}; def walk(o,path,vis): ...  # E-001/TInterfaceInGameResources 同法；walk 后 imp[1] == '$/M3D/Scene/JustAfterShadingScene'",
+    "解析 EXPR 同法：everything exp 中 113511 -> '$/GFX/Everything/NewObjectiveManager'；scene.ndfbin 的 exp 中 11 -> '$/M3D/Scene/JustAfterShadingScene'",
+    "全 VFS 扫描：for k in g.files if .ndfbin: n=ndf.Ndf(g.read(rel,f),k); 检查 classes 中 TNewObjectiveManager；271 个 mapia.ndfbin 的 TObjectiveManagerLifeTimeManager #33.NewObjectiveManager 值为 import 23 -> $/GFX/Everything/NewObjectiveManager",
+    "EXE：用 data/orig/WarGame3.exe.orig + pefile+capstone；VA 0xE96AC0 类工厂，0xE9E860 ctor，0xEA1AF0 字段注册，0xE98C10 注册，0xE929B0 析构，0xE98FE0 tick；0xE936A0/0xEA2880/0xEA2900/0xEA2980 入队；0x1A100D4='OBJ_NEW'、0x1A100DC='OBJ_FAIL'、0x1A100E8='OBJ_OK'"
+  ]
+}

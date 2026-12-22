@@ -1,0 +1,350 @@
+{
+  "class": "TDeploiementGamePhaseDescriptor",
+  "title_zh": "部署游戏阶段描述符（经典 Wargame 战斗 · 部署阶段）",
+  "status": "needs_user",
+  "confidence": "推测",
+  "confidence_note": "数据事实确定：1 实例、4 声明属性、4/4 填充、5 出边/1 入边、闭包 53、与 T-34 交集 0；由 data/ndf/everything.ndfbin 只读全量复核。运行期解释（CreatePhase、ZoneManagerDescriptor 读取、宽限步长计时）来自 data/orig/WarGame3.exe.orig 静态反汇编，未启动游戏实测，故整体置信度写「推测」。",
+  "summary": "经典 Wargame 战斗阶段机中「部署阶段」的唯一描述符 #18573：GamePhaseType=1 让 TGamePhaseManager #18571 能按类型查到它并造出 TDeploiementGamePhase；它把部署区管理器指向 TDeploiementZoneManagerDescriptor #18575，并用 GracePeriodForTimer=20 × StepList 四档倍率 [6,4,2,1] 提供「有人按 launch 后」的 120/80/40/20 秒宽限倒计时。全库 1 实例、4 个声明属性、不在任何单位链上。",
+  "what_it_does": "它是经典 Wargame 战斗阶段机（#18571）里的部署阶段描述符，位于 GamePhaseDescriptorList[1]，写在 #18573.GamePhaseType=1（WargameDeploiementPhase）。引擎按 GamePhaseType 查表（0xAB3FF0 比较 desc+0x14 first-match）；命中后调用本类 vtable 槽 10 的 CreatePhase（0xC01380）：type 1 分配 0xC0 字节的 TDeploiementGamePhase（ctor 0xBCF710），type 2 则构造 0x18 字节的 TCommandGamePhase（ctor 0xBC18B0），其它返回 nullptr。TDeploiementGamePhase ctor 调基类 0xAA0240：保存描述符到 [phase+8]；若 desc+0x10 的 ZoneManagerDescriptor 非空，就调用它的 vtable+0x28（CreateManager）并把返回的 manager 存 [phase+0x10]。对 #18573 这就是 #18575（TDeploiementZoneManagerDescriptor，19 字段；自己的 CreateManager 0xBD0360 → vtable 0x19BB4A8 的部署区 manager）。随后部署阶段运行期 0xBD2350 读 desc+0x18 的 GracePeriodForTimer（秒基准）与 StepList：按阶段已过秒数 e=0.2×tick−Init 快照，取第一个 TimeMaxInSecond>e 或 ==-1 的步的倍率，倒计时=20×倍率（默认四档 120/80/40/20 s）；0xBD2870 每 tick 递减，到 0 调 0xAB8510(…,2)。本类没有 Duration/NextPhase/IsTimerPaused/GameTimeDurationInFrames/RealTimeDurationInSeconds —— 那些属于战略阶段类。以上运行期解释均为静态反汇编推断，未动态验证。",
+  "how_to_use": "① 不在 /unit：无 ControllerName/模块入口，data/editor/project.json 0 命中，core/deep_clone.CLONE_CLASSES 不含；T-34 闭包 0 命中。用 `python core\\ndf_explore.py class-objs TDeploiementGamePhaseDescriptor`（唯一 #18573）或 `object 18573 --depth 2`；按名 object 找不到（无 ClassNameForDebug/短名）。② 入口树：TGamePhaseManagerDescriptor #18571（EXPR $/GFX/Everything/gamePhaseManagerDescriptor，0 入边）→ GamePhaseDescriptorList[1] → #18573（GamePhaseType=1）→ 兄弟 #18575（ZoneManagerDescriptor，19 字段）与 #18576–#18579（StepList）。同级 [0] 是 #18572 TWargameGamePhaseDescriptor（GamePhaseType=2，ZoneManagerDescriptor→#18574）。③ 标量改法：`core/ndf_edit.NdfEditor`（先自己 parse 原始 bytes；NdfEditor 需整文件 raw）→ set_scalar(#18573,'GracePeriodForTimer',40) / set_scalar(#18573,'GamePhaseType',…) 或对 #18576–#18579 改 TimeMaxInSecond / GracePeriodMultiplicator；都是 Int32，同宽原地写。改前备份，回读确认。④ 改引用/列表：NdfEditor 只有标量；#18573.ZoneManagerDescriptor（8 B OREF）和 StepList（List）要等长 patch 或 core/ndf_build.py（clone_object/rebuild）重建，或走 lead 统一实验通道。⑤ 想只改部署阶段且不影响指挥/脚本：不一定要克隆 #18573（它只有一个实例，cloning 后还得改 #18571 的 list 并新类型才能被选中）；更实际是 clone 子对象：#18575→g_zm，设 #18573.ZoneManagerDescriptor→@g_zm。但要记住 clone 只换顶层引用，下游 #18580/#18583–#18587/#18595/#18601–#18603 仍被 #18574/#115036 共享；改视觉/路径/文字前继续 clone 对应子对象。⑥ 宽限步长：4 个 step 各入度 1，改数值安全；增删/重排必须重建 List；保留 -1 哨兵、按列表顺序选首个、e 是已过秒数。⑦ 探测运行期是否读本字段：GracePeriodForTimer 20→40 看四档是否翻倍；clone #18575 的 AreaDefaultEffect 换材质看部署区叠层是否只变部署阶段。所有运行期结论待 tests（TDPH-01..09）统一跑；本轮未启动游戏、未改 NDF。",
+  "key_fields": [
+    {
+      "name": "ZoneManagerDescriptor",
+      "prop_id": 348,
+      "type": "ObjectReference → TDeploiementZoneManagerDescriptor（class 66；NDF 8 字节 oref）",
+      "fill": "1/1",
+      "meaning": "部署阶段运行时区域管理器（zone manager）的描述符句柄。它是 C++ 基类 TGamePhaseDescriptor 的字段（EXE +0x10，基类注册函数 0xAA7EC0 登记；同函数还登记 +0xC MenuDescriptor、+0x14 GamePhaseType）。TDeploiementGamePhase 构造链 0xBCF710 → 基类 0xAA0240(1, desc)：desc 存 [phase+8]；[desc+0x10] 非空时 `mov eax,[ecx]; call [eax+0x28]`（CreateManager）→ 结果存 [phase+0x10]。所以 #18573→#18575 决定部署阶段的 zone manager；#18575 的 19 个字段再给出部署区叠层、CommandPoint/增援反馈标签、陆/空/海增援路径及尺寸/偏移。",
+      "typical": "→ TDeploiementZoneManagerDescriptor #18575（唯一实例，top=True，19 字段，闭包 48）。#18575 直接子：TAreaEffect #18580（Everything；入边 3）；TGfxDescriptorPath #18583/#18584/#18585/#18586/#18587（入边 3/2/2/2/2）；TGfxDescriptorRuseChrono #18591/#18592/#18593/#18594（各入边 1，分别 → TRuseChronoLabelDescriptor #18595/#18601/#18602/#18603，label 各入边 3）；AreaManagerProxy=TRAN[55] WorldFloorForIAProxy；5 个 Float32 Size（25000×3、35000×2）；3 个 Float32 Offset（5000×3）。#18575 没有 AreaBlockedZoneEffect（#18574 独有，20 vs 19 字段）；其 CommandPointFeedbackDescriptor 在 +0x14，比 command 的 +0x18 前移 4 字节。",
+      "edit_tip": "只换部署区管理器：clone #18575→g_zm，再改 #18573.ZoneManagerDescriptor→@g_zm（OREF 需等长 patch 或 ndf_build 重建；NdfEditor 只支持标量）。clone 只复制引用，子对象仍共享：要隔离叠层还需 clone #18580→g_eff 并改 MeshMaterial；隔离路径要 clone #18583–#18587；隔离文本要 clone label #18595/#18601–#18603 及要改的 TextStyle 等。#18580 被 3 个管理器共用（#18574/#18575/#115036），#18583 也 3 入边，#18584–#18587 各 2 入边，直接改会联动指挥/脚本区。不要盲目把 #18573 指到 #18574：#18574 多一个字段，部署阶段运行期按部署布局的 +0x14 读 CommandPointFeedbackDescriptor，而那里是 #18574 的 AreaBlockedZoneEffect——布局不匹配（未实测，见 TDPH-06）。"
+    },
+    {
+      "name": "GamePhaseType",
+      "prop_id": 349,
+      "type": "Int32（语义 = TGamePhase::Type 枚举；EXE +0x14，基类注册）",
+      "fill": "1/1",
+      "meaning": "本阶段描述符的类型。运行期两处消费：① TGamePhaseManager 的同型查找 0xAB3FF0 遍历 GamePhaseDescriptorList，比较 [desc+0x14] 与请求类型，first-match 返回；② 本类 vtable 槽 10 的 CreatePhase 0xC01380 读 [desc+0x14]：1→分配 0xC0 字节并 call 0xBCF710 构造 TDeploiementGamePhase；2→分配 0x18 字节并 call 0xBC18B0（写 vtable 0x19BAC04 = TCommandGamePhase）；其它→nullptr。",
+      "typical": "1 = WargameDeploiementPhase（1/1）。全库 GamePhaseType 共 5 个值：1=#18573、2=#18572、3=#18630、4=#18631、5=#18629。TEugBInteger #123128=1 的导出名正是 DeploiementPhase；EXE 枚举名表亦有 WargameDeploiementPhase。",
+      "edit_tip": "Int32，NdfEditor.set_scalar 可改，但正常不要改唯一实例。改成 2 会与 #18572 的 GamePhaseType=2 重复：列表 [0] 是 #18572，0xAB3FF0 的 first-match 仍返回 #18572，且原本 type=1 的部署查表会落空（若仍有路径按 type 1 查，0xAB3FF0 返回 0，调用方在 0xAA6996 起没有判空，推测崩溃，未测）。改成 3–5 或其它值 → 0xC01380 返回 nullptr。要试另一条流程：clone #18573（新 id）+ 重建 #18571.GamePhaseDescriptorList，必要时改 InitPhaseType；别原地改。"
+    },
+    {
+      "name": "GracePeriodForTimer",
+      "prop_id": 350,
+      "type": "Int32",
+      "fill": "1/1",
+      "meaning": "宽限倒计时的基准秒数（EXE +0x18，0xBD2B60 注册）。0xBD2350：esi=[phase+8] 描述符；ebx=[esi+0x18]=本值；e = 0.2×tick − [phase+0x98]（阶段 Init 时存的起始秒快照，即已过秒数）；按 StepList 选到一个 GracePeriodMultiplicator 后 `imul eax,ebx`，写 [phase+0x90] 作为倒计时秒数。默认四档 = 20×[6,4,2,1] = 120/80/40/20 秒。它只在「launch 宽限」计算里用，不是总部署时限、不是百分比。",
+      "typical": "20（1/1，全库唯一）。",
+      "edit_tip": "Int32，可 NdfEditor.set_scalar；20→40 预测四档整体翻倍为 240/160/80/40 秒（待 TDPH-02 / TGRACE-04 实测）。0 会让倒计时直接乘出 0（0xBD2870 下一 tick 到 0 → 0xAB8510(...,2)）；负值/极大值无范围校验证据。EXE 编辑器标签错写成 PourcentPointUniteADepenserPourDegriserBouton（『解锁按钮要花的单位点百分比』），不要按百分比理解；真实单位由 StepList 标签 TempsGracePourTimerEnSecond 与 0xBD2350 的 imul 共同证明是秒。改它改的是所有走 #18571 的经典 Wargame 战斗。"
+    },
+    {
+      "name": "StepList",
+      "prop_id": 351,
+      "type": "List → ObjectReference × TGracePeriodStepForDeploiementTimer（class 67）",
+      "fill": "1/1",
+      "meaning": "有序的宽限阶梯：4 个 8 字节 ObjectReference → #18576–#18579，每步一对 (TimeMaxInSecond, GracePeriodMultiplicator)。C++ 属性注册在 +0x20；0xBD2350 实际以 [desc+0x28] 为 begin 指针、[desc+0x2c] 为 count，遍历每步：[step+0xC] 的 TimeMaxInSecond 转 float 与 e 比较，严格 > 就命中；TimeMaxInSecond == -1 是特例命中；取 [step+0x10] 的 GracePeriodMultiplicator；全部不命中 fallback ×1。列表顺序 = 选择顺序，运行时不排序。",
+      "typical": "[#18576{TimeMaxInSecond=60, GracePeriodMultiplicator=6}, #18577{120,4}, #18578{180,2}, #18579{-1,1}]。按 e：e<60→×6→120 s；60≤e<120→×4→80 s；120≤e<180→×2→40 s；e≥180→×1→20 s（e=0.2×tick−Init 快照，秒）。",
+      "edit_tip": "4 个 step 各自入度 1，只属于本列表的一槽；只改数值可 NdfEditor.set_scalar(step,'TimeMaxInSecond' 或 'GracePeriodMultiplicator', n)。增删/重排/换目标必须重写 #18573 的 List（NdfEditor 只包标量；需 core/ndf_build 重建或自写等长 patch）。保持 -1 哨兵；不要把 TimeMaxInSecond 当剩余时间（它是已过秒数的上界，e < 值才命中）；不要让一个 step 被多槽共用。空表/全不命中 → fallback ×1 → 20 s（静态推断；TDPH-08 未跑）。"
+    }
+  ],
+  "relations": {
+    "references": [
+      "TDeploiementZoneManagerDescriptor #18575（ZoneManagerDescriptor；唯一部署区管理器，19 字段；#18573 前向闭包 53 中的 48 个即 #18575 的闭包）。",
+      "TGracePeriodStepForDeploiementTimer #18576–#18579（StepList[0..3]，顺序 60/6、120/4、180/2、-1/1；每个入度 1、出边 0）。",
+      "经 #18575 的下一层：TAreaEffect #18580；TGfxDescriptorPath #18583–#18587；TGfxDescriptorRuseChrono #18591–#18594 → TRuseChronoLabelDescriptor #18595/#18601/#18602/#18603 → TTextStyle / TParagraphStyle / TTextFormatScript / TLabelTransformationComposition 等。前向闭包 53 个对象（含自身）。",
+      "EXE 运行期引用：TDeploiementGamePhase ctor 0xBCF710 → 基类 0xAA0240 通过 desc+0x10 调用 #18575 的 CreateManager（vtable 0x19BB5FC + 0x28 = 0xBD0360）；0xBD2350 读 desc+0x18 与 desc+0x28/+0x2c 所指的 #18576–#18579。"
+    ],
+    "referenced_by": [
+      "全库唯一 ObjectReference 入边：TGamePhaseManagerDescriptor #18571.GamePhaseDescriptorList[1] → #18573（该 list=[#18572,#18573]；#18571 top=True、0 入边、EXPR $/GFX/Everything/gamePhaseManagerDescriptor）。",
+      "没有其它类/字段引用本类；反向闭包（含自身）={#18571,#18573} 共 2 个。"
+    ],
+    "entry_path": "$/GFX/Everything/gamePhaseManagerDescriptor → TGamePhaseManagerDescriptor #18571 → GamePhaseDescriptorList[1] → TDeploiementGamePhaseDescriptor #18573",
+    "runtime_links": [
+      "阶段查找：TGamePhaseManagerDescriptor #18571.GamePhaseDescriptorList=[#18572 (GamePhaseType=2), #18573 (GamePhaseType=1)]；0xAB3FF0 按请求 type 与 [desc+0x14] 比较，first-match。InitPhaseType=2 → 默认先命中 #18572（Command），不是 #18573。",
+      "工厂：TDeploiementGamePhaseDescriptor vtable 0x19BB478 的槽 10 = 0xC01380 CreatePhase：1→TDeploiementGamePhase（0xC0 B，ctor 0xBCF710，vtable 0x19BB3A0）；2→TCommandGamePhase（0x18 B，ctor 0xBC18B0，vtable 0x19BAC04）；其它→nullptr。",
+      "部署区管理器：#18573.ZoneManagerDescriptor(+0x10)→#18575；TDeploiementGamePhase ctor 调用 0xAA0240(1,desc)，在其中（[desc+0x10]!=0 时）call [vtable+0x28] → #18575 的 0xBD0360：分配 0x1C B、call 0xC17570、写 vtable 0x19BB4A8、[manager+0x18]=#18575；返回指针存 [phase+0x10]。",
+      "宽限计时：0xBD2350 取 [desc+0x18]=GracePeriodForTimer 与 StepList；按 e 选倍率并相乘写 [phase+0x90]；0xBD2870 每 tick 递减，到 0 调 0xAB8510(...,2)。"
+    ],
+    "in_t34": "0。Unit_T34_85M #19914 的 295 对象前向闭包与 #18573 的 53 对象闭包交集 0；反向闭包只有 #18571/#18573，无 TUnite* / 模块类；data/editor/project.json 0 命中；core/deep_clone.py 的 CLONE_CLASSES 不含本类；/unit 无入口。",
+    "not_linked_to": "与 TWargameGamePhaseDescriptor #18572、TCommandementZoneManagerDescriptor #18574、TWargameStrategicGamePhaseDescriptor #18629–#18631、TWorldInterface #115030 / TScriptZoneManagerDescriptor #115036 均无直接 NDF 边。与 #18574 只是共享 43 个下游对象（#18575∩#18574=43）；与 #115036 共享 35 个对象，但 #18573 自身不引用它。"
+  },
+  "instance_stats": {
+    "class_id": 64,
+    "objects": 1,
+    "object_ids": [
+      18573
+    ],
+    "object_offsets": {
+      "18573": 1256480
+    },
+    "declared_props": 4,
+    "prop_ids": {
+      "ZoneManagerDescriptor": 348,
+      "GamePhaseType": 349,
+      "GracePeriodForTimer": 350,
+      "StepList": 351
+    },
+    "top_true": 1,
+    "fill": "4/4 属性都有值（没有缺失、没有其它属性、没有 ClassNameForDebug / _ShortDatabaseName）",
+    "in_degree": 1,
+    "out_degree": 5,
+    "forward_closure": 53,
+    "reverse_closure": 2,
+    "t34_closure_intersection": 0,
+    "everything_totals": "375 类 / 1,996 属性 / 126,019 对象 / 385,812 条 ObjectReference 边"
+  },
+  "all_instances": [
+    {
+      "id": 18573,
+      "offset": 1256480,
+      "top": true,
+      "expr_name": null,
+      "debug_name": null,
+      "GamePhaseType": 1,
+      "type_name": "WargameDeploiementPhase",
+      "GracePeriodForTimer": 20,
+      "ZoneManagerDescriptor": {
+        "target_id": 18575,
+        "target_class": "TDeploiementZoneManagerDescriptor"
+      },
+      "StepList": [
+        18576,
+        18577,
+        18578,
+        18579
+      ],
+      "step_values": [
+        {
+          "id": 18576,
+          "TimeMaxInSecond": 60,
+          "GracePeriodMultiplicator": 6
+        },
+        {
+          "id": 18577,
+          "TimeMaxInSecond": 120,
+          "GracePeriodMultiplicator": 4
+        },
+        {
+          "id": 18578,
+          "TimeMaxInSecond": 180,
+          "GracePeriodMultiplicator": 2
+        },
+        {
+          "id": 18579,
+          "TimeMaxInSecond": -1,
+          "GracePeriodMultiplicator": 1
+        }
+      ],
+      "in_degree": 1,
+      "out_degree": 5,
+      "forward_closure": 53,
+      "reverse_closure": 2,
+      "inbound": [
+        "#18571.GamePhaseDescriptorList[1]"
+      ],
+      "outbound": [
+        "ZoneManagerDescriptor -> #18575 TDeploiementZoneManagerDescriptor",
+        "StepList[0] -> #18576 TGracePeriodStepForDeploiementTimer",
+        "StepList[1] -> #18577 TGracePeriodStepForDeploiementTimer",
+        "StepList[2] -> #18578 TGracePeriodStepForDeploiementTimer",
+        "StepList[3] -> #18579 TGracePeriodStepForDeploiementTimer"
+      ],
+      "note": "唯一实例，经典 Wargame 战斗阶段树的部署支；没有 EXPR 名、没有短名/调试名。"
+    }
+  ],
+  "distribution": {
+    "count": 1,
+    "GamePhaseType": {
+      "1": 1
+    },
+    "GracePeriodForTimer": {
+      "20": 1
+    },
+    "StepList_length": {
+      "4": 1
+    },
+    "ZoneManagerDescriptor_target_class": {
+      "TDeploiementZoneManagerDescriptor": 1
+    },
+    "step_pairs": [
+      [
+        60,
+        6
+      ],
+      [
+        120,
+        4
+      ],
+      [
+        180,
+        2
+      ],
+      [
+        -1,
+        1
+      ]
+    ],
+    "derived_windows_seconds": [
+      "e < 60 → 120",
+      "60 ≤ e < 120 → 80",
+      "120 ≤ e < 180 → 40",
+      "e ≥ 180 / -1 哨兵 → 20"
+    ],
+    "derived_formula": "倒计时秒数 = GracePeriodForTimer × 命中步的 GracePeriodMultiplicator；选择 = 按 StepList 顺序第一个满足 (float)TimeMaxInSecond > e 或 TimeMaxInSecond == -1 的步；无命中 → ×1。",
+    "order": "StepList 顺序 #18576→#18577→#18578→#18579，与 TimeMax 递增一致；运行时按列表顺序取首个满足者，不排序。",
+    "forward_closure_class_histogram": {
+      "TDeploiementGamePhaseDescriptor": 1,
+      "TDeploiementZoneManagerDescriptor": 1,
+      "TGracePeriodStepForDeploiementTimer": 4,
+      "TGfxDescriptorPath": 5,
+      "TViewVariantDescriptor": 5,
+      "TTextStyle": 5,
+      "TTFSCommand_UISymbol": 5,
+      "TUIResourceTexture": 5,
+      "TGfxDescriptorRuseChrono": 4,
+      "TRuseChronoLabelDescriptor": 4,
+      "TLabelTransformationComposition": 2,
+      "TParagraphStyle": 2,
+      "TTFSCommand_StyleChange": 2,
+      "TAreaEffect": 1,
+      "TTextFormatScript": 1,
+      "TLabelTransformVerticalQuantizedOrientation": 1,
+      "TLabelTransformPostTranslateForArea": 1,
+      "TGFxInstanceDirectRenderHandler": 1,
+      "TResourceTexture": 1,
+      "TPathAndArrowSizeMultiplierHelper": 1,
+      "THelperVisibility": 1
+    }
+  },
+  "exe_evidence": [
+    "RTTI / 类对象（archive/shelved/reverse_engineering/re_rtti.txt:8101–8108；TGrace 深档读）：.?AVTDeploiementGamePhaseDescriptor@IA@Eugen@@，名字 VA 0x1ED81E4、COL 0x1BB8D88、vtable 0x19BB478（11 槽，slot 10=0xC01380 CreatePhase；析构的删除路径释放 0x30 B；继承链 TDeploiementGamePhaseDescriptor → TWargameGamePhaseDescriptor → TGamePhaseDescriptor → TBaseClass → …）。",
+    "类工厂 0xBD0150（本轮只读复核）：push 0x30（对象大小 0x30 B）、类名串 0x19BB56C \"TDeploiementGamePhaseDescriptor\"、ctor 0xBD24C0；结果存 [0x204BCC8]。",
+    "基类字段注册 0xAA7EC0（本轮只读复核）：push 0xC + 串 0x19A9124 \"MenuDescriptor\"；push 0x10 + 0x19A9134 \"ZoneManagerDescriptor\"；push 0x14 + 0x19A914C \"GamePhaseType\"。NDF 的 TDeploiementGamePhaseDescriptor 只扁平声明 ZoneManagerDescriptor/GamePhaseType，未声明 MenuDescriptor（#18573 也没有该属性）。",
+    "本类字段注册 0xBD2B60（本轮复核）：push 0x18 + 串 0x19BB58C \"GracePeriodForTimer\"；push 0x20 + 0x19BB5D0 \"StepList\"。编辑器法语标签 0x19BB5A0 = \"PourcentPointUniteADepenserPourDegriserBouton\"（错标），0x19BB5DC = \"TempsGracePourTimerEnSecond\"（秒）。",
+    "CreatePhase 0xC01380（本轮重读）：[desc+0x14]=GamePhaseType；==1 → new(0xC0) + call 0xBCF710（TDeploiementGamePhase，vtable 0x19BB3A0）；==2 → new(0x18) + call 0xBC18B0（写 vtable 0x19BAC04 = TCommandGamePhase）；其它 → nullptr。",
+    "构造链（本轮新读）：TDeploiementGamePhase ctor 0xBCF710 调 0xAA0240(1,desc)（基类）；0xAA0240 写 [phase+8]=desc；读 [desc+0xC]（MenuDescriptor；NDF 无→0，跳过 menu 子对象构造）；再读 [desc+0x10]（ZoneManagerDescriptor），非 0 时 `mov eax,[ecx]; call [eax+0x28]` 后存 [phase+0x10]。→ #18573.ZoneManagerDescriptor 是运行期部署区 manager 的实际入口。",
+    "ZoneManager #18575 侧（本轮新读）：类工厂 0xBD0200 段 push 0x58 + 名串 0x19BB628 \"TDeploiementZoneManagerDescriptor\" + ctor 0xBD2560；vtable 0x19BB5FC；slot 10 = 0xBD0360：new(0x1C)、call 0xC17570（参数含 descriptor 与 1）、写 vtable 0x19BB4A8、[manager+0x18]=descriptor。",
+    "0xBD2350 宽限步长选择（TGrace 深档 + 本轮复核）：进入条件 [phase+0x9d]!=0、[phase+0x96]==0、[phase+0x90]<=0；esi=[phase+8]；ebx=[esi+0x18]=GracePeriodForTimer；e=0.2×tick−[phase+0x98]；eax=[esi+0x28] begin、ecx=[esi+0x2c] count；循环取 [step+0xC]=TimeMaxInSecond→float，comiss 与 e 比较（ja 命中，严格 >），== −1 特例；命中取 [step+0x10]=GracePeriodMultiplicator；无命中 mov eax,1；imul eax,ebx；写 [phase+0x90]。",
+    "倒计时推进 0xBD2870：每 tick 把 [phase+0x90] 减 1，到 0 时以全局对象 ecx 调 0xAB8510(…,2)；0xBD0FB0 Init 在 0xBD1033 把 0xBB43E0（0.2 s/tick）存 [phase+0x98]。0xBD35C0 是另一个直接写 [phase+0x90] 的 setter（调用点 0xC01D1B）；0xBD2930 OnEndPhaseTimer 只置 [phase+0x95]=1，不参与宽限计算。",
+    "枚举与查表：TGamePhase::Type 名表 VA 0x1D95668 → 0 NotInitialized、1 WargameDeploiementPhase、2 WargameCommandPhase、3 CampDynEnvoiOrdre、4 CampDynRealisation、5 CampDynInit；TEugBInteger #123128=1 导出名 DeploiementPhase。0xAB3FF0 以 [desc+0x14] 与请求 type first-match（TGPM 深档）；#18571.InitPhaseType=2 默认先命中 #18572。",
+    "对象大小 0x30 B：+0xC MenuDescriptor、+0x10 ZoneManagerDescriptor、+0x14 GamePhaseType、+0x18 GracePeriodForTimer、+0x20 StepList（0xBD2350 读 [desc+0x28] begin / [desc+0x2c] count；属性注册偏移 +0x20 与 evector 内部布局的映射本轮未全追 loader，见 open_questions）。"
+  ],
+  "pitfalls": [
+    "不是单位模块：没有 ControllerName/Selection/Modules 入口；T-34 闭包 0 命中；data/editor/project.json 0 命中；core/deep_clone.py 的 CLONE_CLASSES 不含本类。不要在 /unit 找它，也不要试图挂到单位 Modules。",
+    "全库唯一实例、全局阶段树：改 #18573 任一字段都是所有走 #18571 的经典 Wargame 战斗的全局变化（是否覆盖全部单机/联机模式未实测）。做实验先备份 NDF；要多套并存就 clone + 重建 #18571 的 list。",
+    "**没有 Duration 字段**：本类 schema 只有 4 个属性（ZoneManagerDescriptor / GamePhaseType / GracePeriodForTimer / StepList）。`NextPhase`、`GameTimeDurationInFrames`、`IsTimerPaused`、`RealTimeDurationInSeconds` 都在 TWargameStrategicGamePhaseDescriptor #18629–#18631；`MenuDescriptor` 只存在于 C++ 基类（+0xC），NDF 类未声明、#18573 也没写（0）。不要照着别类硬加属性：严格 schema 只认本类声明。",
+    "`GracePeriodForTimer` 是秒基准，不是百分比。EXE 编辑标签 `PourcentPointUniteADepenserPourDegriserBouton` 是错配；`StepList` 的标签 `TempsGracePourTimerEnSecond` 与 0xBD2350 的 imul 互相印证。它也不是总部署时限（EXE 另有 wargame_server 的 DeploiementTimeMax 选项，两者关系未知）。",
+    "`StepList` 顺序有语义：0xBD2350 按列表顺序 first-match，不排序；`TimeMaxInSecond` 比较的是阶段已过秒数 e（Init 起算，0.2 s/tick），比较是严格 >；-1 是特例哨兵且命中取它自己的倍率；全部不命中 fallback ×1。把 60/120/180 理解成剩余时间会把整张表用反。",
+    "0xBD2350 的启动条件（[phase+0x9d]!=0、[phase+0x96]==0、[phase+0x90]<=0）和 [phase+0x9d] 何时置位没有实证；推测是『有人按 launch』。默认 #18571.InitPhaseType=2 先命中 #18572（Command）；进入部署 phase 的显式 type=1 入口/切换时机未全追（TGPM open questions）。",
+    "`GamePhaseType` 同时是 manager 查表 key 和 CreatePhase 的 switch。0xC01380 对 1→TDeploiementGamePhase、2→TCommandGamePhase、其它→nullptr；把 #18573 的 1→2 会与 #18572 重复（first-match 命中 #18572）并让 type 1 查不到，可能空指针崩溃（未测）。",
+    "`ZoneManagerDescriptor` 不是『下一阶段』链接，而是部署区 runtime manager 的工厂入口：#18573→#18575 后，基类 ctor 0xAA0240 直接 `call [vtable+0x28]`（#18575 的 0xBD0360），得到 vtable 0x19BB4A8 的部署区 manager。",
+    "#18575 的 19 个字段与 #18574（20 字段）不是同一布局：#18574 多出的 AreaBlockedZoneEffect 让它的 CommandPointFeedbackDescriptor 在 +0x18，而 #18575 的该字段在 +0x14（0xBC8660 按 phase 类型分支）。不要把 #18574 的 20 个字段/偏移套到 #18575；也不要拿 #18574 的对象给 #18573.ZoneManagerDescriptor 乱填（布局不一致，未实测）。",
+    "共享陷阱：#18573 的直接引用只有 #18575 与 4 个 step，但 #18575 的 48 对象闭包里只有 5 个属于部署管理器独占（#18575、#18591–#18594）；#18575 与 #18574 共享 43 个对象（#18580/#18583–#18587/labels/#18595 等），并与 #115036 共享 35 个。改 #18580→Everything、#18583–#18587 路径或 #18595/#18601–#18603 样式会同时改变指挥/脚本区。clone #18575 只换指针，不自动 clone 子对象。",
+    "wrapper 私有 ≠ label 私有：#18591–#18594 各 1 入边（私有于部署管理器），但指向的 #18595/#18601–#18603 各 3 入边（三管理器共享）；#18607 4 入边、#18610 6 入边、#18611 3 入边。只 clone wrapper 不改 label/共享样式等于没隔离外观。",
+    "`StepList` 是 List，不是标量；`NdfEditor` 只做同宽标量（Int32/Float32/Bool 等），改 ObjectReference（8 B）或 List 要自写等长 patch / core/ndf_build 重建。`NdfEditor.set_scalar` 只对已存在的属性有效，遗漏属性会 KeyError。",
+    "`MenuDescriptor`（+0xC）是 C++ 基类注册的字段，但 NDF class 无此属性、#18573 也不填（0）；因此 0xAA0240 创建 menu 子对象的分支走不到。别以为本描述符控制部署 UI 菜单；手工加 NDF 属性会违反严格 schema/loader 不认。",
+    "不要按名找：#18573 没有 ClassNameForDebug、_ShortDatabaseName、EXPR 名；`ndf_explore.py object TDeploiementGamePhaseDescriptor` 找不到，得 `class-objs` 或 id #18573 / 从 #18571 进。TOPO 里 top=True 不代表无引用（仍有 1 条入边）。",
+    "#18573 的 CreatePhase 能接受 type 2（构造 TCommandGamePhase），容易误以为本类即指挥阶段；wargame 阶段列表里 type 2 的注册项是 #18572（TWargameGamePhaseDescriptor）。正常游玩不要把 #18573 当指挥入口。",
+    "所有运行期结论（CreatePhase 分支、ZoneManager 调用、0xBD2350 宽限公式）都只是静态反汇编 + 数据推断，未启动游戏；tests 全 not_run。任何改法先在副本，再交统一测试通道。"
+  ],
+  "evidence": [
+    "数据：data/ndf/everything.ndfbin 126,019 对象 / 375 类 / 1,996 属性 / 385,812 条 ObjectReference 边；class_id=64 的 TDeploiementGamePhaseDescriptor 恰 1 个对象 #18573（offset 1256480，top=True），4 个声明属性（prop_id 348–351）全部 1/1 填充。",
+    "唯一对象值：ZoneManagerDescriptor→#18575 TDeploiementZoneManagerDescriptor；GamePhaseType=1；GracePeriodForTimer=20；StepList=[#18576,#18577,#18578,#18579]。没有 ClassNameForDebug / _ShortDatabaseName / 第 5 个属性。",
+    "字段名归属：ZoneManagerDescriptor 仅 class 63/64 声明（346/348）；GamePhaseType 在 class 63/64/79（347/349/431）；GracePeriodForTimer(350) 与 StepList(351) 仅 class 64 声明。",
+    "直接边：出边 5（ZoneManagerDescriptor→#18575；StepList[0..3]→#18576–#18579）；入边 1（#18571.GamePhaseDescriptorList[1]）。全库仅此一条入边。",
+    "闭包：#18573 前向闭包 53（自身 + 4 step + #18575 闭包 48）；反向闭包 2（#18573,#18571）；#18571 闭包 61；#18574 闭包 49，与 #18573 交集 43；#115036 闭包 40，与 #18573 交集 35；Unit_T34_85M #19914 的 295 对象闭包交集 0。",
+    "入度（全库 ObjectReference）：#18575=1；#18576–#18579=1；#18580=3；#18583=3；#18584–#18587=2；#18591–#18594=1；#18595、#18601–#18603 各 3；#18607=4；#18610=6；#18611=3；#18548=47；#18550=15；#18551=17；#18559=5。",
+    "#18575（TDeploiementZoneManagerDescriptor）：19 属性（prop 372–390），10 OR + 1 TRAN + 8 Float32，全部 1/1；无 AreaBlockedZoneEffect；闭包 48，只有 #18575 与 #18591–#18594 为部署管理器独有。",
+    "docs/UNIT_SCHEMA.md:516 列 TDeploiementGamePhaseDescriptor 1 实例 4 属性；:438 列 TGracePeriod 4 实例 2 属性；:515 列 TWargameGamePhaseDescriptor 1/2；:518 列 TDeploiementZoneManagerDescriptor 1/19。schema_reference.json:5396–5452 objects=1，4 个 prop 均 used=1/total=1/fill=1.0。",
+    "EXE 只读静态（data/orig/WarGame3.exe.orig，30,103,040 B）：类工厂 0xBD0150（大小 0x30/名串 0x19BB56C）；基类字段注册 0xAA7EC0（+0xC MenuDescriptor / +0x10 ZoneManagerDescriptor / +0x14 GamePhaseType）；本类字段注册 0xBD2B60（+0x18 / +0x20）；CreatePhase 0xC01380；基类 ctor 0xAA0240；vtable #18575 0x19BB5FC slot10 0xBD0360；宽限选择 0xBD2350；倒计时推进 0xBD2870；时间基 0xAB2B80 / 0xBB43E0。",
+    "EXPR：#18573 无导出名；入口根是 #18571（$/GFX/Everything/gamePhaseManagerDescriptor，0 入边），该结论来自 TGamePhaseManagerDescriptor 深档（自写 EXPR 树解析）。",
+    "工具/可达性：data/editor/project.json grep 18573 / TDeploiementGamePhaseDescriptor 0 命中；core/deep_clone.py CLONE_CLASSES 无本类；data 目录仅 1 个 .ndfbin（data/ndf/everything.ndfbin，1,578,004 B）。",
+    "社区/旧档：archive/research 的 WGRD-Mod-Toolkit parameters 与 rd_mod docs 用 DeploiementGamePhase / GracePeriodForTimer / StepList / GamePhaseType 检索 0 命中；旧 docs/modules/00-overview.md、05-identity-logic.md 0 命中；Cheatbook 与 WALB 官方手册的『2 分钟/launch 倒计时』与静态公式吻合但非字段级资料。"
+  ],
+  "sources": [
+    "docs/modules/DEEP_PLAN.md §2（深度档案字段与验收标准）",
+    "data/reports/schema_reference.json → TDeploiementGamePhaseDescriptor（lines 5396–5452；objects=1；GamePhaseType/GracePeriodForTimer/StepList/ZoneManagerDescriptor 各 used 1/total 1/fill 1.0）",
+    "data/ndf/everything.ndfbin 只读全量（core/ndf.py + core/ndf_explore.py；%TEMP% 自写统计脚本）：实例值、5 出边/1 入边、闭包 53、入度与共享、T-34 闭包",
+    "docs/UNIT_SCHEMA.md:438,450,469,515–518（375 类实例/属性清单）",
+    "docs/modules/deep/TGamePhaseManagerDescriptor.md:27–45,51–57,61–75,158–164 + 同 .json（#18571 列表/InitPhaseType/0xAB3FF0 first-match/EXPR 名）",
+    "docs/modules/deep/TGracePeriodStepForDeploiementTimer.md:61–70,81–107,126–150 + 同 .json（0xC01380、0xBD2350、0xBD2870、四档 120/80/40/20）",
+    "docs/modules/deep/TCommandementZoneManagerDescriptor.md:63–76,83–93,164–175,303–314 + 同 .json（#18574/#18575 对比、共享关系、0xBC8660 按 phase 类型读 +0x14/+0x18）",
+    "docs/modules/deep/TWargameStrategicGamePhaseDescriptor.md + 同 .json（Duration/NextPhase 字段属于战略类，本类无）",
+    "docs/modules/deep/TEugBInteger.md:63,110–114,146–152（GamePhaseType=1 ↔ DeploiementPhase）",
+    "docs/NDF_DATA_GRAMMAR.md:54–80（严格 schema、稀疏实例、ObjectReference、List）",
+    "archive/shelved/reverse_engineering/re_rtti.txt:8101–8108（TDeploiementGamePhaseDescriptor/GamePhase/RTTI 名）",
+    "data/orig/WarGame3.exe.orig 只读静态（30,103,040 B，imagebase 0x400000）：0xBD0150、0xAA7EC0、0xBD2B60、0xC01380、0xBCF710→0xAA0240、0xBD2350、0xBD2870、0x19BB5FC vtable、0x19BB478 vtable、0x1D95668 枚举表",
+    "Wargame: AirLand Battle 官方手册（同引擎前作；部署阶段『launch 后 2 分钟倒计时』）：http://cdn.focus-home.com/Manual/WALB/WALB_Manual_English.pdf （经 TGracePeriod 深档转引）",
+    "Cheatbook: Wargame: Red Dragon Hints & Tips（社区，2026-12-22 web_search 重查）: https://www.cheatbook.de/files/wargamereddragon.htm ——『Deployment ends once all players launch or when the two-minute countdown triggered by a launch expires.』",
+    "查过无果：archive/research/WGRD-Mod-Toolkit-src/Mod-SDK-Public/src/content/docs/parameters/*.md 与 archive/research/rd_mod-src/development/docs 对 DeploiementGamePhaseDescriptor / DeploiementGamePhase / GracePeriodForTimer / StepList / GamePhaseType 均 0 命中；web_search 'TDeploiementGamePhaseDescriptor' / 'GracePeriodForTimer' 无直接字段级社区资料；旧 docs/modules/00-overview.md、05-identity-logic.md 0 命中"
+  ],
+  "tests": [
+    {
+      "id": "TDPH-01-baseline-grace-windows",
+      "status": "not_run",
+      "what": "不改 NDF。本地 skirmish（1 人类 + AI）；分别在部署阶段开始后约 e≈30、90、150、200 s 时按 launch battle（每次重开；e=0.2×tick−Init 快照，秒表近似），记录 HUD 倒计时初值/实际持续。判读：约 120/80/40/20 s → #18573.GracePeriodForTimer=20 与 StepList 档位/0xBD2350 一致；若恒为 120 s 或没有倒计时 → 0xBD2350 公式/触发条件错误，或另有一套时限。",
+      "result": "not_run（未启动游戏；需 lead 统一测试通道）"
+    },
+    {
+      "id": "TDPH-02-grace-base-20-to-40",
+      "status": "not_run",
+      "what": "只改 #18573.GracePeriodForTimer 20→40（NdfEditor.set_scalar，回读确认；其余不动），在 e≈30 s 按 launch。判读：倒计时若 240 s 且四档变 240/160/80/40 → 该字段是秒基准、0xBD2350 的 imul 公式成立；若只影响某档或不变 → 字段语义/计时另有来源。",
+      "result": "not_run"
+    },
+    {
+      "id": "TDPH-03-init-type-1-entry",
+      "status": "not_run",
+      "what": "不改 #18573，只把 #18571.InitPhaseType 2→1（副本）。开始一局普通 skirmish。判读：若开局直接进入部署阶段（部署区/LAUNCH 按钮，造出 TDeploiementGamePhase）→ GamePhaseType=1 的查表 + 0xC01380 的 type1 分支在真实入口生效；若仍先指挥、崩溃或卡住 → 默认 InitPhaseType 不是唯一入口或有显式 type 覆盖。",
+      "result": "not_run"
+    },
+    {
+      "id": "TDPH-04-gamephasetype-2-createphase",
+      "status": "not_run",
+      "what": "副本：把 #18573.GamePhaseType 1→2，同时把 #18571.GamePhaseDescriptorList 顺序改为 [#18573,#18572]（InitPhaseType 仍 2）。开始普通 skirmish。判读：若仍能进入指挥阶段并正常运行 → #18573 的 CreatePhase 0xC01380 type2 分支确实能构造 TCommandGamePhase（0x18）；若加载/运行出错或时刻表异常 → 该分支非等价，不能把 #18573 当 command 描述符使用。",
+      "result": "not_run"
+    },
+    {
+      "id": "TDPH-05-zonemanager-link-deployment",
+      "status": "not_run",
+      "what": "副本：clone #18575→g_zm；clone #18580→g_eff，改 g_eff.MeshMaterial 为醒目已有 TRAN（如 FX_Fumigene），设 g_zm.AreaDefaultEffect→@g_eff，再设 #18573.ZoneManagerDescriptor→@g_zm（其余不动）。进部署阶段看部署区叠层是否变；结束后进入指挥阶段看是否仍为原 #18580 Everything。判读：只有部署变 → #18573.ZoneManagerDescriptor 在构造时确实驱动部署区 manager；都变或都不变 → 链接/克隆假设错。",
+      "result": "not_run"
+    },
+    {
+      "id": "TDPH-06-zonemanager-swap-command",
+      "status": "not_run",
+      "what": "副本：#18573.ZoneManagerDescriptor 直接改指 #18574（TCommandementZoneManagerDescriptor，20 字段），其余不动；进部署阶段。判读：能否构造/是否崩溃/部署区反馈是否异常；重点看 #18574 多出的 AreaBlockedZoneEffect 是否被部署代码误读（部署 phase 的 0xBC8660 分支读 desc+0x14，而 #18574 的 +0x14 是 AreaBlockedZoneEffect）。仅作边界实验；观测到异常即支持字段按部署布局解析。",
+      "result": "not_run"
+    },
+    {
+      "id": "TDPH-07-steplist-multiplier",
+      "status": "not_run",
+      "what": "副本：只改 #18576.GracePeriodMultiplicator 6→3（TimeMaxInSecond 不动）。在 e≈30 s 按 launch。判读：倒计时若 120→60 s、其它三档仍 80/40/20 → StepList 该槽被按顺序选中并相乘；再只改 #18577 4→2 应 80→40。",
+      "result": "not_run"
+    },
+    {
+      "id": "TDPH-08-empty-steplist-fallback",
+      "status": "not_run",
+      "what": "副本：重建 #18573.StepList 为空表（count=0；需 List 重建，或清空 4 个槽并重排 OBJE）。在任意 e 按 launch。判读：0xBD2350 无命中 fallback ×1 → 恒为 20 s；若崩溃/无倒计时 → 空表另有处理。",
+      "result": "not_run"
+    },
+    {
+      "id": "TDPH-09-null-zonemanager",
+      "status": "not_run",
+      "what": "副本：试图把 #18573.ZoneManagerDescriptor 置空（若 NDF writer 能表达 null OREF；否则跳过并记录无法表达）。进部署阶段。判读：按 0xAA0240，[desc+0x10]==0 时不 call CreateManager、[phase+0x10]=0；若还能正常运行 → manager 可空；若稍后 0xBD4050/部署区反馈代码解引用空指针崩溃 → 字段必需。",
+      "result": "not_run"
+    }
+  ],
+  "open_questions": [
+    "谁是部署阶段的真实入口：默认 #18571.InitPhaseType=2 按 0xAB3FF0 会先返回 #18572（Command）。0xAB06C0 可传显式 type，谁/何时传 1（开局必选阶段？地图/规则？写 manager+0xC 的 pending type？）本轮没追到；所以 #18573 在普通对局里由哪条调用链进入部署阶段仍待 TDPH-03。",
+    "0xBD2350 的触发：[phase+0x9d] 代表什么（玩家按 launch？服务器允许倒计时？）、谁置位；[phase+0x95]（OnEndPhaseTimer）、[phase+0x96]（已初始化）何时被设置/清零；单机与联机是否都走这条路径均未证实。",
+    "0xBD2870 到 0 时调 0xAB8510(...,2) 是否即请求切换 type 2（Command）？0xBD35C0 这个第二 setter（调用点 0xC01D1B）的用途（联机同步/服务器下发？）未追。",
+    "DeploiementTimeMax（EXE 串 0x15BCB6C；wargame_server 的部署时限 10–60 s 选项）与本描述的宽限倒计时谁覆盖谁、哪些模式使用哪个，未知；scripts 的 WargameTacticalGameRulesDefault.InitialGamePhase（docs/SCRIPT_DSL.md:392）与 InitPhaseType 是否相关也未测。",
+    "C++ 基类 MenuDescriptor(+0xC) 被 0xAA0240 读取，但 NDF 类未声明此属性；是刻意裁掉还是数据缺失？若在 C++ 注册并填值会创建什么 UI 子对象，未测。",
+    "StepList 的 C++ 内部布局：NDF 属性注册在 +0x20，但 0xBD2350 读 [desc+0x28] begin / [desc+0x2c] count。是否为带 allocator 的 evector/自定义数组、NDF loader 如何把 List 填进去，本轮只从反汇编确认读法，未追 loader。",
+    "0xC01380 的 GamePhaseType=2 分支（从 #18573 构造 TCommandGamePhase）何时用得上？若把 #18573.GamePhaseType 改 2 并调整列表，它构造出的 TCommandGamePhase 是否与 #18572 的等价？TDPH-04 未跑。",
+    "无 NDF 校验证据的边界：空 StepList、null ZoneManagerDescriptor、GamePhaseType 为 3–5/0/负数、GracePeriodForTimer=0/负、倍率 0/负、INT32_MAX×倍率、TimeMaxInSecond 0/负（非 -1）在 0xBD2350 的 imul/comiss 下会怎样均未测；也无人追 0xAB3FF0 返回 0 后的全部调用方是否判空。",
+    "阶段时长与 tick：0xBD2870 每 tick 减 1，但 1 tick 的实际秒数、HUD 刷新频率、倒计时到 0 到真正切阶段的延迟未实测；[phase+0x90] 究竟是秒还是 tick 计数仍以 0.2 s/tick 的 Init 快照推断。",
+    "本档只统计 data/ndf/everything.ndfbin（data 下唯一 .ndfbin）；游戏安装/其他版本/补丁包中是否另有 TDeploiementGamePhaseDescriptor 或不同 StepList 值未扫描；是否所有经典 Wargame 遭遇战/战役任务/教程都用 #18571 这一个阶段管理器也未验证。",
+    "ZoneManager 运行期消费者未全追：本档只证明 #18573.ZoneManagerDescriptor→#18575 在构造时被 base 0xAA0240 用来 call CreateManager 并保存在 [phase+0x10]；0xBD4050 读 [phase+0x10] 之后哪些 zone 反馈函数消费哪些 #18575 字段（叠层/路径/文本）由部署区管理器深档另查，本档未逐字段实测。"
+  ],
+  "dossier_author": "deep-deploiementphase",
+  "updated": "2026-12-22"
+}

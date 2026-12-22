@@ -1,0 +1,998 @@
+{
+  "class": "TCosmeticMovementSoundOperatorDesc",
+  "title_zh": "外观移动声音操作符表（cosmetic movement sound operator）",
+  "status": "needs_user",
+  "confidence": "确定",
+  "confidence_note": "静态数据层确定：对 data/ndf/everything.ndfbin（126,019 对象 / 375 类）只读全量重算，16 个实例、10 个声明属性、全部 1,833 条入边、1833 模板、1,831 外观链单位 + 372 步兵组链单位、22 个 TSoundDescriptor → 20 个 TSoundStream → 20 个音频文件、VFS 22/22 命中、全部对象值分布均已核对，0 反例。字段的运行期语义（淡入淡出速度的单位/曲线、pitch 目标、IdleAndStopTime、FakeDoppler+Camera 是否真的被引擎读取）没有引擎源码/反编译或实机证据，只有字段名、数值分布、WSD 实例与 RTTI 类名支持；tests 全部 not_run。",
+  "summary": "TDepictionTemplate.Operators 里的「移动音效算子」：指向移动循环声 RunSound（14 种 TSoundDescriptor）与待机/停止声 IdleAndStopSound（8 种），并用 6 个 Float32 控制运动声/待机声的淡入淡出、收尾音高与停止时间；只有高速固定翼的 #77136 额外写 FakeDoppler=True + Camera=TRAN[3] DefaultWorld。16 个对象被 1,833 个模板各引用 1 次（1,832 个模板可达单位 + 1 个无主模板 #114918）；直接覆盖 2,203/2,204 个单位（唯一例外 Unit_Strop_2 #19900），#114586 零入边。",
+  "what_it_does": "它是 TDepictionTemplate.Operators 列表里的一种纯外观算子（不是 Modules 项）：给一个外观模板挂“移动时循环播放的引擎/脚步声”和“待机/停止时的声音”。两个声音字段都直接指向 TSoundDescriptor（RunSound 15/16 填、14 个不同；IdleAndStopSound 12/16 填、8 个不同）；22 个运动声 TSoundDescriptor 全部只被本类引用、全部没有 SoundSettingsForLoading 与 UseSpecialLoop。其余 6 个标量字段是运行声淡入速度、运行声淡出速度、运行声收尾音高目标/速度、待机声淡出速度和停止时间；#77136 另有 FakeDoppler 与 Camera。\n单位怎样用到它（数据链）：车辆/飞行器/舰船走 Unit → Modules['ApparenceModel'] → TApparenceModelModuleDescriptor.Depiction → TTimelyReceiverFactoryCarrier → TDepictionTemplate → Operators[i] → 本类；步兵走 Unit → Modules['GroupeCombat'] → TModuleSelector.Default → TGroupeCombatModuleDescriptor.GfxWeaponModels → TWeaponModelHolder.GroupDepiction → carrier #59219 → TDepictionTemplate #81340 → Operators[0] → #94264。引擎实例化 TDepictionTemplate 时把本类实例化为运行时类 TCosmeticMovementSoundOperator（re_rtti.txt:9794–9795 有 Desc 与 runtime 两个 RTTI 名），何时读哪个字段的最细节仍无源码。\n覆盖面：16 个对象被 1,833 个模板各引用 1 次（入边 100% 来自 TDepictionTemplate.Operators，无其它类/字段）。1,831 个模板来自单位自己的 ApparenceModel 链（对应 1,831 个直接单位、14 个对象），1 个模板 #81340 由 372 个步兵的 TWeaponModelHolder.GroupDepiction 共享（#94264），1 个模板 #114918 是 carrier #114917 无入边的孤儿；#114586 无任何模板引用。按“自己的外观链/步兵组链”口径，2,203/2,204 个单位各挂恰好 1 个本类算子；直接把所有 ObjectReference 都 BFS（会把 TTransportableModuleDescriptor 运输链也算进去）则 2,204/2,204 都能到某个本类算子（如 #73859 从 32 艘船放大到 1,084 个运输链可达单位），两种口径不要混。\n声音类别：履带轻/中/重（vehicle_loop_move_light/medium/heavy_track.wav）、轮式轻/中/重（wheeled_light/medium/heavy.wav）、Abrams/Bradley/AAV/Apache 专用文件、Jeep（GE_Jeep_*）、喷气机（Avion_Reaction_Run_Loud_2.wav）、步兵（Infanterie_Run.wav）；#73859 被 32 艘船使用却没有 RunSound、没有 IdleAndStopSound、IdleAndStopTime=-1.0（静音占位，疑似）；#114586 的飞机循环声 Avion_Run.wav 是孤儿数据。本类不存速度/伤害/载具类型，也不被 TUniteBehaviourDescriptor 或 TMouvementHandlerLandVehicleDescriptor 引用（两者全字段无 Sound，全库对 16 个 id 的入边只有 TDepictionTemplate.Operators）——移动处理器只管运动学，音频选择在外观模板侧。",
+  "how_to_use": "【0 先认清对象】本类不是 Modules，而是 TDepictionTemplate.Operators 的列表元素（ObjectReference）；没有 OperatorId、没有 Tag、没有内部子对象（除两个 TSoundDescriptor 指针）。因此在 /unit 用对象页逐层下钻，别去模块表找。\n【1 入口】A 车辆/飞行器/舰船：Unit → Modules['ApparenceModel']（TApparenceModelModuleDescriptor）→ Depiction（TTimelyReceiverFactoryCarrier）→ DepictionTemplate（TDepictionTemplate）→ Operators[i]（按类找，不要按下标）→ 本类。T-34-85M：Unit_T34_85M #19914 → #28611 → #41578 → #53658（8 个 Operators）→ Operators[7] #59203。B 步兵：Unit → Modules['GroupeCombat'] → TModuleSelector.Default → TGroupeCombatModuleDescriptor.GfxWeaponModels → TWeaponModelHolder.GroupDepiction → carrier #59219 → TDepictionTemplate #81340 → Operators[0] #94264。\n【2 先看共享边界】模板数： #59043 365、#77136 279、#74517 263（含孤儿 #114918）、#59137 226、#59385 206、#59726 126、#61397 75、#58998 74、#59317 59、#59203 51、#59491 38、#73859 32、#62922 25、#62682 13、#94264 1（模板 #81340 经共享 carrier 被 372 个 TWeaponModelHolder 使用 → 372 个步兵单位）、#114586 0。1,831 个 app 模板与 1,831 个 app 单位一一对应（模板私有）；只有 #81340 是共享模板。\n【3 只改一个单位】clone 该对象（如 #59203→新 id）→ 改 clone 的字段 → 把该单位 TDepictionTemplate.Operators[i] 从原对象改指向 clone。T-34-85M 的 #53658 只被它 1 个单位使用，但 operator #59203 被 51 个模板共用；只 clone 并只改 #53658.Operators[7] 就只影响 T-34-85M。想改 #94264 的某一个步兵：#81340→#59219 这条 carrier 链被 372 个 holder 共享，要 clone operator + template + carrier，并把该单位的 TWeaponModelHolder.GroupDepiction 改指 clone carrier（仅 clone 对象不会生效）。\n【4 换声音】RunSound/IdleAndStopSound 是 ObjectReference → TSoundDescriptor。只改指针可指向现有描述符（例：clone #59203 后把 RunSound 从 #18460 指向 #18466，即试听 Abrams 循环）；要真正改音频就 clone TSoundDescriptor，再 clone 它的 TheSoundStream 并改 FileName。FileName 的逻辑路径形如 GameData:/Assets/Sons/SFX_Deplacement/vehicle_loop_move_medium_track.wav；实际资源是 VFS 里的 allplatforms\\sound\\assets\\sons\\sfx_deplacement\\vehicle_loop_move_medium_track.ess（本次 22/22 存在）。共享描述符：#18466（RunSound，#59491+#61397 共 113 个模板）、#18476（待机，#58998+#59137+#59317 共 359 个模板）、#18462（#59203+#62922 共 76）、#18458（#59385+#62682 共 219）；三描述符 #18458/#18462/#18465 还共用同一个 TSoundStream #18459（engine_shutdown_0.wav）。不要改共享原件，尤其不要改 #18459 来只改一个声。改描述符时保留与原声族一致的 Settings_Identifier（MOTOR_*），但该标签是否参与运行时查表未测（TSoundDescriptor 档案 SD-T2）；听感请以文件/指针为准，#74517 用的是 MOTOR_JEEP_RUN + Apache 文件、#62922 用 MOTOR_CHAR_LOURD_RUN + aav 文件。\n【5 改淡入淡出/音高】5 个 Float32 是本类的“引擎声参数”：RunInFadeVelocity=2.0（16/16）、RunOutFadeVelocity=4.0（14/16；仅 #77136 与孤儿 #114586 为 5.0）、RunOutPitchToGo=0.8（16/16）、RunOutPitchVelocity=0.4（16/16）、IdleAndStopOutFadeVelocity=2.0（16/16）；IdleAndStopTime=1.0（13 个）、-1.0（#73859 一个）、缺省（#77136/#114586）。这些值的单位/曲线原版无文档，值全部是常量级；要调请 clone 后改 clone（tests MS-T1/MS-T4/MS-T5）。\n【6 固定翼多普勒】只有 #77136 写 FakeDoppler=True 与 Camera=TRAN[3] DefaultWorld（#114586 也没有）。喷气机要这组字段就 clone #77136（或照 WSD 的 KJ2000/J-20 例子写 FakeDoppler=True、Camera=$/M3D/Scene/CameraPrincipale，文本写法在编译库里是 TRAN[3] DefaultWorld）。直升机 #74517、履带/轮式/步兵都不要照加（未验证，MS-T6）。\n【7 新增/替换/删除】直接在 TDepictionTemplate.Operators 列表里 append 或替换一个 ObjectReference 即可：本类没有 OperatorId 等绑定键，位置也无固定要求（实测 Operators[0]–[8] 都有，#94264 是唯一 Operators[0]；上例 T-34 是 [7]）。全库 1,833 个含本类模板都恰好 1 个本类算子，没有同模板 2 个的先例；要换声就替换原条目而不是再 append 一个。原版 3,342 个模板完全没有本类（例如 Unit_Strop_2 #19900 的模板 #53586 只有 SetToPose/Turret×2/StateDBWriter/ChassisPorting/Wheels/MovementFX）；给它们加一个已有算子（如 #62922/#59203）能否发声未测（MS-T9）。删除条目预期静音；#73859 是“没有 RunSound/Idle 声仍被 32 艘船引用”的原版先例。\n【8 校验】① TDepictionTemplate.Operators 对应项确实指向 clone；② clone 的 RunSound/IdleAndStopSound→TSoundDescriptor→TheSoundStream.FileName 的 .ess 存在；③ 没动共享的 #18466/#18476/#18462/#18458/#18459 和共享算子本体；④ 不把无主的 #114586/#114918 当作可生效目标；⑤ /unit 面包屑与校验；⑥ 本档 tests 全部 not_run，任何运行期结论（尤其 FakeDoppler/Camera 与淡入淡出单位）需由 lead 统一测试通道上机。",
+  "key_fields": [
+    {
+      "name": "RunInFadeVelocity",
+      "type": "Float32",
+      "meaning": "运行循环声（RunSound）进入时的淡入速度输入；schema 的自动直译为“跑动淡入淡出速度”。按字段名与成组语义，预期它在单位从静止进入移动时控制 RunSound 的音量渐入速率；但“Velocity”是每秒速率、倒数时长还是版本号式输入，NFD/schema 没有单位说明，未实测。",
+      "typical": "16/16（100%）全为 2.0；没有第二个取值，甚至没有 RunSound 的 #73859 也写 2.0。",
+      "edit_tip": "改大预期淡入更快（推测）；设 0/负数的行为未知，先别用。只改 clone 的本对象；若是 #59043/#77136 这类共享算子，直接改会波及 365/279 个模板。这是纯外观侧的渐变参数，不影响速度/伤害（速度在 TMouvementHandlerLandVehicleDescriptor.Maxspeed）。"
+    },
+    {
+      "name": "RunOutFadeVelocity",
+      "type": "Float32",
+      "meaning": "运行循环声离开时的淡出速度输入（“跑动出淡入淡出速度”）。预期控制单位停步时 RunSound 的渐出速率；与 RunInFadeVelocity 成对。",
+      "typical": "16/16 填。4.0 ×14；5.0 ×2，仅 #77136（279 个固定翼模板）与 #114586（无主）。所有地面/舰船/直升机/步兵算子都是 4.0；5.0 只出现在两个“飞机类”RunSound 上（#77136 的喷气机声、#114586 的螺旋桨声）。",
+      "edit_tip": "喷气机/飞机可照抄 5.0，其它照 4.0；改它只影响停步渐出。若要改，clone 后改 clone 并把模板 Operators 项指过去；不要直接改 #59043（365 模板）或 #77136（279 模板）。"
+    },
+    {
+      "name": "RunOutPitchToGo",
+      "type": "Float32",
+      "meaning": "“跑动出音高去”：预期是 RunSound 在淡出阶段的目的音高（推测为播放速率/音高倍率；本类没有其它 pitch 字段，也没有显式的基准 1.0 字段）。值 0.8 暗示收尾时降到 0.8× 基准音高。是否线性/指数、作用在 RunSound 还是全部声，未测。",
+      "typical": "16/16 全为 0.8；唯一取值。",
+      "edit_tip": "0.8 是全类统一值；不要照字面把它当 0.8 秒或 0.8 dB。要测收尾降调就把 clone 改成 1.0 做对照（MS-T5）；与 RunOutPitchVelocity 一起改才看得出方向。"
+    },
+    {
+      "name": "RunOutPitchVelocity",
+      "type": "Float32",
+      "meaning": "“跑动出音高速率”：预期是 RunSound 淡出时音高向 RunOutPitchToGo 移动的速率（每单位时间的音高变化）。与 RunOutPitchToGo 成对；单位未说明。",
+      "typical": "16/16 全为 0.4；唯一取值。",
+      "edit_tip": "改大预期音高变化更快；0.0 是否=不变化、是否会低于 1.0 都未测。只改 clone；改完按 MS-T5 听停步尾音。"
+    },
+    {
+      "name": "IdleAndStopOutFadeVelocity",
+      "type": "Float32",
+      "meaning": "待机/停止声（IdleAndStopSound）的淡出速度输入（“待机停止出淡入淡出速度”）。预期单位进入待机或停步后，让 IdleAndStopSound 以该速率渐出；与 RunOutFadeVelocity 是不同声道的两个参数。",
+      "typical": "16/16 全为 2.0；唯一取值，而且 #73859/#77136/#94264/#114586 这些没有 IdleAndStopSound 的对象也照写 2.0（说明它并不与指针同填同缺）。",
+      "edit_tip": "16/16 同值，通常不用动；要改先 clone。IdleAndStopSound 缺失的 4 个对象仍写该字段，所以不要以为有它就有 idle 声。单位未说明。"
+    },
+    {
+      "name": "RunSound",
+      "type": "ObjectReference",
+      "meaning": "移动循环声：ObjectReference 直接指向 TSoundDescriptor（不是 TSoundHappening、不是 TSoundDescriptorList、不是 TSoundStream）。15/16 填、14 个不同描述符：12 个只被 1 个算子用；#18466 被 #59491 与 #61397 两个算子共用；#18492 只被无主的 #114586 用。14 个 RunSound 分属：履带轻 #18456、履带中 #18460、履带重 #18463、轮式重 #18482、轮式中 #18478、轮式轻 #18480、Abrams #18466、Bradley #18472、AAV #18474、Jeep #18484、Apache #18488、喷气 #18496、步兵 #18500、螺旋桨飞机 #18492。全部 22 个运动声描述符都只有 Settings_Identifier + TheSoundStream 两个字段（无 SoundSettingsForLoading、无 UseSpecialLoop）。",
+      "typical": "15/16（仅 #73859 缺）。典型名与 Settings_Identifier：#58998→#18482 MOTOR_CHAR_MOYEN_RUN / SFX_Deplacement/vehicle_loop_move_wheeled_heavy.wav；#59043→#18463 MOTOR_CHAR_LOURD_RUN / .../vehicle_loop_move_heavy_track.wav；#59203→#18460 MOTOR_CHAR_MOYEN_RUN / .../vehicle_loop_move_medium_track.wav（T-34-85M）；#59385→#18456 MOTOR_CHAR_LEGER_RUN / .../vehicle_loop_move_light_track.wav；#59491/#61397→#18466 MOTOR_CHAR_LOURD_RUN / .../vehicle_loop_move_abrams.wav；#59726→#18484 MOTOR_JEEP_RUN / SFX_Moteur/GE_Jeep_Run.wav；#74517→#18488 MOTOR_JEEP_RUN / .../AOW_SFX_Us_Apache_Moteur_Loop_03.wav；#77136→#18496 MOTOR_PLANEREACTOR_RUN / SFX_Moteur/Avion_Reaction_Run_Loud_2.wav；#94264→#18500 MOTOR_INFANTERIE_RUN / SFX_Moteur/Infanterie_Run.wav；#114586→#18492 MOTOR_PLANE_RUN / SFX_Moteur/Avion_Run.wav。",
+      "edit_tip": "换声：clone TSoundDescriptor（要换音频再 clone TheSoundStream 改 FileName 成已存在的 GameData:/Assets/Sons/.../*.wav，实际 .ess 在 VFS）；或只把 clone 算子的 RunSound 指向现成描述符（共享音频但不改别人）。不要改共享的 #18466（影响 #59491+#61397 = 113 个模板）或 #18492 的以为会生效（#114586 无主）。Settings_Identifier 与文件名常不一致（#74517 用 MOTOR_JEEP_RUN 播放 Apache 声；#62922 用 MOTOR_CHAR_LOURD_RUN + aav 文件；#61397 用 abrams 循环声）——要换听感靠 TheSoundStream，不要只改标签。必须指向 TSoundDescriptor；放 TSoundHappening 或 TSoundStream 是类型错误（schema 期望 TSoundDescriptor）。"
+    },
+    {
+      "name": "IdleAndStopSound",
+      "type": "ObjectReference",
+      "meaning": "待机/停止声：ObjectReference 直接指向 TSoundDescriptor。12/16 填、8 个不同描述符：#18476 ×3（#58998/#59137/#59317，vehicle_loop_engine_idle.wav）、#18462 ×2（#59203/#62922，engine_shutdown_0.wav）、#18458 ×2（#59385/#62682，engine_shutdown_0.wav）、#18465（#59043，engine_shutdown_0.wav）、#18468（#59491，engine_shutdown_m1_abrams.wav）、#18470（#61397，engine_shutdown_challenger2.wav）、#18486（#59726，GE_Jeep_IdleAndStop.wav）、#18490（#74517，AOW_SFX_Us_Apache_Moteur_a.wav）。缺省 4 个：#73859、#77136、#114586、#94264。",
+      "typical": "12/16。多数为“停机/怠速”声：除 #18476 是 vehicle_loop_engine_idle.wav 外，其余多为 engine_shutdown_*；但不要被字段名限制成“只 idling”——名字含 Stop，预期在停步过渡也响（未测）。共享：#18476 影响 3 个算子/359 个模板；#18462 2 个/76；#18458 2 个/219。",
+      "edit_tip": "换声同 RunSound：clone 描述符（或只改 clone 指针）；若换文件 clone TheSoundStream。#18458/#18462/#18465 三个描述符共用 stream #18459（engine_shutdown_0.wav），改 stream 会三家一起变。缺省的 4 个对象中 #73859 连 IdleAndStopTime=-1.0、#77136/#114586 无时间字段、#94264 有 time=1.0 却没有本字段——缺省不等于同一状态；删掉字段是否等于静音/回退未测（MS-T8）。"
+    },
+    {
+      "name": "IdleAndStopTime",
+      "type": "Float32",
+      "meaning": "“待机与停止时间”：预期控制待机/停止声的过渡时间（秒？未说明）或在待机/停步后多久切声/淡出。14/16 填。13 个 1.0 + 1 个 -1.0（#73859）；缺省 #77136、#114586。与 IdleAndStopSound 不是一一同填：12 个有 IdleAndStopSound 的算子全是 1.0；#94264 无 IdleAndStopSound 却有 1.0；#73859 两个声音字段都无且本字段=-1.0。",
+      "typical": "1.0 ×13；-1.0 ×1（仅 #73859，32 艘船、无 RunSound/IdleAndStopSound）；缺省 ×2（#77136、#114586，固定翼喷气/螺旋桨）。",
+      "edit_tip": "普通车辆照 1.0；-1.0 很可能是“关闭/无待机”的哨兵（#73859 同时两个声指针都无），但未实测，不要随便给有 idle 声的算子写 -1。时间单位也未知（秒 vs 秒的倍数）。改前 clone；测法 MS-T4。"
+    },
+    {
+      "name": "FakeDoppler",
+      "type": "Bool",
+      "meaning": "“人工多普勒”开关（schema 直译“假多普勒”）：预期用人工/近似的频率偏移模拟高速物体掠过时的多普勒音高变化。16 个中只有 #77136=True；其余 15 个整个字段缺省（没有显式 False）。全库只有本类声明 FakeDoppler（对 375 类 1,996 属性名扫描的 0 反例），与 #77136 是 279 个固定翼喷气机模板、并且同对象带 Camera，高度指向“喷气机专用多普勒”。具体算法、是否必须配 Camera、与引擎真实 3D 多普勒是否叠加均未知。",
+      "typical": "仅 #77136（279 模板 / 279 个固定翼单位，如 A-10、CF-18、AV-8B）为 True；WSD 的 KJ2000/J-20 喷气机样例也写 FakeDoppler=True；其余 15 个对象无该字段。",
+      "edit_tip": "只给喷气机类模板用；从 #77136 clone 或照 WSD 写。不要给 #74517 直升机、#59203 坦克等照加（MS-T6 未跑）。缺失与显式 False 是否等价未知；与 Camera 成对出现（#77136），要加最好同时保留 Camera。"
+    },
+    {
+      "name": "Camera",
+      "type": "TransTableReference",
+      "meaning": "相机/场景 TRAN 引用（不是 ObjectReference）。16 个中只有 #77136 写 TRAN[3] DefaultWorld；其余 15 个缺省。全库有多个类叫 Camera 的字段（TWreckageAndLodSelector #58999、TLodSelector #94256、TDepictionMissileSelector、TCosmeticSkeletalAnimationOperatorDesc、TLabel* 等），本类的引用与 #77136 的 FakeDoppler 成对出现，推测是计算人工多普勒时使用的相机/观察者上下文；WSD 文本把同一字段写成 $/M3D/Scene/CameraPrincipale。",
+      "typical": "1/16：仅 #77136=TRAN[3] DefaultWorld（WSD 写法 $/M3D/Scene/CameraPrincipale）；其余 15 个无字段。与 TWreckageAndLodSelector #58999、TLodSelector #94256 等默认值同。",
+      "edit_tip": "照抄 TRAN[3] DefaultWorld；不要写成 ObjectReference 或字符串。按 WSD 文本写 $/M3D/Scene/CameraPrincipale 与编译库 TRAN[3] DefaultWorld 是否等价未测（TCosmeticSkeletalAnimationOperatorDesc 档案也记录了同款两种写法）。仅在 #77136 出现、与 FakeDoppler 同时缺省/同时出现；改它是否影响多普勒未测（MS-T6）。"
+    }
+  ],
+  "instance_stats": {
+    "objects": 16,
+    "object_ids": [
+      58998,
+      59043,
+      59137,
+      59203,
+      59317,
+      59385,
+      59491,
+      59726,
+      61397,
+      62682,
+      62922,
+      73859,
+      74517,
+      77136,
+      94264,
+      114586
+    ],
+    "object_id_range": "58998–114586",
+    "declared_properties": 10,
+    "declared_property_names": [
+      "RunInFadeVelocity",
+      "RunOutFadeVelocity",
+      "RunOutPitchToGo",
+      "RunOutPitchVelocity",
+      "IdleAndStopOutFadeVelocity",
+      "RunSound",
+      "IdleAndStopSound",
+      "IdleAndStopTime",
+      "FakeDoppler",
+      "Camera"
+    ],
+    "objects_with_debug_name": 0,
+    "placements": 1833,
+    "distinct_templates": 1833,
+    "distinct_owner_classes": {
+      "TDepictionTemplate": 1833
+    },
+    "templates_with_direct_unit": 1832,
+    "orphan_templates": [
+      114918
+    ],
+    "orphan_template_operator_position": "Operators[2]",
+    "incoming_paths": "TDepictionTemplate.Operators[i]（100%）",
+    "operator_count_per_template": {
+      "1": 1833
+    },
+    "template_selector_classes": {
+      "TWreckageAndLodSelector": 1829,
+      "TDebugDepictionSelector": 4
+    },
+    "debug_selector_templates": {
+      "113414": 59726,
+      "55675": 74517,
+      "56177": 74517,
+      "81340": 94264
+    },
+    "templates_without_actions": [
+      81340
+    ],
+    "template_property_fill": {
+      "DepictionAlternatives": 1833,
+      "Operators": 1833,
+      "Selector": 1833,
+      "Actions": 1832,
+      "SubDepictions": 678,
+      "Constants": 41,
+      "SubDepictionGenerators": 389
+    },
+    "depiction_alternatives_total": 10973,
+    "templates_by_depiction_alternatives_count": {
+      "6": 1828,
+      "1": 5
+    },
+    "templates_with_single_depiction_alternative": [
+      113414,
+      55675,
+      56177,
+      114918,
+      81340
+    ],
+    "descriptors_with_DisabledOperators": 9140,
+    "disabled_operator_token_occurrences": 123056,
+    "disabled_operator_tokens_distinct": 20,
+    "operator_list_length_distribution": {
+      "1": 1,
+      "3": 98,
+      "4": 95,
+      "5": 40,
+      "6": 138,
+      "7": 601,
+      "8": 431,
+      "9": 307,
+      "10": 102,
+      "11": 13,
+      "12": 3,
+      "13": 2,
+      "15": 1,
+      "19": 1
+    },
+    "total_operator_items_in_these_templates": 13380,
+    "property_fill_objects": {
+      "RunInFadeVelocity": 16,
+      "RunOutFadeVelocity": 16,
+      "RunOutPitchToGo": 16,
+      "RunOutPitchVelocity": 16,
+      "IdleAndStopOutFadeVelocity": 16,
+      "RunSound": 15,
+      "IdleAndStopSound": 12,
+      "IdleAndStopTime": 14,
+      "FakeDoppler": 1,
+      "Camera": 1
+    },
+    "value_distribution": {
+      "RunInFadeVelocity": {
+        "2.0": 16
+      },
+      "RunOutFadeVelocity": {
+        "4.0": 14,
+        "5.0": 2
+      },
+      "RunOutPitchToGo": {
+        "0.8": 16
+      },
+      "RunOutPitchVelocity": {
+        "0.4": 16
+      },
+      "IdleAndStopOutFadeVelocity": {
+        "2.0": 16
+      },
+      "IdleAndStopTime": {
+        "1.0": 13,
+        "-1.0": 1,
+        "<absent>": 2
+      },
+      "FakeDoppler": {
+        "True": 1,
+        "<absent>": 15
+      },
+      "Camera": {
+        "TRAN[3] DefaultWorld": 1,
+        "<absent>": 15
+      },
+      "RunSound": {
+        "edges": 15,
+        "distinct_descriptors": 14,
+        "absent_objects": [
+          73859
+        ],
+        "shared_descriptor_18466": [
+          59491,
+          61397
+        ]
+      },
+      "IdleAndStopSound": {
+        "edges": 12,
+        "distinct_descriptors": 8,
+        "absent_objects": [
+          73859,
+          77136,
+          114586,
+          94264
+        ],
+        "shared": {
+          "18476": [
+            58998,
+            59137,
+            59317
+          ],
+          "18462": [
+            59203,
+            62922
+          ],
+          "18458": [
+            59385,
+            62682
+          ]
+        }
+      }
+    },
+    "object_template_counts": {
+      "58998": 74,
+      "59043": 365,
+      "59137": 226,
+      "59203": 51,
+      "59317": 59,
+      "59385": 206,
+      "59491": 38,
+      "59726": 126,
+      "61397": 75,
+      "62682": 13,
+      "62922": 25,
+      "73859": 32,
+      "74517": 263,
+      "77136": 279,
+      "94264": 1,
+      "114586": 0
+    },
+    "object_direct_unit_counts": {
+      "58998": 74,
+      "59043": 365,
+      "59137": 226,
+      "59203": 51,
+      "59317": 59,
+      "59385": 206,
+      "59491": 38,
+      "59726": 126,
+      "61397": 75,
+      "62682": 13,
+      "62922": 25,
+      "73859": 32,
+      "74517": 262,
+      "77136": 279,
+      "94264": 372,
+      "114586": 0
+    },
+    "object_graph_reachable_unit_counts": {
+      "58998": 106,
+      "59043": 486,
+      "59137": 546,
+      "59203": 102,
+      "59317": 152,
+      "59385": 416,
+      "59491": 40,
+      "59726": 181,
+      "61397": 87,
+      "62682": 26,
+      "62922": 38,
+      "73859": 1084,
+      "74517": 561,
+      "77136": 279,
+      "94264": 372,
+      "114586": 0
+    },
+    "object_operator_positions": {
+      "58998": {
+        "5": 4,
+        "6": 43,
+        "7": 27
+      },
+      "59043": {
+        "5": 2,
+        "6": 151,
+        "7": 209,
+        "8": 3
+      },
+      "59137": {
+        "5": 63,
+        "6": 142,
+        "7": 20,
+        "8": 1
+      },
+      "59203": {
+        "6": 34,
+        "7": 17
+      },
+      "59317": {
+        "5": 12,
+        "6": 42,
+        "7": 5
+      },
+      "59385": {
+        "5": 11,
+        "6": 142,
+        "7": 46,
+        "8": 7
+      },
+      "59491": {
+        "7": 22,
+        "8": 16
+      },
+      "59726": {
+        "5": 36,
+        "6": 87,
+        "7": 3
+      },
+      "61397": {
+        "6": 2,
+        "7": 73
+      },
+      "62682": {
+        "6": 13
+      },
+      "62922": {
+        "6": 25
+      },
+      "73859": {
+        "1": 32
+      },
+      "74517": {
+        "1": 159,
+        "2": 103,
+        "3": 1
+      },
+      "77136": {
+        "6": 235,
+        "7": 44
+      },
+      "94264": {
+        "0": 1
+      },
+      "114586": {}
+    },
+    "operator_position_totals": {
+      "0": 1,
+      "1": 191,
+      "2": 103,
+      "3": 1,
+      "5": 128,
+      "6": 916,
+      "7": 466,
+      "8": 27
+    },
+    "unit_coverage": {
+      "units_total": 2204,
+      "direct_units": 2203,
+      "direct_missing": [
+        19900
+      ],
+      "direct_missing_name": "Unit_Strop_2",
+      "appearance_lane_units": 1831,
+      "groupe_combat_lane_units": 372,
+      "appearance_groupe_combat_overlap": 0,
+      "graph_reachable_units": 2204,
+      "note": "direct = 从该单位自己的 Modules['ApparenceModel'] 链或 Modules['GroupeCombat'] 链出发可到本类算子；graph = 对全部 ObjectReference 做 BFS（会把 TTransportableModuleDescriptor 运输链的远端单位也算进去，例如 #73859 通过 LCM_8/Type_068_Yuqing 从 32 放大到 1,084）。旧口径 all-reachable 对应 graph，不是直接覆盖。"
+    },
+    "unit_routes": {
+      "apparence_model": {
+        "units": 1831,
+        "templates": 1831,
+        "carriers": 1831,
+        "operators": 14,
+        "note": "除 #94264 以外的 14 个有模板对象；模板与直接单位 1:1。所有 1,831 个直接单位恰好 1 个本类算子；运输链不计。"
+      },
+      "groupe_combat_group_depiction": {
+        "units": 372,
+        "templates": 1,
+        "template": 81340,
+        "carrier": 59219,
+        "weapon_model_holders": 372,
+        "operator": 94264,
+        "note": "372 个 TWeaponModelHolder.GroupDepiction 都指向同 carrier #59219 → template #81340 → Operators[0] #94264；这些单位的 ApparenceModel 链没有本类算子。"
+      },
+      "orphan": {
+        "carrier": 114917,
+        "template": 114918,
+        "operator": 74517,
+        "operator_position": "Operators[2]",
+        "operators": [
+          58991,
+          74559,
+          74517,
+          74534
+        ],
+        "note": "carrier #114917 无入边 → template #114918 0 单位可达，但计入 1,833 模板与 #74517 的 263。"
+      }
+    },
+    "unit_moving_type_legend": {
+      "1": "步兵",
+      "2": "轮式重",
+      "3": "轮式轻",
+      "5": "履带",
+      "6": "空中",
+      "7": "两栖轮",
+      "8": "两栖履",
+      "9": "舰船"
+    },
+    "unit_moving_type_by_operator": {
+      "58998": {
+        "3": 51,
+        "7": 23
+      },
+      "59043": {
+        "5": 285,
+        "8": 80
+      },
+      "59137": {
+        "2": 45,
+        "3": 95,
+        "7": 80,
+        "8": 5,
+        "5": 1
+      },
+      "59203": {
+        "5": 34,
+        "8": 17
+      },
+      "59317": {
+        "3": 31,
+        "7": 24,
+        "2": 4
+      },
+      "59385": {
+        "5": 61,
+        "8": 145
+      },
+      "59491": {
+        "5": 38
+      },
+      "59726": {
+        "3": 112,
+        "7": 14
+      },
+      "61397": {
+        "5": 74,
+        "8": 1
+      },
+      "62682": {
+        "5": 9,
+        "7": 2,
+        "8": 2
+      },
+      "62922": {
+        "5": 14,
+        "8": 8,
+        "3": 3
+      },
+      "73859": {
+        "9": 32
+      },
+      "74517": {
+        "6": 262
+      },
+      "77136": {
+        "6": 279
+      },
+      "94264": {
+        "1": 372
+      },
+      "114586": {}
+    },
+    "sound_layer": {
+      "run_sound_edges": 15,
+      "run_sound_distinct_descriptors": 14,
+      "idle_sound_edges": 12,
+      "idle_sound_distinct_descriptors": 8,
+      "distinct_descriptors": 22,
+      "descriptor_incoming_edges_total": 27,
+      "descriptor_incoming_edges_all_from_this_class": true,
+      "descriptors_with_SoundSettingsForLoading": 0,
+      "descriptors_with_UseSpecialLoop": 0,
+      "descriptors_fields_filled": "22/22 Settings_Identifier + TheSoundStream（仅此两项）",
+      "distinct_streams": 20,
+      "distinct_file_names": 20,
+      "shared_streams": {
+        "18459": {
+          "file": "GameData:/Assets/Sons/SFX_Deplacement/engine_shutdown_0.wav",
+          "descriptors": [
+            18458,
+            18462,
+            18465
+          ]
+        }
+      },
+      "vfs_ess_hits": "22/22",
+      "settings_identifier_distribution": {
+        "MOTOR_CHAR_LOURD_RUN": 4,
+        "MOTOR_CHAR_LOURD_IDDLE": 3,
+        "MOTOR_CHAR_MOYEN_RUN": 4,
+        "MOTOR_CHAR_MOYEN_IDDLE": 2,
+        "MOTOR_CHAR_LEGER_RUN": 1,
+        "MOTOR_CHAR_LEGER_IDDLE": 1,
+        "MOTOR_JEEP_RUN": 2,
+        "MOTOR_JEEP_IDDLE": 2,
+        "MOTOR_PLANE_RUN": 1,
+        "MOTOR_PLANEREACTOR_RUN": 1,
+        "MOTOR_INFANTERIE_RUN": 1
+      },
+      "note": "22 个描述符的入边合计 27 条（Run 15 + Idle 12），全部来自本类，没有其它 owner；SoundSettingsForLoading、UseSpecialLoop 均 0/22。"
+    },
+    "run_sound_by_operator": {
+      "58998": {
+        "descriptor": 18482,
+        "settings": "MOTOR_CHAR_MOYEN_RUN",
+        "file": "GameData:/Assets/Sons/SFX_Deplacement/vehicle_loop_move_wheeled_heavy.wav",
+        "stream": 18483
+      },
+      "59043": {
+        "descriptor": 18463,
+        "settings": "MOTOR_CHAR_LOURD_RUN",
+        "file": "GameData:/Assets/Sons/SFX_Deplacement/vehicle_loop_move_heavy_track.wav",
+        "stream": 18464
+      },
+      "59137": {
+        "descriptor": 18480,
+        "settings": "MOTOR_CHAR_MOYEN_RUN",
+        "file": "GameData:/Assets/Sons/SFX_Deplacement/vehicle_loop_move_wheeled_light.wav",
+        "stream": 18481
+      },
+      "59203": {
+        "descriptor": 18460,
+        "settings": "MOTOR_CHAR_MOYEN_RUN",
+        "file": "GameData:/Assets/Sons/SFX_Deplacement/vehicle_loop_move_medium_track.wav",
+        "stream": 18461
+      },
+      "59317": {
+        "descriptor": 18478,
+        "settings": "MOTOR_CHAR_MOYEN_RUN",
+        "file": "GameData:/Assets/Sons/SFX_Deplacement/vehicle_loop_move_wheeled_medium.wav",
+        "stream": 18479
+      },
+      "59385": {
+        "descriptor": 18456,
+        "settings": "MOTOR_CHAR_LEGER_RUN",
+        "file": "GameData:/Assets/Sons/SFX_Deplacement/vehicle_loop_move_light_track.wav",
+        "stream": 18457
+      },
+      "59491": {
+        "descriptor": 18466,
+        "settings": "MOTOR_CHAR_LOURD_RUN",
+        "file": "GameData:/Assets/Sons/SFX_Deplacement/vehicle_loop_move_abrams.wav",
+        "stream": 18467
+      },
+      "59726": {
+        "descriptor": 18484,
+        "settings": "MOTOR_JEEP_RUN",
+        "file": "GameData:/Assets/Sons/SFX_Moteur/GE_Jeep_Run.wav",
+        "stream": 18485
+      },
+      "61397": {
+        "descriptor": 18466,
+        "settings": "MOTOR_CHAR_LOURD_RUN",
+        "file": "GameData:/Assets/Sons/SFX_Deplacement/vehicle_loop_move_abrams.wav",
+        "stream": 18467
+      },
+      "62682": {
+        "descriptor": 18472,
+        "settings": "MOTOR_CHAR_LOURD_RUN",
+        "file": "GameData:/Assets/Sons/SFX_Deplacement/vehicle_loop_move_bradley.wav",
+        "stream": 18473
+      },
+      "62922": {
+        "descriptor": 18474,
+        "settings": "MOTOR_CHAR_LOURD_RUN",
+        "file": "GameData:/Assets/Sons/SFX_Deplacement/vehicle_loop_move_aav.wav",
+        "stream": 18475
+      },
+      "73859": null,
+      "74517": {
+        "descriptor": 18488,
+        "settings": "MOTOR_JEEP_RUN",
+        "file": "GameData:/Assets/Sons/SFX_Deplacement/AOW_SFX_Us_Apache_Moteur_Loop_03.wav",
+        "stream": 18489
+      },
+      "77136": {
+        "descriptor": 18496,
+        "settings": "MOTOR_PLANEREACTOR_RUN",
+        "file": "GameData:/Assets/Sons/SFX_Moteur/Avion_Reaction_Run_Loud_2.wav",
+        "stream": 18497
+      },
+      "94264": {
+        "descriptor": 18500,
+        "settings": "MOTOR_INFANTERIE_RUN",
+        "file": "GameData:/Assets/Sons/SFX_Moteur/Infanterie_Run.wav",
+        "stream": 18501
+      },
+      "114586": {
+        "descriptor": 18492,
+        "settings": "MOTOR_PLANE_RUN",
+        "file": "GameData:/Assets/Sons/SFX_Moteur/Avion_Run.wav",
+        "stream": 18493
+      }
+    },
+    "idle_sound_by_operator": {
+      "58998": {
+        "descriptor": 18476,
+        "settings": "MOTOR_CHAR_MOYEN_IDDLE",
+        "file": "GameData:/Assets/Sons/SFX_Deplacement/vehicle_loop_engine_idle.wav",
+        "stream": 18477
+      },
+      "59043": {
+        "descriptor": 18465,
+        "settings": "MOTOR_CHAR_LOURD_IDDLE",
+        "file": "GameData:/Assets/Sons/SFX_Deplacement/engine_shutdown_0.wav",
+        "stream": 18459
+      },
+      "59137": {
+        "descriptor": 18476,
+        "settings": "MOTOR_CHAR_MOYEN_IDDLE",
+        "file": "GameData:/Assets/Sons/SFX_Deplacement/vehicle_loop_engine_idle.wav",
+        "stream": 18477
+      },
+      "59203": {
+        "descriptor": 18462,
+        "settings": "MOTOR_CHAR_MOYEN_IDDLE",
+        "file": "GameData:/Assets/Sons/SFX_Deplacement/engine_shutdown_0.wav",
+        "stream": 18459
+      },
+      "59317": {
+        "descriptor": 18476,
+        "settings": "MOTOR_CHAR_MOYEN_IDDLE",
+        "file": "GameData:/Assets/Sons/SFX_Deplacement/vehicle_loop_engine_idle.wav",
+        "stream": 18477
+      },
+      "59385": {
+        "descriptor": 18458,
+        "settings": "MOTOR_CHAR_LEGER_IDDLE",
+        "file": "GameData:/Assets/Sons/SFX_Deplacement/engine_shutdown_0.wav",
+        "stream": 18459
+      },
+      "59491": {
+        "descriptor": 18468,
+        "settings": "MOTOR_CHAR_LOURD_IDDLE",
+        "file": "GameData:/Assets/Sons/SFX_Deplacement/engine_shutdown_m1_abrams.wav",
+        "stream": 18469
+      },
+      "59726": {
+        "descriptor": 18486,
+        "settings": "MOTOR_JEEP_IDDLE",
+        "file": "GameData:/Assets/Sons/SFX_Moteur/GE_Jeep_IdleAndStop.wav",
+        "stream": 18487
+      },
+      "61397": {
+        "descriptor": 18470,
+        "settings": "MOTOR_CHAR_LOURD_IDDLE",
+        "file": "GameData:/Assets/Sons/SFX_Deplacement/engine_shutdown_challenger2.wav",
+        "stream": 18471
+      },
+      "62682": {
+        "descriptor": 18458,
+        "settings": "MOTOR_CHAR_LEGER_IDDLE",
+        "file": "GameData:/Assets/Sons/SFX_Deplacement/engine_shutdown_0.wav",
+        "stream": 18459
+      },
+      "62922": {
+        "descriptor": 18462,
+        "settings": "MOTOR_CHAR_MOYEN_IDDLE",
+        "file": "GameData:/Assets/Sons/SFX_Deplacement/engine_shutdown_0.wav",
+        "stream": 18459
+      },
+      "73859": null,
+      "74517": {
+        "descriptor": 18490,
+        "settings": "MOTOR_JEEP_IDDLE",
+        "file": "GameData:/Assets/Sons/SFX_Deplacement/AOW_SFX_Us_Apache_Moteur_a.wav",
+        "stream": 18491
+      },
+      "77136": null,
+      "94264": null,
+      "114586": null
+    },
+    "sound_sharing": {
+      "run_sound": {
+        "18466": [
+          59491,
+          61397
+        ]
+      },
+      "idle_sound": {
+        "18476": [
+          58998,
+          59137,
+          59317
+        ],
+        "18462": [
+          59203,
+          62922
+        ],
+        "18458": [
+          59385,
+          62682
+        ]
+      },
+      "shared_stream": {
+        "18459": [
+          18458,
+          18462,
+          18465
+        ]
+      },
+      "template_impact_of_shared_sounds": {
+        "18466": 113,
+        "18476": 359,
+        "18462": 76,
+        "18458": 219
+      },
+      "note": "template_impact = 引用该 sound descriptor 的所有算子所覆盖的模板数之和（Run 15 条中仅 #18466 重复；Idle 12 条中 #18476/#18462/#18458 重复）。"
+    },
+    "t34": {
+      "unit": 19914,
+      "name": "Unit_T34_85M",
+      "app_module": 28611,
+      "carrier": 41578,
+      "template": 53658,
+      "operators_len": 8,
+      "operator": 59203,
+      "operator_index": 7,
+      "template_direct_units": 1,
+      "operator_templates": 51,
+      "selector": "TWreckageAndLodSelector #58999",
+      "run_sound": 18460,
+      "run_file": "GameData:/Assets/Sons/SFX_Deplacement/vehicle_loop_move_medium_track.wav",
+      "idle_sound": 18462,
+      "idle_file": "GameData:/Assets/Sons/SFX_Deplacement/engine_shutdown_0.wav",
+      "idle_time": 1.0,
+      "run_out_fade_velocity": 4.0,
+      "t34_family": {
+        "19913": {
+          "name": "Unit_T34B",
+          "template": 53653
+        },
+        "19914": {
+          "name": "Unit_T34_85M",
+          "template": 53658
+        },
+        "19915": {
+          "name": "Unit_T34_85M1",
+          "template": 53663
+        },
+        "19992": {
+          "name": "Unit_T_34_NK",
+          "template": 54050
+        },
+        "19993": {
+          "name": "Unit_T_34_URSS",
+          "template": 54055
+        }
+      },
+      "note": "5 个 T-34 家族单位都经各自 ApparenceModel → carrier → template → Operators[7] → #59203；模板分别被 2/1/2/2/3 个单位（all-graph 口径）使用，但 operator 是共享的 51 模板。"
+    },
+    "rtti": [
+      "TCosmeticMovementSoundOperatorDesc（archive/shelved/reverse_engineering/re_rtti.txt:9794）",
+      "TCosmeticMovementSoundOperator（runtime，re_rtti.txt:9795）"
+    ],
+    "cross_checks": {
+      "schema_reference_agrees": true,
+      "all_16_prop_sets_subset_of_declared": true,
+      "no_unknown_props": true,
+      "incoming_only_from_one_class": true,
+      "sound_descriptors_all_owned_only_by_this_class": true,
+      "all_22_ess_in_vfs": true,
+      "t34_chain_from_guide_and_old_doc_agrees": true
+    }
+  },
+  "relations": {
+    "references": [
+      "TSoundDescriptor ← RunSound（15 条边 → 14 个不同描述符）；→ IdleAndStopSound（12 条边 → 8 个不同描述符）；两者合计 22 个不同 TSoundDescriptor、27 条边，22 个描述符的全部入边只来自本类",
+      "TSoundStream ← TSoundDescriptor.TheSoundStream（22 个描述符 → 20 个不同 stream / 20 个不同 FileName；#18459 被 #18458/#18462/#18465 三个描述符共用）",
+      "Camera：TransTableReference → TRAN[3] DefaultWorld（只有 #77136）；不是 ObjectReference",
+      "没有到玩法对象的引用：不引用 TAmmunition / TWeaponManagerModuleDescriptor / TMouvementHandler* / TUniteBehaviourDescriptor / TDepictionDescriptor（全部 ObjectReference 扫描确认）"
+    ],
+    "referenced_by": [
+      "TDepictionTemplate.Operators —— 1,833 条边 / 1,833 个不同模板；每个模板恰好 1 条本类引用；在 Operators[i] 的 i=0..8；100% 的入边，没有其它类或字段引用",
+      "上游（不是直接入边）：TTimelyReceiverFactoryCarrier.DepictionTemplate ← 1,833 个 carrier/模板；carrier 的入引用 = TApparenceModelModuleDescriptor.Depiction 1,831 条（1,831 个 app 单位）+ TWeaponModelHolder.GroupDepiction 372 条（全指 #59219 → #81340）；另有 1 个无入引用的 carrier #114917（→ #114918）",
+      "TApparenceModelModuleDescriptor → TTimelyReceiverFactoryCarrier → TDepictionTemplate → 本类：1,831 个直接单位、14 个对象；步兵的 TWeaponModelHolder.GroupDepiction → #59219 → #81340 → #94264：372 个单位；两路 0 重叠 → 2,203/2,204 个单位直接覆盖",
+      "TUniteBehaviourDescriptor：全字段无 Sound 引用，未引用本类（仅作对照：它的 AnimationFastAccessor 是另一条行为侧链，不在这里）",
+      "TMouvementHandlerLandVehicleDescriptor：全字段无 Sound 引用，未引用本类（移动速度/加减速/转向侧与移动音频之间没有 NDF 指针）"
+    ],
+    "in_t34": "Unit_T34_85M #19914 → Modules['ApparenceModel'] TApparenceModelModuleDescriptor #28611 → Depiction TTimelyReceiverFactoryCarrier #41578 → DepictionTemplate TDepictionTemplate #53658（8 个 Operators）→ Operators[7] TCosmeticMovementSoundOperatorDesc #59203。 #59203 的 RunSound=#18460（MOTOR_CHAR_MOYEN_RUN → TSoundStream #18461 → GameData:/Assets/Sons/SFX_Deplacement/vehicle_loop_move_medium_track.wav）、IdleAndStopSound=#18462（MOTOR_CHAR_MOYEN_IDDLE → #18459 → engine_shutdown_0.wav）、IdleAndStopTime=1.0、RunInFadeVelocity=2.0、RunOutFadeVelocity=4.0、RunOutPitchToGo=0.8、RunOutPitchVelocity=0.4、IdleAndStopOutFadeVelocity=2.0；无 FakeDoppler/Camera。模板 #53658 只被 T-34-85M 使用，但算子 #59203 被 51 个模板共用（51 个直接单位）。T-34 家族另 4 单位：T-34B #19913→#53653；T-34-85M1 #19915→#53663；T-34 NK #19992→#54050；T-34 URSS #19993→#54055，全部同样在 Operators[7] 用 #59203。"
+  },
+  "pitfalls": [
+    "不是模块，没有 OperatorId：本类是 TDepictionTemplate.Operators 里的 ObjectReference 列表项（16 个都没有 ClassNameForDebug、没有 OperatorId/Tag/字符串绑定键）；不要用炮塔类那套「Tag=OperatorId」去找它，也不能按名字在 DisabledOperators 里禁用它（全库 20 个 token 中无任何 sound 名）。",
+    "共享很重，改前必须 clone：模板数 #59043 365、#77136 279、#74517 263、#59137 226、#59385 206、#59726 126、#61397 75、#58998 74、#59317 59、#59203 51、#59491 38、#73859 32、#62922 25、#62682 13；#94264 只有 1 个模板但经 carrier #59219 被 372 个步兵共享。直接改原对象会波及全部引用它的模板/单位。",
+    "clone 算子还不算完：改完 clone 后必须把 TDepictionTemplate.Operators[i] 的对应 ObjectReference 指向 clone；对 #94264 这样的共享模板还要 clone template/carrier（#81340/#59219）并改 TWeaponModelHolder.GroupDepiction，只 clone 对象不会生效。",
+    "模板基本 1:1，但不是单位锁定：#19914 的模板 #53658 只被 T-34-85M 用（模板私有），所以「clone #59203 + 改 #53658.Operators[7]」只影响 T-34-85M；相反 #81340 模板-单位是 1:372，不能套用。",
+    "别把 all-reachable 当直接覆盖：对全部 ObjectReference BFS 会走 TTransportableModuleDescriptor 的运输链，#73859 32→1,084、#74517 262→561、#59137 226→546 等；直接口径是 1,831 app + 372 group = 2,203/2,204（唯一缺 Unit_Strop_2 #19900）。",
+    "声音描述符有共享：#18466（RunSound，#59491+#61397 → 113 个模板）、#18476（Idle，#58998+#59137+#59317 → 359）、#18462（#59203+#62922 → 76）、#18458（#59385+#62682 → 219）；#18492 只被无主的 #114586 用。改这些原描述符前先 clone。",
+    "TSoundStream 也有共享：#18459（engine_shutdown_0.wav）被 #18458/#18462/#18465 三个待机描述符共用（影响 #59385/#62682/#59203/#62922/#59043 共 5 个算子、660 个模板）；换文件要 clone stream，不要改 #18459。",
+    "RunSound/IdleAndStopSound 必须是 TSoundDescriptor 指针：不是 TSoundHappening、不是 TSoundDescriptorList。全 22 个描述符都没有 SoundSettingsForLoading、UseSpecialLoop，只有 Settings_Identifier + TheSoundStream；不要以为能从这里改 Volume/3D 衰减（TSoundDescriptor 深档说运动桶 22 个全无 settings）。",
+    "Settings_Identifier 是标签不是听感：#74517 的 RunSound 写 MOTOR_JEEP_RUN 但播 Apache 声音；#74517 的 idle 写 MOTOR_JEEP_IDDLE 播 Apache；#62922 写 MOTOR_CHAR_LOURD_RUN 播 aav 文件；#61397 复用 abrams 循环声。要换听感改描述符的 TheSoundStream.FileName 或指针，别只改字符串；其是否参与运行时查表未测。",
+    "音频文件是逻辑路径：22 个 FileName 都是 GameData:/Assets/Sons/.../*.wav，真实资源是 VFS 内 allplatforms\\sound\\assets\\sons\\sfx_deplacement|sfx_moteur\\*.ess（vfs_index 22/22 命中）；写错路径/自造新文件名（而没打包 .ess）预期无声，未测。其中 SFX_Moteur 的是 #59726（Jeep）、#114586、#77136、#94264；#74517 的 Apache 仍在 SFX_Deplacement，其余多数 SFX_Deplacement。",
+    "FakeDoppler 和 Camera 只在 #77136：16 个里仅 #77136 有 True / TRAN[3] DefaultWorld，其余 15 个字段缺省（没有显式 False）；直升机 #74517 没有，地面/步兵没有。给普通单位照加是未验证行为；Camera 是 TransTableReference，WSD 文本写 $/M3D/Scene/CameraPrincipale（与编译库 TRAN[3] DefaultWorld 是否等价未测）。",
+    "IdleAndStopTime 的 -1.0 只在 #73859（32 艘船，同时无 RunSound/IdleAndStopSound 两个指针）：很可能是“无待机声/关闭”的哨兵，但语义未测；不要给有 idle 声的算子写 -1。另有 #94264 有 time=1.0 却没有 IdleAndStopSound；#77136/#114586 两个字段都没有——缺失组合有 4 种，不要当同一件事。",
+    "#73859（32 艘船）是“无任何声音指针”的合法占位：它仍被 30 个 TWreckageAndLodSelector 模板使用（positions Operators[1]×32），RunSound 缺、IdleAndStopSound 缺、IdleAndStopTime=-1.0、其余 5 个 Float32 照写。删掉声音字段/删掉条目是否静音或回退未知（MS-T8）；不要以为每艘船都有引擎声。",
+    "#114586 是唯一 0 入边对象（16 个里 15 个被引）：它的 RunSound #18492（MOTOR_PLANE_RUN / Avion_Run.wav）也只被它引用，无任何模板/单位可达；改它、克隆它做试验都不会影响原版。",
+    "#114918 是唯一无单位模板的孤儿：carrier #114917 无入引用 → template #114918（4 个 Operators=[58991 SetToPose, 74559 Turret, 74517 MovementSound, 74534 RotorPorting]）→ 它在 #74517 的 263 个引用模板中占 1 个，因此 #74517 的 263 个模板只对应 262 个直接单位（差 1）；统计「被多少模板引用」和「覆盖多少单位」时会差 1。",
+    "入口/下标不能想当然：T-34 是 Operators[7]；#73859/#74517 是 Operators[1]–[3]，#94264 是唯一的 Operators[0]；其余分布 5/6/7/8。全库 1,833 个模板的 Operators 长度 1–19，按类找 operator；不要硬编码 [7]。",
+    "4 个模板用 TDebugDepictionSelector 而不是 TWreckageAndLodSelector：#113414→#59726、#55675/#56177→#74517、#81340→#94264；#81340 还是 1,833 个模板里唯一没有 Actions 的（它只有 1 个 DA + #94264）。改这些模板时不要假设有 6 档 LOD/Actions。",
+    "别拿外观算子去同步玩法数值：本类不改 Maxspeed/UnitMovingType/TempsDemiTour（在 TMouvementHandlerLandVehicleDescriptor）；反过来改移动处理器也不会换声音。想「更快就换更重引擎声」必须在模板侧单独处理。",
+    "有 3,342 个模板（5,175−1,833）没有本类算子，包括唯一缺声的 Unit_Strop_2 #19900（#53586 有 7 个 operators，没有 MovementSound）；给它们加算子（MS-T9）或加第二个 MovementSound（原版无先例）都未验证，别期待原版有回退。",
+    "先核共享再照抄：固定翼的 RunOutFadeVelocity=5.0、FakeDoppler、Camera 来自 #77136（279 模板）；重履带 #59043 是 365 模板、轻/中履带 #59385/#59203 分别是 206/51；想复制某类型的声音最好从同类的非共享副本或用现有 Operator 但重新 clone 其 sound 描述符。",
+    "测试别用纯数据结论冒充实机结论：本档所有运行期行为（淡入淡出单位、pitch 0.8、IdleAndStopTime=-1、FakeDoppler 是否真启用、低 LOD 是否静音）都是推测，tests 全部 not_run；上机前备份 NDF，并优先用模板私有的算子 clone（如 #53658.Operators[7]）避免波及 365 步。"
+  ],
+  "evidence": [
+    "schema_reference.json → TCosmeticMovementSoundOperatorDesc：objects=16；10 props：IdleAndStopOutFadeVelocity（16/16，sample 2.0）、RunInFadeVelocity（16/16，2.0）、RunOutFadeVelocity（16/16，4.0/5.0）、RunOutPitchToGo（16/16，0.800000011920929）、RunOutPitchVelocity（16/16，0.4000000059604645）、RunSound（15/16，-> TSoundDescriptor）、IdleAndStopTime（14/16，1.0/-1.0）、IdleAndStopSound（12/16，-> TSoundDescriptor）、Camera（1/16，TRAN DefaultWorld）、FakeDoppler（1/16，True）。本次用 core/ndf.py + core/ndf_explore.Model 全量重算，填充、样本和 16 个 object id 全一致。",
+    "对象全集（16）：58998、59043、59137、59203、59317、59385、59491、59726、61397、62682、62922、73859、74517、77136、94264、114586。16 个对象的所有实际属性都是这 10 个声明属性的子集（无额外/未知 prop），0 个有 ClassNameForDebug。",
+    "全库扫描（126,019 对象 / 375 类 / 1,996 属性）：指向这 16 个 id 的 ObjectReference 入边 = 1,833 条；owner 全是 TDepictionTemplate；路径全是 Operators[i]；涉及 1,833 个不同模板；每模板恰好 1 条本类引用（同模板无重复）。16 对象的入度：#58998 74、#59043 365、#59137 226、#59203 51、#59317 59、#59385 206、#59491 38、#59726 126、#61397 75、#62682 13、#62922 25、#73859 32、#74517 263、#77136 279、#94264 1、#114586 0。",
+    "Operators 下标：58998{5:4,6:43,7:27}，59043{5:2,6:151,7:209,8:3}，59137{5:63,6:142,7:20,8:1}，59203{6:34,7:17}，59317{5:12,6:42,7:5}，59385{5:11,6:142,7:46,8:7}，59491{7:22,8:16}，59726{5:36,6:87,7:3}，61397{6:2,7:73}，62682{6:13}，62922{6:25}，73859{1:32}，74517{1:159,2:103,3:1}，77136{6:235,7:44}，94264{0:1}，114586{}；合计 {0:1,1:191,2:103,3:1,5:128,6:916,7:466,8:27}。",
+    "模板上下文：1,833 个模板中 TWreckageAndLodSelector 1,829 + TDebugDepictionSelector 4（#113414→#59726、#55675/#56177→#74517、#81340→#94264）；Actions 1,832 有/1 无（唯一无 Actions 是 #81340）；SubDepictions 678、Constants 41、SubDepictionGenerators 389；Operators 长度分布 {1:1,3:98,4:95,5:40,6:138,7:601,8:431,9:307,10:102,11:13,12:3,13:2,15:1,19:1}，这些模板合计 13,380 个 Operators 项；1,833/5,175 模板 = 35.42%，1,833/14,168 Operators 项 = 12.94%，16/196 operator 对象 = 8.16%。",
+    "上游：1,833 个模板各被 1 个 TTimelyReceiverFactoryCarrier.DepictionTemplate 引用（1,833 个 carrier）。carrier 的入引用合计 2,203 条：TApparenceModelModuleDescriptor.Depiction 1,831 条 + TWeaponModelHolder.GroupDepiction 372 条（372 个 holder 全指 #59219 → template #81340）。另 carrier #114917 入引用 0 → template #114918（Operators = [58991 SetToPose, 74559 Turret, 74517 MovementSound, 74534 RotorPorting]），unit 可达 0。",
+    "单位可达性：2,204 个 TUniteAuSolDescriptor。限定入口的 direct 口径 = 从 Modules['ApparenceModel'] 或 Modules['GroupeCombat'] 递归：外观 1,831 个单位（1831 模板、14 个算子）+ 步兵组链 372 个单位（1 模板 #81340、#94264）→ 2,203 个，0 重叠；唯一没有本类算子的单位是 Unit_Strop_2 #19900（模板 #53586 的 7 个 Operators 是 SetToPose/Turret×2/StateDBWriter/ChassisPorting/Wheels/MovementFX）。全 ObjectReference BFS（all-reachable）能到 2,204 个；把运输链计入会使 #73859 32→1,084、#74517 262→561、#59137 226→546、#59043 365→486、#59385 206→416 等（例：Unit_2eme_REP #18648 → TTransportableModuleDescriptor #21001 → Unit_VLRA_Transport #20139 → #21121 → Unit_LCM_8 #20269 → #55385 → #73859）。",
+    "单位类型（direct 口径）的 UnitMovingType 分布：#58998 {3:51,7:23}；#59043 {5:285,8:80}；#59137 {2:45,3:95,7:80,8:5,5:1}；#59203 {5:34,8:17}；#59317 {3:31,7:24,2:4}；#59385 {5:61,8:145}；#59491 {5:38}；#59726 {3:112,7:14}；#61397 {5:74,8:1}；#62682 {5:9,7:2,8:2}；#62922 {5:14,8:8,3:3}；#73859 {9:32}；#74517 {6:262}；#77136 {6:279}；#94264 {1:372}；#114586 {}。对应车辆/航空/舰船全覆盖。",
+    "TSoundDescriptor 层：本类 RunSound 15 条边 → 14 个不同描述符；IdleAndStopSound 12 条 → 8 个不同；合计 27 条 → 22 个不同。反向查这 22 个描述符的全部入边：27 条、owner 全是 TCosmeticMovementSoundOperatorDesc（没有第二类）——它们不用于 TSoundHappening/TSoundDescriptorList/语音等。22/22 无 SoundSettingsForLoading、无 UseSpecialLoop，只有 Settings_Identifier + TheSoundStream。",
+    "22 个描述符 → 20 个不同 TSoundStream / 20 个不同 FileName：#18459（GameData:/Assets/Sons/SFX_Deplacement/engine_shutdown_0.wav）被 #18458/#18462/#18465 共用，其余 19 个 stream 各 1；22 条 FileName 转成 allplatforms\\sound\\assets\\sons\\...\\.ess 后，data/reports/vfs_index.json['files'] 22/22 命中。附：Settings_Identifier 11 种：LOURD_RUN 4 / LOURD_IDDLE 3 / MOYEN_RUN 4 / MOYEN_IDDLE 2 / LEGER_RUN 1 / LEGER_IDDLE 1 / JEEP_RUN 2 / JEEP_IDDLE 2 / PLANE_RUN 1 / PLANEREACTOR_RUN 1 / INFANTERIE_RUN 1。",
+    "T-34-85M 实测链：#19914 → Modules['ApparenceModel'] #28611 → Depiction #41578 → template #53658（8 operators：[58991,59082,58993,59334,59083,59042,58997,59203]）→ Operators[7] #59203。T-34-85M 模板只 1 个直接单位；#59203 共 51 模板，RunSound #18460 → stream #18461 → vehicle_loop_move_medium_track.wav，IdleAndStopSound #18462 → stream #18459 → engine_shutdown_0.wav，其余 Float32 = 2.0/4.0/0.8/0.4/2.0，IdleAndStopTime 1.0。T-34B #19913→#53653、T-34-85M1 #19915→#53663、T-34 NK #19992→#54050、T-34 URSS #19993→#54055 也都在 Operators[7] 用 #59203。",
+    "否定关系（防误接）：全库 1,996 个属性中，FakeDoppler 只声明在 TCosmeticMovementSoundOperatorDesc；`Sound` 字段不在 TUniteBehaviourDescriptor，也不在 TMouvementHandlerLandVehicleDescriptor；对 16 个 id 的入边只有 TDepictionTemplate.Operators。TUniteBehaviourDescriptor 的 AnimationFastAccessor、TWeaponManager/TurretDescriptor 等都与本类无指针关系（可参照 TCosmeticSkeletalAnimationOperatorDesc / TCosmeticTurretOperatorDesc 深档）。",
+    "模板的 DisabledOperators 共出现 20 个 token（physic_impact_effect、weapon_effet_tag1..4_physic_fire_effect、Chassis、Tracks、Wheels、chaleur1..3、radar、fx_deplacement、fx_deplacement_Amphibious、tourelle1..3/axe），没有 sound 相关名字；本类没有 OperatorId，因此不能按名字禁用（是否靠其它机制随 LOD 静音未测）。1,833 个模板共 10,973 个 DepictionDescriptor（1,828 个模板各 6 档 + 5 个单档模板：4 个 Debug + #114918）；其中 9,140 个描述符（=1,828×5，非 high 的五档）带 DisabledOperators，合计 123,056 条 token，均不含本类标识。",
+    "WSD 样本（mod 源，非编译库）：`archive/research/rd_mod-src/development/mod/model_sources/ztz99a_chi/source/units/XJU9_ZTZ_99A_CHI.unit.wsd:333–352` 的 `@object_48 TCosmeticMovementSoundOperatorDesc` 写 RunInFadeVelocity 2.0 / RunOutFadeVelocity 4.0 / RunOutPitchToGo 0.8 / RunOutPitchVelocity 0.4 / IdleAndStopOutFadeVelocity 2.0 / RunSound（MOTOR_CHAR_LOURD_RUN, vehicle_loop_move_heavy_track.wav）/ IdleAndStopSound（LOURD_IDDLE, engine_shutdown_0.wav）/ IdleAndStopTime 1.0（与本类 #59043 重履带算子的字段/取值完全同构）；`XJU9_KJ2000_CHI.unit.wsd:327–341` 的 `@object_49` 则写 RunOutFadeVelocity 5.0、RunSound（MOTOR_PLANEREACTOR_RUN, Avion_Reaction_Run_Loud_2.wav）、FakeDoppler=True、Camera=$/M3D/Scene/CameraPrincipale、没有 IdleAndStopSound/IdleAndStopTime（与 #77136 同构）；J-20 的 WSD 同样。",
+    "RTTI：archive/shelved/reverse_engineering/re_rtti.txt:9794–9795 同时有 `.?AVTCosmeticMovementSoundOperatorDesc@Eugen@@` 与 `.?AVTCosmeticMovementSoundOperator@Eugen@@`，证明存在运行时类；但没有属性偏移/反编译证据。旧工具：archive/shelved/docs/UNIT_PROPERTY_SCHEMA.md:210 记 16 / 2204 units / 10 props / share_optional；bigmek class_schema.json:202–214、component_audit.json:32516+ 有 10 字段类型与 zh_class=装饰移动音效操作符（直译名，不能作语义证据）。",
+    "社区检索（2026-12-21）：WGRD-Mod-Toolkit 文档 grep `MovementSound`/`MovementSoundOperator`/`RunInFadeVelocity`/`RunOutPitchToGo`/`FakeDoppler`/`IdleAndStopTime` 0 命中（visuals.md 的 Animation 节只讲 FileName 选 clip；effects.md 讲粒子）；rd_mod-src 的 docs 同样 0 命中（只有 WSD 实参）；web_search 4 组关键词无有效说明。也就是说字段语义没有社区文字可抄，只有字段名 + 原版值 + WSD 结构。"
+  ],
+  "sources": [
+    "docs/modules/DEEP_PLAN.md §2（深度档案格式、key_fields 覆盖全部声明属性）",
+    "data/reports/schema_reference.json → TCosmeticMovementSoundOperatorDesc（objects=16；10 props；填充/样本；本次全量重算一致）",
+    "data/reports/vfs_index.json → files（22 个运动声 .ess 全命中）；data/ndf/everything.ndfbin（126,019 对象 / 375 类；core/ndf.py + core/ndf_explore.Model 只读重算）",
+    "docs/UNIT_SCHEMA.md:381（16 / 10 props，列出的字段与本类一致）；docs/UNIT_AUTHORING_GUIDE.md:355–378（外观链；T-34 的 Operators 8 个）；docs/NDF_DATA_GRAMMAR.md:58–80（ObjectReference 与 TransTableReference 的区分）",
+    "docs/modules/03-visual.md:34,102（旧浅层 Operators：14,168 项 / 16 类；MovementSound 1,833）；docs/modules/00-overview.md:55（外观链概述，无本类字段展开）",
+    "docs/modules/deep/TDepictionTemplate.json / .md（Operators 1,833 / 16 对象 15 被引；1,833 个 MovementSound 模板的 1,833 项）",
+    "docs/modules/deep/TSoundDescriptor.json / .md §1、§4.3（运动 22 = Run 14 + Idle 8；全部无 SoundSettingsForLoading；不归属 TSoundHappening 桶）",
+    "docs/modules/deep/TSoundHappening.md:141,272（运动声不走 TSoundHappening）；TSoundStream.md:125,179,189（上游定位链）",
+    "docs/modules/deep/TWeaponModelHolder.md:41,141,157,306（GroupDepiction #59219→#81340→#94264；372 个班；#18500）",
+    "docs/modules/deep/TApparenceModelModuleDescriptor.md:127（T-34-85M 的 8 个 Operators 含 #59203）；TCosmeticTurretOperatorDesc.json/.md（OperatorId 绑定在此类不适用，对照）；TCosmeticSkeletalAnimationOperatorDesc.json/.md（Camera=TRAN[3] DefaultWorld 写法对照 + 格式参考）",
+    "docs/modules/deep/TMouvementHandlerLandVehicleDescriptor.json / .md（全字段无 Sound 引用；本次只读复核）；读取过的 TSoundHappening.json、TSoundDescriptor.json 亦用于对照运动声不走 happening",
+    "archive/research/WGRD-Mod-Toolkit-src/Mod-SDK-Public/src/content/docs/parameters/visuals.md、effects.md（查过；Animation/Effect 参数表无移动音效字段；无本类名）",
+    "archive/research/rd_mod-src/development/mod/model_sources/ztz99a_chi/source/units/XJU9_ZTZ_99A_CHI.unit.wsd:333–352（坦克 WSD @object_48：8 字段 / heavy track 值）；同目录 XJU9_KJ2000_CHI.unit.wsd:327–341、XJU9_J20_CHI.unit.wsd（飞机 WSD @object_49：FakeDoppler=True、Camera=$/M3D/Scene/CameraPrincipale）",
+    "archive/research/rd_mod-src/development/docs（grep MovementSound / RunSound / IdleAndStop / FakeDoppler：0 命中）；archive/research/rd_mod-src/development/archive/.../ztz99a-toolkit-original.unit.wsd:336+（历史 WSD 实例）",
+    "archive/shelved/reverse_engineering/re_rtti.txt:9794–9795（TCosmeticMovementSoundOperatorDesc 与 TCosmeticMovementSoundOperator 两个 RTTI 名）",
+    "archive/shelved/docs/UNIT_PROPERTY_SCHEMA.md:210（16 / 2204 / 10 / share_optional）；archive/shelved/bigmek_data/schema/class_schema.json:202–214（10 字段类型）；class_schema_all.json、component_audit.json:32516+（旧字段表/zh_class）",
+    "web_search 2026-12-21（关键词 \"TCosmeticMovementSoundOperatorDesc\"、\"RunOutPitchToGo\" \"Wargame Red Dragon\"、\"FakeDoppler\" \"TCosmetic\"、\"RunInFadeVelocity\" Wargame Red Dragon）：无有效公开技术说明命中"
+  ],
+  "tests": [
+    {
+      "id": "MS-T1",
+      "status": "not_run",
+      "what": "淡入/淡出速度值：clone #59203 → 新对象 RunInFadeVelocity 2.0→0.05、RunOutFadeVelocity 4.0→0.05；只把 T-34-85M 私有模板 #53658 的 Operators[7] 指向 clone；进战斗让 T-34-85M 起步/停步并录屏收音。",
+      "result": "未运行（实验规格）。预期：起步淡入、停步淡出明显变快；若完全无差别，说明 Velocity 不是淡入淡出速率或引擎不读。记录起步、停步、再起步的听感与帧时。"
+    },
+    {
+      "id": "MS-T2",
+      "status": "not_run",
+      "what": "RunSound 指针是否唯一循环声源：clone #59203，只把 clone 的 RunSound 从 #18460 改为 #18466（Abrams 循环，shared descriptor 仅指向不修改）→ #53658.Operators[7]→clone；听 T-34-85M 移动声。",
+      "result": "未运行（实验规格）。预期：T-34 播 vehicle_loop_move_abrams.wav（低沉 V8）而非 medium_track；若仍 medium_track/无声则 RunSound 不是唯一来源或有额外条件。"
+    },
+    {
+      "id": "MS-T3",
+      "status": "not_run",
+      "what": "IdleAndStopSound 指针与语义：clone #59203 → clone.IdleAndStopSound 从 #18462 改指 #18486（GE_Jeep_IdleAndStop.wav）→ #53658.Operators[7]→clone；让 T-34 停下/待机并听。",
+      "result": "未运行（实验规格）。预期：停步/怠速声变成 Jeep；若完全听不到或仍 engine_shutdown_0，说明该字段另有条件/不被读。记录停步瞬间和静止后 5 秒。"
+    },
+    {
+      "id": "MS-T4",
+      "status": "not_run",
+      "what": "IdleAndStopTime：分别 clone #59203 并改 IdleAndStopTime=0.0、5.0、删除该字段；各接 #53658.Operators[7]；另观察 #73859 的 -1.0 船。#94264 的“有 time=1.0 无 idle 声”作对照。",
+      "result": "未运行（实验规格）。预期：若 0 立即停、5 拖长，则确认是停步声过渡/持续秒数；若时间值无关，说明是别的定时器或只有字段存在性有意义；-1 若=无/永久则记录哨兵。"
+    },
+    {
+      "id": "MS-T5",
+      "status": "not_run",
+      "what": "RunOutPitchToGo / RunOutPitchVelocity：clone #59203，A 组 RunOutPitchToGo 0.8→1.0 且 RunOutPitchVelocity 0.4→0.0；B 组只把 RunOutPitchVelocity 改 5.0；分别接 #53658.Operators[7]；录停步尾音。",
+      "result": "未运行（实验规格）。预期：A 组停步时无降调、B 组降调速度变快 → 二者确为音高目标/速率；若均无变化，它们是未使用字段或不是 pitch。"
+    },
+    {
+      "id": "MS-T6",
+      "status": "not_run",
+      "what": "FakeDoppler + Camera：#77136 是 A-10 的 ApparenceModel #32299→carrier #45196→template #56838（1 个直接单位）→Operators[7] #77136（经核对 56838 只 1 单位）。clone #77136：A 组 FakeDoppler=False（另一次删字段）、B 组 Camera 改另一 TRAN 或删 → #56838 改指 clone；让 A-10 掠过并听。再试 clone #74517 加 FakeDoppler=True（配 Camera）给某直升机，看是否出现多普勒。",
+      "result": "未运行（实验规格）。预期：关闭/删除后喷气机掠过音高变化消失或不同 → FakeDoppler 被读；Camera 改值若改变多普勒基准 → 其真实用途；给直升机加若有音高变化 → 字段通用。若全无变化，可能引擎用真实 3D 多普勒、这两字段是死数据。"
+    },
+    {
+      "id": "MS-T7",
+      "status": "not_run",
+      "what": "共享 RunSound 描述符影响面：备份 NDF，直接改 #18466.TheSoundStream 的 FileName 到 vehicle_loop_move_light_track.wav（只为验证共享，不是常规改法）；让 #59491 的 38 个与 #61397 的 75 个直接单位各选 1 个起步并听。",
+      "result": "未运行（实验规格）。预期：两个算子的 113 个模板/113 个直接单位同时变 light_track 声；证明 #18466 共享与 TheSoundStream 是实际文件源。恢复备份后再做别的。"
+    },
+    {
+      "id": "MS-T8",
+      "status": "not_run",
+      "what": "缺省/删除声音字段的行为：clone #59203 并删 RunSound（保留 IdleAndStopSound），另一个 clone 删 IdleAndStopSound（保留 IdleAndStopTime=1.0）；分别接 #53658.Operators[7]；让 T-34 起步/停步/待机。与 #73859（两者皆无、time=-1）对照观察 32 艘船。",
+      "result": "未运行（实验规格）。预期：若删除后对应阶段静音，则字段缺失=无声，不会回退；若有全局回退声，记录其内容——这是 #73859“静音船”与 #94264“有 time 无 idle 声”的关键。"
+    },
+    {
+      "id": "MS-T9",
+      "status": "not_run",
+      "what": "给唯一无本类算子的单位 Unit_Strop_2 #19900 加声：先核对 #53586 的入边（预期只 #41500）；clone #62922（自走炮声，25 模板）或 #59203 → append 到 #53586.Operators，改上游引用为 clone；让 STROP 2 移动。",
+      "result": "未运行（实验规格）。预期：若出现引擎声，则模板里有/无本类算子就是唯一有无移动声的条件（并可把 #19900 从未覆盖变覆盖）；若仍无声，查 selector/模板/单位类型限制。"
+    },
+    {
+      "id": "MS-T10",
+      "status": "not_run",
+      "what": "步兵组链 #94264 的共享与可克隆性：clone #94264 + TDepictionTemplate #81340 + carrier #59219（三者）；把 Unit_2eme_REP #18648 的 GroupeCombat #34545→GfxWeaponModels→TWeaponModelHolder #47438.GroupDepiction 改指 clone carrier；让该班移动，听是否只它换声。",
+      "result": "未运行（实验规格）。预期：只有 #18648 的步兵脚步循环换声、其余 371 个使用 #81340 的班不变；证明 GroupeCombat→TWeaponModelHolder→carrier→template→operator 的步兵入口与共享边界。若所有步兵都变，说明还有别的共享层被 clone 不够。"
+    },
+    {
+      "id": "MS-T11",
+      "status": "not_run",
+      "what": "共享 TSoundStream #18459：#18459 被 #18458/#18462/#18465 三个待机描述符共用。备份 NDF，临时把 #18459.FileName 改成另一音频（或把 #18458.TheSoundStream 改指 #18485 GE_Jeep_Run.wav 作无害版）；分别让 #59385/#62682（#18458）、#59203/#62922（#18462）、#59043（#18465）停步。",
+      "result": "未运行（实验规格）。预期：若直接改 #18459，则 5 组算子（对应 676+ 模板，去重后）待机声一起变；只改 #18458.TheSoundStream 则仅 #59385/#62682 变、另两家不变 → 证明 stream 共享层次与按描述符改的必要性。"
+    },
+    {
+      "id": "MS-T12",
+      "status": "not_run",
+      "what": "低 LOD / DisabledOperators：对 #53658 的 high/mid/low/wrecked* 各档移动 T-34-85M，观察是否都响移动声；再在某个 TDepictionDescriptor.DisabledOperators 里加任意候选 token（如 'MovementSound' / 'RunSound' / 'moteur'），看是否可禁用。",
+      "result": "未运行（实验规格）。预期：原版本类无 OperatorId、全库 20 个 token 无 sound 名 → 若所有 LOD 都响且加 token 无效，证明本类不被 DisabledOperators 按名字控制；若有效，记录引擎的隐藏 token 约定。这样可回答“为什么低 LOD 未禁它”。"
+    },
+    {
+      "id": "MS-T13",
+      "status": "not_run",
+      "what": "共享算子本体影响面：备份 NDF，直接改 #59043.RunOutFadeVelocity 4.0→0.05（不 clone），让 2–3 个使用它的重履带单位（如 2S19/2S1）起步/停步；再对一个仅在其 365 模板之一的单位测试。",
+      "result": "未运行（实验规格）。预期：365 个模板/365 个直接单位的停步淡出都变 → 证明对象级共享；同时验证 RunOutFadeVelocity 确实是被读的淡出速度。测试后恢复备份。"
+    },
+    {
+      "id": "MS-T14",
+      "status": "not_run",
+      "what": "孤儿 #114586 / #114918 是否可被引擎消费：把 T-34-85M 的 #53658.Operators[7] 临时改指 #114586（RunSound #18492 = MOTOR_PLANE_RUN / Avion_Run.wav），让 T-34 移动 → 若播放螺旋桨飞机声，说明算子对象本身即插即用且缺省只是无人引用；另可尝试把 #114918 的 carrier 接给一个直升机单位（其已有 #74517 的 #114918 从无单位引用），观察是否被加载。",
+      "result": "未运行（实验规格）。预期：前者若换声，说明 #114586 只是被遗忘的孤儿算子而非非法对象；#114918 若接上也能被实例化则只是没接 carrier。若无效/崩，记录孤儿数据可能不完整。"
+    }
+  ],
+  "open_questions": [
+    "运行期语义（全部未测）：RunInFadeVelocity / RunOutFadeVelocity / IdleAndStopOutFadeVelocity 的‘速度’到底是什么单位——每秒音量比例、独立时长倒数、还是曲线索引？RunOutPitchToGo=0.8 是播放速率倍率还是音高偏移？RunOutPitchVelocity=0.4 是每单位时间（秒？）的变化量还是别的？NFD/schema/社区均无定义。",
+    "IdleAndStopTime 的语义与单位（秒？）：它是‘停步后多久开始/结束待机声’、‘idle 声持续多久’、还是‘切换淡出等待’？-1.0 是否‘关闭/无限’的哨兵（只出现在无 RunSound/无 IdleAndStopSound 的 #73859）？为何 #94264 有 time=1.0 却无 IdleAndStopSound、而 #77136/#114586 完全无该字段？",
+    "两声音字段的触发/切换状态机：RunSound 是否按 UnitMovingType 自动循环；IdleAndStopSound 是‘停步瞬间’一次性播还是静止后持续循环（文件名多为 engine_shutdown_* 但也有 vehicle_loop_engine_idle.wav）？RunOutPitchToGo/Velocity 作用在 RunSound 还是 IdleAndStopSound？#73859（32 艘船）无任何声音字段是否真的没有移动声，还是另有全局/引擎默认声？",
+    "FakeDoppler 与 Camera 是否被引擎真实读取：数据只在 #77136（279 个固定翼模板）同时出现，直升机 #74517 没有；算法是自动速度-相对相机多普勒、还是伪造一段音高曲线？Camera=TRAN[3] DefaultWorld 与 WSD 的 $/M3D/Scene/CameraPrincipale 是否同一含义？给其它算子加这两个字段是否安全/生效（MS-T6）？",
+    "DisabledOperators 与 LOD：本类没有 OperatorId，20 个 token 列表中也无任何与 sound 相关的名字；那么 high/mid/low/wrecked LOD 下移动声是否都照响？是否根本不能按名禁用（还是引擎内部按类处理）？题面中的“移动 handler”无 Sound 字段，运行时是否另有一条低 LOD 静音逻辑？",
+    "缺失声音字段 / 缺省字段的真实行为：RunSound 缺失只有 #73859（船）；IdleAndStopSound 缺失 4 个；IdleAndStopTime 缺失 2 个；显式 False 的 FakeDoppler 全库无。缺失=无声、回退默认、还是继承引擎全局？往原版无本类的 3,342 个模板（含 #53586）加一个算子能否发声（MS-T8/MS-T9）？同模板再加第二个本类算子时哪个生效（原版 0 先例）？",
+    "TSoundDescriptor 与播放设置：22 个运动声全部无 SoundSettingsForLoading / UseSpecialLoop。是否意味着它们是引擎用默认 3D/循环参数处理，还是本类的 6 个 Float32 就充当全部设置？Settings_Identifier 是否被运行时用来分组查表（若是，改 TheSoundStream.FileName 而不改 Settings_Identifier 是否足够）？标签与文件不匹配（#74517 用 MOTOR_JEEP_RUN 播 Apache、#62922 用 LOURD_RUN 播 aav、#61397 复用 abrams 循环）是否只是命名遗留？",
+    "唯一缺声单位 Unit_Strop_2 #19900（STROP 2，原型车，Category 5，ApparenceModel #28527→carrier #41500→template #53586，7 个 Operators 无 MovementSound）是故意静音/漏配还是测试遗留？给 #53586 加声（MS-T9）是否就补全？",
+    "孤儿数据：无入边对象 #114586（RunSound #18492 / MOTOR_PLANE_RUN / Avion_Run.wav；6 字段，无 Idle/Camera/FakeDoppler）与无入边 carrier #114917 → template #114918（含 #74517）是删剩/预留还是未来内容？引擎加载时是否仍实例化 #114586？#114918 是否可被接上（MS-T14）？",
+    "共享描述符/stream 的运行时并发：同一 TSoundDescriptor 被多个算子/单位共用（如 #18466 被 #59491/#61397 → 113 模板；#18476 359 模板；#18458 219；#18462 76），同时多个单位移动时是否各自独立播放实例还是复用单一声源？改一个共享描述符的 FileName 是否所有引用者一起变（MS-T7/MS-T11 可验证）？",
+    "声音播放的精确边界：起步淡入是 RunInFadeVelocity=2.0 作用于音量还是音高？Stop 时 RunSound 是否先淡出再切 IdleAndStopSound？#77136 的 RunOutFadeVelocity=5.0、#114586 也 5.0，是否只因为航空类习惯？改成 4.0 是否有可感知差异？",
+    "其他系统是否同发移动音：本类 22 个运动声 TSoundDescriptor 的全部入边只有本类；但引擎是否还通过 TUniteBehaviourDescriptor/代码/其他资源（如环境引擎音、声音包）叠加同一单位的移动声？若改 TSoundDescriptor 听感没有变化，首先要排除这一层。",
+    "单位覆盖中 1,831 个 app 模板是否全部真的被加载：例如 #114918 之类无主模板、#59043 的 365 个模板中有多少是通过共享 carrier 的？目前只做静态 BFS 与引用核对，没有运行时日志确认哪个 TDepictionTemplate 最终被实例化以及哪些单位在场上会播放。",
+    "为什么 T-34-85M 的 #59203 被 51 个模板共用却被不同用途的车型复用（Scorpion、BTR-D、M113 FSV、Olifant、FV432…）？这是按‘中履带’统配还是引擎另外按 UnitMovingType/重量选择？若按类型自动选，是否意味着改 51 模板之外的算子也能影响 T-34？数据只支持‘模板直接引用即生效’这一层。"
+  ],
+  "dossier_author": "deep-movesoundop",
+  "updated": "2026-12-21"
+}

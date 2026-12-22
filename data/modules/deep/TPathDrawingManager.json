@@ -1,0 +1,295 @@
+{
+  "class": "TPathDrawingManager",
+  "title_zh": "路径绘制管理器（PathDrawerBank 命名绘图模板注册表）",
+  "status": "needs_user",
+  "confidence": "确定",
+  "confidence_note": "结构层面全部只读重算并与 schema_reference / UNIT_SCHEMA 一致：1 实例（#115032）、1 个声明属性全填、1 条出边、2 条入边、正向闭包 9 个对象、反向闭包 3 个对象；EXE 的 RTTI 继承、类工厂、字段注册偏移、vtable 与 CreatePath 调用链已用 capstone 只读反汇编核对。运行时『由谁、在什么界面触发 direct_path_order』与字段编辑后的实际画面未做游戏实测，故 status=needs_test。",
+  "summary": "TPathDrawingManager 是全局路径绘制管理器（唯一实例 #115032，TBaseClass 派生的数据对象，不是单位模块）：它唯一的字段 PathDrawerBank 把名字（TableString）映射到 TPathDrawerDescriptor；全库只有一条 direct_path_order → TDynamicPathDrawerDescriptor #115039，被 TWorldInterface #115030 与 TPathGroupManager #115102 两个根共享。",
+  "what_it_does": "TPathDrawingManager 是全局的『命名绘图模板注册表』：唯一字段 PathDrawerBank 是 MapList（TableString → ObjectReference），运行时类型为 TStringFastHashMap<TEugString, refptr<TPathDrawerDescriptor>>，由字段注册函数 0xb4ba00 放在对象偏移 +0x1c。创建路径的 wrapper 0xb48a10（this=manager，参数 name + Params）先调 0xb494d0 按名字查这条 map；命中后 0xb48a40 调描述符 vtable+0x28（本库唯一描述符 #115039 是 TDynamicPathDrawerDescriptor，其槽位指向 0xb48990 → 构造 0xb46230）实例化一个运行时 TDynamicPathDrawer，并把句柄追加到 manager 自己的活跃数组（+0x14 数据指针 / +0x18 数量 / +0xc 容量；0xb47540 析构时释放）。整个 EXE 里 0xb48a10 只有 0xa59a35 一个直接 call 点：0xa598b0 以字符串 'direct_path_order' 为名、带 6 个坐标/颜色/计时参数调用它，所以 bank 的唯一 entry 是被『按名硬编码查找』的；该字面量在 EXE 只出现 1 次（文件偏移 0x15a288c）。0xb48a40 追加句柄后还有一层 auto-owned 保护：Params+0x31（owned）!=0 时，若 Params+0x30（start）==0 或 Params+0x1c（wait）!= -2.0，对象已登记但函数返回 0（调用方拿不到句柄）。manager 析构 0xb47540 会释放活跃数组并销毁 PathDrawerBank；每个 drawer 的生长/等待/淡出/绘制不在 manager 上，而在 descriptor 与运行时 TDynamicPathDrawer 上。全库只有 2 条入边 —— TWorldInterface #115030.PathDrawingManager 与 TPathGroupManager #115102.PathDrawingManager —— 共享同一个 #115032；它没有 ControllerName/InitStage，不进任何单位的 Modules，T-34-85M #19914 的 295 对象闭包里没有它。",
+  "how_to_use": "按 id 查看：core/ndf_explore.py object 115032 --depth 2 只显示一行 PathDrawerBank；从两个根都能走到它（TWorldInterface #115030.PathDrawingManager、TPathGroupManager #115102.PathDrawingManager）。想改直连校验路径的『样式/时间』不要去改 manager 的字段（这里只有名字→描述符的表）：clone #115039 及其子对象（先 clone #115045/#115046 等），把 PathDrawerBank['direct_path_order'] 的 value 换成 clone；不要改 key（0xa598b0 用硬编码名查找）。想新增自己的路径：rd_mod 的标准做法是 clone #115045→link_state、#115046→link_gfx、#115039→link_path，然后 PathDrawerBank = 原 Bank + [['rd_fpv_link', ref(link_path)]]（只 append，原 direct_path_order 保持不动）；但仅 append 不会画，必须有原生/脚本代码按新名字调用 TPathDrawingManager::CreatePath（rd_mod 的 DLL 就是这样做的）。两个根共享同一个 #115032：改 #115032 的 bank 会同时影响两个根的消费者；若要判断哪条根在用这个 manager，可 clone manager 后只改一个根的 PathDrawingManager 指针（见 T-PDM-05）。不要向本类加属性——NDF 严格 schema 只有 PathDrawerBank 一个字段，EXE 也只注册了这一个字段。",
+  "key_fields": [
+    {
+      "name": "PathDrawerBank",
+      "type": "MapList（key=TableString；value=ObjectReference → TPathDrawerDescriptor，实际只出现 TDynamicPathDrawerDescriptor）",
+      "prop_id": 1657,
+      "declared_by_schema": "data/reports/schema_reference.json → TPathDrawingManager（objects=1，props=[PathDrawerBank MapList used 1/1 fill 1.0 sample Map[1]）；data/schema/unit_schema/class_schema_all.json:9640-9651",
+      "exe_offset": "+0x1c（EXE 字段注册 0xb4ba00；TPropertyFastAndDumbReadWriteField<TStringFastHashMap<TEugString, refptr<TPathDrawerDescriptor>>>，属性 vtable 0x19af7b8）",
+      "meaning": "路径绘制模板注册表：名字（TableString）→ 描述符（TPathDrawerDescriptor 的 refptr，实际唯一类型是 TDynamicPathDrawerDescriptor）。运行时查表函数 0xb494d0 用 +0x1c 的 TStringFastHashMap 做 name lookup，由 CreatePath wrapper 0xb48a10 调用（0xb48a10 → 0xb494d0 → 0xb48a40）；创建时再取描述符 vtable+0x28 生成 TDynamicPathDrawer。全 EXE 唯一会被硬编码名调用的 entry 是 'direct_path_order'（0xa598b0，Python 绑定方法 CreateDirectPathOrderPathEffectWithCustomParameters），也就是直连命令校验路径的绘制模板。",
+      "typical": "1 个 entry：key 'direct_path_order'（TableString，STRG 索引 29732）→ TDynamicPathDrawerDescriptor #115039（top=False，9 字段）。全库 126,019 对象里 1 个 MapList 含该 key；只有 #115032 使用这个字段名。value 的 #115039 字段：PathStateDescriptor→#115045、GfxPath→#115046、HelperVisibility→#18559、NearClipOffset=2250、FarClipOffset=4000、Opacity=0.5、GrowingDuration=0.1、WaitingDuration=0.5、FadingOffDuration=0.1。",
+      "edit_tip": "改法只有两种：① 改已有 entry 的 value（指向 clone 的 TDynamicPathDrawerDescriptor，保留 key 'direct_path_order'）；② append 新 entry（新 key → clone 的 descriptor），再用原生/脚本按新 key 调 CreatePath —— 只 append 不会自动出现任何线。不要改原 key（0xb494d0 按名 lookup，找不到会让 0xb48a10 直接返回 0/不建 drawer，未实测）。value 必须是 TPathDrawerDescriptor 子类，不能填 TGfxDescriptorPath #115046 或 TPathStateDescriptorStraight #115045（它们类型不对）。value 指向的 #115039 入度 1，看似可乱改，但其下游 #18548/#18550/#18551/#18559 分别有 47/15/17/5 条入边，改下游先 clone。map 的运行时类型是 hash map，别依赖 entry 顺序。",
+      "entry_schema": {
+        "key_type": "TableString（narrow TEugString；EXE 侧是共享窄字符串，rd_mod 用 4E6B00 构造，不能用 4F7420 的紧凑 UI token 构造器）",
+        "value_type": "ObjectReference → TPathDrawerDescriptor（RTTI: refptr<TPathDrawerDescriptor>，基类引用，可放子类；NDF 375 类里只有 TDynamicPathDrawerDescriptor 这个子类有实例）",
+        "entries_observed": 1,
+        "distinct_keys_observed": 1,
+        "key_names_observed": [
+          "direct_path_order"
+        ],
+        "value_observed": "TDynamicPathDrawerDescriptor #115039"
+      }
+    }
+  ],
+  "relations": {
+    "references": [
+      "PathDrawerBank（MapList，唯一字段，1 entry）：key 'direct_path_order'（TableString，STRG idx 29732）→ TDynamicPathDrawerDescriptor #115039（ObjectReference）。本类 out_degree=1（只有 map 里的这一条 OREF）。",
+      "#115039（top=False，9 字段，入度 1）→ PathStateDescriptor #115045 TPathStateDescriptorStraight（1 字段 GradientLength=1000.0；入度 1，top=False）、GfxPath #115046 TGfxDescriptorPath（18 字段、入度 1、top=True；_ShortDatabaseName='GfxCheminDirectValidationOrdre_PathDescriptor'）、HelperVisibility #18559 THelperVisibility（3 字段、入度 5、top=True）。",
+      "#115046 → #115048 TViewVariantDescriptor（RenderLayerName=Calque_Chemins；入度 1）、#18548 TGFxInstanceDirectRenderHandler（入度 47）、#18550 TResourceTexture（入度 15，ToutBlanc）、#18551 TPathAndArrowSizeMultiplierHelper（入度 17）；#18551 → #18559。",
+      "正向闭包（含自身，#115032 出发）= 9 个对象 / 9 个类，每类 1 个：#115032 TPathDrawingManager、#115039 TDynamicPathDrawerDescriptor、#115045 TPathStateDescriptorStraight、#115046 TGfxDescriptorPath、#115048 TViewVariantDescriptor、#18548 TGFxInstanceDirectRenderHandler、#18550 TResourceTexture、#18551 TPathAndArrowSizeMultiplierHelper、#18559 THelperVisibility。",
+      "没有 List / Vector / Blob / TRAN 字段；只有 1 个 MapList 字段，里面 1 条 ObjectReference。"
+    ],
+    "referenced_by": [
+      "TWorldInterface #115030.PathDrawingManager（ObjectReference → TPathDrawingManager #115032）：TWorldInterface top=True、0 入边、17 字段；EXE 字段注册里 PathDrawingManager 在 +0x58（builder 0xb45b20，即 TPropertyFastAndDumbReadWriteField<refptr<TPathDrawingManager>>，属性 vtable 0x19af828）。NDF prop id 1648。",
+      "TPathGroupManager #115102.PathDrawingManager（ObjectReference → TPathDrawingManager #115032）：TPathGroupManager top=True、0 入边、4 字段；本字段 EXE 偏移 +0x14（注册 0xb4ba30 中的 0xb4ba7b，同一 builder 0xb45b20）；另 3 字段 HelperVisibility→#18559、DistanceScreenSpaceSplitCeil=0.07500000298023224、AngleScreenSpaceInDegreesSplitCeil=36.0。NDF prop id 1743。",
+      "全库 126,019 个对象扫描（含 MapList 内层）只有以上 2 条引用指向 #115032；没有其它类/字段/Map key 指向它。反向闭包（含自身）= 3 个对象：#115032 TPathDrawingManager、#115030 TWorldInterface、#115102 TPathGroupManager。",
+      "#115032 的 2 个入边源都是 top=True、入度 0 的『根』：TWorldInterface #115030、TPathGroupManager #115102。两者都指向同一个 #115032（不是两份拷贝）——bank 改动两个根同时可见。"
+    ],
+    "in_t34": "不可达。T-34-85M #19914 的正向 BFS = 295 个对象，不含 #115032 / #115039；反向闭包 3 个对象里没有单位/模块类。本类不是单位模块，没有 ControllerName/InitStage，不进 Modules；data/editor/project.json 不含 #115032/#115039/#115045/#115046；core/deep_clone.py 的 CLONE_CLASSES 也没有路径类。"
+  },
+  "distribution": {
+    "class_id": 299,
+    "object_ids": [
+      115032
+    ],
+    "count": 1,
+    "top_true": 1,
+    "has_class_name_for_debug": 0,
+    "has_short_database_name": 0,
+    "property_count_groups": {
+      "1": [
+        115032
+      ]
+    },
+    "by_id": [
+      {
+        "id": 115032,
+        "name": null,
+        "top": true,
+        "props": 1,
+        "in_degree": 2,
+        "out_degree": 1,
+        "note": "全库唯一实例，class_id 299，top=True，无 ClassNameForDebug / 无 _ShortDatabaseName；只能按 id 找，或从两个根的 PathDrawingManager 字段进入。在 all-objects id 序列里位于 #115030 TWorldInterface 与 #115038 TGfxDescriptorTexte 之间的全局界面描述符簇（#115029 TWorldConstantes/#115030 TWorldInterface/#115031 TVisibilityRangeContainer/#115032 本类/#115033 TFeedbackTextManager/#115034..#115039/#115045..#115048/#115051/#115102）。"
+      }
+    ],
+    "value_counts": [
+      {
+        "field": "PathDrawerBank",
+        "filled": 1,
+        "entries": 1,
+        "values": {
+          "{'direct_path_order'} -> TDynamicPathDrawerDescriptor #115039": 1
+        }
+      }
+    ],
+    "map_entries_total": 1,
+    "distinct_keys_total": 1,
+    "field_fill": {
+      "declared": 1,
+      "filled": 1,
+      "empty": 0
+    },
+    "duplicate_configs": [],
+    "unique_config_count": 1,
+    "forward_closure_size": 9,
+    "forward_closure_class_counts": {
+      "TPathDrawingManager": 1,
+      "TDynamicPathDrawerDescriptor": 1,
+      "TPathStateDescriptorStraight": 1,
+      "TGfxDescriptorPath": 1,
+      "TViewVariantDescriptor": 1,
+      "TGFxInstanceDirectRenderHandler": 1,
+      "TResourceTexture": 1,
+      "TPathAndArrowSizeMultiplierHelper": 1,
+      "THelperVisibility": 1
+    },
+    "reverse_closure_size": 3,
+    "reverse_closure_class_counts": {
+      "TPathDrawingManager": 1,
+      "TWorldInterface": 1,
+      "TPathGroupManager": 1
+    }
+  },
+  "runtime_fields": [
+    {
+      "name": "ActiveDrawerList（runtime-only，非 schema 属性）",
+      "type": "evector<TDynamicPathDrawer*>（小 vector；容量 +0xc、数据指针 +0x14、数量 +0x18；16 字节从 +0xc 起）",
+      "where": "manager+0xc 起：+0xc 容量（compare 后不足时 0xb48a40 调 0x571cb0 增长）、+0x14 数据指针、+0x18 数量；+0x10 有小 vector 内联区/保留字，本档未证实其命名。0xb48a40 把 0xb48990 造出的 drawer 句柄写进 [data + count*4]，然后 count+1；0xb47540 析构时把 count=0、free(data)、容量清零；0x526da0/0x504c70 是它的增长实现。",
+      "used_in_ndf": "无 NDF 字段；ctor 0xb4a8b0 把 +0xc/+0x14/+0x18 清零；由运行时 CreatePath 才填入。",
+      "note": "rd_mod fpv/native_link.h:29-32 在另一个 EXE 构建上同样读 manager+0x14（void** list）与 manager+0x18（count）做 contains() 检查；与本 EXE 的 0xb48a40 写点一致。不是可写 NDF 属性。 另：Python 方法 AddToDraw（0xa59ab0→0xb47d70）与 RemoveFromDraw（0xa59b80→0xb4bd60）直接对这个 vector 做追加/换尾删除。"
+    },
+    {
+      "name": "PathDrawerBank 的运行时容器",
+      "type": "TStringFastHashMap<TEugString, refptr<TPathDrawerDescriptor>>",
+      "where": "manager+0x1c；0xb4ba00 用 builder 0xb45920 注册为 TPropertyFastAndDumbReadWriteField<...>（vtable 0x19af7b8，字段偏移 +0x1c）；0xb494d0 查表时 test dword [ecx+0x1c],0x7ffffff，+0x20 为桶指针、+0x24 一个字节。",
+      "used_in_ndf": "NDF 中同名字段是 MapList（1 entry）。",
+      "note": "value 存的是基类 TPathDrawerDescriptor 的 refptr，故理论上可放任意子类；NDF 只有 TDynamicPathDrawerDescriptor。"
+    }
+  ],
+  "script_api": {
+    "source": "Python 方法表（数据区 0x1db2be0 起，16 字节/项：namePtr/fnPtr/1/0）；另有字符串 _world.TPathDrawingManager (0x19a350c)、_world.TPathDrawer (0x19a3528)、WorldInterfacePathDrawingManager (0x1db3994)。",
+    "manager_methods": [
+      {
+        "name": "AddToDraw",
+        "fn": "0xa59ab0",
+        "route": "call 0xb47d70：manager 活跃 vector 追加（count 与 +0xc 容量比较，满则 0x571cb0；data[count]=ptr; count++）；0xb47d70 唯一 caller 是 0xa59b1f。"
+      },
+      {
+        "name": "CreateDirectPathOrderPathEffectWithCustomParameters",
+        "fn": "0xa598b0",
+        "route": "唯一调 0xb48a10 的函数：用字面量 0x19a348c direct_path_order 为名，组装 Params（0x0101 → start/owned）后调 CreatePath。"
+      },
+      {
+        "name": "RemoveFromDraw",
+        "fn": "0xa59b80",
+        "route": "call 0xb4bd60：在 [manager+0x14] 的 count 项里线性找句柄，找到后与末项 swap、count--（换尾删除、无序）；0xb4bd60 唯一 caller 是 0xa59bef。"
+      }
+    ],
+    "drawer_methods_not_manager": [
+      {
+        "name": "EndThenKill",
+        "fn": "0xa59f20",
+        "route": "反射对象 vtable+8（TPathDrawer slot2 = 0xb49490 → jmp 0xb4af00）"
+      },
+      {
+        "name": "Kill",
+        "fn": "0xa59e60",
+        "route": "反射对象 vtable+4（TPathDrawer slot1 = 0xb49ef0）"
+      },
+      {
+        "name": "UpdateDirectPathOrderPath",
+        "fn": "0xa59ce0",
+        "route": "反射对象 vtable+0xc（TPathDrawer slot3 = 0xb4cf10）"
+      }
+    ],
+    "note": "分组按行为（是否操作 manager 的 PathDrawerBank / 活跃 vector）确定；表的其它区段是否还有 manager 方法未穷举。TPathDrawer vtable 起点 0x19af258。"
+  },
+  "exe_evidence": [
+    "只读对象：data/ndf/everything.ndfbin SHA-256 6b829a65c485346a03117f9074b1772198acc3fc28195abe923513b8799dc2c8（1,578,004 B；126,019 对象 / 375 类 / 1,996 属性 / 30,362 string / 30,258 top 对象）；data/orig/WarGame3.exe.orig SHA-256 fe70e785b8961a4f579f49111d3f319863ace0170395471c984591b50482ecde（30,103,040 B，ImageBase 0x400000，PE32）。本档的 VA 都是这个 EXE 的；rd_mod 文档是另一 EXE hash（5eaa6d…），其 B44C40 等地址不能直接当本 EXE 的地址。",
+    "RTTI：TPathDrawingManager → TBaseClass → TAbstractBaseClass → TWeakAndRefCountableWithVirtualDestructor → TWeakAndRefCountable → TSafeCountable → TClassWithVirtualDestructor（COL 0x1baa724，CHD 0x1baa738，TypeDescriptor 0x1ea3c90），不像 TPathGroupManager 那样还多继承 IExecutor。vtable 起点 0x19af270（前 dword 0x19af26c 是 COL 指针），共 10 槽：0=0xb47540（析构）、1=0x5690b0、2=0xb45380（返回类单例 [0x2049fa8]）、3=0x557690、4=0x55ab50、5=0x55ac80、6=0x530b30、7=0x55d190、8=0x55d5d0、9=0x563b90；后 7 个是与其它描述符类共享的基类默认实现。",
+    "类工厂 0xb48360：先分配 0xac 字节的类对象（0x529250），再 0x54f140(ctor=0xb4a8b0, name=0x19af378 'TPathDrawingManager', size=0x28, flags 0)，存入全局 [0x2049fa8]。0x28 与 ctor 清到 +0x24 吻合，是运行时实例大小；类对象 0xac。工厂由 0xb4b6a1 一处调用（类注册初始化）。",
+    "ctor 0xb4a8b0：call 0x54ec90（基类构造）；写 vtable 0x19af270；把 +0xc、+0x14、+0x18、+0x1c、+0x20 置 0、byte +0x24 置 0（活跃数组与 bank 的初始空状态）；其余 +0x4/+0x8 等基类字段由基类/注册路径设置。",
+    "字段注册 0xb4ba00：esi=[0x2049fa8]（类单例）；0xb45920(name=0x19af38c 'PathDrawerBank', 0, 0x1c) 建一个 0x10 字节属性对象：基类 ctor 0x54ec10 取名字，[esi+0xc]=0x1c-0=0x1c，vtable 0x19af7b8；然后 0x5658a0 把它加进类对象。vtable 0x19af7b8 的 RTTI 是 TPropertyFastAndDumbReadWriteField<TStringFastHashMap<TEugString, ... refptr<TPathDrawerDescriptor> ...>>。本类 EXE 只注册这 1 个字段，和 NDF schema 的 1 个 prop 完全一致（没有类似 HeightOffset 的 EXE-only 字段）。",
+    "运行时查表 0xb494d0（唯一调用者 0xb48a17）：test dword [ecx+0x1c],0x7ffffff（map 计数低 27 位为 0 就返回空）→ push 传入的 name 指针，call 0x510010（字符串 hash/转换）→ call 0x4dce10（哈希表 find）→ 找到则 mov eax,[eax+4] 返回 value（refptr 指针）；未找到走空桶判断返回 0。",
+    "CreatePath wrapper 0xb48a10（__thiscall；this=manager；参数 name、Params*）：call 0xb494d0 查 bank；为 0 则原样返回 0；否则 push Params、push 描述符、call 0xb48a40。0xb48a40：ecx=descriptor，[esp+0x18]=Params；push edi(=Params)，mov eax,[ecx]，call [eax+0x28]（描述符虚方法，本库 #115039 的 vtable 0x19af228 槽 10 是 0xb48990）；返回值 ebx 是 TDynamicPathDrawer*。随后读 [esi+0x18] 得 count，与 [esi+0xc] 容量比较，必要时 call 0x571cb0（内部 0x504c70 分配 4*cap、0x526da0 搬迁，小 vector 阈值 8），再把 ebx 写入 [esi+0x14]+count*4，count+1。",
+    "0xb48a40 的 auto-owned 保护（紧接登记之后）：cmp byte [edi+0x31],0；非 0 时，若 byte [edi+0x30]==0 或 float [edi+0x1c] != [0x194b7f0]（= -2.0），则 pop 后 xor eax,eax 返回 0；否则返回 ebx。注意句柄已先写进活跃数组，再被丢弃返回——调用方拿到空句柄但对象已登记（本文档的『先登记后判空』是本次新读到的顺序）。",
+    "唯一 CreatePath 调用点：0xa59a35 的 call 0xb48a10（全 .text 4.13M 条 capstone 指令的 E8 目标扫描：0xb48a10 仅 1 个 caller；0xb494d0 仅 0xb48a17、0xb48a40 仅 0xb48a27）。所属函数 0xa598b0：从 0x1543e70 取上下文对象 → 指针放 [ebp-0x84]；设 [ebp-0x30]=0x0101（Params+0x30 的 start/owned 字节）、+0x24/+0x2c 写 -1.0、从 [ebp-0x80] 等收集坐标为 Params；用 0x4e6e60 从字面量 0x19a348c 'direct_path_order' 造 name；最后 ecx=[ebp-0x84]; push Params; push name; call 0xb48a10。",
+    "字符串 'direct_path_order' 全 EXE 1 次：文件偏移 0x15a288c → VA 0x19a348c；唯一 dword 引用是 0xa599fe（指令 0xa599fd 的 push 立即数），在 0xa598b0 内；之后 0xa59a35 调 0xb48a10。别的硬编码 drawer key 没找到。0xa598b0 的函数、0xa599fd 的 push、0xa59a35 的 call 三点在同一函数。",
+    "Python 方法表（数据区 0x1db2be0 起，每项 16 字节 namePtr/fnPtr/1/0）：AddToDraw → 0xa59ab0 → call 0xb47d70（manager 活跃 vector 追加）、CreateDirectPathOrderPathEffectWithCustomParameters → 0xa598b0（唯一调 0xb48a10）、RemoveFromDraw → 0xa59b80 → call 0xb4bd60（manager 活跃 vector 换尾删除）是 manager 的 3 个 Python 方法；邻近条目 EndThenKill → 0xa59f20（反射对象 vtable+8；TPathDrawer slot2 0xb49490）、Kill → 0xa59e60（vtable+4；slot1 0xb49ef0）、UpdateDirectPathOrderPath → 0xa59ce0（vtable+0xc；slot3 0xb4cf10）操作的是 TPathDrawer 句柄，不是 manager。0xb47d70 唯一 caller 0xa59b1f，0xb4bd60 唯一 caller 0xa59bef。字符串区另有 _world.TPathDrawingManager (0x19a350c)、_world.TPathDrawer (0x19a3528)、WorldInterfacePathDrawingManager (0x1db3994)、TPathDrawingManager (0x1db1db0)。",
+    "两个根的 EXE 侧字段注册：TWorldInterface 的 PathDrawingManager 在 +0x58（0xbb9718-0xbb972c，builder 0xb45b20，vtable 0x19af828），同对象还有其它 16 字段；TPathGroupManager 的 PathDrawingManager 在 +0x14（0xb4ba76-0xb4ba8a，0xb45b20）。TPathGroupManager 注册函数 0xb4ba30 另外还建一个名为 'ShowDebug' 的 TProperty<bool, TPathGroupManager>（vtable 0x19af710）并加入类；但它的实例大小（工厂 0xb48410 传 0x24）和 NDF schema 的 4 字段里都没有 ShowDebug，它更像是脚本/调试属性而不是 NDF 字段，留给 TPathGroupManager 深档裁决。",
+    "rd_mod 行为旁证（另一 EXE 构建）：fpv.md:305/315/323/328 记载 TPathDrawingManager 按名称创建 TDynamicPathDrawer、向 115032.PathDrawerBank 追加私有 'rd_fpv_link' 条目后能返回有效绘制句柄；fpv/native_link.h:29-32 用 manager+0x14 的 void** 与 +0x18 的 count 做 contains()，79-88 用 4E6B00 共享窄字符串构造 key 再调用他们的 CreatePath（0xB44C40）；fpv/build_data.py:313-325 克隆 #115045/#115046/#115039 并 bank.append(['rd_fpv_link', ref(link_path)])；datalink/build_data.py:14-20 同理加 'rd_datalink_drop'。",
+    "旧审计：archive/shelved/bigmek_data/schema/component_audit.json:6946 一带 TPathDrawingManager count=1、sample_ids=[115032]、prop_count=1、documented_props=0、translated_props=0、missing_props=['PathDrawerBank']；与本轮重算一致。"
+  ],
+  "pitfalls": [
+    "不是模块、不是单位子对象：没有 ControllerName / InitStage / _ShortDatabaseName / ClassNameForDebug，不进 Modules。T-34-85M #19914 的 295 对象 BFS 不含它；单位页/编辑器项目里没有这些 id。",
+    "唯一 key 是被硬编码的名字：0xa598b0 通过 0x4e6e60 用字面量 'direct_path_order' 调 0xb48a10 → 0xb494d0 按名查 PathDrawerBank。改名会让 lookup 落空（0xb48a10 返回 0 → 不建 drawer）；别把 bank 的唯一 key 改名当实验，除非做实验版（T-PDM-01）。",
+    "只 append 新 entry 不会画线：EXE 里 0xb48a10 只有 0xa59a35 一个 caller，且用固定名字；新 key 必须另有原生/脚本代码按名 CreatePath（rd_mod 的 DLL 是实测先例）。NDF 改完全无画面的新 entry 属预期，不是失败。",
+    "value 的类型是 TPathDrawerDescriptor 基类的 refptr：不能直接填 TGfxDescriptorPath #115046（那是最深的样式类，在第 2 层 #115039.GfxPath 下面），也不能填 TPathStateDescriptorStraight #115045。NDF 的 375 类里没有 TPathDrawerDescriptor 这个基类对象、只有 TDynamicPathDrawerDescriptor 一种可实例化子类。",
+    "改样式/时长去 #115039，不在本类：本类只有名字→描述符的表。Opacity/GrowingDuration/WaitingDuration/FadingOffDuration/HelperVisibility/裁剪都在 #115039；颜色/线宽/箭头/材质在 #115046。见 TDynamicPathDrawerDescriptor.md 与 TGfxDescriptorPath.md。",
+    "两个根共享同一个 #115032：TWorldInterface #115030.PathDrawingManager 与 TPathGroupManager #115102.PathDrawingManager 都指它。改 #115032.PathDrawerBank 会同时影响两个根的消费者；不要以为是各自的 manager。想按根隔离，需 clone manager 后只改一个根（T-PDM-05，未测）。",
+    "top=True 不等于无入边：#115032 top=True 却有 2 条入边（来自两个 top 根）；而 #115039 top=False 只有 1 条入边（bank key）。别用 top 判断是否被引用。",
+    "下游共享别就地改：#18559 THelperVisibility 入度 5（#18551/#115029/#115030/#115039/#115102）、#18548 入度 47、#18550 入度 15、#18551 入度 17。虽然 #115039 入度 1，但它内部指向的这些都是多处共享，改前先 clone。#115046/#115048 入度 1 的私有性只到 #115046 本身。",
+    "本类没有 EXE-only 的『隐藏字段』：EXE 字段注册只有 PathDrawerBank(+0x1c) 一个，与 schema 的 1 个 prop 完全一致。不要照搬 TDynamicPathDrawerDescriptor 的 HeightOffset 经验往这里加字段；NDF 严格 schema（NDF_DATA_GRAMMAR §1.3）不允许未声明属性。",
+    "constructor（0xb4a8b0）把 +0xc/+0x14/+0x18/+0x1c/+0x20 与 byte +0x24 清零：删掉 PathDrawerBank 字段或写空 MapList，运行时多半得到空 map、lookup 返回 0（T-PDM-04 未测）；若加载期崩溃则说明它是必需字段。",
+    "运行时 PathDrawerBank 是 TStringFastHashMap（按字符串哈希查找），不是有序数组；entry 顺序不应当作语义。MapList 中重复 key 的行为未知（T-PDM-07）。",
+    "字面量 'direct_path_order' 的消费者是一个脚本绑定式函数（0xa598b0 = CreateDirectPathOrderPathEffectWithCustomParameters），不要凭名字就断言它只在『右键移动』出现；玩家可见的准确触发时机/界面未实测，见 T-DPD-01..07 与 T-PDM-01。",
+    "EXE hash 不同：rd_mod 文档的地址（B44C40/B49140 等）是另一个构建（5eaa6d…），本 EXE（fe70e785…）的对应函数是 0xb48a10/0xb493f0 等，不能混用；rd_mod 只作行为旁证。",
+    "TWorldInterface 等旧文档里显示的 TRAN[..] 字段（World3D 等）按 DEEP_ERRATA E-001 是 0x09+0xAAAAAAAA 的 IMPR import，不是 TRAN 表下标；本类的字段只有 MapList/ObjectReference，不受该误读影响，但写关联说明时不要照抄旧 TRAN 名。",
+    "manager 只持有 raw drawer 句柄的列表（+0x14/+0x18），0xb47540 只释放容器与 map，不逐个析构 drawer；谁在何时销毁 auto-owned drawer、调用方保留旧句柄会不会悬挂，本档未证（rd_mod 的做法是每次用前 contains() 检查）。",
+    "Python 暴露的 AddToDraw / RemoveFromDraw 会改写 manager 的活跃 vector（+0x14/+0x18）；RemoveFromDraw 是线性查找后与末项交换的删除，会打乱顺序。二者不是 NDF 字段，不能靠 NDF 编辑调用（要脚本/原生代码）。",
+    "本档未实机验证（子 Agent 不启动游戏）；status=needs_test，任何『改后画面如何』都是待测推断。"
+  ],
+  "evidence": [
+    "数据重算：everything.ndfbin（1,578,004 B，SHA-256 6b829a65…）126,019 对象 / 375 类 / 1,996 属性 / 30,362 字符串 / 30,258 top；TPathDrawingManager 1 实例 #115032、class_id 299、top=True、1 属性（prop_id 1657 PathDrawerBank，MapList），填充 1/1=100%。全库只有 1 个 MapList 的 key 是 'direct_path_order'（STRG 29732），只有 #115032 声明/使用 PathDrawerBank。",
+    "引用图：出边 1 条 = PathDrawerBank['direct_path_order'] → TDynamicPathDrawerDescriptor #115039；入边 2 条 = TWorldInterface #115030.PathDrawingManager、TPathGroupManager #115102.PathDrawingManager。T34 #19914 BFS=295 不含 #115032/#115039。",
+    "闭包：正向（含自身）=9 对象/9 类（#115032,#115039,#115045,#115046,#115048,#18548,#18550,#18551,#18559），反向=3（#115032,#115030,#115102）。共享入度：#18548=47、#18550=15、#18551=17、#18559=5；#115039/#115045/#115046/#115048 入度=1。",
+    "EXE（fe70e785…）只读反汇编：工厂 0xb48360（name 0x19af378，ctor 0xb4a8b0，size 0x28，单例 0x2049fa8，class obj 0xac）；vtable 0x19af270（10 槽，slot0 0xb47540 dtor，slot2 0xb45380 返回单例）；字段注册 0xb4ba00（PathDrawerBank 0x19af38c @ +0x1c，属性 vtable 0x19af7b8 = TPropertyFastAndDumbReadWriteField<TStringFastHashMap<TEugString, refptr<TPathDrawerDescriptor>>>）；查表 0xb494d0；CreatePath 0xb48a10 → 0xb48a40（描述符 vtable+0x28 造 drawer；活跃数组 +0x14/+0x18/+0xc；owned 保护）；唯一构造调用点 0xa59a35 在 0xa598b0（push 'direct_path_order' 0x19a348c @0xa599fd）。",
+    "全 .text E8 目标扫描：0xb48a10 的 caller 仅 0xa59a35；0xb494d0 仅 0xb48a17；0xb48a40 仅 0xb48a27；0xb48360 仅 0xb4b6a1；0xb4a8b0/0xb4ba00/0xb47540/0xb45380 无直接 caller（走注册表/虚表）。字符串 'direct_path_order' 全 EXE 1 次，文件偏移 0x15a288c → VA 0x19a348c。",
+    "RTTI 链：TPathDrawingManager → TBaseClass → TAbstractBaseClass → TWeakAndRefCountableWithVirtualDestructor → TWeakAndRefCountable → TSafeCountable → TClassWithVirtualDestructor（COL 0x1baa724 / CHD 0x1baa738 / TD 0x1ea3c90）。",
+    "Python 方法表（0x1db2be0 起）：AddToDraw 0xa59ab0→0xb47d70、CreateDirectPathOrderPathEffectWithCustomParameters 0xa598b0→0xb48a10、RemoveFromDraw 0xa59b80→0xb4bd60 是 manager 的 3 个方法；EndThenKill 0xa59f20 / Kill 0xa59e60 / UpdateDirectPathOrderPath 0xa59ce0 调 TPathDrawer vtable（0x19af258）的 slot2/slot1/slot3，是 drawer 侧。字符串 _world.TPathDrawingManager 0x19a350c、WorldInterfacePathDrawingManager 0x1db3994。",
+    "rd_mod：native_link.h:29-32 用 manager+0x14/+0x18 做 contains；fpv.md:305/323/328 记载按名建路径返回有效句柄；build_data.py:313-325 克隆 #115045/#115046/#115039 并 bank.append(['rd_fpv_link', ...])；datalink/build_data.py:14-20 同理 'rd_datalink_drop'。",
+    "文档互证：TDynamicPathDrawerDescriptor.md:10,194-196 已写 #115032 只有 PathDrawerBank 1 字段、1 entry、入度 2；TGfxDescriptorPath.md:142,210-216,251-252 给出 #115046 链；THelperVisibility.md:121-123,142-143,168-177 给出 2 根与 5 入度；与本轮重算一致。",
+    "旧审计 component_audit.json:6946 一带：count=1、sample_ids=[115032]、prop_count=1、documented_props=0、missing_props=['PathDrawerBank']。"
+  ],
+  "sources": [
+    "docs/modules/DEEP_PLAN.md §2（深度档案字段标准）。",
+    "data/reports/schema_reference.json → TPathDrawingManager（objects=1；props 只有 PathDrawerBank MapList，used 1/1、fill 1.0、sample Map[1]、meaning_source auto-partial、unknown_tokens ['bank']）。",
+    "data/schema/unit_schema/class_schema_all.json:9640-9651（TPathDrawingManager：objects=1、property_count=1、PathDrawerBank MapList occurrences=1）。",
+    "docs/UNIT_SCHEMA.md:590（TPathDrawingManager | 1 | 1 | PathDrawerBank）。",
+    "docs/NDF_DATA_GRAMMAR.md §0/§1.2/§1.3（126,019 对象 / 375 类 / MapList / TableString / ObjectReference / 严格 schema）。",
+    "docs/modules/DEEP_ERRATA.md E-001/E-004（0x09+0xAAAAAAAA 是 IMPR import，不是 TRAN 下标；本类无 import 字段，引用旧 TRAN 名时勿照抄）。",
+    "docs/modules/03-visual.md、docs/modules/00-overview.md（旧浅层文档 grep PathDrawingManager / PathDrawerBank / direct_path_order 0 命中；无本类条目）。",
+    "docs/modules/deep/TDynamicPathDrawerDescriptor.md:10,36-55,61-69,188-197,270-274 与 data/modules/deep/TDynamicPathDrawerDescriptor.json（batch34；#115032.PathDrawerBank['direct_path_order']→#115039；EXE wrapper 链与字段）。",
+    "docs/modules/deep/TGfxDescriptorPath.md:10,142,178-182,210-216,251-252（#115046 直连校验曲率路径及闭包）。",
+    "docs/modules/deep/THelperVisibility.md:121-123,142-143,168-177,228（#115030/#115102 两 root、#18559 五入边）。",
+    "docs/modules/deep/TViewVariantDescriptor.md:107（#115046→#115048→Calque_Chemins）。",
+    "archive/research/rd_mod-src/fpv.md:305,315,323,328（原生 TPathDrawingManager 按名创建 TDynamicPathDrawer；#115032.PathDrawerBank 追加 rd_fpv_link；返回有效句柄）。",
+    "archive/research/rd_mod-src/development/tools/runtime/fpv/build_data.py:313-325（clone #115045/#115046/#115039；bank.append(['rd_fpv_link', ref(link_path)])；原 direct_path_order 保持）。",
+    "archive/research/rd_mod-src/development/tools/runtime/fpv/native_link.h:29-32,79-88（manager+0x14 指针 / +0x18 数量；共享窄字符串 4E6B00；调用其 CreatePath 0xB44C40）。",
+    "archive/research/rd_mod-src/development/tools/runtime/datalink/build_data.py:14-20（同样向 #115032.PathDrawerBank 追加 'rd_datalink_drop'）。",
+    "archive/research/rd_mod-src/development/docs/FPV.md:90（另一 EXE hash；地址不可直接移植）。",
+    "archive/shelved/reverse_engineering/re_rtti.txt:6620,7466-7497（TPathDrawingManager RTTI、TPropertyFastAndDumbReadWriteField<TStringFastHashMap<TEugString, refptr<TPathDrawerDescriptor>>>、TProperty<bool,TPathGroupManager> 等）。",
+    "archive/shelved/bigmek_data/schema/component_audit.json:6946 一带（TPathDrawingManager count=1、sample 115032、prop_count=1、documented_props=0、missing=['PathDrawerBank']）。",
+    "data/orig/WarGame3.exe.orig 只读反汇编（SHA-256 fe70e785…；0xb48360 工厂、0xb4a8b0 ctor、0xb4ba00 字段注册、vtable 0x19af270、0xb494d0 查表、0xb48a10/0xb48a40 创建、0xa598b0 调用者、0x1db2be0 Python 绑定表）。",
+    "archive/research/WGRD-Mod-Toolkit-src/Mod-SDK-Public/src/content/docs/parameters/visuals.md 等（grep path / drawer / PathDrawerBank / direct_path_order 0 命中；查过但无）。",
+    "web_search 2026-12-22：'TPathDrawingManager' / 'PathDrawerBank' / 'direct_path_order' — 无相关技术命中（仅同名无关页面）。"
+  ],
+  "tests": [
+    {
+      "id": "T-PDM-01",
+      "status": "not_run",
+      "what": "实验版 everything：只改 #115032.PathDrawerBank 的唯一 key：'direct_path_order' → 'direct_path_order_x'（value 仍指 #115039），其它字段不动；进游戏触发直连命令校验线（对己方地面单位下右键移动/攻击命令）。",
+      "result": "not_run（子 Agent 未启动游戏）。判读：线消失 → 0xb494d0 真按该硬编码名查；线仍出现 → 该画面不走此 bank 或有其它来源；改名后加载失败/崩溃 → 键被脚本或加载器绑定。对照 T-DPD-06。"
+    },
+    {
+      "id": "T-PDM-02",
+      "status": "not_run",
+      "what": "clone #115039 → pd_copy（改一个容易看见的字段，如 WaitingDuration=-2 或 Opacity=1.0；如需改 GfxPath 先 clone #115046），仅把 #115032.PathDrawerBank['direct_path_order'] 的 value 从 #115039 换成 pd_copy，触发直连校验线，与原版对照。",
+      "result": "not_run。判读：直连线的行为随 pd_copy 变 → manager 查表后确实用该 value 的 vtable 造 drawer；不变 → 有缓存/另份 descriptor 或该画面不走这里。与 T-DPD-01 的 clone 读法互证。"
+    },
+    {
+      "id": "T-PDM-03",
+      "status": "not_run",
+      "what": "clone #115039 → link_path（GfxPath 指新 clone #115046，例如用高对比色/宽度 600，其它同原值）；把 #115032.PathDrawerBank 变成原 1 项 + 新 entry ['rd_pdm_link', ref(link_path)]（原 direct_path_order 保持）。先只改 NDF、不调用任何代码，触发直连校验线。可选二次：由测试通道的脚本/原生句柄按 'rd_pdm_link' 调 CreatePath（需 harness 支持）。",
+      "result": "not_run。预期：只 append 无新线（因为全 EXE 只有 0xa59a35 对 'direct_path_order' 这一个调用点）；若 harness 能按新名 CreatePath 才可能出现新线（rd_mod FPV 的先例）。只 append 即出现 → 名字匹配逻辑另有入口。"
+    },
+    {
+      "id": "T-PDM-04",
+      "status": "not_run",
+      "what": "两个变体（实验版）：A) 从 #115032 删掉 PathDrawerBank 字段；B) 保留字段但设为空 MapList。每次触发直连校验线。",
+      "result": "not_run。预期 ctor 清零后为空 map：0xb494d0 返回 0 → 0xb48a10 返回 0、不建 drawer、直连线消失；若加载失败/崩溃 → PathDrawerBank 是加载期必需字段。可同时读日志确认是否报 NDF 属性错误。"
+    },
+    {
+      "id": "T-PDM-05",
+      "status": "not_run",
+      "what": "clone manager #115032 → mgr2，并确保它有自己的 PathDrawerBank（把其中 'direct_path_order' 指到与之明显不同的 clone #115039，例如 WaitingDuration=-2 / Opacity=1.0 或颜色改红）。做两轮：A) 只把 TWorldInterface #115030.PathDrawingManager 改成 mgr2；B) 只把 TPathGroupManager #115102.PathDrawingManager 改成 mgr2。每轮触发直连校验线，看线变不变。",
+      "result": "not_run。只改 A 变化 → 0xa598b0 的 manager 经 TWorldInterface 支路取；只改 B 变化 → 经 TPathGroupManager 支路；都不变 → 另有取 manager 的路径或缓存；两轮都变 → 某个根字段不是关键。注意 clone manager 后要确认副本的 bank 不与原件共享（否则结果无法区分）。"
+    },
+    {
+      "id": "T-PDM-06",
+      "status": "not_run",
+      "what": "实验版：把 #115032.PathDrawerBank['direct_path_order'] 的 value 故意改成错误类型的对象引用（TGfxDescriptorPath #115046 或 TPathStateDescriptorStraight #115045），其它不动；加载并触发直连校验线（若加载即崩则只读日志）。",
+      "result": "not_run。加载报类型/属性错误或读 vtable 崩溃 → map 值在加载期受 TPathDrawerDescriptor 约束；静默不画 → 可能运行时只做弱类型检查或 vtable+0x28 走到别的实现。仅实验版，崩溃风险自担。"
+    },
+    {
+      "id": "T-PDM-07",
+      "status": "not_run",
+      "what": "实验版：在 #115032.PathDrawerBank 原有 'direct_path_order'→#115039 之外，再 append 第二个 key 同为 'direct_path_order' 的 entry，value 指向改红色的 clone #115039；触发直连校验线，看用哪一个；同时看加载是否报 duplicate key。",
+      "result": "not_run。判读：用后者/前者 → 重复 key 取哪一条；报错 → TStringFastHashMap 建表时拒绝重复。只有一项有画面也说明 map 语义是覆盖或首项，不是列表累加。"
+    }
+  ],
+  "open_questions": [
+    "0xa598b0 的 manager 指针来自 0x1543e70 的上下文求值（[ebp-0x84]），但具体是经 TWorldInterface #115030 还是 TPathGroupManager #115102、还是别处缓存的 #115032，本轮未定位；T-PDM-05 可判。",
+    "TPathGroupManager #115102 的 PathDrawingManager 字段（+0x14）谁在读？它的 vtable 0x19af29c 方法（0xb47600 dtor、0xb4cfe0 返回单例 [0x2049fb4]、0x5a0f10…）没有直接看到读 +0x14；TPathGroupManager 深档（pending）需要补。",
+    "direct_path_order 的准确业务时机/界面（直连命令校验？哪种右键命令？是否只在多人/回放）未实测；目前只能说名字+调用者 'CreateDirectPathOrderPathEffectWithCustomParameters' 与实际函数参数。",
+    "Python 方法表头 3 项（AddToDraw / CreateDirect... / RemoveFromDraw）已按行为归 manager（前两者改活跃 vector：0xb47d70/0xb4bd60；后者唯一调 0xb48a10）；Kill / EndThenKill / UpdateDirectPathOrderPath 调 TPathDrawer vtable（不是 manager）。表里更远处是否还有 manager 方法未穷举；方法归属由行为推断，不是 RTTI 的直接证据。",
+    "是否还有其他硬编码 drawer key / 其他构建/其他 NDF 包引用 PathDrawerBank？本轮只扫 everything.ndfbin 与这个 EXE；'direct_path_order' 字面量全 EXE 1 次，但脚本/其他数据包未穷举。",
+    "空/缺 PathDrawerBank、重复 key、把 value 写成错误类型时的加载/运行行为是什么（T-PDM-04/06/07，未测）。",
+    "运行时+0x10（活跃向量结构内）的字段名与作用未确认；小 vector 的容量阈值 8 是 0x526da0 中的比较但整体容量策略未逐项验证。",
+    "manager 0xb48a40 先 append 句柄再因 owned 保护返回 0：被丢弃的句柄最终由谁持有/何时销毁？manager 析构 0xb47540 不遍历析构这些 drawer；生命周期/悬挂句柄的风险未证。",
+    "TDynamicPathDrawer 的每帧更新/回调在同档（TDynamicPathDrawerDescriptor batch34 已列）；但 manager 是否参与每帧列表迭代、在哪个线程（rd_mod 说绘制在绘制线程）未验证；本类没有看到 tick 方法。",
+    "TPathGroupManager 注册函数里那个 'ShowDebug' 的 TProperty<bool, TPathGroupManager>（vtable 0x19af710）是什么：不在 NDF schema 4 字段里、实例大小 0x24 也没有 +0x30 的槽；是否脚本/调试 API 留给 TPathGroupManager 深档。",
+    "直接改 #115032.PathDrawerBank 是否多人不同步/存档问题、对原有 direct_path_order 的副作用；本档只读，未测。",
+    "TStringFastHashMap 的迭代顺序是否在别处被依赖（本类只看到按名 lookup；未找到遍历 PathDrawerBank 的代码）。"
+  ],
+  "dossier_author": "deep-pathdrawingmgr",
+  "updated": "2026-12-22"
+}

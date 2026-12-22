@@ -1,0 +1,339 @@
+{
+  "class": "TLabelTransformVerticalQuantizedOrientation",
+  "title_zh": "标签变换·垂直量化朝向（绕竖轴的 4 向量化偏航 + 平滑/动画）",
+  "status": "needs_user",
+  "confidence": "确定",
+  "confidence_note": "实例/属性/值/入边/祖先闭包：data/ndf/everything.ndfbin 只读复算；全量 12,093 个 ndfbin（core.game_data.GameData 有效覆盖视图）扫描：本类恰 1 个实例，无地图局部副本。Camera 已按 DEEP_ERRATA E-001 用 IMPR ReferenceTree 重解：raw slot 3 → $/M3D/Scene/CameraPrincipale（不是旧档显示的 TRAN[3] DefaultWorld）。EXE 的类注册、ctor、字段注册、vtable、apply 0xe66f10、更新器 0xe67390、旋转矩阵生成 0x540ec0/0x540f10、sincos 0x531f80 与动画器 0x7c5640/0x7c6e50/0x7ca390/0x7cca90 均为只读反汇编。未启动游戏：视觉观感/角度单位/IsLabelHorizontal 与 DynamicOrientationHysteresisFactor 是否真被别处读取/是否生效，未实测，所以 status=needs_test。",
+  "summary": "TLabelTransformVerticalQuantizedOrientation 是 3D 浮动标签变换管线里的『竖直量化朝向』叶子节点：更新器读 Camera 的视线水平分量，对 4 个相差 90° 的偏航候选打分、做时间低通并选最优象限，再用动画器插值的角度生成绕 Z 轴旋转矩阵，乘到标签 4×4 矩阵的前三行（平移行不变）。全库唯一实例 #18612（全 12,093 个 ndfbin 也仅此 1 个），只挂在 RuseChrono 的 CommandPoint 标签链 #18595 → LabelReferentiel #18604 → Transformations[0]；3 个增援 label（#18601/#18602/#18603）走 #18609 = [#18613] 仅一项，不含本类。",
+  "what_it_does": "它不是单位模块，也不是标签描述符，而是 native 基类 TLabelTransformation（NDF 375 类里没有）的子类；TLabelTransformationComposition.apply 0xe67080 按 Transformations 列表顺序对每个元素 call [element_vtable+0x28]。本类 apply 0xe66f10（vtable 0x19ddae8 索引 10，ret 4）分两步：① call 0xe67390 更新朝向状态；② 取 this+0x28 的当前偏航角（单位 = 90°，见常量 90.0 与 0.017453），用 0x540ec0→0x540f10 造 axis=(0,0,1) 的标准旋转矩阵 Rz(θ)，再把 Rz 乘到传入的 state 上（新 row_i = Σ_j R[i][j]·旧 row_j；R 的 row3=(0,0,0,1)，故 state row3 平移行保持不变）。更新器 0xe67390 以全局帧戳 [0x1fddd68] 做每对象每帧缓存（this+0x60）：从 Camera 指针 +0x194/+0x198/+0x19c 取视线向量 d，算 4 个原始分数 raw = (−d.y, +d.x, +d.y, −d.x)；用 dt=[0x1fddd98]−[0x1fddda0] 与 this+0x54（DynamicOrientationTimeConstante）计算 w = min(0.5, dt/TimeConstante)，对 this+0x44..0x50 的 4 个分数做指数低通 score += w·(raw−score)；对分数取 argmax 得出最佳 90° 象限，象限改变时记录起止角（this+0x20/0x24）、重置 +0x2c 的动画器（0x7cca90），随后按动画进度 p=0x7ca390 线性插值出 this+0x28（3↔0 跨 0° 时 ±4 回绕；180° 对角切换时用相邻两个平滑分数的较大者选旋转方向）。它只改朝向不改变平移/缩放/文字/可见性；在 apply、更新器、动画器与 vtable[7] 0xe62d50 的反汇编中都未找到对 IsLabelHorizontal(+0x18) 或 DynamicOrientationHysteresisFactor(+0x58) 的读取（见 open_questions）。",
+  "how_to_use": "① 入口不在 /unit：Unit_T34_85M #19914 的前向闭包 295 对象与本类交集 0；core/deep_clone.py 的 CLONE_CLASSES 不含 TLabel*。按 id 从全局阶段链进入：TGamePhaseManagerDescriptor #18571（top）→ GamePhaseDescriptorList = [#18572 TWargameGamePhaseDescriptor(CommandPhase), #18573 TDeploiementGamePhaseDescriptor] → 各自 ZoneManagerDescriptor #18574 TCommandementZoneManagerDescriptor / #18575 TDeploiementZoneManagerDescriptor；以及 TWorldInterface #115030 → ScriptZoneManagerDescriptor #115036 → TScriptZoneManagerDescriptor。三个管理器各有一个 CommandPointFeedbackDescriptor → 3 个 TGfxDescriptorRuseChrono wrapper #18582/#18591/#115041 → RuseChronoLabelDescriptor #18595 → LabelReferentiel #18604 RuseChronoLabelReferentiel → Transformations[0] #18612 本类。② 共享：三个管理器都指向同一个 #18595，所以改 #18612 / #18604 / #18595 会同时改 3 个 CommandPoint 标签。要只改一处：备份；clone #18604→g_cp（保留 Transformations）、clone #18612→g_or 并写 g_cp.Transformations[0]=g_or、clone #18595→g_label 并把 g_label.LabelReferentiel=g_cp、再 clone 目标 wrapper→g_w 并把 g_w.RuseChronoLabelDescriptor=g_label，最后把该管理器的 CommandPointFeedbackDescriptor 指 g_w；另外两个管理器留原对象作对照。③ 调参先动三个 float（一次一个）：DynamicOrientationAnimDuration 0.5→2.0（预期切换过渡变慢）、DynamicOrientationTimeConstante 4.0→0.2（预期更快跟随镜头）、DynamicOrientationHysteresisFactor 1.4→0.2/8.0（静态看当前 EXE 的 apply 路径不读它，预期无变化；不要当确定开关）。IsLabelHorizontal True→False 同样在 apply 路径没有读取点。④ Camera 是 import：raw u32 slot 3 → $/M3D/Scene/CameraPrincipale；不是 @id，也不能按旧档写 tran:3 / TRAN[3] DefaultWorld（E-001）。⑤ 列表顺序固定为 [#18612, #18613]（Transformations[0] 本类、[1] TLabelTransformPostTranslateForArea）；不要排序，也不要往列表里加 FaceCam/PixelConstant——这条 RuseChrono 链里没有它们。想停用量化朝向可从 g_cp.Transformations 删掉 #18612（剩 #18613；静态看它是无 Translation 字段的 PostTranslate，等同零位移）。⑥ 验证：进指挥/部署阶段，让镜头水平 yaw 转过 90° 的整数倍，观察 CommandPoint 标签是否在 4 个稳定朝向之间切换、过渡是否随 AnimDuration 变长变短；同时确认增援文本 #18601–#18603（→#18609 只有 #18613）完全不变。⑦ 没有专属编辑器/测试预置；edit 时用 everything 副本和 ndf_edit 原样写回，改前备份。所有对象是全局单例，热加载/重启生效时机未知。",
+  "key_fields": [
+    {
+      "name": "Camera",
+      "type": "TransTableReference（0x09 + 0xAAAAAAAA = IMPR import 引用；不是 TRAN 下标）",
+      "prop_id": 416,
+      "exe_offset": "0x10",
+      "fill": "1/1（100%，唯一实例 #18612）",
+      "meaning": "相机对象 import。raw 4B = 3 → IMPR slot 3，按 DEEP_ERRATA E-001 的 ReferenceTree 解析 = `$/M3D/Scene/CameraPrincipale`，跨文件指向 pc\\ndf\\nonpatchable\\system3d\\scene.ndfbin 的 #1 TCameraWithMover（top=True；InitialDataRecord→#2 TCameraDataRecordRTTI：Position=(-1.01,-1.01,200000)、Direction=(0.70710677,0.70710677,0)、Up=(0,0,1)、Fov=0.785398、FrontClipping=1000、BackClipping=5000000、Aspect=1.0；运行时由 mover 更新）。更新器 0xe67390 只读运行时相机的 +0x194/+0x198/+0x19c 三个 float（与 FakePerspective/PixelConstant 用来算 depth 的 Camera Direction 同组），用其水平分量 dx,dy 给 4 个候选打分；不读相机位置/FOV/朝向矩阵。",
+      "typical": "raw import slot 3（唯一值）。everything 全库 24 个类 114 个 Camera 字段全部是 slot 3；本类 1/1。schema_reference 的 sample `TRAN DefaultWorld` 是旧工具把 n.trans[3] 当值的误读（E-001），不代表目标。",
+      "edit_tip": "只能写 import 原始 u32 slot（3），不是 @id、不是 tran:3 显示值；写回需保持 raw slot，别破坏 IMPR/引用树（E-001 §4：`$tran` 表示法 display-only，不可用于 import）。全库没有第二个可用相机 import；换 token 未测、有崩溃风险。要调朝向请改那 3 个 float，不要先动 Camera。"
+    },
+    {
+      "name": "IsLabelHorizontal",
+      "type": "Bool",
+      "prop_id": 417,
+      "exe_offset": "0x18（字段注册 0xe65ade 一带；helper 0x545460；ctor 清 byte 0）",
+      "fill": "1/1（100%）",
+      "meaning": "名字直译『标签是否水平』，NDF 唯一实例 = True。EXE 字段注册到 +0x18、ctor 0xe642a0 清 0；但本轮对 apply 0xe66f10、更新器 0xe67390、动画器 0x7c5640/0x7c6e50/0x7ca390/0x7cca90、vtable[7] 0xe62d50 的反汇编都没有发现读取 [this+0x18] 的指令。同一原生注册模板也把 IsLabelHorizontal 挂在 TLabelTransformVerticalFollowView（NDF 不声明，取不到）和一个 native-only 的 VerticalFollowCam 上；它可能是历史遗留字段或由未定位的更高层系统使用，当前静态证据不能证明其效果。",
+      "typical": "True（唯一）",
+      "edit_tip": "Bool，仅 True/False；严格 schema 可写。基于静态结果，改它可能没有任何视觉变化（T-VQO-04）；若要试必须一次只改它并保留对照。不要把『True=保持水平』当已证实结论。"
+    },
+    {
+      "name": "DynamicOrientationTimeConstante",
+      "type": "Float32",
+      "prop_id": 418,
+      "exe_offset": "0x54（字段注册 0xe65af7 一带；helper 0x544860）",
+      "fill": "1/1（100%）",
+      "meaning": "4 个候选朝向分数的低通时间常量（拼写 Constant 的法式变体）。更新器 0xe67390：dt = double[0x1fddd98] − double[0x1fddda0]；除以本值后 w = min(0.5, dt/本值)；score[i] = (1−w)·score_prev[i] + w·raw[i]（score 存 this+0x44..0x50；raw = (−dy, +dx, +dy, −dx)）。若 dt 以秒计，默认 4.0 时 60 fps 每帧 w≈0.0042，朝向分数跟随镜头很慢（约 4 秒级时间常数）。",
+      "typical": "4.0（唯一；float 0x40800000）",
+      "edit_tip": "Float32，单位推定秒（未证）。调小（0.25/0.5）→ 候选切换更快、对镜头抖动更敏感；调大→更迟钝。w 被 min(0.5) 截断，所以不会单帧跳太狠。与 AnimDuration 分开测：本字段管『选哪个象限』的分数平滑，AnimDuration 管『已经选好后角度怎么转过去』。"
+    },
+    {
+      "name": "DynamicOrientationHysteresisFactor",
+      "type": "Float32",
+      "prop_id": 419,
+      "exe_offset": "0x58（字段注册 0xe65b10 一带；helper 0x544860）",
+      "fill": "1/1（100%）",
+      "meaning": "名字直译『动态朝向滞回系数』，NDF 唯一实例 = 1.4（float 0x3FB33333，显示 1.399999976158142）。EXE 字段注册到 +0x58（ctor 清 0）；但在 apply 0xe66f10、更新器 0xe67390、动画器与 vtable[7] 的反汇编中未发现读取 this+0x58 的指令。按字段名可猜『候选切换的滞回乘数（新候选要超过当前分数×1.4）』，但本轮没有代码证据，不能把这种猜法当数据事实。",
+      "typical": "1.4（唯一）",
+      "edit_tip": "Float32。按现有静态结果，改它可能完全无效果（T-VQO-04）。不要写百分比、不要把它当已证实的切换阈值；若实测有变化请记录读取路径。"
+    },
+    {
+      "name": "DynamicOrientationAnimDuration",
+      "type": "Float32",
+      "prop_id": 420,
+      "exe_offset": "0x5c（字段注册 0xe65b29 一带；helper 0x544860；vtable[7] 0xe62d50 读它）",
+      "fill": "1/1（100%）",
+      "meaning": "象限切换时偏航角过渡的动画时长。vtable[7] 的 setter 0xe62d50 读 [this+0x5c] 后调 0x7c6e50 写入 +0x2c 的 animator（clamp ≥0.001，斜率取倒数）；更新器路径 B 用 0x7ca390 返回的进度 p 在起止角间线性插值。ctor 0xe642a0 先以 duration=1.0 构造 animator（0x7c5640 参数 1.0/type=2/delay=0），之后 setter 才把它改成 NDF 的 0.5；vtable[7] 何时被谁调用未证。",
+      "typical": "0.5（唯一；float 0x3F000000）",
+      "edit_tip": "Float32，推定秒。0.5→3.0 过渡更慢；→0.001（0x7c6e50 的下限）几乎瞬切。测试要看象限切换时的过渡过程而非稳态角度。若改完毫无变化，先怀疑 setter 没被调用或缓存帧戳没刷新。"
+    }
+  ],
+  "relations": {
+    "references": [
+      "native 父类 TLabelTransformation（NDF 375 类里没有这个类；类注册 0xe61ca0 以 [0x2053e6c] 为父描述符，大小 0xac，ctor 0xe642a0，类描述符 [0x2053e84]）。",
+      "ObjectReference 出边 0 条；前向闭包只有自身（无 List/Map/子对象）。",
+      "IMPR 出边 1 条（不是 ObjectReference）：Camera raw slot 3 → `$/M3D/Scene/CameraPrincipale` → scene.ndfbin #1 TCameraWithMover（E-001）。",
+      "同列表兄弟（不是本类字段）：#18613 TLabelTransformPostTranslateForArea（class 75，NDF 只声明 _ShortDatabaseName=LabelTranslateForArea；native 派生自 PostTranslate、vtable apply 0xe66950，但无 Translation 字段且 ctor 清 +0x10..+0x18，静态看是零位移）；它同时是 #18609（ReinforcementTextReferentiel）的唯一条目，被两个 composition 共享（入度 2）。",
+      "同族对照：FaceCam #113591（城市/山，完整随相机含俯仰）、VerticalFollowView #113490（DebugIA，竖直公告板+yaw，47 个 everything/地图实例）、PixelConstant #113592、FakePerspective #113491、ModernWarfare #113478/#113484/#113498/#113607；只有本类做『4 象限量化偏航 + 分数低通 + 动画过渡』。"
+    ],
+    "referenced_by": [
+      "全库 126,019 对象 / 385,812 条递归 ObjectReference（含 List/MapList/Map 的 key+value）扫描：本类入边恰 1 条 = #18604 TLabelTransformationComposition.Transformations[0]（#18604 的列表长度 2 = [#18612, #18613]，首项正是本类）。",
+      "#18604 的唯一入边 = #18595 TRuseChronoLabelDescriptor.LabelReferentiel；#18595 被 3 个 TGfxDescriptorRuseChrono 引用：#18582（TCommandementZoneManagerDescriptor #18574.CommandPointFeedbackDescriptor）、#18591（TDeploiementZoneManagerDescriptor #18575.CommandPointFeedbackDescriptor）、#115041（TScriptZoneManagerDescriptor #115036.CommandPointFeedbackDescriptor）。",
+      "因此改 #18612/#18604/#18595 会同时影响指挥阶段、部署阶段、Script Zone 三个 CommandPoint 标签槽。",
+      "3 个增援 label #18601/#18602/#18603 不引用本类：它们的 LabelReferentiel → #18609 ReinforcementTextReferentiel，Transformations=[#18613]（无 #18612）。RuseChrono 的 4 个 TRuseChronoLabelDescriptor 中只有 CommandPoint #18595 走 #18604→#18612。",
+      "祖先闭包（反向 BFS 含自身）= 12 对象 / 10 类；根 #18571 TGamePhaseManagerDescriptor 与 #115030 TWorldInterface（都 top=True、0 入边）。"
+    ],
+    "in_t34": "不可达：Unit_T34_85M #19914 前向闭包（递归展开 List/MapList/Map）295 个对象 ∩ #18612 = 0；与 5 个 composition、11 个 TLabelTransform* 子对象也全交集 0。core/deep_clone.py 的 CLONE_CLASSES 不含 TLabel*。它是全局 3D 标签系统（CommandPoint 反馈标签）的叶子，不是任何单位模块/外观链成员。",
+    "ancestor_closure": "12 对象 / 10 类：#18612 ← #18604 TLabelTransformationComposition ← #18595 TRuseChronoLabelDescriptor ← #18582/#18591/#115041 TGfxDescriptorRuseChrono ← #18574 TCommandementZoneManagerDescriptor/#18575 TDeploiementZoneManagerDescriptor/#115036 TScriptZoneManagerDescriptor ← #18572 TWargameGamePhaseDescriptor/#18573 TDeploiementGamePhaseDescriptor ← #18571 TGamePhaseManagerDescriptor；#115036 ← #115030 TWorldInterface。",
+    "ancestor_objects": [
+      18571,
+      18572,
+      18573,
+      18574,
+      18575,
+      18582,
+      18591,
+      18595,
+      18604,
+      115030,
+      115036,
+      115041
+    ],
+    "ancestor_roots": [
+      18571,
+      115030
+    ],
+    "wrappers": [
+      18582,
+      18591,
+      115041
+    ],
+    "managers": [
+      18574,
+      18575,
+      115036
+    ]
+  },
+  "pitfalls": [
+    "不是单位模块，不在 T-34 前向闭包（295 对象）里，也不在 core/deep_clone.py 的 CLONE_CLASSES。无法从 /unit 的 Modules/Depiction 链找到它，只能按全局阶段链 id 进入。",
+    "唯一实例 #18612 只属于 RuseChrono 的 CommandPoint 标签。务必不要把『RuseChrono 用 VerticalQuantizedOrientation』扩大成 3 个增援 label：增援链 #18601/#18602/#18603 → #18609（Transformations=[#18613]）不含本类；只有 #18595→#18604=[#18612,#18613]。",
+    "#18612 自身入度 1、不共享；但 #18604 被 #18595 唯一使用，而 #18595 被 #18582/#18591/#115041 三个 wrapper 共享，三个管理器都指向它。原地改 #18612 会让指挥/部署/Script Zone 三个 CommandPoint 槽一起变。要单改先按 how_to_use 的 clone 链隔离。",
+    "严格 schema 只有 5 个声明属性：Camera、IsLabelHorizontal、DynamicOrientationTimeConstante、DynamicOrientationHysteresisFactor、DynamicOrientationAnimDuration。不要给本对象写 ZOrientation/Translation/_ShortDatabaseName/ClassNameForDebug 等。注意 EXE 字段注册里其实有 ZOrientation@0x14（来自 Vertical 家族同一注册模板），但 NDF 类不声明它、实例 0/1 填充，写 NDF 会违反 schema（EXE-only）。",
+    "Camera 不是 TRAN：原始 09 00 00 00 AA AA AA AA 03 00 00 00 是 import slot 3（E-001），真实路径 `$/M3D/Scene/CameraPrincipale`；旧档/旧 schema 的 `Camera=TRAN[3] DefaultWorld` 是误读。不要写 tran:3，也不要写 @id。写回时保持 raw u32 slot 并保护 IMPR 引用树。",
+    "本类只做绕 Z 轴（axis 0,0,1）的旋转矩阵乘法，不改平移、不缩放、不改文字/颜色/可见性；它不是 FaceCam（不会完整随相机俯仰），也不含 PixelConstant/FakePerspective 的缩放。不要指望把 Camera/FOV 或 Scene2D 字段加到本类上。",
+    "RuseChrono 的 RuseChronoLabelReferentiel #18604 只有 2 步：[0] 本类、[1] #18613。链里没有 FaceCam/PixelConstant/ScaleAsInterface；不要按 City/Mountain/Debug 的模板补步骤，也不要把顺序当可随意重排。",
+    "当 Camera 的水平视线分量 d=(0,0,*) 时 4 个 raw 分数全 0；更新器的 argmax 从旧索引/0 开始，不会立即切换。分数低通也让朝向在镜头突变后滞后；不要把这种滞后当字段无效。",
+    "DynamicOrientationHysteresisFactor（1.4）与 IsLabelHorizontal（True）虽然 NDF 有值、EXE 注册并清零，但本轮在 apply 0xe66f10 / 更新器 0xe67390 / 动画器 / vtable[7] 0xe62d50 中都没有找到读取指令。它们可能无效/遗留，改之前不要预期效果；如果实测有变化，说明读取在未定位的其它系统里，需记下。",
+    "DynamicOrientationAnimDuration 的 0.5 是通过 vtable[7] 0xe62d50 调 0x7c6e50 写入 +0x2c animator 的；ctor 0xe642a0 先用 1.0 构造，所以如果 setter 未被调用（调用点未定位），实际可能是 1.0。",
+    "时间/角速度单位未证：this+0x28 的单位明确是 90°（乘 90 后再乘 0.017453 转弧度）；dt 来自两个全局 double 的差、animator 的时长和 TimeConstante 大概率是秒但未证实；不要把 4.0 当度、不要把 1.4 当乘完的角度。",
+    "它不会影响城市/山/调试/反馈标签（那些走 FaceCam/VerticalFollowView/PixelConstant/FakePerspective/ModernWarfare，各自独立）；反过来改它们也不会影响本类。",
+    "12,093 个 ndfbin 全量扫描表明本类只有 everything 的 1 个实例；没有地图局部副本（与 VerticalFollowView 的 46 个地图副本形成对照）。不要照抄 VerticalFollowView 的 mapconstante 改法。",
+    "所有视觉/单位结论都是静态反汇编推断，tests 全 not_run；真正『改 float 后看到什么』必须由 lead 的统一测试通道确认。"
+  ],
+  "evidence": [
+    "data/ndf/everything.ndfbin：1,578,004 B；SHA-256 6B829A65C485346A03117F9074B1772198ACC3FC28195ABE923513B8799DC2C8；375 类 / 126,019 对象 / 1,996 属性 / 30,362 字符串 / 16,219 TRAN / 30,258 top（只读复算）。",
+    "TLabelTransformVerticalQuantizedOrientation 的 class 索引 = 74（0-based）；class_id 相邻 75=TLabelTransformPostTranslateForArea。NDF 声明恰 5 个属性（pid 416–420，按类属性顺序）：Camera、IsLabelHorizontal、DynamicOrientationTimeConstante、DynamicOrientationHysteresisFactor、DynamicOrientationAnimDuration。",
+    "实例恰 1 个：#18612（top=False），对象 offset 1260459（0x133bab），5 个属性全填（5/5）；无 _ShortDatabaseName、无 ClassNameForDebug；原始 5 值：Camera raw=3（type 0xAAAAAAAA）、IsLabelHorizontal=True(1)、DynamicOrientationTimeConstante=4.0（hex 40800000）、DynamicOrientationHysteresisFactor=1.399999976158142（0x3fb33333）、DynamicOrientationAnimDuration=0.5（0x3f000000）。与 schema_reference L6384–6457（objects=1、5 prop、fill=1.0）和 UNIT_SCHEMA L520 一致。",
+    "全量 ndfbin：用 core/game_data.GameData 有效覆盖视图扫描 12,093 个 .ndfbin（0 解析失败），只有 `pc\\ndf\\patchable\\gfx\\everything.ndfbin` 含本类（1 个实例）；没有地图局部实例。everything 的对应本类对象就是 #18612；workspace 副本 data/ndf/everything.ndfbin 与游戏 VFS 文件一致（哈希如上）。",
+    "入边（全库 126,019 对象、385,812 条递归 ObjectReference，含 List/MapList key+value/Map 的 key+value）：恰 1 条 —— #18604 TLabelTransformationComposition.Transformations[0]。无其它入边，无 Map key 入边。",
+    "composition 事实：#18604 RuseChronoLabelReferentiel（top=True，_ShortDatabaseName='RuseChronoLabelReferentiel'）Transformations=[#18612,#18613]（长度 2）；#18609 ReinforcementTextReferentiel（top=True）Transformations=[#18613]（长度 1，无 #18612）。#18604 的唯一入边=#18595.LabelReferentiel；#18609 有 3 条入边=#18601/#18602/#18603.LabelReferentiel。",
+    "祖先闭包（反向 BFS 含自身）= 12 个对象 / 10 个类：#18612 ← #18604 ← #18595 ← {#18582,#18591,#115041} ← {#18574,#18575,#115036} ← {#18572,#18573} ← #18571；#115036 ← #115030。根 #18571/#115030 都是 top=True、0 入边；#18582（#18574.CommandPointFeedbackDescriptor）、#18591（#18575.CommandPointFeedbackDescriptor）、#115041（#115036.CommandPointFeedbackDescriptor）三个 wrapper 都指向 #18595。",
+    "T-34：Unit_T34_85M #19914 前向闭包 295 对象 ∩ #18612 = 0；∩ 任何 TLabelTransform* = 0；本类不在 core/deep_clone.py 的 CLONE_CLASSES。",
+    "IMPR 解析（E-001）：everything 的 IMPR 段 328 个 slot；ReferenceTree 得 slot 3 = `$/M3D/Scene/CameraPrincipale`（slot 192 = `$/M3D/Scene/Scene_2D_Interface`）。scene.ndfbin（pc\\ndf\\nonpatchable\\system3d\\scene.ndfbin）中 #1=TCameraWithMover、#2=TCameraDataRecordRTTI（Position=(-1.01,-1.01,200000)、Direction=(0.70710677,0.70710677,0)、Up=(0,0,1)、Fov=0.785398、FrontClipping=1000、BackClipping=5000000、Aspect=1.0）。旧显示 n.trans[3]='DefaultWorld' 是 token 巧合。",
+    "EXE 类注册（0xe61ca0–0xe61d43）：父 [0x2053e6c]（TLabelTransformation，0xe61e00 注册）；创建 size=0xac 的对象，name 0x19dde88='TLabelTransformVerticalQuantizedOrientation'，ctor 0xe642a0，类描述符 [0x2053e84]。RTTI re_rtti.txt L10245 `. ?AVTLabelTransformVerticalQuantizedOrientation@Eugen@@`。",
+    "EXE ctor 0xe642a0：基类 ctor 0x54ec90 → vtable 0x19ddae8；清 [esi+0xc]=0、[esi+0x10]=0(Camera)、[esi+0x14]=0(EXE-only ZOrientation)、byte[esi+0x18]=0(IsLabelHorizontal)；在 +0x2c 调 0x7c5640 构造 animator（参数 duration=1.0, type=2, delay=0）；清 +0x1c..+0x28=0、+0x44..+0x5c=0（含 0x54/0x58/0x5c）、+0x60=0。",
+    "EXE 字段注册 0xe65aa0：class desc [0x2053e84] 上共 6 个字段：Camera @0x10（0x6e7ec0，TransTableReference）、ZOrientation @0x14（0x544860，Float；NDF 不声明）、IsLabelHorizontal @0x18（0x545460，Bool）、DynamicOrientationTimeConstante @0x54、DynamicOrientationHysteresisFactor @0x58、DynamicOrientationAnimDuration @0x5c（后三 0x544860，Float）。与 NDF 5 字段绑定但多一个 EXE-only ZOrientation。",
+    "EXE vtable 0x19ddae8 共 14 项：索引 0=0xe60490 dtor，2=0xe679b0 getClass（返回 [0x2053e84]），7=0xe62d50（读 +0x5c 调 0x7c6e50），10=0xe66f10 apply，12=0xe5fd60；其余为通用 thunk。",
+    "EXE apply 0xe66f10–0xe67075（ret 4）：`call 0xe67390`（更新器，ecx=this）→ `movss xmm1,[esi+0x28]` → ×90.0([0x1969220]) ×0.017453([0x1964f04]) → 在栈上构造 axis=(0,0,1)（+0x24..+0x2c=0,0,1.0）与输出矩阵（0x540ec0→sincos 0x531f80 + 轴角矩阵 0x540f10）→ 把该旋转矩阵按行线性组合左乘 state（row0..row3 全部重算；R 的 row3=(0,0,0,1) 使 state row3 不变）→ 写回 state+0x00/0x10/0x20/0x30。",
+    "EXE 更新器 0xe67390–0xe6768e：帧戳缓存 cmp [esi+0x60],[0x1fddd68]；读 [esi+0x10] Camera 的 +0x194/+0x198/+0x19c；raw[0..3]=[-dy,+dx,+dy,-dx]；dt=double[0x1fddd98]−double[0x1fddda0]；w=min(0.5,dt/[esi+0x54])；四分数 [esi+0x44..0x50] 低通；读 [esi+0x38] 分支（1=静止→argmax/变更+0x1c,+0x20,+0x24并 0x7cca90 重启；0=过渡→0x7ca390 进度 p 插值 0x20→0x24，0↔3 做 ±4 回绕，180° 用邻边分数选方向，写 [esi+0x28]）。",
+    "EXE 数值常量：0x1969220=[90.0,100000.0,−180.0,0.0]（每单位 90°）；0x1964f04=[0.017453,0.3,0.86,−2.0]（度→弧度）；0x194a07c=0.5（w 上限）；0x19407b8=1.0；0x194b4d8=3.0；0x194b7d8=4.0；0x194b300=(0,0,0,1.0)。",
+    "EXE animator：ctor 0x7c5640 设 [ecx+4]=duration=1.0、+8=1/duration、word[+0xc]=1、+0x10=type=2、+0x14=delay=0；setter 0x7c6e50 把 duration clamp max(0.001,x) 并重算斜率；0x7ca390 返回 [eax+4] 进度值（fld）；0x7cca90 把 word[+0xc] 清 0 并重置计时。故更新器 [esi+0x38] 对应 animator 的 word[+0xc]。",
+    "对照证据：TLabelTransformVerticalFollowView.json（batch38 同期）载明其 vtable[7] 0xe62cd0 读 ZOrientation；本类 vtable[7] 0xe62d50 只读 +0x5c，无 +0x58/+0x18 读取。composed dossier 的 Camera 表是旧 TRAN 误读，E-001 已全局更正。",
+    "文本/文档：旧 docs/modules/03-visual.md、00-overview.md、UNIT_AUTHORING_GUIDE.md grep LabelTransform/VerticalQuantized = 0；archive/research/rd_mod-src/development/docs/DATA_MODEL.md L285 只点名 3D 浮动标签族（未点名本类）；WGRD-Mod-Toolkit visuals.md grep 0；archive/shelved/projects/editor/zh_labels.json L1629 中文名『标签垂直朝向』；archive/shelved/bigmek_data/schema/component_audit.json 本类 documented_props=0、count=1、translated_props=4（仅名称直译，无字段说明）。"
+  ],
+  "sources": [
+    "docs/modules/DEEP_PLAN.md §2（深度档案字段规格与验收标准）",
+    "docs/modules/DEEP_ERRATA.md E-001（0x09+0xAAAAAAAA=IMPR import；Camera 必须按 IMPR ReferenceTree 重解，不能用 n.trans 名字）",
+    "data/reports/schema_reference.json L6384–L6457（TLabelTransformVerticalQuantizedOrientation：objects=1、5 props、fill=1.0、旧 sample 'TRAN DefaultWorld'）",
+    "docs/UNIT_SCHEMA.md L520（TLabelTransformVerticalQuantizedOrientation | 1 | 5 | Camera, DynamicOrientationAnimDuration, DynamicOrientationHysteresisFactor, DynamicOrientationTimeConstante, IsLabelHorizontal）",
+    "data/ndf/everything.ndfbin（SHA-256 6B829A65C485346A03117F9074B1772198ACC3FC28195ABE923513B8799DC2C8）+ core/ndf.py 只读复算；core/game_data.py 扫描 12,093 个 ndfbin",
+    "data/orig/WarGame3.exe.orig（30,103,040 B；SHA-256 FE70E785B8961A4F579F49111D3F319863ACE0170395471C984591B50482ECDE；Build 131544；imagebase 0x400000）只读 pefile+capstone，未运行/未 patch",
+    "docs/modules/deep/TLabelTransformationComposition.json / .md（batch25：5 composition、16 项/11 对象/9 类、apply 0xe67080 顺序、#18604 列表 [#18612,#18613]）",
+    "docs/modules/deep/TRuseChronoLabelDescriptor.json / .md（batch26：4 label、#18595 的 LabelReferentiel #18604、#18601–#18603→#18609=[#18613]）",
+    "docs/modules/deep/TLabelTransformFaceCam.json / .md（batch37：FaceCam 0xe66550 与朝向对照；其『RuseChrono 用 VerticalQuantizedOrientation』的笼统说法需限定 CommandPoint）",
+    "docs/modules/deep/TLabelTransformFakePerspective.json / .md（batch37：Camera 方向向量 +0x194..+0x19c 的用法对照；同理其 TRAN 叙述受 E-001 更正）",
+    "docs/modules/deep/TLabelTransformVerticalFollowView.json / .md（batch38 同期：47 实例含 46 地图局部；vtable[7] 读 ZOrientation、EXE-only IsLabelHorizontal 的同模板对照；E-001 重解示例）",
+    "docs/modules/deep/TLabelTransformPreTranslate.md（batch38 同期；格式对照）",
+    "docs/modules/deep/TGfxDescriptorRuseChrono.md（12 wrapper→4 label 的分布；#18582/#18591/#115041→#18595）",
+    "docs/modules/deep/TCommandementZoneManagerDescriptor.md、TDeploiementZoneManagerDescriptor.md（三个 CommandPoint 槽共享 #18595 的交叉证据）",
+    "docs/NDF_DATA_GRAMMAR.md（Reference/import vs ObjectReference 的类型口径与 E-001 参照）",
+    "archive/shelved/reverse_engineering/re_rtti.txt L10245（.?AVTLabelTransformVerticalQuantizedOrientation@Eugen@@）",
+    "archive/shelved/projects/editor/zh_labels.json L1629（中文名『标签垂直朝向』）",
+    "archive/shelved/bigmek_data/schema/component_audit.json（本类 count=1、prop_count=5、documented_props=0、translated_props=4；无字段语义）",
+    "archive/research/rd_mod-src/development/docs/DATA_MODEL.md L285（3D 浮动标签族，仅点名 TModernWarfareLabelTransformation 等，未点名本类）",
+    "archive/research/WGRD-Mod-Toolkit-src/Mod-SDK-Public/src/content/docs/parameters/visuals.md（41 行通读；grep VerticalQuantized/LabelTransform/DynamicOrientation 0 命中）",
+    "docs/modules/03-visual.md、docs/modules/00-overview.md、docs/UNIT_AUTHORING_GUIDE.md（grep VerticalQuantized/LabelTransform/DynamicOrientation 0 命中）",
+    "web_search 2026-12-22：\"TLabelTransformVerticalQuantizedOrientation\"、\"DynamicOrientationHysteresisFactor\"、\"DynamicOrientationTimeConstante\" Wargame、\"TLabelTransformVerticalQuantizedOrientation\" Wargame Red Dragon NDF —— 无相关社区/字段级说明（只返回无关 Godot/传感器等页面）"
+  ],
+  "tests": [
+    {
+      "id": "T-VQO-01",
+      "status": "not_run",
+      "what": "验证 AnimDuration 是象限切换的过渡时长，和 clone 隔离。备份 everything；clone #18604→g_cp（保留列表）、clone #18612→g_or 并把 g_cp.Transformations[0]=g_or；clone #18595→g_label 把 LabelReferentiel=g_cp；clone #18582→g_w 把 RuseChronoLabelDescriptor=g_label，并令 #18574.CommandPointFeedbackDescriptor=g_w（只改 CommandPhase）；#18575/#115036 仍指原 wrapper。A 组 g_or.DynamicOrientationAnimDuration=2.0；B 组=0.001；基线组=0.5。进入指挥阶段，镜头水平 yaw 转 90°/180°，逐帧看 CommandPoint 标签过渡。",
+      "result": "not_run（未启动游戏）。判读：A 组过渡明显变长、B 组瞬切且终态朝向相同 → AnimDuration 控制过渡时长，隔离链成立；若三组过渡都无差别 → vtable[7] 未调用（ctor 默认 1.0）或动画器未被驱动。"
+    },
+    {
+      "id": "T-VQO-02",
+      "status": "not_run",
+      "what": "验证 DynamicOrientationTimeConstante 是分数低通时间常量。用 T-VQO-01 的 g_cp/g_or/#18574.CommandPointFeedbackDescriptor→g_w 隔离链；A 组 TimeConstante=4.0（原）；B 组=0.2；C 组=100.0。固定镜头位置，快速左右摆镜头（或一次让水平视线转过 45°）看标签何时切换到新象限。",
+      "result": "not_run。判读：B 组比 A 组更快跟随、C 组明显更迟钝 → 低通模型（w=min(0.5,dt/T)）成立；若完全无变化 → 读取的不是该字段或 Camera 方向源/更新频率与推断不同。"
+    },
+    {
+      "id": "T-VQO-03",
+      "status": "not_run",
+      "what": "验证#18612 是 CommandPoint 标签的量化朝向来源。clone #18604→g_cp，把 g_cp.Transformations 置为 [#18613]（或 []），把 #18595.LabelReferentiel 改指 g_cp（会影响 3 个管理器的 CommandPoint 槽）；对照原 #18604。旋转镜头经过 4 个 yaw 象限，截图比较 CommandPoint 标签朝向。",
+      "result": "not_run。判读：删去 #18612 后标签不再按镜头 4 象限转向（保持固定朝向）→ 本类是量化转向源；若照样转 → 可能另有朝向步骤或标签初始朝向恰好一致。"
+    },
+    {
+      "id": "T-VQO-04",
+      "status": "not_run",
+      "what": "验证 IsLabelHorizontal 与 DynamicOrientationHysteresisFactor 是否有效（静态预测：无效果）。用 T-VQO-01 隔离链，A 组 g_or.IsLabelHorizontal=False（原 True）；B 组 g_or.DynamicOrientationHysteresisFactor=0.2（原 1.4）；C 组=8.0。固定镜头，缓慢/快速 yaw 扫过象限切换点，比较稳定朝向与切换滞后。",
+      "result": "not_run。判读：静态反汇编预测三组与基线无差别（apply/更新器/动画器/vtable[7] 都未读 +0x18/+0x58）；若真出现差别 → 说明有未定位的读取路径，记录并回填 open_questions。"
+    },
+    {
+      "id": "T-VQO-05",
+      "status": "not_run",
+      "what": "验证增援文本不走本类、仅 CommandPoint 受影响。备份后原地只改 #18612 的 TimeConstante（4.0→0.02）或删除 #18612（保留 #18613）；确认 #18604 = [#18612,#18613] 与 #18609 = [#18613] 的数据。进入指挥/部署阶段，同时触发 CommandPoint 与陆/海/空增援文本。",
+      "result": "not_run。判读：只有 CommandPoint 标签的朝向/跟随速度改变，增援文本 #18601–#18603 不受影响 → 引用链与『3 个增援 label 不含本类』结论成立；若增援也变 → 引用图/引擎实际路径与静态数据不一致，需要重查。"
+    },
+    {
+      "id": "T-VQO-06",
+      "status": "not_run",
+      "what": "验证 4 向量化 + 动画模型（不改数据）。固定 CommandPoint 标签可见的视角，以水平 yaw 0→45→90→135→180→270→360 旋转相机，少量多次（或连续录像），记录 CommandPoint 标签的左右朝向。",
+      "result": "not_run。判读：标签只在 4 个稳定朝向（间隔 90°）间跳，切换过渡由缓入缓出/线性动画组成 → 与 raw=(-dy,+dx,+dy,-dx)、argmax 象限、Rz(θ·90°)、ambient 动画一致；若标签始终面向相机连续旋转 → 本类的量化不生效（或 CommandPoint 标签其实另有 billboard 步骤）。"
+    }
+  ],
+  "open_questions": [
+    "IsLabelHorizontal(+0x18) 与 DynamicOrientationHysteresisFactor(+0x58) 已 NDF 声明、EXE 注册并在 ctor 里清零，但 apply 0xe66f10 / 更新器 0xe67390 / 动画器 / vtable[7] 0xe62d50 的静态反汇编均未找到读取。它们是否被其它未定位函数读取、是否只是遗留字段？1.4 是否是『滞回乘数』、True 是否是『只量化水平且不参与俯仰』，均未证实。",
+    "EXE 字段注册比 NDF 多一个 ZOrientation(+0x14)（Vertical 家族三个类共用同一注册模板：VerticalFollowCam/VerticalFollowView/VerticalQuantizedOrientation）；本类 NDF 不声明它，ctor 清 0，静态未见读取。它是否真的是无用遗留？",
+    "vtable[7] 0xe62d50 会把 0x5c 的 AnimDuration 写进 +0x2c 的 animator，但谁在何时调用 vtable[7]（资源加载、属性变更、热重载）未定位；ctor 默认 duration=1.0 而 NDF 写 0.5。若 setter 未被调用，实际生效的可能不是 0.5。",
+    "单位未证：this+0x28 明确以 90° 为单位；dt=[0x1fddd98]−[0x1fddda0] 的 double 差是否秒、TimeConstante 是否秒、AnimDuration 是否秒、全局 [0x1fddd68] 是帧号还是时间戳，均未实证。",
+    "动画器 0x7ca420/0x7ca390 的 type=2 具体曲线、返回的进度 p 是否 0..1、以及 word[+0xc] 何时由 0 回到 1（过渡结束）——仅按调用关系推断为时长线性插值，未逐指令确认缓动函数。",
+    "旋转矩阵的坐标系：Rz 的轴是 (0,0,1)（在标签当前 state 的局部基中），而候选分数用的是相机世界方向 d 的水平分量；state 之前是否由别处设置（例如标签实例初始矩阵）、4 个象限指向世界哪一方向、raw=(-dy,+dx,+dy,-dx) 的符号为什么这样排，尚未完全符号化验证（要结合 RuseChrono LabelInstance 的矩阵初值）。",
+    "TLabelTransformPostTranslateForArea #18613 的 NDF 只有 _ShortDatabaseName；native vtable apply 与 PostTranslate 相同但无 Translation 字段、ctor 清零 → 静态推断零位移。它和本类成对出现；本类移除后它是否还有别的作用、能否安全删它，未测（见 composition T-LTC-05）。",
+    "四象限切换的『滞回』实际来自哪里？代码里能看到的是分数低通 + 新赢家槽重置 raw + 180° 邻边选向；没有直接读 HysteresisFactor。是否 hysteresis 名不副实，还是被编译器优化到未识别路径？",
+    "改 Camera import（换到别相机对象）或改 IsLabelHorizontal 是否可能崩溃/变不可见？无样本；只有 slot 3 一个真实相机对象。",
+    "全库唯一实例，无其它样本，所以没法从数据比较『4 象限都出现』或『不改动时朝哪』；一切视觉/单位需 lead 的统一测试通道实测。"
+  ],
+  "dossier_author": "deep-verticalquantized",
+  "updated": "2026-12-22",
+  "instance": {
+    "id": 18612,
+    "class_index_0based": 74,
+    "class_index_1based": 75,
+    "top": false,
+    "property_count": 5,
+    "prop_ids": {
+      "Camera": 416,
+      "IsLabelHorizontal": 417,
+      "DynamicOrientationTimeConstante": 418,
+      "DynamicOrientationHysteresisFactor": 419,
+      "DynamicOrientationAnimDuration": 420
+    },
+    "object_offset_decimal": 1260459,
+    "object_offset_hex": "0x133bab",
+    "short_name": null,
+    "class_name_for_debug": null,
+    "fields": {
+      "Camera": {
+        "type": "TransTableReference/IMPR import",
+        "raw_slot": 3,
+        "impr_path": "$/M3D/Scene/CameraPrincipale"
+      },
+      "IsLabelHorizontal": true,
+      "DynamicOrientationTimeConstante": 4.0,
+      "DynamicOrientationHysteresisFactor": 1.399999976158142,
+      "DynamicOrientationAnimDuration": 0.5
+    },
+    "fill": "5/5 (100%)",
+    "out_refs": {
+      "ObjectReference": 0,
+      "IMPR_import": 1,
+      "TRAN_actual": 0
+    },
+    "in_refs": [
+      {
+        "owner": 18604,
+        "class": "TLabelTransformationComposition",
+        "field": "Transformations[0]"
+      }
+    ],
+    "in_composition": {
+      "id": 18604,
+      "name": "RuseChronoLabelReferentiel",
+      "index": 0,
+      "len": 2,
+      "siblings": [
+        18613
+      ]
+    },
+    "label_descriptor": {
+      "id": 18595,
+      "class": "TRuseChronoLabelDescriptor",
+      "role": "CommandPoint"
+    },
+    "instance_count_all_ndfbin": 1,
+    "instance_files": [
+      "pc\\ndf\\patchable\\gfx\\everything.ndfbin"
+    ],
+    "no_map_local_instances": true
+  },
+  "algorithm": {
+    "apply": "0xe66f10: update(this); theta = this[0x28]*90 deg; R = Rz(theta) (0x540ec0->0x540f10, axis=(0,0,1)); state = R * state (rows 0..3; R.row3=(0,0,0,1) leaves state row3 unchanged).",
+    "update_cache": "0xe67390: if this[0x60] == global[0x1fddd68] return; this[0x60]=global; at most one update per frame stamp.",
+    "candidate_scores": "d = (Camera[0x194], Camera[0x198], Camera[0x19c]); raw[0..3] = (-d.y, +d.x, +d.y, -d.x).",
+    "smoothing": "dt = double[0x1fddd98]-double[0x1fddda0]; w = min(0.5, dt/this[0x54]); score[i] += w*(raw[i]-score[i]); scores at this[0x44..0x50].",
+    "selection_and_animation": "If word[this+0x38] != 0 (idle, ctor sets 1): this[0x28]=this[0x24], this[0x20]=this[0x24]; best=argmax(score) (starts from old index 0/old, only positive scores can win); if best != this[0x1c]: this[0x1c]=best, this[0x20]=old_target, this[0x24]=float(best), this[0x44+4*best]=raw[best], 0x7cca90(this+0x2c) (restart). If word[this+0x38] == 0 (animating): a=this[0x20], b=this[0x24]; wrap a==3&&b==0 -> b+=4; a==0&&b==3 -> b-=4; if target is opposite quadrant choose direction by comparing score[(int(a)+1)&3] vs score[(int(a)+3)&3]; p=0x7ca390(this+0x2c); this[0x28]=a+(b-a)*p.",
+    "unused_or_unproven_fields": "IsLabelHorizontal(+0x18), DynamicOrientationHysteresisFactor(+0x58), EXE-only ZOrientation(+0x14) have no read site in apply/helper/animator/vtable[7]; no slot writes/reads.",
+    "angle_unit": "this[0x28] is in units of 90 degrees: apply multiplies by 90.0 ([0x1969220]) then by 0.017453 ([0x1964f04], pi/180) before building Rz.",
+    "determinism": "state row3 unchanged because R's last row is (0,0,0,1) ([0x194b300]); only rows 0..2 of state are recombined. No translation/scale/text/visibility changes."
+  },
+  "exe_evidence": {
+    "exe": "data/orig/WarGame3.exe.orig; 30,103,040 B; SHA-256 FE70E785B8961A4F579F49111D3F319863ACE0170395471C984591B50482ECDE; imagebase 0x400000; static pefile+capstone only.",
+    "class_registration": "0xe61ca0-0xe61d43: parent [0x2053e6c] (TLabelTransformation, registered at 0xe61e00); size 0xac; ctor 0xe642a0; name 0x19dde88='TLabelTransformVerticalQuantizedOrientation'; class desc [0x2053e84].",
+    "rtti": "archive/shelved/reverse_engineering/re_rtti.txt L10245 .?AVTLabelTransformVerticalQuantizedOrientation@Eugen@@",
+    "ctor": "0xe642a0: base ctor 0x54ec90; vtable 0x19ddae8; [esi+0xc]=0; [esi+0x10]=0(Camera); [esi+0x14]=0(EXE ZOrientation); byte[esi+0x18]=0(IsLabelHorizontal); animator at esi+0x2c built via 0x7c5640(ecx=esi+0x2c, 1.0, 2, 0); clears 0x1c..0x28, 0x44..0x60.",
+    "field_registration": "0xe65aa0: class desc [0x2053e84]: Camera@0x10 (0x6e7ec0 TransTableReference), ZOrientation@0x14 (0x544860 Float; EXE-only, not NDF), IsLabelHorizontal@0x18 (0x545460 Bool), DynamicOrientationTimeConstante@0x54, DynamicOrientationHysteresisFactor@0x58, DynamicOrientationAnimDuration@0x5c (0x544860 Float).",
+    "vtable": "0x19ddae8 (14 entries). [0]=0xe60490 dtor, [2]=0xe679b0 getClass -> [0x2053e84], [7]=0xe62d50 (reads +0x5c -> 0x7c6e50), [10]=0xe66f10 apply (call [elem_vtable+0x28]), [12]=0xe5fd60; rest generic thunks.",
+    "apply": "0xe66f10-0xe67075 (ret 4): call 0xe67390; movss xmm1,[esi+0x28]; *[0x1969220]=90.0; *[0x1964f04]=0.017453; build axis=(0,0,1) at stack; call 0x540ec0 -> (sincos 0x531f80, matrix 0x540f10); left-multiply state rows by R; store at state+0/0x10/0x20/0x30.",
+    "update": "0xe67390-0xe6768e: frame cache [esi+0x60] vs [0x1fddd68]; Camera ptr [esi+0x10]; read +0x194/+0x198/+0x19c; raw=(-dy,+dx,+dy,-dx); dt double diff; w=min(0.5,dt/[esi+0x54]); smooth [esi+0x44..0x50]; branch byte [esi+0x38]; argmax/transition as in algorithm.",
+    "animator": "ctor 0x7c5640 (fields: +4=duration, +8=1/duration, +0xc word=1, +0x10=type=2, +0x14=delay=0); setter 0x7c6e50(duration, clamp>=0.001, updates slope); value 0x7ca390 (returns [obj+4]); reset 0x7cca90 (sets word[+0xc]=0 and resets time). [esi+0x38] == animator +0xc.",
+    "constants": "0x1969220=[90.0,...]; 0x1964f04=[0.017453,...]; 0x194a07c=0.5; 0x19407b8=1.0; 0x194b4d8=3.0; 0x194b7d8=4.0; 0x194b300=(0,0,0,1.0); 0x194b2f0=(0,0,1.0,0).",
+    "native_extra_field": "ZOrientation@0x14 is registered in EXE (same template as VerticalFollowView/VerticalFollowCam) but not declared in this NDF class and 0/1 filled; ctor clears it and no read site found. Do not add it via NDF."
+  },
+  "corrections_to_prior_dossiers": [
+    "E-001：旧深档（TLabelTransformationComposition、TRuseChronoLabelDescriptor、TLabelTransformFaceCam、TLabelTransformFakePerspective、TLabelTransformFaceCam/TLabelTransformVerticalFollowView 等）里把本类 Camera 写成 `TRAN[3] DefaultWorld` 的地方全部作废。本类 #18612.Camera raw slot 3 → IMPR[3] = `$/M3D/Scene/CameraPrincipale` → scene.ndfbin #1 TCameraWithMover。`n.trans[3]='DefaultWorld'` 是 token 池巧合，不是目标。",
+    "『RuseChrono 的 3 个增援 label 用 VerticalQuantizedOrientation』不成立：增援 #18601/#18602/#18603 → LabelReferentiel #18609 ReinforcementTextReferentiel，Transformations=[#18613]（只有 TLabelTransformPostTranslateForArea）。本类 #18612 只在 CommandPoint 链 #18595 → #18604 RuseChronoLabelReferentiel（[#18612,#18613]）。TLabelTransformFaceCam.md/JSON 与 VerticalFollowView 档案里『RuseChrono 用 VerticalQuantizedOrientation』的笼统说法请限定为 CommandPoint 标签。",
+    "TLabelTransformationComposition 深档的 T-LTC-06 A 组『IsLabelHorizontal True→False』来自旧猜测；静态看 apply 0xe66f10/更新器 0xe67390 不读 +0x18，预期无效果。建议该测试改用 TimeConstante / AnimDuration，或改为从 g_cp.Transformations 删除 #18612 的 A/B。",
+    "TLabelTransformationComposition 深档说『VerticalQuantizedOrientation ... apply 0xe66f10 读 Camera 后做朝向量化/平滑（细节未逆完）』：本档已补齐完整公式（4 候选 = -dy,+dx,+dy,-dx；分数低通 w=min(0.5,dt/TC)；4 象限 argmax；起止角动画 + 0↔3 回绕 + 180° 邻边选向；Rz(theta) 左乘 state 前三行；row3 不变）。",
+    "实例数：everything 只有 1 个（#18612）；但全量 12,093 个 ndfbin 也仅此 1 个（无 mapconstante 副本）——这一点是确认不是更正（与 VerticalFollowView 的 47 个实例不同）。",
+    "旧 schema_reference 的 Camera sample 与旧 dossiers 中的 TRAN 说法均为 display-only 误读；写回时不要使用 tran: 表示导入字段（E-001 §4）。"
+  ],
+  "reproduction": [
+    "import sys, struct, hashlib; sys.path.insert(0, 'core'); import ndf; n=ndf.load('data/ndf/everything.ndfbin')",
+    "hashlib.sha256(open('data/ndf/everything.ndfbin','rb').read()).hexdigest().upper() == '6B829A65C485346A03117F9074B1772198ACC3FC28195ABE923513B8799DC2C8'",
+    "cid=n.classes.index('TLabelTransformVerticalQuantizedOrientation'); print(cid, [(o.id,o.top,len(o.props)) for o in n.objects if o.class_id==cid])  # 74 [(18612, False, 5)]",
+    "o=[x for x in n.objects if x.id==18612][0]; print([(pid, n.properties[pid].name, hex(v.type), v.value) for pid,v in o.props])  # 416..420: Camera=3, IsLabelHorizontal=True, TimeConstante=4.0, Hysteresis=1.399999976158142, AnimDuration=0.5",
+    "# IMPR ReferenceTree: 3 u32 per node (token, slot, childCount); children offsets relative to node+12",
+    "off,size=n.section('IMPR'); blob=n.data[off:off+size]; imp={}",
+    "def walk(o,path,vis):",
+    "    if o in vis: return",
+    "    vis.add(o); tok,slot,count=struct.unpack_from('<III',blob,o)",
+    "    if tok!=0xFFFFFFFF: path=path+[n.trans[tok]]",
+    "    if slot!=0xFFFFFFFF: imp[slot]='/'.join(path)",
+    "    for k in range(count): walk(o+12+struct.unpack_from('<I',blob,o+12+4*k)[0],path,vis)",
+    "walk(0,[],set()); print(imp[3])  # $/M3D/Scene/CameraPrincipale (n.trans[3] is 'DefaultWorld' -- coincidence, E-001)",
+    "# full scan (12,093 ndfbin): 1 hit only, in pc\\ndf\\patchable\\gfx\\everything.ndfbin; no mapconstante instances",
+    "import game_data; g=game_data.GameData(); hits=[]",
+    "for k in sorted(x for x in g.files if x.endswith('.ndfbin')):",
+    "    nn=ndf.Ndf(g.read(*g.files[k]),k)",
+    "    if 'TLabelTransformVerticalQuantizedOrientation' in nn.classes: hits.append(k)",
+    "print(len(hits), hits)  # 1 ['pc\\\\ndf\\\\patchable\\\\gfx\\\\everything.ndfbin']",
+    "# EXE static: pefile+capstone; apply 0xe66f10; updater 0xe67390; matrix builder 0x540ec0/0x540f10; sincos 0x531f80; animator 0x7c5640/0x7c6e50/0x7ca390/0x7cca90; vtable 0x19ddae8; class desc [0x2053e84]"
+  ],
+  "timeline": {
+    "tree": "tree-e9f89db125b1e7f9",
+    "task": "deep-375"
+  }
+}

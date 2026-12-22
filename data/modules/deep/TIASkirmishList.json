@@ -1,0 +1,991 @@
+{
+  "class": "TIASkirmishList",
+  "title_zh": "AI 遭遇战列表（全局 AI 策略清单 / 反回归测试入口）",
+  "status": "needs_user",
+  "confidence": "推测",
+  "confidence_note": "结构、计数、原始字节、引用图、EXE 反射/单例/两处消费者均由 data/ndf/everything.ndfbin 与 data/orig/WarGame3.exe.orig 只读复核（2026-12-22），属确定事实。运行期语义——三个属性如何被选择/触发、配置键 0/1/2 与 1–4 的枚举成员名、重复槽是否权重、IA_Test 反回归何时跑——没有源码、社区文档或实测，仅靠命名 + EXE 代码路径推断；故 status=needs_test、confidence=推测。",
+  "summary": "TIASkirmishList 是 IAStrat 的全局单例 #119925（class 327，top-level，无 EXPR、0 OREF 入边）：IAStrategyListForSoloCampaign 用 22 个有序槽列出 solo 战役可选 AI 策略（119926–119947），IAStrategyConfiguration 用 3×4 的键表给出 18 槽 / 10 个不同策略的配置，IATestAntiRegressionDescriptor 指向唯一的反回归测试描述符 #119948；它是 AI 策略选择与反回归测试的总入口，不是单位模块。",
+  "what_it_does": "TIASkirmishList 是 IAStrat 的全局单例（TSingleton<TIASkirmishList>）：全库只有 #119925 一个实例，top-level，无 EXPR、0 OREF 入边，也不在任何单位模块链里。它把 Eugen 的 AI 选择数据放在一起：① IAStrategyListForSoloCampaign 是有序 22 槽（→ TIAGeneralStrategy #119926–#119947）；② IAStrategyConfiguration 是 3×4 的两层键表（18 槽 / 10 个不同策略）；③ IATestAntiRegressionDescriptor 指向唯一的 TIASkirmishDescriptor #119948（14 个 Test 宏、三张 TUnitSpawnInfos 测试名单、NeverMiss/NoCrit=True、GeneralStrategy #120254）。EXE 侧：反射注册把 4 个字段放在 +0x1c/+0x24/+0x2c/+0x3c（其中 +0x24 的 IAStrategyOverrideByMap 不在 NDF schema 中），构造函数 0x1066d50 在 0x1066dc2 把 this 写进全局 [0x2058f7c]；静态 xref 到该全局只有两处消费者——0x1055b70 按下标读 solo 列表（越界时用 0x19f3b50 起法语错误串并回退到首项），0x1050c90 先查 override map 再查 config 表并从返回的 vector 取一项。因此它是“普通 AI 策略由谁选”与“AI 反回归测试”的总入口；具体的运行时选择与触发未实测。",
+  "how_to_use": "① 定位：不是单位模块，/unit 的 T-34 链与 data/editor/project.json 都没有它（0 命中）；单位级 AI 是 TIAStratModuleDescriptor，别混。表级打开唯一实例 #119925（class 327）。\n② 改 solo / 战略战役 AI 策略：IAStrategyListForSoloCampaign 的 22 个槽按 0..21 对应 [119926…119947]（名字 3 轮 AI Attack / AI Defense Progressive / AI Defense Ultime / AI Rush / AI alamo，之后是 AI Attack 等 7 个混合）；同名对象不是同一个策略（22 个 FirstGenerator 全不同）。把某槽的 16B OREF 换成另一个 TIAGeneralStrategy（cid 328）即可改该索引的选择；EXE getter 按下标取，越界回退列表第一项。改前若不想影响其他槽，先 clone 目标策略及它可达的 FirstGenerator / TransitionList / 宏（见 TIAGeneralStrategy 深档）。\n③ 改“按地图类型 / 胜利条件选策略”：IAStrategyConfiguration 是 MapList[3]（外层键 0/1/2；RTTI TMapTypeForSkirmishList::Type）→ MapList[4]（内层键 1–4；RTTI ModernWarfareEndGameVictoryCondition::Type）→ List<OREF→TIAGeneralStrategy>，共 18 槽 / 10 个不同策略，12 个 (outer,inner) 格全填。只换对应 List 里的 OREF；别去重重复槽（如 0/1 的 119949×3、119927×3；1/1–3 的 119952×3；2/1–3 的 119954×3）——可能是权重/占位（未证）。加删 slot 或 key 会改记录长度。\n④ 改反回归测试：IATestAntiRegressionDescriptor 是指向 #119948（TIASkirmishDescriptor，cid 329，EXPR IA_Test）的 16B OREF。真正的测试单位/目标/友军名单、NeverMiss/NoCrit、GeneralStrategy 都在 #119948 上（见 TIASkirmishDescriptor 深档）；要换整套测试就 clone #119948 并改此处。它不是普通 AI 配置。\n⑤ 写回：仓库现成只有 core.ndf_edit.set_scalar（标量）；本类 3 个属性全不是标量，不能直接 set_scalar。等长换指针可在解压后的 Ndf.data 中改 oid/cid 各 4 字节（§6 给全部偏移）；cid 必须等于目标 class_id（strategy 328 / descriptor 329）。改长度需自写 List/MapList 序列化器 → core.ndf_build.rebuild 重算 TOC（对象数不变时 CHNK/TOPO 不动）。先 round-trip 回读再进游戏。\n⑥ 别克隆 #119925：TSingleton 构造函数把 this 写进全局 [0x2058f7c]，引擎不靠 OREF/EXPR 找它；克隆出的第二个对象很可能不被采用（未测）。",
+  "key_fields": [
+    {
+      "name": "IAStrategyListForSoloCampaign",
+      "prop_id": 1811,
+      "type": "List (0x11) of ObjectReference (0x09→0xBBBBBBBB, 16 B) → TIAGeneralStrategy (class 328)",
+      "meaning": "solo / 战略战役的 AI 策略索引表：22 个有序槽，每槽一条 ObjectReference → TIAGeneralStrategy。EXE getter 0x1055b70 按传入下标取 this+0x34 指向数组的第 index 项（index < this+0x38 的 count）；越界时用 0x19f3b50 起法语错误串（“Campagne Stratégique : L'indice de stratégie IA Strat demandé n'est pas valide.” / “IASkirmishDescriptors.ndf”）并回退到 vector[0]（非空时）。",
+      "typical": "唯一实例：22 项，ids 119926–119947 连续、22 个不同对象；显示名只有 5 种（AI Attack 9、AI Defense Progressive 4、AI Defense Ultime 3、AI Rush 3、AI alamo 3），但 22 个 FirstGenerator 各不相同；TransitionList 长度直方图 {2:4, 3:4, 4:2, 5:3, 8:5, 13:4}。solo[0] = #119926 “AI Attack”（FG #119956，TL 2）；solo[21] = #119947 “AI Attack”（FG #120108，TL 4）。",
+      "edit_tip": "List 第 i 个 OREF 的 oid 偏移 = 17,873,056 + 16*i（Ndf.data），cid 在 +4（应为 328）；value 结束于 17,873,400（Value.off 是末尾）。等长换策略：确认目标是否被多槽共享，再改 oid（保持 cid 328）；换整个列表/增删槽要重写 OBJE + rebuild。顺序有语义（索引），不要按名字或 ID 随意重排/去重。22 项全是 top-level 的普通策略；#120254（anti-regression 测试策略，0 transition）不在此表，别拿来当普通模板。"
+    },
+    {
+      "name": "IATestAntiRegressionDescriptor",
+      "prop_id": 1812,
+      "type": "ObjectReference (0x09→0xBBBBBBBB, 16 B) → TIASkirmishDescriptor (class 329)",
+      "meaning": "指向唯一的 AI 反回归测试描述符 TIASkirmishDescriptor #119948（EXPR $/GFX/Everything/IA_Test）。该描述符带 6 个字段：MissionAndUnitList / MissionAndFriendList / MissionAndTargetList（15 / 1 / 7 个枚举 key → 98 / 2 / 54 组、150 / 3 / 61 引用 → 115 / 3 / 26 个不同 TUnitSpawnInfos）、NeverMiss=True、NoCrit=True、GeneralStrategy=#120254（14 个 Test 宏）。是反回归测试入口，不是普通 AI 策略配置。",
+      "typical": "唯一值：oid=119948 @17,873,412，cid=329 @17,873,416；目标存在、top-level、EXPR IA_Test、6/6 属性满。它是 #119948 的唯一 OREF 入边；#119948 的反向闭包 = {#119925, #119948}。",
+      "edit_tip": "改它 = 改整套反回归测试入口。等长替换：把 oid 改为另一个 TIASkirmishDescriptor（cid 329）的 id；若目标被别处共用先确认。要改测试兵种/名单应改 #119948 的字段（三张 MapList 或更下游 TUnitSpawnInfos），不要把它指向普通策略（cid 328 不匹配）。空引用（0xFFFFFFFF）行为未知。"
+    },
+    {
+      "name": "IAStrategyConfiguration",
+      "prop_id": 1813,
+      "type": "MapList (0x12) — Int32 key → MapList (0x12) — Int32 key → List (0x11) → ObjectReference (0x09→0xBBBBBBBB) → TIAGeneralStrategy (class 328)",
+      "meaning": "按“地图/模式类型 × 胜利条件”选择 AI 策略的配置表。外层键 0/1/2（RTTI: TMapTypeForSkirmishList::Type）→ 内层键 1–4（RTTI: ModernWarfareEndGameVictoryCondition::Type）→ 策略列表。EXE 唯一读取者 0x1050c90 先查 this+0x24 的 override map，再查 this+0x1c 的本表（外层键由运行期对象的两个字节映射到 0/1/2，再做哈希查找），最后从取到的 vector 里取一项返回。",
+      "typical": "唯一实例：外层 3 key [0,1,2]、每个内层 4 key [1,2,3,4]（12 格全填），18 个 OREF 槽 / 10 个不同策略。矩阵：0/1=[119949×3,119927×3,119929]，0/2=[119930]，0/3=[119950]，0/4=[119951]；1/1=1/2=1/3=[119952]，1/4=[119953]；2/1=2/2=2/3=[119954]，2/4=[119955]。config-only 7 个：119949 AI Attack(FG120255,TL8)、119950 AI Defense Progressive(FG120264,TL10)、119951 未解析 hash 58918822541199(FG120275,TL14)、119952 ADP(FG120290,TL10)、119953 ADP(FG120290,TL5)、119954 ADP(FG120305,TL6)、119955 ADP(FG120305,TL5)；其中 119927/119929/119930 与 solo 表重合。",
+      "edit_tip": "MapList 是内联结构（key=0x02 Int32，value=0x12 / 0x11），不是 TEugB* 包装；Value.items 是属性不是方法。改 cell 只换对应 List 的 16B OREF（cid 328）；增删 key/槽会改记录长度，需重写 OBJE + rebuild。不要擅自去重（可能是权重）；外层/内层 key 的枚举成员名无处可查，不要按猜测改 key。12 格都有值，别删 key“清理”。0/1 的 7 项尤其可能有权重含义（3:3:1，未证）。"
+    }
+  ],
+  "relations": {
+    "references": [
+      "IAStrategyListForSoloCampaign：22 槽 → 22 个不同 TIAGeneralStrategy（#119926–#119947，class 328，全部 top-level）。",
+      "IAStrategyConfiguration：18 槽 → 10 个不同 TIAGeneralStrategy（#119927,#119929,#119930,#119949–#119955，class 328）。",
+      "IATestAntiRegressionDescriptor：1 槽 → TIASkirmishDescriptor #119948（class 329，top-level，EXPR $/GFX/Everything/IA_Test）。",
+      "合计 41 条 OREF 槽 → 30 个不同对象 = 29 个 TIAGeneralStrategy + 1 个 TIASkirmishDescriptor；41/41 的 cid 与目标 class_id 相等，0 个空引用、0 个悬空。",
+      "下游经 #119948（详见 TIASkirmishDescriptor 深档）：三张 Mission 表 → 144 个不同 TUnitSpawnInfos → 49 TUniteDescriptor / 33 TUniteAuSolDescriptor 等；GeneralStrategy #120254 → FirstGenerator #120500 → 14 个 TMacroActionDescriptor_Test。",
+      "下游经 29 个策略：27 个不同 TSequenceGeneratorDescriptor_Wargame、193 条 TransitionList 槽 → 184 个不同 TIAGeneralStrategyTransition，再往下的宏/条件/单位/资源很多（见 TIAGeneralStrategy 深档）。",
+      "前向闭包（只走 OREF，含自身 #119925）= 4,176 个对象 / 192 个类；包含 144 TUnitSpawnInfos、49 TUniteDescriptor、33 TUniteAuSolDescriptor、14 TMacroActionDescriptor_Test、184 TIAGeneralStrategyTransition 等；不含任何 TEugBDicoPBaseClass / TEugBListPBaseClass 镜像对象。"
+    ],
+    "referenced_by": [
+      "OREF 入边 0：全库 126,019 个对象、385,812 个 OREF 槽（含 Map key）递归扫描，没有任何对象引用 #119925。",
+      "无 EXPR 导出：全 EXPR 15,874 条（15,874 唯一路径）里没有 #119925；top-level=True。",
+      "EXE 直接持有：TSingleton 全局指针 [0x2058f7c]；构造函数 0x1066d50 在 0x1066dc2 写入 this。这不是 OREF/EXPR 边，而是引擎按单例类取用。",
+      "反向闭包（沿 OREF 反图，含自身）= {#119925}，只有 1 个对象。"
+    ],
+    "in_t34": "无。T-34 #19914 的引用闭包（前档 295 对象 / 107 类）不含本类；本类前向闭包 4,176 对象 / 192 类也不含 #19914。data/editor/project.json 对 TIASkirmishList / 119925 / IATestAntiRegression / IAStrategyConfiguration / IAStrategyListForSoloCampaign 均 0 命中，/unit 当前操作不到它。单位级 IAStrat 槽只指 TIAStratModuleDescriptor（78 实例 / 2,204 地面单位的 IAStratModule 槽），别混。",
+    "outbound_edges": {
+      "total_slots": 41,
+      "distinct_targets": 30,
+      "by_property": {
+        "IAStrategyListForSoloCampaign": 22,
+        "IAStrategyConfiguration": 18,
+        "IATestAntiRegressionDescriptor": 1
+      },
+      "by_target_class": {
+        "TIAGeneralStrategy": 40,
+        "TIASkirmishDescriptor": 1
+      },
+      "distinct_TIAGeneralStrategy": 29,
+      "in_slot_count_distribution": {
+        "119927": 4,
+        "119929": 2,
+        "119930": 2,
+        "119949": 3,
+        "119952": 3,
+        "119954": 3,
+        "119948": 1,
+        "other 23 objects each": 1
+      },
+      "class_index_check": "41/41 与目标 class_id 相等（strategy=328，descriptor=329）；0 个空引用。",
+      "by_path": "全部是属性值内顶层/嵌套 ObjectReference：1 个顶层 List（22 条）+ 1 个顶层 MapList（3→4→List，18 条）+ 1 个顶层 OREF；没有任何 List/MapList 对象被单独引用（全内联）。"
+    },
+    "inbound_edges": {
+      "total": 0,
+      "sources": [],
+      "scan": "全库 126,019 个对象 props 递归（List / MapList 的 key+value / Map，共 385,812 个 OREF 槽位）；到 #119925 的入边 0 条。",
+      "note": "EXE 的 [0x2058f7c] 单例指针是唯一“入口”，不是 NDF 边；没有 EXPR 名。"
+    },
+    "reverse_closure": {
+      "objects": 1,
+      "classes": [
+        "TIASkirmishList"
+      ],
+      "note": "0 OREF 入边，沿 OREF 反图只到自身；EXE 单例指针另行持有。"
+    },
+    "forward_closure": {
+      "objects": 4176,
+      "classes": 192,
+      "notable": {
+        "TIAGeneralStrategy": 30,
+        "TSequenceGeneratorDescriptor_Wargame": 110,
+        "TIAGeneralStrategyTransition": 184,
+        "TMacroActionDescriptor_Test": 14,
+        "TUnitSpawnInfos": 144,
+        "TUniteDescriptor": 49,
+        "TUniteAuSolDescriptor": 33,
+        "TEugBDicoPBaseClass": 0,
+        "TEugBListPBaseClass": 0
+      },
+      "contains_T34_19914": false,
+      "note": "经 #119948 → 144 spawn → 单位链，再经 29 个普通策略 → 生成器/transition/宏。比 TIASkirmishDescriptor 的前向闭包 3,295/173 大，因为多了 22 + 7 个普通策略图。"
+    },
+    "parent_or_siblings": "无父对象、无兄弟。同一 IAStrat 命名空间下相关但不是本类：TIAGeneralStrategy（被指向的策略）、TIASkirmishDescriptor（被指向的反回归描述符）、TMacroActionDescriptor_Test / TUnitSpawnInfos（更下游）、TIAStratModuleDescriptor（单位级、不同入口）。"
+  },
+  "data_snapshot": {
+    "database": "data/ndf/everything.ndfbin",
+    "file_size_bytes": 1578004,
+    "sha256": "6b829a65c485346a03117f9074b1772198acc3fc28195abe923513b8799dc2c8",
+    "objects": 126019,
+    "classes": 375,
+    "properties": 1996,
+    "strings": 30362,
+    "trans": 16219,
+    "top_level": 30258,
+    "expr_paths": 15874,
+    "expr_unique_paths": 15874,
+    "oref_slots_scanned": 385812,
+    "class_id": 327,
+    "class_name": "TIASkirmishList",
+    "declared_property_ids": [
+      1811,
+      1812,
+      1813
+    ],
+    "instances": 1,
+    "instance_ids": [
+      119925
+    ],
+    "top_level_instances": 1,
+    "non_top_instances": 0,
+    "all_declared_props_used": true,
+    "fill_fraction": 1.0,
+    "single_instance_classes": 144,
+    "rank_by_instance_count": "并列 232–375 / 375（144 个单实例类）",
+    "record_offset_ndfdata": 17873032,
+    "record_offset_body": 17872992,
+    "record_length_bytes": 932,
+    "header_size": 40,
+    "next_object_id": 119926,
+    "next_object_offset_ndfdata": 17873964,
+    "computed": "2026-12-22 只读全量重算（%TEMP%\\tiasl_analysis.py）；未启动游戏、未改 NDF"
+  },
+  "identity": {
+    "class_name": "TIASkirmishList",
+    "namespace": "IAStrat@IA@Eugen",
+    "class_id": 327,
+    "rtti": "archive/shelved/reverse_engineering/re_rtti.txt:12003 .?AVTIASkirmishList@IAStrat@IA@Eugen@@；:12004 .?AV?$TSingleton@VTIASkirmishList@IAStrat@IA@Eugen@@$0A@@Meta@Eugen@@",
+    "title_from_state": "AI遭遇战列表",
+    "top_level": true,
+    "expr_exports": {},
+    "expr_note": "全 EXPR 15,874 条路径里没有 #119925（0 条）；对比：TIASkirmishDescriptor #119948 有 $/GFX/Everything/IA_Test。",
+    "singleton_global": "EXE [0x2058f7c]（ctor 0x1066d50 在 0x1066dc2 写入 this）；ctor 也初始化类对象 [0x2058cd8]",
+    "id_neighbourhood": "#119924 TWargameNationDeck (top) → #119925 TIASkirmishList (top) → #119926–#119947 TIAGeneralStrategy → #119948 TIASkirmishDescriptor → #119949–#119955 TIAGeneralStrategy → #119956 TSequenceGeneratorDescriptor_Wargame …。策略 id 段里夹着一个描述符，生成顺序未知。",
+    "holder": "无 OREF 持有者；TSingleton 类 + top-level 唯一实例。",
+    "name_chain": "TIASkirmishList.IATestAntiRegressionDescriptor → TIASkirmishDescriptor #119948 → EXPR IA_Test；TIASkirmishList.IAStrategyListForSoloCampaign → TIAGeneralStrategy #119926–#119947；TIASkirmishList.IAStrategyConfiguration → 10 个策略 + 8 个重复槽。",
+    "name_caveat": "类名里的 “Skirmish” 不= 单位模块；字段名/EXE 错误串都指向 solo / Campagne Stratégique 与 AI 策略选择。schema_reference 的自动中文名“AI遭遇战列表”只是标签，不是官方名。"
+  },
+  "raw_layout": {
+    "note": "偏移均为 Ndf.data（Ndf.load 解压后的数据，含 40 字节头）的绝对字节偏移；NdfEditor 的 body 偏移 = 此值 − 40（doc.header_size）。记录从 17,873,032 到 17,873,964，共 932 B；结束标记 0xABABABAB 在 17,873,960；下一对象 #119926 从 17,873,964 开始。",
+    "record_start": 17873032,
+    "record_end": 17873964,
+    "class_id_at": 17873032,
+    "end_marker_at": 17873960,
+    "next_object_at": 17873964,
+    "props": [
+      {
+        "prop_id": 1811,
+        "name": "IAStrategyListForSoloCampaign",
+        "prop_id_offset": 17873036,
+        "value_start": 17873040,
+        "value_end": 17873400,
+        "value_bytes": 360,
+        "type": "0x11 List",
+        "count_at": 17873044,
+        "count": 22,
+        "item0_oref_start": 17873048,
+        "item0_oid_at": 17873056,
+        "item0_cid_at": 17873060,
+        "item_oid_stride": 16,
+        "note": "item i 的 oid 在 17,873,056 + 16*i，cid 在 +4；i=0..21。Value.off 是末尾 17,873,400，不是起点。"
+      },
+      {
+        "prop_id": 1812,
+        "name": "IATestAntiRegressionDescriptor",
+        "prop_id_offset": 17873400,
+        "value_start": 17873404,
+        "value_end": 17873420,
+        "value_bytes": 16,
+        "type": "0x09 + 0xBBBBBBBB ObjectReference",
+        "oid_at": 17873412,
+        "cid_at": 17873416,
+        "oid": 119948,
+        "cid": 329
+      },
+      {
+        "prop_id": 1813,
+        "name": "IAStrategyConfiguration",
+        "prop_id_offset": 17873420,
+        "value_start": 17873424,
+        "value_end": 17873960,
+        "value_bytes": 536,
+        "type": "0x12 MapList",
+        "count_at": 17873428,
+        "outer_count": 3,
+        "outer_key_value_offsets": [
+          [
+            0,
+            17873436
+          ],
+          [
+            1,
+            17873676
+          ],
+          [
+            2,
+            17873820
+          ]
+        ],
+        "note": "外层每项：key(8B, 0x02 Int32) + value MapList(0x12, 8B 头 + 4×inner entry)。"
+      }
+    ],
+    "config_lists": {
+      "0_1": {
+        "count": 7,
+        "oids": [
+          119949,
+          119949,
+          119949,
+          119927,
+          119927,
+          119927,
+          119929
+        ],
+        "first_oid_offset": 17873472
+      },
+      "0_2": {
+        "count": 1,
+        "oids": [
+          119930
+        ],
+        "first_oid_offset": 17873600
+      },
+      "0_3": {
+        "count": 1,
+        "oids": [
+          119950
+        ],
+        "first_oid_offset": 17873632
+      },
+      "0_4": {
+        "count": 1,
+        "oids": [
+          119951
+        ],
+        "first_oid_offset": 17873664
+      },
+      "1_1": {
+        "count": 1,
+        "oids": [
+          119952
+        ],
+        "first_oid_offset": 17873712
+      },
+      "1_2": {
+        "count": 1,
+        "oids": [
+          119952
+        ],
+        "first_oid_offset": 17873744
+      },
+      "1_3": {
+        "count": 1,
+        "oids": [
+          119952
+        ],
+        "first_oid_offset": 17873776
+      },
+      "1_4": {
+        "count": 1,
+        "oids": [
+          119953
+        ],
+        "first_oid_offset": 17873808
+      },
+      "2_1": {
+        "count": 1,
+        "oids": [
+          119954
+        ],
+        "first_oid_offset": 17873856
+      },
+      "2_2": {
+        "count": 1,
+        "oids": [
+          119954
+        ],
+        "first_oid_offset": 17873888
+      },
+      "2_3": {
+        "count": 1,
+        "oids": [
+          119954
+        ],
+        "first_oid_offset": 17873920
+      },
+      "2_4": {
+        "count": 1,
+        "oids": [
+          119955
+        ],
+        "first_oid_offset": 17873952
+      }
+    },
+    "oref_size_check": "OREF 在此库是 16 B：0x09 0xBBBBBBBB oid(4) cid(4)。docs/NDF_DATA_GRAMMAR.md:59 写的“8 字节”是错的（已实测）；本对象 41 条 OREF 全部 16 B。",
+    "sizes_check": "4(class) + 4+4+4+22*16 (1811) + 4+16 (1812) + 4+4+4+528 (1813) + 4(END) = 932 B。1813 的 528 = 3 外层 entry；其中 0 号=240B（7+1+1+1 个内层槽），1/2 号各 144B。",
+    "example": {
+      "prop": "IAStrategyListForSoloCampaign[0]",
+      "oref_start": 17873048,
+      "bytes_hex": "09 00 00 00 bb bb bb bb 76 d4 01 00 48 01 00 00",
+      "oid": 119926,
+      "cid": 328,
+      "target": "TIAGeneralStrategy “AI Attack” (#119926)"
+    }
+  },
+  "strategy_lists": {
+    "IAStrategyListForSoloCampaign": {
+      "prop_id": 1811,
+      "slots": 22,
+      "distinct": 22,
+      "ids": [
+        119926,
+        119927,
+        119928,
+        119929,
+        119930,
+        119931,
+        119932,
+        119933,
+        119934,
+        119935,
+        119936,
+        119937,
+        119938,
+        119939,
+        119940,
+        119941,
+        119942,
+        119943,
+        119944,
+        119945,
+        119946,
+        119947
+      ],
+      "contiguous_ids": true,
+      "names_us_counts": {
+        "AI Attack": 9,
+        "AI Defense Progressive": 4,
+        "AI Defense Ultime": 3,
+        "AI Rush": 3,
+        "AI alamo": 3
+      },
+      "distinct_strategy_name_hashes": 5,
+      "distinct_first_generators": 22,
+      "transition_list_len_histogram": {
+        "2": 4,
+        "3": 4,
+        "4": 2,
+        "5": 3,
+        "8": 5,
+        "13": 4
+      },
+      "index_rows": [
+        {
+          "index": 0,
+          "id": 119926,
+          "strategy_name_hash": 788632811471,
+          "name_us": "AI Attack",
+          "first_generator": 119956,
+          "transition_list_len": 2
+        },
+        {
+          "index": 1,
+          "id": 119927,
+          "strategy_name_hash": 1817195111376,
+          "name_us": "AI Defense Progressive",
+          "first_generator": 119959,
+          "transition_list_len": 13
+        },
+        {
+          "index": 2,
+          "id": 119928,
+          "strategy_name_hash": 33663017936,
+          "name_us": "AI Defense Ultime",
+          "first_generator": 119973,
+          "transition_list_len": 5
+        },
+        {
+          "index": 3,
+          "id": 119929,
+          "strategy_name_hash": 7468882,
+          "name_us": "AI Rush",
+          "first_generator": 119979,
+          "transition_list_len": 3
+        },
+        {
+          "index": 4,
+          "id": 119930,
+          "strategy_name_hash": 190363097,
+          "name_us": "AI alamo",
+          "first_generator": 119983,
+          "transition_list_len": 8
+        },
+        {
+          "index": 5,
+          "id": 119931,
+          "strategy_name_hash": 788632811471,
+          "name_us": "AI Attack",
+          "first_generator": 119992,
+          "transition_list_len": 8
+        },
+        {
+          "index": 6,
+          "id": 119932,
+          "strategy_name_hash": 1817195111376,
+          "name_us": "AI Defense Progressive",
+          "first_generator": 120001,
+          "transition_list_len": 13
+        },
+        {
+          "index": 7,
+          "id": 119933,
+          "strategy_name_hash": 33663017936,
+          "name_us": "AI Defense Ultime",
+          "first_generator": 120015,
+          "transition_list_len": 5
+        },
+        {
+          "index": 8,
+          "id": 119934,
+          "strategy_name_hash": 7468882,
+          "name_us": "AI Rush",
+          "first_generator": 120021,
+          "transition_list_len": 3
+        },
+        {
+          "index": 9,
+          "id": 119935,
+          "strategy_name_hash": 190363097,
+          "name_us": "AI alamo",
+          "first_generator": 120025,
+          "transition_list_len": 8
+        },
+        {
+          "index": 10,
+          "id": 119936,
+          "strategy_name_hash": 788632811471,
+          "name_us": "AI Attack",
+          "first_generator": 120034,
+          "transition_list_len": 8
+        },
+        {
+          "index": 11,
+          "id": 119937,
+          "strategy_name_hash": 1817195111376,
+          "name_us": "AI Defense Progressive",
+          "first_generator": 120043,
+          "transition_list_len": 13
+        },
+        {
+          "index": 12,
+          "id": 119938,
+          "strategy_name_hash": 33663017936,
+          "name_us": "AI Defense Ultime",
+          "first_generator": 120057,
+          "transition_list_len": 5
+        },
+        {
+          "index": 13,
+          "id": 119939,
+          "strategy_name_hash": 7468882,
+          "name_us": "AI Rush",
+          "first_generator": 120063,
+          "transition_list_len": 3
+        },
+        {
+          "index": 14,
+          "id": 119940,
+          "strategy_name_hash": 190363097,
+          "name_us": "AI alamo",
+          "first_generator": 120067,
+          "transition_list_len": 8
+        },
+        {
+          "index": 15,
+          "id": 119941,
+          "strategy_name_hash": 788632811471,
+          "name_us": "AI Attack",
+          "first_generator": 120076,
+          "transition_list_len": 2
+        },
+        {
+          "index": 16,
+          "id": 119942,
+          "strategy_name_hash": 1817195111376,
+          "name_us": "AI Defense Progressive",
+          "first_generator": 120079,
+          "transition_list_len": 13
+        },
+        {
+          "index": 17,
+          "id": 119943,
+          "strategy_name_hash": 788632811471,
+          "name_us": "AI Attack",
+          "first_generator": 120093,
+          "transition_list_len": 2
+        },
+        {
+          "index": 18,
+          "id": 119944,
+          "strategy_name_hash": 788632811471,
+          "name_us": "AI Attack",
+          "first_generator": 120096,
+          "transition_list_len": 2
+        },
+        {
+          "index": 19,
+          "id": 119945,
+          "strategy_name_hash": 788632811471,
+          "name_us": "AI Attack",
+          "first_generator": 120099,
+          "transition_list_len": 3
+        },
+        {
+          "index": 20,
+          "id": 119946,
+          "strategy_name_hash": 788632811471,
+          "name_us": "AI Attack",
+          "first_generator": 120103,
+          "transition_list_len": 4
+        },
+        {
+          "index": 21,
+          "id": 119947,
+          "strategy_name_hash": 788632811471,
+          "name_us": "AI Attack",
+          "first_generator": 120108,
+          "transition_list_len": 4
+        }
+      ],
+      "observation": "三组 5 连（AI Attack→AI Defense Progressive→AI Defense Ultime→AI Rush→AI alamo）之后接 7 个混合项；同名策略的 FirstGenerator 互不相同，说明每个槽都指向独立策略对象。",
+      "fallback_evidence": "EXE 0x1055b70：index<count 返回 [this+0x34][index]，否则输出 0x19f3b50 起的错误文案并返回 vector[0]（count>0）或 0。"
+    },
+    "IAStrategyConfiguration": {
+      "prop_id": 1813,
+      "outer_keys": [
+        0,
+        1,
+        2
+      ],
+      "inner_keys": [
+        1,
+        2,
+        3,
+        4
+      ],
+      "cells_filled": 12,
+      "cells_total": 12,
+      "slots": 18,
+      "distinct": 10,
+      "matrix": {
+        "0": {
+          "1": [
+            119949,
+            119949,
+            119949,
+            119927,
+            119927,
+            119927,
+            119929
+          ],
+          "2": [
+            119930
+          ],
+          "3": [
+            119950
+          ],
+          "4": [
+            119951
+          ]
+        },
+        "1": {
+          "1": [
+            119952
+          ],
+          "2": [
+            119952
+          ],
+          "3": [
+            119952
+          ],
+          "4": [
+            119953
+          ]
+        },
+        "2": {
+          "1": [
+            119954
+          ],
+          "2": [
+            119954
+          ],
+          "3": [
+            119954
+          ],
+          "4": [
+            119955
+          ]
+        }
+      },
+      "outer_key_type": "TMapTypeForSkirmishList::Type (RTTI)",
+      "inner_key_type": "ModernWarfareEndGameVictoryCondition::Type (RTTI)",
+      "overlap_with_solo": [
+        119927,
+        119929,
+        119930
+      ],
+      "config_only_strategy_profiles": [
+        {
+          "id": 119949,
+          "name_us": "AI Attack",
+          "strategy_name_hash": 788632811471,
+          "first_generator": 120255,
+          "transition_list_len": 8
+        },
+        {
+          "id": 119950,
+          "name_us": "AI Defense Progressive",
+          "strategy_name_hash": 1817195111376,
+          "first_generator": 120264,
+          "transition_list_len": 10
+        },
+        {
+          "id": 119951,
+          "name_us": null,
+          "strategy_name_hash": 58918822541199,
+          "first_generator": 120275,
+          "transition_list_len": 14
+        },
+        {
+          "id": 119952,
+          "name_us": "AI Defense Progressive",
+          "strategy_name_hash": 1817195111376,
+          "first_generator": 120290,
+          "transition_list_len": 10
+        },
+        {
+          "id": 119953,
+          "name_us": "AI Defense Progressive",
+          "strategy_name_hash": 1817195111376,
+          "first_generator": 120290,
+          "transition_list_len": 5
+        },
+        {
+          "id": 119954,
+          "name_us": "AI Defense Progressive",
+          "strategy_name_hash": 1817195111376,
+          "first_generator": 120305,
+          "transition_list_len": 6
+        },
+        {
+          "id": 119955,
+          "name_us": "AI Defense Progressive",
+          "strategy_name_hash": 1817195111376,
+          "first_generator": 120305,
+          "transition_list_len": 5
+        }
+      ],
+      "observation": "外层 0 是唯一有多策略的组（0/1 = 7 项 / 3 种）；外层 1/2 的 inner 1–3 各重复同一策略 3 次，inner 4 换成同 FirstGenerator 的另一策略（119952/119953 共享 FG 120290；119954/119955 共享 FG 120305）。这些重复槽像权重/占位，未证。",
+      "lookup_evidence": "EXE 0x1050c90：先看 [this+0x24]（IAStrategyOverrideByMap）非空则查它；否则从 [0x204c884] 的运行时对象读 +0xc9/+0xc8 映射出 0/1/2（+0xc9≠0 → 1；否则 +0xc8≠0 → 2；两者皆 0 → 0）作为外层键，再查 [this+0x1c]（本表）；命中后从 vector 取一项返回（内部经 0xab55b0 跳 0x517540 的 helper，疑似按随机下标）。"
+    },
+    "totals": {
+      "outbound_slots": 41,
+      "distinct_targets": 30,
+      "distinct_strategies_direct": 29,
+      "descriptor_targets": 1,
+      "solo_distinct": 22,
+      "config_distinct": 10,
+      "solo_config_overlap": 3,
+      "strategy_slots_total": 40,
+      "downstream_generators": 27,
+      "downstream_transition_slots": 193,
+      "downstream_distinct_transitions": 184,
+      "note": "41 = 22 + 18 + 1；40 个策略槽 = solo 22 + config 18；30 个不同 = 29 策略 + #119948。"
+    }
+  },
+  "exe_analysis": {
+    "file": "data/orig/WarGame3.exe.orig",
+    "size_bytes": 30103040,
+    "sha256": "fe70e785b8961a4f579f49111d3f319863ace0170395471c984591b50482ecde",
+    "strings": {
+      "TIASkirmishList": "file 0x15f2e60 → VA 0x19f3a60",
+      "IAStrategyListForSoloCampaign": "file 0x15f2ee0 → VA 0x19f3ae0",
+      "IATestAntiRegressionDescriptor": "file 0x15f2f00 → VA 0x19f3b00",
+      "IAStrategyConfiguration": "file 0x15f2f20 → VA 0x19f3b20",
+      "IAStrategyOverrideByMap": "file 0x15f2f38 → VA 0x19f3b38（EXE-only；NDF 未声明）",
+      "error_message_1": "file 0x15f2f50 → VA 0x19f3b50",
+      "IAStrat": "class/namespace names in RTTI; no “IA_Test” string (0 hits)"
+    },
+    "rtti": [
+      "re_rtti.txt:12003 .?AVTIASkirmishList@IAStrat@IA@Eugen@@",
+      "re_rtti.txt:12004 .?AV?$TSingleton@VTIASkirmishList@IAStrat@IA@Eugen@@$0A@@Meta@Eugen@@",
+      "re_rtti.txt:11874–11883 IAStrategyConfiguration = TFastHashMap<TMapTypeForSkirmishList::Type, TFastHashMap<ModernWarfareEndGameVictoryCondition::Type, evector<refptr<TIAGeneralStrategy>>>> (+:12088 field read/write trait)",
+      "re_rtti.txt:11882–11883 override = TFastHashMap<TGUID, TFastHashMap<ModernWarfareEndGameVictoryCondition::Type, evector<refptr<TIAGeneralStrategy>>>> (+:12090 field trait)",
+      "re_rtti.txt:11870–11873 IATestAntiRegressionDescriptor = refptr<TIASkirmishDescriptor>; :12087 field trait",
+      "re_rtti.txt:11868–11869 solo = evector<refptr<TIAGeneralStrategy>>; :12086 field trait"
+    ],
+    "class_registration": {
+      "class_name_push": "0x1046b83 push 0x19f3a60",
+      "alloc_bytes": "0xac",
+      "ctor": "0x1066d50",
+      "class_meta_global": "[0x2058cd8]",
+      "note": "0x1046b51–0x1046bb0 构造类对象：push 0xac, push 1, call 0x529250, …, push 0x1066d50, call 0x54f140; 保存到 [0x2058cd8]。"
+    },
+    "field_registration_function": "0x1073f30–0x1073f9c（push <offset>, push 0, push <name VA>, call <factory>, call 0x5658a0）",
+    "fields_registered_in_exe": [
+      {
+        "name": "IAStrategyConfiguration",
+        "offset": "+0x1c",
+        "factory": "0x102afd0",
+        "in_ndf": true
+      },
+      {
+        "name": "IAStrategyOverrideByMap",
+        "offset": "+0x24",
+        "factory": "0x102af50",
+        "in_ndf": false
+      },
+      {
+        "name": "IAStrategyListForSoloCampaign",
+        "offset": "+0x2c",
+        "factory": "0xff9e30",
+        "in_ndf": true
+      },
+      {
+        "name": "IATestAntiRegressionDescriptor",
+        "offset": "+0x3c",
+        "factory": "0xffa1b0",
+        "in_ndf": true
+      }
+    ],
+    "singleton": {
+      "global": "0x2058f7c",
+      "ctor_write_at": "0x1066dc2",
+      "note": "ctor 0x1066d50 把 this (edi) 写到 [0x2058f7c] 并清零字段；该全局只有 2 个代码 xref（0x10a732a / 0x10ab29d 附近）。"
+    },
+    "consumers": [
+      {
+        "call_site": "0x10a7333",
+        "function": "0x1055b70",
+        "this": "[0x2058f7c]",
+        "arg": "dword [esi+0x60]",
+        "behavior": "if index < count([this+0x38]) return data([this+0x34])[index] (refptr); else print error and return data[0] if count>0 else 0. ret 4.",
+        "meaning": "按索引选择 solo/战略战役 AI 策略（读 [+0x2c] 的 vector：数据指针 +0x34，数量 +0x38）。"
+      },
+      {
+        "call_site": "0x10ab2b4",
+        "function": "0x1050c90",
+        "this": "[0x2058f7c]",
+        "behavior": "first checks [this+0x24] (override map) for a key; else reads runtime state object [0x204c884], maps bytes +0xc9/+0xc8→ output 0/1/2, looks up [this+0x1c] map, returns a strategy refptr from the vector (helper 0xab55b0 jumps 0x517540). ret 0x14.",
+        "meaning": "按模式/胜利条件配置选择策略；先 override map 后 config 表。"
+      }
+    ],
+    "error_message": {
+      "offset": "file 0x15f2f50 (VA 0x19f3b50)",
+      "lines": [
+        "Campagne Stratégique : L'indice de stratégie IA Strat demandé n'est pas valide.",
+        "Indice demandé : ",
+        "Nombre de stratégies disponibles (cf. IASkirmishDescriptors.ndf) : ",
+        "L'IA lancée sera la première de la liste, si celle-ci n'est pas vide. Merci d'avertir un dev."
+      ],
+      "note": "xref 0x1055bcd push 0x19f3b50；文案明确提到 solo campaign 的策略索引、可用策略数和回退首项。"
+    },
+    "enum_key_types": {
+      "outer": "TMapTypeForSkirmishList::Type (RTTI only)",
+      "inner": "ModernWarfareEndGameVictoryCondition::Type (RTTI only)",
+      "data_values_outer": [
+        0,
+        1,
+        2
+      ],
+      "data_values_inner": [
+        1,
+        2,
+        3,
+        4
+      ],
+      "member_names": "未找到（NDF 字符串 0 命中；EXE 只有类型名；社区无文档）"
+    },
+    "exe_only_field": "IAStrategyOverrideByMap (+0x24)，类型按 RTTI 为 TFastHashMap<TGUID, TFastHashMap<ModernWarfareEndGameVictoryCondition::Type, evector<refptr<TIAGeneralStrategy>>>>；NDF schema 只有 3 个属性，NDF 里也没有它。",
+    "unresolved": "IA_Test 与 SKIRMISH_TEST 字符串在 EXE 中 0 命中；#119948 的运行时触发入口未定位。"
+  },
+  "community_search": {
+    "local_archive": "2026-12-22：archive/research/{WGRD-Mod-Toolkit-src, rd_mod-src, WRG-Patcher-src, WGRD-Mod-Manager-src} 全量 grep TIASkirmishList / IATestAntiRegression / IAStrategyConfiguration / IAStrategyListForSoloCampaign / IAStrategyOverrideByMap / SkirmishList / TMapTypeForSkirmishList / ModernWarfareEndGameVictoryCondition → 0 命中（仅 archive/shelved/reverse_engineering/re_rtti.txt 有 RTTI 类型串）。",
+    "toolkit_params": "WGRD-Mod-Toolkit-src/Mod-SDK-Public/src/content/docs/parameters/*.md（12 个文件：decks/effects/index/interface/missiles/mounts-loadouts/movement-sensors/text-settings/units/values-and-ownership/visuals/weapons）无 SkirmishList / IA 策略条目。",
+    "rd_mod_docs": "archive/research/rd_mod-src/development/docs/*.md：只有 DATA_MODEL.md:78 讲单位级 TIAStratModuleDescriptor（4,454 单位 / AI 行为偏好）；无一般 AI 策略 / TIASkirmishList 内容。",
+    "shallow_docs": "docs/modules/05-identity-logic.md:181–196 只有 TIAStratModuleDescriptor（单位级，78 实例）；docs/modules/05-identity-logic.md 与 00-overview.md 对 SkirmishList / Skirmish / IATestAntiRegression / IAStrategyListForSoloCampaign / IAStrategyConfiguration 的 grep 均 0 命中（只有 TIAStratModuleDescriptor 的 IAStrat 字样）。",
+    "web": "2026-12-22 web_search：\"IAStrategyListForSoloCampaign\"、\"IASkirmishDescriptors.ndf\"、\"TMapTypeForSkirmishList\"、\"ModernWarfareEndGameVictoryCondition\" Wargame、Wargame Red Dragon NDF \"TIASkirmishList\"、\"IAStrategyConfiguration\" Wargame —— 无相关结果（返回 HOI4 AI strategy、通用 Skirmish 等无关页面）。",
+    "verdict": "没有社区/源码文档讲本类；以下结论全部来自 NDF 数据与 EXE 只读逆向（以及前档 TIAGeneralStrategy / TIASkirmishDescriptor 的交叉验证）。"
+  },
+  "sharing": {
+    "solo_slots": "22 槽 / 22 个不同对象（0 共享）；但名称只有 5 种（9×AI Attack、4×AI Defense Progressive、3×AI Defense Ultime、3×AI Rush、3×AI alamo）。",
+    "config_repeats_within_table": {
+      "119949": 3,
+      "119927": 3,
+      "119952": 3,
+      "119954": 3,
+      "other 6 objects": 1
+    },
+    "strategy_objects_multi_slot_within_119925": {
+      "119927": 4,
+      "119949": 3,
+      "119952": 3,
+      "119954": 3,
+      "119929": 2,
+      "119930": 2,
+      "other 23 strategies": 1
+    },
+    "shared_first_generators_among_config_only": {
+      "120290": [
+        119952,
+        119953
+      ],
+      "120305": [
+        119954,
+        119955
+      ]
+    },
+    "overlap_solo_config": [
+      119927,
+      119929,
+      119930
+    ],
+    "note": "改共享策略（119927/119929/119930 同时在 solo 与 config；119949/119952/119954 在 config 里各占 3 槽）会同时影响多处；要单改一个槽的效果，先 clone 策略与其可达的 FirstGenerator/TransitionList/宏，再改 OREF。",
+    "shared_downstream": "29 个策略合计 27 个 FirstGenerator、193 条 transition 槽 → 184 个不同 transition；生成器 120290 与 120305 各被两个 config-only 策略共用。完整共享表见 TIAGeneralStrategy 深档。",
+    "no_teugb": "#119925 不引用任何 TEugB* wrapper（dico/list）；这点与 TIASkirmishDescriptor 的测试表共享链无关。"
+  },
+  "samples": [
+    {
+      "what": "solo[0]",
+      "value": "OREF → #119926 TIAGeneralStrategy “AI Attack”（hash 788632811471；FirstGenerator #119956；TransitionList 2 条；top=True）"
+    },
+    {
+      "what": "solo[21]",
+      "value": "OREF → #119947 TIAGeneralStrategy “AI Attack”（hash 788632811471；FirstGenerator #120108；TransitionList 4 条；top=True）"
+    },
+    {
+      "what": "config 0/1",
+      "value": "[119949,119949,119949,119927,119927,119927,119929]（7 槽 / 3 个不同：AI Attack×3 + AI Defense Progressive×3 + AI Rush；若重复是权重则为 3:3:1）"
+    },
+    {
+      "what": "config 1/4",
+      "value": "[119953]（AI Defense Progressive；FirstGenerator #120290；TransitionList 5 条）"
+    },
+    {
+      "what": "config 0/4",
+      "value": "[119951]（hash 58918822541199 未解析；FirstGenerator #120275；TransitionList 14 条）"
+    },
+    {
+      "what": "IATestAntiRegressionDescriptor",
+      "value": "OREF → #119948 TIASkirmishDescriptor（EXPR $/GFX/Everything/IA_Test；NeverMiss=True；NoCrit=True；GeneralStrategy=#120254；三张 Mission 表 15/7/1 key）"
+    }
+  ],
+  "pitfalls": [
+    "不是单位模块：没有 ControllerName / 模块槽，不在任何 Modules 列表；T-34 #19914 闭合不到它，data/editor/project.json 0 命中，/unit 没有页面。单位级 AI 行为偏好是 TIAStratModuleDescriptor（78 实例 / 4,454 个单位槽），别混。",
+    "“0 OREF 入边 + 无 EXPR”不等于没用：它是 TSingleton，EXE 用全局 [0x2058f7c] 直接持有（ctor 0x1066d50 写入），静态 xref 有 2 个消费者。反图闭包只有自身是事实，但不代表它不被读。",
+    "宁改 #119925 本身，别克隆成第二个 TIASkirmishList：ctor 会把 this 写进全局单例指针，后构造的对象可能覆盖（未测）；没有 EXPR/OREF 的克隆对象更可能根本不被实例化。",
+    "OREF 是 16 B（0x09 + 0xBBBBBBBB + oid + cid），不是 docs/NDF_DATA_GRAMMAR.md:59 写的 8 B；cid 必须等于目标 class_id（strategy 328 / descriptor 329），41/41 原版全对。",
+    "三个属性全是 List / MapList / OREF，没有标量：core.ndf_edit.set_scalar 用不上；仓库现成没有 List/MapList 序列化器，增删槽要自己写 → OBJE → core.ndf_build.rebuild。改前 round-trip 回读。",
+    "IAStrategyListForSoloCampaign 是“有序索引表”：EXE 0x1055b70 按 index 取值，越界回退 vector[0]；不要按名字排序、去重或改名，也不要按 id 重排来“整理”。",
+    "同名非同一策略：solo 22 槽只有 5 个名字，却有 22 个不同对象 / 22 个不同 FirstGenerator。按 id 定位，不要按 StrategyName；9 个槽都叫 AI Attack 但 FirstGenerator 不同。",
+    "IAStrategyConfiguration 的重复槽不是垃圾：0/1 的 119949×3、119927×3，1/1–3 的 119952×3，2/1–3 的 119954×3；可能是权重/占位（0/1 看起来 3:3:1），运行语义未证。去重会改数据含义。",
+    "配置表 12 格全填：外层 0/1/2 × 内层 1/2/3/4 每格都有 List；不要当稀疏表删 key。key 是内联 Int32（0x02），不是 TEugBInteger；value 是内联 MapList/List，不是 wrapper。",
+    "配置键的枚举成员名未知：RTTI 只说外层是 TMapTypeForSkirmishList::Type、内层是 ModernWarfareEndGameVictoryCondition::Type；成员名在 NDF/EXE/社区都查不到。不要凭猜测把 0/1/2 或 1–4 对到具体的模式/胜利条件。",
+    "EXE 多出一个 NDF 没有的字段 IAStrategyOverrideByMap（+0x24）：非空时 0x1050c90 先查它，再查 NDF 的 IAStrategyConfiguration；NDF 严格 schema，不能硬加它。它的运行时来源未知。",
+    "IATestAntiRegressionDescriptor 不是普通 AI 配置：它指向 TIASkirmishDescriptor #119948（14×Test、三张 TUnitSpawnInfos 表、NeverMiss/NoCrit=True）。别把普通 AI 策略指到这里，也别拿 #120254（无 TransitionList 的测试策略）当普通模板。",
+    "共享策略改动会溢出：119927 同时占 solo 1 槽 + config 3 槽；119929/119930 各 2 槽；119949/119952/119954 各 3 槽；config-only 的 119952/119953 共用 FG 120290，119954/119955 共用 FG 120305。要单改先克隆策略与下游图。",
+    "不改“奇怪”的数据：119951 名字 hash 未解析但仍是被引用的合法策略；各策略 TransitionList 长度/共享本就如此，不是错误数据。",
+    "Value.items 是属性不是方法（写 .items() 会 TypeError）；T_LIST 的 Value.off 是值末尾；OREF 的 Value.off 是 oid 起始。读图时不要把 Value.off 当作整个值的起点。",
+    "schema_reference 的自动中文标签（“AI遭遇战列表” / “AI判定antiregression描述符”）不是官方名；Friend 样本等自动标签可能误写类型（见 TIASkirmishDescriptor 档）。最终以 NDF 原始 type + EXE/RTTI 为准。",
+    "本类 / TIASkirmishDescriptor 的运行时受入口都未实测：exe 只有 2 个单例消费者；#119948 的 IA_Test 无字符串命中。任何“改完就生效”的结论都要先经过 tests。"
+  ],
+  "evidence": [
+    "数据基准：data/ndf/everything.ndfbin（1,578,004 B；SHA-256 6b829a65c485346a03117f9074b1772198acc3fc28195abe923513b8799dc2c8）；core/ndf.py 全量解析 126,019 对象 / 375 类 / 1,996 属性 / 30,362 STRG / 16,219 TRAN / 30,258 top-level；EXPR 15,874 条唯一路径；385,812 个 OREF 槽（含 Map key）。",
+    "本类：class 327 TIASkirmishList，全库唯一实例 #119925，top=True；3 个声明属性 1811–1813 全填（fill 1/1/1 = 1.0）；Ndf.data 偏移 17,873,032，记录 932 B；无 ClassNameForDebug / 其他属性；144 个单实例类之一。",
+    "schema 对账：data/reports/schema_reference.json:27150–27198 › objects=1；IAStrategyConfiguration MapList / used=1 / sample Map[3]；IAStrategyListForSoloCampaign List / used=1 / sample List[22]；IATestAntiRegressionDescriptor ObjectReference / used=1 / sample -> TIASkirmishDescriptor；全部 fill 1.0，与本次重算一致。",
+    "出边：41 槽 → 30 个不同对象 = 29 个 TIAGeneralStrategy + #119948 TIASkirmishDescriptor。按属性：22（List）+ 18（MapList）+ 1（OREF）；按目标类：TIAGeneralStrategy 40、TIASkirmishDescriptor 1；41/41 cid 正确、无空引用。",
+    "入边：全库 385,812 槽递归扫描，到 #119925 的 OREF 入边 = 0；无 EXPR 路径；反向闭包 {#119925}（1 对象）。前向闭包 4,176 对象 / 192 类，包含 144 TUnitSpawnInfos、49 TUniteDescriptor、33 TUniteAuSolDescriptor、14 TMacroActionDescriptor_Test、184 TIAGeneralStrategyTransition；不含 T-34 #19914，也不含 TEugB*。",
+    "ID 分布：119926–119947 连续 22 个策略，之后 #119948 描述符，再 #119949–#119955 策略；#119925 前是 #119924 TWargameNationDeck。22 个 solo 策略全部 top；FirstGenerator 22 个各不相同；TL 长度直方图 {2:4,3:4,4:2,5:3,8:5,13:4}。",
+    "配置表：外层 3 key [0,1,2]，每个内层 4 key [1,2,3,4]；18 槽 → 10 个不同策略；12/12 格全填。0/1=[119949×3,119927×3,119929]，0/2=[119930]，0/3=[119950]，0/4=[119951]，1/1–3=[119952]，1/4=[119953]，2/1–3=[119954]，2/4=[119955]。config-only 7 个：119949,119950,119951,119952,119953,119954,119955；与 solo 重合 119927,119929,119930；并集 29 个策略。",
+    "策略名称（us .dic，schema_audit.load_dic_index(g, \"us\")）：solo 22 槽 5 个 hash 全解出 → 788632811471 AI Attack（9 槽）、1817195111376 AI Defense Progressive（4）、33663017936 AI Defense Ultime（3）、7468882 AI Rush（3）、190363097 AI alamo（3）。config-only 119951 的 hash 58918822541199 在 us 字典无条目；119952–119955 名字均为 AI Defense Progressive。",
+    "#119925 → #119948：OREF oid=119948 cid=329（唯一入边）；#119948 class 329、EXPR $/GFX/Everything/IA_Test、6/6 属性、3 张 Mission 表（15/7/1 key、98/54/2 组、150/61/3 引用、115/26/3 distinct TUnitSpawnInfos）、NeverMiss/NoCrit=True、GeneralStrategy=#120254、215 OREF → 144 spawn + #120254；反向闭包 {#119925,#119948}。详见 TIASkirmishDescriptor 深档。",
+    "原始字节：记录 17,873,032..17,873,964（932 B）。1811 value@17,873,040（0x11, count 22@17,873,044；首 OREF@17,873,048，oid@17,873,056=119926，cid@17,873,060=328；stride 16；结束 17,873,400）；1812 OREF@17,873,404，oid@17,873,412=119948，cid@17,873,416=329，结束 17,873,420；1813 value@17,873,424（0x12, count 3@17,873,428；外层 key 值偏移 17,873,436 / 17,873,676 / 17,873,820；结束 17,873,960）；END 0xABABABAB@17,873,960；下一对象@17,873,964。16 B OREF 经字节核对（0x09 0xBBBBBBBB oid cid）。",
+    "EXE 字符串（data/orig/WarGame3.exe.orig，30,103,040 B，SHA-256 fe70e785b8961a4f579f49111d3f319863ace0170395471c984591b50482ecde）：0x15f2e60 TIASkirmishList；0x15f2ee0 IAStrategyListForSoloCampaign；0x15f2f00 IATestAntiRegressionDescriptor；0x15f2f20 IAStrategyConfiguration；0x15f2f38 IAStrategyOverrideByMap；0x15f2f50 起法语错误文案（xref 0x1055bcd）。",
+    "EXE 结构：0x1046b51–0x1046bb0 注册 class（name 0x19f3a60，alloc 0xac，ctor 0x1066d50，类对象 [0x2058cd8]）；0x1073f30–0x1073f9c 注册 4 个字段到 +0x1c/+0x24/+0x2c/+0x3c；ctor 0x1066d50 把 this 写入 [0x2058f7c]（0x1066dc2）；[0x2058f7c] 的静态 xref 只有 0x10a732a→call 0x1055b70（arg [esi+0x60]）与 0x10ab29d→call 0x1050c90。",
+    "EXE 行为：getter 0x1055b70 用 [this+0x34] 数据 / [this+0x38] count 按下标取，越界输出 0x19f3b50 错误文案并返回 vector[0]（count>0）否则 0；config getter 0x1050c90 先查 [this+0x24]（override map），再读 [0x204c884] 对象的 +0xc9/+0xc8 映射外侧键 0/1/2 后查 [this+0x1c]（本表），命中后从 vector 取一项（helper 0xab55b0→0x517540 疑似随机）。",
+    "RTTI（archive/shelved/reverse_engineering/re_rtti.txt）：11868–11883 给出 solo=evector<refptr<TIAGeneralStrategy>>、descriptor=refptr<TIASkirmishDescriptor>、config=TFastHashMap<TMapTypeForSkirmishList::Type, TFastHashMap<ModernWarfareEndGameVictoryCondition::Type, evector<refptr<TIAGeneralStrategy>>>>、override=TFastHashMap<TGUID, …>；12086–12090 是对应的字段读写 trait；12003–12004 是 TIASkirmishList 及 TSingleton 的 RTTI。",
+    "社区检索：本地 archive/research 全部 md/py/json/txt/cs/ts → 0 命中（仅 re_rtti.txt 类型串）；Mod-SDK parameters 12 文件 0；rd_mod docs 0（只有单位级 IAStratModule）；docs/modules/05-identity-logic.md / 00-overview.md 0；web_search 查询见 community_search，无相关命中。",
+    "写回通道（只读检查）：core/ndf_edit.py 仅支持标量 set_scalar；core/ndf_build.py 有 rebuild/add_string/clone_object（clone_object 会把新对象塞进 OBJE/CHNK/TOPO，但不写 EXPR）；core/ndf.py 的 Value.items 是列表属性，Value.off 对 List 是末尾；详见 §6 与 tests。"
+  ],
+  "sources": [
+    "docs/modules/DEEP_PLAN.md §2（L27–L48 深度档案格式）、§3（L54–L63 子 Agent 边界）",
+    "docs/modules/DEEP_QA.md L8–L12（14 必填键 / key_fields 覆盖全部声明属性 / tests 全 not_run）",
+    "data/reports/schema_reference.json:27150–27198（TIASkirmishList：objects=1；3 属性 fill 1.0；samples Map[3] / List[22] / -> TIASkirmishDescriptor）",
+    "data/ndf/everything.ndfbin（1,578,004 B；SHA-256 6b829a65c485346a03117f9074b1772198acc3fc28195abe923513b8799dc2c8；126,019 对象 / 375 类 / 1,996 属性 / 30,362 STRG / 16,219 TRAN / 30,258 top-level；只读 core/ndf.py 全量解析）",
+    "data/modules/deep/TIASkirmishDescriptor.json 与 docs/modules/deep/TIASkirmishDescriptor.md（#119948 的 6 属性、三张 Mission 表、EXE 多字段、8 tests；父/子关系反向写在本档 relations）",
+    "data/modules/deep/TIAGeneralStrategy.json 与 docs/modules/deep/TIAGeneralStrategy.md（41 策略 / Selection_entry / 119926–119947 names / 3×4 配置的反查；共享与下游图）",
+    "data/modules/deep/TIAGeneralStrategyTransition.json 与 docs/modules/deep/TIAGeneralStrategyTransition.md（transition 统计；首条 Phase(2) 等）",
+    "docs/UNIT_SCHEMA.md:611（TIASkirmishList 1 / 3 行）；:348（TIAGeneralStrategy 41 / 3）；:313（TIAGeneralStrategyTransition）；:612（TIASkirmishDescriptor）",
+    "docs/NDF_DATA_GRAMMAR.md L39–L60（对象/值类型/四条硬规则；注意 L59 说 OREF 8B 已实测为误，本库是 16B）",
+    "docs/UNIT_AUTHORING_GUIDE.md L75–L90（四条硬规则 / 六种标识）、L420–L487（克隆与深克隆流程）",
+    "archive/shelved/reverse_engineering/re_rtti.txt L11868–11883、L12003–12004、L12086–12090（TIASkirmishList / TSingleton / 4 个 field traits / 两种 map 模板）",
+    "data/orig/WarGame3.exe.orig（30,103,040 B；SHA-256 fe70e785b8961a4f579f49111d3f319863ace0170395471c984591b50482ecde）只读：字符串 0x15f2e60 / 0x15f2ee0 / 0x15f2f00 / 0x15f2f20 / 0x15f2f38 / 0x15f2f50 起；代码 0x1046b51–0x1046bb0（class 注册）、0x1066d50（ctor）、0x1073f30–0x1073f9c（字段注册）、0x1055b70（solo index getter）、0x1050c90（config+override getter）；全局 [0x2058f7c]、[0x2058cd8]；capstone/py 只读反汇编",
+    "docs/modules/05-identity-logic.md:19,181–196（只有单位级 TIAStratModuleDescriptor）；docs/modules/00-overview.md（无本类；grep SkirmishList / Skirmish / IATestAntiRegression / IAStrategy* 0 命中）",
+    "archive/research/WGRD-Mod-Toolkit-src/Mod-SDK-Public/src/content/docs/parameters/*.md（12 文件）：grep TIASkirmishList / SkirmishList / IATestAntiRegression / IAStrategy* / TMapTypeForSkirmishList → 0 命中",
+    "archive/research/rd_mod-src/development/docs/*.md：DATA_MODEL.md:78 只有单位级 TIAStratModuleDescriptor；其余无 IA 通用策略/本类内容",
+    "data/editor/project.json（TIASkirmishList / 119925 / IATestAntiRegression / IAStrategyConfiguration 各 0 次）",
+    "core/ndf.py（_read_value / Value.off）、core/ndf_edit.py（仅 set_scalar）、core/ndf_build.py（rebuild / clone_object / add_string）、core/schema_audit.py（load_dic_index / read_dic）",
+    "2026-12-22 web_search：\"IAStrategyListForSoloCampaign\"、\"IASkirmishDescriptors.ndf\"、\"TMapTypeForSkirmishList\"、\"ModernWarfareEndGameVictoryCondition\" Wargame、\"Wargame Red Dragon\" NDF \"TIASkirmishList\"、\"IAStrategyConfiguration\" Wargame — 无相关结果（只返回 HOI4 AI strategy / 通用 skirmish / 其它游戏页面）"
+  ],
+  "tests": [
+    {
+      "id": "TSL-T1-solo-index-and-fallback",
+      "status": "not_run",
+      "what": "验证 IAStrategyListForSoloCampaign 是否按索引决定 solo/战略战役所选 AI 策略，以及越界回退。A=原版；B=clone #119925 的副本（或只改副本 NDF）把 solo[0] 的 OREF 从 #119926（AI Attack）等长换成 #120254（TIASkirmishDescriptor 的 14×Test、0 transition 测试策略），另做 B2=换 #121130（“AI Tuto 1”，1 条 transition、0 入边）；C=把列表重建为只剩 1 项并触发一个 >0 的请求下标（若能控制入口）。在战略战役对应槽 / 固定地图 / 固定 AI 难度 / 固定种子下每档 ≥3 局，记录前 3 分钟 AI 行为（购买/占领/空袭/推进）与日志是否出现 “L'indice de stratégie IA Strat demandé n'est pas valide” 并回退第一项。",
+      "result": "未执行（不启动游戏）。判读：B/B2 行为随槽变化或停摆 → 该索引表被消费且按位；C 有法语错误且用 [0] → getter/fallback 得证；都不变 → 入口没走本表/未触发。"
+    },
+    {
+      "id": "TSL-T2-config-weights",
+      "status": "not_run",
+      "what": "验证 IAStrategyConfiguration 的重复槽是否权重。A=原版 0/1=[119949×3,119927×3,119929]；B=重建 0/1 为 [119949,119927,119929]（去重，3 槽）；C=重建 0/1 为 [119927×7]（纯 AI Defense Progressive）。在能触发 0x1050c90 的遭遇战配置下，固定地图/胜利条件/种子，各档 ≥20 局或足够样本，统计实际选中的 AI 策略（由开局 generator/行为判定）。若 B 改变频率、原版分布接近 3:3:1 → 重复=权重；若 B 不变 → 重复只是占位/按下标取。",
+      "result": "未执行。判读：重复槽语义以频率是否随去重改变为准；先做 TSL-T3 确认 config 真被读。"
+    },
+    {
+      "id": "TSL-T3-config-key-enum",
+      "status": "not_run",
+      "what": "验证外层 0/1/2 与内层 1–4 的枚举含义（TMapTypeForSkirmishList::Type / ModernWarfareEndGameVictoryCondition::Type）。在原版矩阵基线后，为每个 (outer,inner) 格只放一个可辨识策略（例如 #119926 AI Attack vs #120254 Test，或不同 FirstGenerator 的 AI Attack 副本），穷举/逐格替换并记录命中的策略；同时记录地图模式与胜利条件。若某格永远不命中，或缺 key 后报错/fallback，也记录。",
+      "result": "未执行。判读：命中哪一格 → 该地图/胜利条件对应的 (outer,inner) 数值；成员名仍无源码，只能按游戏界面 wording 命名。"
+    },
+    {
+      "id": "TSL-T4-config-missing-key",
+      "status": "not_run",
+      "what": "验证缺 key / 空 List 的默认行为。克隆并重建 #119925：B=删 0/4（或 1/4）内层 key；C=删一个外层 key（如 2）；D=把某 cell 的 List 置空；E=清空整个 config。在原本应命中该格的模式/胜利条件下做普通 AI 对局（≥3 局），看崩溃、回退其它格、回退默认策略还是 AI 不行动。",
+      "result": "未执行。判读：0x1050c90 返回 0 的路径意味着查找失败；实际调用方是否兜底要看来局表现。"
+    },
+    {
+      "id": "TSL-T5-descriptor-swap",
+      "status": "not_run",
+      "what": "验证 IATestAntiRegressionDescriptor 的入口作用。clone #119948 为 D*，把 #119925.IATestAntiRegressionDescriptor 指向 D*；再分别改 D* 的 NeverMiss/NoCrit=True→False 或 MissionAndUnitList key1 的一个 spawn；尝试所有可触发 IA_Test 的运行路径（菜单/命令行/QA 构建未知），并与普通 AI 对局对照。另试把该指针置空（若可行）。",
+      "result": "未执行。判读：仅 IA_Test 行为随 D* 变 → 反回归支路经本指针；普通对局也变 → 还影响一般 AI；都不变 → 未读或当前构建不能触发。"
+    },
+    {
+      "id": "TSL-T6-singleton-clone",
+      "status": "not_run",
+      "what": "验证单例加载与克隆风险。用 core.ndf_build.clone_object 克隆 #119925 得 L*（top-level，但列表复制成另一份），保持 #119925 原样；启动游戏看是否仍用原版策略选择；再把 L* 的列表改得可辨识并看是否被用。观察 ctor 0x1066d50 写 [0x2058f7c] 的先后是否覆盖。",
+      "result": "未执行。判读：行为仍按 #119925 → 单例按类取；若 L* 覆盖 → 克隆/后构造对象危险，必须禁止。"
+    }
+  ],
+  "open_questions": [
+    "外层键 TMapTypeForSkirmishList::Type 的 0/1/2 分别是什么枚举成员（哪些地图/模式）？内层键 ModernWarfareEndGameVictoryCondition::Type 的 1–4 分别是什么胜利条件？NDF 字符串 0、EXE 只有类型名、社区无文档，成员名未知。",
+    "IAStrategyConfiguration 的重复槽（119949×3、119927×3、119952×3、119954×3）是权重、占位，还是给随机/索引用的？EXE 0x1050c90 取到 vector 后的取项 helper（0xab55b0→0x517540）是否就是随机？未测。",
+    "0x1050c90 的外层键映射：读运行时对象 [0x204c884]+0xc9/+0xc8 得到 0/1/2 的逻辑（(b9!=0)→1；否则 b8!=0→2；否则 0）对应什么状态？参数（0x14 字节上下文）里的哪个字段是内层胜利条件键？",
+    "0x1050c90 开头先查 [this+0x24] IAStrategyOverrideByMap：该 EXE-only 字段由谁、何时写入（GUID→Inner map）？为何 NDF schema 不声明？是否影响 mod 数据？",
+    "solo 列表的“索引”来自哪里：caller 0x10a7333 取 [esi+0x60] 作为下标，这个 esi 对象是什么数据（战略战役任务/存档？）？22 个槽对应哪些战役或模式？是否全部被使用？",
+    "IAStrategyListForSoloCampaign 用在 Campagne Stratégique（EXE 文案）还是普通 Skirmish 也读？类名 “SkirmishList” 与错误串的 “Campagne Stratégique” 如何统一？",
+    "IAStrategyListForSoloCampaign 的 22 项为什么这样排（3 轮 5 种 + 7 个 AI Attack/Defense Progressive 混合；9 Attack / 4 Progressive / 3 Ultime / 3 Rush / 3 alamo）？是否按任务顺序/难度？",
+    "IATestAntiRegressionDescriptor → #119948 何时、被谁触发？EXE 里 “IA_Test”“SKIRMISH_TEST”“Test_MissionAndUnitList” 均 0 命中（仅 benchmark 类名），可能只在 QA/开发构建使用；#119925 是唯一入口。",
+    "#119948 的 6 个属性与 #119925 的三个入口的组合关系：solo、config、anti-regression 是否互斥？普通 AI 对局是否真的会读 config（只有 1 个静态呼叫点 0x10ab2b4）？",
+    "配置表 3×4=12 格全填 + 18 槽 / 10 策略，与 41 个 TIAGeneralStrategy 的其余 11 个 0 入边策略如何对应？这些策略（121036,121053,121068,121070,121101,121121,121130,121143,121155,121169,121185）由什么入口使用？",
+    "本类是否只有 everything.ndfbin 一个库/版本中的这一个实例？其它平台/补丁/DLC 是否还有？IASkirmishDescriptors.ndf 作为原始文件名是否存在于开发目录（vfs 里找不到）？",
+    "直接增删 #119925 的 slot/key、或改 key 值，加载器/引擎是否会拒绝或产生未定义行为？仅克隆列表对象是否会被实例化？",
+    "EXE 还有 1 个字段 IAStrategyOverrideByMap 只在反射里；它和 config 的优先级由 0x1050c90 的代码看是 override 先，但空/非空的实际运行态与默认值未知。"
+  ],
+  "dossier_author": "deep-ia-skirmishlist",
+  "updated": "2026-12-22"
+}

@@ -1,0 +1,369 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>Wargame RD 单位编辑器</title>
+<style>
+  :root {
+    --bg: #14171c; --panel: #1b2027; --panel2: #212833; --line: #2c3644;
+    --fg: #d8e0ea; --dim: #8b97a8; --accent: #4ea1ff; --ok: #3ecf8e;
+    --warn: #e8c15a; --err: #ff6b6b; --mono: ui-monospace, Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--fg);
+         font: 13px/1.45 "Segoe UI", system-ui, sans-serif; height: 100vh;
+         display: flex; flex-direction: column; }
+  header { display: flex; align-items: center; gap: 10px; padding: 8px 12px;
+           background: var(--panel); border-bottom: 1px solid var(--line); }
+  header h1 { font-size: 15px; margin: 0; white-space: nowrap; }
+  header .stat { color: var(--dim); font-family: var(--mono); font-size: 12px; }
+  header .grow { flex: 1; }
+  button, select, input { background: var(--panel2); color: var(--fg);
+      border: 1px solid var(--line); border-radius: 4px; padding: 4px 8px;
+      font: inherit; }
+  button { cursor: pointer; }
+  button:hover { border-color: var(--accent); }
+  button.primary { background: #1d4e8a; border-color: #2f6db3; }
+  button.danger { border-color: #6a2a2a; color: #ff9d9d; }
+  main { flex: 1; display: grid; grid-template-columns: 300px 1fr 360px;
+         min-height: 0; }
+  section { min-height: 0; overflow: auto; border-right: 1px solid var(--line); }
+  section:last-child { border-right: 0; }
+  .pane-head { position: sticky; top: 0; background: var(--panel);
+      padding: 6px 10px; border-bottom: 1px solid var(--line);
+      font-weight: 600; display: flex; gap: 8px; align-items: center; z-index: 2; }
+  .pane-head input { flex: 1; }
+  .row { padding: 3px 10px; cursor: pointer; display: flex; gap: 8px;
+         align-items: baseline; }
+  .row:hover { background: var(--panel2); }
+  .row.sel { background: #23354b; }
+  .row .cls { color: var(--dim); font-family: var(--mono); font-size: 11px; }
+  .row .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .group { padding: 5px 10px; background: #171c23; color: var(--accent);
+           font-family: var(--mono); font-size: 11px; cursor: pointer;
+           border-top: 1px solid var(--line); position: sticky; top: 35px; }
+  .tree { padding: 6px 12px; font-family: var(--mono); font-size: 12px;
+          white-space: pre-wrap; }
+  .tree .ref { color: var(--accent); cursor: pointer; }
+  .tree .ref:hover { text-decoration: underline; }
+  .tree .t { color: var(--dim); }
+  #center { display: flex; flex-direction: column; }
+  #center .scroll { flex: 1; overflow: auto; }
+  .unit-head { padding: 10px 12px; border-bottom: 1px solid var(--line); }
+  .unit-head h2 { margin: 0 0 4px; font-size: 15px; font-family: var(--mono); }
+  .kv { display: flex; gap: 8px; padding: 3px 12px; align-items: center; }
+  .kv label { width: 200px; color: var(--dim); font-family: var(--mono);
+              font-size: 11px; overflow: hidden; text-overflow: ellipsis; }
+  .kv input, .kv select { flex: 1; font-family: var(--mono); font-size: 12px; }
+  .kv button { padding: 1px 6px; font-size: 11px; }
+  .inspector { padding: 8px 12px; }
+  .inspector h2 { margin: 2px 0 6px; font-size: 14px; font-family: var(--mono); }
+  .inspector .cls { color: var(--dim); font-family: var(--mono); font-size: 11px; }
+  .addbar { display: flex; gap: 6px; padding: 8px 12px; border-top: 1px solid var(--line); }
+  .addbar input { flex: 1; }
+  #status { border-top: 1px solid var(--line); background: var(--panel);
+            padding: 4px 12px; font-family: var(--mono); font-size: 11px;
+            max-height: 120px; overflow: auto; color: var(--dim); }
+  .err { color: var(--err); } .warn { color: var(--warn); } .ok { color: var(--ok); }
+  .pill { border: 1px solid var(--line); border-radius: 10px; padding: 0 6px;
+          font-size: 11px; color: var(--dim); }
+  .linkrow { display: flex; gap: 6px; align-items: center; padding: 2px 12px; }
+  .linkrow .ctrl { width: 230px; color: var(--dim); font-family: var(--mono);
+                   font-size: 11px; }
+  .linkrow select { flex: 1; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Wargame RD · 单位编辑器</h1>
+  <span class="stat" id="stat">loading…</span>
+  <span class="grow"></span>
+  <button onclick="doImport()">导入单位</button>
+  <button onclick="doNewUnit()">新建单位</button>
+  <button onclick="doClone()">克隆单位</button>
+  <button class="primary" onclick="doSave(true)">保存</button>
+  <button onclick="doCheck()">校验</button>
+  <button onclick="doReload()">重载</button>
+</header>
+<main>
+  <section id="modules">
+    <div class="pane-head">模块库 <span class="stat" id="modcount"></span>
+      <input id="modsearch" placeholder="搜索模块…" oninput="renderModules()">
+    </div>
+    <div id="modlist"></div>
+  </section>
+  <section id="center">
+    <div class="pane-head">单位 <span class="stat" id="unitcount"></span></div>
+    <div class="scroll">
+      <div id="unitlist"></div>
+      <div id="unitdetail"></div>
+    </div>
+  </section>
+  <section id="side">
+    <div class="pane-head" id="insph">属性</div>
+    <div class="inspector" id="inspector">未选择</div>
+    <div class="addbar" id="addbar" style="display:none">
+      <input id="newprop" placeholder="属性名">
+      <input id="newval" placeholder="值（@ref / hash:1 / str:x / json:[…]）">
+      <button onclick="addProp()">添加</button>
+    </div>
+  </section>
+</main>
+<div id="status">就绪</div>
+<script>
+let P = {meta:{}, modules:{}, units:{}, external:{}};
+let sel = null;           // {kind:'unit'|'module', id}
+let dirty = false, saveTimer = null, checkResult = null;
+
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+
+function setStatus(html) { $('status').innerHTML = html; }
+function touch() { dirty = true; if (saveTimer) clearTimeout(saveTimer); saveTimer = setTimeout(()=>doSave(false), 700); }
+
+async function api(path, method='GET', body) {
+  const opt = {method, headers:{'Content-Type':'application/json'}};
+  if (body !== undefined) opt.body = JSON.stringify(body);
+  const r = await fetch(path, opt);
+  const j = await r.json().catch(()=>({error:'bad json'}));
+  if (!r.ok) throw new Error(j.error || ('HTTP '+r.status));
+  return j;
+}
+
+function toDisplay(v) {
+  if (v === null) return 'null';
+  if (typeof v === 'object') {
+    if ('$ref' in v) return '@' + v.$ref;
+    if ('$unit' in v) return '~' + v.$unit;
+    if ('$hash' in v) return 'hash:' + v.$hash;
+    if ('$str' in v) return 'str:' + v.$str;
+    if ('$tran' in v) return 'tran:' + v.$tran;
+    if ('$unset' in v) return 'unset';
+    return 'json:' + JSON.stringify(v);
+  }
+  return JSON.stringify(v);
+}
+function parseDisplay(s) {
+  s = (s||'').trim();
+  if (s.startsWith('@')) return {$ref: s.slice(1)};
+  if (s.startsWith('~')) return {$unit: s.slice(1)};
+  if (s.startsWith('hash:')) return {$hash: Number(s.slice(5))};
+  if (s.startsWith('str:')) return {$str: s.slice(4)};
+  if (s.startsWith('tran:')) return {$tran: s.slice(5)};
+  if (s === 'unset') return {$unset: true};
+  if (s.startsWith('json:')) return JSON.parse(s.slice(5));
+  try { return JSON.parse(s); } catch (e) { return s; }
+}
+function shortVal(v, n=46) {
+  const s = toDisplay(v);
+  return s.length > n ? s.slice(0, n) + '…' : s;
+}
+
+async function reloadProject() {
+  P = await api('/api/project');
+  await api('/api/status').then(s => {
+    $('stat').textContent = `单位 ${s.units} · 模块 ${s.modules} · 外部 ${s.external}`;
+  }).catch(()=>{});
+  if (sel && sel.kind === 'unit' && !P.units[sel.id]) sel = null;
+  if (sel && sel.kind === 'module' && !P.modules[sel.id]) sel = null;
+  renderAll();
+}
+async function doReload() { await reloadProject(); setStatus('已重载'); }
+async function doSave(explicit) {
+  if (saveTimer) { clearTimeout(saveTimer); saveTimer = null; }
+  try {
+    await api('/api/project', 'POST', P);
+    dirty = false;
+    if (explicit) setStatus('<span class="ok">已保存</span>');
+  } catch (e) { setStatus('<span class="err">保存失败：' + esc(e.message) + '</span>'); }
+}
+async function doCheck() {
+  await doSave(false);
+  try {
+    const r = await api('/api/check', 'POST', {});
+    checkResult = r;
+    let html = `<span class="${r.errors.length?'err':'ok'}">errors: ${r.errors.length}</span> · `;
+    html += `<span class="${r.warnings.length?'warn':'dim'}">warnings: ${r.warnings.length}</span>`;
+    if (r.errors.length) html += '<br>' + r.errors.map(e=>'<span class="err">E '+esc(e)+'</span>').join('<br>');
+    if (r.warnings.length) html += '<br>' + r.warnings.slice(0,20).map(w=>'<span class="warn">W '+esc(w)+'</span>').join('<br>');
+    setStatus(html);
+  } catch (e) { setStatus('<span class="err">校验失败：' + esc(e.message) + '</span>'); }
+}
+async function doImport() {
+  const name = prompt('要导入的游戏单位名（如 Unit_T34_85M）');
+  if (!name) return;
+  setStatus('导入中（首次需解析 everything.ndfbin，约 5 秒）…');
+  try {
+    const r = await api('/api/import', 'POST', {name});
+    setStatus(`导入完成：+${r.units} 单位 / ${r.modules} 模块（${r.seconds}s）`);
+    await reloadProject();
+  } catch (e) { setStatus('<span class="err">导入失败：' + esc(e.message) + '</span>'); }
+}
+async function doNewUnit() {
+  const name = prompt('新单位 ID（如 Unit_MyTank）');
+  if (!name) return;
+  P.units[name] = {class:'TUniteAuSolDescriptor', props:{}, modules:[]};
+  sel = {kind:'unit', id:name};
+  touch(); renderAll(); setStatus('已新建单位 ' + esc(name));
+}
+async function doClone() {
+  if (!sel || sel.kind !== 'unit') { setStatus('<span class="warn">先选择一个单位再克隆</span>'); return; }
+  const name = prompt('克隆到新单位 ID', sel.id + '_Copy');
+  if (!name) return;
+  P.units[name] = JSON.parse(JSON.stringify(P.units[sel.id]));
+  sel = {kind:'unit', id:name};
+  touch(); renderAll(); setStatus('已克隆到 ' + esc(name));
+}
+function delUnit() {
+  if (!sel || sel.kind !== 'unit') return;
+  if (!confirm('删除单位 ' + sel.id + '？')) return;
+  delete P.units[sel.id]; sel = null; touch(); renderAll();
+}
+
+function select(kind, id) { sel = {kind, id}; renderAll(); }
+
+function moduleGroups(filter) {
+  const groups = {};
+  for (const [id, m] of Object.entries(P.modules)) {
+    if (filter && !(id + ' ' + m.class).toLowerCase().includes(filter.toLowerCase())) continue;
+    (groups[m.class] = groups[m.class] || []).push(id);
+  }
+  return groups;
+}
+function renderModules() {
+  const filter = $('modsearch').value;
+  const groups = moduleGroups(filter);
+  const total = Object.values(groups).reduce((a,b)=>a+b.length,0);
+  $('modcount').textContent = `${total} / ${Object.keys(P.modules).length}`;
+  const open = {};
+  document.querySelectorAll('.group').forEach(g => open[g.dataset.cls] = g.dataset.open === '1');
+  let html = '';
+  for (const cls of Object.keys(groups).sort((a,b)=>groups[b].length-groups[a].length)) {
+    const isOpen = open[cls] === undefined ? groups[cls].length <= 8 : open[cls];
+    html += `<div class="group" data-cls="${esc(cls)}" data-open="${isOpen?1:0}"
+      onclick="toggleGroup('${esc(cls)}')">${isOpen?'▾':'▸'} ${esc(cls)} <span class="pill">${groups[cls].length}</span></div>`;
+    if (isOpen) {
+      for (const id of groups[cls].sort()) {
+        const s = (sel && sel.kind==='module' && sel.id===id) ? ' sel' : '';
+        html += `<div class="row${s}" onclick="select('module','${esc(id)}')">
+          <span class="name">${esc(id)}</span></div>`;
+      }
+    }
+  }
+  $('modlist').innerHTML = html;
+}
+function toggleGroup(cls) {
+  const g = [...document.querySelectorAll('.group')].find(x=>x.dataset.cls===cls);
+  if (g) g.dataset.open = g.dataset.open === '1' ? '0' : '1';
+  // re-render with saved open state
+  renderModules();
+}
+function renderUnits() {
+  $('unitcount').textContent = Object.keys(P.units).length;
+  let html = '';
+  for (const [id, u] of Object.entries(P.units).sort()) {
+    const s = (sel && sel.kind==='unit' && sel.id===id) ? ' sel' : '';
+    html += `<div class="row${s}" onclick="select('unit','${esc(id)}')">
+      <span class="name">${esc(id)}</span>
+      <span class="cls">${esc(u.class)} · ${(u.modules||[]).length} 模块</span></div>`;
+  }
+  $('unitlist').innerHTML = html || '<div class="row"><span class="cls">（无单位，先导入或新建）</span></div>';
+  renderUnitDetail();
+}
+
+function renderUnitDetail() {
+  const el = $('unitdetail');
+  if (!sel || sel.kind !== 'unit') { el.innerHTML = ''; return; }
+  const u = P.units[sel.id];
+  let html = `<div class="unit-head"><h2>${esc(sel.id)}</h2>
+     <span class="cls">${esc(u.class)}</span>
+     <button class="danger" style="float:right" onclick="delUnit()">删除单位</button></div>`;
+  html += '<div class="tree">';
+  html += `<span class="t">// 自身属性</span>\n`;
+  for (const [k,v] of Object.entries(u.props||{})) {
+    html += `  <span class="t">${esc(k)}</span> = ${esc(shortVal(v, 60))}\n`;
+  }
+  html += `\n<span class="t">// 模块选择器</span>\n`;
+  for (const [i, link] of (u.modules||[]).entries()) {
+    const d = link.default || {};
+    const ref = (d.$ref) || null;
+    const label = ref ? `<span class="ref" onclick="select('module','${esc(ref)}')">${esc(ref)}</span>` : esc(shortVal(d,30));
+    const cls = ref && P.modules[ref] ? P.modules[ref].class : '';
+    html += `  + <span class="t">${esc(link.controller || '?')}</span> -> ${label} <span class="t">(${esc(cls)})</span>\n`;
+  }
+  html += '</div>';
+  el.innerHTML = html;
+}
+
+function inspectorTarget() {
+  if (!sel) return null;
+  return sel.kind === 'unit' ? P.units[sel.id] : P.modules[sel.id];
+}
+
+function renderInspector() {
+  const el = $('inspector');
+  const obj = inspectorTarget();
+  $('insph').textContent = sel ? (sel.kind==='unit' ? '单位属性 · ' : '模块属性 · ') + sel.id : '属性';
+  if (!obj) { el.innerHTML = '未选择'; $('addbar').style.display = 'none'; return; }
+  $('addbar').style.display = 'flex';
+  const mods = Object.keys(P.modules).sort();
+  let html = `<div class="cls">class ${esc(obj.class)}</div>`;
+  for (const [k, v] of Object.entries(obj.props || {})) {
+    const val = toDisplay(v);
+    const isRef = v && typeof v === 'object' && ('$ref' in v);
+    html += `<div class="kv">
+      <label title="${esc(k)}">${esc(k)}</label>
+      <input data-k="${esc(k)}" value="${esc(val)}"
+        onchange="setProp('${esc(k)}', this.value)">
+      ${isRef ? `<button onclick="jumpRef('${esc(v.$ref)}')">跳转</button>` : ''}
+      <button class="danger" onclick="delProp('${esc(k)}')">×</button>
+    </div>`;
+  }
+  if (sel.kind === 'module') {
+    html += `<div style="margin-top:10px"><button class="danger" onclick="delModule()">删除该模块</button></div>`;
+  }
+  el.innerHTML = html;
+}
+
+function setProp(k, text) {
+  const obj = inspectorTarget(); if (!obj) return;
+  try { obj.props[k] = parseDisplay(text); touch(); renderUnitDetail(); setStatus('已修改 ' + esc(k)); }
+  catch (e) { setStatus('<span class="err">值解析失败：' + esc(e.message) + '</span>'); }
+}
+function delProp(k) {
+  const obj = inspectorTarget(); if (!obj) return;
+  delete obj.props[k]; touch(); renderAll();
+}
+function addProp() {
+  const obj = inspectorTarget(); if (!obj) return;
+  const k = $('newprop').value.trim();
+  if (!k) return;
+  try {
+    obj.props[k] = parseDisplay($('newval').value);
+    $('newprop').value = ''; $('newval').value = '';
+    touch(); renderAll(); setStatus('已添加属性 ' + esc(k));
+  } catch (e) { setStatus('<span class="err">值解析失败：' + esc(e.message) + '</span>'); }
+}
+function delModule() {
+  if (!sel || sel.kind !== 'module') return;
+  if (!confirm('删除模块 ' + sel.id + '？引用它的地方会被移除')) return;
+  delete P.modules[sel.id];
+  for (const u of Object.values(P.units)) {
+    u.modules = (u.modules||[]).filter(m => !(m.default && m.default.$ref === sel.id));
+  }
+  for (const m of Object.values(P.modules)) {
+    for (const [k,v] of Object.entries(m.props||{})) {
+      if (v && v.$ref === sel.id) delete m.props[k];
+      if (Array.isArray(v)) m.props[k] = v.filter(x => !(x && x.$ref === sel.id));
+    }
+  }
+  sel = null; touch(); renderAll();
+}
+function jumpRef(id) { if (P.modules[id]) select('module', id); }
+
+function renderAll() { renderModules(); renderUnits(); renderInspector(); }
+
+reloadProject().catch(e => setStatus('<span class="err">加载失败：' + esc(e.message) + '</span>'));
+</script>
+</body>
+</html>

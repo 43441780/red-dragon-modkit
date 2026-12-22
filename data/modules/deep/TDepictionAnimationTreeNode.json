@@ -1,0 +1,170 @@
+{
+  "class": "TDepictionAnimationTreeNode",
+  "title_zh": "外观动画树节点（Fusilier 的 AI 状态 → 上/下半身动画 DAG）",
+  "status": "needs_user",
+  "confidence": "确定",
+  "summary": "39 个匿名节点组成、只覆盖 Fusilier 一套的『AI 状态 → 上/下半身动画片段』树（实际是 4 个共享节点的 DAG）：3 个声明属性 Childs/Animations/IAStates；49 条 Animations 边 → 38 个 TGfxDescriptorAnimation（36 个仅本树用、2 个与 holder 表共用），47 条 Childs 边 → 38 个 distinct 节点（深度 0–5）；根 #114509 是唯一 TOPO 顶层节点但无 EXPR 名、无 ObjectReference 入边，全库 0 个单位可达。",
+  "what_it_does": "它是一条未接入单位动画链的步兵『状态 → 动画』选择结构：每个节点用 UInt32 IAStates 标一个 2 的幂状态位（32/39 填充；17 个不同值，全是单个 bit），用 Animations 挂 1 条（只有上半身，Mask #108520）或 2 条（先是 TOP 再是 BOTTOM，Mask #108522）TGfxDescriptorAnimation，用 Childs 指向更细的状态。数据呈现清晰的 Fusilier 语义：根四枝 = 死亡(1, mort_balle) / 蹲(1024, accroupi) / 移动(16777216, course_*) / 站立(8388608, stand)，其下再按 8=hit、16=recharge、32/8192=tir、4096=grenade、4194304=vise 等进入子节点；蹲/移动枝的动作子节点只给上半身（推断腿保留上级基态），站立/死亡枝成对给上下半身。全库没有任何其它类/字段引用它：47 条 ObjectReference 入边 100% 来自本类 Childs；从它沿入边反向 BFS 的祖先集合恰好就是这 39 个节点（0 个 TUniteAuSolDescriptor，T-34 也没有）。根 #114509 只在 TOPO 顶层登记（39 个中唯一 top=True），没有 EXPR 导出名，数据里没有任何已知入口能把它接到单位上；它是否被引擎按类/TOPO 扫描读取未知，运行时语义均为推断。与 TGfxDescriptorAnimation 的关系：38 个目标里只有 #102977/#102978（STAND/TOP、BOTTOM，各 375 个 holder）与 holder 表共用，其余 36 个是本树独占的 FastAccesKey=KEY 占位副本。",
+  "how_to_use": "① 只读定位：python core\\ndf_explore.py class-objs TDepictionAnimationTreeNode 列 39 个匿名 id（114509–114581）；由根 #114509 沿 Childs 展开，或直接查本档节点表 / JSON evidence 的完整表。没有 ClassNameForDebug，不能按名找。\n② 它现在不是单位动画的入口，别接错链：现行步兵链是 TUniteBehaviourDescriptor.AnimationFastAccessor → TUnite_Gdc_AnimationFastAccessor → TMultipleResourceAnimationMapHolder → TResourceAnimationMapHolder.ResourceAnimations → TGfxDescriptorAnimation；本类是另一张没有其它字段引用的树。全库没有其它类/字段指向 TDepictionAnimationTreeNode，375 类属性名里也找不到 animation-tree 候选槽位；想改单位动画请改 gfx/holder 链，不要改它。\n③ 研究/改树（实验用）：先备份 everything.ndfbin。整棵树是要按 DAG 克隆的：建 39 个旧 id→新 id 的映射，4 个共享节点（#114519 5 父、#114541 4 父、#114560/#114562 各 2 父）各只 clone 一次并按原指针重接。只改一枝也要把它全部祖先 clone 下来，否则会污染共享它的其它枝。用 core\\ndf_build.clone_object 克隆对象（它会把新对象追加进 TOPO；原版只有 root #114509 是 top，其余 38 个不是，要保持一致就得手工修正 TOPO）；core\\deep_clone.py 的 CLONE_CLASSES 不含本类 / TGfxDescriptorAnimation / TGdcFastAccessKey，整单位深克隆不会复制这棵树，也不会自动加 EXPR 名。\n④ 改 gfx：36 个树专用 gfx（Key=KEY，#114534/#114535）只被本树引用，可以 clone 后试验；#102977/#102978 各被 375 个 holder 引用（影响 372 个单位），绝不能原地改，必须 clone 后让树的 Animations 指向副本。若把树节点改指 holder 链已有 gfx，要先核对 Mask/PlayInLoop（比如 Fusilier_course_gauche/droite 树专用 gfx 缺省不循环，holder 同 clip 却全为 PlayInLoop=True）。FileName 用 46 个既有 .Ase2NdfBin 之一（本树只用 20 个 Fusilier_*），且不写 ForceDuree。\n⑤ 想真正启用：数据里没有已知的接线入口。先跑 T-DATN-01 / T-DATN-02 验证运行时是否消费这棵树或 TOPO root；若证实不消费，只能等引擎侧的硬编码支持，不要做无依据的拼装（T-DATN-04 的 IAStates/遍历语义也要等有入口后才能测）。",
+  "key_fields": [
+    {
+      "name": "Childs",
+      "type": "List<ObjectReference → TDepictionAnimationTreeNode>",
+      "meaning": "子节点列表（字段名就是 Childs，少一个 e，不是 Children）。每项 ObjectReference 指向 TDepictionAnimationTreeNode，class tag 全部正确。表示更特化的下一层状态；没有 Childs 的 20 个节点都是动作叶（都同时有 Animations+IAStates）。它是一张 DAG 而不是严格树：4 个节点被多条父枝共享。39/39 节点都能从 root #114509 沿 Childs 到达，BFS 深度直方图 0:1、1:4、2:11、3:8、4:9、5:6（最大 5），46 条 root→leaf 完整路径，无环。",
+      "typical": "19/39 填充；长度 1×4、2×7、3×3、4×5；共 47 条边 → 38 个 distinct 目标。多父节点：#114519（5 父：114511,114523,114524,114525,114526）、#114541（4 父：114523–114526）、#114560（2 父：114539,114563）、#114562（2 父：114539,114563）；其余 34 个入度 1，root #114509 入度 0。叶子（无 Childs）20 个：114515,114516,114528,114529,114536,114537,114538,114559,114560,114561,114562,114565,114566,114567,114573,114574,114578,114579,114580,114581。结构角色：仅 Childs 的分组节点 7 个（114509,114519,114527,114539,114550,114563,114568）；Childs+IAStates 无 Animations 2 个（#114512 的 IA=16777216、#114514 的 IA=65536）；三字段全有 10 个（114510,114511,114513,114520,114523,114524,114525,114526,114541,114551）。",
+      "edit_tip": "别把它当可随意增删的普通列表：删/换 #114519 的父引用会同时动蹲枝和四个移动方向枝；#114541 被四个移动方向枝共用；#114560/#114562 被蹲枝与移动枝共用。克隆整树先做 39 个旧→新 id 映射、共享节点只 clone 一次再重指；只摘一枝也要先把祖先全 clone。列表顺序是否代表优先级没有证据，先别重排。节点层级不是按状态值排序的（例如 #114520 只有 1 个子 #114539，后者才有 4 个动作叶），不要用扁平 IAStates 排序去替代 Childs。"
+    },
+    {
+      "name": "Animations",
+      "type": "List<ObjectReference → TGfxDescriptorAnimation>",
+      "meaning": "该节点要应用的动画片段列表（evector<refptr<TGfxDescriptorAnimation>>，RTTI 有对应 property traits）。49 条元素全部是 ObjectReference→TGfxDescriptorAnimation，class tag 全部正确。列表只有两种形态：长度 1（11 个节点）=[上半身 TOP]；长度 2（19 个节点）=[上半身 TOP, 下半身 BOTTOM]。第 1 项 Mask 一律 #108520(TOP)，第 2 项一律 #108522(BOTTOM)；没有仅 BOTTOM、没有其它 Mask、没有 ForceDuree。按数据推断是分层槽位（蹲/移动枝的动作叶只有 TOP，腿继续用上级的基态动画），不是顺序播放队列。",
+      "typical": "30/39 填充；长度 1×11、2×19；49 条边 → 38 个 distinct gfx（29 个×1、8 个×2、#114582×4）。长度 1 的 11 个节点：114520,114536,114537,114538,114541,114559,114560,114561,114562,114573,114574；其余 19 个有 Animations 的节点是 TOP+BOTTOM。36 个目标是本树专用（FastAccesKey 为 KEY 占位键；19 TOP / 17 BOTTOM），2 个与 holder 共用：#102977/#102978（STAND/TOP、STAND/BOTTOM，各 375 个 holder 引用）。20 个 distinct FileName 全是 GameData:/Assets/3D/Units/Common/Fusilier_*.Ase2NdfBin，且全部属于 holder 链的 46 个 clip。例：#114513=[#102977,#102978]、#114565=[#114556,#114575]、#114536=[#114556]、#114578=[#114582,#114583]。",
+      "edit_tip": "保持『TOP 在首、BOTTOM 在次』的槽位顺序，不要造仅 BOTTOM 或第 3 项。要换片段：目标若是 #102977/#102978 必须先 clone（各 375 holder + 本树 1 = 376 入边，直接改会改 372 个步兵班的 stand）；树专用 36 个 gfx 才是本树独占。只留一项=只覆盖上半身；加第二项=连下半身一起换；删项后是否回落到祖先层未实测。换 FileName 用 20 个 Fusilier_* 或 46 个既有 clip 之一；树专用 gfx 的 FastAccesKey 是 KEY 占位（#114534 TOP / #114535 BOTTOM），不是真实状态键。"
+    },
+    {
+      "name": "IAStates",
+      "type": "UInt32",
+      "meaning": "『AI 状态』位标签（IA 是 Eugen 数据里 AI 的常用缩写，如 TIAStratModuleDescriptor/TIAGeneralStrategy；schema_reference 的自动义是『AI状态（直译）』）。32 个填充值全部是单个 2 的幂（17 种：bit0,3,4,5,10,12–16,18–24），从没出现组合位；7 个节点完全没写（全是只有 Childs 的分组节点）。官方枚举名/每个 bit 的正式状态名不在 NDF、STRG、TRAN、RTTI 里；按同节点所挂 clip 文件名反推（md §4）：1=mort_balle、8=hit、16=recharge、32/8192=tir、1024=accroupi、4096=grenade、16384=look_around、32768=mort_balle_violente、65536=hit_explosion、262144=*_dos、524288/1048576/2097152/16777216=course 四向、4194304=*_vise、8388608=stand。同一位可在不同枝对应不同 clip（如 262144 在死亡枝→mort_balle_dos / mort_explosion_dos，在站、蹲、移动枝→hit_dos）。",
+      "typical": "32/39；17 个值及节点数：1×1(#114510)、8×2(#114538,#114567)、16×2(#114562,#114581)、32×3(#114559,#114573,#114578)、1024×1(#114511)、4096×2(#114560,#114579)、8192×3(#114561,#114574,#114580)、16384×1(#114528)、32768×1(#114516)、65536×3(#114514,#114537,#114566)、262144×4(#114515,#114529,#114536,#114565)、524288×1(#114524)、1048576×1(#114523)、2097152×1(#114525)、4194304×3(#114520,#114541,#114551)、8388608×1(#114513)、16777216×2(#114512,#114526)。未用的 bit：1,2,6,7,8,9,11,17。缺字段的 7 个节点：#114509,#114519,#114527,#114539,#114550,#114563,#114568。",
+      "edit_tip": "只改 clone；不要造组合值（如 9、32|8192），数据从未出现组合，判等还是按位与/包含匹配未知；也不要假定某值全局唯一（32/8192/65536/262144/4194304 等各出现多次，同一值在不同枝挂不同 clip）。要新增状态位先验证运行时匹配规则；要换状态时连同该枝 Animations 一起改，并检查父子语义。缺省（删字段）只见于分组节点，不要随手给叶子删。"
+    }
+  ],
+  "relations": {
+    "references": [
+      "Animations → TGfxDescriptorAnimation：49 条边 / 30 个节点 → 38 个 distinct 目标；全部 ObjectReference（id+class tag 校验 96/96 通过）。38 个目标中 36 个只被本树引用，2 个 #102977/#102978 也出现在 TResourceAnimationMapHolder.ResourceAnimations（各 375 个 holder）。",
+      "Childs → TDepictionAnimationTreeNode：47 条边 / 19 个父节点 → 38 个 distinct；4 个节点多父（#114519×5、#114541×4、#114560×2、#114562×2）；root #114509 唯一无 ObjectReference 入边。",
+      "本类共 96 条 ObjectReference 出边（47 Childs + 49 Animations），没有其它标量/字符串字段（无 ClassNameForDebug、无 _ShortDatabaseName）。",
+      "间接（gfx 层的目标）：38 个 gfx 的 FastAccesKey → TGdcFastAccessKey —— 36 个树专用 gfx 用 #114534 (Key=KEY, Mask=TOP) ×19 / #114535 (KEY, BOTTOM) ×17；2 个共享目标用 #108562 (STAND/TOP)、#108563 (STAND/BOTTOM)；Mask → THierarchicalASEModelSkeletonMask —— #108520(TOP) 命中 20 个 distinct gfx（30 条 TOP 边）、#108522(BOTTOM) 命中 18 个 distinct（19 条 BOTTOM 边）；FileName 20 个 Fusilier_*.Ase2NdfBin；UsefulnessMask 38/38=81920；PlayInLoop 11/38=True；ForceDuree 0/38。",
+      "RTTI 旁证：archive/shelved/reverse_engineering/re_rtti.txt L5540–5545 有 TPropertyTraits<evector<refptr<TDepictionAnimationTreeNode>>> 及 refptr 相关 traits，L5546–5551 有 evector<refptr<TGfxDescriptorAnimation>>；L5625 是类名 ?AVTDepictionAnimationTreeNode@Eugen@@；L5669、L9807 是 TPropertyFastAndDumbReadWriteField<evector<refptr<TDepictionAnimationTreeNode>>> / <refptr<TDepictionAnimationTreeNode>>。没有字段名/枚举名/调用点。"
+    ],
+    "referenced_by": [
+      "全库 126,019 对象递归扫描（List/MapList/Map，含 key）指向 39 个节点的 ObjectReference 入边仅 47 条，100% 是 TDepictionAnimationTreeNode.Childs 的 19 个父节点发出；0 条来自其它类/字段。入度直方图：0×1（#114509 root）、1×34、2×2（#114560,#114562）、4×1（#114541）、5×1（#114519）。",
+      "0 个 TUniteAuSolDescriptor 可达：从 39 节点沿入边反向 BFS，祖先集合恰好 39 个、全是 TDepictionAnimationTreeNode（没有单位/模块/模板/gfx）。所以 2,204 个 TUniteAuSolDescriptor 没有一个能到本类（含 T-34 的 #19913/#19914/#19915，各 295 个可达对象）。",
+      "序列化登记：#114509 是 39 个中唯一 top=True（在 n.top_objects 30,258 个 id 里）。EXPR 导出树（15,874 条唯一路径）0 条指向本类任何 id —— root 没有导出名。IMPR 无本类 id；原始 u32 命中除 TOPO×1 与 Childs 入边之外没有其它登记。",
+      "全库没有任何其它类/字段指向本类（完全由入边扫描证明；NDF 的 PROP 不携带目标类型）。schema_reference 的 375 类里只有本类自身用 Childs/Animations/IAStates 三个名字；属性名里也找不到 animation-tree 候选槽位。能通向单位步兵动画 accessor 的字段只有 TUniteBehaviourDescriptor.AnimationFastAccessor（372/372）与 TCosmeticSkeletalAnimationOperatorDesc.AnimationFastAccessor（27/27）；另有 TMountedWeaponDescriptor.AnimateOnlyOneSoldier（1826/4986）。名里带 Animation 的其它字段（TAmmunition.TempsAnimation、TStrategicActionConstantsDescriptor.EffetActionStratSurBattleGroup_VitesseAnimation、鼠标光标 TMouseCursorAnimation 等）与本类无关。"
+    ],
+    "in_t34": "不用。Unit_T34_85M #19914 的 295 个可达对象中本类 0；T-34B #19913、T-34_85M1 #19915 同。更准确说：全库 2,204 个 TUniteAuSolDescriptor 的 ObjectReference 闭包都到不了本类（反向祖先集只有这 39 个节点），本类与 T-34/载具/任何单位都无连接。",
+    "shared_objects": [
+      "节点 DAG 共享：4 个节点多父（#114519 5 父、#114541 4 父、#114560 2 父、#114562 2 父）。47 条 Childs 边落到 38 个 distinct 节点（39 节点 + 9 条冗余入边）；39/39 从 root 可达；46 条 root→leaf 路径。",
+      "gfx 共享：38 个目标中 29 个被 1 个节点引用、8 个被 2 个、1 个被 4 个（#114582 Fusilier_tir TOP：114573,114574,114578,114580）。被 2 个节点用的 8 个：#114540、#114556、#114557、#114558、#114570、#114571、#114572、#114583。合计 29+16+4=49 条。",
+      "跨系统共享仅 2 个 gfx：#102977/#102978 各被 375 个 TResourceAnimationMapHolder + 节点 #114513 = 总入度 376；其余 36 个 gfx 的 holder 入边为 0。",
+      "资源层共享：Mask #108520 被 20 个 distinct gfx 用（30 条 TOP 边）、#108522 被 18 个 distinct 用（19 条 BOTTOM 边）；两者本来就被 holder 链大量使用（153/150 个 gfx）。FastAccesKey #114534/#114535 只被树专用的 36 个 gfx 用（19/17），无其它来源。",
+      "影响半径：改 36 个树专用 gfx 只影响本树（而本树 0 单位可达）；改 #102977/#102978 会改到 375 个 holder（372 个 Behaviour 单位 + 共享 operator 叶 + G4 孤叶）的 stand 动画。"
+    ],
+    "similar_classes": [
+      "TGfxDescriptorAnimation（309 个 / 6 字段）：本类 Animations 的值对象；其中 36 个只被本树用、2 个与 holder 表共用。",
+      "TResourceAnimationMapHolder / TMultipleResourceAnimationMapHolder / TUnite_Gdc_AnimationFastAccessor / TUniteBehaviourDescriptor（现行步兵 AnimationFastAccessor→holder→gfx 链）：与本树没有 ObjectReference 连接，是另一条链；别混淆。",
+      "THierarchicalASEModelSkeletonMask / TGdcFastAccessKey：本树 gfx 再引用的骨骼 Mask 与快速键（KEY 占位）。",
+      "TDepictionTemplate / TDepictionDescriptor：外观/网格链，和本树无引用关系；TDepictionTemplate 0 个 top、0 指向本类。"
+    ],
+    "clone_policy": "只读研究无需克隆；要改必须 clone。整树按 DAG 克隆：39 个节点全部建旧→新映射（共享的 4 个节点只 clone 一次再重接），树专用 36 个 gfx 与 2 个 KEY 也可一起 clone；#102977/#102978 必须 clone 后再让 Animations 指副本，或继续共享原对象（那会连带 holders 改行为）。工具：core\\ndf_build.clone_object（会 append TOPO；原版仅 root #114509 top=True，其余 38 个非 top，克隆时按原状修正 TOPO）；core\\deep_clone.py 的 CLONE_CLASSES 不含本类/TGfxDescriptorAnimation/TGdcFastAccessKey，整单位深克隆不会复制本树。克隆不会生成 EXPR 名。"
+  },
+  "pitfalls": [
+    "它不是单位动画入口：全库 0 条外部 ObjectReference 入边、0 个单位可达（反向 BFS 只回到这 39 个节点）。改这棵树不会影响任何步兵/乘员/载具动画；别和 TUniteBehaviourDescriptor.AnimationFastAccessor → TUnite_Gdc_AnimationFastAccessor → TMultipleResourceAnimationMapHolder → TResourceAnimationMapHolder → TGfxDescriptorAnimation 的 GDC 链混为一体。",
+    "root #114509 确实在 TOPO 顶层（39 个中唯一 top=True，全库 30,258 个 top 之一），但没有 EXPR 导出名（15,874 条 EXPR 路径里没有本类）。所以『0 ObjectReference 入边』不等于『完全没登记』；反过来 top-level 也不证明单位可达或引擎会读它。别只凭无入边就断言可删。",
+    "#102977/#102978 与 holder 表共享：各 375 个 TResourceAnimationMapHolder 引用 + 节点 #114513 = 376 入边；改它们的 FileName/PlayInLoop/Mask/FastAccesKey 会波及 372 个步兵班（以及共享 operator 叶/G4 叶）的 stand。必须先 clone 再让树的 Animations 指新 gfx。",
+    "DAG 不是树：4 个共享节点（#114519×5 父、#114541×4 父、#114560/#114562 各 2 父）使 47 条 Childs 只到 38 个 distinct。克隆时不能按父枝逐条复制；共享节点只 clone 一次并重指；删一条边会牵动多枝。",
+    "IAStates 是单个 bit 的枚举标签，不是可随意 OR 的掩码：17 个值全是 2 的幂（缺 bit 1,2,6,7,8,9,11,17）；7 个分组节点没写。组合值、0、是判等还是按位匹配，数据都没有先例。同一值在不同枝可对应不同 clip（262144→mort_balle_dos/hit_dos/mort_explosion_dos；4194304→stand_vise/course_vise），不能做扁平 value→clip 表。",
+    "Animations 槽位只有『TOP』和『TOP,BOTTOM』两种：30 个节点每个都恰好一个 TOP（首项 mask #108520）+ 可选一个 BOTTOM（次项 #108522）；没有 BOTTOM-only、没有第三项、没有 ForceDuree。删项/重排前先确认层级继承语义（该语义是推断、未测）。",
+    "树专用 36 个 gfx 全用 Key='KEY' 的占位 FastAccesKey：#114534 (KEY/TOP)×19、#114535 (KEY/BOTTOM)×17，它们没有 Variant/Version。KEY 不是真实状态（别去 holder 的 MapList 里找对应）；改 gfx 的 FastAccesKey 时不要把它当真实状态键。",
+    "PlayInLoop 有细节差异：38 个目标里 11 个 True（#102977/#102978 + 9 个树专用），27 个缺省；无 ForceDuree。树专用 course_gauche/course_droite 的 gfx（#114542–#114545）没有 PlayInLoop，而 holder 链同 clip 的 6 个 gfx 全是 True（#102943–102946、#114372–114375、#114388–114391）；别假设树 gfx 与 holder 同名 clip 的旗标一致。其余 18 个 clip 名在 holder 链有同 (FileName,Mask,PlayInLoop) 的等价 gfx。",
+    "没有名字：39 个节点全是匿名对象，无 ClassNameForDebug/_ShortDatabaseName；不能按名搜。靠 id 或 root #114509 树；class index 295、属性 id 1628 Childs / 1629 Animations / 1630 IAStates。",
+    "id 交错成批：节点/gfx/key 交错放在 114509–114585——连续 77 个 id 正好 = 39 节点 + 36 专用 gfx + 2 key（#114534/#114535）；下一个 id 114586 已是 TCosmeticMovementSoundOperatorDesc。之前 114495–114508 是 G4 孤叶（#114416–114429）的 14 个 COWERING 键。看起来是一次生成的一整批（偏后期加入），id/列表顺序不代表逻辑优先级。",
+    "克隆工具会改 TOPO 状态：core\\ndf_build.clone_object 会把克隆加入 TOPO，但原版 38 个子节点不在 TOPO、只有 #114509 在。要保持原样，clone 后要去掉子节点 clone 的 TOPO 项、只留 root clone。core\\deep_clone.py 的 CLONE_CLASSES 不含本类/TGfxDescriptorAnimation/TGdcFastAccessKey，整单位 deep clone 不会复制这棵树。",
+    "全库没有其它类/字段指向 TDepictionAnimationTreeNode；375 类属性名里也没有 animation-tree 候选槽位（NDF 的 PROP 不携带目标类型，静态无法排除隐藏未用字段）。能通向单位步兵动画 accessor 的字段只有 TUniteBehaviourDescriptor.AnimationFastAccessor（372/372）与 TCosmeticSkeletalAnimationOperatorDesc.AnimationFastAccessor（27/27），另有 TMountedWeaponDescriptor.AnimateOnlyOneSoldier（1826/4986）。想靠现有数据/拼装工具把它挂到单位上：没有已知可用槽位。",
+    "别因为『看起来像旧版』就断定它废弃，也别因为 root 是 TOPO 就断定它活着——两个方向都需要实验（§12 的 T-DATN-01/02）；本轮只读，没有启动游戏、没有改 NDF。",
+    "RTTI 只能证明类存在（evector<refptr<TDepictionAnimationTreeNode>>、evector<refptr<TGfxDescriptorAnimation>>、refptr traits、TPropertyFastAndDumbReadWriteField traits；L5540–5551/5625/5669/9807），没有任何字段名、枚举名或调用点；不能用 RTTI 给 IAStates 的 bit 命名。"
+  ],
+  "evidence": [
+    "数据指纹（本轮只读重载 data/ndf/everything.ndfbin，1,578,004 B，SHA-256 6b829a65…9dc2c8）：126,019 objects / 375 classes / 1,996 properties / 30,362 STRG / 15,874 EXPR 路径（无重复）/ 30,258 TOPO。TDepictionAnimationTreeNode 类索引 295；声明属性 id 1628 Childs、1629 Animations、1630 IAStates。",
+    "39 个实例 id（升序）：114509–114516（8）、114519–114520（2）、114523–114529（7）、114536–114539（4）、114541（1）、114550–114551（2）、114559–114563（5）、114565–114568（4）、114573–114574（2）、114578–114581（4）= 39。全部无 ClassNameForDebug / _ShortDatabaseName；唯一 top=True 是 #114509。",
+    "填充/类型（与 schema_reference.json 逐项一致）：Childs 19/39 List；Animations 30/39 List；IAStates 32/39 UInt32。实例属性组合：仅 Childs ×7；Childs+Animations+IAStates ×10；Childs+IAStates ×2；Animations+IAStates ×20。无空列表、无第 4 个属性、无越界属性。",
+    "IAStates 值（17 distinct，全为 2 的幂）：1×1, 8×2, 16×2, 32×3, 1024×1, 4096×2, 8192×3, 16384×1, 32768×1, 65536×3, 262144×4, 524288×1, 1048576×1, 2097152×1, 4194304×3, 8388608×1, 16777216×2（=32 个填充）。未用 bit 1,2,6,7,8,9,11,17。缺字段 7 个（全部是仅 Childs 的分组节点）：114509,114519,114527,114539,114550,114563,114568。",
+    "Animations：30 个节点 / 49 条边 / 38 个 distinct 目标；len1=11 个节点（114520,114536,114537,114538,114541,114559,114560,114561,114562,114573,114574；其唯一项 Mask 全为 #108520），len2=19 个节点（首项 #108520、次项 #108522）；无 BOTTOM-only、无其它 Mask。目标引用次数 29×1、8×2、1×4（#114582 被 114573,114574,114578,114580 引用）。",
+    "Childs：19 个父 / 47 条边 / 38 个 distinct 目标；长度 1×4、2×7、3×3、4×5（长度 4 的 5 个父：114509,114512,114539,114563,114568；长度 3 的 3 个：114510,114519,114550；长度 2 的 7 个：114511,114513,114523–114526,114527；长度 1 的 4 个：114514,114520,114541,114551）。多父：#114519（114511,114523,114524,114525,114526）、#114541（114523–114526）、#114560（114539,114563）、#114562（114539,114563）。从 root BFS 覆盖 39/39；深度直方图 0:1,1:4,2:11,3:8,4:9,5:6；最长 root→leaf 5 条边；46 条 root→leaf 路径；无环。",
+    "全库递归 ObjectReference 扫描（List/MapList/Map，含 key）：到 39 节点的入边 47 条 / 19 个源对象，全部是 TDepictionAnimationTreeNode.Childs；入度直方图 0×1（#114509）、1×34、2×2（#114560,#114562）、4×1（#114541）、5×1（#114519）。没有其它类或字段，没有 missing/dangling 目标。",
+    "出边 96 条（47 Childs + 49 Animations）；每条 ObjectReference 的 class tag 与目标对象 class 一致，96/96 通过；0 缺失。",
+    "反向 BFS（从 39 节点沿入边走）：祖先集合恰好 39 个，全部 TDepictionAnimationTreeNode；0 个 TUniteAuSolDescriptor（总 2,204）；T-34 三型 #19913/#19914/#19915 的 295 对象闭包无本类。",
+    "序列化登记：TOPO（n.top_objects，30,258 个 id）里只有 #114509；EXPR 解析按 (u32 token, u32 oid, u32 child_count, child_count×u32 relative offset) 得 15,874 条唯一路径，0 条指向 39 个节点中的任何 id；IMPR 中本类 id 字节 0 命中；原始 u32 命中统计：root 仅 TOPO×1，其它每个节点命中数=自身 Childs 入边数（如 #114519×5、#114541×4），无额外登记。",
+    "schema 扫描：没有任何其它类声明引用本类；能通向单位动画 accessor 的字段只有 TUniteBehaviourDescriptor.AnimationFastAccessor（372/372）、TCosmeticSkeletalAnimationOperatorDesc.AnimationFastAccessor（27/27），另有 TMountedWeaponDescriptor.AnimateOnlyOneSoldier（1826/4986）；其余名带 anim 的字段（弹药 TempsAnimation、光标动画等）与本类无关；无 animation-tree 字段。",
+    "38 个 Animations 目标的字段：27 个写 4 个字段（UsefulnessMask/FileName/Mask/FastAccesKey）、11 个写 5 个字段（多 PlayInLoop=True）；UsefulnessMask 38/38=81920；ForceDuree 0/38；Mask 两种：#108520 对应 20 个 distinct gfx（30 条 TOP 边）、#108522 对应 18 个 distinct（19 条 BOTTOM 边）；FileName 20 个 distinct（全部 GameData:/Assets/3D/Units/Common/Fusilier_*.Ase2NdfBin，全部在 holder 链 46 个 clip 集内）；PlayInLoop=True 11 个（#102977,#102978,#114521,#114522,#114540,#114546,#114547,#114548,#114549,#114564,#114569）。",
+    "树专用 36 gfx 的 FastAccesKey 只用 #114534（Key=KEY, Mask=TOP）×19 与 #114535（Key=KEY, Mask=BOTTOM）×17，均无 Variant/Version；2 个共享目标用 #108562（STAND/TOP）、#108563（STAND/BOTTOM）。#114534 入边仅 19 个树 gfx、#114535 仅 17 个树 gfx，无其它来源。",
+    "与 holder 链重叠：38 个目标里仅 #102977/#102978 被 TResourceAnimationMapHolder.ResourceAnimations 引用（各 375 个 holder）；其余 36 个 holder 引用数 0。两个 gfx 的总入度 376（375 holder + 节点 #114513）；holder 的 375 构成见 TGfxDescriptorAnimation 深档（372 Behaviour + 2 共享 operator 叶 + 1 G4 叶）。",
+    "重复/差异：把 36 个树专用 gfx 按 (FileName,Mask,PlayInLoop) 在 holder 用过的 gfx 里找等价物，18 个 clip 名有匹配；Fusilier_course_gauche、Fusilier_course_droite 的树专用 gfx（#114542–#114545）PlayInLoop 缺省，而 holder 链同 clip 的所有 gfx 都是 True（如 #102943–#102946、#114372–#114375、#114388–#114391）。Fusilier_stand 的 2 个对象（#102977/#102978）本身就是 holder 共享对象。",
+    "id 批次：114509–114585 连续 77 个 id 恰好 = 39 个 tree 节点 + 36 个 tree-only gfx + 2 个 key（#114534/#114535），三类交错；114495–114508 是 14 个 *_COWERING 的 TGdcFastAccessKey（Version=2，供 114416–114429 的 G4 gfx）；114586 起是 TCosmeticMovementSoundOperatorDesc。强烈提示它们是一次生成/一批导入。",
+    "RTTI（archive/shelved/reverse_engineering/re_rtti.txt）：L5540–5545 TPropertyTraits<evector<refptr<TDepictionAnimationTreeNode>>> 与 refptr traits；L5546–5551 evector<refptr<TGfxDescriptorAnimation>>；L5625 ?AVTDepictionAnimationTreeNode@Eugen@@；L5669、L9807 TPropertyFastAndDumbReadWriteField<evector<refptr<TDepictionAnimationTreeNode>>> / <refptr<TDepictionAnimationTreeNode>>。RTTI 没有属性名、枚举名或引用点。",
+    "对照既有深档：TGfxDescriptorAnimation（309；49 条 tree 入边 / 30 节点 / 38 distinct / 36 tree-only / 2 共享 / root 无入边 / 0 单位可达）与本轮重算完全一致；本轮新增的确定事实：root 唯一 top=True、DAG 4 个共享节点、49 条 = 30 TOP 边 + 19 BOTTOM 边、IAStates 17 个 bit、114509–114585 的 77-id 生成批次、38 目标中 36 个 KEY 占位与 2 个 STAND 共享。",
+    "本轮只读复核脚本（未入仓库）：%TEMP%\\animtree_analyze.py、animtree_check.py、animtree_gfx.py、animtree_expr.py、animtree_tables.py；均用 core\\ndf.py 加载原版 everything.ndfbin，未写入任何原版文件。"
+  ],
+  "sources": [
+    "docs/modules/DEEP_PLAN.md §2（深度档案必需键；key_fields 覆盖全部声明属性）",
+    "data/reports/schema_reference.json → TDepictionAnimationTreeNode（objects 39；Childs 19/39 List、Animations 30/39 List、IAStates 32/39 UInt32）及相邻 TGfxDescriptorAnimation / TGdcFastAccessKey 条目",
+    "data/ndf/everything.ndfbin + core/ndf.py、core/ndf_explore.py、core/ndf_build.py、core/ndf_edit.py（全量只读重算；本轮脚本在 %TEMP%，未入仓库）",
+    "docs/UNIT_SCHEMA.md L349（TDepictionAnimationTreeNode | 39 | 3 | IAStates, Animations, Childs）；L309 TGfxDescriptorAnimation、L314 TGdcFastAccessKey 对照",
+    "docs/NDF_DATA_GRAMMAR.md §1（ObjectReference = 对象 id + 类 id；List/MapList；EXPR/IMPR/TOPO 未完全解析）",
+    "docs/UNIT_AUTHORING_GUIDE.md §1.3（严格 schema、无继承、稀疏写、弱类型引用）、§3.7（单位外观链；未含本树）、§4.5（先 clone 再改）",
+    "docs/modules/00-overview.md（模块/外观总览；未覆盖本类正文）、docs/modules/03-visual.md（旧浅层底稿；只讲 DepictionTemplate/DepictionDescriptor，未覆盖本类）",
+    "docs/modules/deep/TGfxDescriptorAnimation.json + .md（gfx 309；36 个仅树用、2 个共享、root 无入边、0 单位可达；本轮复核并补充 TOPO/批次）",
+    "docs/modules/deep/TGdcFastAccessKey.json + .md（#114534/#114535 KEY 占位；254 个 key；188/254 可达、66 个 0 单位 = 64 个 Version=2 + 2 个 KEY）",
+    "docs/modules/deep/TDepictionTemplate.json + .md、docs/modules/deep/TUnite_Gdc_AnimationFastAccessor.md（现行动画链与树无关；0 引用本类）",
+    "docs/modules/deep/TResourceAnimationMapHolder.md、docs/modules/deep/TMultipleResourceAnimationMapHolder.md（70,598 条; 36 个 KEY-only gfx；0 单位）",
+    "archive/research/WGRD-Mod-Toolkit-src/Mod-SDK-Public/src/content/docs/parameters/visuals.md §Animation（L37–41：Animation binding (FileName) selects the clip asset for that entry）",
+    "archive/research/rd_mod-src/development/docs/DATA_MODEL.md（NDF 对象/TOPO/字段总览；无本类专述）",
+    "archive/shelved/reverse_engineering/re_rtti.txt L5540–5551 / L5625 / L5669 / L9807（类名与 evector<refptr<…>>/TPropertyFastAndDumbReadWriteField traits；无属性名/枚举名）",
+    "archive/shelved/docs/COMPONENT_AUDIT.md L207 与 archive/shelved/bigmek_data/schema/component_audit.json（TDepictionAnimationTreeNode 39 对象 / 3 属性 / 0 文档化）",
+    "web_search 2026-12-21：关键词 TDepictionAnimationTreeNode / DepictionAnimationTreeNode / IAStates / Eugen NDF animation tree → 无相关社区命中；另查 dreamfarer/WARNO-DATA 的 NDF Reference Manual 与 data-dictionary（WARNO 为后续作品，未出现本类字段，不能作为红龙证据）",
+    "仓库检索：WGRD-Mod-Toolkit / rd_mod 源码 grep DepictionAnimationTreeNode / IAStates → 0 命中；docs 与 archive 中仅上述深档、schema 与 RTTI 提及本类。"
+  ],
+  "tests": [
+    {
+      "id": "T-DATN-01",
+      "status": "not_run",
+      "what": "是否被游戏消费（最直接）：备份 everything.ndfbin → 只把树专用 gfx #114582（Fusilier_tir TOP，被 #114573/#114574/#114578/#114580 引用，不入 holder 链）的 FileName 从 Fusilier_tir.Ase2NdfBin 改成 Fusilier_course.Ase2NdfBin → 进游戏用含 Fusilier 的对局（如 Unit_CHI_85_Riflemen #18880）看开火动作，并在军械库看展示；对照组=未改。",
+      "result": "未执行。预期完全无变化（全树 0 单位可达、无字段引用）；若开火/展示 clip 变了，则说明存在隐藏的按类、id 或 TOPO 消费路径，应立即记录并重做验证。"
+    },
+    {
+      "id": "T-DATN-02",
+      "status": "not_run",
+      "what": "TOPO root 是否是加载入口：用临时 NDF。A=原版；B=把 #114509 从 TOPO 删掉（对象与 Childs 原样）；C=保留 TOPO 但把 #114509.Childs 清空成空 List（可克隆后改）。分别进对局/军械库，看加载、日志与 Fusilier 动作。",
+      "result": "未执行。若 B 或 C 有告警/行为差异 → 引擎在启动时枚举或实例化 TOPO root；若三者无差 → TOPO 更像导出登记/历史遗留；注意不能据此反推所有单位动画。"
+    },
+    {
+      "id": "T-DATN-03",
+      "status": "not_run",
+      "what": "整树 DAG 克隆正确性：clone 39 节点 + 36 树专用 gfx（可选再 clone 2 个 KEY）+ 共享节点只 clone 一次并用 39 项旧→新映射重接（#114519/#114541/#114560/#114562 的关键共享必须保留）；把 #114513 的 Animations 换成 clone 的 #102977/#102978。读回校验：副本仍 39 节点、47 Childs 边 / 38 distinct、49 Animations 边 / 38 distinct、同一入度分布与深度、只把 root clone 放进 TOPO、不新增 EXPR、原树不变。",
+      "result": "未执行。预期数值全一致、原版无变化；若 clone 后出现多克隆一份共享节点或新子节点意外进 TOPO，说明克隆流程需按 DAG/TOPO 规则修正。"
+    },
+    {
+      "id": "T-DATN-04",
+      "status": "not_run",
+      "what": "IAStates 与遍历语义（依赖入口；T-DATN-02 若证明被消费再做）：在克隆的 stand 枝上，把叶 #114578 的 IAStates 32 分别改成 32|8192、0、删字段，看同一动作选哪条 clip；再把 #114513 的 IAStates 改成 0 或删掉，看子树是否还生效。",
+      "result": "未执行。判读：组合值仍触发→按位与/包含；不再触发→判等；删 0 后子树继承失效→字段必需；同时可看兄弟 32/8192 的优先级。"
+    },
+    {
+      "id": "T-DATN-05",
+      "status": "not_run",
+      "what": "loop 差异与共享隔离：A=clone #114542/#114543（course_gauche TOP/BOTTOM，原为缺省）补写 PlayInLoop=True 后挂到克隆节点 #114523 的 Animations，比较向左跑是否循环；B=在实验副本里不 clone 直接改 #102977 的 FileName，确认 372 个单位 stand 一起变（反向确认必须 clone）。",
+      "result": "未执行。预期 A 会把左移从一次播放变循环（前提：树被消费）；B 会大范围改所有步兵班 stand。均为破坏性探索，仅实验副本、不要保留。"
+    }
+  ],
+  "open_questions": [
+    "运行时谁读这棵树？没有任何 ObjectReference 入边/字段；唯一登记是 root #114509 在 TOPO（无 EXPR 名）。是旧版 AI 状态动画系统的遗留（被 GDC holder 链取代）、编辑器导出残留、被裁内容，还是引擎按类/固定 id 扫描 TOPO？",
+    "IAStates 的正式类型/枚举名和 17 个 bit 的官方名是什么？从 clip 反推的对应（1=mort_balle、1024=accroupi、8388608=stand、16777216=course、4194304=vise…）没有一处来自 schema/字符串/RTTI；缺的 bit 1,2,6,7,8,9,11,17 是什么状态？",
+    "IAStates 的匹配规则：判等、按位与、按位包含还是集合？组合值会怎样？为何 32 与 8192 两个 bit 各挂同一个 tir/tir_accroupi clip？",
+    "遍历/继承语义：从根按什么顺序查找子节点？命中子节点后父节点没给的层（例如只有 TOP 的叶）是否沿用？兄弟节点和共享节点的优先级是什么？46 条 root→leaf 路径里是否只有一条被实际遍历？",
+    "为什么只有 2 个 STAND gfx 与 holder 共享、其余 36 个全是 Key='KEY' 的占位副本？如果运行时按 FastAccesKey 查找，KEY 会命中什么？为什么 #114534/#114535 只被树专用 gfx 使用？",
+    "为什么 course_gauche/course_droite 的树专用 gfx 缺 PlayInLoop（holder 同 clip 全 True）？是遗漏、特意的单次播放，还是生成器 bug？tree-only gfx 是否真的与 holder 同 clip 语义等价？",
+    "为什么 39 个节点里只有 7 个无 IA/无 Anim 的分组节点，却有两个 Childs+IAStates 无 Anim 的中间节点：#114512 的 IA=16777216 与它的子 #114526 同值；#114514 的 IA=65536 再走到 #114529 的 262144？这是表达 AND、优先级，还是历史残迹？",
+    "为什么这棵树只覆盖 Fusilier 的 20 个 clip（没有 crew、special/bazooka、suppressed/pinned/cowering/stunned/_replace 状态）？它针对哪种步兵，还是通用步兵模板？",
+    "TOPO 的语义：root top=True 是加载必需还是导出登记（30,258 个 top 对象）？删掉后游戏会不会崩/有日志？没有 EXPR 名是否说明它从未被按名引用过？",
+    "如何把它接回一个单位（如果它是活系统）？375 类的属性名里没有 animation-tree 候选槽位（静态也看不到目标类型，不能排除未用字段）；是不是由引擎硬编码的类/资源名访问？是否需要旧式 AI 状态机/行为树配套？",
+    "TDepictionAnimationTreeNode 与现行 TUniteBehaviourDescriptor.AnimationFastAccessor → TUnite_Gdc_AnimationFastAccessor → TMultipleResourceAnimationMapHolder → TResourceAnimationMapHolder → TGfxDescriptorAnimation 链是新旧关系、并行关系还是废弃关系？为什么树要用 GDC 叶子当片段？",
+    "id 批次 114509–114585（39+36+2=77 连号）之前紧跟 114495–114508 的 14 个 COWERING 键与 G4 孤叶 gfx（114366–114444）：是不是同一次未上线的内容补丁/生成器产物？",
+    "36 个树专用 gfx 都与 holder 链的等价 clip 重复；若真要启用，能否直接重用 holder 的 gfx（省 36 对象）？共享/Key/loop 差异会不会出问题？",
+    "共享子图是手工复用还是生成器剪枝？蹲枝和四个移动枝共享同一 hit 组（只 TOP），而站立枝的 hit 组是 TOP+BOTTOM——『只给 TOP=保留当前下层』的推断是否成立？",
+    "有没有别的 NDF 文件/导表/脚本（不在 everything.ndfbin 内）引用这些 id 或类名？本轮只查了 everything.ndfbin、EXPR/IMPR/TOPO、re_rtti；其它 .ndfbin、WSD、场景、本地化都没查。",
+    "若克隆节点：core/ndf_build.clone_object 自动把每个 clone 放进 TOPO，而原版只有 root 是 top；这会不会让 38 个子克隆被当成顶层加载或被枚举？TOPO 里多个同类 top 对象的语义未知。"
+  ],
+  "dossier_author": "deep-animtreenode",
+  "updated": "2026-12-21"
+}

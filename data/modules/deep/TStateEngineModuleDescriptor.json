@@ -1,0 +1,474 @@
+{
+  "class": "TStateEngineModuleDescriptor",
+  "title_zh": "状态机入口表（StateEngine 状态机描述符）",
+  "status": "needs_user",
+  "confidence": "确定",
+  "confidence_note": "结构、5 个实例的字段值、全部入边、4 个 selector 的 4,454 条放置、WargameGroup 直挂 1 条、T-34 链、工厂页签/固定翼分布与 unit↔company 配对均由 data/ndf/everything.ndfbin 全库重算，确定。StateEngineUpdateMode 的 4/12 语义、InitialStateId 的校验/回退行为、删掉本模块的后果没有文档或受控实机证据，属推测/未知，见 open_questions 与 tests（全部 not_run）。",
+  "summary": "`Modules['StateEngine']` 槽背后的状态机配置对象：只有控制器名、初始状态名、UInt32 更新模式、一个仅 Group 使用的短名；没有过渡表、没有 ObjectReference。5 个共享实例按 4 类实体精确分工：非固定翼单位→#34431(UnitIdle/4)，固定翼→#45208(UnitAirplaneIdle/12)，普通公司→#81173(CompanyInit/4)，航空连公司→#91302(CompanyInit/12)，三者以外的 WargameGroup 单例→#114257(GroupIdle，直挂、无 mode)。",
+  "what_it_does": "它定义实体创建时状态机（StateEngine）的入口配置，而不是状态机本身：`ControllerName` 把模块交给 StateEngineController 或 StateEngineGroupController；`InitialStateId` 指定出生时的状态名；`StateEngineUpdateMode` 指定更新模式（实测只有 4 与 12 两值）。全库只有 5 个实例，且 5/5 都被引用：4 个非 Group 实例分别由 4 个共享 `TModuleSelector` 的 `Default` 指向（#20880→#34431、#32311→#45208、#58982→#81173、#77122→#91302），第 5 个 #114257 直挂在唯一的 `WargameGroup #114246` 的 `Modules[1]`（key=`StateEngineGroup`）。4 个 selector 共被放置 4,454 次：2,204 个 `TUniteAuSolDescriptor` 中非固定翼 1,925 个用 #20880、固定翼 279 个用 #32311；2,227 个公司中 1,948 个用 #58982、279 个用 #77122；另外 23 个 FOB `TUniteDescriptor` 也走 #20880、23 家 `Company_FOB_*` 走 #58982。再加 WargameGroup 1 条直挂，共 4,455 个 StateEngine 槽。运行时状态机在二进制里：WarGame3.exe 含 UnitIdle/UnitAirplaneIdle/CompanyInit/GroupIdle 以及约 390 个 Unit*/Company*/Group*/BattleGroup*/Pawn* 状态名字符串、46 个订单名和 `StateEngineUpdater.cpp` 的调试串；rd_mod 反汇编记录也表明单位的 StateEngine 维护原生命令代次与当前订单参数，公司的 StateEngine 是独立对象，所以 NDF 这份 3–4 字段的描述符只是该运行时机器的入口配置。",
+  "how_to_use": "读链：/unit 里单位页 → Modules['StateEngine'] 的 TModuleSelector（看 Selection/Default）→ Default 的 TStateEngineModuleDescriptor（看 ControllerName/InitialStateId/StateEngineUpdateMode；本类没有子模块引用）。T-34-85M：Unit_T34_85M #19914 → Modules[22] `StateEngine` → #20880 → #34431（UnitIdle/4）；其公司 Company_T34_85M #53657 → Modules[3] `StateEngine` → #58982 → #81173（CompanyInit/4）。新建/克隆：按 archetype 直接沿用现成链——非固定翼地面/直升机/水面单位与 FOB 用 #20880+#34431（UnitIdle/4）；固定翼用 #32311+#45208（UnitAirplaneIdle/12）；它们对应的公司分别用 #58982+#81173（CompanyInit/4）与 #77122+#91302（CompanyInit/12）；WargameGroup 的 GroupIdle 只有那一个直挂实例，不要克隆成普通单位配置。要给某一个单位改状态机（改 InitialStateId 或 UpdateMode）：在 NDF 层必须同时克隆 `TModuleSelector`（保留 ControllerName 与 Selection=#34410）和它 Default 的 `TStateEngineModuleDescriptor`，把克隆 selector 的 Default 改指克隆 descriptor，再把单位 `Modules['StateEngine']` 的值改指克隆 selector；只克隆 descriptor 而不改 selector.Default 不会生效。在现有 project/unit_editor 模型（2026-12 手册注明尚不能回写 NDF）里，selector 被抽象成 link 的 controller/default/selection 三元：`python core\\unit_editor.py clone-module tstateenginemoduledescriptor_34431 --id g_se` → `set g_se InitialStateId str:UnitIdle`（或改名后字符串）→ `set g_se StateEngineUpdateMode 4` → `link <单位> StateEngineController g_se`；`link` 只换 default，selection 保留。公司实体的 StateEngine 同理，但必须成对：unit 用 UnitIdle/UnitAirplaneIdle，company 用 CompanyInit，且两边的 UpdateMode 要一致（1,948 对=4、279 对=12，全库 0 例外）。不要靠改 `ControllerName` 来切换地面/飞机——所有 4 个 selector 都叫 StateEngineController；分组/公司的行为切换靠实体类型、UpdateMode 与各自的模块共同决定。",
+  "key_fields": [
+    {
+      "name": "ControllerName",
+      "type": "TableString",
+      "group": "控制器/分派键",
+      "confidence": "确定（数据 5/5；同名 selector 关系）",
+      "fill": "5/5",
+      "meaning": "模块控制器的注册/分派名。4 个普通 StateEngine 槽经 TModuleSelector 分派，selector 上的 ControllerName 也是同一个字符串；第 5 个是独立控制器 StateEngineGroupController，没有 selector、直接挂在 WargameGroup 上。它与 Modules 的 key（`StateEngine` / `StateEngineGroup`）不是一回事。",
+      "typical": "StateEngineController ×4（#34431/#45208/#81173/#91302）；StateEngineGroupController ×1（#114257）。全库 ControllerName=StateEngineController 的 TModuleSelector 恰好 4 个，ControllerName=StateEngineGroupController 的 selector 为 0 个。",
+      "edit_tip": "若克隆/改写 selector 链，selector.ControllerName 与 descriptor.ControllerName 必须保持同一个；只改其中一边可能让模块找不到 controller（未实测）。地面/空中、单位/公司共用一个 StateEngineController，别通过把它改成 StateEngineGroupController 来换状态机。WargameGroup 件别改（全库所有编组共用），除非做 Group 专项实验。"
+    },
+    {
+      "name": "InitialStateId",
+      "type": "TableString",
+      "group": "状态机起点",
+      "confidence": "确定（值/映射）；推测（名称到运行时状态池的校验与失败方式）",
+      "fill": "5/5",
+      "meaning": "状态机创建时进入的起始状态名（TableString，不是 ObjectReference，也不是本地化 hash）。WarGame3.exe 的字符串区 0x15b0740–0x15b30a0 可见同名状态池（390 个 Unit*/Company*/Group*/BattleGroup*/Pawn* 状态名样式串），4 个取值都在其中；状态之间的转移逻辑是编译进 EXE 的，本类没有转移表字段。",
+      "typical": "UnitIdle（#34431，1,948 个非固定翼单位）; UnitAirplaneIdle（#45208，279 个固定翼）; CompanyInit（#81173 1,948 家 + #91302 279 家 = 2,227 家公司）; GroupIdle（#114257，1 个 WargameGroup）。取值集合只有这 4 个。",
+      "edit_tip": "只填 EXE 状态池中已有、且与实体类型匹配的名字；最稳的是保留同 archetype 原值。不要把它当“模式”或“是否启用”开关。未验证：不存在/跨类型的状态名会被引擎拒绝、回退还是崩溃（tests SE-T2/SE-T3）。与 UpdateMode 是两回事：空中公司仍是 CompanyInit，靠 UpdateMode=12 与空中实体类型区分。若要试其它名字，UnitOutWorld、UnitStunned、UnitAttack2、CompanyIdle、CompanyAirplaneInit 等确实在 EXE 串表里，但无原版 NDF 使用它们作为 InitialStateId。"
+    },
+    {
+      "name": "StateEngineUpdateMode",
+      "type": "UInt32",
+      "group": "更新模式（4/12）",
+      "confidence": "确定（值/分布）；推测（语义）",
+      "fill": "4/5（仅 Group 的 #114257 未写）",
+      "meaning": "UInt32 更新模式。实测只有 4 与 12：4 出现于 #34431（非固定翼单位）与 #81173（普通公司）；12 只出现于 #45208（全部 279 架固定翼）与 #91302（全部 279 家航空连公司），两种实体完全同步；WargameGroup 的描述符不写该字段。12=4|8，可能是位标志（4=基础、8=空中），也可能是更新周期/更新通道的枚举值；没有文档或反汇编定位能证实。",
+      "typical": "4：1,948 个单位 + 1,948 家公司 = 3,896 个槽；12：279 个固定翼单位 + 279 家航空连公司 = 558 个槽；缺：1 个 Group。全库无其他值，也无 0/1/2/8 的原版样本。",
+      "edit_tip": "先克隆 descriptor 再试；单位与其公司必须成对同步（4↔4 / 12↔12）。不要把 4 改成 12 当作给地面单位“空中化”的方法：真正切换还需要移动处理器、AttacheAeroport/Flare、Company Airplane 模块、Airplane 等一整套（见相应类）。Group 件不要补这个字段——它走另一个 controller（StateEngineGroupController），缺省行为未知（可能是 0）。实验 SE-T1/SE-T3/SE-T7 才可判 4/8/12 的真实含义。"
+    },
+    {
+      "name": "_ShortDatabaseName",
+      "type": "TableString",
+      "group": "短名/调试标识",
+      "confidence": "确定（值/唯一性）；不确定（运行时用途）",
+      "fill": "1/5（仅 #114257）",
+      "meaning": "内部短名/标识串，只有 WargameGroup 那个实例写：`WargameGroupStateEngineDescriptor`。它不以 `Descriptor_` 开头，schema_reference 的通用注解“Descriptor_ 前缀”对这条不适用。4 个普通实例都不写它，也没有 `ClassNameForDebug`。它是内联 TableString，不是引用。",
+      "typical": "唯一值 `WargameGroupStateEngineDescriptor`（#114257）；#34431/#45208/#81173/#91302 无此字段。",
+      "edit_tip": "把它当调试/注册用短名，不要当 selector key（selector 的 key 是 Modules 的 `StateEngine`/`StateEngineGroup`）或 controller 名。不要给普通 4 个实例补一个随意字符串；在 WarGame3.exe 里搜不到这个字面量，运行时是否读取它未证实。"
+    }
+  ],
+  "relations": {
+    "references": [
+      "无 ObjectReference 出边：4 个声明属性全是内联标量（TableString / TableString / UInt32 / TableString），本类实例不指向任何模块、过滤器或状态对象。状态机图在编译进 EXE 的代码里。",
+      "它被 selector/filter 间接依赖，但不是它自己发出引用：TModuleSelector（#20880/#32311/#58982/#77122）→ Selection[0]=TModuleSelectorFilter #34410 → Condition=#47305 OR(#47302,#47303) → ParamEquals_Integer(ParamId=11, ParamValue=1/2)。这是 selector 一侧的链，不属于本类属性。"
+    ],
+    "referenced_by": [
+      "TModuleSelector.Default — 4 条：#20880→#34431、#32311→#45208、#58982→#81173、#77122→#91302；每个 selector 恰好 1 条，全库仅此 4 条。",
+      "TUniteDescriptor.Modules — 1 条：#114246 WargameGroup 的 Modules[1]（key=`StateEngineGroup`）→ #114257；全库仅此 1 条 Group 直挂。",
+      "直接入边合计 5 条，5 个实例各 1 条；无其它字段/对象指向本类，无孤儿实例。",
+      "间接放置合计 4,455：4,454 条来自上述 4 个 selector 的持有者（`Modules['StateEngine']` 的值是 selector），另 1 条是 WargameGroup 直挂；其中 2,227 个单位（2,204 个 TUniteAuSolDescriptor + 23 个 FOB TUniteDescriptor）与 2,227 家公司全覆盖，WargameGroup 1 个。",
+      "反过来，TUniteDescriptor 中只有 2,227 家公司 + 23 个 FOB + 1 个 WargameGroup 有 StateEngine；其余 390 个 TUniteDescriptor（360 Missile、14 Smoke、8 Fire、8 个 ghost/test/其它）没有任何 StateEngine 槽。"
+    ],
+    "in_t34": "Unit_T34_85M #19914（TUniteAuSolDescriptor）→ `Modules[22]`（key=StateEngine，0 基；1 基第 23 条）→ TModuleSelector #20880（ControllerName=StateEngineController，Selection=[#34410]，Default=#34431）→ TStateEngineModuleDescriptor #34431 {ControllerName=StateEngineController, InitialStateId=UnitIdle, StateEngineUpdateMode=4}。这就是 T-34 自己的状态机，**不是** #81173/CompanyInit。公司 Company_T34_85M #53657（TUniteDescriptor）→ `Modules[3]`（key=StateEngine，0 基；1 基第 4 条）→ TModuleSelector #58982 → #81173 {ControllerName=StateEngineController, InitialStateId=CompanyInit, StateEngineUpdateMode=4}。T-34 其余 4 个变体（Unit_T34B #19913、Unit_T34_85M1 #19915、Unit_T_34_NK #19992、Unit_T_34_URSS #19993）同为 slot 22→#34431；各自公司（#53652/#53662/#54049/#54054）同为 slot 3→#81173。"
+  },
+  "pitfalls": [
+    "共享对象：5 个描述符和 4 个 selector 都是多实体共享，#34431 服务 1,948 个单位、#81173 服务 1,948 家公司、#45208/#91302 各服务 279 个固定翼实体、#20880/#32311/#58982/#77122 同样共享。只为单个单位改值时，要克隆 selector + descriptor；直接改原 id 会全库生效。",
+    "不要把 `TStateEngineModuleDescriptor` 和 `TUnitIdleManager*Descriptor` 搞混：后者是炮塔'无目标待机扫视'的管理器（T-34 炮塔的 `UnitIdleManagerDescriptor` #59092），和这里 `InitialStateId=UnitIdle` 的状态机完全不是一类。",
+    "不要把单位状态机填 CompanyInit，也不要用公司描述符（#81173/#91302）替换单位的（#34431/#45208）；4 类实体的 InitialStateId/UpdateMode 组合是封闭分工。",
+    "下标不固定：`StateEngine` 槽在 #20880 的持有者里 0 基 index 分布为 20(12)/21(395)/22(1030)/23(390)/24(109)/25(12)；#32311 为 22(3)/23(276)；#58982 为 3(1289)/4(659)；#77122 固定 4；T-34 是 22（1 基第 23 条）。编辑时按 Modules 的 key，不要写死下标。",
+    "WargameGroup 用的是 `Modules[1]` 的 key=`StateEngineGroup`，值是直挂的 TStateEngineModuleDescriptor #114257，不是 selector；它没写 StateEngineUpdateMode，别按'缺字段'给它补。",
+    "TModuleSelectorFilter #34410 是 3,741 个 selector 共享的（StateEngineController 只占 4 个）；它和 #47302/#47303/#47305 都不属于本类，别为了改状态机去动它。ParamId=11 的 1/2 语义在 TModuleSelector 深档中仍未钉死。",
+    "NDF 里没有状态转移表：本类不能定义新状态。`InitialStateId` 只能用 EXE 状态池里的名字；拼错/跨类型取值的真实后果未实测（推测为加载失败、断言/日志或卡死），不要在正式 build 上试。",
+    "不要给常规 4 个实例加 `_ShortDatabaseName`、`InitStage`、`Default` 等本类未声明字段（schema 校验会报未声明；`_ShortDatabaseName` 虽在类中声明，但原版只有 Group 写）。`InitStage` 只属于部分其它类（如 TIAStratModuleDescriptor）。",
+    "#114243 TUniteDescriptorConstantes 没有任何 NDF 入边，但它的 GroupUnitDescriptor→#114246→#114257 是唯一 Group 链；不要因为'0 引用'把 WargameGroup/Group StateEngine 当孤儿删掉。全库也没有第二个 Group 实例可作对照。",
+    "不要把全库的 4 个 StateEngine selector 当作可替换模板：改 #20880 会改变 1,948 个单位的 StateEngine（单位/公司两侧语义不同）。克隆链后记得：selector.Default 指新 descriptor，selector.Selection 保留 #34410，Modules 槽指新 selector，三者缺一不可。",
+    "project/unit_editor 模型（2026-12 状态）只能编辑/校验，尚不能回写 NDF；`link` 只改 default 保留 selection，而 `clone-module` 克隆的是 descriptor（selector 在 project 中不是独立模块）。在把它落盘成 NDF 前，不要把 project 的通过当成实机验证。",
+    "StateEngineUpdateMode 不是 4 个实例通用的必填：只有 Group 缺；若删掉普通件的该字段，可能等价于 0 或导致未定义行为。改 mode 时务必把单位与其公司成对（4/4 或 12/12），全库 2,227 对无例外。",
+    "本类的字段是 `TableString`，在 unit_editor 里要写 `str:UnitIdle` 一类的前缀；不要写数字、hash 或 `@module` 引用。"
+  ],
+  "evidence": [
+    "重算口径：`python core/ndf_explore.py` 同源加载 `data/ndf/everything.ndfbin`：375 类 / 1,996 属性 / 126,019 对象；TStateEngineModuleDescriptor class_id=111，声明 4 个属性（ControllerName、InitialStateId、StateEngineUpdateMode、_ShortDatabaseName），对象 5 个，0 个 ObjectReference 出边。",
+    "5 个实例原值：#34431 {ControllerName=StateEngineController, InitialStateId=UnitIdle, StateEngineUpdateMode=4}；#45208 {ControllerName=StateEngineController, InitialStateId=UnitAirplaneIdle, StateEngineUpdateMode=12}；#81173 {ControllerName=StateEngineController, InitialStateId=CompanyInit, StateEngineUpdateMode=4}；#91302 {ControllerName=StateEngineController, InitialStateId=CompanyInit, StateEngineUpdateMode=12}；#114257 {_ShortDatabaseName=WargameGroupStateEngineDescriptor, ControllerName=StateEngineGroupController, InitialStateId=GroupIdle}（无 StateEngineUpdateMode）。填充率：ControllerName 5/5、InitialStateId 5/5、StateEngineUpdateMode 4/5、_ShortDatabaseName 1/5。",
+    "全对象递归扫描入边：指向 5 个描述符的直接引用恰好 5 条——TModuleSelector.Default 的 #20880→#34431、#32311→#45208、#58982→#81173、#77122→#91302；TUniteDescriptor.Modules 的 #114246（WargameGroup）→ Modules[1] `StateEngineGroup`→#114257。0 条来自条 filter/其它字段。",
+    "4 个 StateEngineController selector 的持有者（Modules 槽值为 selector）：#20880 共 1,948 = TUniteAuSolDescriptor 1,925 + TUniteDescriptor 23；#32311 共 279 = TUniteAuSolDescriptor 279；#58982 共 1,948 = TUniteDescriptor 1,948；#77122 共 279 = TUniteDescriptor 279。合计 4,454 条 selector 放置；全库 Modules 槽中 ControllerName 为 StateEngineController 的目标 4,454 个、StateEngineGroupController 目标 1 个；总共 4,455 个 StateEngine 槽。",
+    "覆盖拆解：#20880 的 1,925 个 TUniteAuSolDescriptor 按 Factory：3 后勤 218、6 步兵 294、8 车辆 398、9 坦克 232、10 侦察 243、11 直升机 167、12 海军 50、13 支援 323（无 Factory 7；合计 1,925）；另 23 个 TUniteDescriptor 全部是 Building_FOB_*（Factory=3）。#32311 的 279 个全为 TUniteAuSolDescriptor，Factory 7 空军 264 + Factory 12 海军 15，且 279/279 UnitMovingType=6。即全部 2,204 个 TUniteAuSolDescriptor 正好被 #20880/#32311 一分为二。",
+    "公司侧：#58982 的 1,948 个 TUniteDescriptor = Company_* 1,925 + Company_FOB_* 23；#77122 的 279 个 = Company_* 279。按 2,227 组 Unit_*/Building_FOB_* ↔ Company_* 后缀 1:1 检验：1,948 对为 (UnitIdle, 4)↔(CompanyInit, 4)，279 对为 (UnitAirplaneIdle, 12)↔(CompanyInit, 12)，mode 不一致 0 对、找不到对应公司 0 个。",
+    "总量恒等式：2,204 个 TUniteAuSolDescriptor 全有 StateEngine；2,227 家公司全有；23 个 FOB 建筑 + 1 个 WargameGroup 也各 1 个；合计 2,204+2,227+23+1=4,455。TUniteDescriptor 共 2,641 个：2,227 Company + 23 Building_FOB + 1 WargameGroup + 390 个无 StateEngine 的其它对象（360 Missile、14 Smoke、8 Fire、8 ghost/test/其它）。",
+    "T-34 全链复核：Unit_T34_85M #19914 Modules[22] `StateEngine`→#20880→#34431 {UnitIdle,4}；Company_T34_85M #53657 Modules[3] `StateEngine`→#58982→#81173 {CompanyInit,4}；#34431 的 1,948 个直接/间接使用者中 Unit_T34_85M 是第 23 个（1 基）。5 个 T-34 变体 unit 槽 22→#34431、company 槽 3→#81173 全部一致。",
+    "共享统计：5 个描述符各只有 1 条直接入边=5 条；4 个 selector 的入边（放置）4,454 条；#34410 被 3,741 个不同 TModuleSelector 引用（StateEngineController 4 个、WeaponManagerController 2,008、MouvementHandlerController 559 等），#47302=ParamEquals_Integer(ParamId=11,ParamValue=1)、#47303=(11,2)、#47305=OR(#47302,#47303)。4 个 StateEngine selector 的 Selection 都只有这 1 个 filter、均有 Default、无 Descriptor 覆盖。",
+    "WarGame3.exe 字符串证据（D:\\Program Files\\Epic Games\\WargameRedDragon\\WarGame3.exe，30,103,040 字节）：File offset 0x15b03c8 `TStateEngineModuleDescriptor`、0x15b03e8 `InitialStateId`、0x15b03f8 `StateEngineUpdateMode`；0x15a543c `StateEngineControllerName`、0x15a5458 `StateEngineGroupControllerName`；0x15b0740 `UnitIdle`、0x15b0758 `GroupIdle`、0x15b0e30 `UnitAirplaneIdle`、0x15b180c `CompanyInit`。0x15b044c–0x15b0730 有 46 个订单名（DoNothing…），0x15b0740–0x15b3060 有 390 个状态名样式串（Unit* 112、Company* 126、Group* 98、BattleGroup* 42、Pawn* 12），4 个 InitialStateId 全在其中。",
+    "EXE 还有与状态机执行直接相关的调试串：0x15b3060 `Il est possible que le StateEngine soit bloque en boucle infini : `（可能卡在无限循环）、`State : `、` | StateId : `、`OrderToken : `、`GroupableOrdersHidden : `；0x15b3126 `StateEngineUpdater.cpp`（C:\\Repos1\\wargame3\\Slayer\\Code\\Eugen\\CPP\\EugIA_Common\\StateEngineUpdater.cpp）。`StateId`/`OrderToken` 的运行期存在反证状态机确实按状态名/订单令牌运行。",
+    "RTTI 反证（archive/shelved/reverse_engineering/re_rtti.txt:7607–7647、13869）：`TStateCustomData@StateEngine@IA@Eugen`、`TStateEngineOrderTokenManager@IA@Eugen`、`TStateEngineStateTokenManager@IA@Eugen`、`TStateEngineUpdateUnitsCustomData@StateEngine@IA@Eugen`、`TStateEngineUpdateGroupUnitsCustomData@StateEngine@IA@Eugen`、`TStateEngineModuleDescriptor@IA@Eugen`、`TStateEngineModule@IA@Eugen`、`TStateEngineService@StateEngine@IA@Eugen`、`TUnitLogicStateEngineModuleData@Eugen`。存在独立的 units 与 group-units 更新数据类型，但没有 UpdateMode 枚举名。",
+    "rd_mod 运行时记录：`archive/research/rd_mod-src/development/docs/ENGINEER.md:31,40-43` 称公司 StateEngine 的 VT 是 19A26B4、StateEngine `+14` 是原生命令代次、同组成员共享公司命令状态；`fpv.md:109,166` 与 `FPV.md:42` 称 `+18` 是当前 order 参数、`TAttackOrderParameters +4` 是目标 UID；`logs/2026-12-10-engineer.md:12` 说单独的 StateEngine Move 标记不能令单位行走、公司 Move 不能逐人覆盖。这些是运行期实例（不是 NDF 字段），但佐证状态机是订单/状态执行核心。",
+    "数字互证：`archive/research/rd_mod-src/development/docs/DATA_MODEL.md:79` 列 `StateEngine | TStateEngineModuleDescriptor | 4,454`，等于 1,948+279 个单位 + 1,948+279 个公司（不含单例 Group #114257）；本档案全量状态槽 4,455 与其差 1 正是 WargameGroup 直挂。`DATA_MODEL.md:115` 列 GroupModule=1（战斗群）；`docs/modules/05-identity-logic.md:198-213` 的旧浅层结论（5 实例、4 路 selector、T-34 slot 23）经本轮逐项复核成立。",
+    "社区/文档检索结果：`archive/research/WGRD-Mod-Toolkit-src/Mod-SDK-Public/src/content/docs/parameters/units.md` 与 `decks.md` 逐行检查、以及整个 Toolkit 仓库 .md/.cs/.ts/.json 搜 `StateEngine|InitialStateId` 均 0 命中；rd_mod 源码/文档搜 `StateEngineUpdateMode|InitialStateId|GroupIdle|UnitAirplaneIdle` 只命中 DATA_MODEL。Web 搜索 `StateEngineUpdateMode`、`InitialStateId`、`TStateEngineModuleDescriptor`、`UnitAirplaneIdle`、`StateEngineGroupController`、`Wargame Red Dragon StateEngine modding` 未找到 WGRD 相关社区文档/源码，只有无关的通用状态机页面。"
+  ],
+  "sources": [
+    "docs/modules/DEEP_PLAN.md §2（深度档案字段标准）、§3（允许的写入范围）",
+    "data/reports/schema_reference.json → TStateEngineModuleDescriptor（objects=5；4 props：ControllerName / InitialStateId / StateEngineUpdateMode / _ShortDatabaseName）",
+    "docs/UNIT_SCHEMA.md:428（TStateEngineModuleDescriptor | 5 | 4 | 字段清单）",
+    "docs/modules/05-identity-logic.md:198-213（旧浅层：实例、属性、调用关系、实验）、:298（P1）",
+    "docs/modules/00-overview.md:47、:60-65（StateEngine 在 T-34 模块表中的位置；共享与 ParamId 提示）",
+    "docs/UNIT_AUTHORING_GUIDE.md:201-236（Modules=MapList、T-34 第 23 条 StateEngine）、:420-486（clone-module/link 用法）、:12（编辑器尚不能回写 NDF）",
+    "docs/NDF_DATA_GRAMMAR.md:229-285、:595（Modules MapList、TModuleSelector/Filter 说明；Factory 页签）",
+    "docs/modules/deep/TModuleSelector.md（#34410 filter 的 3,741 个 selector、ParamId=11 未定、TS1/TS2 实验）",
+    "docs/modules/deep/TCompanyUnitModuleDescriptor.md:152、:188、:240、:292、:353（公司 2 个 StateEngine 描述符、UpdateMode 分布、公司模块共享）",
+    "archive/research/rd_mod-src/development/docs/DATA_MODEL.md:79（StateEngine 4,454）、:115（GroupModule 1 个，战斗群）",
+    "archive/research/rd_mod-src/development/docs/ENGINEER.md:31,40-43；archive/research/rd_mod-src/fpv.md:109,166；archive/research/rd_mod-src/development/docs/FPV.md:42；archive/research/rd_mod-src/development/logs/2026-12-10-engineer.md:12",
+    "archive/shelved/reverse_engineering/re_rtti.txt:7607-7647、:13869（StateEngine RTTI 家族、更新 custom data、token manager）",
+    "D:\\Program Files\\Epic Games\\WargameRedDragon\\WarGame3.exe 字符串：0x15a543c/0x15a5458（controller 名）、0x15b03c8-0x15b03f8（类/字段名）、0x15b044c-0x15b0730（订单名 46）、0x15b0740/0x15b0758/0x15b0e30/0x15b180c（四个 InitialStateId）、0x15b3060-0x15b3126（StateEngineUpdater 调试串与路径）",
+    "archive/research/WGRD-Mod-Toolkit-src/Mod-SDK-Public/src/content/docs/parameters/units.md、decks.md（逐行读；无 StateEngine/InitialStateId 条目）；Toolkit 仓库 .md/.cs/.ts/.json 全搜无命中",
+    "archive/research/rd_mod-src（.md/.h/.cpp/.hpp/.py 全搜 StateEngineUpdateMode/InitialStateId/GroupIdle/UnitAirplaneIdle 仅命中 DATA_MODEL.md）",
+    "Web 搜索（web_search）关键词：StateEngineUpdateMode、InitialStateId、TStateEngineModuleDescriptor、UnitAirplaneIdle、StateEngineGroupController、Wargame Red Dragon StateEngine modding —— 未找到 WGRD 社区文档或源码（只返回无关页面）",
+    "数据重算脚本：%TEMP%\\se_analysis\\*.py（只读 ndf.load(data/ndf/everything.ndfbin)，辅助复核 5 实例/入边/selector 使用量/filter/T-34 链；未写入仓库）"
+  ],
+  "tests": [
+    {
+      "id": "SE-T1-updmode-4-12",
+      "status": "not_run",
+      "what": "一次性副本内克隆 Unit_T34_85M 与 Company_T34_85M 的两条 StateEngine 链（#20880+#34431、#58982+#81173），先只改 UpdateMode：A 单位和公司都 4→12（InitialStateId 仍 UnitIdle/CompanyInit）；B 对 Unit_A10_Thunderbolt_II 与其 Company_A10_Thunderbolt_II 的 #32311+#45208/#77122+#91302 做 12→4；C 分别单独试 8 与 0。进遭遇战观察出生、待命、Move/Stop/Attack、TAKEOFF/LANDING/返航、单位与公司是否失步或崩溃。",
+      "result": "未执行（not_run）。判据：若 12 是空中更新通道，A 的地面行为、B 的飞机行为应异常；若 12=4|8 为位标志，8 只应重现一半；若无差异，可能该字段只在别的加载路径被读或可由其它模块代偿。"
+    },
+    {
+      "id": "SE-T2-initstate-values",
+      "status": "not_run",
+      "what": "克隆 T-34 单位+公司 selector/descriptor（成对），逐档只改一个字段：A 单位 InitialStateId=UnitIdle→UnitOutWorld/UnitStunned/UnitAttack2（EXE 均有该串）；B 单位→CompanyInit；C 单位→不存在的 ZZZ_NoSuchState；D 飞机单位 #45208：UnitAirplaneIdle→UnitIdle/UnitOutWorld。进遭遇战并看日志（是否有 StateEngineUpdater / StateId 报错）。",
+      "result": "未执行（not_run）。判据：引擎是否按状态表校验（非法串→拒绝/崩溃/回退 0）；跨实体类型的状态名（CompanyInit 在单位上）是否被接受；哪些状态可安全当起点。"
+    },
+    {
+      "id": "SE-T3-company-airplane-init",
+      "status": "not_run",
+      "what": "克隆 A-10 的公司链 #77122→#91302：A CompanyInit→CompanyAirplaneInit（EXE 串表存在）且 mode 12；B CompanyAirplaneInit 且 mode 12→4；C 保持 CompanyInit 且 mode 12→4；D 原样对照。进军械库/战场看飞机公司出生、起飞/返航、编队命令。",
+      "result": "未执行（not_run）。判据：mode=12 是否把 CompanyInit 导向 CompanyAirplaneInit 之类的 air-company 子图；航空连的真实入口到底是哪个状态名；mode 是否独立起作用。"
+    },
+    {
+      "id": "SE-T4-clone-selector-wiring",
+      "status": "not_run",
+      "what": "克隆 #20880（TModuleSelector）与 #34431（descriptor），克隆 selector.Default 指克隆 descriptor，把 Unit_T34_85M 克隆的 Modules['StateEngine'] 改成新 selector。对照：只克隆 descriptor 不改 selector.Default；把 Modules['StateEngine'] 直接指向 descriptor（不经 selector）；克隆 selector 但 Selection 清空。分别进军械库与实战。",
+      "result": "未执行（not_run）。判据：是否只有同时改 selector.Default 才生效；selector 是否必需；Selection=[] vs #34410 的差异；直挂能否替代 selector（决定改法的正确链路）。"
+    },
+    {
+      "id": "SE-T5-remove-stateengine",
+      "status": "not_run",
+      "what": "在 T-34 克隆里删 Modules['StateEngine'] 槽；另克隆公司删它的 StateEngine；另把 selector.Default 清空/无 Default。分别载入、进遭遇战、下 Move/Stop/Attack 命令。",
+      "result": "未执行（not_run）。判据：无状态机时是加载失败、无法出生、不能接收命令，还是只是退回某默认行为；是否有与 CompanyUnit/GroupableUnit 类似的硬依赖或崩溃点。"
+    },
+    {
+      "id": "SE-T6-group-idle",
+      "status": "not_run",
+      "what": "一次性副本里改 WargameGroup #114246 的 `StateEngineGroup` 链：A #114257 的 InitialStateId GroupIdle→GroupOrder；B →CompanyInit；C #114257 补 StateEngineUpdateMode=4；D 克隆 #114257/#114246 并把 #114243.GroupUnitDescriptor 改指克隆（若可行）。进遭遇战用多支公司编组（Ctrl+数字/框选成 group）下 Group Move/Attack/Stop/Merge/Regroup，看是否被引擎采用/拒绝/崩溃。",
+      "result": "未执行（not_run）。判据：WargameGroup 是否就是 UI 多公司编组的模板；GroupIdle 是否必须为起始状态；Group 控制器是否忽略 UpdateMode（补字段是否改变行为）。"
+    },
+    {
+      "id": "SE-T7-controller-mismatch-and-missing-mode",
+      "status": "not_run",
+      "what": "克隆 T-34 StateEngine 链后：A 删除 #34431 克隆的 StateEngineUpdateMode；B 把它设 0；C descriptor.ControllerName 改 StateEngineGroupController；D 只改 selector.ControllerName 为 StateEngineGroupController（descriptor 不变）；E 只改 descriptor.ControllerName 为另一个已存在 controller 名。逐档进军械库/实战，看模块是否还在、是否被当成未知/归为 group。",
+      "result": "未执行（not_run）。判据：缺省 mode 是否按 0 处理；controller 名是否按字符串查表；selector 与 descriptor 同名是否硬性配对；错误 ControllerName 的失败形态。"
+    }
+  ],
+  "open_questions": [
+    "StateEngineUpdateMode 的 4 与 12 到底控制什么？12=4|8 很像素位标志（基础 4 + 空中 8），也可能是更新频率（每 4/12 tick）或更新通道；无文档、无反汇编定位。8/0/缺省的真实行为未知（SE-T1/SE-T7）。",
+    "为什么 WargameGroup 的 #114257 不写 UpdateMode、也没有 selector？是 StateEngineGroupController 不读这个字段（缺省 0 无关），还是走完全不同的更新路径（RTTI 有 TStateEngineUpdateGroupUnitsCustomData）？",
+    "InitialStateId 是否由引擎按固定的状态名表解析？拼错、用别的实体类型的状态名、或用 390 个 EXE 状态串之外的名称，会报错/崩溃/回退到首个状态吗？",
+    "全部 279 家航空连公司都写 CompanyInit（不是 CompanyAirplaneInit），而 EXE 同时存在 CompanyAirplaneInit / CompanyAirplaneOutWorldOrderTakeOff 等状态。是否 UpdateMode=12 把 CompanyInit 后的自动转移导向这些状态？还是 CompanyAirplaneInit 只给别处运行时使用？",
+    "_ShortDatabaseName 只被 Group 件写（WargameGroupStateEngineDescriptor），且该字面量在 EXE 里搜不到；运行时是否读取它、用途是什么、为什么普通 4 件没有？",
+    "TModuleSelectorFilter #34410 的 ParamId=11 = 1/2 是什么场景（军械库/战场？spawned？）；4 个 StateEngine selector 都用 OR(1,2)，它在 StateEngine 上何时不命中、不命中时是否完全丢模块？详见 TModuleSelector 深档。",
+    "删掉任何单位的 StateEngine 槽（或公司/编组版本）会怎样：加载失败、不可出生、失去全部订单，还是仅某些 AI/编队功能失效？是否属于硬性必备模块？",
+    "状态图与订单 token 是否存在 NDF 侧可扩展入口？状态名和 46 个订单名都在 EXE 中（StateEngineUpdater.cpp），NDF 只能选 InitialStateId；能否通过别的模块（例如 TModuleScript）触发/注册新状态，目前无证据。",
+    "WargameGroup #114246（_ShortDatabaseName=WargameModularUnitGroupDescriptor）在实战中具体承担什么？是普通多公司编组（Ctrl+数字）还是 Army General 的 battle group？DATA_MODEL 把 GroupModule 注为'战斗群'，但 NDF 里只有 1 个 Group 实例；需要运行期验证哪类 UI 操作会用到它。",
+    "单位与公司的 StateEngineUpdateMode 是否必须一致？全库 2,227 对 0 例外，但如果只改一侧（如单位 12/公司 4）会发生什么（不同 tick 速率/更新失效/报错）？SE-T1 只改双侧，需要单独设单侧对照。",
+    "如果 TUniteAuSolDescriptor 从地面 archetype 改成固定翼（或反向），除了 4 个状态值外还要同步哪些模块（MouvementHandlerAirplane、AttacheAeroport、FlareModule、MissileCarriage、Company Airplane 模块等）；跨类型时 state engine 是否是首先卡死的一环？",
+    "为什么 23 个 FOB 是不可移动的 TUniteDescriptor（不是 TUniteAuSolDescriptor）却同样使用 UnitIdle/4 + CompanyInit/4？它们与搬家的 FOB 部署/回收/补给状态 是否只由相同的 unit 状态机处理？"
+  ],
+  "dossier_author": "deep-stateengine",
+  "updated": "2026-12-21",
+  "coverage": {
+    "class_id": 111,
+    "declared_properties": 4,
+    "instances": 5,
+    "direct_in_edges": 5,
+    "selector_placements": 4454,
+    "group_direct_placements": 1,
+    "total_placements": 4455,
+    "stateengine_controller_selectors": 4,
+    "stateengine_group_controller_selectors": 0,
+    "units_with_stateengine": 2227,
+    "companies_with_stateengine": 2227,
+    "unit_company_pairs": 2227,
+    "pair_mode_mismatches": 0,
+    "orphan_instances": 0,
+    "t34_unit": "Unit_T34_85M #19914 → #20880 → #34431 (UnitIdle/4) at Modules[22]",
+    "t34_company": "Company_T34_85M #53657 → #58982 → #81173 (CompanyInit/4) at Modules[3]",
+    "t34_variants": 5
+  },
+  "instances": [
+    {
+      "id": 34431,
+      "controller": "StateEngineController",
+      "initial_state": "UnitIdle",
+      "update_mode": 4,
+      "short_name": null,
+      "selector": 20880,
+      "placement_key": "StateEngine",
+      "holders": "1,948 个单位：TUniteAuSolDescriptor 1,925（非固定翼；含 262 直升机、50 个 Factory=12 的非固定翼海军单位）+ TUniteDescriptor 23 个 Building_FOB_*",
+      "holder_counts_by_class": {
+        "TUniteAuSolDescriptor": 1925,
+        "TUniteDescriptor": 23
+      },
+      "selector_module_slot_index_0based": {
+        "20": 12,
+        "21": 395,
+        "22": 1030,
+        "23": 390,
+        "24": 109,
+        "25": 12
+      },
+      "coverage": "所有 2,204 个 TUniteAuSolDescriptor 中非固定翼 1,925 个（其余 279 架固定翼用 #45208）+ 23 个 FOB 建筑"
+    },
+    {
+      "id": 45208,
+      "controller": "StateEngineController",
+      "initial_state": "UnitAirplaneIdle",
+      "update_mode": 12,
+      "short_name": null,
+      "selector": 32311,
+      "placement_key": "StateEngine",
+      "holders": "279 个固定翼 TUniteAuSolDescriptor：Factory=7 陆基 264 + Factory=12 舰载 15；279/279 UnitMovingType=6",
+      "holder_counts_by_class": {
+        "TUniteAuSolDescriptor": 279
+      },
+      "selector_module_slot_index_0based": {
+        "22": 3,
+        "23": 276
+      },
+      "coverage": "全部 279 架固定翼（无遗漏、无其他类型）"
+    },
+    {
+      "id": 81173,
+      "controller": "StateEngineController",
+      "initial_state": "CompanyInit",
+      "update_mode": 4,
+      "short_name": null,
+      "selector": 58982,
+      "placement_key": "StateEngine",
+      "holders": "1,948 家公司 TUniteDescriptor：Company_* 1,925（与 1,925 个非固定翼单位一一配对）+ Company_FOB_* 23",
+      "holder_counts_by_class": {
+        "TUniteDescriptor": 1948
+      },
+      "selector_module_slot_index_0based": {
+        "3": 1289,
+        "4": 659
+      },
+      "coverage": "全部非固定翼单位的公司 1,925 + FOB 公司 23"
+    },
+    {
+      "id": 91302,
+      "controller": "StateEngineController",
+      "initial_state": "CompanyInit",
+      "update_mode": 12,
+      "short_name": null,
+      "selector": 77122,
+      "placement_key": "StateEngine",
+      "holders": "279 家固定翼公司 TUniteDescriptor Company_*（与 279 架固定翼单位一一配对）",
+      "holder_counts_by_class": {
+        "TUniteDescriptor": 279
+      },
+      "selector_module_slot_index_0based": {
+        "4": 279
+      },
+      "coverage": "全部 279 家航空连公司"
+    },
+    {
+      "id": 114257,
+      "controller": "StateEngineGroupController",
+      "initial_state": "GroupIdle",
+      "update_mode": null,
+      "short_name": "WargameGroupStateEngineDescriptor",
+      "selector": null,
+      "placement_key": "StateEngineGroup",
+      "holders": "WargameGroup #114246（TUniteDescriptor，WorldIndex=1，_ShortDatabaseName=WargameModularUnitGroupDescriptor），其 Modules[1] key=StateEngineGroup 直接指向本描述符；#114246 唯一入边来自 TUniteDescriptorConstantes #114243.GroupUnitDescriptor（常量对象，自身 0 入边）",
+      "holder_counts_by_class": {
+        "TUniteDescriptor": 1
+      },
+      "selector_module_slot_index_0based": null,
+      "coverage": "全库唯一 WargameGroup 单例"
+    }
+  ],
+  "selector_wiring": {
+    "type": "TModuleSelector → Default → TStateEngineModuleDescriptor",
+    "shared_filter": "#34410 TModuleSelectorFilter, Condition=#47305 OR(#47302 #47303); #47302=ParamEquals_Integer(ParamId=11,ParamValue=1), #47303=(11,2)",
+    "selectors": [
+      {
+        "selector": 20880,
+        "controller": "StateEngineController",
+        "selection": [
+          34410
+        ],
+        "default": 34431,
+        "holders": 1948
+      },
+      {
+        "selector": 32311,
+        "controller": "StateEngineController",
+        "selection": [
+          34410
+        ],
+        "default": 45208,
+        "holders": 279
+      },
+      {
+        "selector": 58982,
+        "controller": "StateEngineController",
+        "selection": [
+          34410
+        ],
+        "default": 81173,
+        "holders": 1948
+      },
+      {
+        "selector": 77122,
+        "controller": "StateEngineController",
+        "selection": [
+          34410
+        ],
+        "default": 91302,
+        "holders": 279
+      }
+    ],
+    "group_direct": {
+      "unit": 114246,
+      "module_list_index": 1,
+      "key": "StateEngineGroup",
+      "value": 114257,
+      "selector": null
+    },
+    "all_stateengine_selectors": 4,
+    "selector_descriptor_mismatches": 0,
+    "descriptor_overrides": 0,
+    "filter_34410_total_selector_users": 3741,
+    "stateengine_key_placements": 4454,
+    "stateenginegroup_key_placements": 1
+  },
+  "sharing": {
+    "descriptor_usage": {
+      "34431": 1948,
+      "45208": 279,
+      "81173": 1948,
+      "91302": 279,
+      "114257": 1
+    },
+    "selector_usage": {
+      "20880": 1948,
+      "32311": 279,
+      "58982": 1948,
+      "77122": 279
+    },
+    "shared_filter_34410_users": 3741,
+    "total_placements": 4455,
+    "unique_holders": {
+      "TUniteAuSolDescriptor": 2204,
+      "TUniteDescriptor_Company": 2227,
+      "TUniteDescriptor_FOB": 23,
+      "TUniteDescriptor_WargameGroup": 1
+    },
+    "edit_rule": "这些对象均为共享模板；单单位编辑必须克隆 selector+descriptor（或 project 模型里 clone-module descriptor 再 link）。"
+  },
+  "t34_snapshot": {
+    "unit": {
+      "id": 19914,
+      "class": "TUniteAuSolDescriptor",
+      "debug": "Unit_T34_85M",
+      "module_index_0based": 22,
+      "module_index_1based": 23,
+      "key": "StateEngine",
+      "selector": 20880,
+      "descriptor": 34431,
+      "initial_state": "UnitIdle",
+      "update_mode": 4,
+      "controller": "StateEngineController"
+    },
+    "company": {
+      "id": 53657,
+      "class": "TUniteDescriptor",
+      "debug": "Company_T34_85M",
+      "module_index_0based": 3,
+      "module_index_1based": 4,
+      "key": "StateEngine",
+      "selector": 58982,
+      "descriptor": 81173,
+      "initial_state": "CompanyInit",
+      "update_mode": 4,
+      "controller": "StateEngineController"
+    },
+    "variants": [
+      {
+        "unit": 19913,
+        "unit_debug": "Unit_T34B",
+        "company": 53652,
+        "company_debug": "Company_T34B"
+      },
+      {
+        "unit": 19914,
+        "unit_debug": "Unit_T34_85M",
+        "company": 53657,
+        "company_debug": "Company_T34_85M"
+      },
+      {
+        "unit": 19915,
+        "unit_debug": "Unit_T34_85M1",
+        "company": 53662,
+        "company_debug": "Company_T34_85M1"
+      },
+      {
+        "unit": 19992,
+        "unit_debug": "Unit_T_34_NK",
+        "company": 54049,
+        "company_debug": "Company_T_34_NK"
+      },
+      {
+        "unit": 19993,
+        "unit_debug": "Unit_T_34_URSS",
+        "company": 54054,
+        "company_debug": "Company_T_34_URSS"
+      }
+    ],
+    "answer": "T-34-85M 的单位状态机是 #34431，InitialStateId=UnitIdle（不是 CompanyInit）；它的公司才用 #81173 / CompanyInit。"
+  },
+  "state_id_catalog": {
+    "exe_path": "D:\\Program Files\\Epic Games\\WargameRedDragon\\WarGame3.exe",
+    "exe_size": 30103040,
+    "order_names_region": "0x15b044c–0x15b0730 (46 printable strong-name strings, DoNothing…NotReallyAnOrder_BattleGroupCapture)",
+    "state_names_region": "0x15b0740–0x15b3060 (390 state-name-like printable strings)",
+    "prefix_counts": {
+      "Unit": 112,
+      "Company": 126,
+      "Group": 98,
+      "BattleGroup": 42,
+      "Pawn": 12
+    },
+    "used_initial_state_values": [
+      "UnitIdle",
+      "UnitAirplaneIdle",
+      "CompanyInit",
+      "GroupIdle"
+    ],
+    "examples": [
+      "UnitIdle",
+      "UnitOrder",
+      "UnitAirplaneIdle",
+      "UnitOutWorld",
+      "UnitStop",
+      "UnitStunned",
+      "UnitMove",
+      "UnitAttack2",
+      "CompanyInit",
+      "CompanyIdle",
+      "CompanyOutWorld",
+      "CompanyAirplaneInit",
+      "CompanyAirplaneOutWorldOrderTakeOff",
+      "GroupIdle",
+      "GroupOrder",
+      "GroupDeroute"
+    ],
+    "debug_error_strings": [
+      "Il est possible que le StateEngine soit bloque en boucle infini : ",
+      "State : ",
+      " | StateId : ",
+      "OrderToken : ",
+      "GroupableOrdersHidden : "
+    ],
+    "debug_source": "C:\\Repos1\\wargame3\\Slayer\\Code\\Eugen\\CPP\\EugIA_Common\\StateEngineUpdater.cpp"
+  }
+}

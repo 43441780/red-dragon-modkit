@@ -1,0 +1,686 @@
+{
+  "class": "TCommandManagerModuleDescriptor",
+  "title_zh": "指挥管理器模块描述符（CommandManager 槽 / 指挥单位 HQ 能力模块）",
+  "status": "needs_user",
+  "confidence": "确定",
+  "confidence_note": "2 个实例的全部字段、2 条 selector 链、163 个覆盖单位与类别、与 163 个 Company_*.Label.IsCommandementUnit 的 163/163 配对、Flags 108 与 Position.MustUpdateZoneIndice 的 163/163 同集合、入边与共享，均由 data/ndf/everything.ndfbin 全库只读重算（确定）。DeploymentDuration/WithdrawalDuration 的运行时含义与单位、删/加模块或单改 Label/Flags/MUZI 的后果没有实机结论，见 tests（全部 not_run）与 open_questions。",
+  "summary": "全库仅 2 个实例的指挥模块描述符：经 2 个共享 TModuleSelector 覆盖 163 个 TUniteAuSolDescriptor（113 指挥车、23 指挥步兵、16 指挥直升机、11 艘指挥舰），与 163 个 Company_* 的 Label.IsCommandementUnit=True 一一同名配对。类只声明 3 个属性：ControllerName、DeploymentDuration、WithdrawalDuration（前者 0.2/0.2，后者不写）；指挥点、占区、光环等规则不在本表。",
+  "what_it_does": "`TUniteAuSolDescriptor.Modules['CommandManager']` 槽的末端描述符：163 个指挥单位每个恰 1 条，经 2 个共享 `TModuleSelector` 分为两种模板（#21002→#34548 供 152 个陆/空指挥单位；#30527→#43430 供 11 艘指挥舰）。两个 selector 的 `ControllerName` 都是 `CommandManagerController`，`Selection` 都是共享过滤器 #34410（`OR(ParamId=11==1, 11==2)`，无 `Descriptor` 覆盖），`Default` 落到本类；没有单位直接指向本类，也没有别的类引用。类声明仅 3 个属性：`ControllerName` 与成对出现的 `DeploymentDuration`/`WithdrawalDuration`；#34548 写 0.2/0.2，#43430 只写 ControllerName。原版 163 个带本模块的单位，与 163 个 `Company_*` 的 `Label.IsCommandementUnit=True` 按 `Unit_X↔Company_X` 后缀完全相等；`Flags` 含 108、`Position.MustUpdateZoneIndice=True` 也恰好是同一批 163（三个集合相等，无多无缺）。因此数据上它是指挥单位（CV）能力在单位侧的模块落点：原版没有半径/指挥点数/收入字段，Wargame 的占区、指挥点与增援收入属引擎/地图规则；Toolkit 仅把这两个时长记为 'Timing inputs for the selected behavior'（部署/撤回计时输入），实际触发未测。",
+  "how_to_use": "【读链】`Unit_2eme_REP #18648` → `Modules['CommandManager']`（0 基第 19 项）→ `TModuleSelector #21002`（ControllerName=CommandManagerController，Selection=[#34410]，Default=#34548）→ `TCommandManagerModuleDescriptor #34548`（0.2/0.2）。舰：`Unit_Fremantle #20264` → 0 基第 18 项 → `#30527` → `#43430`（只有 ControllerName）。T-34 没有该槽。\n【选模板】152 个陆/空指挥单位用 `#21002→#34548`；11 艘舰用 `#30527→#43430`；没有“空时长的陆上模板”或“写 0.2 的舰模板”，不要混用。\n【给单位加/改指挥能力（未实测）】① 最稳：整单位克隆一个同类指挥单位及其 `Company_*`（步兵 `Unit_2eme_REP #18648`；履带指挥车 `Unit_CMD_Chieftain #18900`；轻轮 `Unit_M1025_Humvee #19307`；舰 `Unit_Fremantle #20264`），保留它的 selector 链、Flags、Position 与公司 Label。② 若从普通单位改造：在克隆单位的 `Modules` 表新增 key=`CommandManager` 的条目，值指向克隆的 selector（克隆 #21002），其 `Default` 指向克隆的 descriptor（克隆 #34548，ControllerName 保持 `CommandManagerController`，按需写时长）；不要改原共享的 #21002/#30527/#34548/#43430。③ 克隆对应公司 `Company_<X>` 及其 `Label` 链，在 `TWargameLabelModuleDescriptor.IsCommandementUnit` 写 `True`（原版 163 家公司的 Label selector 与 descriptor 都各不相同）。④ 补齐原版同现标记：`Flags.InitialFlagSet` 加 108（克隆 Flags；全库只有这 163 个单位有 108）；`Position` 的 Default 设 `MustUpdateZoneIndice=True`（克隆 Position；原版 6 个 Position 对象服务这 163 单位）；原版指挥单位在 Factory 3（152，后勤页）或 Factory 12（11，海军页）。⑤ 校验：槽 key 是 `CommandManager`；selector.ControllerName 与 descriptor.ControllerName 都是 `CommandManagerController`；公司 Label.IsCommandementUnit=True；Flags 含 108、Position MUZI=True；无未克隆的共享引用。\n【只调时长】克隆 selector（如 #21002）及其 Default（#34548），再改 `DeploymentDuration` / `WithdrawalDuration`（Float32，原值 0.2）。直接改共享 #34548 会同时影响 152 个单位；改写 #43430 会影响 11 艘舰。\n【移除】删单位 `Modules` 里的 CommandManager 条目，和/或去掉公司 Label.IsCommandementUnit、Flags 108、Position MUZI；各半改的后果均未测（CMD-T1/T2/T8）。\n【当前 /unit 模型注意】`core/assemble_model.py:275-297` 的 `add_unit_module` 会克隆模板并追加 `{controller, default:{$ref}, selection:[]}` 的扁平 link；原版这条 selector 是 `Selection=[#34410]`。要 1:1 还原原版，需把 selection 指向 #34410（复制过滤器则连 #34410 一起克隆）或在导出层重建 `TModuleSelector`；把 selection 留空是否仍走 Default 未实测。",
+  "key_fields": [
+    {
+      "name": "ControllerName",
+      "type": "TableString",
+      "prop_id": 659,
+      "group": "分派 / 接线",
+      "confidence": "确定（结构与注册串）；改值未测",
+      "meaning": "模块控制器名 / 分派键，不是槽名 `CommandManager`，也不是类名。2/2 实例 = `CommandManagerController`；与两个 selector 的 ControllerName 逐字相同。EXE 中有 ASCII `CommandManagerControllerName`（VA 0x19a6a64，xref 0xa84423）、`CommandManagerModuleName`（VA 0x19ad420，xref 0xb1d50b），及运行时类 `TCommandManagerModule` 的 RTTI，说明 controller/module 名已注册。",
+      "typical": "`CommandManagerController`，2/2（唯一值）；#34548 与 #43430 相同。",
+      "edit_tip": "保持原值；selector 与它选中的 descriptor 必须同名。没有其它取值样本；换名/拼错可能加载失败或模块失效（未测，CMD-T7）。"
+    },
+    {
+      "name": "DeploymentDuration",
+      "type": "Float32",
+      "prop_id": 660,
+      "group": "计时参数（成对）",
+      "confidence": "结构确定；语义推测",
+      "meaning": "部署（deployment）时间输入，Float32。全库仅 #34548 写：0.20000000298023224（float32 的 0.2），随该实例覆盖 152 个陆/空指挥单位；#43430（11 舰）不写。Toolkit units.md 'Command and company' 表只写 'Deploy / withdraw (DeploymentDuration, WithdrawalDuration) | Timing inputs for the selected behavior'——是某条“被选中行为”的计时输入，未说明行为名、单位、缺省。相同字段名也出现在 TModuleModernWarfareSupplyDescriptor（18 个中 15 个写 0.2/0.2，3 个两个都不写）。",
+      "typical": "0.20000000298023224（0.2）仅 #34548 → 152 单位；填充 1/2；与 WithdrawalDuration 总成对出现。",
+      "edit_tip": "#34548 被 152 单位共享，先克隆 selector(#21002)+descriptor(#34548) 再改。Float32；0.2→2.0（CMD-T4）用于确认是否秒。不要把“不写”当 0；原版 #43430 不写（默认值未知）。改它不会改指挥点数/占区半径（本类没有这些字段）。"
+    },
+    {
+      "name": "WithdrawalDuration",
+      "type": "Float32",
+      "prop_id": 661,
+      "group": "计时参数（成对）",
+      "confidence": "结构确定；语义推测",
+      "meaning": "撤回（withdrawal）时间输入，Float32。与 DeploymentDuration 成对：仅 #34548 写 0.20000000298023224；#43430 不写。Toolkit 同一行 'Deploy / withdraw … Timing inputs for the selected behavior'；在 Supply 描述符里也与 DeploymentDuration 成对出现（15/18=0.2）。",
+      "typical": "0.20000000298023224（0.2）仅 #34548 → 152 单位；填充 1/2。",
+      "edit_tip": "同 DeploymentDuration：克隆后改；Float32；0.2→2.0（CMD-T5）观察撤回相关延迟。不要往 #43430 原对象写；要么克隆后写。"
+    }
+  ],
+  "relations": {
+    "references": [],
+    "references_detail": "0 个 ObjectReference 出边：3 个声明属性（ControllerName 是 TableString，两个 Duration 是 Float32）都不指向对象。",
+    "referenced_by": [
+      "TModuleSelector.Default：2 条 — #21002 → #34548；#30527 → #43430",
+      "→ TModuleSelector #21002：被 152 个 TUniteAuSolDescriptor 的 Modules['CommandManager'] 引用（每个 selector 1 条入边；合计 152）",
+      "→ TModuleSelector #30527：被 11 个 TUniteAuSolDescriptor 的 Modules['CommandManager'] 引用（合计 11）",
+      "无其他入边：TModuleSelectorFilter.Descriptor 0 条、Modules 直挂 0 条、其它类/路径 0 条（递归扫全库 126,019 对象）",
+      "间接关系（不是引用边）：163 个 Company_* 的 Label selector→Default(TWargameLabelModuleDescriptor).IsCommandementUnit=True；163 个单位的 Flags 含 108；163 个单位的 Position.Default.MustUpdateZoneIndice=True"
+    ],
+    "in_t34": "Unit_T34_85M #19914（TUniteAuSolDescriptor，UnitMovingType=5）的 Modules（25 项）没有 CommandManager 键；T-34 不是指挥单位。全库 2,204 个 TUniteAuSolDescriptor 中仅 163 个有它。范例链：Unit_2eme_REP #18648 → Modules['CommandManager']（0 基 19）→ TModuleSelector #21002 → Default #34548；Unit_Fremantle #20264 → Modules['CommandManager']（0 基 18）→ TModuleSelector #30527 → Default #43430。",
+    "breakdown": {
+      "total_inbound_refs_to_the_two_descriptors": 2,
+      "selector_default_edges": 2,
+      "direct_unit_module_edges_to_descriptors": 0,
+      "unit_module_edges_to_the_two_selectors": 163,
+      "distinct_units": 163,
+      "other_source_classes": 0,
+      "non_Modules_paths_to_selectors": 0
+    }
+  },
+  "pitfalls": [
+    "共享原件：`#34548`+selector `#21002` 服务 152 个单位；`#43430`+selector `#30527` 服务 11 艘舰。原地改任一字段会同时改 152 或 11 个单位；先 clone selector+descriptor（或整单位 clone），不要把新单位指回原 template。",
+    "`#34410`（共享 filter，3,741 个 selector 引用）及其条件 `#47305`、`#47302`、`#47303` 都不要改。两个 CommandManager selector 的 Selection 都只是 `[#34410]`；条件为 `OR(ParamId=11==1, 11==2)` 且无 Descriptor 覆盖。",
+    "本类没有半径、指挥点数、收入、光环、命令按钮等字段——不要在这里找可调的“指挥能力值”。这些在引擎/地图规则或其它类（如场景 AddOn、`TModernWarfareCommandPointGenerationHelper` 的 RTTI 只有名字），本类只提供模块存在性与两个计时输入。",
+    "做“真指挥单位”不是只挂 CommandManager 就万事大吉：原版 163/163 同时具有 公司 `Label.IsCommandementUnit=True`、Flags 108、Position `MustUpdateZoneIndice=True`，且都排在 Factory 3（152）或 12（11）。这四个量哪个是实际门控未测；只改一个可能得到半成品。",
+    "`#34548`（有 0.2/0.2 时长）是 152 个陆/空指挥单位的模板；`#43430`（只有 ControllerName、无时长）是 11 艘舰的模板。不要把舰模板抄给车辆，也不要给舰模板补字段后还用原对象（注意共享）。0.2 的 Float32 实际存储是 0.20000000298023224；缺失 ≠ 0，默认值未知。",
+    "模块槽 key 是 `CommandManager`，值是一个 `TModuleSelector`（`ControllerName`=CommandManagerController），不是描述符本体；槽位置不固定：0 基索引 18（23 个）/19（69 个）/20（71 个），Modules 的条目数 25–27，必须按 key 找，不要按固定下标。",
+    "`IsCommandementUnit` 在 `Company_*`（TUniteDescriptor）的 `Label` selector→Default `TWargameLabelModuleDescriptor` 上，不在单位（TUniteAuSolDescriptor）的 Modules 里；单位没有 Label 槽。不要把它写到 `TypeUnit` 或其它 label 上。",
+    "163 家指挥公司的 Label selector 与 Label descriptor 都各自唯一（没有与其它公司共享；全库公司 Label 共 2,195 对/2,227 家，只有 163 家 IsCommandementUnit=True）；但若你克隆单位却共用原公司，改 Label 会串到原单位。克隆单位时优先连公司一起克隆（见 TCompanyUnitModuleDescriptor 深档）。",
+    "`Flags` 108 和 `Position.MustUpdateZoneIndice` 与 CommandManager 163/163 完全同现（集合相等，无多无缺）。它们不一定只是“标签”；只删/补其一时可能改变占区/行为，实验前先克隆（CMD-T8，另见 TFlags 深档 T7 与 TPosition 深档 TP-T5）。",
+    "两个 descriptor 对象都没有 `ClassNameForDebug` / `_ShortDatabaseName`（实测各自只写 3 个 / 1 个声明属性），`ndf_explore find` 按调试名找不到它们；用对象 id（#34548/#43430，Build 131544）或按类枚举（TCommandManagerModuleDescriptor）。对象 id 不保证换版本不变。",
+    "`core/assemble_model.py` 的 `add_unit_module` 会克隆模板并写成 `selection: []` 的扁平 link；原版这里 Selection=[#34410]。用 /unit 给单位加此模块后，若未补 filter，可能与原版行为不同（未测）；reference 中需要保留共享 #34410。",
+    "若只克隆 descriptor 而不克隆它的 selector（或只改 selector 的 Default 而不换自己的 selector），共享链会把别人一起改；若 selector.ControllerName 与 descriptor.ControllerName 不一致，原版没有样本。",
+    "不要把本类与 `TCompanyUnitModuleDescriptor`（CompanyUnit 槽）、`TCommandementZoneManagerDescriptor`、`TMacroActionDescriptor_Capture` 或 `TModernWarfareSupplyDescriptor` 的 `Command*` 字段混为一谈；它们之间无 ObjectReference 关系。",
+    "社区 mod 计划（rd_mod modern data）说“给舰加 CommandManager 就是指挥舰”，但那些笔记没有写是否同步 Label/Flags/MUZI；它们不能证明单独加模块已足够。",
+    "此数据基准为原版 Build 131544 的 everything.ndfbin（SHA-256 6B82…C2C8）；id/计数只适用于该基准，换版本要重算。"
+  ],
+  "evidence": [
+    "数据基准：`data/ndf/everything.ndfbin`，1,578,004 B，SHA-256 6B829A65C485346A03117F9074B1772198ACC3FC28195ABE923513B8799DC2C8；core/ndf.py 重载：126,019 对象 / 375 类 / 1,996 属性 / 30,362 字符串 / 16,219 翻译。只读扫描在 %TEMP% 脚本完成，未写回 NDF。",
+    "类与声明：class id 116；全库实例 2 个：#34548、#43430。只声明 3 个属性：ControllerName(prop 659)、DeploymentDuration(660)、WithdrawalDuration(661)，全库没有第 4 个。",
+    "实例全值：#34548 {ControllerName='CommandManagerController', DeploymentDuration=0.20000000298023224, WithdrawalDuration=0.20000000298023224}；#43430 {ControllerName='CommandManagerController'}。两个对象无其它属性（没有 ClassNameForDebug/_ShortDatabaseName）。",
+    "全库递归 ObjectReference 扫描（含 List/Map/MapList）：指向 #34548 的入边只有 1 条（TModuleSelector #21002.Default）；指向 #43430 的只有 1 条（#30527.Default）。两个 selector 的入边分别为 152/11 条，全部来自 TUniteAuSolDescriptor.Modules 的 CommandManager 槽；无其它路径/类。",
+    "所有 ControllerName='CommandManagerController' 的 TModuleSelector 恰好 2 个：#21002、#30527；它们只写 ControllerName/Selection/Default（无 InitStage、无 _ShortDatabaseName）。两者 Selection=[#34410]、Default 分别 #34548/#43430。过滤器 #34410 只写 Condition=#47305（无 Descriptor）；#47305=TModuleSelectorCondition_OR{ A:#47302, B:#47303 }；#47302=ParamEquals_Integer{ParamId=11, ParamValue=1}；#47303=ParamEquals_Integer{ParamId=11, ParamValue=2}。",
+    "#34410 被 3,741 个 TModuleSelector.Selection 引用；#47305 只被 #34410 引用；#47303 全库 2,231 次引用（2,229 filter.Condition + OR 的 B + AND 的 A），#47302 19 次。共享过滤器/条件不能改。",
+    "覆盖：Modules 含 key='CommandManager' 的对象恰好 163 个，全部 TUniteAuSolDescriptor（无 TUniteDescriptor 公司/FOB、无其它类）；每单位恰 1 条；163 个不同单位；全部值为 selector（无直挂到描述符）。按 descriptor：#34548=152，#43430=11。",
+    "类别（UnitMovingType）：1 步兵 23；3 轻轮 35；5 履带 35；6 直升机 16；7 两栖轮 16；8 两栖履带 27；9 舰 11（合计 163）。全部 Factory 3=152（陆/空）或 Factory 12=11（舰）；覆盖 23 个 MotherCountry。占全部 2,204 个 TUniteAuSolDescriptor 的 7.4%。",
+    "模块表位置：CommandManager 槽在 0 基 18 的有 23 个、19 的 69 个、20 的 71 个；这些单位 Modules 有 25–27 条（25:78, 26:75, 27:10）。槽 key 恒为 CommandManager，下标不固定。",
+    "配对：163 个带 CommandManager 的 Unit_<X> 后缀集合 == 163 个 Label.IsCommandementUnit=True 的 Company_<X> 后缀集合（163/163，两向都无缺无多）。全库 2,227 个 Company_* 都有 Label；2,195 个不同 Label selector/descriptor；`IsCommandementUnit` 全库只出现 163 次且全为 True。这 163 家指挥公司的 Label selector 和 descriptor 各自唯一（没有共享）。",
+    "同现审计：TUniteAuSolDescriptor 中 Flags.InitialFlagSet 含 108 的集合 == CommandManager 集合（163/163）；四套 Flags：113 车 [24,43,10,22,41,50,53,57,108]、23 步兵 追加 [42,14]、16 直升机 [..,99,100,107]、11 舰 [..,55,110,21]；四套都含 108。Position Default.MustUpdateZoneIndice=True 也恰好覆盖同一批 163 单位，经 6 个共享 Position 描述符 [#34539,#34965,#34910,#36053,#43423,#43939]（集合相等，其余 2,041 个 AuSol 均不设）。",
+    "同名字段只出现在两个类：class_schema_all.json 的 375 类中，DeploymentDuration/WithdrawalDuration 只有 TCommandManagerModuleDescriptor 与 TModuleModernWarfareSupplyDescriptor 声明。Supply 18 个对象里 15 个写 0.2/0.2，3 个两个都不写（#43489、#43508、#47203）；本类是有时长写 0.2、无时长不写，两字段始终成对。",
+    "社区文档：WGRD Mod Toolkit `parameters/units.md` L93–101 把 Command unit (`IsCommandementUnit`) 记为 'Command-unit capability'、Deploy / withdraw (`DeploymentDuration`, `WithdrawalDuration`) 记为 'Timing inputs for the selected behavior'；L79–91 士气公式含 `nearbyQualifyingUnits * BonusUniteCommandement`。`decks.md` 查过（无这两个字段/CommandManager 条目）。",
+    "次旁证：全库 50 个 TMacroActionDescriptor_Capture 中 9 个写 CommandUnitStayStill=True（#121122/#121132/#121135/#121137/#121145/#121146/#121147/#121157/#121170），字段名直译“指挥单位保持静止”，与社区“CV 静止才能占区”相符；但它与本类无静态引用关系，不能证明门控。",
+    "rd_mod：`development/docs/DATA_MODEL.md` L107/L230 把 CommandManager 列为指挥（HQ/指挥车）且“能力=模块是否存在”；`modern data/TAXONOMY.md` L49、`PRICE_MODEL.md` L83–86、`README.md` L34 的 mod 计划是给巡洋/驱逐/护卫舰加 CommandManager 成为指挥舰；`development/docs/AIR_COMMAND.md` L32 有实机记录：指挥车占 JULIETT 后提示 Naval Corridor secured，NAV 购买入口开放。",
+    "EXE 只读证据：WarGame3.exe（30,103,040 B，SHA-256 FE70E785B8961A4F579F49111D3F319863ACE0170395471C984591B50482ECDE）含 `CommandManagerControllerName` @VA 0x19a6a64（xref 0xa84423）、`CommandManagerModuleName` @VA 0x19ad420（xref 0xb1d50b）、描述符类名串 @VA 0x19bad30（xref 0xbc5893）、`DeploymentDuration` @0x19bad50（xref 0xbca3eb / 0xce8e5d）、`WithdrawalDuration` @0x19bad64（xref 0xbca404 / 0xce8e76）、`IsCommandementUnit` @0x19bcf5c（xref 0xc05278）。RTTI：`TCommandManagerModuleDescriptor` 与运行时 `TCommandManagerModule`（re_rtti.txt:8070–8071；re_xrefs.pkl 的 xref 两处均为属性名登记样式）。未找到直接“读取后转 float 使用”的运行时消费者；两处 xref 均不证明字段行为。",
+    "旧档案互证：`archive/shelved/bigmek_data/schema/Unit_M1_Abrams_Tuto_full.json` L3880–3909 / L1548–1571 显示教程单位 Unit_M1_Abrams_Tuto 的 Modules[20].value.Default 就是 #34548（同 3 字段）；#34548 位于 0x54… 共 152 个单位的共用链。",
+    "社区（外部，仅辅助理解 CV 玩法，非字段证据）：SteamSolo《[2024 Meta and Beyond] An Updated Guide to Unspec Deckbuilding》称 CV 'capture zones'，出生区要有 CV 才可增援、conquest 得 command points、destruction 增收入；Wargame Fandom Wiki 'Zones' 与 wikiwiki.jp ユニット解説 的搜索摘要称需静止 Command Unit 才能占区（全文 fetch 超时/403）。这些说玩法，不证明就是本模块消费。"
+  ],
+  "sources": [
+    "docs/modules/DEEP_PLAN.md §2（深度档案字段规格）；§2 验收标准",
+    "docs/modules/06-misc.md L118–135（旧浅层 TCommandManager 节；本轮重算其数字并修正/补充）",
+    "docs/modules/00-overview.md L85（旧 P0 '删 CommandManager' 实验）",
+    "docs/UNIT_AUTHORING_GUIDE.md §3.2（Modules 25 槽 / selector 结构）、§4.8（草稿不能导出 NDF）",
+    "docs/NDF_DATA_GRAMMAR.md §4.2–4.3（Modules、TModuleSelector / TModuleSelectorFilter、163 CommandManager；L258）",
+    "docs/UNIT_SCHEMA.md L473（2 实例 / 3 属性；类速查）",
+    "docs/modules/deep/TModuleSelector.md（selector/filter 全库统计、#34410/#34407/#81169/#81171、P11 语义开放）",
+    "docs/modules/deep/TCompanyUnitModuleDescriptor.md（163/163 配对、Label→IsCommandementUnit=163、公司 Label 共享统计）",
+    "docs/modules/deep/TFlagsModuleDescriptor.md（108↔CommandManager 163；四套 Flags；T7 flag108 实验）",
+    "docs/modules/deep/TPositionModuleDescriptor.md（MUZI 6 个 Position=163 指挥单位；TP-T5）",
+    "archive/research/WGRD-Mod-Toolkit-src/Mod-SDK-Public/src/content/docs/parameters/units.md L79–101（'Command unit (IsCommandementUnit)'、'Deploy / withdraw ... Timing inputs for the selected behavior'、士气公式 BonusUniteCommandement）",
+    "archive/research/WGRD-Mod-Toolkit-src/Mod-SDK-Public/src/content/docs/parameters/decks.md（查过：仅卡组预算/解锁，无 CommandManager/DeploymentDuration 条目）",
+    "archive/research/rd_mod-src/development/docs/DATA_MODEL.md L107、L230、L343（CommandManager = 指挥 HQ；能力=模块是否存在）",
+    "archive/research/rd_mod-src/modern data/TAXONOMY.md L39–49、PRICE_MODEL.md L83–86、README.md L34、notes/decisions.md L27（给舰加 CommandManager 的 mod 计划）",
+    "archive/research/rd_mod-src/development/docs/AIR_COMMAND.md L32（实机：指挥车占 JULIETT 后开放 NAV 购买）",
+    "archive/shelved/reverse_engineering/re_rtti.txt L8060–8071；archive/shelved/reverse_engineering/re_xrefs.pkl；WarGame3.exe 只读字符串/交叉引用扫描（本次）",
+    "archive/shelved/bigmek_data/schema/Unit_M1_Abrams_Tuto_full.json L1548–1571、L3880–3909（旧完整转储中的 #34548 链）",
+    "https://steamsolo.com/guide/2024-meta-and-beyond-an-updated-guide-to-unspec-deckbuilding-wargame-red-dragon/（SteamSolo 社区指南：CV 占区/指挥点/增援/收入）",
+    "https://wargame.fandom.com/wiki/Zones（Wargame Wiki 'Zones'：静止 Command Unit 占区；搜索摘要，全文 fetch 超时）",
+    "https://wikiwiki.jp/wargame-rd/%E3%83%A6%E3%83%8B%E3%83%83%E3%83%88%E8%A7%A3%E8%AA%AC（wikiwiki.jp ユニット解説：コマンドユニット/CV 占区；搜索摘要，HTTP 403）"
+  ],
+  "tests": [
+    {
+      "id": "CMD-T1-remove-commandmanager-keep-label",
+      "status": "not_run",
+      "priority": "P0",
+      "what": "克隆 Unit_2eme_REP #18648 + 其 Company_2eme_REP（以及必要私有模块）；在克隆单位 Modules 中只删 `CommandManager` 这一条，保留 Company Label.IsCommandementUnit=True、Flags 108、Position MUZI=True；另留完整克隆作对照。实战部署，静止站入白区：看 ★/HQ 图标、能否占区（颜色/中立）、指挥点/增援/收入是否变化、敌我占区是否仍把它当 CV。判定“模块存在”本身是不是必要条件，以及仅剩 Label 标记时表现。",
+      "result": "未运行（not_run）；本轮只读数据+EXE 文档，不启动游戏、不改 NDF。"
+    },
+    {
+      "id": "CMD-T2-toggle-label-only",
+      "status": "not_run",
+      "priority": "P0",
+      "what": "克隆 Unit_2eme_REP #18648 + 公司，克隆其 Label selector + Default `TWargameLabelModuleDescriptor` 并把 IsCommandementUnit 由 True 改为 False（其余 CommandManager 模块、Flags 108、Position MUZI 保持）；对照原版。观察 ★ 图标、占区、指挥点/收入、增援。反例同时在 T-34 克隆的 (clone) Label 上设 IsCommandementUnit=True（不加 CommandManager，参照 CU-T6 C），观察是否单独给资格。",
+      "result": "未运行（not_run）。"
+    },
+    {
+      "id": "CMD-T3-add-full-command-suite-to-t34",
+      "status": "not_run",
+      "priority": "P0",
+      "what": "克隆 Unit_T34_85M #19914 + Company_T34_85M，做 4 组递进：A 只加 `CommandManager`（clone #21002→clone #34548；可先 clone 自己的 selector/filter）；B A + 克隆公司 Label 设 IsCommandementUnit=True；C B + clone Flags 追加 108；D C + clone Position 设 MustUpdateZoneIndice=True（并考虑 Factory=3 放 Logistics 页）。各组和对照组进遭遇战，检查 ★/HQ 图标、占区、指挥点/增援/收入：定位最低充分集合及有无 UI/崩溃。",
+      "result": "未运行（not_run）。"
+    },
+    {
+      "id": "CMD-T4-deployment-duration",
+      "status": "not_run",
+      "priority": "P1",
+      "what": "clone #21002 与 #34548，改 DeploymentDuration 0.2→2.0（只改这一字段；WithdrawalDuration 保持 0.2），挂到克隆的 Unit_2eme_REP；对照原版。记录所有可能被这个“计时输入”影响的时间差：部署阶段放置/完成、空投/下运输工具后的可行动时间、进入白区到占区开始/宣布的时间、指挥点/增援第一次可用时间、被放入运输/脱离时的延迟。逐项计时（视频/日志）找出 2.0s 的差异；若没有，改 0.2→0 或删除字段再对照。",
+      "result": "未运行（not_run）。"
+    },
+    {
+      "id": "CMD-T5-withdrawal-duration",
+      "status": "not_run",
+      "priority": "P1",
+      "what": "同 CMD-T4，但只改 WithdrawalDuration 0.2→2.0：在克隆的 Unit_2eme_REP 上寻找撤回/退出相关行为（离开白区时占区失效/中立的时间、撤回命令、上运输/离开战场、指挥点停止计时等）是否延迟 2.0s；对照原版。",
+      "result": "未运行（not_run）。"
+    },
+    {
+      "id": "CMD-T6-missing-vs-explicit-duration",
+      "status": "not_run",
+      "priority": "P1",
+      "what": "A 克隆 #43430（舰模板，仅 ControllerName）+ 克隆 #30527 给 Unit_Fremantle 的克隆，给新 descriptor 写 DeploymentDuration=WithdrawalDuration=0.2；B 克隆 #34548 并删除这两个字段，给 Unit_2eme_REP 克隆用。对比原版（舰不写 / 陆写 0.2）在 CMD-T4/T5 观察点上的时序，判断“不写”是否等于某个默认（是否 0.2s、0 或其它）。",
+      "result": "未运行（not_run）。"
+    },
+    {
+      "id": "CMD-T7-controller-name-mismatch",
+      "status": "not_run",
+      "priority": "P2",
+      "what": "克隆 #21002→#34548 链，把 clone descriptor 的 ControllerName 改为 `CommandManagerControllerX`（保留 selector 旧名），另组同时改 selector.ControllerName。给克隆 Unit_2eme_REP 挂上，看是否加载失败、静默无效果、或仍如常指挥；验证 ControllerName 只是分派键且必须两侧一致。",
+      "result": "未运行（not_run）。"
+    },
+    {
+      "id": "CMD-T8-flags108-muzi-ablation",
+      "status": "not_run",
+      "priority": "P2",
+      "what": "在已带 CommandManager + Label.IsCommandementUnit 的 Unit_2eme_REP 克隆上：A 克隆 Flags 删 108（其余不变）；B 克隆 Position 把 MustUpdateZoneIndice 设 False；C 只加 108 到普通 T-34 的 Flags（无 CommandManager，参照 TFlags T7）；分别观察占区/占区索引/★/指挥点/增援/收入是否变。判定 Flags 108 与 MUZI 是否只是伴随数据还是实际消费标记。",
+      "result": "未运行（not_run）。"
+    }
+  ],
+  "open_questions": [
+    "DeploymentDuration / WithdrawalDuration 的精确语义：Toolkit 只有 'Timing inputs for the selected behavior'。是什么“selected behavior”（部署阶段？进入战场？下运输工具？占区开始/占位？撤回/退出命令？），数值单位是否秒，0.2 是否就是 0.2s，缺省值是多少，为什么 11 艘舰不写而 152 个陆/空单位写 0.2？",
+    "指挥资格的必要/充分条件：CommandManager 模块、公司 Label.IsCommandementUnit、Flags 108、Position.MustUpdateZoneIndice 原版 163/163 完全同现。删/加其中一项而保留其余，是否仍可占区、产生指挥点/收入、收到增援、显示 ★？哪个字段是引擎真正门控、哪个只是 UI 标签？（tests CMD-T1/T2/T3/T8）",
+    "指挥点、增援收入、占区速率、指挥范围/士气光环的数值都不在本类（类内没有字段）。它们在哪张表/哪个地图 AddOn 或引擎常量里？TModernWarfareCommandPointGenerationHelper、TGameDesignAddOn_CommandPoints、TGameDesignAddOn_StartingCommandUnit、TMacroActionDescriptor_Capture.CommandUnitStayStill 与本模块有无直接读取关系？",
+    "TModernWarfareTestMoralRollRule.BonusUniteCommandement（8 条规则，值 1.0 等）是否只对带 CommandManager 的邻近单位生效（即它是不是指挥光环的数值）？本类没有半径字段，如何决定范围？",
+    "ParamId=11 的 1/2 语义仍未钉死。两个 CommandManager selector 都用 OR(1,2)（#34410）且没有 Descriptor 覆盖；如果 Selection 的语义是门控而非 fallback，是否存在不激活的上下文？#34410 还被 3,741 个 selector 共用。",
+    "社区 rd_mod 计划只写“加 CommandManager”即可成指挥舰；原版却同时有 Label.IsCommandementUnit=True、Flags 108、MUZI。只加模块是否足够？mod 作者是否实际还同步了 Label/Flags，文档没写。",
+    "ControllerName 的注册与失配行为：改成别的 controller 名或拼错，会加载失败、静默无命令，还是崩溃？引擎中 TControllerNamesManager/TModuleNamesManager 注册了名字（字符串存在、有 xref），但具体匹配失败后果未测。",
+    "两个 descriptor 都没有 ClassNameForDebug/_ShortDatabaseName；这对编辑器/导出工具是不是问题？对象 id 是否会随 build 变化（本档基于 Build 131544）？",
+    "同名字段 DeploymentDuration/WithdrawalDuration 也在 TModuleModernWarfareSupplyDescriptor 成对出现（15/18=0.2、3 个不写）。它是否复用同一引擎计时逻辑（补给/指挥共用的 deploy/withdraw 状态）？",
+    "11 艘没有时长的舰（Fremantle/Hatsuyuki/Kongo/Lafayette/Najin/OHP/Sovremenny/Type051_Luda/Type053HT_Jianghu_III/Type21_Frigate/Udaloy_II）默认用什么时长？是否有意让舰船走另一分支？",
+    "RTTI 有 TCommandManagerModule 但无方法签名；没有定位到直接读取这两个字段的 C++ 消费者（EXE 的 xref 仅到属性名登记/字符串）。若要钉死行为，需要动态调试或受控实验。"
+  ],
+  "dossier_author": "deep-commandmanager",
+  "updated": "2026-12-21",
+  "instances": [
+    {
+      "id": 34548,
+      "class": "TCommandManagerModuleDescriptor",
+      "props": {
+        "ControllerName": "CommandManagerController",
+        "DeploymentDuration": 0.20000000298023224,
+        "WithdrawalDuration": 0.20000000298023224
+      },
+      "incoming_default_from": 21002,
+      "selector_holders": 152,
+      "covered_moving_types": {
+        "3": 35,
+        "5": 35,
+        "8": 27,
+        "1": 23,
+        "7": 16,
+        "6": 16
+      },
+      "factory_counts": {
+        "3": 152
+      },
+      "note": "陆/空指挥模板：152 个单位经 selector #21002 共用。"
+    },
+    {
+      "id": 43430,
+      "class": "TCommandManagerModuleDescriptor",
+      "props": {
+        "ControllerName": "CommandManagerController"
+      },
+      "incoming_default_from": 30527,
+      "selector_holders": 11,
+      "covered_moving_types": {
+        "9": 11
+      },
+      "factory_counts": {
+        "12": 11
+      },
+      "note": "舰艇模板：11 艘经 selector #30527；不写两个时长。"
+    }
+  ],
+  "selector_chain": {
+    "selectors": [
+      {
+        "id": 21002,
+        "ControllerName": "CommandManagerController",
+        "Selection": [
+          34410
+        ],
+        "Default": 34548,
+        "units": 152
+      },
+      {
+        "id": 30527,
+        "ControllerName": "CommandManagerController",
+        "Selection": [
+          34410
+        ],
+        "Default": 43430,
+        "units": 11
+      }
+    ],
+    "filter": {
+      "id": 34410,
+      "Condition": 47305,
+      "Descriptor": null,
+      "fields": [
+        "Condition"
+      ],
+      "referenced_by_selectors": 3741
+    },
+    "condition": {
+      "id": 47305,
+      "class": "TModuleSelectorCondition_OR",
+      "A": 47302,
+      "B": 47303
+    },
+    "condition_a": {
+      "id": 47302,
+      "class": "TModuleSelectorCondition_ParamEquals_Integer",
+      "ParamId": 11,
+      "ParamValue": 1
+    },
+    "condition_b": {
+      "id": 47303,
+      "class": "TModuleSelectorCondition_ParamEquals_Integer",
+      "ParamId": 11,
+      "ParamValue": 2
+    },
+    "note": "两个 selector 完整字段只有 ControllerName/Selection/Default；没有 _ShortDatabaseName/InitStage/top。"
+  },
+  "coverage": {
+    "total_units": 163,
+    "unit_class": "TUniteAuSolDescriptor",
+    "of_all_a_sol_units": "163/2204 = 7.4%",
+    "by_descriptor": {
+      "34548": 152,
+      "43430": 11
+    },
+    "by_selector": {
+      "21002": 152,
+      "30527": 11
+    },
+    "by_moving_type": {
+      "1": {
+        "label": "infantry",
+        "count": 23,
+        "descriptor": 34548,
+        "factory": 3
+      },
+      "3": {
+        "label": "wheeled light",
+        "count": 35,
+        "descriptor": 34548,
+        "factory": 3
+      },
+      "5": {
+        "label": "tracked",
+        "count": 35,
+        "descriptor": 34548,
+        "factory": 3
+      },
+      "6": {
+        "label": "helicopter",
+        "count": 16,
+        "descriptor": 34548,
+        "factory": 3
+      },
+      "7": {
+        "label": "amphibious wheeled",
+        "count": 16,
+        "descriptor": 34548,
+        "factory": 3
+      },
+      "8": {
+        "label": "amphibious tracked",
+        "count": 27,
+        "descriptor": 34548,
+        "factory": 3
+      },
+      "9": {
+        "label": "ship",
+        "count": 11,
+        "descriptor": 43430,
+        "factory": 12
+      }
+    },
+    "unit_names_by_moving_type": {
+      "1": [
+        "Unit_2eme_REP",
+        "Unit_ANZ_CMD_Squad",
+        "Unit_CAN_CMD_squad",
+        "Unit_CHI_CMD_squad",
+        "Unit_CMD_Squad_SA",
+        "Unit_CZ_CMD_squad",
+        "Unit_DK_CMD_squad",
+        "Unit_Hapak",
+        "Unit_ITA_CMD_squad",
+        "Unit_JAP_CMD_squad",
+        "Unit_Komandno_odeljenje",
+        "Unit_Komentojoukkue",
+        "Unit_NK_CMD_squad",
+        "Unit_NOR_CMD_squad",
+        "Unit_POL_CMD_squad",
+        "Unit_RDA_CMD_squad",
+        "Unit_RFA_CMD_squad",
+        "Unit_ROK_CMD_squad",
+        "Unit_SWE_CMD_squad",
+        "Unit_Staf_Eenheid_NL",
+        "Unit_UK_CMD_squad",
+        "Unit_URSS_CMD_squad",
+        "Unit_US_CMD_squad"
+      ],
+      "3": [
+        "Unit_AR76_CMD_ITA",
+        "Unit_BRDM2U_Tuto",
+        "Unit_BTR40_Pikud",
+        "Unit_Buffel_CMD_SA",
+        "Unit_CAN_Iltis_CP",
+        "Unit_CMD_BJ212_CHI",
+        "Unit_CMD_KM_111_ROK",
+        "Unit_CMD_Type_82_CCV_JAP",
+        "Unit_CMD_UAZ_469_NK",
+        "Unit_Casspir_Command_SA",
+        "Unit_Fuhrungs_UAZ",
+        "Unit_GAZ_69_KOPA",
+        "Unit_Iltis_Fukow",
+        "Unit_JAP_BDX10_HQ",
+        "Unit_Kyu_JAP",
+        "Unit_Land_Rover_S3",
+        "Unit_Land_Rover_S3_UK",
+        "Unit_M1025_Humvee",
+        "Unit_M151A1_CP",
+        "Unit_M325_Pikud",
+        "Unit_M38A1CND3",
+        "Unit_MRC108",
+        "Unit_P4_PC_FR",
+        "Unit_Ratel_CMD_SA",
+        "Unit_Rover_CP_ANZ",
+        "Unit_Rover_CP_SA",
+        "Unit_Rover_Cmd_NL",
+        "Unit_Saxon_CP_UK",
+        "Unit_Stabstgb_1313",
+        "Unit_UAZ_469B",
+        "Unit_XA_186NO_KPV",
+        "Unit_YP408_PWCO_NL",
+        "Unit_Zastava_MKSk",
+        "Unit_cz_UAZ_469B",
+        "Unit_pol_UAZ_469B"
+      ],
+      "5": [
+        "Unit_Achzarit_Pikud",
+        "Unit_CMD_AMX30B",
+        "Unit_CMD_Centurion_5_2",
+        "Unit_CMD_Chieftain",
+        "Unit_CMD_Chonma_ho_NK",
+        "Unit_CMD_Leo_C1",
+        "Unit_CMD_Leopard_2",
+        "Unit_CMD_M48A3_ROK",
+        "Unit_CMD_M48A5_NOR",
+        "Unit_CMD_M60A1",
+        "Unit_CMD_T55",
+        "Unit_CMD_T72",
+        "Unit_CMD_T72_RDA",
+        "Unit_CMD_T80UK",
+        "Unit_CMD_Type_69_IIB_CHI",
+        "Unit_CMD_Type_74_JAP",
+        "Unit_CMD_cz_T55",
+        "Unit_FV105_Sultan",
+        "Unit_FV511_Warrior_CP_UK",
+        "Unit_LEOPARD_1A2_CMD_ITA",
+        "Unit_Leopard1_Cmd_NL",
+        "Unit_Leopard_1_A3",
+        "Unit_Leopard_AS1_1982_ANZ",
+        "Unit_M1_Abrams_Tuto",
+        "Unit_M84AK",
+        "Unit_Merkava_I_Pikud",
+        "Unit_Olifant_Mk1_CMD_SA",
+        "Unit_Stripbv_90",
+        "Unit_T55AK",
+        "Unit_T55_KOPA",
+        "Unit_T72M1D",
+        "Unit_T72M1K_CZ",
+        "Unit_T72_KOPA",
+        "Unit_Type_74",
+        "Unit_VBK_M60PK"
+      ],
+      "6": [
+        "Unit_Alouette_III_CMD_SA",
+        "Unit_CMD_Lynx_AH1",
+        "Unit_HK41_Komandni",
+        "Unit_MI2D_NK",
+        "Unit_MI2D_Przetacznik",
+        "Unit_MI_4AVPK",
+        "Unit_MI_4_CZ_HQ",
+        "Unit_MI_4_HQ_CHI",
+        "Unit_MI_4_KOPA",
+        "Unit_OH58D_Kiowa",
+        "Unit_SA_330B_Puma",
+        "Unit_Sayfan_Pikud",
+        "Unit_UH14_Cmd_NL",
+        "Unit_UH1A",
+        "Unit_UH1A_ROK",
+        "Unit_UH_1H_CMD_ITA"
+      ],
+      "7": [
+        "Unit_ASLAV_C",
+        "Unit_AVGP_Grizzly_HQ",
+        "Unit_BRDM2U",
+        "Unit_BTR70_obr_1982",
+        "Unit_BY5020TSL_CHI",
+        "Unit_FIAT_6614_CMD_ITA",
+        "Unit_Fuchs_Fufu_RFA",
+        "Unit_KOT_BRDM2U",
+        "Unit_LAV_C2_US",
+        "Unit_RFA_Fufu",
+        "Unit_SKOT1",
+        "Unit_SPW_60",
+        "Unit_VAB_PC",
+        "Unit_VSOT64A",
+        "Unit_XA180_KOPA",
+        "Unit_cz_SKOT1"
+      ],
+      "8": [
+        "Unit_BMD1K_URSS",
+        "Unit_BMD2K_URSS",
+        "Unit_BMP1K_KOPA",
+        "Unit_BMP1_Sp2",
+        "Unit_BTR_50YVI",
+        "Unit_BVP1K",
+        "Unit_CMD_APC_NK",
+        "Unit_CMD_K277_ROK",
+        "Unit_CMD_KM113A1_CP_ROK",
+        "Unit_CMD_Strv_103B",
+        "Unit_CMD_Type_73_JAP",
+        "Unit_LVTC_7_ITA",
+        "Unit_M113A1_CP",
+        "Unit_M114A1",
+        "Unit_M577",
+        "Unit_M577A1_ANZ",
+        "Unit_M577A2_ITA",
+        "Unit_M577G",
+        "Unit_M577_kmdpvgn",
+        "Unit_Mugaf",
+        "Unit_SPW_50PU",
+        "Unit_SPZ_BMP2K",
+        "Unit_Stripbv_3021",
+        "Unit_TOPAS_R2M",
+        "Unit_WZ701_CHI",
+        "Unit_YPR765_PRCOC_NL",
+        "Unit_can_M577"
+      ],
+      "9": [
+        "Unit_Fremantle",
+        "Unit_Hatsuyuki",
+        "Unit_Kongo",
+        "Unit_Lafayette",
+        "Unit_Najin",
+        "Unit_Oliver_Hazard_Perry",
+        "Unit_Sovremenny",
+        "Unit_Type_051_Luda",
+        "Unit_Type_053HT_Jianghu_III",
+        "Unit_Type_21_Frigate",
+        "Unit_Udaloy_II"
+      ]
+    },
+    "factory_counts": {
+      "3": 152,
+      "12": 11
+    },
+    "distinct_mother_countries": 23,
+    "modules_list_entry_counts": {
+      "25": 78,
+      "26": 75,
+      "27": 10
+    },
+    "commandmanager_slot_index_0based": {
+      "18": 23,
+      "19": 69,
+      "20": 71
+    }
+  },
+  "pairing": {
+    "unit_side": "163 个 TUniteAuSolDescriptor，Modules 含 key=CommandManager",
+    "company_side": "163 个 Company_*（TUniteDescriptor）的 Label selector→Default TWargameLabelModuleDescriptor 中 IsCommandementUnit=True",
+    "suffix_rule": "Unit_<X> ↔ Company_<X>",
+    "unit_without_company": 0,
+    "company_true_without_unit": 0,
+    "all_companies": 2227,
+    "all_company_label_selectors": 2195,
+    "all_company_label_descriptors": 2195,
+    "isCommandementUnit_true_in_library": 163,
+    "command_company_label_selectors_unique": 163,
+    "command_company_label_descriptors_unique": 163,
+    "note": "IsCommandementUnit 全库仅 163 次且全 True；163 家指挥公司的 Label selector 与 descriptor 都各自唯一（不共享）。"
+  },
+  "co_occurrence": {
+    "flags_108": {
+      "units": 163,
+      "equals_commandmanager_set": true,
+      "note": "全部 TUniteAuSolDescriptor 中含 Flags.InitialFlagSet 108 的集合 == CommandManager 集合。"
+    },
+    "position_must_update_zone_indice": {
+      "units": 163,
+      "position_descriptors": 6,
+      "position_ids": [
+        34539,
+        34965,
+        34910,
+        36053,
+        43423,
+        43939
+      ],
+      "equals_commandmanager_set": true
+    },
+    "flag_sets": [
+      {
+        "moving_types": [
+          3,
+          5,
+          7,
+          8
+        ],
+        "count": 113,
+        "InitialFlagSet": [
+          24,
+          43,
+          10,
+          22,
+          41,
+          50,
+          53,
+          57,
+          108
+        ],
+        "template_flags_id": 21393,
+        "sample": [
+          "Unit_CMD_Chieftain",
+          "Unit_M1025_Humvee"
+        ]
+      },
+      {
+        "moving_type": 1,
+        "count": 23,
+        "InitialFlagSet": [
+          24,
+          43,
+          10,
+          22,
+          41,
+          42,
+          50,
+          53,
+          57,
+          14,
+          108
+        ],
+        "template_flags_id": 20991,
+        "sample": [
+          "Unit_2eme_REP"
+        ]
+      },
+      {
+        "moving_type": 6,
+        "count": 16,
+        "InitialFlagSet": [
+          24,
+          43,
+          10,
+          22,
+          41,
+          50,
+          53,
+          57,
+          99,
+          100,
+          107,
+          108
+        ],
+        "template_flags_id": 31041,
+        "sample": [
+          "Unit_OH58D_Kiowa"
+        ]
+      },
+      {
+        "moving_type": 9,
+        "count": 11,
+        "InitialFlagSet": [
+          24,
+          43,
+          10,
+          22,
+          41,
+          50,
+          53,
+          57,
+          55,
+          110,
+          21,
+          108
+        ],
+        "template_flags_id": 30519,
+        "sample": [
+          "Unit_Fremantle"
+        ]
+      }
+    ]
+  },
+  "related_fields_elsewhere": {
+    "classes_declaring_DeploymentDuration_or_WithdrawalDuration": [
+      "TCommandManagerModuleDescriptor",
+      "TModuleModernWarfareSupplyDescriptor"
+    ],
+    "supply_descriptor": {
+      "instances": 18,
+      "writes_both_0_2": 15,
+      "missing_both": [
+        43489,
+        43508,
+        47203
+      ],
+      "note": "Supply 的 18 个实例里 15 个写 0.2/0.2；3 个两个都不写，两字段总是成对。作为同名字段的旁证，不证明指挥的语义。"
+    }
+  },
+  "exe_evidence": [
+    "WarGame3.exe 30,103,040 B，SHA-256 FE70E785B8961A4F579F49111D3F319863ACE0170395471C984591B50482ECDE；只读扫描，未启动游戏。",
+    "ASCII `CommandManagerControllerName` @VA 0x19a6a64（xref 0xa84423）；`CommandManagerModuleName` @VA 0x19ad420（xref 0xb1d50b）——控制器/模块名注册存在。",
+    "RTTI：.?AVTCommandManagerModuleDescriptor@IA@Eugen@@ 与 .?AVTCommandManagerModule@IA@Eugen@@（re_rtti.txt:8070–8071；EXE 串偏移 0x1ad50a9 / 0x1ad50e1）。",
+    "属性名串：`TCommandManagerModuleDescriptor` @VA 0x19bad30（xref 0xbc5893）；`DeploymentDuration` @VA 0x19bad50（xref 0xbca3eb / 0xce8e5d）；`WithdrawalDuration` @VA 0x19bad64（xref 0xbca404 / 0xce8e76）；`IsCommandementUnit` @VA 0x19bcf5c（xref 0xc05278）。",
+    "两处 DeploymentDuration/WithdrawalDuration 的 xref 都是把属性名压栈（属性名登记样式）；未定位到把它取为 Float32 并消费的运行时函数。EXE 只能证明名字/类存在，不能证明字段语义。"
+  ]
+}

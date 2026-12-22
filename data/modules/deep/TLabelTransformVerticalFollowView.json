@@ -1,0 +1,410 @@
+{
+  "class": "TLabelTransformVerticalFollowView",
+  "title_zh": "标签变换·垂直跟随视图（3D 标签的竖直公告板朝向节点）",
+  "status": "needs_user",
+  "confidence": "确定",
+  "confidence_note": "实例数、属性、取值、入边/闭包、47 个全库实例（everything 1 + 地图 46）以及 EXE 的类注册/构造器/字段/vtable/apply/helper 均已只读复算与静态反汇编。Camera 已按 DEEP_ERRATA E-001 用 IMPR ReferenceTree 重解为 $/M3D/Scene/CameraPrincipale（不是旧档的 TRAN[3] DefaultWorld）。『竖直公告板 + 偏航』的视觉解释是静态公式推断，未启动游戏，所以 status=needs_test。",
+  "summary": "TLabelTransformVerticalFollowView 是 3D 浮动标签变换管线里的『竖直公告板』朝向节点：只声明 Camera 与 ZOrientation 两个字段。apply 用 Camera（IMPR slot 3 → $/M3D/Scene/CameraPrincipale，旧档的 TRAN[3] DefaultWorld 是误读）朝向矩阵的水平分量构造竖直基，再乘上由 ZOrientation（度）绕竖轴生成的偏航矩阵，最后覆盖标签 state 的第 0–2 行、保留平移行。everything 唯一实例 #113490 在 DebugIA 的 DebugLabelReferentiel.Transformations[0]（ZOrientation=-9.0）；另有 46 张地图的 mapconstante.ndfbin 各 1 个地图局部实例（只填 Camera，ZOrientation 缺省 0）。",
+  "what_it_does": "TLabelTransformVerticalFollowView 是 native 基类 TLabelTransformation（NDF 375 类中没有）的叶子子类，由 TLabelTransformationComposition.Transformations 按列表顺序调用（call [elem_vtable+0x28]）。apply 0xe66ee0 先调 helper 0xe67690：从 Camera 对象 +0x140/+0x150/+0x160 的 3×4 相机矩阵取列 c1=(A1,B1,C1)（下标 1）与 c2=(A2,B2,C2)（下标 2）；当 |c2.z|>0.9 且 c2.z>0 时把 c1 取负；令 n=normalize(c1.xy)，拼出基 B0（行 0=(-ny,nx,0,0)、行 1=(0,0,-1,0)、行 2=(-nx,-ny,0,0)、行 3=(0,0,0,1)）；再乘上 P=R_y(ZOrientation°)（0xe62cd0 在 vtable[7] 读取 +0x14，×π/180 后生成 P 并写到 +0x70..+0xaf），得最终方向基 P·B0 存到对象 +0x20..+0x5f（按全局 [0x1fddd68] 缓存在 +0x60）。apply 把该基的 0–2 行写进标签 state 的 0–2 行，state+0x30 的平移行原样保留。按静态公式：只保留相机 yaw 的竖直公告板（标签立直，行 1 恒为世界 −Z），ZOrientation 再叠加绕竖轴的度制偏航；不缩放、不平移、不参与文字或可见性。未实机验证。",
+  "how_to_use": "① 不是单位模块：Unit_T34_85M #19914 的前向闭包 295 对象与本类交集 0，core/deep_clone.py 的 CLONE_CLASSES 也不含它；不要从 /unit 的 Modules、TApparenceModelModuleDescriptor 或 Depiction 链找。按对象 id 进入唯一链：TWorldConstantes #115029.GfxTextDebugIA → TGfxDescriptorDebugLabel #113495.DebugLabelDescriptor → TDebugLabelDescriptor #113496.LabelReferentiel → TLabelTransformationComposition #113489 (DebugLabelReferentiel) → Transformations[0] → #113490。地图局部链：各 mapconstante.ndfbin 的 TCursorDrawerForStereo #61.Transformation → TLabelTransformationComposition #63 → Transformations[0] → #65（普通图，41 张；class_id 31）或 #64（战役图，5 张；class_id 30）。② 改 ZOrientation：备份后 clone #113489→g_dbg 与 #113490→g_vff，把 g_dbg.Transformations[0] 指向 g_vff，再把 #113496.LabelReferentiel 从 #113489 重指 g_dbg；改 g_vff.ZOrientation（-9.0 为原值；试 0 / ±15 / ±45 / ±90）。#113490 入度 1、不共享，原地改也只影响 DebugIA，但 clone 便于对照与恢复。③ Camera 保持 IMPR slot 3（$/M3D/Scene/CameraPrincipale）；不要按旧档写 TRAN[3] DefaultWorld，不要把 raw 整数当 TRAN 下标或对象 id。everything 的 IMPR 只有 slot 3 是真正的相机（205 是 IngameCameraMoverHelperProxy，93/228 是 CameraMover 管理器），没有可直接换的第二相机。④ 保持顺序：原 DebugIA 与地图链都把 VFF 放在 [0]；apply 无条件覆盖 state 0–2 行，若把它挪到 FakePerspective 或 ScaleAsInterface 之后会抹掉前序缩放。不要重排 Transformations。⑤ 地图的 46 个局部实例与 #113490 无关：改 #113490 不会改变地图 cursor 标签；地图类只声明 Camera，未写 ZOrientation（default 0），无法照 everything 那样设角度。⑥ 回归：只有 DebugIA 标签、以及对应地图的 TCursorDrawerForStereo 标签应变化；城市/山（FaceCam+PixelConstant）、RuseChrono（VerticalQuantizedOrientation）、反馈浮字（TModernWarfareLabelTransformation #113607）不走本类。同链的 #113494 ScaleAsInterface 被 Debug/City/Mountain 共用，测试时不要碰。",
+  "key_fields": [
+    {
+      "name": "Camera",
+      "type": "TransTableReference（raw 0x09 + 0xAAAAAAAA + u32 import slot；按 E-001 是 IMPR 引用，不是 TRAN 下标）",
+      "prop_id": 1444,
+      "offset": "0x10（EXE 字段注册 0xe65a40；helper 0xe67690 的 `mov eax,[ecx+0x10]`）",
+      "fill": "1/1（everything #113490）；全部 47 个实例（everything 1 + 地图 46）都填了它",
+      "meaning": "主相机句柄。raw slot 3 → IMPR[3]=`$/M3D/Scene/CameraPrincipale`，跨文件指向 pc\\ndf\\nonpatchable\\system3d\\scene.ndfbin 的 EXPR slot 1 → 对象 #1 `TCameraWithMover`（top=True；InitialDataRecord→#2 `TCameraDataRecordRTTI`：Position=(-1.01,-1.01,200000)、Direction=(0.70710677,0.70710677,0)、Up=(0,0,1)、Fov=0.785398、FrontClipping=1000、BackClipping=5000000、Aspect=1.0；运行时 mover 更新它）。helper 0xe67690 从该对象 +0x140/+0x150/+0x160 的 3×4 朝向矩阵取 c1、c2 列来算竖直基；不读 +0x18 等其它字段。",
+      "typical": "raw import slot 3（唯一值）；everything 全库 114 个名为 Camera 的字段（24 个类）全部是 slot 3；本类 47/47 都是 slot 3。schema/dict 里旧的显示样本 `TRAN DefaultWorld` 是 n.trans[3]='DefaultWorld' 的巧合误读。",
+      "edit_tip": "这是文件级 IMPR 引用：对象里只存 4 字节 slot，路径在 IMPR 树里；写回时必须保留 raw 形式（0x09+0xAAAAAAAA+slot）或让工具按 import 处理；`tran:3` / `TRAN[3] DefaultWorld` 的旧显示不可用于写 import（DEEP_ERRATA E-001 第 4 条）。不要写 @113490 或对象 id。换相机需要另一个已存在的 import slot（everything 里只有 slot 3 是 CameraPrincipale；0=DefaultWorld→TWorld3D、205=IngameCameraMoverHelperProxy 都不是相机）或改 IMPR 树，风险高。helper 无 NULL 检查：Camera 缺失/坏 slot → 读 [eax+0x140] 可能崩溃。调外观优先动 ZOrientation，不要先动 Camera。"
+    },
+    {
+      "name": "ZOrientation",
+      "type": "Float32",
+      "prop_id": 1445,
+      "offset": "0x14（EXE 字段注册 0xe65a40；0xe62cd0 的 `movss xmm0,[esi+0x14]`）",
+      "fill": "1/1（everything #113490）；46 个地图局部实例都没有该属性 → ctor 默认 0.0",
+      "meaning": "绕竖轴的偏航角，单位是度。vtable[7] 的 0xe62cd0 读取 +0x14，乘 [0x1964f04]=0.017453292（π/180），调用 0x541090（内部 0x531f80 求 sin/cos）生成 4×4 旋转 P（行 0=[cos,0,-sin,0]、行 1=[0,1,0,0]、行 2=[sin,0,cos,0]）并复制到 +0x70..+0xaf；helper 用 P×B0。P 是绕中间基 B0 本地 Y 的旋转，而 B0 行 1=(0,0,-1)=世界 −Z，所以效果就是绕世界竖轴 Z 的 yaw 偏移。-9.0 = 原值偏 −9°。",
+      "typical": "-9.0（everything #113490 唯一），是 47 个实例中唯一非缺省值；46 个地图实例缺省 0.0（ctor 的 `mov dword ptr [esi+0x14],0`）。",
+      "edit_tip": "只能写一个 Float32，单位度，不是弧度/像素/位置。建议一次只改一个值：0（对拍 -9 的基线）、±15、±45、±90；截图比较标签的偏航。正负方向（顺时针/逆时针）未实机确认。数值极大或 NaN 的行为未测。只有 everything 的 DebugIA 链引用 #113490（入度 1、非共享），地图实例读不到这个字段，别把 -9 当成全局默认值。"
+    }
+  ],
+  "relations": {
+    "references": [
+      "TLabelTransformationComposition（列表容器）：#113489 DebugLabelReferentiel.Transformations[0]；每个地图 mapconstante 的 #63.Transformations[0]。列表是有序的弱类型 ObjectReference 列表，native 类型为 TLabelTransformation 派生。",
+      "TLabelTransformation（native 父类，NDF 375 类中没有）；TLabelTransformVerticalFollowView 的 native 兄弟还有 FaceCam、VerticalQuantizedOrientation、PixelConstant、FakePerspective、PostTranslate、PostTranslateForArea、PreTranslate、ScaleAsInterface。",
+      "相机场景节点 `$/M3D/Scene/CameraPrincipale`（IMPR slot 3；scene.ndfbin #1 TCameraWithMover，top=True；InitialDataRecord→#2 TCameraDataRecordRTTI）。它不是 ObjectReference，不出现在 385,812 条 ObjectReference 边里；是文件级 import 引用。",
+      "TLabelTransformationComposition 的 5 个实例中只有 #113489（DebugIA）含本类；RuseChrono #18604、Reinforcement #18609、City #113590、Mountain #113602 都不含本类。所有 TLabelTransform* 9 类的实例数：FaceCam1、VerticalFollowView1(everything)、VerticalQuantizedOrientation1、PixelConstant1、FakePerspective1、PostTranslate3、PostTranslateForArea1、PreTranslate1、ScaleAsInterface1。",
+      "同族说明：TLabelTransformFaceCam #113591（apply 0xe66550）用 Camera 矩阵列 c0、−c1、−c2 写 state 0–2 行，是完整随相机（含俯仰）朝向；本类把行 1 固定为世界 −Z，只跟随 yaw。TLabelTransformVerticalQuantizedOrientation #18612（class 74）是 RuseChrono 链的量化朝向，NDF 字段为 Camera、IsLabelHorizontal、DynamicOrientationTimeConstante=4.0、DynamicOrientationHysteresisFactor≈1.4、DynamicOrientationAnimDuration=0.5（无 ZOrientation）；不要混。"
+    ],
+    "referenced_by": [
+      "everything（data/ndf/everything.ndfbin）恰 1 条 ObjectReference 入边：#113489 TLabelTransformationComposition.Transformations[0]（prop_id 408，列表长 5）。#113490 本身 top=False。",
+      "反向闭包（含自身）5 对象 / 5 类：#113490 TLabelTransformVerticalFollowView(top=False) ← #113489 TLabelTransformationComposition(top=True；入边来自 #113496.LabelReferentiel) ← #113496 TDebugLabelDescriptor(top=False；入边来自 #113495.DebugLabelDescriptor) ← #113495 TGfxDescriptorDebugLabel(top=True；入边来自 #115029.GfxTextDebugIA) ← #115029 TWorldConstantes(top=True；入边 0)。",
+      "TWorldConstantes #115029 的 5 个字段：HelperVisibility→#18559、GfxTextDebugIA→#113495、GfxTextStun→#113499、GfxTextCritic→#113485、GfxTextAdjustedArtilleryShot→#113479。",
+      "#113490 不是共享对象（入度 1）；同链的 #113494 ScaleAsInterface 入度 3（Debug/City/Mountain 三个 composition 共用），但它不是本类对象。TLabelTransformationComposition #113489 也只有 #113496 一个消费者。",
+      "地图局部：46 个 mapconstante.ndfbin 各 1 个本类对象（普通图 #65，class_id 31，41 张；战役图 #64，class_id 30，5 张），各由本图 #63 TLabelTransformationComposition.Transformations[0] 引用（列表 [VFF, FakePerspective]）；例：_2x2_port_wonsan 的 #61 TCursorDrawerForStereo(top=True).Transformation→#63。它们不引用 everything 的 #113490，也不来自 everything 的引用图。"
+    ],
+    "in_t34": "不可达。Unit_T34_85M #19914 的前向闭包共 295 个对象，与本类及 9 个 TLabelTransform* 的交集为 0；本类不是单位模块、不在 Modules、TApparenceModelModuleDescriptor 或 Depiction 链里，core/deep_clone.py 的 CLONE_CLASSES 也不含。全库 ObjectReference 入边只来自 label composition。"
+  },
+  "pitfalls": [
+    "不是单位模块：不要在 /unit 的 Modules 或 T-34 的 Depiction/Apparence 链里找；T-34 前向闭包 295 对象 ∩ 本类 = 0。",
+    "E-001（最重要）：Camera 的 raw 是 09 00 00 00 AA AA AA AA 03 00 00 00；slot 3 要按 IMPR 树解成 `$/M3D/Scene/CameraPrincipale`，不是 TRAN[3] DefaultWorld。旧深档（TLabelTransformationComposition、TLabelTransformFakePerspective、TLabelTransformPostTranslate、TDebugLabelDescriptor、TLabelTransformFaceCam 等）里的 Camera=TRAN[3] 说法都需按 E-001 重读；Scene2D 的 raw 192 同理是 IMPR[192]=`$/M3D/Scene/Scene_2D_Interface`，不是 Fx_Deplacement_Boat_Front。",
+    "严格 schema：本 NDF 类只声明 2 个属性（Camera、ZOrientation，prop 1444/1445），没有 _ShortDatabaseName、ClassNameForDebug、Translation、Scene2D、ScalePerAltitudeConstReso、ConstnessFactor。不要往 #113490 写别的类字段。",
+    "『唯一实例』只对 everything.ndfbin 成立：全库 12,093 个 ndfbin 扫描共 47 个本类对象——everything #113490 1 个 + 46 个 mapconstante 局部实例（41 个普通图 #65/class 31，5 个战役图 #64/class 30）。它们互相独立，改 #113490 不会影响地图 cursor 标签。",
+    "地图局部对象只有 Camera（没有 ZOrientation），因此走 ctor 默认 0.0；不要拿 -9.0 当默认值。地图的 class_id/属性 id/TRAN 下标与 everything 不同，不能把 everything 的 id 或 token 塞进地图文件。",
+    "顺序敏感：VFF 在 DebugIA 与地图链都是 Transformations[0]。apply 无条件覆写 state 的 0–2 行（方向基），保留第 3 行平移。把它放到 FakePerspective/ScaleAsInterface 之后会抹掉它们对 0–2 行的缩放；不要重排或按字母排序。",
+    "Camera 无 NULL 检查：helper 0xe67690 直接 `mov eax,[ecx+0x10]` 后读 `[eax+0x140]`。Camera 属性缺失/raw slot 指向无法解析的 import → 可能崩溃。",
+    "Camera 是文件级 IMPR slot；everything 的 114 个 Camera 字段（24 个类）全部集中用 slot 3。修改 import 槽含义会波及全库这些 Camera 字段；写回工具若把 `TRAN[n]` 当可写值会破坏引用树。",
+    "ZOrientation 是度（×π/180）不是弧度、不是像素；-9.0 是角位移，不是 -9 像素或 -9 m。缺省 default 是 0。",
+    "本类只做朝向：不缩放、不平移、不改文字/颜色/可见性。位置由 PostTranslate/PreTranslate 负责；大小由 FakePerspective/ScaleAsInterface 负责（它们在 VFF 之后才能生效）。",
+    "缓存：helper 用全局 [0x1fddd68] 与 this+0x60 比较，未变则直接复用 +0x20..+0x5f 的旧基；+0x60、+0x20..+0x5f 是运行时字段，不要写进 NDF。改 ZOrientation 后 P 的刷新依赖于 vtable[7] 0xe62cd0 被调用；离线 NDF 改值随加载生效，未知是否支持运行中热改。",
+    "native 还注册了第三个字段 IsLabelHorizontal（+0x18，byte，ctor 置 0；名串 0x19dde50），但 NDF 类没有声明它（No NDF value，全 47 个实例都没有）。apply/helper/0xe62cd0 都不读 +0x18；它只在字段注册（0xe65a40）出现，用途未知。不要认为可在编辑器里设它；它也不影响当前公式。",
+    "同链 #113494 ScaleAsInterface 是 Debug/City/Mountain 三个 composition 共用的（入度 3），做本类实验时不要顺手改它；若要证明『只影响 DebugIA』，别把共享对象 clone 反指。",
+    "Camera 的阈值分支：helper 在 `|c2.z|>0.9 且 c2.z>0` 时把 c1 取负；如果 c1.xy=(0,0) 会除以零得到 NaN；阈值/退化镜头（顶视、正仰视、roll）行为未测。",
+    "所有视觉/数值判断未实机：status=needs_test。测试前备份 everything.ndfbin；先 clone composition+叶子再重指单个 LabelReferentiel。",
+    "不要把 TLabelTransformVerticalFollowView 与 TLabelTransformVerticalFollowCam（native-only 类，vtable 0x19ddab8，对象 0x1c 字节，无 NDF 类/实例）或 TLabelTransformVerticalQuantizedOrientation（#18612，RuseChrono 用）混淆。"
+  ],
+  "evidence": [
+    "data/ndf/everything.ndfbin（1,578,004 B；SHA-256 6B829A65C485346A03117F9074B1772198ACC3FC28195ABE923513B8799DC2C8；375 类 / 126,019 对象 / 1,996 属性 / 30,362 字符串 / 16,219 TRAN / 30,258 top）：TLabelTransformVerticalFollowView 类索引 243，恰 1 个实例 #113490（top=False，对象偏移 17275356），2 个属性 1444 Camera、1445 ZOrientation，均填充。Camera raw = 09 00 00 00 AA AA AA AA 03 00 00 00（import slot 3），ZOrientation raw = 00 00 10 c1 = -9.0f。",
+    "data/reports/schema_reference.json L22032 起：objects=1；props Camera(TransTableReference, used=1, total=1, fill=1.0, samples ['TRAN DefaultWorld']) 与 ZOrientation(Float32, 1/1, -9.0)；docs/UNIT_SCHEMA.md L553 行 `TLabelTransformVerticalFollowView | 1 | 2 | Camera, ZOrientation`；docs/ndf_dict.html 同。schema_reference 是按类名索引的派生报告，sample 的 TRAN 名是 E-001 的旧显示，不代表真实语义。",
+    "IMPR 复算：everything `IMPR` 段 328 个 slot；slot 3 = `$/M3D/Scene/CameraPrincipale`；TRAN 表 `n.trans[3]` 恰为 'DefaultWorld'（这造成旧误读）。全库 114 个名为 Camera 的字段（24 个类）全部 raw slot 3，且 everything 中 raw=3 的 0xAAAAAAAA 字段全部名为 Camera（114/114）。",
+    "全库导入/导出扫描（12,093 个 ndfbin）：`CameraPrincipale` 的导出在 `pc\\ndf\\nonpatchable\\system3d\\scene.ndfbin` 的 EXPR slot 1；该 slot 的对象 #1 = TCameraWithMover（top=True；字段 InitialDataRecord→#2、LockMoveCommandName='Camera::Stop'、UnlockMoveCommandName='Camera::Unlock'）。#2 = TCameraDataRecordRTTI：Position=(-1.0099999904632568,-1.0099999904632568,200000.0)、Direction=(0.7071067690849304,0.7071067690849304,0.0)、Up=(0.0,0.0,1.0)、Fov=0.7853982448577881、FrontClipping=1000.0、BackClipping=5000000.0、Aspect=1.0、Isometrique 未写。",
+    "引用图（126,019 对象，385,812 条 ObjectReference，含 List/MapList/Map 的 key+value）：#113490 入边恰 1 条 = #113489.Transformations[0]；#113490 的 ObjectReference 出边 0、前向闭包 1 个对象；反向闭包 5 个对象 / 5 个类（#113490,#113489,#113496,#113495,#115029）。#113489 入边仅 #113496.LabelReferentiel；#113496 入边仅 #113495.DebugLabelDescriptor；#113495 入边仅 #115029.GfxTextDebugIA；#115029 入边 0。",
+    "全库 ndfbin 扫描（12,093 文件、约 20.8 MB）：TLabelTransformVerticalFollowView 在 47 个文件中各 1 个实例：everything #113490（class_id 243，2 字段：Camera+ZOrientation）；41 个普通地图 mapconstante.ndfbin #65（class_id 31，1 字段 Camera）；5 个 campdyn 地图 mapconstante.ndfbin #64（class_id 30，1 字段 Camera）。47/47 top=False；47/47 Camera raw slot 3；只有 everything 的那 1 个有 ZOrientation=-9.0，46 个地图实例缺省。",
+    "地图例（_2x2_port_wonsan/mapconstante.ndfbin）：#61 TCursorDrawerForStereo(top=True).Drawer→#62 TLabelDrawer、.Transformation→#63 TLabelTransformationComposition；#63.Transformations=[#65 VFF, #66 FakePerspective]；#65 只有 Camera=slot 3（IMPR[3]=CameraPrincipale）。其余 45 张地图同构（all ids 65/64；所有 class 31/30）。",
+    "T-34：Unit_T34_85M #19914（TUniteAuSolDescriptor，_ShortDatabaseName=Descriptor_Unit_T34_85M）前向闭包 295 对象，与本类交集 0；所有 TLabelTransform* 均不在 T-34 闭包。",
+    "EXE 类注册（WarGame3.exe.orig，30,103,040 B，Build 131544，imagebase 0x400000，只读）：类名字符串 TLabelTransformVerticalFollowView @0x19dde1c（RTTI @0x1f23ea4，re_rtti.txt L10243）。0xe61bf0 的注册块 `push 0; push 0xb0; push 0x19dde1c; push 0xe64210; push [0x2053e6c] (TLabelTransformation); call 0x54f140` → 类描述符 [0x2053e7c]。",
+    "EXE ctor 0xe64210：`mov ecx,[0x2053e7c]; push 0xb0; call 0x556f90` 分配，`call 0x54ec90` 基类 ctor，`[esi+0xc]=0`，vtable=0x19dda88，`[esi+0x10]=0`（Camera）、`[esi+0x14]=0`（ZOrientation）、`mov byte [esi+0x18],0`（IsLabelHorizontal）。对象大小 0xb0。",
+    "EXE 字段注册 0xe65a40：用 [0x2053e7c]，登记 0x10←'Camera'(0x193b5cc)、0x14←'ZOrientation'(0x19dde40)、0x18←'IsLabelHorizontal'(0x19dde50) 三个字段后返回。原生注册模板与 VerticalFollowCam（0xe659e0）和 VerticalQuantizedOrientation（0xe65aa0，后者在 NDF schema 里反而有 IsLabelHorizontal、无 ZOrientation）共用。/ 字段 helper：Camera 用 0x6e7ec0。",
+    "EXE vtable 0x19dda88（11 项，index 0–10）：[0]=0xe603e0, [1]=0x5690b0, [2]=0xe679a0 (getClass→[0x2053e7c]), [3]=0x557690, [4]=0x55ab50, [5]=0x55ac80, [6]=0x530b30, [7]=0xe62cd0, [8]=0x55d5d0, [9]=0x563b90, [10]=0xe66ee0 (apply)。vtable-1 的 0x19dda84=0x1be95b4 是 COL；0x19ddab4=0x1be9618 是下一个 vtable（VerticalFollowCam 0x19ddab8）的 COL，不是本类入口。composition 的 `call [elem_vtable+0x28]` 落到 [10]=apply，吻合。",
+    "EXE apply 0xe66ee0–0xe66f0c：`push esi; mov esi,ecx; call 0xe67690; mov eax,[esp+8]; movups xmm0,[esi+0x20]; movups xmm1,[eax+0x30]; movups [eax],xmm0; movups xmm0,[esi+0x30]; movups [eax+0x10],xmm0; movups xmm0,[esi+0x40]; movups [eax+0x20],xmm0; movups [eax+0x30],xmm1; pop esi; ret 4`。即复制 +0x20/+0x30/+0x40 三行到 state 行 0/1/2，恢复 state 行 3（平移）。",
+    "EXE helper 0xe67690–0xe67897：先 `cmp [ecx+0x60],[0x1fddd68]`，相等则直接返回；否则存 stamp，eax=[ecx+0x10]（Camera），读 [eax+0x140]（A）、[eax+0x150]（B）、[eax+0x160]（C）。c1=(A1,B1,C1,1)、c2=(A2,B2,C2,1)；dot(c2,(0,0,1,0))=C2；若 |C2|>0.9 且 C2>0 → c1 取负；n=normalize(c1.xy)（只归一化 xy；z,w=0）。生成 B0：+0x20=(-ny,nx,0,0)、+0x30=(0,0,-1,0)、+0x40=(-nx,-ny,0,0)、+0x50=(0,0,0,1)。随后用 P=[ecx+0x70..0xaf] 左乘 B0（`x*row0+y*row1+z*row2+w*row3` 的 4 行组合）并把结果写回 +0x20..+0x5f。常量：[0x194b2f0]=(0,0,1,0)；[0x194b300]=(0,0,0,1)；[0x1978e18]=0.9；[0x194b460]=0.0；[0x194b630] 是双精度绝对值掩码。",
+    "EXE ZOrientation→P：vtable[7] 0xe62cd0：`movss xmm0,[esi+0x14]`、`mulss xmm0,[0x1964f04]`（=0.017453292，π/180）、`call 0x541090(out, angle)`；0x541090 内调 0x531f80（sincos 向量例程），把结果矩阵复制到 [esi+0x70/+0x80/+0x90/+0xa0]。0x541090 生成行 0=[R0,0,−R1,0]、行 1=[0,1,0,0]、行 2=[R1,0,R0,0]、行 3=[0,0,0,1]（取 sin 的系数 0x194b0b0 为 −0.0 掩码，故为 −R1）；0x531f80 的输出在角度 0 时 lane0=1、lane1=0 → R0=cos、R1=sin。由 B0 行1=(0,0,−1) 可知该旋转是绕世界竖轴 Z 的 yaw。",
+    "EXE 类成员偏移：+0x10 Camera、+0x14 ZOrientation、+0x18 IsLabelHorizontal（byte）；+0x20..+0x5f 是 4×4 方向基（由 helper 计算），+0x60 是 stamp，+0x70..+0xaf 是 ZOrientation 的旋转 P。+0x18 没有被 apply/helper/0xe62cd0 读取。",
+    "文档缺口：archive/research/rd_mod-src/development/docs/DATA_MODEL.md L285 只把 3D 浮动标签列为数据驱动并点到 TModernWarfareLabelTransformation；WGRD-Mod-Toolkit-src 的 visuals.md 41 行 grep LabelTransform|TLabelTransformation 0 命中；docs/modules/03-visual.md 无本类；docs/UNIT_AUTHORING_GUIDE.md 无关字段。旧 schema 词典只给了直译『Z轴朝向』，未说明单位/用法。"
+  ],
+  "sources": [
+    "docs/modules/DEEP_PLAN.md §2（深度档案字段规格）",
+    "docs/modules/DEEP_ERRATA.md E-001（0x09+0xAAAAAAAA = IMPR import；Camera 等字段必须按 IMPR ReferenceTree 重解）",
+    "data/reports/schema_reference.json L22032–L22064（TLabelTransformVerticalFollowView：objects=1、2 props；旧显示样本 TRAN DefaultWorld）",
+    "docs/UNIT_SCHEMA.md L553；docs/ndf_dict.html（TLabelTransformVerticalFollowView：1 对象、Camera/ZOrientation；auto 直译）",
+    "docs/modules/deep/TLabelTransformationComposition.json / .md（batch25；Transformations 管线、5 实例/16 项/11 目标/9 类；其 Camera=TRAN[3] 旧读法应按 E-001 改为 IMPR）",
+    "docs/modules/deep/TLabelTransformFakePerspective.json / .md（batch37；DebugIA 链第 2 项与其 Camera/Scene2D 旧读法同样受 E-001 影响；本类在其前面）",
+    "docs/modules/deep/TLabelTransformPostTranslate.json / .md（batch28；DebugIA 列表顺序）；docs/modules/deep/TLabelTransformFaceCam.md §6（完整相机朝向、Camera 矩阵 +0x140 的读法——但其 Camera 旧读法仍受 E-001 影响）",
+    "docs/modules/deep/TLabelRenderLayersManager.md L86–95、L160–179、L351（mapconstante 的 TCursorDrawerForStereo→TLabelDrawer→composition→[VFF #65, FakePerspective #66]；46 张地图局部实例）",
+    "docs/modules/deep/TDebugLabelDescriptor.md L146–152、L322–327（DebugIA 的 5 项 composition、GfxTextDebugIA 链、可见性未证）",
+    "docs/NDF_DATA_GRAMMAR.md §1（对象/值编码、严格 schema、弱类型引用；其 0xAA 标签写『TRAN 下标』属 E-001 前的旧口径，以 DEEP_ERRATA 为准）",
+    "archive/research/WRG-Patcher-src/src/ndf/composition/wire/NativeValueLayout.h L94–99（0x09+0xAAAAAAAA = ReferenceKind::IMPORT）；ReferenceTree.h L15–25、L88–117（IMPR 树解析）；DocumentReader.h L52–57（EXPR slot=object id）；全库 ndfbin EXPR 扫描",
+    "archive/research/rd_mod-src/development/docs/DATA_MODEL.md L285（3D 浮动标签族；唯一相关的社区/仓库文档）",
+    "archive/research/WGRD-Mod-Toolkit-src/Mod-SDK-Public/src/content/docs/parameters/visuals.md L1–41（通读；无 LabelTransform 相关字段）",
+    "archive/shelved/reverse_engineering/re_rtti.txt L10239–10257（TLabelTransformation 族；L10243 = VerticalFollowView；L10244 = VerticalFollowCam）",
+    "archive/shelved/bigmek_data/schema/component_audit.json L6280、class_schema_all.json L6125（1 对象/2 属性，旧工具口径）",
+    "data/orig/WarGame3.exe.orig（30,103,040 B，Build 131544，只读 pefile/capstone；未执行）",
+    "data/orig 之外：pc\\ndf\\nonpatchable\\system3d\\scene.ndfbin（76 类 / 1,061 对象；`CameraPrincipale` 导出；通过 data/reports/vfs_index.json + core/game_data.py 只读读取）",
+    "web_search：`TLabelTransformVerticalFollowView`、`TLabelTransform Wargame Red Dragon NDF`、`TLabelTransformationComposition Eugen NDF` → 无相关可信结果（只返回无关的 Label 设计器/其他），未采信",
+    "core/ndf.py、core/game_data.py、%TEMP%\\vff_*.py / vff_scan_all.py / vff_xref.py（只读复算与反汇编；未改 NDF、未启动游戏）"
+  ],
+  "tests": [
+    {
+      "id": "T-VFF-01",
+      "status": "not_run",
+      "what": "ZOrientation 是绕竖轴的度制偏航。备份；clone #113489→g_dbg、clone #113490→g_vff；g_dbg.Transformations[0] 仍指 g_vff（不是原 #113490），#113496.LabelReferentiel 从 #113489 重指 g_dbg；g_vff.ZOrientation 从 -9.0 改为 0.0（A 组）或 30.0（B 组）。固定同一镜头高度/距离、分辨率、UI 缩放，在多个相机 yaw 下截 DebugIA 标签，另存原链基线对照。",
+      "result": "not_run（未启动游戏）。判读：仅 DebugIA 标签相对基线偏航约 9°/30° 而标签仍保持竖直 → ZOrientation 为绕竖轴度制偏航且 clone 隔离成立；完全无变化 → 先确认 DebugIA 标签可见（TDebugLabelDescriptor 的 T-DBG-01 未做）或 clone 引用未生效；标签随镜头俯仰倾斜 → 竖直/朝向含义有误或初始链不同。"
+    },
+    {
+      "id": "T-VFF-02",
+      "status": "not_run",
+      "what": "VFF 提供竖直公告板朝向。备份；clone #113489→g_dbg，从 g_dbg.Transformations 删除第 0 项 #113490，保留 [FakePerspective, PostTranslate, PreTranslate, ScaleAsInterface]；#113496.LabelReferentiel→g_dbg。相机做 3 档：低俯角、45° 俯视、水平看，各截一张；再旋转 yaw 90°。与原链同机位截图对照。",
+      "result": "not_run（未启动游戏）。判读：删除后标签不再随相机 yaw 改变朝向、或在俯仰/横滚时倾斜，而原链保持竖直 → VFF 是竖直公告板来源；两者几乎一样 → 初始矩阵已给竖直/朝向或标签不可见；若删除后崩溃/消失 → 列表不能少这一项（可能与后续 FakePerspective 的依赖有关）。"
+    },
+    {
+      "id": "T-VFF-03",
+      "status": "not_run",
+      "what": "顺序敏感 + 覆写 0–2 行。备份；clone #113489→g_dbg、clone #113490→g_vff、clone #113491→g_fp；g_dbg.Transformations 从原序 [vff, fp, post, pre, scale] 改为 [fp, vff, post, pre, scale]（交换 [0] 与 [1]）；#113496.LabelReferentiel→g_dbg。固定相机高度/距离/UI 缩放，比较原链与交换链的 DebugIA 标签大小。",
+      "result": "not_run（未启动游戏）。判读：若交换后标签大小不再随 FakePerspective 的缩放（静态推断：VFF 覆写 0–2 行会清掉先前的 s 缩放）而原链正常 → 本类是 rows 0–2 全覆盖、顺序敏感；若完全一样 → FakePerspective 的 s 未起作用或被其它项抵消。"
+    },
+    {
+      "id": "T-VFF-04",
+      "status": "not_run",
+      "what": "（高风险，可选）Camera 必须是 CameraPrincipale。备份；clone #113489→g_dbg、#113490→g_vff，g_dbg.Transformations[0]=g_vff，#113496.LabelReferentiel→g_dbg；把 g_vff 的 Camera raw import slot 从 3 改为 0（IMPR[0]='$/M3D/Scene/DefaultWorld'）或 205（IngameCameraMoverHelperProxy），带日志启动，进有 DebugIA 标签的场景观察。只做一组、随时可还原。",
+      "result": "not_run（未执行；可能崩溃）。判读：崩溃/读 [eax+0x140] 异常 → Camera 必须是正确相机对象，且 slot 3 是此文件唯一可直接用的相机 import；仍能显示但朝向异常/固定 → import 可解析但目标布局不同；若与基线完全一样 → 可能该字段未被读取/异常被捕获，需记录日志。"
+    },
+    {
+      "id": "T-VFF-05",
+      "status": "not_run",
+      "what": "地图局部实例（无 ZOrientation，缺省 0）是否也走竖直公告板。备份一张地图（如 _2x2_port_wonsan/mapconstante.ndfbin）；不改字段，直接在该图用 TCursorDrawerForStereo 的 3D 光标标签，做与 T-VFF-02 相同的相机 yaw/俯仰档截图；对照 everything 的 DebugIA 标签。",
+      "result": "not_run（未启动游戏）。判读：地图 cursor 标签保持竖直且随 yaw 转（无 -9° 偏置）→ 地图实例用 ctor 默认 0，且 TCursorDrawerForStereo 走该链；若躺平/不随镜头 → 可能地图 cursor 未用这条链、或它的 3D 标签在立体/特定模式下才显示；若两者一致带 -9 → 说明地图中还有别处设了角度（与数据矛盾，需复查）。"
+    }
+  ],
+  "open_questions": [
+    "竖直公告板/偏航的视觉解释（row1=世界 −Z、只 follow yaw、ZOrientation 是 yaw offset）来自静态公式；未实机截图。特别是标签的『上』到底是 row1 还是别的行，需与 TLabelInstance 的渲染消费端一起确认。",
+    "相机矩阵 +0x140/+0x150/+0x160 的列语义：本档按 FaceCam 的读法假设 c0/c1/c2 = right/up/forward（列主序朝向）。本轮只验证了 apply 用 c1/c2 及阈值分支，未从相机更新代码逐指令证明 Up/Direction→矩阵的映射。",
+    "阈值分支意图：|c2.z|>0.9 且 c2.z>0 时把 c1 取负。它像是接近垂直视角时的防翻转/选向处理，但 0.9 的几何含义（cos/sin 什么角）及『顶视时 c1.xy=0』是否真会 NaN 未验证。",
+    "ZOrientation 正方向：P 的行 [cos,0,−sin,0]/[sin,0,cos,0] 表示什么旋向（绕 −Z 还是 +Z）取决于矩阵行/列约定；-9.0 是顺时针还是逆时针未实机。",
+    "为什么只有 everything #113490 设 -9°，46 张地图的 cursor 实例全是默认 0？是品牌/调试美观需求还是历史遗留？-9 的由来未知。",
+    "native VFF 注册了 IsLabelHorizontal（+0x18）但 NDF 无此字段，apply/helper/0xe62cd0 不读；是否有其它路径（反射/通用属性处理器/脚本）读它？若扩充 NDF schema 加这个 bool 会怎样？未测。",
+    "ZOrientation 的 P 矩阵在 vtable[7] 0xe62cd0 里重建，但谁在何时调 vtable[7]（初始化/属性变更/热重载？）未追；缓存 [0x1fddd68] 的刷新语义也未定（帧号？时间？）。",
+    "helper 只归一化 c1.xy 并固定行 1，是否在世界 Z 与标签本地 Z 不同坐标系（比如地图坐标的 Y-up？）里仍然叫『竖直』？WarGame 的相机 Up=(0,0,1) 支持 Z-up，但未验证所有视图。",
+    "弱类型 Transformations：能否把 VFF 加入 City/Mountain/RuseChrono 的 composition（或将其它变换插入 DebugIA 的 VFF 前后）？数据没有样本；类同父但未测。",
+    "Camera 换 import 的实验（T-VFF-04）有崩溃风险；everything 没有第二个真实相机 import，是否能新增 CameraPrincipaleWithCloseZRange 等 scene.ndfbin 导出到 everything 的 IMPR 树也未验证。",
+    "地图的 46 张图（含 5 张 campdyn 与 n_hamhung_gamescon）里的 3D 光标标签何时显示（立体模式？光标位于 3D 世界时？）、是否就是 TCursorDrawerForStereo 的『vertical follow』用途？T-TLRM-04 未跑。",
+    "ZOrientation 极大值/NaN/Inf、Camera 为 0、c1.xy=0 时的除零/NaN 数值行为；以及 -9 对 DebugIA 文本可读性的实际影响，均未测。",
+    "本类与 TLabelTransformVerticalFollowCam（native-only 0x1c 对象）的关系：名字相近、字段模板相同，是否曾是替代/旧版？后者无 NDF 类，无法实例化。"
+  ],
+  "dossier_author": "deep-verticalfollow",
+  "updated": "2026-12-22",
+  "instances": {
+    "everything": {
+      "file": "data/ndf/everything.ndfbin",
+      "class_id": 243,
+      "id": 113490,
+      "top": false,
+      "prop_count": 2,
+      "fields": {
+        "Camera": {
+          "raw_type": "0xAAAAAAAA (with leading 0x09 Reference)",
+          "raw_slot": 3,
+          "impr_path": "$/M3D/Scene/CameraPrincipale"
+        },
+        "ZOrientation": -9.0
+      },
+      "inbound": [
+        {
+          "id": 113489,
+          "class": "TLabelTransformationComposition",
+          "field": "Transformations[0]"
+        }
+      ],
+      "composition": {
+        "id": 113489,
+        "name": "DebugLabelReferentiel",
+        "top": true,
+        "length": 5,
+        "order": [
+          {
+            "index": 0,
+            "id": 113490,
+            "class": "TLabelTransformVerticalFollowView"
+          },
+          {
+            "index": 1,
+            "id": 113491,
+            "class": "TLabelTransformFakePerspective"
+          },
+          {
+            "index": 2,
+            "id": 113492,
+            "class": "TLabelTransformPostTranslate"
+          },
+          {
+            "index": 3,
+            "id": 113493,
+            "class": "TLabelTransformPreTranslate"
+          },
+          {
+            "index": 4,
+            "id": 113494,
+            "class": "TLabelTransformScaleAsInterface"
+          }
+        ]
+      },
+      "root_chain": "TWorldConstantes #115029.GfxTextDebugIA → TGfxDescriptorDebugLabel #113495.DebugLabelDescriptor → TDebugLabelDescriptor #113496.LabelReferentiel → TLabelTransformationComposition #113489.Transformations[0] → #113490",
+      "context": "DebugIA 调试标签（TDebugLabelDescriptor #113496，top=False）。反向闭包 5 对象 / 5 类；#113490 非共享。"
+    },
+    "all_ndfbin": {
+      "files_scanned": 12093,
+      "files_with_class": 47,
+      "instances": 47,
+      "everything_instances": 1,
+      "map_instances": 46,
+      "breakdown": {
+        "everything_class_id_243_#113490_2props": 1,
+        "normal_map_class_id_31_#65_1prop": 41,
+        "campdyn_map_class_id_30_#64_1prop": 5
+      },
+      "all_top": false,
+      "all_camera_impr_slot": 3,
+      "with_ZOrientation": 1
+    }
+  },
+  "map_local_instances": {
+    "count": 46,
+    "files_glob": "pc/ndf/patchable/map/*/mapconstante.ndfbin (46 maps: 41 standard + 5 campdyn)",
+    "standard_map_count": 41,
+    "campdyn_maps": [
+      "campdyn_2nd_korean_war",
+      "campdyn_climbnarodnaia",
+      "campdyn_crown_jewel",
+      "campdyn_proto1",
+      "campdyn_pusan_pocket"
+    ],
+    "normal_map_instance": {
+      "class_id": 31,
+      "id": 65,
+      "props": [
+        "Camera"
+      ],
+      "camera_raw_slot": 3
+    },
+    "campdyn_instance": {
+      "class_id": 30,
+      "id": 64,
+      "props": [
+        "Camera"
+      ],
+      "camera_raw_slot": 3
+    },
+    "sample": {
+      "file": "pc/ndf/patchable/map/_2x2_port_wonsan/mapconstante.ndfbin",
+      "chain": "#61 TCursorDrawerForStereo(top=True) --Drawer--> #62 TLabelDrawer --Transformation--> #63 TLabelTransformationComposition.Transformations=[#65 TLabelTransformVerticalFollowView, #66 TLabelTransformFakePerspective]; #62.RenderLayersManager→#64 TLabelRenderLayersManager(Camera slot 3, RenderLayerArray slot 16); #61.Transformation→#63",
+      "note": "map-local class ids/prop ids/TRAN indexes differ from everything; #65 has only Camera (no ZOrientation → ctor default 0). #66 FakePerspective in this map has ScalePerAltitudeConstReso=1.5、ConstnessFactor=0.6、Camera slot 3、Scene2D slot 17."
+    },
+    "independence": "Each map file has its own class table/object #65/#64 and composition #63; these do not reference everything #113490. Editing #113490 affects DebugIA only."
+  },
+  "apply_model": {
+    "apply": "0xe66ee0",
+    "helper": "0xe67690",
+    "orientation_matrix_builder": "0xe62cd0 (vtable[7]) → 0x541090 (rotation) → 0x531f80 (sincos)",
+    "vtable": "0x19dda88",
+    "class_descriptor": "0x2053e7c",
+    "object_size": "0xb0",
+    "state": "state+0x00/0x10/0x20 = orientation rows 0..2; state+0x30 = translation row (preserved by apply)",
+    "object_layout": {
+      "+0x10": "Camera (IMPR slot pointer resolved at load)",
+      "+0x14": "ZOrientation (Float32, degrees)",
+      "+0x18": "IsLabelHorizontal (native byte; ctor 0; not in NDF schema; not read by apply/helper/0xe62cd0)",
+      "+0x20..0x5f": "cached 4x4 basis P*B0 (helper writes; apply copies rows 0..2)",
+      "+0x60": "cache stamp (compared with global [0x1fddd68])",
+      "+0x70..0xaf": "P = R_y(ZOrientation in radians) matrix (built by 0xe62cd0)"
+    },
+    "pseudocode": [
+      "P = R_y(ZOrientation_degrees * pi/180)   # rows: [c,0,-s,0]; [0,1,0,0]; [s,0,c,0]; [0,0,0,1]",
+      "if this[+0x60] != global[0x1fddd68]:",
+      "    this[+0x60] = global[0x1fddd68]",
+      "    cam = this[+0x10]",
+      "    A = cam[+0x140..+0x14f]; B = cam[+0x150..+0x15f]; C = cam[+0x160..+0x16f]",
+      "    c1 = (A1, B1, C1, 1); c2 = (A2, B2, C2, 1)",
+      "    if abs(C2) > 0.9 and C2 > 0: c1 = -c1",
+      "    n = normalize(c1.x, c1.y)   # z=w=0; 0-vector -> NaN",
+      "    B0.row0 = (-n.y, n.x, 0, 0)",
+      "    B0.row1 = (0, 0, -1, 0)",
+      "    B0.row2 = (-n.x, -n.y, 0, 0)",
+      "    B0.row3 = (0, 0, 0, 1)",
+      "    this[+0x20..+0x5f] = P * B0",
+      "state.row0 = this[+0x20]; state.row1 = this[+0x30]; state.row2 = this[+0x40]",
+      "state.row3 unchanged (saved in xmm1 before, restored after)"
+    ],
+    "notes": [
+      "c1/c2 = columns 1 and 2 (0-based) of the 3x4 block at camera+0x140; under the FaceCam convention these are camera up/forward-ish (c0=right, c1=up, c2=forward).",
+      "The guard uses C2 (dot of c2 with (0,0,1,0)); sign flip for |C2|>0.9 and C2>0. Only c1.x/c1.y are normalized; row1 is hard-coded world -Z.",
+      "P is applied by left-multiplying P*B0; P's rotation is about B0's local Y (= world -Z), giving a world-vertical yaw offset.",
+      "No null check before reading [cam+0x140]; cache is per global [0x1fddd68] stamp.",
+      "Result is an orthonormal basis (det +1): rows = right-like, -Z, and the horizontal direction opposite the camera up-projection; consistent with a cylindrical/vertical billboard."
+    ]
+  },
+  "exe_evidence": [
+    "data/orig/WarGame3.exe.orig (30,103,040 B, Build 131544, imagebase 0x400000; read-only pefile/capstone).",
+    "RTTI: re_rtti.txt L10243 '?AVTLabelTransformVerticalFollowView@Eugen@@' @0x1f23ea4; class-name string @0x19dde1c.",
+    "Class registration block ~0xe61bf0: allocate 0xac class descriptor, push 0/0xb0/0x19dde1c/0xe64210/[0x2053e6c] (TLabelTransformation), call 0x54f140 → class descriptor [0x2053e7c].",
+    "Constructor 0xe64210: alloc 0xb0, call 0x54ec90 base, [esi+0xc]=0, vtable=0x19dda88, [esi+0x10]=0, [esi+0x14]=0, [esi+0x18]=0 (byte).",
+    "Field registration 0xe65a40 (uses class desc [0x2053e7c]): +0x10 Camera (0x193b5cc), +0x14 ZOrientation (0x19dde40), +0x18 IsLabelHorizontal (0x19dde50). IsLabelHorizontal not in NDF class.",
+    "vtable 0x19dda88 entries (11): 0xe603e0, 0x5690b0, 0xe679a0, 0x557690, 0x55ab50, 0x55ac80, 0x530b30, 0xe62cd0, 0x55d5d0, 0x563b90, 0xe66ee0. index 7=0xe62cd0, index 10=0xe66ee0 (apply). The dword at 0x19dda84 (0x1be95b4) is the COL pointer; 0x19ddab4 (0x1be9618) belongs to the next vtable.",
+    "apply 0xe66ee0: calls 0xe67690; then state[0x00]=this[0x20], state[0x10]=this[0x30], state[0x20]=this[0x40], state[0x30]=saved state[0x30]; ret 4.",
+    "helper 0xe67690: cache compare [ecx+0x60] vs [0x1fddd68]; camera [ecx+0x10]; reads +0x140/+0x150/+0x160; computes c1/c2 & sign guard; build B0; multiply P=[ecx+0x70..0xaf] and store result to [ecx+0x20..0x50].",
+    "0xe62cd0 (vtable[7]): reads ZOrientation [esi+0x14], mulss [0x1964f04]=0.017453292 (pi/180), calls 0x541090; result P copied to [esi+0x70..0xaf].",
+    "0x541090: builds rotation matrix from 0x531f80's sincos; matrix rows [cos,0,-sin,0]; [0,1,0,0]; [sin,0,cos,0]; [0,0,0,1]. 0x531f80 is a vectorized sincos (angle*1/(2pi) range-reduce, polynomial).",
+    "Constants: [0x194b2f0]=(0,0,1,0); [0x194b300]=(0,0,0,1); [0x1978e18]=0.9; [0x194b460]=0.0; [0x194b630]=0x7fffffffffffffff abs mask; [0x194b0b0]=-0.0 mask.",
+    "Reference & E-001: 0x194... refs come from data/orig exe; IMPR relation from everything.ndfbin (328 slots; slot 3 CameraPrincipale).",
+    "No emulation/game run; all tests not_run."
+  ],
+  "corrections_to_prior_dossiers": [
+    "E-001: all prior notes showing Camera=TRAN[3] DefaultWorld (batch25 TLabelTransformationComposition, batch37 TLabelTransformFakePerspective, batch28 TLabelTransformPostTranslate, TDebugLabelDescriptor, TLabelTransformFaceCam, TLabelRenderLayersManager etc.) are wrong for 0x09+0xAAAAAAAA fields. #113490.Camera raw=09 00 00 00 AA AA AA AA 03 00 00 00 → IMPR slot 3 = `$/M3D/Scene/CameraPrincipale` (scene.ndfbin #1 TCameraWithMover). The coincidental n.trans[3]='DefaultWorld' is not the field's target.",
+    "Same E-001 re-reading applies to sibling Scene2D fields: raw 192 → IMPR[192] = `$/M3D/Scene/Scene_2D_Interface` (not TRAN[192] Fx_Deplacement_Boat_Front). That does not change this class (no Scene2D) but affects FakePerspective/PixelConstant/ModernWarfare comparisons.",
+    "Prior statements '唯一实例' are true only for everything.ndfbin. Across all 12,093 ndfbin files there are 47 instances (everything #113490 + 46 map-local mapconstante instances).",
+    "Prior description 'VerticalFollowView 0xe66ee0 调 0xe67690 计算方向后写三行 + 保留平移；与 FaceCam 目的相近但实现不同（不读相机 +0x140 块的方式未逆完）' can now be refined: 0xe67690 DOES read camera +0x140/+0x150/+0x160; it builds a yaw-only (vertical) basis from c1/c2 plus ZOrientation rotation P. It is not the same as FaceCam (FaceCam uses c0,-c1,-c2 and follows full camera orientation).",
+    "Prior note 'Camera 同族 24 类 114 字段全部 TRAN[3]' — counts remain right (114 fields, 24 classes), but semantic value is IMPR slot 3 = CameraPrincipale, not DefaultWorld."
+  ],
+  "native_extra_field": {
+    "name": "IsLabelHorizontal",
+    "offset": "0x18",
+    "type": "byte/bool (ctor writes byte 0)",
+    "ndf_declared": false,
+    "evidence": "Field registration 0xe65a40 registers +0x18 with name string 0x19dde50; ctor 0xe64210 sets byte [esi+0x18]=0. The same native registration template is used for TLabelTransformVerticalFollowCam (0xe659e0) and TLabelTransformVerticalQuantizedOrientation (0xe65aa0); the latter's NDF class declares IsLabelHorizontal.",
+    "usage": "Not read in apply 0xe66ee0, helper 0xe67690, or vtable[7] 0xe62cd0 (searched encoding for [reg+0x18] in the label-transform region: none). In NDF everything.ndfbin no VFF object has it (schema only 2 props). Effect unknown; cannot be set through current NDF class without a schema change."
+  },
+  "siblings": [
+    {
+      "class": "TLabelTransformFaceCam",
+      "instance": 113591,
+      "in_debug_chain": false,
+      "note": "City/Mountain; apply 0xe66550; uses camera c0,-c1,-c2 (full orientation). Camera field is also IMPR slot 3 (E-001)."
+    },
+    {
+      "class": "TLabelTransformVerticalFollowView",
+      "instance": 113490,
+      "in_debug_chain": true,
+      "note": "this class; apply 0xe66ee0; vertical/yaw-only billboard; ZOrientation=-9."
+    },
+    {
+      "class": "TLabelTransformVerticalQuantizedOrientation",
+      "instance": 18612,
+      "in_debug_chain": false,
+      "note": "RuseChrono #18604[0]; NDF fields: Camera, IsLabelHorizontal=True, DynamicOrientationTimeConstante=4.0, DynamicOrientationHysteresisFactor≈1.4, DynamicOrientationAnimDuration=0.5; apply 0xe66f10; no ZOrientation in NDF."
+    },
+    {
+      "class": "TLabelTransformPixelConstant",
+      "instance": 113592,
+      "in_debug_chain": false,
+      "note": "City/Mountain; apply 0xe66800; scales rows 0..2; Camera/Scene2D imports (E-001)."
+    },
+    {
+      "class": "TLabelTransformFakePerspective",
+      "instance": 113491,
+      "in_debug_chain": true,
+      "note": "DebugIA [1]; apply 0xe665c0; scales rows 0..2; comes after VFF."
+    },
+    {
+      "class": "TLabelTransformPostTranslate",
+      "instance": "113492,113593,113603",
+      "in_debug_chain": true,
+      "note": "Debug [2] z=1000; City [2] z=18000; Mountain [2] z=100."
+    },
+    {
+      "class": "TLabelTransformPostTranslateForArea",
+      "instance": 18613,
+      "in_debug_chain": false,
+      "note": "RuseChrono #18604[1], Reinforcement #18609[0]; native derived from PostTranslate."
+    },
+    {
+      "class": "TLabelTransformPreTranslate",
+      "instance": 113493,
+      "in_debug_chain": true,
+      "note": "DebugIA [3]; (0,-50,0)."
+    },
+    {
+      "class": "TLabelTransformScaleAsInterface",
+      "instance": 113494,
+      "in_debug_chain": true,
+      "note": "Debug [4], City [3], Mountain [3]; shared (in-degree 3); 0 NDF fields."
+    }
+  ],
+  "reproduction": [
+    "import sys, struct, hashlib; sys.path.insert(0, 'core'); import ndf, game_data; n=ndf.load('data/ndf/everything.ndfbin')",
+    "hashlib.sha256(open('data/ndf/everything.ndfbin','rb').read()).hexdigest().upper() == '6B829A65C485346A03117F9074B1772198ACC3FC28195ABE923513B8799DC2C8'",
+    "cid=n.classes.index('TLabelTransformVerticalFollowView'); print(cid, [(o.id,o.top,len(o.props)) for o in n.objects if o.class_id==cid])  # 243 [(113490, False, 2)]",
+    "o=n.objects[113490]; print([(pid,n.properties[pid].name,hex(v.type),v.value,v.off) for pid,v in o.props])  # (1444,'Camera',0xaaaaaaaa,3,17275372),(1445,'ZOrientation',0x5,-9.0,17275384)",
+    "# IMPR ReferenceTree (3 u32 nodes: token, slot, childCount; child offsets relative to node+12)",
+    "off,size=n.section('IMPR'); blob=n.data[off:off+size]; imp={}",
+    "def walk(o,path,vis):",
+    "    if o in vis: return",
+    "    vis.add(o); tok,slot,count=struct.unpack_from('<III',blob,o)",
+    "    if tok!=0xFFFFFFFF: path=path+[n.trans[tok]]",
+    "    if slot!=0xFFFFFFFF: imp[slot]='/'.join(path)",
+    "    for k in range(count): walk(o+12+struct.unpack_from('<I',blob,o+12+4*k)[0],path,vis)",
+    "walk(0,[],set()); print(imp[3])  # $/M3D/Scene/CameraPrincipale  (n.trans[3] is 'DefaultWorld' -- coincidence, E-001)",
+    "# export: in pc\\ndf\\nonpatchable\\system3d\\scene.ndfbin, EXPR slot 1 = $/M3D/Scene/CameraPrincipale -> object #1 TCameraWithMover; #1.InitialDataRecord -> #2 TCameraDataRecordRTTI",
+    "g=game_data.GameData(); k=r'pc\\ndf\\nonpatchable\\system3d\\scene.ndfbin'; sndf=ndf.Ndf(g.read(*g.files[k]),k); print(sndf.classes[sndf.objects[1].class_id])  # TCameraWithMover",
+    "# full scan: 12,093 ndfbin -> 47 VFF objects: 1 everything + 41 map #65(class 31) + 5 campdyn #64(class 30); all Camera slot 3; only everything has ZOrientation=-9.0",
+    "# EXE: pefile + capstone; apply 0xe66ee0, helper 0xe67690, orientation builder 0xe62cd0, rotation 0x541090, sincos 0x531f80; class desc [0x2053e7c], vtable 0x19dda88"
+  ]
+}

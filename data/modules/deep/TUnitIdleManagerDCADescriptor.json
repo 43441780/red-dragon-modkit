@@ -1,0 +1,535 @@
+{
+  "class": "TUnitIdleManagerDCADescriptor",
+  "title_zh": "单位待机管理器·防空描述符（DCA 防空炮塔待机扫视）",
+  "status": "needs_user",
+  "confidence": "确定",
+  "confidence_note": "数据/计数/引用/属性 id/运行时类层级/字段布局/取值公式来自 data/ndf/everything.ndfbin 全量复算（2026-12-22）与 data/orig/WarGame3.exe.orig 只读静态反汇编（未启动游戏）。确定为：1 个对象 #59048、5 个 Float32 属性、167 条入边→157 个 WeaponManager→157 个单位、DCA 只用于地面防空车、C++ 继承链 DCA→WatchForward→TUnitIdleManagerDescriptor、DCA 的 0xDAEC50 在默认分支把俯仰改为 [AngleRotationBasePitch, AngleRotationMaxPitch] 随机。仍待实机：随机分布、触发条件、倍率消费点、槽 +0x34 分支语境，以及 VerticalAngleMax 是否还存在未发现的消费者。tests 全部 not_run。",
+  "summary": "防空炮塔/防空导弹发射车的“待机扫视”配置：全库只有 #59048 一个对象，5 个 Float32（Spread=180°、Wait 2–4 s、转速倍率 0.5、VerticalAngleMax=10），被 167 座双轴炮塔 / 157 个地面防空单位共享（全部 62 个 Anti-Aircraft Artillery 类、93/94 个 Anti-Aircraft Missile、1 个 ADATS、1 个 SU-57-2）。运行期是 WatchForward 的子类：水平/等待/倍率沿用，但默认俯仰不再是固定 BasePitch，而是在 BasePitch..MaxPitch 之间随机仰扫（如 Shilka 10°..75°）；NDF 里只声明 5 个属性，没有 UseCustomVerticalAngles/VerticalAngleMin，VerticalAngleMax=10 在默认分支不参与。它不是雷达/探测/扫描模块。",
+  "what_it_does": "它是 `TTurretTwoAxisDescriptor.UnitIdleManagerDescriptor` 指向的炮塔“待机扫视”行为对象（不是 module，不在 TurretDescriptorList 里）。全库 1 个对象 #59048，入边 167 条全部来自该字段，出边 0；被 157 个 TWeaponManagerModuleDescriptor / 157 个单位共享。覆盖：62/62 个 TypeUnitValue=11（Anti-Aircraft Artillery）单位、94 个 Anti-Aircraft Missile 提示单位中的 93 个（唯一例外 Unit_Patriot 的炮塔 #52436 没填 manager）、1 个 ADATS（Unit_M113_ADATS）、1 个 TypeUnitValue=25 的 Unit_ITPSV_SU_57_2，并覆盖 23 国。除这 157 台地面单位外没有别的单位引用它。\n运行时类层级：C++ RTTI 为 TUnitIdleManagerDCADescriptor → TUnitIdleManagerWatchForwardDescriptor → TUnitIdleManagerDescriptor（抽象基类，无 NDF 实例）。EXE 类注册函数 0xDA2D80 读取父类 global [0x2050930]（WatchForward 已注册的类描述符），建类 global [0x2050938]，大小 0x28，构造器 0xDAE720，vtable 0x19CD978（14 槽）。NDF 里 DCA 是独立类（class index 178），只列 5 个 Float32（属性 id 1078–1082）；C++ 对象却仍是 0x28 字节、ctor 清零 7 槽（+0x0c..+0x20 与 byte +0x24），与 WatchForward 同布局：Spread +0x0c / WaitMinInSeconds +0x10 / WaitMaxInSeconds +0x14 / TurretRotationSpeedMultiplier +0x18 / VerticalAngleMin +0x1c / VerticalAngleMax +0x20 / UseCustomVerticalAngles +0x24。EXE 里这 7 个名字的字段注册函数 0xDB06D0 只挂到 [0x2050930]（WF），没有找到 DCA 专属字段注册；推断 DCA 的 5 个 NDF 属性落入同名槽，+0x1c / +0x24 保持 ctor 默认 0。\n待机取值（WarGame3.exe 只读静态；未实机）：引擎把 TTurretTwoAxisDescriptor+0x64 的 manager 指针装进 TTurretTwoAxis 运行时 +0x2A4（TUnitIdleManager 内嵌于 +0x2A0），之后按虚函数分派。0xDB6F10（槽 +0x2C）算 wait = WaitMinInSeconds + (WaitMaxInSeconds−WaitMinInSeconds)×U（0xBB58C0）→ 0xD949E0；type=1 时经槽 +0x30 取两个角度 → 0xD93B60。槽 +0x30 在本类被覆盖为 0xDAEC50（WatchForward 是 0xDAEDD0），水平公式相同：yaw = AngleRotationBase + (2U−1)×0.5×min(Spread×π/180, AngleRotationMax)；俯仰分支不同：若 `[this+0x24]`（UseCustomVerticalAngles）为 0——DCA 恒为 0，因为没有声明该字段——DCA 不再固定为 BasePitch，而是 `pitch = clamp(AngleRotationBasePitch + U×(AngleRotationMaxPitch−AngleRotationBasePitch), AngleRotationMinPitch, AngleRotationMaxPitch)`（0xDAFF80 取 +0x200=BasePitch，0xDB0020 取 +0x1FC=MaxPitch）。只有 flag≠0 时才与 WF 一样读 VerticalAngleMin/Max（DCA 的 VerticalAngleMin 缺省 0，VerticalAngleMax=10 但该分支走不到）；WatchForward 的 false 分支则把上下界都设成 BasePitch（不扫俯仰）。另一处覆盖：槽 +0x34 在 DCA 为 0xDA9C70；0xDB6F10 在 `[arg1+8]≠0` 时调用它，该条件成立时返回 0.0，否则返回 0xDAFF80 的 BasePitch；WF 的 0xDA9C90 无条件返回 BasePitch。该分支的语义未定位。\n结论（静态推断）：DCA 配置的空闲炮塔在车体正前 ±90° 内随机选方位，停 2–4 s，以 VitesseRotation×0.5 的倍率转动，并随机在 BasePitch..MaxPitch 抬炮（例如 Shilka 10°..75°；缺 BasePitch 的 11 座 DCA 炮塔按 0 起算）。它是姿态层的“对空扫掠”，没有雷达/探测/扫描/命中/射速字段，不引用任何 Scanner/Visibility 对象，也不是状态机。",
+  "how_to_use": "【在 /unit 里看】单位 → Modules['WeaponManager']（TModuleSelector）→ Default（TWeaponManagerModuleDescriptor）→ TurretDescriptorList[i]（TTurretTwoAxisDescriptor）→ UnitIdleManagerDescriptor → #59048 本类对象页。本类 5 个字段都是 Float32，没有 ObjectReference，所以对象页没有子模块可点。例：Unit_FlakPz_Shilka #19043 → selector #23524 → WM #36914 → turret #49361 → #59048。\n【选模板】只有这一款 DCA；要给地面防空车/防空导弹发射车用就克隆 #59048。普通车辆、侦察车仍用 WatchForward #59092 / #59363（俯仰默认固定），自行火炮用 ArtillerieAutoMoteur #59014。\n【只改一辆车（推荐）】① 克隆目标单位或至少目标炮塔（别动原对象）；② 克隆 #59048 成 M′（叶对象，5 个标量、没有子对象）；③ 改 M′ 的 Spread / WaitMinInSeconds / WaitMaxInSeconds / TurretRotationSpeedMultiplier（VerticalAngleMax 改了不影响默认俯仰）；④ 把该单位要统一的 TTurretTwoAxisDescriptor.UnitIdleManagerDescriptor 指到 M′——10 个双炮塔 DCA 单位的两座塔原本都指 #59048，要一起换；⑤ 校验/保存。直接改 #59048 会改 167 座炮塔 / 157 个单位（全部地面防空车）；克隆单位本身不会克隆 manager。\n【常见改法】想要更窄的前方扇面：Spread=90（±45°）或 40（±20°）；想全向：Spread=360（±180°，注意仍被炮塔 AngleRotationMax/2 截断）；更慢：TurretRotationSpeedMultiplier=0.25；停留更久：WaitMin/WaitMax=4/6（必须 Min≤Max）。想改仰角扫掠：改炮塔 TTurretTwoAxisDescriptor 的 AngleRotationMaxPitch（上限）与 AngleRotationBasePitch（下限）——这会同时改变实战瞄准仰角限位；若只想限制待机仰视而不动战斗射界，应改用 WatchForward 类实例（其 7 个属性含 UseCustomVerticalAngles/VerticalAngleMin/VerticalAngleMax，可局部控制待机俯仰），不要指望 DCA 的 VerticalAngleMax（默认分支不读）。\n【不能做】DCA 没有 ObjectReference，不能“接子模块”，只能从 TTurretTwoAxisDescriptor.UnitIdleManagerDescriptor 接进来；不要向它加 UseCustomVerticalAngles、VerticalAngleMin、雷达/扫描等未声明字段（strict schema 会拒）。",
+  "key_fields": [
+    {
+      "name": "Spread",
+      "type": "Float32",
+      "property_id": 1078,
+      "meaning": "待机环视的水平扇形“总张角”，单位=度（不是弧度、不是半角）。DCA 的 0xDAEC50 中水平段与 WatchForward 的 0xDAEDD0 相同：yaw = AngleRotationBase + (2U−1) × 0.5 × min(Spread×π/180, AngleRotationMax)；U 来自随机助手 0xBB58C0。原点 AngleRotationBase 是 TTurretTwoAxisDescriptor 的弧心（本库全部 167 座 DCA 炮塔都没写该字段，按 0=车体正前处理）。Spread 不是命中散布。",
+      "typical": "1/1 实例仅 180.0 → ±90°（以 AngleRotationBase 为中心）。167 座引用炮塔里 166 座 AngleRotationMax=360°、1 座=180°（Unit_Stormer_HMV_UK #19887 的 #53520）；两种情况下 min(180°, AngleRotationMax)=180°，所以全部 167 座有效半角都恰好是 90°。",
+      "edit_tip": "写“度、总张角”：180→±90°，90→±45°，360→±180°。不要照 TTurretTwoAxisDescriptor 的弧度习惯写 1.57（会被当 1.57°，环视几乎不可见）。有效半角=0.5×min(Spread°,AngleRotationMax°)，改宽前看炮塔的 AngleRotationMax。先克隆 #59048 再改；原版共享对象改动影响 157 个单位。"
+    },
+    {
+      "name": "WaitMinInSeconds",
+      "type": "Float32",
+      "property_id": 1079,
+      "meaning": "待机两次选向之间随机停留时长的下界（秒）。0xDB6F10 读 [this+0x10]/[this+0x14] 后算 wait = WaitMinInSeconds + (WaitMaxInSeconds−WaitMinInSeconds)×U（U 来自 0xBB58C0），再调 0xD949E0 写状态 2 的等待量。",
+      "typical": "仅 2.0；与 WaitMaxInSeconds=4.0 配对，期望停留 3 s。",
+      "edit_tip": "单位=秒，Float32，可以写 0.5 / 1.0 / 4.0。必须 Min ≤ Max（0xDB6F10 没有夹紧）；Min=Max 就是固定节拍。想更急促/更迟缓就同步改两端。"
+    },
+    {
+      "name": "WaitMaxInSeconds",
+      "type": "Float32",
+      "property_id": 1080,
+      "meaning": "待机随机停留时长的上界（秒）。与 WaitMinInSeconds 一起交给 0xDB6F10 做线性插值；不是炮塔转到位所需时间。",
+      "typical": "仅 4.0；与 WaitMinInSeconds=2.0 配对。",
+      "edit_tip": "单位=秒；与 WaitMinInSeconds 成对改，保持 Min≤Max。等待是“每次新方位前的驻留”，实际循环周期还要加转动时间，不能拿这个字段直接当周期。"
+    },
+    {
+      "name": "TurretRotationSpeedMultiplier",
+      "type": "Float32",
+      "property_id": 1081,
+      "meaning": "待机（空闲）时炮塔转动速度的倍率（无量纲）。DCA 的 vtable 槽 +0x28 = 0x6DAC90：fld [this+0x18]; ret；基类 TUnitIdleManagerDescriptor 的同槽 0xC9FB70 是 fld1（1.0）。WatchForward 也用同一 getter。注意它不是 TTurretTwoAxisDescriptor.VitesseRotation（后者是 rad/s 的实际角速度）。",
+      "typical": "仅 0.5。引用炮塔的 VitesseRotation 分布：60°/s ×105、80°/s ×55、150°/s ×6、30°/s ×1；若按“倍率×VitesseRotation”理解，待机角速度约 15–75°/s。",
+      "edit_tip": "写倍率（1.0=原速，0.5=半速，0.25=四分之一速），不要写角度或弧度。具体乘在水平/俯仰的哪一步尚未追到消费点（WF-T3 同类实验）。克隆 #59048 后改。"
+    },
+    {
+      "name": "VerticalAngleMax",
+      "type": "Float32",
+      "property_id": 1082,
+      "meaning": "DCA 自己声明的第 5 个字段，对应 WatchForward 的 +0x20 槽。但是 DCA 的 NDF **没有**声明 UseCustomVerticalAngles（+0x24，ctor 清零）和 VerticalAngleMin（+0x1c，ctor 清零）。0xDAEC50 只在 [this+0x24]≠0 的 true 分支才读 [this+0x20]；DCA 原版对象该 flag 恒 0，走 false 分支，读的是炮塔的 AngleRotationMaxPitch（0xDB0020 → +0x1FC）作为上限，不用本字段。因此原版 VerticalAngleMax=10 在默认 DCA 待机路径中不生效（静态结论，待 DCA-T2 实测）。",
+      "typical": "仅 10.0。真正决定 DCA 俯仰范围的是炮塔字段：AngleRotationMaxPitch = 75°×122、45°×43、85°×1（AMX-13 DCA #47559）、25°×1（VTT-323 AA #54763）；AngleRotationBasePitch = 10°×156、缺省 0×11；AngleRotationMinPitch = −10°×166、−5°×1。",
+      "edit_tip": "不要只改它来限制仰角：默认分支不读。要缩/扩 DCA 的实际待机仰角范围，改炮塔的 AngleRotationMaxPitch（上限）与 AngleRotationBasePitch（下限），但这会同步改实战仰角限位；只想改待机仰视请改用 WatchForward 类实例并设 UseCustomVerticalAngles=True + VerticalAngleMin/Max（度）。DCA 的 strict schema 只有这 5 个字段，往 DCA 加 flag/Min 会被校验拒绝。"
+    }
+  ],
+  "instances": [
+    {
+      "id": 59048,
+      "class_name": "TUnitIdleManagerDCADescriptor",
+      "top": true,
+      "debug_name": null,
+      "short_database_name": null,
+      "props": {
+        "Spread": 180.0,
+        "WaitMinInSeconds": 2.0,
+        "WaitMaxInSeconds": 4.0,
+        "TurretRotationSpeedMultiplier": 0.5,
+        "VerticalAngleMax": 10.0
+      },
+      "declared_props": 5,
+      "fill_counts": {
+        "Spread": 1,
+        "WaitMinInSeconds": 1,
+        "WaitMaxInSeconds": 1,
+        "TurretRotationSpeedMultiplier": 1,
+        "VerticalAngleMax": 1
+      },
+      "missing_vs_watchforward": [
+        "UseCustomVerticalAngles",
+        "VerticalAngleMin"
+      ],
+      "incoming_refs": 167,
+      "source_class": "TTurretTwoAxisDescriptor",
+      "source_field": "UnitIdleManagerDescriptor",
+      "weapon_managers": 157,
+      "units": 157,
+      "countries": 23,
+      "units_with_two_dca_turrets": 10,
+      "sample_units": [
+        "Unit_FlakPz_Shilka",
+        "Unit_Shilka",
+        "Unit_AMX_13_DCA",
+        "Unit_2K22_Tunguska",
+        "Unit_2K22M_Tunguska_M",
+        "Unit_9K33_OSA",
+        "Unit_M48A3_Chaparral",
+        "Unit_M1097_Avenger",
+        "Unit_M163A1_VADS",
+        "Unit_Flakpanzer_Gepard_A2",
+        "Unit_ITPSV_SU_57_2",
+        "Unit_Tor_URSS",
+        "Unit_PGZ95_CHI"
+      ],
+      "note": "全库唯一实例；无 _ShortDatabaseName/ClassNameForDebug；被 167 座双轴炮塔、157 个 WeaponManager、157 个地面单位共享。"
+    }
+  ],
+  "distribution": {
+    "objects": 1,
+    "declared_props": 5,
+    "class_index_in_ndf": 178,
+    "property_ids": {
+      "Spread": 1078,
+      "WaitMinInSeconds": 1079,
+      "WaitMaxInSeconds": 1080,
+      "TurretRotationSpeedMultiplier": 1081,
+      "VerticalAngleMax": 1082
+    },
+    "fill_fraction": {
+      "Spread": 1.0,
+      "WaitMinInSeconds": 1.0,
+      "WaitMaxInSeconds": 1.0,
+      "TurretRotationSpeedMultiplier": 1.0,
+      "VerticalAngleMax": 1.0
+    },
+    "value_histograms": {
+      "Spread": {
+        "180.0": 1
+      },
+      "WaitMinInSeconds": {
+        "2.0": 1
+      },
+      "WaitMaxInSeconds": {
+        "4.0": 1
+      },
+      "TurretRotationSpeedMultiplier": {
+        "0.5": 1
+      },
+      "VerticalAngleMax": {
+        "10.0": 1
+      }
+    },
+    "in_edges": {
+      "total": 167,
+      "all_from": "TTurretTwoAxisDescriptor.UnitIdleManagerDescriptor",
+      "by_source_class": {
+        "TTurretTwoAxisDescriptor": 167
+      },
+      "distinct_source_objects": 167
+    },
+    "out_edges": 0,
+    "coverage": {
+      "objects_total": 126019,
+      "classes_total": 375,
+      "properties_total": 1996,
+      "ground_units_total": 2204,
+      "weapon_managers_total": 2008,
+      "units_with_weapon_manager": 2008,
+      "two_axis_turrets_total": 1874,
+      "two_axis_turrets_with_idle_manager": 1709,
+      "dca_turrets": 167,
+      "dca_weapon_managers": 157,
+      "dca_units": 157,
+      "dca_units_with_typeunit_11": 62,
+      "all_typeunit_11_units": 62,
+      "pct_of_two_axis_turrets": 8.91,
+      "pct_of_idle_filled_turrets": 9.77,
+      "pct_of_ground_units": 7.12,
+      "pct_of_units_with_weapon_manager": 7.82,
+      "all_idle_manager_breakdown": {
+        "59092 WatchForward": 1010,
+        "59363 WatchForward": 281,
+        "59014 ArtillerieAutoMoteur": 251,
+        "59048 DCA": 167,
+        "(absent)": 165
+      }
+    },
+    "unit_role_breakdown": {
+      "Anti-Aircraft Artillery (TypeUnitValue=11)": 62,
+      "Anti-Aircraft Missile (hint 12461993528, no TypeUnitValue)": 93,
+      "Air Defense Anti-Tank System (hint 49352906619565, no TypeUnitValue)": 1,
+      "Fire Support Vehicle (TypeUnitValue=25, Unit_ITPSV_SU_57_2)": 1
+    },
+    "role_cross_checks": {
+      "all_type11_units_use_dca": "62/62",
+      "aa_missile_hint_units": "94 中 93 用 DCA；唯一例外 Unit_Patriot #19664（WM #40265 → turret #52436，未填 UnitIdleManagerDescriptor）",
+      "adats_units": "1/1 用 DCA（Unit_M113_ADATS）",
+      "fire_support_vehicle_units": "41 中 1 用 DCA（Unit_ITPSV_SU_57_2，SU-57-2 自行高炮）",
+      "anti_aircraft_helicopter": "0 个用 DCA；部分用 WatchForward #59092，其余无 manager",
+      "non_ground_units": "0（167 条入边全来自 TUniteAuSolDescriptor 单位的 TTurretTwoAxisDescriptor）"
+    },
+    "country_breakdown": {
+      "URSS": 13,
+      "POL": 11,
+      "RDA": 11,
+      "YUG": 10,
+      "NK": 9,
+      "TCH": 9,
+      "FIN": 8,
+      "US": 8,
+      "SWE": 7,
+      "FR": 6,
+      "ISR": 6,
+      "SA": 6,
+      "CHI": 6,
+      "UK": 6,
+      "RFA": 6,
+      "ITA": 6,
+      "HOL": 5,
+      "DAN": 5,
+      "JAP": 5,
+      "ROK": 5,
+      "NOR": 4,
+      "CAN": 3,
+      "ANZ": 2
+    },
+    "turret_field_histograms": {
+      "AngleRotationMax_deg": {
+        "360.0": 166,
+        "180.0": 1
+      },
+      "AngleRotationBase": {
+        "(absent=0)": 167
+      },
+      "AngleRotationMinPitch_deg": {
+        "-10.0": 166,
+        "-5.0": 1
+      },
+      "AngleRotationMaxPitch_deg": {
+        "75.0": 122,
+        "45.0": 43,
+        "85.0": 1,
+        "25.0": 1
+      },
+      "AngleRotationBasePitch_deg": {
+        "10.0": 156,
+        "(absent=0)": 11
+      },
+      "VitesseRotation_deg_per_s": {
+        "60.0": 105,
+        "80.0": 55,
+        "150.0": 6,
+        "30.0": 1
+      },
+      "Tag": {
+        "tourelle1": 157,
+        "tourelle2": 10
+      },
+      "NbFX": {
+        "4": 87,
+        "2": 49,
+        "1": 23,
+        "3": 6,
+        "6": 2
+      },
+      "MountedWeaponDescriptorList_size": {
+        "1": 157,
+        "2": 10
+      },
+      "distinct_mounted_weapon_descriptors": 177,
+      "distinct_ammunition_refs": 110
+    },
+    "turret_counts": {
+      "one_dca_turret_per_unit": 147,
+      "two_dca_turrets_per_unit": 10,
+      "two_turret_units": [
+        {
+          "unit": "Unit_Flakpanzer_Gepard_A2",
+          "unit_id": 19046,
+          "turrets": [
+            49373,
+            49374
+          ]
+        },
+        {
+          "unit": "Unit_Hybnerit_ZU232S",
+          "unit_id": 19095,
+          "turrets": [
+            49622,
+            49623
+          ]
+        },
+        {
+          "unit": "Unit_Lvrbv_701",
+          "unit_id": 19306,
+          "turrets": [
+            50708,
+            50709
+          ]
+        },
+        {
+          "unit": "Unit_Machbeth",
+          "unit_id": 19514,
+          "turrets": [
+            51664,
+            51665
+          ]
+        },
+        {
+          "unit": "Unit_PGZ95_CHI",
+          "unit_id": 19618,
+          "turrets": [
+            52197,
+            52198
+          ]
+        },
+        {
+          "unit": "Unit_Sopel",
+          "unit_id": 19868,
+          "turrets": [
+            53421,
+            53422
+          ]
+        },
+        {
+          "unit": "Unit_Stormer_HMV_UK",
+          "unit_id": 19887,
+          "turrets": [
+            53519,
+            53520
+          ]
+        },
+        {
+          "unit": "Unit_Strop_2",
+          "unit_id": 19900,
+          "turrets": [
+            53587,
+            53588
+          ]
+        },
+        {
+          "unit": "Unit_VTT_323_AA",
+          "unit_id": 20145,
+          "turrets": [
+            54763,
+            54764
+          ]
+        },
+        {
+          "unit": "Unit_Wolverine_CAN",
+          "unit_id": 20167,
+          "turrets": [
+            54869,
+            54870
+          ]
+        }
+      ]
+    },
+    "outlier_turrets": [
+      {
+        "turret": 53520,
+        "unit": "Unit_Stormer_HMV_UK",
+        "note": "唯一 AngleRotationMax=180° 的 DCA 炮塔（其余 166 座 360°）；Spread=180 时仍给 ±90°。"
+      },
+      {
+        "turret": 47559,
+        "unit": "Unit_AMX_13_DCA",
+        "note": "唯一 MinPitch=−5°、MaxPitch=85° 的 DCA 炮塔（其余 MinPitch=−10°，MaxPitch 25/45/75°）。"
+      },
+      {
+        "turret": 54763,
+        "unit": "Unit_VTT_323_AA",
+        "note": "唯一 MaxPitch=25° 且 VitesseRotation=30°/s 的 DCA 炮塔。"
+      }
+    ],
+    "missing_base_pitch_turrets": [
+      49424,
+      50708,
+      50709,
+      51847,
+      51969,
+      52513,
+      53116,
+      54384,
+      54763,
+      54869,
+      54870
+    ],
+    "missing_base_pitch_units": [
+      "Unit_GMC_M450",
+      "Unit_Lvrbv_701",
+      "Unit_NASAMS",
+      "Unit_NM_195",
+      "Unit_Quadruinata_ACM_52_ITA",
+      "Unit_SPADA_ITA",
+      "Unit_Type_83_spaag_NK",
+      "Unit_VTT_323_AA",
+      "Unit_Wolverine_CAN"
+    ]
+  },
+  "sharing": {
+    "is_shared": true,
+    "detail": "#59048 是全局唯一实例：167 座 TTurretTwoAxisDescriptor / 157 个 TWeaponManagerModuleDescriptor / 157 个单位共享。没有 per-unit 副本。157 个 WM 的所有炮塔都指向它（147 个 1 塔 + 10 个 2 塔），原版没有任何 DCA 单位混用其它 manager，也没有“部分炮塔有 manager、部分没有”的样本。",
+    "edit_advice": "就地改 #59048 会一次改动 157 个地面单位 / 167 座炮塔（全库所有 DCA 防空车，包括 URSS/POL/RDA 等 23 国）。要只改一辆车：克隆 #59048 → M′（5 个 Float32，无子对象，是叶对象）→ 改 M′ → 把目标 TTurretTwoAxisDescriptor.UnitIdleManagerDescriptor 指到 M′。若该单位有 2 座 DCA 炮塔且要统一行为，两座都指同一个 M′。克隆单位本身不会克隆 manager（仍指向原对象）。",
+    "unit_level_pattern": "157 个 DCA 单位全部 1 个 WeaponManager；其中 147 个单位 1 座 DCA 炮塔、10 个单位 2 座 DCA 炮塔；2 个炮塔的 10 个单位两座都指 #59048（Tag/ TagIndex 分别是 tourelle1/1 和 tourelle2/2）。"
+  },
+  "relations": {
+    "references": [
+      "无出边（0 条 ObjectReference/List）：5 个声明属性全部是 Float32，所以本类对象页没有子模块可点。"
+    ],
+    "referenced_by": [
+      "TTurretTwoAxisDescriptor.UnitIdleManagerDescriptor（ObjectReference）— 全库 167 条，全部指向 #59048：167 座不同炮塔各 1 次；157 个 TWeaponManagerModuleDescriptor；157 个 TUniteAuSolDescriptor。对 126,019 个对象的所有属性递归扫描，没有其它类/字段引用 #59048。"
+    ],
+    "in_t34": "T-34 85M 的两座炮塔 #53659、#53660 都指 WatchForward #59092，不是本类；T-34 不是 DCA 样本。DCA 的典型样本是 Unit_FlakPz_Shilka #19043 → selector #23524 → WM #36914 → turret #49361 → #59048。",
+    "runtime_class_hierarchy": "MSVC RTTI（WarGame3.exe.orig）：TUnitIdleManagerDCADescriptor → TUnitIdleManagerWatchForwardDescriptor → TUnitIdleManagerDescriptor（抽象基类，NDF 无对象）。DCA TD 名 0x1F01118（TypeDescriptor 0x1F01110），vtable 0x19CD978，14 槽；直接父类由类注册 0xDA2D80 可证：它读取 global [0x2050930]（WatchForward 类描述符）并作为父类创建 DCA 类描述符 [0x2050938]，大小 0x28，构造器 0xDAE720。DCA 与 WF 的 vtable 差异：槽 0 析构 0xD9E0B0 vs 0xD9E1D0；槽 2 类描述符 getter 0xDB6990 vs 0xDB69A0；待机行为相关槽 12（+0x30）0xDAEC50 vs 0xDAEDD0、槽 13（+0x34）0xDA9C70 vs 0xDA9C90；槽 3–11 同地址，其中槽 10（+0x28）=0x6DAC90（读 [this+0x18] = TurretRotationSpeedMultiplier），槽 11（+0x2C）=0xDB6F10（等待/调度）。NDF 层面两者是各自独立的类：DCA class index 178，声明 5 属性 id 1078–1082；WF 另有 7 属性 id 1097–1100/1631–1633。",
+    "sibling_classes": [
+      "TUnitIdleManagerWatchForwardDescriptor：直接父类（C++）；3 个对象 #59092/#59363/#114670；7 属性。通用款 #59092（1010 塔/702 单位）、侦察款 #59363（281/201）、未引用 #114670；待机默认俯仰固定在 BasePitch，只有 UseCustomVerticalAngles=True 才扫俯仰。",
+      "TUnitIdleManagerArtillerieAutoMoteurDescriptor：1 个对象 #59014；NDF 0 属性（行为硬编码）；251 座炮塔/172 个单位；直接继承抽象基类，不是 DCA 的父类。",
+      "TUnitIdleManagerDescriptor：抽象基类，只有 RTTI/vtable（vtable 0x19CD8D4），NDF 无实例。",
+      "TUnitIdleManagerDCADescriptor 与 WatchForward 的 5 个属性名（Spread/WaitMinInSeconds/WaitMaxInSeconds/TurretRotationSpeedMultiplier/VerticalAngleMax）相同但 NDF 属性 id 不同（1078–1082 vs 1097–1100/1633）。"
+    ]
+  },
+  "exe_evidence": [
+    "RTTI：archive/shelved/reverse_engineering/re_rtti.txt L9169–9174 列出 TUnitIdleManagerDescriptor（0x1F01000）、WatchForward（0x1F0108C）、ArtillerieAutoMoteur（0x1F010D0）、DCA（0x1F01118）。DCA TD 0x1F01110，vtable 0x19CD978；WF vtable 0x19CD908；基类 0x19CD8D4。",
+    "类注册：0xDA2D80 = DCA 注册（类名 0x19CDDB8，父类 global [0x2050930] = WatchForward，类描述符 global [0x2050938]，大小 0x28，ctor 0xDAE720）。同区的 0xDA2EE0 = WF 注册（父类 [0x205092c]，global [0x2050930]，ctor 0xDAE840）；0xDA2E30 = 抽象基类注册（0x0c，ctor 0xDae7C0）。0xDB6990 是 DCA 类描述符 getter。",
+    "构造器 0xDAE720：把 [esi+0x0c]..[esi+0x20] 共 6 个 dword 和 byte [esi+0x24] 清 0，并把 vtable 写为 0x19CD978。即 DCA 运行时对象和 WF 一样是 0x28 字节 / 7 个槽，尽管 NDF 只声明 5 个字段。",
+    "字段注册对照：0xDB06D0 挂到 [0x2050930]（WF），按偏移 +0x0c Spread、+0x10 WaitMin、+0x14 WaitMax、+0x18 TurretRotationSpeedMultiplier、+0x1c VerticalAngleMin、+0x20 VerticalAngleMax、+0x24 UseCustomVerticalAngles(byte) 注册（引用字段名串 0x19B10F4/0x19CDD30...0x19CDDA4）。这 5 个字段名串里，WaitMinInSeconds/WaitMaxInSeconds/TurretRotationSpeedMultiplier/VerticalAngleMax 只被该函数引用；Spread 串 0x19B10F4 还被另一类注册 0xB6ACB1 引用。没有找到 DCA 的单独字段注册函数；DCA 的 5 个 NDF 属性（id 1078–1082）按继承/同名字段落入父类槽（推断）。",
+    "vtable 0x19CD978（14 槽）字节读值：0xD9E0B0, 0x5690B0, 0xDB6990, 0x557690, 0x55AB50, 0x55AC80, 0x530B30, 0x5A0F10, 0x55D5D0, 0x563B90, 0x6DAC90, 0xDB6F10, 0xDAEC50, 0xDA9C70。与 WF vtable 0x19CD908 相比：槽 0、2（类特定析构/类描述符 getter）不同；与待机逻辑有关的槽 12、13 不同；3–11 相同。",
+    "DCA 槽 12（+0x30）0xDAEC50：水平段与 WF 0xDAEDD0 相同（读 Spread [this+0x0c]×π/180、min 对 [turret+0x7c]→[+0x50] 的 AngleRotationMax、×0.5、(2U−1)×half + AngleRotationBase [vtable+0x44→0xD9F730]）。俯仰段：cmp byte [esi+0x24],0；为 0 时调 0xDB00C0（MinPitch，turret+0x1F8）与 0xDB0020（MaxPitch，turret+0x1FC），取 0xDAFF80（BasePitch，turret+0x200），然后 [esp+0x10]=MaxPitch、[esp+0x14]=BasePitch、rand×(MaxPitch−BasePitch)+BasePitch，最终夹到 MinPitch/MaxPitch。WF 0xDAEDD0 的同一 false 分支把上下界都设成 BasePitch。",
+    "DCA 俯仰 true 分支（[this+0x24]≠0）：读 [this+0x1c] (VerticalAngleMin) 和 [this+0x20] (VerticalAngleMax) ×π/180 后夹到 MinPitch/MaxPitch；但 DCA NDF 只声明 5 个属性，无 UseCustomVerticalAngles/VerticalAngleMin，ctor 又把 +0x24 清 0、+0x1c 清 0，所以原版 #59048 不走此分支。",
+    "DCA 槽 13（+0x34）0xDA9C70：读 [esp+4] 的 byte+8；若 ≠0 则 fldz（返回 0.0），否则 ecx=[esp+8] 调 0xDAFF80（BasePitch）→ fld [esi+0x200]。调用点 0xDB6F10 的 0xDB7062 分支（`cmp byte [ecx+8],0; jne 0xDB7062`）在 [arg1+8]≠0 时经 vtable+0x34 调它，作为后续比较/设置俯仰的基准；WF 的 0xDA9C90 无此判断，无条件返回 BasePitch。",
+    "调度器 0xDB6F10（槽 +0x2C，DCA/WF 共用）：读 [this+0x10]/[this+0x14] 的 WaitMin/WaitMax；U=0xBB58C0；wait=Min+(Max−Min)×U → 0xD949E0；type=1 经 vtable+0x30 取 yaw/pitch → 0xD93B60。速度 getter 0x6DAC90（槽 +0x28）：fld [this+0x18]，基类默认 0x0C9FB70=fld1。",
+    "类注册/析构/字符串的地址关系：DCA 的 class name 串 0x19CDDB8 只被 0xDA2DE3 引用（注册）；vtable 写入点 0xDae798（ctor）；0xD9E0B0 是 DCA 的 deleting destructor，会取 [0x2050938]。"
+  ],
+  "pitfalls": [
+    "共享不可就地改：#59048 被 167 座炮塔 / 157 个地面单位共享（全部 DCA 防空车）；改一个字段会同时改所有国家的防空单位。先 clone manager 再换引用；clone 单位本身不会 clone manager。",
+    "DCA 在 NDF 里只声明 5 个属性，不是 WatchForward 的 7 个：没有 UseCustomVerticalAngles，也没有 VerticalAngleMin。不要往 DCA 对象添加这两个字段（strict schema 会报未声明）；它的 VerticalAngleMax=10 之所以不生效，正是因为 flag 没有声明（ctor 恒 0）。",
+    "不要把 DCA 当 WatchForward 用：同样 Spread=180/等待 2–4 s，WatchForward 的默认俯仰固定在 AngleRotationBasePitch，而 DCA 的 0xDAEC50 默认在 AngleRotationBasePitch..AngleRotationMaxPitch 随机仰扫。把 DCA 换成 #59092 会把“抬炮扫天”变成固定 10° 左右。",
+    "VerticalAngleMax=10 不是实际仰角上限：DCA 默认分支不读它，读的是炮塔 AngleRotationMaxPitch（0xDB0020）与 AngleRotationBasePitch（0xDAFF80）。167 座 DCA 炮塔的 MaxPitch 是 75°/45°/85°/25°；BasePitch 有 156 座写 10°、11 座缺省 0。要改 DCA 的仰角扫掠范围只能改炮塔字段（会同步改实战仰角），或换用 WatchForward 类实例；不要拿 10 当“DCA 仰角”。",
+    "Spread 是度、总张角，不是弧度/半角/散布：DCA=180 读作 ±90°（以 AngleRotationBase 为中心）。有效半角=0.5×min(Spread°,AngleRotationMax°)。167 座 DCA 炮塔中 166 座 AngleRotationMax=360°、1 座=180°，且全部 AngleRotationBase 缺省（0=车体正前）；所以原版 DCA 全是前方 ±90° 的半圆扫掠。",
+    "WaitMinInSeconds/WaitMaxInSeconds 是秒且 0xDB6F10 无夹紧：必须 Min≤Max；Min=Max 是固定节拍。不能把 Wait 当循环周期：周期还要叠加转动时间。",
+    "TurretRotationSpeedMultiplier 是倍率（0.5），不是角速度；不要写到 TTurretTwoAxisDescriptor.VitesseRotation（那里是 rad/s：60°/s=1.0472、80°/s=1.3963、150°/s=2.6180、30°/s=0.5236）。倍率的具体消费点未完全追到。",
+    "只有 157/2204 个单位用 DCA，且都是地面防空体系：62 个 TypeUnitValue=11、93 个 Anti-Aircraft Missile、1 个 ADATS、1 个标为 Fire Support Vehicle 的 SU-57-2。Anti-Aircraft Helicopter 用 #59092 或没有 manager，不用 DCA。Unit_Patriot 是唯一有炮塔却没 manager 的 AA Missile（炮塔 #52436）。",
+    "10 个单位有 2 座 DCA 炮塔（Gepard A2、Hybnerit ZU232S、Lvrbv 701、Machbeth、PGZ95、Sopel、Stormer HMV、Strop 2、VTT-323 AA、Wolverine CAN），两座都指 #59048；只改其中一座会制造原版没有的“混合 manager”状态（未测）。",
+    "本类没有 ObjectReference（0 出边），没有子模块/雷达/扫描字段；不要试图从 DCA 接出子对象或通过它改 Scanner。所有字段都是标量。",
+    "DCA 的 NDF 类与 WatchForward 是独立类（属性 id 不同，也没有 NDF 继承声明）；用数据工具看不会显示继承关系。只有运行期 RTTI/类注册显示父类。改数据时要按 DCA 自己的 5 个属性 id/名称，而不是照搬 WF 的 7 个属性。",
+    "不要与其它 “idle/旋转” 混淆：TStateEngineModuleDescriptor 的 UnitIdle 状态机、TUniteBehaviourDescriptor.IdleLookProba（0.03）、TCriticalEffect_ReduceRotation 的 TurretRotationSpeedMultiplier、TTurretTwoAxisDescriptor.VitesseRotation 都与本类无关。",
+    "DCA 的 VerticalAngleMax 与 WF 同名同类型，但值是 10；它只是“DCA 套用 WF 字段布局留下的第 5 个已声明槽”。别把它抄成 WatchForward 的 VerticalAngleMin=0/VerticalAngleMax=10，并且再忘记设 UseCustomVerticalAngles；在 WF 中不设 flag 同样不生效。",
+    "11 座 DCA 炮塔缺 AngleRotationBasePitch（按 0 处理）：GMC M450、Lvrbv 701（两塔）、NASAMS、NM 195、Quadruinata ACM 52 ITA、SPADA ITA、Type 83 SPAAG NK、VTT-323 AA、Wolverine CAN（两塔）。如果你按 10° 假设它们的待机抬炮下限会错。",
+    "#59048 没有 debug 名/_ShortDatabaseName，定位靠 id；全库只有这 1 个实例，别假设存在“某国专属 DCA”的副本。"
+  ],
+  "evidence": [
+    "数据：data/ndf/everything.ndfbin（SHA-256 6B829A65C485346A03117F9074B1772198ACC3FC28195ABE923513B8799DC2C8；126,019 objects / 375 classes / 1,996 properties / 30,362 strings）。TUnitIdleManagerDCADescriptor class index=178；恰 1 个实例 #59048；5 个声明属性 id 1078–1082（Spread / WaitMinInSeconds / WaitMaxInSeconds / TurretRotationSpeedMultiplier / VerticalAngleMax），全部 Float32，5/5 填充；对象只有这 5 个属性，无 ClassNameForDebug/_ShortDatabaseName。",
+    "引用：对所有 126,019 个对象的全部属性递归扫描（ObjectReference/List/Map 等）→ #59048 入边 167 条，来源类全是 TTurretTwoAxisDescriptor、路径全是 UnitIdleManagerDescriptor；167 个不同炮塔、每个恰好 1 条；无其它类/字段。出边 0。",
+    "分布：167 座炮塔 → 157 个 TWeaponManagerModuleDescriptor → 157 个 TUniteAuSolDescriptor。147 个单位 1 座、10 个单位 2 座；157 个 WM 内的全部炮塔都指 #59048（无混合）。覆盖 167/1874=8.91% 的双轴炮塔、167/1709=9.77% 的已填 idle 炮塔、157/2204=7.12% 的地面单位、157/2008=7.82% 的有 WM 地面单位；23 国（URSS 13、POL 11、RDA 11、YUG 10、NK/TCH 各 9…ANZ 2）。",
+    "角色：157 个 DCA 单位 = 62 个 TypeUnitValue=11（Anti-Aircraft Artillery，全部 62/62）+ 93 个无 TypeUnitValue 的 Anti-Aircraft Missile（提示 12461993528；94 个中唯一例外 Unit_Patriot #19664 / turret #52436 无 manager）+ 1 个 Air Defense Anti-Tank System（Unit_M113_ADATS）+ 1 个 TypeUnitValue=25 的 Unit_ITPSV_SU_57_2（SU-57-2 自行高炮）。无防空直升机用 DCA（部分用 #59092）。",
+    "DCA 炮塔字段复算（167 座）：AngleRotationMax 360°×166 / 180°×1；AngleRotationBase 全缺省；MinPitch −10°×166 / −5°×1；MaxPitch 75°×122 / 45°×43 / 85°×1 / 25°×1；BasePitch 10°×156 / 缺省 0×11；VitesseRotation 60°/s×105 / 80°/s×55 / 150°/s×6 / 30°/s×1；Tag tourelle1×157 / tourelle2×10；Mount 数 1×157 / 2×10；177 个不同 TMountedWeaponDescriptor、110 个不同 TAmmunition。",
+    "EXE 只读静态：data/orig/WarGame3.exe.orig（30,103,040 B，SHA-256 FE70E785B8961A4F579F49111D3F319863ACE0170395471C984591B50482ECDE）。DCA 类注册 0xDA2D80 的父类是 [0x2050930]（WF），类描述符 [0x2050938]，size 0x28，ctor 0xDAE720，vtable 0x19CD978；WF reg 0xDA2EE0 / ctor 0xDAE840 / vtable 0x19CD908。DCA ctor 清零 7 槽；字段注册 0xDB06D0 挂 WF，偏移见 exe_evidence。",
+    "公式：DCA 0xDAEC50 与 WF 0xDAEDD0 的 yaw 段同；区别在 flag=false 的 pitch：DCA 用 [0xDB0020]=MaxPitch 和 [0xDAFF80]=BasePitch 形成随机区间，WF 两界都用 BasePitch。DCA 有 [this+0x24] flag 的 true 分支但本类 NDF 未声明该字段、ctor 清 0；VerticalAngleMax=10 因此只在不可达的 true 分支被读。槽 13 DCA 0xDA9C70 在 0xDB6F10 的 [arg1+8]≠0 分支返回 0.0，否则 BasePitch；WF 0xDA9C90 恒返回 BasePitch。",
+    "对照：WatchForward 深档（同一个 data/ndf、同一 EXE）的 7 属性/3 实例/1291 塔等所有数字与本轮复算一致；本轮新核出 DCA 的 5 属性 id、DCA 继承 WF、DCA 默认俯仰扫掠（和 WF 的核心行为差异）。本类 5 属性全为 Float32，没有 0x09+0xAAAAAAAA 的 import/TRAN 字段，所以 E-001/E-004 的 IMPR 误读不影响本类。"
+  ],
+  "sources": [
+    "docs/modules/DEEP_PLAN.md §2（深度档案格式/验收）",
+    "data/reports/schema_reference.json → TUnitIdleManagerDCADescriptor（objects=1；5 props：Spread 180、TurretRotationSpeedMultiplier 0.5、VerticalAngleMax 10、WaitMaxInSeconds 4、WaitMinInSeconds 2；本轮逐字段复算一致）",
+    "docs/UNIT_SCHEMA.md L539（TUnitIdleManagerDCADescriptor：1 实例 / 5 属性）、L457（WatchForward：3 / 7）",
+    "docs/modules/01-weapons.md L76/L82（TTurretTwoAxisDescriptor.UnitIdleManagerDescriptor 与三种 TUnitIdleManager* 的旧浅层摘要）",
+    "docs/modules/deep/TUnitIdleManagerWatchForwardDescriptor.json / .md（直接父类的深档：RTTI、类注册/字段布局、0xDAEDD0/0xDB6F10 等；本档案逐项对照）",
+    "docs/modules/deep/TTurretTwoAxisDescriptor.json / .md（父链深档：UnitIdleManagerDescriptor 四对象分布、AngleRotationMax/BasePitch 等）",
+    "docs/NDF_DATA_GRAMMAR.md L59/L65（ObjectReference 语义；NDF 类无继承声明，属性按类重复）",
+    "docs/modules/04-move-sense.md（通读，无 UnitIdleManager/DCA 条目）",
+    "archive/shelved/reverse_engineering/re_rtti.txt L9169–9174（TUnitIdleManager* 四个 RTTI 名字）",
+    "archive/research/WGRD-Mod-Toolkit-src/Mod-SDK-Public/src/content/docs/parameters/mounts-loadouts.md（AngleRotationMax/Base/MinPitch/BasePitch/VitesseRotation 的社区释义；无 UnitIdleManager 条目）",
+    "archive/research/WGRD-Mod-Toolkit-src/Mod-SDK-Public/src/content/docs/parameters/movement-sensors.md（通读，无 idle 条目；Scanner 字段在别的模块）",
+    "archive/research/rd_mod-src/development/mod/model_sources/ztz99a_chi/source/units/XJU9_ZTZ_99A_CHI.unit.wsd L752–759/L780 等（社区先例只有 TUnitIdleManagerWatchForwardDescriptor 的内联/共享，无 DCA 实例）",
+    "web：https://github.com/dreamfarer/WARNO-DATA/wiki/Data-Dictionary（读过的社区数据字典无 UnitIdleManager 条目）；web_search `TUnitIdleManagerDCADescriptor` / `UnitIdleManagerDescriptor` Wargame / `TurretRotationSpeedMultiplier` `WaitMinInSeconds`（无有效社区资料，只有无关的 ModdingSuite 中文教程）",
+    "data/ndf/everything.ndfbin + data/orig/WarGame3.exe.orig（2026-12-22 全量复算 + 只读静态反汇编）"
+  ],
+  "tests": [
+    {
+      "id": "DCA-T1 (P0) default-pitch-sweep",
+      "status": "not_run",
+      "what": "用原始 Unit_FlakPz_Shilka #19043（sel #23524 → WM #36914 → turret #49361 → #59048；该塔 BasePitch=10°、MaxPitch=75°）在无敌情、停火、无移动指令状态下待机 ≥60 s，录屏/定时采样炮塔俯仰角，并测水平极角。对照组：把克隆炮塔的 UnitIdleManagerDescriptor 换成 #59092（WatchForward）。",
+      "result": "未执行。预期 DCA 组：偏航在车体正前 ±90°（Spread=180）内随机，俯仰在 10°..75° 内随机变化（不是固定 10°）；#59092 组：俯仰固定在 BasePitch=10°，偏航 ±40°（Spread=80）。若 DCA 组不动或只到 10°，说明 pitch 分支/字段绑定有误，要回查。"
+    },
+    {
+      "id": "DCA-T2 (P0) vertical-angle-max-unused",
+      "status": "not_run",
+      "what": "克隆 #59048 → A(VerticalAngleMax=0)、B(60)、C(10 原样)，分别挂到 Unit_FlakPz_Shilka 炮塔克隆 #49361′（其它字段不动）；按 DCA-T1 采样俯仰分布。另做正对照：克隆 #59092（WatchForward）为 WF′，设 UseCustomVerticalAngles=True、VerticalAngleMin=0、VerticalAngleMax=10，挂到另一炮塔克隆，确认 0..10° 生效；再离线尝试给 DCA 加 UseCustomVerticalAngles，看 strict schema 是否拒绝。",
+      "result": "未执行。预期 A/B/C 三组俯仰分布相同（都在 10°..75°），证明 VerticalAngleMax 不在默认分支；WF′ 为 0°..10°。若 A/B/C 不同，说明 flag 可能非 0 或有未发现的 +0x20 消费者。"
+    },
+    {
+      "id": "DCA-T3 (P1) spread-degrees-and-clamp",
+      "status": "not_run",
+      "what": "克隆 #59048 → Spread=90 / 180 / 360，分别挂到克隆的 Shilka #49361′（AngleRotationMax=2π；AngleRotationBase 缺省=0）观察偏航极限；另把 180°/360° 的 DCA 克隆挂到 180° 炮塔 Unit_Stormer_HMV_UK #53520′（AngleRotationMax=π）。",
+      "result": "未执行。预期 90→±45°、180→±90°、360→±180°；在 180° 弧炮塔上 180° 与 360° 都被 clamp 到 ±90°（0.5×min(Spread°,180°)=90°）。若 180 显示 ±180°，与 0xDAEC50 的 ×0.5 指令矛盾。"
+    },
+    {
+      "id": "DCA-T4 (P1) pitch-from-turret-fields",
+      "status": "not_run",
+      "what": "克隆 Shilka 炮塔 #49361′；A 把 AngleRotationBasePitch 10°→20°；B 把 AngleRotationMaxPitch 75°→40°；C 把 BasePitch 删成缺省 0。三组都保持 #59048，待机 ≥60 s 采样俯仰范围。",
+      "result": "未执行。预期 A 20°..75°、B 10°..40°、C 0°..75°。若不变，则 DCA 默认仰扫读的不是这两个炮塔字段。注意这些字段同时是实战仰角限位，实验只为证伪。"
+    },
+    {
+      "id": "DCA-T5 (P1) wait-min-max",
+      "status": "not_run",
+      "what": "克隆 #59048：A 原 2/4、B 5/5、C 0.5/2、D 1/1，分别挂到克隆的 Shilka 炮塔；待机 ≥120 s，从“转向结束/停稳”到“下次开始转动”取多个间隔（扣除转动时间）。",
+      "result": "未执行。预期 A uniform[2,4] s（期望 3 s）、B 固定 5 s、C uniform[0.5,2] s、D 固定 1 s。若 Min=Max 不固定或等待顺序是“先停后转”等，记录时序并修正。"
+    },
+    {
+      "id": "DCA-T6 (P1) speed-multiplier",
+      "status": "not_run",
+      "what": "克隆 #59048：A 0.5（原）、B 1.0、C 0.25，挂到 Shilka #49361′（VitesseRotation=1.047198 rad/s=60°/s）；待机录屏测偏航角速度；再用同一单位发攻击指令测战斗跟踪转速作对照。",
+      "result": "未执行。预期待机偏航约 30°/s（A）、60°/s（B）、15°/s（C）；战斗跟踪仍为 VitesseRotation=60°/s，不随此字段变。若倍率只作用于某一轴或也影响俯仰，记录。"
+    },
+    {
+      "id": "DCA-T7 (P1) no-sensor-effect",
+      "status": "not_run",
+      "what": "用同一 Unit_FlakPz_Shilka 克隆单位，把炮塔 UnitIdleManagerDescriptor 分别设为 #59048 / #59092 / 删除；固定侦察机或直升机在相同距离横穿其正面，记录 Scanner 范围内首次发现/识别的时间与行为（不要开火）。",
+      "result": "未执行。预期三组探测、识别、射界/瞄准表现都不因 DCA 而变（DCA 无扫描字段、0 出边，仅姿态）。若发现时间变化，说明 DCA 影响探测，必须推翻“纯姿态”结论。"
+    },
+    {
+      "id": "DCA-T8 (P2) sharing-and-clone-isolation",
+      "status": "not_run",
+      "what": "克隆 #59048 → M′，改 Spread=40；把 Unit_FlakPz_Shilka 克隆炮塔的 UnitIdleManagerDescriptor 指到 M′，保持原 #59048 对象不动；观察该克隆塔是否只 ±20°，以及其它仍指 #59048 的 DCA 单位（如 Unit_Shilka #19855）是否仍 ±90°；同单位双炮塔（如 Gepard A2）只换一座做混合对照。",
+      "result": "未执行。预期只有 M′ 塔变 ±20°；#59048 及其它 166 座炮塔不受影响；同单位另一座仍按 #59048 行为。若出现反向影响，说明 clone 没隔离。"
+    },
+    {
+      "id": "DCA-OFF1 (P0) offline-clone-and-schema",
+      "status": "not_run",
+      "what": "离线用 core/ndf_edit 或等价工具克隆 #59048 → M′（只复制 5 个 Float32 字段），逐字段改值，重打包/重解析检查字段类型、数量、id（1078–1082）；尝试向 DCA 对象加 UseCustomVerticalAngles / VerticalAngleMin / RadarRange 等未声明字段并跑 strict schema 校验；复核原 #59048 的 167 条入边与 #59048 的值不变。",
+      "result": "未执行。预期 M′ 仍有 5 个 Float32、原对象不变、对象数 1→2；未声明字段被 strict schema 拒绝；原 167 条入边保持。"
+    }
+  ],
+  "open_questions": [
+    "随机助手 0xBB58C0 的分布/范围未细读（按调用形态推测 [0,1) 均匀）；若它不是均匀分布，Spread 端点、等待期望会变。",
+    "0xDB6F10 在 `[arg1+8]≠0` 时调用覆盖槽 +0x34（DCA 0xDA9C70，返回 0.0 或 BasePitch）；arg1 是什么、byte+8 表示什么、这个分支对应什么待机状态（例如索敌/特定状态/其它）尚未定位。DCA 把它返回 0 而不是 BasePitch 的具体行为后果未知。",
+    "DCA 的 NDF 5 个属性如何绑定到运行期 WF 继承布局（是否严格按名字/属性 id）未在引擎加载代码中定位；本文的 +0x1c/+0x24 恒 0 是依据 ctor 清零 + NDF 无这两个属性 + 0xDAEC50 读这两个槽的强推断，未实机验证。",
+    "VerticalAngleMax=10 是否完全没有其它消费者：我们只逐条读了 4 个待机虚函数与主调度器；理论上可能还有未识别的代码直接读 [manager+0x20]。DCA-T2 可证伪；原版它为何是 10（疑似从 WF 模板带出/遗留）未知。",
+    "为什么 DCA 的 Spread=180（前方 ±90°）而它服务的炮塔 166/167 座 AngleRotationMax=360°？设计意图是“只扫前方半圆”还是别的原因，未知；DCA-T3 可测动作范围。",
+    "DCA 的默认俯仰 [BasePitch..MaxPitch] 随机中，随机数是每循环一个还是 yaw/pitch 共享、是否独立，未细读（0xDAEC50 看起来调用两次 0xBB58C0：一次 yaw、一次 pitch；需实证）。",
+    "TurretRotationSpeedMultiplier 的乘法消费点没有逐条追到（只证 getter 0x6DAC90 被覆盖，基类 1.0）；乘 yaw 还是也乘俯仰、是否影响加速/减速、是否战斗时也生效，待 DCA-T6。",
+    "待机触发条件（只在无目标+静止？移动中？Hold Fire/掩蔽/角色是否影响？何时回正？）与 WF 相同，均未实机；DCA-T1/T7 可先确认。",
+    "AngleRotationMinPitch/MaxPitch 的运行时取值经 0xDB0020/0xDB00C0 还会减 0xD93C10 带来的动态微调（同 WF 深档），所以“BasePitch..MaxPitch=10°..75°”是初始静态值，实际动态角可能略有偏差；DCA-T1/T4 可测量。",
+    "本类名称 DCA 通常为法语“Défense Contre Aéronefs/avions（防空）”的缩写，与 157 单位全是地面防空车吻合；但游戏/官方没有给出缩写的显式定义，属语义推断。",
+    "Unit_Patriot #19664 是唯一填了 AA Missile 提示却未给炮塔 #52436 填 manager 的单位；其炮塔是否有其它待机逻辑/原因未知。Unit_ITPSV_SU_57_2 被 TypeUnitValue 标为 Fire Support Vehicle 却用 DCA（实为 SU-57-2 自行高炮）也无法从数据解释。",
+    "只扫了 data/ndf/everything.ndfbin（及 WarGame3.exe）；DLC/其它 ndfbin/脚本里是否还有本类实例或按名引用未扫。"
+  ],
+  "dossier_author": "deep-idle-dca",
+  "updated": "2026-12-22"
+}

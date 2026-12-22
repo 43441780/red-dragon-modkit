@@ -1,0 +1,345 @@
+{
+  "class": "TFeedbackTextManager",
+  "title_zh": "反馈文本管理器（全局 HUD 屏幕反馈浮字的 5 槽位表）",
+  "status": "needs_user",
+  "confidence": "确定",
+  "confidence_note": "结构、实例数、属性/填充、值分布、入出边、闭包、共享与 EXE 类/vtable/字段注册均经 data/ndf/everything.ndfbin + data/orig/WarGame3.exe.orig 只读全量复核（1 实例、1 声明属性、1/1 填充、1 条入边、5 条出边、闭包 14）。EXE 静态另证：TFeedbackTextManagerImpl 构造（0xa9a5d0）复制持有者的 descriptor 指针数组（edi 极可能即 manager，但调用链尚未完全钉死）；impl 更新（0xa9adc0，vtable slot 5）以运行时条目的 index（[entry+0x10]）索引 [[impl+0x14]+index*4]，再 call descriptor vtable+0x28（slot 10 = 0xe3b5e0，TFeedbackLabelInstance 工厂，前档已证）。故『5 槽位有序表 + 位置=索引』为静态结论。运行时是否真的按 TWorldInterface.FeedbackTextManager 指针取 manager、index→事件/文案映射、列表增删/重排的行为均未实机；状态 needs_test。",
+  "class_id": 300,
+  "class_index": 300,
+  "summary": "全库唯一的『反馈文本管理器』#115033（top=True、1 条入边）：只被 TWorldInterface #115030.FeedbackTextManager 指向，且只声明 1 个属性 FeedbackDescriptors——有序 List[5]，元素是 TFeedbackLabelDescriptor #113608/#113611/#113613/#113615/#113617。它自己不存文案、颜色、时长、目标或触发事件，是全局屏幕反馈浮字的槽位索引表：改外观/动画要下钻对应 label descriptor；EXE 静态显示 TFeedbackTextManagerImpl 的更新按运行时 index 直接取用该列表元素并调用 descriptor vtable slot10（0xe3b5e0，创建 TFeedbackLabelInstance）。不在任何单位链上（T-34 #19914 前向闭包 295 ∩ 本类 = 0）。",
+  "what_it_does": "TFeedbackTextManager 是全局 HUD『反馈浮字』链上的槽位表/入口对象：TWorldInterface #115030 的 FeedbackTextManager 字段（prop_id 1649）指向唯一实例 #115033；#115033 的唯一属性 FeedbackDescriptors 是一个 List，按顺序给出 5 个 TFeedbackLabelDescriptor（#113608→#113611→#113613→#113615→#113617）。它自己没有任何文本、本地化键、颜色、时长、目标单位或触发事件字段；文字外观与动画（TotalTime、FadeInTime/FadeOutTime、InitialOffset/FinalOffset、UseInputColor、TextStyle、ParagraphStyle、LabelReferentiel、UI3DLayer、TextTypeface）全在那 5 个 label descriptor 里（见 TFeedbackLabelDescriptor 深档）。EXE 只读静态：本类 native 对象 0x24 B、vtable 0x19a834c；唯一字段 FeedbackDescriptors 注册在偏移 +0x0c（类型 helper 0xa950a0，RTTI 类型特征 evector<refptr<TFeedbackLabelDescriptor>>）。native 另有不在 NDF 375 类里的运行时实现 TFeedbackTextManagerImpl（COL 0x1b9f74c、vtable 0x19a8378、基链 TSynchronisationItem3D→…）：构造器 0xa9a5d0 从持有者把 descriptor 指针数组（[edi+0x14] 起、[edi+0x18] 个）复制进 impl；更新函数 0xa9adc0（vtable slot 5）逐条处理 +0x24 的 0x18 字节运行时请求，读 [entry+0x10] 作为 index，取 [[impl+0x14]+index*4] 的 descriptor，再 call descriptor vtable+0x28（slot 10 = 0xe3b5e0 = TFeedbackLabelInstance 的工厂）。该静态链支持『FeedbackDescriptors 的位置就是槽位索引』。本类不在任何单位链上：Unit_T34_85M #19914 的 295 对象前向闭包 ∩ 本类 = 0；只能从全局根 TWorldInterface #115030（0 入边、17 属性、top=True；闭包 18,364 对象）进入。它与 TCurrentSelectionFeedbackManager #115034 / TCurrentProductionFeedbackManager #115035（瞄准准星/视线/生成位置箭头）是互不引用的三条链，名字里的 Feedback 不是同一个系统。",
+  "how_to_use": "① 入口不在 /unit：本类不是单位模块（T-34 #19914 闭包 ∩ 本类 = 0）。走 TWorldInterface #115030 → FeedbackTextManager → TFeedbackTextManager #115033 → FeedbackDescriptors[0..4] → TFeedbackLabelDescriptor，或在对象页直接按 id 115033 打开。它没有 ClassNameForDebug / _ShortDatabaseName，不能按名搜索；当前 data/editor/project.json 搜 115033 / TFeedbackTextManager 无命中（未收录），需按 id 或从世界接口关系导入。② 不要在本类上找『文字/颜色/时长』旋钮：本类只声明 FeedbackDescriptors 一个属性。要改外观或动画，请下钻到对应 TFeedbackLabelDescriptor 改 TotalTime / FadeInTime / FadeOutTime / InitialOffset / FinalOffset / UseInputColor / TextStyle / ParagraphStyle / LabelReferentiel（逐字段见 TFeedbackLabelDescriptor 深档 §2）。③ 要替换某个槽位：clone 该 descriptor（必要时连同其 TTextStyle；共享件先 clone，见坑）→ 把克隆件 id 写进 #115033.FeedbackDescriptors 的同一 index；列表是 List（不是 MapList，没有 key）。④ 顺序敏感，先别重排/加长/缩短：EXE 显示 impl 用运行时条目 index 直接索引该数组，0xa9adc0 的取址处未见 index<count 的边界检查；把列表当有序、定长槽位表。先备份 everything.ndfbin；只做单变量隔离实验（T-FTM-02 / T-FTM-03 / T-FBL-07）。⑤ 共享面在 descriptor 下游而不是 #115033 本身（#115033 入边 1；5 个 descriptor 各入边 1，全来自本列表）。改 TParagraphStyle #113598（7 入边：4 条反馈 + 2 城 + 1 山）、TModernWarfareLabelTransformation #113607（5 入边）、TRAN[61]（13 次）/ TRAN[204]（5 次）前先 clone 再重接。⑥ 全局唯一：影响所有对局/玩家视角，clone 单位不会复制本类（core/deep_clone.py 的 CLONE_CLASSES 不含它），没有单位级浮字样式覆盖。想整体换 manager：clone #115033→M2 并把 #115030.FeedbackTextManager→M2（未测，T-FTM-01 先验证引擎读的是 TWorldInterface 指针还是固定实例）。⑦ 编辑器写入：ObjectReference 的 List，元素只能是 TFeedbackLabelDescriptor（RTTI evector<refptr<TFeedbackLabelDescriptor>>）；不要塞 TTextStyle 或其它类。属性 prop_id 1658，EXE 字段偏移 +0x0c；不要往本类加其它属性（NDF 严格 schema，只有 1 个声明属性）。",
+  "key_fields": [
+    {
+      "name": "FeedbackDescriptors",
+      "type": "List",
+      "meaning": "本类唯一声明属性（prop_id 1658；EXE 字段偏移 +0x0c；native 类型 evector<refptr<TFeedbackLabelDescriptor>>，注册 helper 0xa950a0）。有序的 5 个 TFeedbackLabelDescriptor 槽位：index 0..4 = #113608 / #113611 / #113613 / #113615 / #113617（按此顺序）。管理器本身不存文案、目标、触发事件或颜色/时长；它只是『全局反馈浮字样式槽位表』。EXE 静态：TFeedbackTextManagerImpl 构造 0xa9a5d0 把持有者（极可能即 manager）的 descriptor 指针数组（[edi+0x14] 起、[edi+0x18] 个）复制进 impl；impl 更新 0xa9adc0（vtable slot5）对 [+0x24] 的 0x18-byte 运行时条目读 index=[entry+0x10]、descriptor=[[impl+0x14]+index*4]，再 call descriptor vtable+0x28（slot10=0xe3b5e0 → TFeedbackLabelInstance 工厂）。列表的位置因此是索引；数据里没有显式 name/key。",
+      "typical": "1/1 填充（100%）。唯一值：List[5] = [ObjectReference→#113608, →#113611, →#113613, →#113615, →#113617]，5 项均为 TFeedbackLabelDescriptor（top=True、各 1 条入边 = 本列表；各 10/9/8/9/8 个属性）。整个列表只被 #115033 持有；#115033 唯一入边 = TWorldInterface #115030.FeedbackTextManager（prop_id 1649）。5 个槽位摘要：idx0 #113608（TotalTime 5.0、FadeOut 1.5、InitOff 10、FinalOff 200、UseInputColor True、TextStyle #113609、ParagraphStyle #113610-空）；idx1 #113611（3.0、1.5、10、50、—、#113612、#113598）；idx2 #113613（2.5、—、—、100、True、#113614、#113598）；idx3 #113615（3.5、FadeIn 0.5/FadeOut 1.0、—、80、—、#113616、#113598）；idx4 #113617（2.5、—、—、100、True、#113618、#113598）。",
+      "edit_tip": "改『外观/动画』= 改对应 TFeedbackLabelDescriptor（不要改 manager）；要逐槽隔离就 clone 该 descriptor（及必要子件）并把克隆 id 写回同一个 index。不要随意重排、删除或追加第 6 项：索引取址未见边界检查，顺序/长度是否固定未测（T-FTM-02/T-FTM-03/T-FBL-07）；先备份 everything.ndfbin。列表元素必须是 TFeedbackLabelDescriptor：类型来自 RTTI 的 evector<refptr<TFeedbackLabelDescriptor>>，塞 TTextStyle 等其它类会违背 schema，即使写得进去运行时也会按 vtable+0x28 打错类型。List 不是 MapList，没有 key；也没有可写的 name。改共享下游（#113598/#113607/TRAN）前先 clone。一个槽位对应哪条反馈文字/事件仍未知（T-FTM-05/T-FBL-01），不要按 index 猜语义。",
+      "prop_id": 1658,
+      "exe_offset": "0x0c"
+    }
+  ],
+  "relations": {
+    "references": [
+      "TFeedbackLabelDescriptor ×5：FeedbackDescriptors[0]→#113608、[1]→#113611、[2]→#113613、[3]→#113615、[4]→#113617（全部 top=True，各 1 条入边，全来自 #115033 这个 List；各 10/9/8/9/8 个属性）。",
+      "间接（经 TFeedbackLabelDescriptor）：TTextStyle ×5（#113609/#113612/#113614/#113616/#113618，各入边 1、互不共享）、TParagraphStyle ×2（#113598 被 idx1–4 用、入边 7；#113610 空对象仅 idx0 用、入边 1）、TModernWarfareLabelTransformation ×1（#113607，5 条反馈共用，入边 5）、TRAN[61] Zoom12bis ×5（UI3DLayer）、TRAN[204] Scene_2D_Interface ×5（TextTypeface）。详见 TFeedbackLabelDescriptor 深档。",
+      "无其它 ObjectReference 出边；本类不引用 TWorldInterface、单位、文本/本地化资源或 Selection/Production Feedback 资源。"
+    ],
+    "referenced_by": [
+      "TWorldInterface #115030.FeedbackTextManager（唯一入边，prop_id 1649；ObjectReference）。TWorldInterface 全库仅 1 个实例 #115030：top=True、0 条入边、17 个属性（class_id 297）。",
+      "无其它类/字段引用 #115033：全库逐 prop 递归扫 ObjectReference（含 List/MapList/Map）后仍只有这 1 条；#115033 的反向闭包恰 {#115030, #115033}。",
+      "间接：TWorldInterface #115030 自身是全局根（0 入边）；#115030 的前向闭包 18,364 个对象包含本类及全部 5 个 descriptor。"
+    ],
+    "in_t34": "不可达：Unit_T34_85M #19914 前向闭包 295 个对象 ∩ 本类 = 0；#115033 不在任何单位 Modules / 外观链。只可从全局根 TWorldInterface #115030（top=True、0 入边；闭包 18,364 对象）进入；本类与 5 个 descriptor 都不在 #19914 的 295 个对象里。",
+    "chain": "TWorldInterface #115030.FeedbackTextManager → TFeedbackTextManager #115033.FeedbackDescriptors[0..4] → TFeedbackLabelDescriptor #113608/#113611/#113613/#113615/#113617 → TTextStyle / TParagraphStyle / TModernWarfareLabelTransformation / TRAN（转引 TFeedbackLabelDescriptor 深档）"
+  },
+  "pitfalls": [
+    "不是单位模块：T-34 #19914 的 295 对象前向闭包 ∩ 本类 = 0；不要到单位 Modules/外观里找它。唯一入口是 TWorldInterface #115030.FeedbackTextManager（或直接 id 115033）。",
+    "本类只有 1 个属性 FeedbackDescriptors：没有文字、颜色、时长、目标、本地化 hash、触发条件。改外观/动画必须下钻到 TFeedbackLabelDescriptor（11 个字段）；不要按类名的『Text』在这里找文本或 TextStyle。",
+    "唯一实例 #115033 没有 ClassNameForDebug / _ShortDatabaseName（1 个属性之外什么都没有）：不能按名搜索，只能按 id 或从 #115030 逐层钻取。data/editor/project.json 当前不收录（搜 115033 0 命中）。",
+    "top=True 不等于根：全库 30,258 个 top；#115033 有 1 条入边，真正的根是 0 入边的 TWorldInterface #115030。不要用 top/名字判断父子关系，用对象引用扫描。",
+    "顺序即槽位索引（静态 EXE 证据）：TFeedbackTextManagerImpl 更新 0xa9adc0 用运行时条目的 index（[entry+0x10]）直接索引 descriptor 数组；该处未见 index 越界检查。别把 FeedbackDescriptors 当无序集合重排，也别随意删项/追加第 6 项——先备份、做单变量实验（T-FTM-02/03、T-FBL-07）。",
+    "列表元素强类型：RTTI 为 evector<refptr<TFeedbackLabelDescriptor>>，注册 helper 0xa950a0；元素必须都是 TFeedbackLabelDescriptor 的对象引用。不要塞 TTextStyle / TGfxDescriptor / 编号等其它东西。List 不是 MapList，没有 key 可写。",
+    "本类自身不共享：入边 1（#115030），5 个 descriptor 各入边 1（全来自本 List）。真正的共享面在 descriptor 下游：#113598（7 入边：4 条反馈 + TCityLabelDescriptor ×2 + TMountainLabelDescriptor ×1）、#113607（5 入边）、TRAN[61] Zoom12bis（全库 13 次：本类 5 + 4×RuseChrono + 4×Debug）、TRAN[204]（5 次仅本族）；5 个 TTextStyle 才是各槽独享（入边 1）。改共享件前先 clone 再重接。",
+    "同名/近名别混：TFeedbackTextManager #115033（本类，槽位表）≠ TFeedbackLabelDescriptor（#113608 等 5 个槽位样式，11 属性）≠ TCurrentSelectionFeedbackManager #115034 / TCurrentProductionFeedbackManager #115035（战术准星/视线/路径箭头，3 属性）≠ TUIWargame2TacticalShootingFeedbacksResource #115040（下游资源）≠ TFeedbackTextManagerImpl（仅 EXE 运行时，不在 NDF 375 类）≠ TTacticalShootingFeedbacksResource（只在 EXE RTTI）。本类与 #115034/#115035 没有任何对象引用/共享。",
+    "TFeedbackTextManagerImpl 不是 NDF 类：它在 EXE RTTI 里（TFeedbackTextManagerImpl@IA@Eugen），NDF 375 类没有它；不要尝试往 NDF 加这个类或它的字段（+0x14 数组、+0x24 队列等是运行状态）。NDF 只写 FeedbackDescriptors 一个属性。",
+    "不要把 #115030.FeedbackTextManager 与 FeedbackDescriptors 搞混：前者是 ObjectReference（1 条边），后者是本类的 List[5]（5 条边）。也不要因为 #115030 的 17 个字段里还有 SelectionFeedbackManager/ProductionFeedbackManager 就以为它们同源——是三条独立链。",
+    "clone 单位不会复制本类：全局 UI 单例 + TWorldInterface 是唯一路径（core/deep_clone.py 的 CLONE_CLASSES 不含本类）；没有数据面证据支持单位级/阵营级反馈浮字覆盖。",
+    "本轮只全量扫 data/ndf/everything.ndfbin；其它 ndfbin（UI/场景/补丁）是否还有 TFeedbackTextManager 实例未扫（当前 everything 恰 1 个，无第二实例）。",
+    "5 是否固定、5 个槽位是否全部在运行时被用到、index→事件/文案如何对应，均未证。不要凭 idx0 表示『击杀』、idx2 表示『压制』之类的猜测改语义；T-FBL-01/T-FTM-05 要先测映射。",
+    "本类的 schema_reference meaning『反馈描述符（直译）』只是 auto 直译，不是语义证据；用本档 §3 与 TFeedbackLabelDescriptor 深档。旧浅层 docs/modules/00-overview.md、03-visual.md 对 Feedback 0 命中；社区参数文档也无本类资料。",
+    "反馈浮字 ≠ 单位 3D 浮动标签：TFeedbackLabelDescriptor 不是 TGfxDescriptor 派生，也不在 TWorldInterface 的 Gfx… 字段下；它是独立的屏幕反馈浮字链。#113607 的 LabelReferentiel 与 3D 标签的参照系只是同类型对象，不是同一个使用面（详见 TFeedbackLabelDescriptor 深档）。"
+  ],
+  "evidence": [
+    "data/ndf/everything.ndfbin（1,578,004 B；SHA-256 6B829A65C485346A03117F9074B1772198ACC3FC28195ABE923513B8799DC2C8；375 类 / 126,019 对象 / 1,996 属性 / 30,258 top / 30,362 strings / 16,219 TRAN）：TFeedbackTextManager class_id(=类索引)=300，恰 1 个实例 #115033，top=True，1 个属性；声明 1 个属性 prop_id 1658 FeedbackDescriptors（List）；#115033 恰有这 1 个 prop、1/1 填充，值 = List[5] 的 ObjectReference → [TFeedbackLabelDescriptor #113608, #113611, #113613, #113615, #113617]；无 ClassNameForDebug / _ShortDatabaseName，无其它属性。",
+    "data/reports/schema_reference.json L25023–25035：TFeedbackTextManager objects=1，props=[FeedbackDescriptors, type List, used=1, total=1, fill=1.0, samples [\"List[5]\"], meaning \"反馈描述符（直译）\", meaning_source auto-full]；与本轮直读一致。L24788–24795：TWorldInterface.FeedbackTextManager（ObjectReference, used=1/1, fill=1.0, sample \"-> TFeedbackTextManager\"）——即唯一入边。",
+    "docs/UNIT_SCHEMA.md L591：TFeedbackTextManager | 1 | 1 | FeedbackDescriptors；L588：TWorldInterface | 1 | 17 | …FeedbackTextManager…。data/schema/unit_schema/class_schema_all.json：TFeedbackTextManager objects=1, property_count=1, properties={FeedbackDescriptors:{types:[List], occurrences:1}}。archive/shelved/bigmek_data/schema/component_audit.json L6962 起：count 1, sample_ids [115033], prop_count 1, documented_props 0, translated_props 0, missing_props [FeedbackDescriptors]（旧审计仅计数，无字段语义）。",
+    "入边（全库逐 prop 递归扫 ObjectReference，含 List/MapList/Map）：#115033 恰 1 条 = TWorldInterface #115030.FeedbackTextManager（prop_id 1649）。TWorldInterface 全库 1 个实例 #115030：top=True、0 条入边、17 个属性（class_id 297）。#115033 的反向闭包恰 {#115030, #115033}；无其它类/字段引用 #115033。",
+    "出边：#115033.FeedbackDescriptors[0..4] → #113608、#113611、#113613、#113615、#113617（全部 TFeedbackLabelDescriptor，top=True，各 1 条入边、均来自本 List；属性数分别为 10/9/8/9/8）。5 项均为 ObjectReference 类型；本类还另有 0 条 ObjectReference 边、0 个 TRAN、0 个字符串/本地化字段。",
+    "闭包：#115033 前向闭包 = 14 个对象 = {#115033} + 5 TFeedbackLabelDescriptor + 5 TTextStyle + 2 TParagraphStyle + 1 TModernWarfareLabelTransformation（#113607）。闭包按类：TFeedbackLabelDescriptor 5、TTextStyle 5、TParagraphStyle 2、TModernWarfareLabelTransformation 1、TFeedbackTextManager 1。TWorldInterface #115030 前向闭包 18,364 个对象，包含全部 5 个 descriptor 与本类。",
+    "T-34/Unit_T34_85M #19914 前向闭包 295 个对象 ∩ 本类闭包 = 0；#115033 不在任何单位 Modules/外观链；本类也不在任何单位的闭包里（仅从 TWorldInterface 全局根可达）。",
+    "共享/入度：#115033 入度 1；5 个 TFeedbackLabelDescriptor 各入度 1；TTextStyle #113609/#113612/#113614/#113616/#113618 各入度 1（各属一个槽位）；TParagraphStyle #113610 入度 1（仅 #113608），TParagraphStyle #113598 入度 7（4 条反馈 idx1–4 + TCityLabelDescriptor #113594/#113600 + TMountainLabelDescriptor #113604）；TModernWarfareLabelTransformation #113607 入度 5（5 条反馈）。TRAN[61] Zoom12bis 全库 13 次（本类 5 + TRuseChronoLabelDescriptor 4 + TDebugLabelDescriptor 4）；TRAN[204] Scene_2D_Interface 5 次（仅本族 5 个 label）。",
+    "槽位全值（来自 TFeedbackLabelDescriptor 深档/本轮复核）：idx0→#113608（10 props）：TotalTime 5.0、FadeOutTime 1.5、InitialOffset 10.0、FinalOffset 200.0、UseInputColor True、TextStyle #113609、ParagraphStyle #113610（空对象）；idx1→#113611（9）：3.0、1.5、10.0、50.0、缺 UseInputColor、#113612、#113598；idx2→#113613（8）：2.5、缺 FadeOut/InitialOffset、FinalOffset 100.0、UseInputColor True、#113614、#113598；idx3→#113615（9）：3.5、FadeInTime 0.5、FadeOutTime 1.0、缺 InitialOffset、FinalOffset 80.0、缺 UseInputColor、#113616、#113598；idx4→#113617（8）：2.5、缺 FadeOut/InitialOffset、FinalOffset 100.0、UseInputColor True、#113618、#113598。",
+    "EXE 类/vtable（data/orig/WarGame3.exe.orig 30,103,040 B，SHA-256 FE70E785B8961A4F579F49111D3F319863ACE0170395471C984591B50482ECDE，只读 capstone/pefile，未运行）：类名 \"TFeedbackTextManager\" @VA 0x19a8394（file 0x15a7794）；工厂 0xa97d40 建 class 描述符存 [0x20366f0]，parent [0x2011cd4]（TBaseClass）、size 0x24、name push @0xa97da3、ctor 0xa985d0。vtable 0x19a834c（COL 0x1b9f3fc 在 0x19a8348），10 项：[0]0xa970b0 [1]0x5690b0 [2]0xa9af70 [3]0x557690 [4]0x55ab50 [5]0x55ac80 [6]0x530b30 [7]0x5a0f10 [8]0x55d5d0 [9]0x563b90。ctor 0xa985d0：base ctor 0x54ec90 → vtable 0x19a834c → 清零 +0xc/+0x14/+0x18/+0x1c/+0x20；析构 0xa970b0 设置回 vtable 并清理 vector/内存。vtable 写入点只有 0xa970d6 与 0xa98618（证明 vtable 归属）。",
+    "EXE 字段注册：0xa99bf0 wrapper → call 0xa97d40 工厂 → push 0xa99d00 @0xa99c1d → call 0x56d3c0；0xa99d00 在 class [0x20366f0] 上 push 0xc（offset）、push 0、push 字段名 0x19a83ac（\"FeedbackDescriptors\"）→ call 0xa950a0（evector<refptr<TFeedbackLabelDescriptor>> 的 property traits）→ 0x5658a0 注册（xref @0xa99d0b）。RTTI 对应：re_rtti.txt L6945–6950（TPropertyTraits<evector<refptr<TFeedbackLabelDescriptor>>> 等 6 行）、L6963（TFeedbackTextManager）、L6973（TFeedbackTextManagerImpl）、L6978（TPropertyFastAndDumbReadWriteField<evector<refptr<TFeedbackLabelDescriptor>>>）、L10061–10063（descriptor / instance / simple instance）；L7948–7951、L7999 是 TWorldInterface.FeedbackTextManager 的 refptr<TFeedbackTextManager> traits。",
+    "EXE Impl（不在 NDF 375 类里）：TFeedbackTextManagerImpl COL 0x1b9f74c @0x19a8374，vtable 0x19a8378 共 7 项 = [0xa97160, 0x51c270, 0x58ec30, 0x58ec00, 0x4dc620, 0xa9adc0, 0xa9b1d0]；RTTI 基链 TSynchronisationItem3D → TSynchronisationItemImpl → TSynchronisationItem → TClassWithVirtualDestructor（前档解析）。vtable 0x19a8378 的写入点是 0xa965f7 与 0xa9a64b（后者的构造 0xa9a5d0 即懒创建 impl）。",
+    "EXE Impl 构造 0xa9a5d0（唯一直接 call 点 0xbbab39（0xbbaa70 内），ecx=[esi+0x5c]）：检查 [edi+0x1c]==0 → 置 [edi+0x20]=1 → 分配 0x7c（call 0x529250）、base 初始化（0x5891f0 / 0x58e230）→ 写 vtable 0x19a8378（0xa9a64b）→ 初始化各字段；把 [edi+0x14] 起、个数 [edi+0x18] 的指针数组逐个复制进 impl 的 vector（impl+0xc；写入 0xa9a708–0xa9a726；读指针 [edi+0x14]、计数 [edi+0x18]）；最后把 impl 存回 [edi+0x1c]（0xa9a737）。",
+    "EXE Impl 更新 0xa9adc0（vtable slot5，无直接 xref，纯虚调用）：遍历 [impl+0x24] 起、个数 [impl+0x28] 的 0x18 字节条目；每条先 call 0x58bdd0（返回 double，fstp；是否为计时器查询未证实），读 [entry+0x10] 进 ecx（index）、[entry+0x14] 进 bl（byte）；mov eax,[impl+0x14]（vector data）；mov eax,[eax+ecx*4]（descriptor）；mov eax,[eax]（vtable）；call [eax+0x28]（slot10）——调用点在 0xa9ae51–0xa9ae98。→ descriptor vtable 0x19dada8 + 0x28 = 0x19dadd0 = 0xe3b5e0（TFeedbackLabelInstance 0xf8 工厂，前档已证）。该 index 取址前未见 index<count 范围检查。随后对返回对象 +4 引用计数并 call 0xe3dc30，随后清理队列；impl 的 vtable slot6 0xa9b1d0 负责清空各 vector（+0x24/+0x34/+0x4c 等）与释放锁（+0x64）。",
+    "descriptor vtable 复核：0x19dada8+0x28=0xe3b5e0（TFeedbackLabelInstance 工厂）、+0x2c=0xe3b890（TSimpleFeedbackLabelInstance 工厂）；本轮只看到 0xa9adc0 调 slot10，尚未找到 slot11 的调用点。",
+    "EXE 相邻但未完全解：0xa9b300（call 点 0xb598f8，全局初始化附近）分配 0x38 字节全局对象存 [0x2036898]（vtable 0x19a823c→0x19a8244，经 0x5179f0；随后用 0xa95460 注册回调/处理器）；其 RTTI 类名未定（邻近 COL 0x1b9f598/0x1b9f688/0x1b9f1b4 等未映射）——只作为『存在 native 配套初始化』的线索，不用于语义结论。",
+    "一致性：TFeedbackLabelDescriptor 深档（2026-12-21）给出的 manager 信息（#115033、List[5] → 5 ids、FeedbackDescriptors 的 5 条入边全来自本类、T-34 不可达、1 条入边来自 #115030、0xa99d00 字段注册、vtable 0x19a834c）与本轮重算逐项一致；本轮新增：impl 构造复制 descriptor 指针数组（0xa9a5d0）与 update 按 index 取 descriptor → 调 vtable slot10（0xa9adc0）的直接反汇编链条。",
+    "旧浅层/社区：docs/modules/00-overview.md、03-visual.md 全文 grep Feedback 0 命中；docs/UNIT_SCHEMA.md 仅 L588/L591 两条。archive/research 全部 md/txt/json grep TFeedbackTextManager|FeedbackDescriptors|FeedbackText 0 命中（WGRD-Mod-Toolkit 的 parameters/*.md、rd_mod development/docs 均无）；archive 中除 RTTI（re_rtti.txt）、editor zh_labels.json（未翻译原文）与 bigmek 审计（只有计数）外没有社区文档提及。web_search（2026-12-22）\"TFeedbackTextManager\"、\"FeedbackDescriptors\" \"TFeedbackLabelDescriptor\"、\"TFeedbackTextManagerImpl\" 无字段级命中（只有通用 WGRD 页面，未采信）。",
+    "复核脚本（%TEMP%，未入库、未改其它文件）：ftm_data.py（everything.ndfbin 全量重算：类/实例/值/入出边/闭包/共享）；ftm_exe1..6.py（pefile+capstone 只读：类名/vtable/字段注册/factory/ctor/impl 构造/update/相邻函数）。"
+  ],
+  "sources": [
+    "docs/modules/DEEP_PLAN.md §2（深度档案字段规格）、§3（子 Agent 只读规则）",
+    "data/reports/schema_reference.json L25023–25035（TFeedbackTextManager：objects=1、1 prop FeedbackDescriptors、List[5]）；L24788–24795（TWorldInterface.FeedbackTextManager → TFeedbackTextManager）；TFeedbackLabelDescriptor 条目 L22763 起",
+    "docs/UNIT_SCHEMA.md L588（TWorldInterface 17 属性）、L591（TFeedbackTextManager 1 属性）",
+    "data/schema/unit_schema/class_schema_all.json → classes.TFeedbackTextManager（objects 1 / property_count 1 / properties.FeedbackDescriptors types [List] occurrences 1）",
+    "docs/modules/deep/TFeedbackLabelDescriptor.json 与 TFeedbackLabelDescriptor.md（5 个槽位的 11 个字段、5 个 TextStyle、ParagraphStyle/LabelReferentiel、入边与闭包、EXE vtable/字段偏移；本档大量引用其逐字段值）",
+    "docs/modules/deep/TTextStyle.md L237–250、L354–366（5 个反馈文字样式、#113609… 的值与链）",
+    "docs/modules/deep/TParagraphStyle.md L145、L274–282、L323（#113598 共享 7、#113610 仅 idx0）",
+    "docs/modules/deep/TModernWarfareLabelTransformation.md L43–44、L166、L177、L218、L301（#113607 被 5 条反馈共用）",
+    "docs/modules/deep/TDebugLabelDescriptor.md L360（同名易混；本类不是 3D 调试标签）",
+    "docs/modules/deep/TCurrentSelectionFeedbackManager.md / TCurrentProductionFeedbackManager.md（同名 Feedback 家族；与 #115034/#115035 无对象引用、不共享）",
+    "docs/NDF_DATA_GRAMMAR.md §1（0x11 List、0xBB ObjectReference、0x00 Bool、Float、稀疏实例与严格 schema；§6 375 类/126,019 对象）",
+    "docs/modules/00-overview.md、03-visual.md（全文 grep Feedback/反馈 0 命中，旧浅层无资料）；docs/UNIT_AUTHORING_GUIDE.md（grep 无本类）",
+    "archive/shelved/bigmek_data/schema/component_audit.json L6962–6975、L47315–47350（count 1, sample_ids [115033], prop_count 1, missing FeedbackDescriptors；zh_class=TFeedbackTextManager，未翻译）；bigmek_data/schema/class_schema_all.json L3666 起",
+    "archive/shelved/reverse_engineering/re_rtti.txt L6945–6950、L6963、L6973、L6978、L7948–7951、L7999、L10061–10063（FeedbackLabelDescriptor / FeedbackTextManager / TFeedbackTextManagerImpl 的 RTTI traits 与类名）",
+    "archive/shelved/reverse_engineering/re_xrefs.pkl（VA xref 索引：0xa97da3、0xa99d0b、0xa99c1d、0xa9a5d0→0xbbab39、0xa9b300→0xb598f8 等）",
+    "data/orig/WarGame3.exe.orig（30,103,040 B；SHA-256 FE70E785…ECDE）：只读 pefile/capstone；类/vtable/field 注册/ctor/impl 构造/update 的反汇编（地址见 exe_evidence）",
+    "archive/research/WGRD-Mod-Toolkit-src/Mod-SDK-Public/src/content/docs/parameters/*.md（通读 13 个文件；grep Feedback 0 命中）；archive/research/rd_mod-src/development/docs/**（grep TFeedbackTextManager|FeedbackDescriptors|FeedbackText 0 命中）",
+    "Web（2026-12-22）web_search：\"TFeedbackTextManager\" \"Wargame\"、\"FeedbackDescriptors\" \"TFeedbackLabelDescriptor\"、\"TFeedbackTextManagerImpl\"、Wargame Red Dragon feedback text descriptor modding —— 无字段级命中（仅通用 WGRD 页/无关 UI），未采信",
+    "本轮 %TEMP% 只读复核脚本 ftm_data.py、ftm_exe1..6.py（未入库）"
+  ],
+  "tests": [
+    {
+      "id": "T-FTM-01",
+      "status": "not_run",
+      "what": "入口指针是否权威 / manager 能否克隆：备份 everything.ndfbin。clone #115033→M2（其 FeedbackDescriptors 先保持原 5 个 id）；clone #113608→D0' 并 clone 其 TTextStyle #113609→T0'，把 T0' 的 ColorUp/ColorBottom 改成高对比纯色（如 (255,0,255,255)），M2.FeedbackDescriptors[0]→D0'；只把 #115030.FeedbackTextManager 改指 M2（#115033 完全不动）。进游戏触发多种反馈浮字（受击/命中/击杀/压制/无法开火等），截图对比；另设一臂只改 #115033.FeedbackDescriptors[0]→D0'（#115030 不动）作对照。",
+      "result": "not_run（未启动游戏；仅实验规格）。判读：只改 #115030 指针也出现品红 idx0 浮字 → 引擎经 TWorldInterface.FeedbackTextManager 取 manager，克隆 manager 可行；必须改 #115033 才生效 → 运行时按固定实例/类缓存 #115033，T-FTM-01 的入口改指无效（此时对照臂应可见品红，用于排除 D0' 不可见）。"
+    },
+    {
+      "id": "T-FTM-02",
+      "status": "not_run",
+      "what": "列表位置=索引：备份；仅交换 #115033.FeedbackDescriptors 的第 0、1 项指针（#113608↔#113611 对调，对象不改）；进游戏触发多种反馈浮字，记录 idx0/idx1 对应的外观/行为是否跟着 index 走（即原本槽 0 的文字变槽 1 的外观）。",
+      "result": "not_run（未启动游戏）。判读：若文字仍按原事件触发、但样式/时长变成另一槽 → 引擎按下标取（与 EXE 0xa9adc0 以 [entry+0x10] index 取数组一致），顺序敏感；若外观/时序完全不变 → 运行时按对象 id/缓存绑定，不能从 swap 推断 index 语义。"
+    },
+    {
+      "id": "T-FTM-03",
+      "status": "not_run",
+      "what": "列表长度/边界（各臂单独备份、只改一项）：(A) 从 FeedbackDescriptors 删除末项 #113617（List[4]）；(B) 删除第 0 项 #113608（后续前移）；(C) clone #113608→D6'、把 D6' 追加为第 6 项（List[6]）。分别进战术战斗，尽量触发各类反馈浮字（受击、命中、击杀、压制、无法开火、补给等），观察崩溃/缺失/样式错位。",
+      "result": "not_run（未启动游戏）。判读：若删项后仍跑到某事件时才崩溃/样式丢失，且渲染正常但少一条 → 长度与运行时 index 有关；若追加/删除完全无影响 → 运行时可能只取前 5 项或另有副本。配合 EXE：0xa9adc0 索引取址前未见 index<count 边界检查，剪短理论上可越界。"
+    },
+    {
+      "id": "T-FTM-04",
+      "status": "not_run",
+      "what": "空列表/缺属性的健壮性：备份。clone #115033→M3；(a) M3.FeedbackDescriptors=[]（空 List）；(b) 删除 M3 的 FeedbackDescriptors 属性；(c) 把 M3.FeedbackDescriptors 置回原值但把 [0] 换成另一类对象（若编辑器/schema 允许，如 TTextStyle #113609）；每次把 #115030.FeedbackTextManager→M3，启动对局并触发反馈浮字。",
+      "result": "not_run（未启动游戏）。判读：加载即崩/报错 → 该属性被强依赖；能进战斗但无浮字 → 空/缺失可容错（或有回落）；(c) 若被编辑器拒绝 → schema 类型约束成立；若能进且触发即崩 → 印证运行时按 vtable+0x28 假定 TFeedbackLabelDescriptor 类型。"
+    },
+    {
+      "id": "T-FTM-05",
+      "status": "not_run",
+      "what": "index → 事件/文案映射（全 5 色法）：备份；把 5 个 TTextStyle 的 ColorUp/ColorBottom（必要时 ColorStroke）分别改成 5 种高辨识度颜色（如 idx0 红、idx1 绿、idx2 蓝、idx3 黄、idx4 品红；注意 idx0/2/4 UseInputColor=True，先将其改 False 或同时改标记色），进游戏逐一触发受击/命中/击杀/压制/无法开火/补给等；录像记录每条浮字颜色与对应事件。",
+      "result": "not_run（未启动游戏）。判读：某颜色固定随某类事件出现 → 得到该 index 的事件；5 色全部出现→5 槽都启用；不足 5 色→部分槽位可能未用或触发未覆盖。该实验与 T-FBL-01 互补（T-FBL-01 负责单槽颜色/事件定位，本项覆盖整体映射）。"
+    }
+  ],
+  "open_questions": [
+    "5 个槽位各自对应哪条反馈文本/事件？对象里没有文案名、LocalisationHash、枚举或 _ShortDescriptorName；静态 tick 只看到 index 来自运行时条目 [entry+0x10]，没有看到 index 与事件/文字的映射（T-FTM-05 / T-FBL-01）。",
+    "运行时请求条目（impl +0x24，0x18 字节/条；+0x10 index、+0x14 byte）由谁、在什么事件下写入？impl vtable slot5 0xa9adc0 没有直接 xref（纯虚调用），未追到调用者和调度频率。",
+    "谁调用 0xa9a5d0（impl 懒构造）？唯一直接 call 在 0xbbab39（0xbbaa70 内），ecx=[esi+0x5c]；esi 所属的运行时类/字段语义未识别，不能 100% 把 [esi+0x5c] 钉到 NDF #115033。引擎按 TWorldInterface.FeedbackTextManager 指针取 manager，还是按固定对象/类缓存？(T-FTM-01)",
+    "TFeedbackTextManagerImpl 的完整职责与生命周期：它是 TSynchronisationItem3D 派生（像同步项），但未确认它是否注册进同步队列、何时被 update（0xa9adc0）/清理（0xa9b1d0）调用；0xa9b300 创建的全局对象 [0x2036898] 是不是配套的事件派发器也未证。",
+    "为什么恰好 5 个槽位？它们的差异（idx0 灰色 14px/AllowSmallFont；idx1 蓝→青 18px；idx2/4 灰渐变 18/16px 且 UseInputColor=False→True 的组合不同；idx3 白/无 Stroke/FadeIn 0.5）是类别差异、历史遗留还是占位？5 是否固定长度？",
+    "FeedbackDescriptors 的长度/索引边界：0xa9adc0 未见 index<count 检查；删项、加第 6 项或换顺序的行为如何（T-FTM-02/03）？5 个槽位是否全部被运行时用到？",
+    "descriptor vtable slot11（0xe3b890 → TSimpleFeedbackLabelInstance 工厂）的调用点未定位；哪些槽位/何时用 simple 实例（只读 InitialOffset、一个绘制字节固定 0xFF）？0xa9adc0 只显示 slot10 的调用。",
+    "为什么 TFeedbackTextManager 自己 top=True 却又恰有 1 条入边（#115030）？引擎的对象查找是按 TWorldInterface 指针、按 class 首个实例、还是按缓存 id #115033？top 标志与父子关系的语义（TOPO 30,258 个）未完全清楚。",
+    "TFeedbackTextManagerImpl 在 NDF 375 类里没有对应类；它还有哪些运行时字段/行为（vtable 7 项只有 0xa9adc0/0xa9b1d0 被本档初步解读）？它是否会缓存 descriptor 的数组副本，从而让对 manager 的后期修改不生效（T-FTM-01）？",
+    "反馈文字字符串从哪来：本类和 5 个 descriptor 都没有 TableString/LocalisationHash/文本字段；是运行时消息 token、.dic hash 还是硬编码？触发时使用的『输入颜色』（UseInputColor）由谁传入？",
+    "本类与 TCurrentSelectionFeedbackManager #115034 / TCurrentProductionFeedbackManager #115035 / TTacticalShootingFeedbacksResource 是否有代码级共用（例如同一个 HUD 渲染器），虽然数据面 0 引用？NDF 层给不出答案。",
+    "其它 ndfbin（UI/场景/补丁）是否还有 TFeedbackTextManager 实例或第二个同类？本轮只扫 data/ndf/everything.ndfbin（恰 1 个）。",
+    "FeedbackDescriptors 能否在项目里稳定编辑：ObjectReference 的 List 在 data/editor/project.json 中当前不收录 #115033；clone manager/替换元素时，TOPO/top 标记或对象 id 迭代如何维护？未实测。",
+    "5 个槽位是否全部会随 5 个不同的 TTextStyle 显示（颜色/字号）？由于 idx0/2/4 的 UseInputColor=True 可能覆盖 TextStyle 颜色，实际可见颜色可能与样式表不同；T-FBL-04 未跑。",
+    "0xa9b300 的全局对象与 0x202cfac/0x2015c80 等时钟/管理器指针的关系：a9adc0 内 call 0x58bdd0 取的是什么时间（游戏时间/真实时间/秒）？TotalTime 单位/插值算法前档未穷尽。"
+  ],
+  "dossier_author": "deep-feedbacktextmgr",
+  "updated": "2026-12-22",
+  "instances": [
+    {
+      "id": 115033,
+      "class_id": 300,
+      "top": true,
+      "prop_count": 1,
+      "FeedbackDescriptors": {
+        "prop_id": 1658,
+        "type": "List",
+        "length": 5,
+        "targets": [
+          {
+            "index": 0,
+            "id": 113608,
+            "class": "TFeedbackLabelDescriptor",
+            "top": true,
+            "prop_count": 10
+          },
+          {
+            "index": 1,
+            "id": 113611,
+            "class": "TFeedbackLabelDescriptor",
+            "top": true,
+            "prop_count": 9
+          },
+          {
+            "index": 2,
+            "id": 113613,
+            "class": "TFeedbackLabelDescriptor",
+            "top": true,
+            "prop_count": 8
+          },
+          {
+            "index": 3,
+            "id": 113615,
+            "class": "TFeedbackLabelDescriptor",
+            "top": true,
+            "prop_count": 9
+          },
+          {
+            "index": 4,
+            "id": 113617,
+            "class": "TFeedbackLabelDescriptor",
+            "top": true,
+            "prop_count": 8
+          }
+        ]
+      }
+    }
+  ],
+  "slot_table": [
+    {
+      "index": 0,
+      "id": 113608,
+      "prop_count": 10,
+      "TotalTime": 5.0,
+      "FadeInTime": null,
+      "FadeOutTime": 1.5,
+      "InitialOffset": 10.0,
+      "FinalOffset": 200.0,
+      "UseInputColor": true,
+      "TextStyle": 113609,
+      "ParagraphStyle": 113610
+    },
+    {
+      "index": 1,
+      "id": 113611,
+      "prop_count": 9,
+      "TotalTime": 3.0,
+      "FadeInTime": null,
+      "FadeOutTime": 1.5,
+      "InitialOffset": 10.0,
+      "FinalOffset": 50.0,
+      "UseInputColor": null,
+      "TextStyle": 113612,
+      "ParagraphStyle": 113598
+    },
+    {
+      "index": 2,
+      "id": 113613,
+      "prop_count": 8,
+      "TotalTime": 2.5,
+      "FadeInTime": null,
+      "FadeOutTime": null,
+      "InitialOffset": null,
+      "FinalOffset": 100.0,
+      "UseInputColor": true,
+      "TextStyle": 113614,
+      "ParagraphStyle": 113598
+    },
+    {
+      "index": 3,
+      "id": 113615,
+      "prop_count": 9,
+      "TotalTime": 3.5,
+      "FadeInTime": 0.5,
+      "FadeOutTime": 1.0,
+      "InitialOffset": null,
+      "FinalOffset": 80.0,
+      "UseInputColor": null,
+      "TextStyle": 113616,
+      "ParagraphStyle": 113598
+    },
+    {
+      "index": 4,
+      "id": 113617,
+      "prop_count": 8,
+      "TotalTime": 2.5,
+      "FadeInTime": null,
+      "FadeOutTime": null,
+      "InitialOffset": null,
+      "FinalOffset": 100.0,
+      "UseInputColor": true,
+      "TextStyle": 113618,
+      "ParagraphStyle": 113598
+    }
+  ],
+  "distribution": {
+    "instances": 1,
+    "declared_props": 1,
+    "total_field_fills": 1,
+    "fill_ratio": 1.0,
+    "prop_ids": {
+      "FeedbackDescriptors": 1658
+    },
+    "field_fill": {
+      "FeedbackDescriptors": "1/1"
+    },
+    "in_edges": 1,
+    "in_edge_sources": [
+      "TWorldInterface #115030.FeedbackTextManager (prop_id 1649)"
+    ],
+    "out_edges_objectref": 5,
+    "distinct_objectref_targets": 5,
+    "all_top": true,
+    "named_objects": 0,
+    "in_degree": {
+      "115033": 1,
+      "115030": 0,
+      "113608": 1,
+      "113611": 1,
+      "113613": 1,
+      "113615": 1,
+      "113617": 1,
+      "113609": 1,
+      "113612": 1,
+      "113614": 1,
+      "113616": 1,
+      "113618": 1,
+      "113610": 1,
+      "113598": 7,
+      "113607": 5
+    },
+    "closure_size": 14,
+    "closure_classes": {
+      "TFeedbackLabelDescriptor": 5,
+      "TTextStyle": 5,
+      "TParagraphStyle": 2,
+      "TModernWarfareLabelTransformation": 1,
+      "TFeedbackTextManager": 1
+    },
+    "closure_ids": [
+      113598,
+      113607,
+      113608,
+      113609,
+      113610,
+      113611,
+      113612,
+      113613,
+      113614,
+      113615,
+      113616,
+      113617,
+      113618,
+      115033
+    ],
+    "backward_closure": [
+      115030,
+      115033
+    ],
+    "worldinterface_closure_size": 18364,
+    "t34_closure_size": 295,
+    "t34_intersection": 0
+  },
+  "exe_evidence": [
+    "data/orig/WarGame3.exe.orig：30,103,040 B，SHA-256 FE70E785B8961A4F579F49111D3F319863ACE0170395471C984591B50482ECDE；只读 pefile/capstone，imagebase 0x400000；未运行、未改。",
+    "TFeedbackTextManager 类名 @VA 0x19a8394（file 0x15a7794；xref push @0xa97da3）；工厂 0xa97d40：新建 class 描述符（parent [0x2011cd4] = TBaseClass，size 0x24，name 0x19a8394，ctor 0xa985d0）→ 存 [0x20366f0]。注册 wrapper 0xa99bf0 → call 0xa97d40 → push 0xa99d00 @0xa99c1d → call 0x56d3c0。",
+    "vtable 0x19a834c（COL 0x1b9f3fc @0x19a8348，10 项）[0]0xa970b0 [1]0x5690b0 [2]0xa9af70（returns [0x20366f0]） [3]0x557690 [4]0x55ab50 [5]0x55ac80 [6]0x530b30 [7]0x5a0f10 [8]0x55d5d0 [9]0x563b90；vtable 写入点 0xa970d6、0xa98618。构造 0xa985d0：base ctor 0x54ec90，vtable 0x19a834c，清 +0xc/+0x14/+0x18/+0x1c/+0x20，返回。析构 0xa970b0：vtable、0x56d870 清 +0x14、若 [esi+0xc] 非 0 调 0x529190 释放 [esi+0x14] 并清 [esi+0xc]、再走 0x550380 / 0x55dcc0 / 0x4dc620(0x24) 释放。",
+    "字段注册 0xa99d00：class [0x20366f0]；push 0xc（offset）→ push 0 → push name 0x19a83ac（FeedbackDescriptors）→ call 0xa950a0（evector<refptr<TFeedbackLabelDescriptor>> traits helper）→ 0x5658a0 注册。RTTI：L6945–6950 TPropertyTraits<evector<refptr<TFeedbackLabelDescriptor>>> 等；L6978 TPropertyFastAndDumbReadWriteField<evector<refptr<TFeedbackLabelDescriptor>>>。",
+    "TFeedbackTextManagerImpl：COL 0x1b9f74c @0x19a8374；vtable 0x19a8378（7 项）[0]0xa97160 [1]0x51c270 [2]0x58ec30 [3]0x58ec00 [4]0x4dc620 [5]0xa9adc0 [6]0xa9b1d0；vtable 写入点 0xa965f7 / 0xa9a64b；RTTI 名 @0x1eaeb30（re_rtti.txt L6973）。",
+    "impl 懒构造 0xa9a5d0：唯一直接 call @0xbbab39（0xbbaa70 内；ecx=[esi+0x5c]）；检查 [edi+0x1c]==0；置 [edi+0x20]=1；分配 0x7c（0x529250）；0x5891f0 / 0x58e230 基类初始化；vtable 0x19a8378；零初始化 +0xc..+0x64 多个字段；复制 [edi+0x14] 起、[edi+0x18] 个指针到 impl 的 vector（写入点 0xa9a708–0xa9a726）；[edi+0x1c]=impl（0xa9a737）。",
+    "impl 更新 0xa9adc0：遍历 [impl+0x24]/[impl+0x28] 的 0x18-byte 条目，先 call 0x58bdd0（返回 double）；index=[entry+0x10]、byte=[entry+0x14]；descriptor=[[impl+0x14]+index*4]（0xa9ae51）；call [descriptor vtable+0x28]（0xa9ae98）→ 0xe3b5e0（0x19dada8+0x28=0x19dadd0）；对返回对象 inc [obj+4] 并 call 0xe3dc30；之后清 [impl+0x24]/[impl+0x28]。取 index 前后未见边界检查。",
+    "impl vtable slot6 0xa9b1d0：锁 +0x64（0x52ae70/0x52af10），清 [impl+0x34]/+0x38（0x18-byte 条目）、[impl+0x4c]/+0x50（8-byte 条目）、+0x24/+0x28 的 vector 元素；与 0xa9adc0 的循环结构配套。",
+    "0xa9b300（call @0xb598f8）：分配 0x38 字节全局对象 → [0x2036898]；vtable 0x19a823c → 0x19a8244（经 0x5179f0）；初始化 +0x10 子对象（0x4c 字节）并调 0xa95460 等注册 handler；类名未定，未用于结论。",
+    "descriptor vtable 0x19dada8：slot10 @+0x28 = 0xe3b5e0，slot11 @+0x2c = 0xe3b890（本轮直接读 dword 复核）；前档已证 0xe3b5e0 分配 0xf8 字节 TFeedbackLabelInstance、0xe3b890 分配 0xc8 字节 TSimpleFeedbackLabelInstance。",
+    "xref：mgr vtable 0x19a834c ← 0xa970d6/0xa98618；impl vtable 0x19a8378 ← 0xa965f7/0xa9a64b；mgr name 0x19a8394 ← 0xa97da3；field name 0x19a83ac ← 0xa99d0b；field registrator 0xa99d00 ← 0xa99c1d；factory 0xa97d40 ← 0xa99bf1；0xa9a5d0 ← 0xbbab39；0xa9b300 ← 0xb598f8。这些方法/字段入口都没有直接 call 的 xref（经 vtable/属性系统调用）。"
+  ]
+}

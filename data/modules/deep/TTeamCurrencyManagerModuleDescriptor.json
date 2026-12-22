@@ -1,0 +1,401 @@
+{
+  "class": "TTeamCurrencyManagerModuleDescriptor",
+  "title_zh": "队伍货币管理器模块描述符",
+  "status": "needs_user",
+  "confidence": "推测",
+  "confidence_note": "结构面确定：2 实例、class index 280、2 个声明属性、2/2 填充、2 条入边、3 条出边、闭包 5 对象、无对象级共享、T-34 不可达，均为 2026-12-22 对 data/ndf/everything.ndfbin（SHA-256 6b829a65…9dc2c8）的只读全量重算，并与 schema_reference.json / UNIT_SCHEMA.md 一致。运行期语义为推测：ControllerName 是控制器名字符串、PiggyBanks 是 TPiggyBankDescriptor 列表，以及“#114258 未写 CurrencyType 可能读作 0”“1=政治点、2=士气点”等由命名、同库资源枚举（0/1/2）、EXE 字符串与 RTTI 推出；未启动游戏，tests 全部 not_run。",
+  "summary": "全库只有 2 个的“队伍货币管理器模块”描述符：ControllerName（选队伍货币管理的控制器实现，经典 vs 战略不同）＋ PiggyBanks（这个队伍有哪些货币池，元素是 TPiggyBankDescriptor）。经典 Wargame 队伍 #114248 只有 1 个未写 CurrencyType 的池 #114258；Army General 战略队伍 #114271 有 2 个池 #114275(CurrencyType=1)、#114276(CurrencyType=2)。它是模块配置，不是钱，没有金额/速率/上限/显示名字段。",
+  "what_it_does": "TTeamCurrencyManagerModuleDescriptor 是挂在 TModularUnitDescriptor.Modules 槽 TeamCurrencyManagerModule 上的“队伍货币管理器”模块描述符，只声明两件事：ControllerName（引擎按名字找到的控制器实现）与 PiggyBanks（TPiggyBankDescriptor 引用列表，声明该队伍管理哪几个货币池）。全库只有两条链：TUniteDescriptorConstantes #114243.TeamUnitDescriptor → TModularUnitDescriptor #114244（WargameTeamUnitDescriptor，经典 Wargame 队伍）→ Modules[1]{TeamCurrencyManagerModule} → #114248（ControllerName=TeamCurrencyManagerController，PiggyBanks=[#114258]）；TModernWarfareUniteDescriptorConstantes #114259.ModernWarfareStrategicTeamDescriptor → TModularUnitDescriptor #114262（WargameStrategicTeamUnitDescriptor，Army General 战略队伍）→ Modules[1]{TeamCurrencyManagerModule} → #114271（ControllerName=StrategicTeamCurrencyManagerController，PiggyBanks=[#114275(CurrencyType=1), #114276(CurrencyType=2)]）。运行期由 TTeamCurrencyManagerModule / TCommonGameplayTeamCurrencyManagerLogic 持有并操作 TPiggyBank：EXE 里有 AddCurrencyValue、SetCurrencyValue、niveau_reel、ConnectPiggyBanksChanged、DisconnectPiggyBanksChanged、GetCurrencyPiggyBank 等字符串，RTTI 有 TTeamCurrencyManagerModule 与 TCommonGameplayTeamCurrencyManagerLogic，说明它是队伍级货币/资源池的入口。本类本身没有余额、上限、收入速率、初始值或显示名；余额在运行期 TPiggyBank，政治/士气初始值在战役场景的 TStrategicMapInitialisationParameters 一类的配置里。以上来自只读 NDF/EXE 证据，运行期行为未实测。",
+  "how_to_use": "① 先定位；两条链都从 top-level 常量出发：经典 TUniteDescriptorConstantes #114243.TeamUnitDescriptor → TModularUnitDescriptor #114244 → Modules[1]{TeamCurrencyManagerModule} → #114248；战略 TModernWarfareUniteDescriptorConstantes #114259.ModernWarfareStrategicTeamDescriptor → TModularUnitDescriptor #114262 → Modules[1]{TeamCurrencyManagerModule} → #114271。它们不在 T-34-85M #19914 或任何普通单位的引用闭包里，/unit 单位页从 T-34 点不到，要在表编辑器/对象页按 id 找（把 TTeamCurrencyManagerModuleDescriptor 当过滤条件即可看到 2 条）。\n② 先备份 everything.ndfbin，只改一次性副本。这两条链是两种模式各自的全局队伍模板（顶层常量单例唯一引用），不是每个单位/每个玩家各一份：改一个字段会影响该模式所有队伍。\n③ 想改“货币是什么”：改子对象 TPiggyBankDescriptor.CurrencyType（#114275=1、#114276=2；#114258 没写 CurrencyType，补值要重写对象记录，见 TPiggyBankDescriptor 深档）。\n④ 想改“用哪个控制器”：改本类 ControllerName 的 4 B STRG 索引（#114248 的值 29590 = TeamCurrencyManagerController；#114271 的值 29619 = StrategicTeamCurrencyManagerController）。两者互换是同长度 4 B 补丁；要新名字先用 core/ndf_build.add_string 追加字符串再写索引。不要自造未注册的名字。\n⑤ 想改“有几个池”：直接改 PiggyBanks（T_LIST；每项是 16 B 的 Reference 包装 → ObjectReference(id, classId=289)，不是键值 map）。换顺序 = 交换 16 B 项块；增/删项要改 count 并重写整条对象记录，再 core/ndf_build.rebuild 重算各 section 偏移/TOC（仓库没有现成的列表增删 API）。\n⑥ 想新建一份 manager 模板：clone manager 对象 + 它的 piggybank 对象（别继续共享原 piggybank，除非就是要同步），再改宿主 Modules[1] 的 ObjectReference 指向；槽键仍是 TeamCurrencyManagerModule（STRG 29575）。低层 clone_object 会把克隆 id 追加进 TOPO（top=True），克隆 piggybank 时要意识到这一点。\n⑦ 改完核对：两个 ControllerName 索引仍是已知名字；PiggyBanks 每项 classId 仍=289；#114248 仍长 1（或你测试的改动）、#114271 仍长 2；#114244/#114262 的 Modules[1] 仍指向各自 manager；必要时用本档 tests 的 not_run 实验在一次性副本里验证。",
+  "key_fields": [
+    {
+      "name": "ControllerName",
+      "prop_id": 1597,
+      "type": "TableString",
+      "required": true,
+      "fill": "2/2（100%）",
+      "meaning": "模块控制器名（schema_reference 的 curated 释义“模块控制器名”）：引擎按此名字找/装配这个模块的控制器实现；两条链用不同值，推断即经典与战略两种货币管理器行为的来源。数据存的是 STRG 字符串索引（4 B），不是字面量。",
+      "typical": "#114248 → STRG[29590] = TeamCurrencyManagerController；#114271 → STRG[29619] = StrategicTeamCurrencyManagerController。EXE 的控制器注册名表里还有 StrategicTeamCurrencyManagerControllerName（0x15a5490）与 TeamCurrencyManagerControllerName（0x15a54bc），另有 TeamCurrencyManagerModuleName（0x15ac4e0），说明两组名字都在引擎里登记。",
+      "edit_tip": "改的是 4 B 字符串索引：已有值可原地整 4 B 覆盖（#114248 值在 doc.data 偏移 17336245，#114271 在 17337677）；新名字要先 core/ndf_build.add_string 再把返回索引写进这 4 B。NdfEditor.set_scalar 不支持 TableString，不能用它改。不要自造未注册名字、不要把经典队改成战略控制器或反之（除非在跑实验）。这个字段不决定池数，也不决定“钱有多少”。"
+    },
+    {
+      "name": "PiggyBanks",
+      "prop_id": 1598,
+      "type": "List（T_LIST；元素为 T_REFERENCE→ObjectReference，id+classId 共 8 B；classId 必须=289=TPiggyBankDescriptor）",
+      "required": true,
+      "fill": "2/2（100%）；#114248 长度 1、#114271 长度 2",
+      "meaning": "该队伍管理的货币池列表：每个元素指向一个 TPiggyBankDescriptor（class 289），由它的 CurrencyType 标明是哪种资源（同库 TEnumResourceList/TEugBInteger 的 0/1/2 旁证强推断 0=CommandPoints、1=PoliticPoints、2=MoralPoints，见 TPiggyBankDescriptor 深档）。这里只是“声明有哪些池”，不是余额/上限/收入速率。",
+      "typical": "#114248.PiggyBanks = [#114258]（#114258 是 0 属性对象，没有 CurrencyType，疑为默认 0）；#114271.PiggyBanks = [#114275(CurrencyType=1), #114276(CurrencyType=2)]。全库 3 个 TPiggyBankDescriptor 全部且仅在这里被引用，每个入度 1、top=False。",
+      "edit_tip": "它是普通对象引用列表，不是 map、没有槽名，元素 classId 必须=289。改 CurrencyType 去改子对象：#114275 的值在 doc.data 17337801、#114276 在 17337821（UInt32，可用 NdfEditor.set_scalar）。换顺序=交换 16 B 项块（#114271 的项块起于 doc.data 17337693，每项 16 B），顺序是否参与寻址未测（PGB-03）。增/删项需要改 count 并重写对象（#114248 count 位于 17336257、#114271 位于 17337689），再 rebuild；没有现成列表编辑器。删/加池会改变 HUD/玩法，先在一次性副本里测（TCM-05/06）。"
+    }
+  ],
+  "relations": {
+    "references": [
+      "TPiggyBankDescriptor（直接出边 3 条）：#114248.PiggyBanks[0]→#114258（0 属性）；#114271.PiggyBanks[0]→#114275（CurrencyType=1）；#114271.PiggyBanks[1]→#114276（CurrencyType=2）。",
+      "没有别的对象引用：ControllerName 是 TableString 标量（不是引用），PiggyBanks 是唯一出边。"
+    ],
+    "referenced_by": [
+      "TModularUnitDescriptor #114244（WargameTeamUnitDescriptor）· Modules[1]{TeamCurrencyManagerModule} → #114248",
+      "TModularUnitDescriptor #114262（WargameStrategicTeamUnitDescriptor）· Modules[1]{TeamCurrencyManagerModule} → #114271",
+      "全库遍历所有 T_LIST / T_MAP / T_MAPLIST / ObjectReference 只找到这 2 条入边；没有任何 TModuleSelector 或其他模块指向这两个对象。再上一层：TUniteDescriptorConstantes #114243.TeamUnitDescriptor→#114244；TModernWarfareUniteDescriptorConstantes #114259.ModernWarfareStrategicTeamDescriptor→#114262。"
+    ],
+    "in_t34": "不可达（0 条路径）：T-34-85M #19914 的引用闭包与 {#114248,#114258,#114271,#114275,#114276} 交集为 0。两个 manager 只从队伍模板来，不是任何普通单位 Modules 的项。",
+    "closure": "从 {#114248,#114271} BFS 只达 5 个对象 / 2 个类（{TTeamCurrencyManagerModuleDescriptor, TPiggyBankDescriptor}；最大深度 1 层引用 manager→piggybank，piggybank 无出边）。",
+    "shared": "对象级无共享：5 个对象入度都=1（两个 manager 各 1 条来自宿主的入边；三个 piggybank 各 1 条来自 manager）。但两份都是全局队伍模板（不是每队实例）：#114244 由 #114243 唯一引用、#114262 由 #114259 唯一引用，改它们会影响该模式所有队伍。#114244 与 #114262 之间另有共享 LinkAlliance #114254，与本类无关。"
+  },
+  "instances": [
+    {
+      "id": 114248,
+      "class_index": 280,
+      "top_level": false,
+      "record_offset": 17336233,
+      "record_bytes": 48,
+      "controller_string_index": 29590,
+      "controller_name": "TeamCurrencyManagerController",
+      "piggybanks": [
+        {
+          "index": 0,
+          "object_id": 114258,
+          "class": "TPiggyBankDescriptor",
+          "class_index": 289,
+          "props_count": 0,
+          "currency_type": null,
+          "currency_type_omitted": true,
+          "note": "0 属性对象（没有 CurrencyType）；同库约定下疑为默认 0。"
+        }
+      ],
+      "inbound": [
+        {
+          "from": 114244,
+          "class": "TModularUnitDescriptor",
+          "path": "Modules[1]{TeamCurrencyManagerModule}",
+          "slot_string_index": 29575
+        }
+      ],
+      "root": "TUniteDescriptorConstantes #114243.TeamUnitDescriptor → #114244",
+      "host_guess": "经典 Wargame 队伍（WargameTeamUnitDescriptor）"
+    },
+    {
+      "id": 114271,
+      "class_index": 280,
+      "top_level": false,
+      "record_offset": 17337665,
+      "record_bytes": 64,
+      "controller_string_index": 29619,
+      "controller_name": "StrategicTeamCurrencyManagerController",
+      "piggybanks": [
+        {
+          "index": 0,
+          "object_id": 114275,
+          "class": "TPiggyBankDescriptor",
+          "class_index": 289,
+          "props_count": 1,
+          "currency_type": 1,
+          "currency_type_omitted": false,
+          "note": "强推断=PoliticPoints（政治点）。"
+        },
+        {
+          "index": 1,
+          "object_id": 114276,
+          "class": "TPiggyBankDescriptor",
+          "class_index": 289,
+          "props_count": 1,
+          "currency_type": 2,
+          "currency_type_omitted": false,
+          "note": "强推断=MoralPoints（士气点）。"
+        }
+      ],
+      "inbound": [
+        {
+          "from": 114262,
+          "class": "TModularUnitDescriptor",
+          "path": "Modules[1]{TeamCurrencyManagerModule}",
+          "slot_string_index": 29575
+        }
+      ],
+      "root": "TModernWarfareUniteDescriptorConstantes #114259.ModernWarfareStrategicTeamDescriptor → #114262",
+      "host_guess": "Army General / ModernWarfare 战略队伍（WargameStrategicTeamUnitDescriptor）"
+    }
+  ],
+  "distribution": {
+    "objects": 2,
+    "schema_objects": 2,
+    "class_id": 280,
+    "class_id_hex": "0x118",
+    "rank_by_object_count": 208,
+    "rank_note": "并列计数排名（competition rank，1+对象数更多的类数）；24 个类同为 2 个实例，231 个类 ≥2 个实例。",
+    "object_ids": [
+      114248,
+      114271
+    ],
+    "id_range": [
+      114248,
+      114271
+    ],
+    "object_cluster": "#114233–#114276：ghost / 常量 / 模块化单位 / 队伍模块的整块；本类两个实例和它们的 3 个 piggybank 都在其中（#114248、#114271、#114258、#114275、#114276）。",
+    "top_level": 0,
+    "declared_prop_count": 2,
+    "actual_prop_count": 2,
+    "unknown_props": 0,
+    "fill_all": "两个属性都 2/2（100%）",
+    "field_fill": {
+      "ControllerName": {
+        "prop_id": 1597,
+        "type": "TableString",
+        "used": 2,
+        "total": 2,
+        "fill": 1.0
+      },
+      "PiggyBanks": {
+        "prop_id": 1598,
+        "type": "List",
+        "used": 2,
+        "total": 2,
+        "fill": 1.0
+      }
+    },
+    "value_counts": {
+      "ControllerName": {
+        "TeamCurrencyManagerController": [
+          114248
+        ],
+        "StrategicTeamCurrencyManagerController": [
+          114271
+        ]
+      },
+      "PiggyBanks_len": {
+        "1": [
+          114248
+        ],
+        "2": [
+          114271
+        ]
+      },
+      "piggybank_currency_type": {
+        "omitted": [
+          114258
+        ],
+        "1": [
+          114275
+        ],
+        "2": [
+          114276
+        ]
+      }
+    },
+    "inbound_edges": 2,
+    "outbound_edges": 3,
+    "shared_objects": {},
+    "closure_from_targets": {
+      "objects": 5,
+      "classes": 2,
+      "ids": [
+        114248,
+        114258,
+        114271,
+        114275,
+        114276
+      ],
+      "max_depth": 1
+    },
+    "vfs_scan": {
+      "ndfbin_scanned": 12093,
+      "parse_errors": 0,
+      "files_with_class": [
+        "pc/ndf/patchable/gfx/everything.ndfbin"
+      ],
+      "instances": 2
+    },
+    "t34_reachable": false
+  },
+  "serialization": {
+    "note": "NDF 对象记录 = class_id u32 + 每个属性 (prop_id u32, typed value) + END_MARK 0xABABABAB。doc.data 偏移包含 40 B 文件头（header_size=40）。",
+    "record_114248": {
+      "offset": 17336233,
+      "length": 48,
+      "hex": "18010000 3d060000 07000000 96730000 3e060000 11000000 01000000 09000000 bbbbbbbb 52be0100 21010000 abababab",
+      "decode": "class=280(0x118) | prop 1597(0x63d) type 7(TableString) STRG[29590=0x7396] | prop 1598(0x63e) type 0x11(List) count=1 | item: 0x09 Reference wrap → 0xbbbbbbbb ObjectReference → id 0x1be52=114258, class 0x121=289 | END"
+    },
+    "record_114271": {
+      "offset": 17337665,
+      "length": 64,
+      "hex": "18010000 3d060000 07000000 b3730000 3e060000 11000000 02000000 09000000 bbbbbbbb 63be0100 21010000 09000000 bbbbbbbb 64be0100 21010000 abababab",
+      "decode": "class=280 | prop 1597 type 7 STRG[29619=0x73b3] | prop 1598 type 0x11 List count=2 | item0: 0x09→0xbbbbbbbb→(0x1be63=114275, 0x121=289) | item1: 0x09→0xbbbbbbbb→(0x1be64=114276, 289) | END"
+    },
+    "list_item": "PiggyBanks 每个元素：T_REFERENCE(0x09) 包装里再套 ObjectReference(0xBBBBBBBB) + u32 object_id + u32 class_id(=289)。ndf.py 解析后元素 type=ObjectReference，value=(id, class_id)，length=8；raw 块（含包装）16 B。",
+    "value_offsets_doc_data": {
+      "114248.ControllerName": 17336245,
+      "114271.ControllerName": 17337677,
+      "114248.PiggyBanks.count": 17336257,
+      "114271.PiggyBanks.count": 17337689,
+      "114271.PiggyBanks.item0_block": 17337693,
+      "114271.PiggyBanks.item1_block": 17337709,
+      "114275.CurrencyType": 17337801,
+      "114276.CurrencyType": 17337821
+    },
+    "slot_map": "#114244.Modules[1] 与 #114262.Modules[1] 都是单键 T_MAP（34）：key=TableString STRG[29575]=TeamCurrencyManagerModule，value=ObjectReference classId=280（分别→114248、→114271）。#114244 的值 raw 在 doc.data 17335757、#114262 在 17337146（val.off 是 8 B id+class 的起点，类型/包装字节在其前）。"
+  },
+  "exe_evidence": {
+    "file": "data/orig/WarGame3.exe.orig（30,103,040 B；只读字节串扫描，未执行、未修改）",
+    "controller_name_table": [
+      "22697104 (0x15a5490) StrategicTeamCurrencyManagerControllerName",
+      "22697148 (0x15a54bc) TeamCurrencyManagerControllerName",
+      "22725856 (0x15ac4e0) TeamCurrencyManagerModuleName"
+    ],
+    "class_prop_names": [
+      "22756596 (0x15b3cf4) TPiggyBankDescriptor",
+      "22756620 (0x15b3d0c) TTeamCurrencyManagerModuleDescriptor",
+      "22756660 (0x15b3d34) PiggyBanks",
+      "22754264 (0x15b33d8) CurrencyType"
+    ],
+    "rtti": [
+      "re_rtti.txt L7694 01EC4464 .?AVTTeamCurrencyManagerModule@IA@Eugen@@",
+      "re_rtti.txt L7696 01EC44C4 .?AVTTeamCurrencyManagerModuleDescriptor@IA@Eugen@@",
+      "re_rtti.txt L7695 01EC4498 .?AVTPiggyBankDescriptor@IA@Eugen@@",
+      "re_rtti.txt L13859 01FA5C54 .?AVTCommonGameplayTeamCurrencyManagerLogic@Eugen@@",
+      "re_rtti.txt L13860 01FA5C90 .?AVTCommonGameplayTeamCurrencyManagerIATo3D@Eugen@@",
+      "re_rtti.txt L7702 01EC4880 TPropertyFastAndDumbReadWriteField<evector<refptr<TPiggyBankDescriptor>>>（与 PiggyBanks 是 refptr 容器形状一致）",
+      "re_rtti.txt L7664–7669 01EC3780… TPropertyTraits/evector<refptr<TPiggyBankDescriptor>> 家族"
+    ],
+    "runtime_api_strings": [
+      "26911928 On_Signal_PiggyBank_Changed",
+      "26911956 TPackSignaux_PiggyBank_Listener",
+      "26911988 DisconnectPiggyBankChanged",
+      "26912016 ConnectPiggyBankChanged",
+      "26912040 AddCurrencyValue",
+      "26912060 SetCurrencyValue",
+      "26912080 niveau_reel",
+      "26912092 TPiggyBank",
+      "26912576 DisconnectPiggyBanksChanged",
+      "26912604 ConnectPiggyBanksChanged",
+      "26912632 GetCurrencyPiggyBank",
+      "22679728 TPiggyBank.niveau_reel is read-only",
+      "22679764 _piggybank.TPackSignaux_PiggyBank_Listener",
+      "22679808 _piggybank.PiggyBank"
+    ],
+    "message_tokens": [
+      "28038008 (0x1abd378) TTokenConstructor<UTHiddenIdentifierFor_CurrencyType>@Message@IA@Eugen@@",
+      "28038112 (0x1abd3e0) TTokenConstructor<UTHiddenIdentifierFor_CurrencyValue>@Message@IA@Eugen@@"
+    ],
+    "unrelated_lookalike": "22702104 附近出现 TDynamicCampaignPawnEconomicModuleDescriptor 的 EconomicPoints 与 Currency 字符串（当前 375 类里没有这个类）——是别的经济模块的名称，不是本类的字段，未验证。",
+    "note": "以上字符串/RTTI 只能证明名字和实现类存在于 EXE，不能证明 ControllerName 如何被分派、PiggyBanks 如何被遍历；未反编译、未执行。"
+  },
+  "related_classes": [
+    "TPiggyBankDescriptor（3 实例 #114258/#114275/#114276；1 个声明属性 CurrencyType）— 本类 PiggyBanks 的唯一直接目标；CurrencyType 的解释、PGB-01..07 实验见 docs/modules/deep/TPiggyBankDescriptor.*",
+    "TModularUnitDescriptor（4 实例）— 宿主：它把本类挂在 Modules['TeamCurrencyManagerModule']，并再向上被常量单例引用；见 docs/modules/deep/TModularUnitDescriptor.*",
+    "TUniteDescriptorConstantes #114243 / TModernWarfareUniteDescriptorConstantes #114259 — 两条链的 top-level 入口（0 入边，各 3 / 6 字段）。",
+    "TEnumResourceList #123124、TEugBInteger #123121–123123、TModernWarfareResourcesAccesser #19 — CurrencyType 0/1/2 语义的旁证（Command/Politic/Moral；PoliticalPointResource=1、MoralPointResource=2）。",
+    "TStrategicMapInitialisationParameters（campdyn_* 场景）— InitialPoliticalPoints / MoralPointsToReach：政治/士气初始值/阈值所在，不是本类字段。",
+    "TTeamDeckModuleDescriptor / TWargameTeamProductionModuleDescriptor / TTeamStrategicActionModuleDescriptor 等 — 同属队伍模块，但与本类无引用关系；不要因为都叫 Team 就混用字段。",
+    "TGetFromContext_*（Evaluable 上下文取值叶子）— 与货币池无直接引用边（它们服务战略自动结算/XP/UI），已查 0 条 CurrencyManager 关联。"
+  ],
+  "pitfalls": [
+    "不要把本类当“钱”：它没有金额/上限/收入速率/初始值/显示名。余额在运行期 TPiggyBank（niveau_reel 只读、AddCurrencyValue/SetCurrencyValue 等）；政治点/士气点初始值在 scenario 的 TStrategicMapInitialisationParameters。",
+    "别和 TPiggyBankDescriptor 混：CurrencyType 在 TPiggyBankDescriptor（#114258/#114275/#114276）上；本类只是池的列表拥有者。也不要从 T-34 或普通单位的 Modules 找这两条链——T-34 闭包与本类 0 交集。",
+    "ControllerName 存的是 STRG 索引（29590/29619），不是字面量；schema_reference.samples 也是索引。要显示/比较名字先查 ndf.strings。",
+    "#114248 与 #114271 同属一个类但不可互换：ControllerName 不同（经典 vs 战略）、池数不同（1 vs 2）、池的 CurrencyType 配置不同。不要照搬战略的两个池给经典，也不要把两个 piggybank 合并成共享对象（现状 0 共享）。",
+    "PiggyBanks 是普通 T_LIST（元素是 0x09 包装的 ObjectReference：id + classId），不是 map/MapList、没有槽名；元素 classId 必须=289（TPiggyBankDescriptor），写错 classId 未测。",
+    "#114258 是 0 属性对象（没有 CurrencyType），不是显式 0。要补 CurrencyType 需重写整条对象记录（8 B → 20 B）并重建 section/TOC；NdfEditor.set_scalar 只能在已有同尺寸值上改，不能加属性。",
+    "列表增删（长度改变）会改对象记录尺寸，必须 rebuild OBJE 及各 section/TOC；仓库没有现成 list 编辑器（assemble_model 的 add_ref 面向项目 JSON 模型，不是直接改 everything.ndfbin）。",
+    "NdfEditor.set_scalar 不支持 TableString（只支持数值/Bool）：改 ControllerName 要直接写 4 B 索引；新字符串要 core/ndf_build.add_string（会改 STRG 并 rebuild）。",
+    "不要把两个 manager 当 per-team：顶层是两个 0 入边的常量单例（#114243/#114259），NDF 里只有这 1 份全局模板；改一笔会影响该模式所有队伍/所有对局。改前备份，且在一次性副本里试。",
+    "全 VFS 12,093 个 ndfbin 只在这一份 everything.ndfbin 里出现本类（2 实例）；别的文件里若出现副本是工具造出来的，不是原版。",
+    "两个实例 top-level 都是 False；只有 #114244/#114262/常量等是 top。core/ndf_build.clone_object 会把克隆 id 追加进 TOPO（top=True），克隆 piggybank/manager 时要意识到这个差异。",
+    "修改宿主 Modules[1] 的槽值时，值才是 ObjectReference；槽键是 TeamCurrencyManagerModule（STRG 29575），与 ControllerName 无关。用槽键找，不要只记 index 1（原版两条链都是 index 1）。",
+    "ControllerName 的合法值只确认了现有的两个名字在 EXE 注册；自造名字/把未知字符串写进去是否会报错、被忽略或崩溃未测。"
+  ],
+  "evidence": [
+    "data/ndf/everything.ndfbin（1,578,004 B；SHA-256 6b829a65c485346a03117f9074b1772198acc3fc28195abe923513b8799dc2c8；126,019 对象 / 375 类 / 1,996 属性 / 30,258 top-level / 30,362 strings）：2026-12-22 用 core/ndf.py 只读全量重算。TTeamCurrencyManagerModuleDescriptor class index 280（0x118）；2 个实例 #114248/#114271；按对象数并列排名 208/375（24 个类同为 2 个实例，231 个类 ≥2）。",
+    "data/reports/schema_reference.json 条目：objects=2；ControllerName（prop 1597，TableString，used 2/2，fill 1.0，samples 29590/29619，meaning 模块控制器名，meaning_source curated）；PiggyBanks（prop 1598，List，used 2/2，fill 1.0，samples List[1]/List[2]，meaning_source auto-partial）。与磁盘实测 100% 一致，无未知 prop。",
+    "原始字节（doc.data 偏移，含 40 B 头）：#114248 @17336233，48 B —— class 280；prop 1597 type 7 STRG[29590]=TeamCurrencyManagerController；prop 1598 type 0x11 count 1 → Reference 包装内 ObjectReference(114258,289)；END。#114271 @17337665，64 B —— prop 1597 STRG[29619]=StrategicTeamCurrencyManagerController；prop 1598 count 2 → (114275,289),(114276,289)；END。",
+    "两个属性都 2/2 填充（fill=1.0，无未知 prop）。ControllerName 的值 29590→'TeamCurrencyManagerController'、29619→'StrategicTeamCurrencyManagerController'（ndf.strings）；#114248.PiggyBanks 长 1、#114271 长 2。",
+    "入边全库只有 2 条：#114244.Modules[1]{TeamCurrencyManagerModule}→#114248；#114262.Modules[1]{TeamCurrencyManagerModule}→#114271（均为单键 T_MAP，key STRG[29575]='TeamCurrencyManagerModule'，value ObjectReference classId=280）。全库遍历 T_LIST/T_MAP/T_MAPLIST/ObjectReference 未找到任何其它入边；无 TModuleSelector 指向它们。",
+    "出边 3 条：#114248.PiggyBanks[0]→#114258；#114271.PiggyBanks[0]→#114275、[1]→#114276（classId 都=289 TPiggyBankDescriptor）。三个 piggybank 的 CurrencyType（prop 1624）分别是：无属性、1、2；各自入度=1、top=False。",
+    "共享：对象级 0（5 个对象入度都=1；两个 manager 不共享 piggybank）；模板级有（两个 manager 分别是经典/战略队伍的全局模板，由两个常量单例各自只经 1 个 TModularUnitDescriptor 引用）。",
+    "闭包：从 {#114248,#114271} BFS 只达 5 对象 / 2 类（{TTeamCurrencyManagerModuleDescriptor, TPiggyBankDescriptor}；最大深度 1：manager→piggybanks，piggybanks 无出边）。T-34-85M #19914 的引用闭包与本闭包交集 0 → in_t34 不可达。",
+    "全 VFS 只读扫描：12,093 个 .ndfbin 全部解析成功（0 异常，约 12 s），只有 pc/ndf/patchable/gfx/everything.ndfbin 出现 TTeamCurrencyManagerModuleDescriptor（2 个实例）；无其它文件有该类定义或实例。",
+    "EXE（data/orig/WarGame3.exe.orig，30,103,040 B，只读扫描）：0x15a5490 StrategicTeamCurrencyManagerControllerName、0x15a54bc TeamCurrencyManagerControllerName、0x15ac4e0 TeamCurrencyManagerModuleName、0x15b3cf4 TPiggyBankDescriptor、0x15b3d0c TTeamCurrencyManagerModuleDescriptor、0x15b3d34 PiggyBanks、0x15b33d8 CurrencyType 命中。",
+    "RTTI（archive/shelved/reverse_engineering/re_rtti.txt）：L7694 TTeamCurrencyManagerModule@01EC4464；L7696 TTeamCurrencyManagerModuleDescriptor@01EC44C4；L7695 TPiggyBankDescriptor@01EC4498；L13859 TCommonGameplayTeamCurrencyManagerLogic@01FA5C54；L13860 …IATo3D@01FA5C90；L7702 TPropertyFastAndDumbReadWriteField<evector<refptr<TPiggyBankDescriptor>>>@01EC4880；L7664–7669 是 evector<refptr<TPiggyBankDescriptor>> traits。",
+    "EXE runtime API 串：26911928 On_Signal_PiggyBank_Changed、26911956 TPackSignaux_PiggyBank_Listener、26911988 DisconnectPiggyBankChanged、26912016 ConnectPiggyBankChanged、26912040 AddCurrencyValue、26912060 SetCurrencyValue、26912080 niveau_reel、26912092 TPiggyBank、26912576 DisconnectPiggyBanksChanged、26912604 ConnectPiggyBanksChanged、26912632 GetCurrencyPiggyBank；22679728 有 'TPiggyBank.niveau_reel is read-only'；28038008/28038112 有 TTokenConstructor<...HiddenIdentifierFor_CurrencyType/_CurrencyValue> 消息 token 名（仅名称推断）。",
+    "同库资源枚举旁证（详见 TPiggyBankDescriptor 深档 §3.1）：TEnumResourceList #123124 Values=[Resource_CommandPoints, Resource_PoliticPoints, Resource_MoralPoints]；TEugBInteger #123121/#123122/#123123=0/1/2；TModernWarfareResourcesAccesser #19 PoliticalPointResource=1、MoralPointResource=2。支持 1=政治、2=士气，0 可能=指挥/部署点；但没有从 CurrencyType 到资源的直接 NDF 引用边。",
+    "旧工具/历史档案：archive/shelved/bigmek_data/schema/component_audit.json 本类 count=2、sample_ids=[114248,114271]、prop_count=2、missing_props=[PiggyBanks]（旧审计未译/未写说明）；details 里 ControllerName samples=[TeamCurrencyManagerController, StrategicTeamCurrencyManagerController]；class_schema_all.json {objects:2, property_count:2, properties{ControllerName:TableString×2, PiggyBanks:List×2}}，与本次一致。",
+    "旧浅层与社区：docs/modules/00-overview.md、05-identity-logic.md、03-visual.md grep Currency/PiggyBank 0 命中；archive/research 四仓 grep TeamCurrencyManager/PiggyBanks/TPiggyBank 0 命中；web_search（2026-12-22）无 WGRD 相关。",
+    "编辑工具现况：core/ndf_build.py 提供 add_string / clone_object / rebuild；core/ndf_edit.py 的 NdfEditor.set_scalar 只支持 Bool/Int/Float 标量，不支持 TableString，也不能增删属性或改列表长度；无现成 PiggyBanks list 编辑器。"
+  ],
+  "sources": [
+    "docs/modules/DEEP_PLAN.md §2（L27–52 深度档案字段标准）、§3（L54–63 只读范围/只写本类档案）",
+    "docs/UNIT_SCHEMA.md L488（TTeamCurrencyManagerModuleDescriptor | 2 | 2 | ControllerName, PiggyBanks）、L464（TPiggyBankDescriptor | 3 | 1 | CurrencyType）",
+    "docs/NDF_DATA_GRAMMAR.md §4.2 L229–250（Modules 键→模块的 MapList；直挂模块自带 ControllerName）",
+    "docs/UNIT_AUTHORING_GUIDE.md §3.2 L201–234（模块表；直挂模块自带 ControllerName）、§4.2 L420–426（从最接近的原版模板克隆）",
+    "data/reports/schema_reference.json → TTeamCurrencyManagerModuleDescriptor / TPiggyBankDescriptor / TModularUnitDescriptor 条目",
+    "data/schema/unit_schema/class_schema_all.json → TTeamCurrencyManagerModuleDescriptor {objects:2, property_count:2, properties{ControllerName:TableString×2, PiggyBanks:List×2}}",
+    "data/ndf/everything.ndfbin（1,578,004 B；SHA-256 6b829a65…9dc2c8；126,019 对象 / 375 类 / 1,996 属性 / 30,258 top-level）— core/ndf.py 只读全量复核；core/ndf_build.py / core/ndf_edit.py 的编辑能力核对",
+    "docs/modules/deep/TModularUnitDescriptor.json 与 .md（§1、§2.1 的 15 槽全表；L42/L59–60/L88/L97/L132；MOD-T6）",
+    "docs/modules/deep/TPiggyBankDescriptor.json 与 .md（3 实例、CurrencyType 0/1/2 强推断、PGB-01..07）",
+    "docs/modules/deep/TGetFromContext_U32.md / _I32.md / _Float.md / _String.md — 检查过，与货币池无直接引用边（0 条 CurrencyManager 关联）",
+    "archive/shelved/reverse_engineering/re_rtti.txt L7664–7669、L7694–7696、L7702、L13859–13860（RTTI）",
+    "data/orig/WarGame3.exe.orig（30,103,040 B）只读字节串扫描（控制器名表、类/属性名、runtime API 串、RTTI 旁证）",
+    "archive/shelved/bigmek_data/schema/component_audit.json / class_schema_all.json（旧工具计数 2/2，一致；missing_props=[PiggyBanks] 是旧审计未译）",
+    "archive/shelved/projects/editor/zh_labels.json L1765 → 自动译名“管理器模块描述符”（缺“队伍货币”，只作直译，不作为语义证据）",
+    "archive/research/WGRD-Mod-Toolkit-src/Mod-SDK-Public/src/content/docs/parameters/*.md（12 篇）— grep Currency/PiggyBank/TeamCurrency 0 命中",
+    "archive/research/rd_mod-src/development/docs/*.md 及全仓（md/py/json）— grep TeamCurrencyManager/PiggyBanks/TPiggyBank 0 命中；archive/research 四仓合计 0",
+    "docs/modules/00-overview.md、05-identity-logic.md、03-visual.md — grep Currency/PiggyBank 0 命中（旧浅层未覆盖本类）",
+    "web_search 2026-12-22：\"TTeamCurrencyManagerModuleDescriptor\"、\"TeamCurrencyManagerController\" Wargame Red Dragon、\"PiggyBanks\" \"CurrencyType\" Wargame → 只返回无关的通用 Currency Manager / PiggyBank API 页面，无 WGRD 相关",
+    "docs/modules/DEEP_COVERAGE.md L256（本类标题/批次）；data/modules/deep_state.json（researching 状态）"
+  ],
+  "tests": [
+    {
+      "id": "TCM-01-controller-swap-classic",
+      "status": "not_run",
+      "what": "一次性副本只把 #114248.ControllerName 的 STRG 索引 29590→29619（改成 StrategicTeamCurrencyManagerController），其余不动。按经典 Wargame 遭遇战（单人、固定编成）开局，记录：能否加载、部署点数 HUD 是否显示/增长、能否部署与增援、日志报错；再恢复原值对照。",
+      "result": "未执行（not_run）。判读：经典队伍货币行为变成战略风格或加载异常 → ControllerName 是行为分派键；完全无变化 → 该字段可能只登记，行为由宿主槽名/类决定，需 TCM-02 对照。"
+    },
+    {
+      "id": "TCM-02-controller-swap-strategic",
+      "status": "not_run",
+      "what": "一次性副本只把 #114271.ControllerName 29619→29590（改成 TeamCurrencyManagerController），进入 Army General 战役（选有政治点/士气点 HUD 的，如 2nd Korean War / Busan Pocket），记录 HUD、招募/Refit 行为、报错；对照原版。",
+      "result": "未执行（not_run）。判读：政治/士气点消失或异常 → ControllerName 决定战略控制器是否存在；一切照旧 → 该字符串非运行时行为主键，或运行期另有副本。"
+    },
+    {
+      "id": "TCM-03-controller-unknown",
+      "status": "not_run",
+      "what": "用 core/ndf_build.add_string 新增 'NoSuchTeamCurrencyManagerController'，把 #114248.ControllerName 的 4 B 索引指向它（另做一份改成不存在索引 0xFFFFFFFF 的副本）；经典遭遇战开局，记录加载/日志/是否黑屏或丢模块。",
+      "result": "未执行（not_run）。预期被拒绝、模块不创建或报错 → 控制器按注册名查找；若完全无效果 → 需重估 ControllerName 的作用。"
+    },
+    {
+      "id": "TCM-04-manager-clone-replace",
+      "status": "not_run",
+      "what": "用 core/ndf_build.clone_object 克隆 #114271（得新 id），只把 #114262.Modules[1] 的 map 值 ObjectReference 从 (114271,280) 改成 (new_id,280)，槽键仍 TeamCurrencyManagerModule；进入 Army General 战役，检查政治/士气点与招募是否正常。可选：检查克隆后的 TOPO/top 标志。",
+      "result": "未执行（not_run）。判读：新 manager 生效且 #114271 不再被需要 → 宿主通过 Modules 引用选 manager；无效/报错 → 可能还要求 top-level/固定对象 id 或其它注册，需要重估。"
+    },
+    {
+      "id": "TCM-05-classic-add-pool",
+      "status": "not_run",
+      "what": "clone_object 克隆 #114258（检查 TOPO），给克隆补 CurrencyType=1（需重写对象记录、加属性），把新 id 追加进 #114248.PiggyBanks（count 1→2）并 rebuild。进入经典遭遇战，观察是否多出政治点/士气点相关 HUD 或异常。",
+      "result": "未执行（not_run）。判读：出现额外资源/改变 → 经典 manager 可管理多个池；被忽略/报错 → 经典控制器只支持固定池集或另有约束。"
+    },
+    {
+      "id": "TCM-06-strategic-remove-pool",
+      "status": "not_run",
+      "what": "一次性副本：A 从 #114271.PiggyBanks 删除 #114276（只留 CurrencyType=1）；B 删除 #114275（只留 2）；C 清空 PiggyBanks。分别进入 Army General 战役，记录加载、政治/士气 HUD、招募/Refit。",
+      "result": "未执行（not_run）。判读：删除后能玩但该资源消失/为 0 → 池可按列表/类型省略；删除后崩溃或无法读档 → 两个池硬性要求；清空即报错 → 至少一个池必需。"
+    }
+  ],
+  "open_questions": [
+    "ControllerName 是否就是运行时模块分派键（而不是仅调试/同名约定）？宿主槽名 TeamCurrencyManagerModule 与 ControllerName 哪一个真正参与分派？未知；需 TCM-01/02 或反编译。",
+    "TTeamCurrencyManagerModule（运行期模块）与 TCommonGameplayTeamCurrencyManagerLogic 的分工：前者是否只是 per-team 实例，后者是否读 PiggyBanks/CurrencyType 并推动资金增减？未反编译。",
+    "PiggyBanks 的寻址方式：按 CurrencyType 查（GetCurrencyPiggyBank 字面支持）还是按列表 index？交换顺序会不会改变行为（PGB-03）？列表为空、重复 CurrencyType 时怎样？",
+    "CurrencyType 的 0/1/2 语义只是同库资源枚举旁证的强推断（0=CommandPoints、1=PoliticPoints、2=MoralPoints；见 TPiggyBank 深档）；CurrencyType→资源 没有直接 NDF 引用边。",
+    "#114258 没写 CurrencyType 是否等价于显式 0？缺失（0 属性对象）与显式 0 在引擎里是否同等处理（PGB-01）？",
+    "为什么经典队伍只有一个池（通常理解为部署点/CommandPoints），Army General 要两个（政治、士气）？是设计约束还是只是当前数据？",
+    "两个 ControllerName 在 EXE 的 <Name>ControllerName 注册表与 TeamCurrencyManagerModuleName 都有条目，但查找失败（未知 controller）的后果未测：忽略、报错还是崩溃？",
+    "改动这两个 manager 是否全局影响该模式所有队伍、所有对局？还是运行期会为每个 team 复制 descriptor（并为 #114275/#114276 再建 TPiggyBank）？队伍之间是否共享同一份 TPiggyBank 状态？未测。",
+    "clone_object 把新对象追加进 TOPO（top=True）。克隆 piggybank/manager 后 TOPO 位是否需要清掉？未测。",
+    "EXE 的 TTokenConstructor<UTHiddenIdentifierFor_CurrencyType>/..._CurrencyValue 是否就是这套货币体系的同步消息 token？TDynamicCampaignPawnEconomicModuleDescriptor 的 EconomicPoints/Currency 字符串（当前 375 类里没有该类）是否与本类无关？仅名称推断，未验证。",
+    "除 everything.ndfbin 与 EXE 外，存档/战役文件是否会动态创建或覆盖 TTeamCurrencyManagerModuleDescriptor/PiggyBanks？静态 VFS 扫描没有，运行时不可见。",
+    "PiggyBanks 元素的 classId=289 是否被硬校验？写错 classId 指向别的类会被拒绝还是静默崩溃？未测。"
+  ],
+  "dossier_author": "deep-teamcurrency",
+  "updated": "2026-12-22",
+  "timeline": "tree=tree-e9f89db125b1e7f9 / tasks=deep-375"
+}

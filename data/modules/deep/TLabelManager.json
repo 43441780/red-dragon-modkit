@@ -1,0 +1,434 @@
+{
+  "class": "TLabelManager",
+  "title_zh": "标签管理器（旧 TText3D 地图标签的全局排序/更新管理器）",
+  "status": "needs_user",
+  "confidence": "确定",
+  "confidence_note": "结构、数量、全部取值、入边/共享、以及 EXE 的 RTTI、类工厂、构造器、字段注册、两个 vtable、注册/清理/排序/逐标签 update 的调用链都已只读复算；SortLabelsMode 各模式的实际视觉排序效果、相机向量语义、克隆管理器是否被引擎初始化未实机，因此标 needs_test。",
+  "summary": "TLabelManager 是旧 TText3D 地图标签系统的全局单例管理器：全库只有 1 个实例 #113595（top=True、无名字、无短名），只有 3 个声明属性——SceneForCallbacks=TRAN[1] M3D、Camera=TRAN[3] DefaultWorld、SortLabelsMode=1。它被 TCityLabelDescriptor #113594/#113600 和 TMountainLabelDescriptor #113604 三个描述符的 LabelManager 字段共用（全库恰 3 条入边）。EXE 里它实现 IExecutor：挂着所有 TDeprecatedLabelInstance（城市/山等 3D 标签）的数组，每次回调先清掉不再 active 的标签，按 SortLabelsMode 计算排序键并降序排序，再逐个调用标签的 update。它没有 ObjectReference 子对象，也不属于单位模块表或 T-34 的闭包。",
+  "what_it_does": "它不是可挂到单位上的模块，而是 3D 地图文字标签（城市名 2 套风格 + 山名 1 套）共用的管理器对象。C++ 侧 TLabelManager → TBaseClass → TAbstractBaseClass → TWeakAndRefCountableWithVirtualDestructor → TWeakAndRefCountable → TSafeCountable → TClassWithVirtualDestructor → IExecutor（IExecutor 位于 this+0xc，有独立副 vtable）。主 vtable[7] 0xe62c20 先调基类 0x55d190，然后取 [this+0x28]（SceneForCallbacks 解析出的场景指针）+0x38 的执行器容器，以 this+0xc 为参数 call 0x584ed0 注册，并把隐藏字节 [this+0x30] 置 1；析构 0xe5eb90 在 [this+0x30]!=0 时用 0x586790 注销。每个 TDeprecatedLabelInstance（TCityLabelInstance/TMountainLabelInstance 等）构造时把 LabelManager 指针存到 label+0x14，随后由 0xe660e0（SetActive(true)，构造器末尾 `push 1; call 0xe660e0`）把 label 指针追加进管理器 +0x20 数组（计数 +0x24，容量 +0x18）。管理器副 vtable[0]=0xe630c0 的入口做三件事：0xe65fc0 清理（对每个 label 调 vtable[1]，例如 0x671b00 = `mov al,[ecx+0x18]`，为 0 就移出数组）→ 0xe60a40 按 SortLabelsMode 算 [label+0x60] 排序键并排序（比较器 0xe60a20 `seta` → 降序）→ 遍历数组对每个 label 调 vtable[3]（TCityLabelInstance 的 vtable[3]=0xdee630，即 update）。所以它不画字/不管字体/不管淡出阈值：它管的是哪些标签还在列表里、按什么次序更新（并进而绘制）。",
+  "how_to_use": "① 它不是单位模块：Unit_T34_85M #19914 的 295 对象前向闭包与本类交集 0，/unit 模块表里没有它；只能在全局对象表按类 TLabelManager 或 id #113595 打开。② 对象页只有 3 个直属字段、没有任何子对象链接：SceneForCallbacks=TRAN[1] M3D、Camera=TRAN[3] DefaultWorld、SortLabelsMode=1。③ 想改所有地图标签的排序行为，直接改 #113595.SortLabelsMode：0=不排序，1=按相机朝向点积（深度候选），2=按 XY 平面平方距离，3=按 XYZ 平方距离（0xe60a40 源码级分派）；因为三个描述符（2 城市+山）共用它，改动会同时作用于三套。只想改一套：clone #113595，把目标描述符（如 #113594）的 LabelManager 重指到副本，再改副本（克隆体能否被引擎初始化/注册未证，T-LABELMGR-03）。④ Camera 是排序取景相机（0xe60a40 读 [cam+0x188..0x190] 位置；模式 1 另读 [cam+0x194..0x19c] 向量）；全库 114 个 Camera 字段都写 TRAN[3] DefaultWorld，没有可对照的第二 token。⑤ SceneForCallbacks 是注册到场景执行器容器的句柄，动它可能让管理器注册不上/不再更新，不建议改。⑥ 严格 schema：本类只能这 3 个字段，别加 LabelDrawer/Transformations 等；TRAN 字段写 TRAN[下标]，不要写 @对象 id。⑦ 要改字体、字号、颜色、淡出距离请到各描述符的 TextStyle/TextTypeface/FadeTime/MaxDistance（见 TCityLabelDescriptor 档案），不是改这里。",
+  "key_fields": [
+    {
+      "name": "SceneForCallbacks",
+      "type": "TransTableReference",
+      "prop_id": 1472,
+      "fill": "1/1",
+      "meaning": "回调场景（native +0x28；加载后是场景对象指针）。vtable[7] 0xe62c20 在 0xe62c2c 读 [this+0x28]，0x28→+0x38 得到场景执行器容器，再以 this+0xc（IExecutor 子对象）为参数 call 0x584ed0 注册，并在 0xe62c43 把隐藏字节 [this+0x30] 置 1；析构函数 0xe5eb90 在 0xe5ebb8 检查 [this+0x30]，非 0 则用 [this+0x28]+0x38 与 this+0xc 调 0x586790 注销。全库 9 个 SceneForCallbacks 字段全是 TRAN[1] M3D（TMetaCircleDrawer×7、TNewObjectiveManager #113511、本对象）。",
+      "typical": "1/1 → TRAN[1] M3D。全库 TRAN[1] 共 11 次使用：9 个 SceneForCallbacks＋TGFxInstanceDirectRenderHandler 的 2 个 Scene。",
+      "edit_tip": "不要随便换：这是场景执行器注册句柄，错值会让管理器注册不上（标签不更新）或加载时崩溃；数据里没有第二个已用值可对照。要隔离先 clone 管理器并重指目标描述符的 LabelManager。"
+    },
+    {
+      "name": "Camera",
+      "type": "TransTableReference",
+      "prop_id": 1473,
+      "fill": "1/1",
+      "meaning": "排序取景相机（native +0x2c；加载后是相机对象指针）。只在 0xe60a40 排序函数中读取：模式 2/3 读 [cam+0x188]/[+0x18c]/[+0x190] 当相机位置；模式 1 另读 [cam+0x194]/[+0x198]/[+0x19c] 的相机向量做点积。注意：标签的『最大可见距离/淡出』用的是各 TCityLabelDescriptor.Camera（native +0x24），不是本字段。",
+      "typical": "1/1 → TRAN[3] DefaultWorld。全库 114 个名为 Camera 的属性（24 个类）全部是 TRAN[3] DefaultWorld；TLabelManager 闭包内 TCityLabelDescriptor/TLabelTransform*/TLabelRenderLayersManager 的 Camera 也都是它。",
+      "edit_tip": "全库没有第二种 Camera token 样本；改它不会改变淡出阈值（那是描述符自己的 Camera），只改变 0xe60a40 排序时用的相机位置/朝向。没有已验证替代值前保持 TRAN[3]；不要把 Camera 写成一个对象 id。"
+    },
+    {
+      "name": "SortLabelsMode",
+      "type": "Int32",
+      "prop_id": 1474,
+      "fill": "1/1",
+      "meaning": "标签排序模式（native +0x34）。0xe60a40 开头 `eax=[ecx+0x34]` 按值分派：0=直接返回（不算分不排序）；1=算 score=dot(labelPos−camPos, cam[+0x194..+0x19c])（沿相机向量的深度候选，值大者在前）；2=score=dx²+dy²（只 XY，忽略高度）；3=score=dx²+dy²+dz²（XYZ 欧氏平方）；其它值（≥4 或负数）跳过算分但仍会排序，用 [label+0x60] 的旧值/初值。排序：0x20 个以内用 0xe5d920，多于 0x20 用 0xe5e220（临时缓冲）；比较器 0xe60a20 返回 [a+0x60] > [b+0x60]，插入排序在比较为真时把当前元素左移 → 最终按分数降序。",
+      "typical": "1/1 → 1。全库仅 TLabelManager 声明此属性；0/2/3 只存在于代码分支，数据无样本，所以枚举名/用途没有数据证据。",
+      "edit_tip": "先备份。1→0：观察不排序时重叠标签的覆盖次序/闪烁是否变化；1→2/3：比较高度不同的标签（山 vs 城）在斜视角下的先后；不要写 4+/负数（仍会排序但键是未初始化/旧值，行为未定义）。改动同时影响 2 套城市标签与山标签。"
+    }
+  ],
+  "relations": {
+    "references": [
+      "无 ObjectReference 出边：3 个字段全是值（2 个 TransTableReference + 1 个 Int32），对象图上是叶子；闭包只有 #113595 自己（1 对象 / 0 条 OR 边）。",
+      "TRAN 值 1：SceneForCallbacks=TRAN[1] M3D（共享 token，全库 11 次使用）",
+      "TRAN 值 2：Camera=TRAN[3] DefaultWorld（共享 token，全库 114 次使用）"
+    ],
+    "referenced_by": [
+      "TCityLabelDescriptor #113594 — LabelManager 字段（prop 1463，native +0x0c）→ #113595",
+      "TCityLabelDescriptor #113600 — LabelManager 字段（prop 1463，native +0x0c）→ #113595",
+      "TMountainLabelDescriptor #113604 — LabelManager 字段（prop 1480）→ #113595",
+      "全库递归扫描 126,019 个对象的 ObjectReference / List / MapList / Map：指向 #113595 的入边恰 3 条，没有其它/容器入边"
+    ],
+    "in_t34": "不在 Unit_T34_85M #19914 的 295 对象前向闭包（420 条 ObjectReference 边）里，交集 0；不是单位模块，也不在 /unit 的模块表中。"
+  },
+  "pitfalls": [
+    "不是单位模块：T-34 闭包 295 对象/420 边，∩ 本类 = 0；全库只有 1 个实例，且它只有 3 个值字段，没有 ObjectReference 子对象。",
+    "三处共享：#113594、#113600（TCityLabelDescriptor）与 #113604（TMountainLabelDescriptor）的 LabelManager 都指向 #113595。直接改 SortLabelsMode/Camera/SceneForCallbacks 会同时影响两套城市标签和山标签；想隔离要先 clone #113595 并重指目标描述符.LabelManager（克隆体是否会被引擎注册/初始化未知）。",
+    "SortLabelsMode 不是 bool：0=跳过排序，1=相机向量点积（深度候选），2=XY 平方距离，3=XYZ 平方距离；≥4 仍会排序但用旧/未初始化键。数据只有 1，没有枚举名。",
+    "TLabelManager.Camera 只管排序取景（0xe60a40）：模式 2/3 用相机位置 [0x188..0x190]，模式 1 用相机向量 [0x194..0x19c]；标签的淡出阈值用的是每个描述符自己的 Camera（TCityLabelDescriptor +0x24）。两者恰好都是 TRAN[3] DefaultWorld，别混。",
+    "SceneForCallbacks 是注册到场景执行器容器的句柄（vtable[7] 0xe62c20 → 0x584ed0；析构 → 0x586790）；改错会让管理器注册不上或标签不更新。全库该字段只有 TRAN[1] M3D 一个值。",
+    "TRAN 不是对象引用：SceneForCallbacks/Camera 写 TRAN[下标]（1、3），不是 #1/#3；TRAN 同名 token 还大量被其他类共用（M3D 11 次、DefaultWorld 114 次）。",
+    "不要给 TLabelManager 加第 4 个字段（如 LabelDrawer/LabelReferentiel/Transformations）：本类只声明 3 个属性，严格 schema；视觉/文字字段都在各描述符/子对象上。",
+    "排序是降序：比较器 0xe60a20 在 [a+0x60] > [b+0x60] 时返回 1，0xe5d920 插入排序据此把大者左移。0=不排序时，数组按 label 注册（构造）顺序更新。",
+    "隐藏 native 字段（[+0x30] registered bool、[+0x20] 标签数组指针、[+0x24] 计数、[+0x18] 容量等）不在 NDF 中：对象页看不到也改不了；数据里也没有。",
+    "列表由 label 对象主动注册（0xe660e0，TCityLabelInstance ctor 末尾 0xdecce1 `push 1; call 0xe660e0`），并按 label vtable[1]（active 位 [label+0x18]）清理；克隆 manager 后即使描述符指过去，也可能没有 label 向副本注册。",
+    "不要把 TWargameLabelModuleDescriptor（2,196 个对象，单位 UI 名/图标/编制，15 个属性）当成本类：名字都带 Label 但用途无关。",
+    "别把同族的 TLabelDrawer #113596 / TLabelRenderLayersManager #113599 与它混淆：它们是绘制器/渲染层管理器，本类只排序+驱动 update。"
+  ],
+  "evidence": [
+    "数据：data/ndf/everything.ndfbin，SHA-256 6B829A65C485346A03117F9074B1772198ACC3FC28195ABE923513B8799DC2C8；375 类 / 1,996 属性 / 126,019 对象 / 30,258 top-level / 16,219 TRAN。",
+    "类：TLabelManager 类索引 256（0-based；TCityLabelDescriptor=255、TMountainLabelDescriptor=259）；3 个声明属性 pid 1472 SceneForCallbacks、1473 Camera、1474 SortLabelsMode（NDF 顺序；schema_reference 按字母序 Camera, SceneForCallbacks, SortLabelsMode）。",
+    "对象：#113595 是唯一实例；top=True；ClassNameForDebug 与 _ShortDatabaseName 均缺省；恰 3 个属性（3/3 fill=1.0）。值：SceneForCallbacks=TRAN[1] M3D，Camera=TRAN[3] DefaultWorld，SortLabelsMode=1。对象 id 处于标签簇（top 顺序相邻：113590, 113594, 113595, 113596, 113599, 113600）。",
+    "入边：对 126,019 个对象的全部属性值递归扫 ObjectReference/List/MapList/Map → 恰 3 条：#113594.LabelManager、#113600.LabelManager、#113604.LabelManager（两个 TCityLabelDescriptor + 一个 TMountainLabelDescriptor）。",
+    "出边：0 条 ObjectReference（闭包 1 对象 / 0 边）；只有 2 个 TRAN 值与 1 个 Int32。",
+    "T-34：Unit_T34_85M #19914 前向闭包 = 295 对象 / 420 条 OR 边；与 #113595 交集 0。",
+    "命名/共享：Camera 字段全库 114 次、24 个类，值全是 TRAN[3] DefaultWorld；SceneForCallbacks 全库 9 次（TMetaCircleDrawer×7、TNewObjectiveManager #113511、TLabelManager #113595），全是 TRAN[1] M3D；TRAN[1] 共 11 次使用（另 2 次是 TGFxInstanceDirectRenderHandler 的 Scene）；SortLabelsMode 全库只有这 1 个。",
+    "schema_reference.json → TLabelManager：objects=1；Camera/SceneForCallbacks 为 TransTableReference（samples TRAN DefaultWorld / TRAN M3D）、SortLabelsMode 为 Int32（sample 1）；三条 used=1,total=1,fill=1.0；SortLabelsMode 的 meaning 为 auto-partial（未确认词 sort/labels）。",
+    "docs/UNIT_SCHEMA.md L560 浅层行：`| TLabelManager | 1 | 3 | Camera, SceneForCallbacks, SortLabelsMode |`（只有 key 字段缩写）。",
+    "archive/shelved/bigmek_data/schema/class_schema_all.json 的 TLabelManager 条目：objects=1、property_count=3，属性/类型/出现次数与上面一致；archive/shelved/projects/editor/zh_labels.json 只把类名译为『标签管理器』。",
+    "EXE 类工厂 0xe610f0：push 0xac 分配类描述对象（call 0x529250），push 0 / 0x38（对象大小）/ 0x19ddd84（类名串 TLabelManager）/ 0xe638d0（构造器）/ [0x2011cd4]（TBaseClass 类描述符），call 0x54f140，结果存 [0x2053e60]（C++ 类描述符全局）。0x2053e60 的 8 处代码 xref：类 getter 0xdd2840、删除 thunk 0xe5edf7、析构 0xe5f987、工厂 0xe61122/0xe6116b/0xe61181、构造器 0xe638f7、字段注册 0xe656a3。",
+    "EXE 构造器 0xe638d0：call 0x556f90 分配 0x38 字节 → call 0x54ec90（基类构造）→ lea ecx,[edi+0xc]; call 0x5821e0（IExecutor 子对象构造）→ [edi]=0x19dd9c0、[edi+0xc]=0x19dd9ec → 清零 +0x18/+0x20/+0x24/+0x28/+0x2c、byte +0x30、+0x34（后三者即 NDF 字段，+0x30 为隐藏 bool）。",
+    "EXE 字段注册 0xe656a0：push 0x28/0/0x196d01c(SceneForCallbacks)/call 0x722af0；push 0x2c/0/0x193b5cc(Camera)/call 0x6e7ec0；push 0x34/0/0x19ddd94(SortLabelsMode)/call 0x544760；各 push eax; call 0x5658a0。偏移 0x28/0x2c/0x34 与 NDF 字段、+0x30 隐藏字节一一吻合；没有第 4 个注册字段。",
+    "EXE RTTI：TD 0x1f23dbc；主 COL 0x1be9388、副 COL 0x1be93ec（offset 0xc）；CHD 0x1be939c；基类 8 项：TLabelManager, TBaseClass, TAbstractBaseClass, TWeakAndRefCountableWithVirtualDestructor, TWeakAndRefCountable, TSafeCountable, TClassWithVirtualDestructor, IExecutor（mdisp 0xc）。",
+    "EXE 主 vtable 0x19dd9c0（10 项）：[0]0xe5f950 [1]0x5690b0 [2]0xdd2840 [3]0x557690 [4]0x55ab50 [5]0x55ac80 [6]0x530b30 [7]0xe62c20 [8]0x55d5d0 [9]0x563b90；副 vtable 0x19dd9ec（2 项）：[0]0xe630c0、[1]0xe5f3ef（sub ecx,0xc; jmp 0xe5f950 析构 thunk）。[2] `mov eax,[0x2053e60]; ret` 是类描述符 getter；[7] 0xe62c20 是 TLabelManager 对基类槽位的覆写（见下）。",
+    "EXE 注册：0xe62c20 先 call 0x55d190（基类，`or byte [ecx+8],1`），再 `mov ecx,[esi+0x28]; lea eax,[esi+0xc]; ... add ecx,0x38; push edx; call 0x584ed0; mov byte [esi+0x30],1`。析构 0xe5eb90：先重设两个 vtable，若 [esi+0x30]!=0 则 `mov ecx,[esi+0x28]; add ecx,0x38; push (esi+0xc); call 0x586790`（注销），然后释放 [esi+0x20]/[esi+0x24] 的标签数组（弹最后一个、label+0x18/label+0x19=0、引用计数减）、释放 [esi+0x2c]、清理 +0x14 引用后调 0x550380；0xe5f950 是 deleting dtor（push 0x38; call 0x4dc620）。",
+    "EXE 执行入口：副 vtable[0] 0xe630c0 → call 0xe65fc0（遍历 [this+0x20]/[this+0x24]；对每 label 调 vtable[1]；TCityLabelInstance 的 vtable[1]=0x671b00 `mov al,[ecx+0x18]; ret`，为 0 就从数组交换删除）→ call 0xe60a40（排序）→ 重新遍历，对每 label `eax=[ecx]; call [eax+0xc]`（vtable[3]；TCityLabelInstance vtable[3]=0xdee630 的 update）。",
+    "EXE 排序 0xe60a40：`eax=[ecx+0x34]`；0→早退（0xe60a8b→0xe60d4c）；1→0xe60bb6；2→0xe60b30；3→0xe60ab1；其它→0xe60c58（直接排序）。0xe60ab1 载入相机 [eax+0x188]/[+0x18c]/[+0x190] 与 1.0 组成向量，对每 label 取 vtable[2] 位置（TCityLabelInstance 的 vtable[2]=0xddadd0：拷贝 label+0x50 的 16 字节），算 (pos−cam) 的 x²+y²+z² 存入 [label+0x60]（0xe60b22）；0xe60b30 同法但 shufps 0x4 把 z 清零（XY 平方，写 [label+0x60] @0xe60ba8）；0xe60bb6 载入 [0x194]/[0x198]/[0x19c] 三 float 与 (pos−cam) 点积后存入 [label+0x60]（0xe60c49）。",
+    "EXE 排序实现：count=[ecx+0x24]，array=[ecx+0x20]；count>0x20 → 栈上 0x400 临时缓冲（不够再 0x5290b0 堆分配）并 call 0xe5e220；count<=1 → 返回；2..0x20 → call 0xe5d920（插入排序）。比较器 0xe60a20：`xmm0=[a+0x60]; eax=[b]; comiss xmm0,[eax+0x60]; seta al` → 返回 a.score > b.score；0xe5d920 在比较为真时把当前元素向前搬（0xe5d9d1 比较、0xe5daab 段回移）→ 大分数在前（降序）。",
+    "EXE 相机向量：TModernWarfareLabelTransformation 的 apply 0xe6725d–0xe672c0 也把 (state translate − cam[0x188..0x190]) 与 cam[0x194..0x19c] 点积，并与 [cam+0x2dc] 做 maxss；支持 0x188..0x190 是位置、0x194..0x19c 是相机方向/朝向类向量，但无符号名、未实机。",
+    "EXE 标签注册：TCityLabelInstance ctor 0xdecba0 于 0xdecbcd 把 &desc.LabelManager 交基类 0xe5e7e0（基类把实际 manager 指针写到 label+0x14），在 0xdecce1 `push 1; call 0xe660e0`。0xe660e0（TDeprecatedLabelInstance::SetActive(bool)）：若 active 且 [label+0x19]==0，则取 [label+0x14] manager，必要时用 0x7aa100 扩容，把 label 写到 [manager+0x20]+[manager+0x24]*4，count+1，[label+0x19]=1。相同基类 ctor 0xe5e7e0 的 3 个调用点：0xdd3d4d（TArmyLabelInstance ctor 0xdd3d20，vtable 0x19d14bc）、0xe7cbdd（TMountainLabelInstance ctor 0xe7cbb0，vtable 0x19dfbbc）、0xdecbcd（TCityLabelInstance）。TArmy* 在本 NDF 中没有对应 descriptor/对象。",
+    "web_search 2026-12-22（`\"TLabelManager\" \"Wargame Red Dragon\"`、`\"SortLabelsMode\" Eugen NDF`、`Wargame Red Dragon NDF LabelManager SortLabelsMode`）→ 无直接命中；只有通用 Wargame/NDF 页面。"
+  ],
+  "sources": [
+    "docs/modules/DEEP_PLAN.md §2（深度档案字段标准）",
+    "data/reports/schema_reference.json → TLabelManager（objects=1；3 prop；fill 1.0；meanings Camera=摄像机引用、SceneForCallbacks=回调场景、SortLabelsMode=auto-partial）；data/reports/ndf_dictionary.json 同条",
+    "docs/UNIT_SCHEMA.md L560（TLabelManager | 1 | 3 | Camera, SceneForCallbacks, SortLabelsMode）",
+    "docs/NDF_DATA_GRAMMAR.md §1.2–1.4（值类型；TransTableReference=TRAN 下标、ObjectReference=对象 id；严格 schema、稀疏实例）",
+    "docs/modules/deep/TCityLabelDescriptor.md + TCityLabelDescriptor.json（LabelManager 字段、3 入边 #113594/#113600/#113604、全部取值、EXE 实例 ctor 0xdecba0 调 0xe5e7e0）",
+    "docs/modules/deep/TLabelTransformationComposition.md L44（TLabelManager/TLabelDrawer 是 city/mountain 描述符上的同级字段，与本类无直接引用）",
+    "docs/modules/deep/TLabelTransformPostTranslate.md L122/L124（#113594/#113604 的 LabelManager 都是 #113595）",
+    "docs/modules/deep/TModernWarfareLabelTransformation.md（Camera +0x140/+0x188..+0x19c/+0x2dc 的既有描述）",
+    "docs/modules/deep/TMetaCircleDrawer.md L69（SceneForCallbacks=TRAN[1] M3D 的同类用法）",
+    "docs/modules/deep/TGFxInstanceDirectRenderHandler.md L95/L121（TRAN[1] M3D 的 11 次字段用法统计）",
+    "docs/modules/03-visual.md（旧浅层参考；grep LabelManager/SortLabelsMode/城市标签无本类条目）",
+    "archive/research/WGRD-Mod-Toolkit-src/Mod-SDK-Public/src/content/docs/parameters/visuals.md、interface.md、text-settings.md — 已检索 LabelManager/SortLabelsMode/TLabel：0 命中（只有材质/贴图/界面参数）",
+    "archive/research/rd_mod-src/development/docs/DATA_MODEL.md L90/L285 — 只列 3D 浮动标签类（TFeedbackLabelDescriptor/TRuseChronoLabelDescriptor/TModernWarfareLabelTransformation 等）与 2,227 个 Label/CompanyUnit 对象；无 TLabelManager；rd_mod 源码 grep LabelManager/SortLabelsMode/CityLabel/MountainLabel 0 命中",
+    "archive/shelved/bigmek_data/schema/class_schema_all.json（TLabelManager objects=1, 3 properties）；archive/shelved/projects/editor/zh_labels.json（TLabelManager → 标签管理器）",
+    "web_search 2026-12-22：`\"TLabelManager\" \"Wargame Red Dragon\"` / `\"SortLabelsMode\" Eugen NDF` / `Wargame Red Dragon NDF LabelManager SortLabelsMode` → 无直接命中",
+    "data/orig/WarGame3.exe.orig（SHA-256 FE70E785B8961A4F579F49111D3F319863ACE0170395471C984591B50482ECDE，imagebase 0x400000）+ 本轮 %TEMP%\\tlm_*.py 只读 pefile+capstone 静态分析；未启动游戏、未改 NDF/EXE"
+  ],
+  "tests": [
+    {
+      "id": "T-LABELMGR-01",
+      "status": "not_run",
+      "what": "SortLabelsMode 1→0 是否关闭排序、影响重叠标签的覆盖次序。备份 everything.ndfbin；只改 #113595.SortLabelsMode 1→0；进战略地图，让两个城市名/一个山名与城市名屏幕重叠，切换视角与缩放，截图对比原版。",
+      "result": "not_run（未启动游戏）。判读：若重叠处的前后关系改变或出现闪烁/吞吐变化 → 1 确实在排序；若完全无变化，可能标签很少重叠或还有其它决定绘制次序的因素。"
+    },
+    {
+      "id": "T-LABELMGR-02",
+      "status": "not_run",
+      "what": "SortLabelsMode 2（XY 平方距离）与 3（XYZ 平方距离）与 1（相机向量点积）的差别。依次将 #113595.SortLabelsMode 改成 2、3（每次只改一个并恢复），在斜视角下让高度差大的标签（山名 vs 城名）屏幕重叠；也可放一架高空的标签或调整相机俯仰。",
+      "result": "not_run（未启动游戏）。判读：若同一对重叠标签在 1/2/3 下谁盖谁不同 → 三种分数各有实际差异；重点记录山名（z 高）相对城名的先后是否随 2→3 改变；若 2 与 3 只在高差大的场合不同，支持『2 忽略高度、3 含高度』的静态读法。"
+    },
+    {
+      "id": "T-LABELMGR-03",
+      "status": "not_run",
+      "what": "clone #113595 隔离一套标签。备份后 clone #113595→g_lm（deep clone），把 #113594.LabelManager 重指 g_lm，仅设 g_lm.SortLabelsMode=0（#113595 仍=1）。进游戏观察 #113594 对应的城市名是否失去排序、而另一套城市与山名仍排序；并先检查是否所有三套标签仍出现（若出现消失/不更新，说明克隆体没被引擎初始化/注册）。",
+      "result": "not_run（未启动游戏）。判读：只有一套顺序变化→隔离成功且克隆体会被注册；三套一起变/全不变→克隆未被采用或对象发现机制不按 descriptor 引用；有标签消失→clone 的 vtable[7]/场景注册没被调用。"
+    },
+    {
+      "id": "T-LABELMGR-04",
+      "status": "not_run",
+      "what": "SortLabelsMode 非法值（4 或 -1）。备份后只改 #113595.SortLabelsMode=4（再恢复，试 -1）；观察是否崩溃、标签次序是否变成原版顺序、或表现为未排序。",
+      "result": "not_run（未启动游戏）。静态预测：0xe60a40 对值≥4/负跳过算分但仍调用排序，用 [label+0x60] 旧值/初值（新建 label 时 0）。判读：若次序近似注册顺序/相等值不换位→印证『跳过算分』；若崩溃或异常→代码还有未看到的校验。"
+    },
+    {
+      "id": "T-LABELMGR-05",
+      "status": "not_run",
+      "what": "SceneForCallbacks 的作用（低优先、破坏性）。备份后在克隆体 g_lm 上把 SceneForCallbacks 从 TRAN[1] M3D 改成另一个场景 token（候选仅按名字：TRAN[4] JustAfterShadingScene / TRAN[2] Scene / 无效 token），只把 #113594.LabelManager 指 g_lm。观察这一套城市名是否停止更新/消失；崩溃即恢复。",
+      "result": "not_run（未启动游戏；不建议在正式 NDF 上试）。判读：标签不再更新→该字段确实是场景执行器注册句柄，换错场景就收不到回调；若仍正常→存在其它回退。"
+    },
+    {
+      "id": "T-LABELMGR-06",
+      "status": "not_run",
+      "what": "Camera 是否真的只影响排序。全库没有第二种 Camera 值；可在克隆体上试 #113595.Camera TRAN[3] DefaultWorld → 名字候选 TRAN[7] CameraPrincipale（不是 Camera 字段用过的值），只把 #113594.LabelManager 指 g_lm，看排序是否变/是否崩溃；同时把 #113594.MaxDistance 改小看淡出阈值是否不受影响。",
+      "result": "not_run（未启动游戏）。判读：淡出阈值不随 g_lm.Camera 变→分工成立（淡出在 descriptor.Camera）；排序变或崩溃→Camera 值必须解析到有效相机对象。若无变化/崩溃无法区分，记 open question。"
+    }
+  ],
+  "open_questions": [
+    "SortLabelsMode 的官方枚举名与实机视觉语义：0=不排序、1=相机向量点积（深度候选）、2=XY 平方距离、3=XYZ 平方距离来自 0xe60a40 的分支与运算，没有符号名/实机；数据只有 1。",
+    "模式 1 的相机 +0x194/+0x198/+0x19c 是否确实是 camera forward/view vector；+0x188..+0x190 是位置（与 TCityLabelDescriptor 及 TModernWarfareLabelTransformation 的读法一致），但相机类没有字段符号。",
+    "降序排序是否等价于『远→近』绘制（若点积为前向深度），以及引擎是否靠这个次序解决透明文字的覆盖；未实机（T-LABELMGR-01/02）。",
+    "0xe630c0（副 vtable[0]）的调用频率/时机：作为 IExecutor 的入口推测为每帧/每场景回调后，但调用者与接口方法名未符号化。",
+    "主 vtable[7] 0xe62c20 的调用者/时机（加载完成？注册对象时？）。它是否对 clone 出来的 manager 也会被调用，决定 T-LABELMGR-03 克隆隔离能否成功。",
+    "SortLabelsMode≥4/负值：静态上跳过算分但仍排序（用旧/初值键），实际排序结果/是否崩溃未知。",
+    "为什么 TArmyLabelInstance（EXE 有 vtable 0x19d14bc、也调用同一基类 ctor 0xe5e7e0）在 NDF 中没有 TArmyLabelDescriptor/对象；它是否用于其它模式或废弃数据。",
+    "TLabelManager.Camera 与 TCityLabelDescriptor.Camera 分工（排序 vs 淡出）的最终确认：两者恰好都是 TRAN[3] DefaultWorld，改一个的可见效果可能被另一个掩盖。",
+    "为什么 2 个城市描述符 + 1 个山描述符共用同一 manager（统一全局排序/避免标签互相遮盖），而不是每类一个 manager；没有单类 manager 的替代数据。",
+    "隐藏字段 +0x14/+0x18/+0x1c 的精确容器结构、0x7aa100 扩容函数用的容器类型、以及 [this+0x30] 以外是否还有未用的隐藏状态。",
+    "SceneForCallbacks 除 TRAN[1] M3D 外是否有其它有效场景 token（全库该字段与 Scene 字段都只用 M3D）；改成别的 token 会如何。"
+  ],
+  "dossier_author": "deep-labelmanager",
+  "updated": "2026-12-22",
+  "class_id": 256,
+  "declared_property_ids": [
+    1472,
+    1473,
+    1474
+  ],
+  "instance_count": 1,
+  "instances": [
+    {
+      "id": 113595,
+      "top": true,
+      "class_name_for_debug": null,
+      "short_database_name": null,
+      "prop_count": 3,
+      "fields": {
+        "SceneForCallbacks": "TRAN[1] M3D",
+        "Camera": "TRAN[3] DefaultWorld",
+        "SortLabelsMode": 1
+      }
+    }
+  ],
+  "value_distribution": {
+    "note": "唯一实例，3/3 属性被写满（used=1,total=1,fill=1.0）；没有缺省、没有超出 schema 的属性；没有类内共享（只有 1 个对象）。",
+    "SceneForCallbacks": [
+      {
+        "value": "TRAN[1] M3D",
+        "count": 1
+      }
+    ],
+    "Camera": [
+      {
+        "value": "TRAN[3] DefaultWorld",
+        "count": 1
+      }
+    ],
+    "SortLabelsMode": [
+      {
+        "value": 1,
+        "count": 1
+      }
+    ],
+    "shared_candidates": "本类内无共享；本对象本身被外部 #113594/#113600/#113604 共用（3 条入边）。TRAN token 也广泛共享：TRAN[1] 全库 11 次、TRAN[3] 全库 114 次。"
+  },
+  "shared_objects": [
+    {
+      "id": 113595,
+      "class": "TLabelManager",
+      "inbound": 3,
+      "referrers": [
+        "#113594",
+        "#113600",
+        "#113604"
+      ],
+      "used_by_this_class": "本类唯一实例；被 3 个 descriptor 的 LabelManager 字段共用"
+    }
+  ],
+  "inbound_edges": [
+    {
+      "from": 113594,
+      "class": "TCityLabelDescriptor",
+      "prop": "LabelManager",
+      "prop_id": 1463
+    },
+    {
+      "from": 113600,
+      "class": "TCityLabelDescriptor",
+      "prop": "LabelManager",
+      "prop_id": 1463
+    },
+    {
+      "from": 113604,
+      "class": "TMountainLabelDescriptor",
+      "prop": "LabelManager",
+      "prop_id": 1480
+    }
+  ],
+  "out_edges": {
+    "object_reference": [],
+    "trans": [
+      {
+        "prop": "SceneForCallbacks",
+        "prop_id": 1472,
+        "tran": 1,
+        "token": "M3D"
+      },
+      {
+        "prop": "Camera",
+        "prop_id": 1473,
+        "tran": 3,
+        "token": "DefaultWorld"
+      }
+    ],
+    "scalar": [
+      {
+        "prop": "SortLabelsMode",
+        "prop_id": 1474,
+        "value": 1
+      }
+    ]
+  },
+  "closure": {
+    "root_ids": [
+      113595
+    ],
+    "object_count": 1,
+    "object_reference_edge_count": 0,
+    "ids": [
+      113595
+    ],
+    "edges": [],
+    "other_objects_in_closure": {}
+  },
+  "trans_references": {
+    "1": {
+      "token": "M3D",
+      "global_uses": 11,
+      "by_prop": {
+        "SceneForCallbacks": 9,
+        "Scene": 2
+      },
+      "used_by_this_class": "SceneForCallbacks"
+    },
+    "3": {
+      "token": "DefaultWorld",
+      "global_uses": 114,
+      "by_prop": {
+        "Camera": 114
+      },
+      "used_by_this_class": "Camera"
+    }
+  },
+  "sibling_context": {
+    "TCityLabelDescriptor": "2 个实例 #113594/#113600；各自 9 字段，均已把 LabelManager 指向 #113595；LabelManager 是其 vtable[10] 0xdedcc0 创建 TCityLabelInstance（0x100 B，ctor 0xdecba0）时传给基类 0xe5e7e0 的上下文。",
+    "TMountainLabelDescriptor": "1 个实例 #113604；13 个字段，LabelManager 也指向 #113595（prop 1480）；共享 TLabelDrawer #113596/ParagraphStyle #113598 等。",
+    "TLabelDrawer": "#113596，1 个 top 实例；2 字段（RenderLayersManager→#113599 TLabelRenderLayersManager；ShaderDescriptorTextureColorOverlay=TRAN[200] PropulsionOn_Missile_Selector）；与 LabelManager 是同级字段，各管各的。",
+    "TLabelRenderLayersManager": "#113599，1 个 top 实例；2 字段（RenderLayerArray=TRAN[201] PropulsionOff_Missile_Selector；Camera=TRAN[3] DefaultWorld）。",
+    "TFeedbackLabelDescriptor / TDebugLabelDescriptor / TRuseChronoLabelDescriptor": "分别 5/4/4 个实例；均没有 LabelManager 字段，不走本管理器（反馈走 TModernWarfareLabelTransformation #113607 等）。",
+    "TWargameLabelModuleDescriptor": "2,196 个实例，15 个字段（ControllerName/DisplayDescriptor/CompanyName/HintToken/RTSTexture 等），单位 UI 标签模块；与本类无关。",
+    "TArmyLabelInstance": "EXE 有 RTTI/vtable（0x19d14bc），其 ctor 0xdd3d20 也调 0xe5e7e0 与 0xe660e0；但本 NDF 无 TArmyLabelDescriptor / TArmy* 类对象。"
+  },
+  "runtime_call_chain": [
+    "TCityLabelDescriptor.vtable[10] 0xdedcc0 创建 TCityLabelInstance(0x100 B) → ctor 0xdecba0",
+    "ctor 0xdecba0 → 0xdecbcd 调基类 0xe5e7e0（入参是 &desc.LabelManager；基类把 manager 指针写 label+0x14）",
+    "ctor 末尾 0xdecce1 `push 1; call 0xe660e0`（TDeprecatedLabelInstance::SetActive(true)）→ manager+0x20 数组追加 label，manager+0x24 计数 +1",
+    "TLabelManager 主 vtable[7] 0xe62c20（加载/标志设置时）→ call 0x55d190 → 用 [manager+0x28]+0x38 的容器 call 0x584ed0(this+0xc)，[manager+0x30]=1",
+    "每回调：副 vtable[0] 0xe630c0 → 0xe65fc0 清掉 vtable[1]（active 位 label+0x18）为 0 的 label → 0xe60a40 按 SortLabelsMode 算排序键并降序排序 → 逐个 call label vtable[3]（TCityLabelInstance=0xdee630 update）",
+    "析构 0xe5eb90：[+0x30] 非 0 → 0x586790 从场景容器注销；清空标签数组；释放 Camera 引用；0x550380 → deleting dtor 0xe5f950 释放 0x38 B"
+  ],
+  "clone_recipes": [
+    "只改所有地图标签的排序：直接改 #113595.SortLabelsMode（1→0/2/3 做实验）；无须 clone。",
+    "只影响一套（如 #113594 那套城市标签）：clone #113595→g_lm；g_lm.SortLabelsMode=0（或 2/3）；#113594.LabelManager=g_lm。风险：g_lm 是否被引擎初始化（vtable[7] 0xe62c20 的注册）未知，可能整套标签消失/不更新（T-LABELMGR-03）。",
+    "只影响一套但不动 manager：优先改该 descriptor 的独享/可克隆的样式字段（TextStyle/FadeTime/MaxDistance/TextTypeface），不要改共享的 #113595。",
+    "不要只为『隔离排序』去改 SceneForCallbacks/Camera（全库各只有一种 token，没有已验证替代值）；要试只在 clone 上试并备份。"
+  ],
+  "exe_evidence": {
+    "asset": "data/orig/WarGame3.exe.orig",
+    "sha256": "FE70E785B8961A4F579F49111D3F319863ACE0170395471C984591B50482ECDE",
+    "imagebase": "0x400000",
+    "tools": "只读 pefile + capstone；未启动游戏、未改 EXE/NDF",
+    "class_name_string_va": "0x19ddd84",
+    "class_descriptor_global": "0x2053e60",
+    "factory_va": "0xe610f0",
+    "factory_allocation": "0xac (类描述对象)",
+    "object_size": "0x38 (56 B)",
+    "constructor_va": "0xe638d0",
+    "field_registration_va": "0xe656a0",
+    "base_descriptor_ptr": "[0x2011cd4] (TBaseClass)",
+    "rtti": {
+      "TD": "0x1f23dbc",
+      "COL_primary": "0x1be9388",
+      "COL_secondary": "0x1be93ec",
+      "CHD": "0x1be939c",
+      "base_count": 8,
+      "bases": [
+        "TLabelManager",
+        "TBaseClass",
+        "TAbstractBaseClass",
+        "TWeakAndRefCountableWithVirtualDestructor",
+        "TWeakAndRefCountable",
+        "TSafeCountable",
+        "TClassWithVirtualDestructor",
+        "IExecutor (mdisp 0xc)"
+      ]
+    },
+    "vtable_primary": {
+      "va": "0x19dd9c0",
+      "entries": [
+        "0xe5f950",
+        "0x5690b0",
+        "0xdd2840",
+        "0x557690",
+        "0x55ab50",
+        "0x55ac80",
+        "0x530b30",
+        "0xe62c20",
+        "0x55d5d0",
+        "0x563b90"
+      ],
+      "note": "[0]=析构 0xe5f950；[1]=0x5690b0；[2]=0xdd2840 `mov eax,[0x2053e60]; ret` 类描述符 getter；[7]=0xe62c20 覆写（注册场景执行器）。vtable 的第 10 个 dword 之后紧跟副 vtable 的 COL，不能把后面的数据当方法。"
+    },
+    "vtable_secondary": {
+      "va": "0x19dd9ec",
+      "entries": [
+        "0xe630c0",
+        "0xe5f3ef"
+      ],
+      "note": "IExecutor 子对象（this+0xc）的 vtable，2 项：[0]=0xe630c0（清理→排序→逐标签 update 的入口，推测 Execute）；[1]=0xe5f3ef（sub ecx,0xc; jmp 0xe5f950 析构 thunk）"
+    },
+    "field_table": [
+      {
+        "offset": "0x28",
+        "name": "SceneForCallbacks",
+        "prop_id": 1472,
+        "registry_helper": "0x722af0",
+        "name_string_va": "0x196d01c",
+        "ndf_type": "TransTableReference",
+        "live_read": "0xe62c2c `[esi+0x28]` → +0x38 → 0x584ed0 注册；0xe5ebcd `[esi+0x28]` → +0x38 → 0x586790 注销"
+      },
+      {
+        "offset": "0x2c",
+        "name": "Camera",
+        "prop_id": 1473,
+        "registry_helper": "0x6e7ec0",
+        "name_string_va": "0x193b5cc",
+        "ndf_type": "TransTableReference",
+        "live_read": "0xe60ab1 / 0xe60b30 / 0xe60bb6 读 [eax+0x188..0x190] 等"
+      },
+      {
+        "offset": "0x34",
+        "name": "SortLabelsMode",
+        "prop_id": 1474,
+        "registry_helper": "0x544760",
+        "name_string_va": "0x19ddd94",
+        "ndf_type": "Int32",
+        "live_read": "0xe60a8b `mov eax,[ecx+0x34]` 分派 0/1/2/3/其它"
+      }
+    ],
+    "hidden_fields": {
+      "+0x30": "byte：场景执行器已注册标记（ctor 清 0；0xe62c20 置 1；析构检查）；不在 NDF",
+      "+0x20": "TDeprecatedLabelInstance* 数组数据指针（标签列表）；由 0xe660e0 追加",
+      "+0x24": "标签数组计数；0xe630c0/0xe65fc0 遍历",
+      "+0x18": "数组容量（0xe660e0 比较 count==[manager+0x18] 时用 0x7aa100 扩容）",
+      "+0x14": "容器对象起始（0xe660e0 扩容 lea ecx,[ebx+0x14]）"
+    },
+    "class_descriptor_xrefs": [
+      "0xdd2841 (getter)",
+      "0xe5edf7 (class-descriptor deleter via 0x55dcc0)",
+      "0xe5f987 (deleting dtor)",
+      "0xe61122/0xe6116b/0xe61181 (factory)",
+      "0xe638f7 (ctor)",
+      "0xe656a3 (field registration)"
+    ],
+    "sort_dispatch": {
+      "function": "0xe60a40",
+      "mode_0": "0xe60a8b: test eax,eax; je 0xe60d4c → 早退，不排序",
+      "mode_1": "0xe60bb6: score = dot(labelPos − cam[0x188/0x18c/0x190], cam[0x194/0x198/0x19c])；写 [label+0x60] @0xe60c49",
+      "mode_2": "0xe60b30: score = dx²+dy²（shufps 0x4 清零 z/w）；写 [label+0x60] @0xe60ba8",
+      "mode_3": "0xe60ab1: score = dx²+dy²+dz²（相机位置 w=1.0 来自 0x19407b8）；写 [label+0x60] @0xe60b22",
+      "other": "0xe60c58: 直接用旧/初值 [label+0x60] 排序",
+      "sort_small": "count≤0x20：0xe5d920（插入排序）",
+      "sort_large": "count>0x20：0xe5e220（栈 0x400 临时缓冲，必要时 0x5290b0 堆分配）",
+      "comparator": "0xe60a20: comiss [a+0x60],[b+0x60]; seta → a.score>b.score（所以降序）"
+    },
+    "registration": {
+      "set_active": "0xe660e0（TDeprecatedLabelInstance::SetActive(bool)，推断名）：if [label+0x18]!=arg → 写 arg；若 arg 且 [label+0x19]==0 → [label+0x14] 取 manager；按 [manager+0x18] 容量扩 [manager+0x14]；label 写入 [manager+0x20][[manager+0x24]]，count+1；[label+0x19]=1",
+      "caller": "TCityLabelInstance ctor 0xdecba0 末尾 0xdecce1 `push 1; call 0xe660e0`；TMountainLabelInstance 0xe7cbb0 → 0xe7cbdd 调用基类后同理；TArmyLabelInstance 0xdd3d20 → 0xdd3d4d 调用基类",
+      "scene_register": "0xe62c20 → 0x584ed0(scene=[this+0x28]+0x38, obj=this+0xc)；[this+0x30]=1",
+      "scene_unregister": "0xe5eb90 → 0x586790([this+0x28]+0x38, this+0xc)"
+    },
+    "tool_notes": "本轮自写脚本：%TEMP%\\tlm_*.py（tlm_probe1, tlm_data1..4, tlm_rtti2/3, tlm_vt_probe, tlm_dis1..19, tlm_scanall, tlm_callscan2 等）。"
+  },
+  "lead_errata_2026_12_22": "E-001（docs/modules/DEEP_ERRATA.md）：0x09+0xAAAAAAAA 是 IMPR import 引用，不是 TRAN 下标；本档中由 n.trans[...] 显示的 TRAN 名/语义推断可能无效，请按 IMPR 解析后的路径重核。结构/Oref/EXE 偏移结论不受影响。"
+}

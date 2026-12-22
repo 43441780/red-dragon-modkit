@@ -1,0 +1,1223 @@
+{
+  "class": "TModernWarfarePlayerXPCalculatorDescriptor",
+  "title_zh": "现代战争玩家经验计算器描述符",
+  "status": "needs_user",
+  "confidence": "确定",
+  "confidence_note": "数据面全部只读复核 data/ndf/everything.ndfbin（126,019 对象 / 375 类 / 30,258 top-level / 16,219 TRAN / 328 IMPR slots / 13,043 import 引用）与 archive/builds/pre-restore/everything_live.ndfbin：class_id 15、#50 唯一实例、top=True、prop 110–125 全填、0 入边、5 出边、闭包 63 对象/11 类/86 边、EXPR 导出、T-34 #19914 闭包 295 对象 0 命中、data/editor/project.json 0 命中。五条公式按 call→decl→Code 的 AST 重建（含 12 别名、18 个 2Param、3 个 3Param、6 常量）；Intrinsic/Variability 已按 E-001 用 IMPR ReferenceTree 重新解码（不是 n.trans 名字）。EXE 只读：类名注册（对象大小 0x84）、16 属性注册（float 字段偏移 0x1c–0x44；5 个 evaluable 字段偏移 0x48/0x54/0x60/0x6c/0x78 与 int/float helper RTTI）、RTTI singleton、12 个上下文键名字、本地化标签均有旁证。未反编译、未实测：11 个 XPMultiplier* 的 C++ 消费点/组合方式、上下文值来源与取整、各 evaluable 的实际调用时机。故结构=确定，行为=待测（needs_test）。",
+  "summary": "Red Dragon 全局‘玩家结算 XP’单例：唯一实例 #50（class_id 15，top-level、0 条入边、EXPR 导出 $/GFX/Everything/WargamePlayerXPCalculatorDescriptor），16 属性 = 11 个 Float32 倍率（7 个胜负结果档 0.4–1.0 + 4 个模式档 0.8–1.2）+ 5 个 *Evaluable；5 个入口各引 1 个 TFunctionCall，一起构成 63 对象闭包，重建出 5 条 XP 公式：时长→min(100,100·inGameDuration/35)、胜利等级→时长XP×胜利倍率、连胜倍率→min(2,1+inWinstreak/10)、奖励→(时长XP×连胜倍率/1000)×(inTheMoreTheBest?inPercent:100−inPercent)、总分→(胜利等级XP+击杀+指挥点+伤亡奖励)×总倍率。11 个倍率不在任何表达式树里，只能由 C++ 侧消费（未定位）。",
+  "what_it_does": "TModernWarfarePlayerXPCalculatorDescriptor 是 Eugen::IA 命名空间的一个 RTTI 描述符类（re_rtti.txt:8680 `TModernWarfarePlayerXPCalculatorDescriptor@IA@Eugen`，配 `Eugen::Meta::TSingleton<…,0>`，:8681）；它不是一个能挂到单位上的模块，而是全局结算用的‘玩家 XP 计算器’。数据里只有 1 个实例 #50：top-level、0 条 NDF 入边（126,019 对象全扫）、16 个声明属性全填；EXPR 导出路径是 $/GFX/Everything/WargamePlayerXPCalculatorDescriptor（闭包内唯一有导出路径的对象）。\n\n它的 5 个 *Evaluable 字段是 5 条编译后的 Eugen::Evaluable 表达式入口（不是 5 个数值）：各自只引 1 个 TFunctionCall → 1 个具名 TFunctionDeclaration → 一棵 Code AST；从 #50 出发的闭包恰 63 对象 / 11 类 / 86 条内部边。5 个函数名与重建公式见 formulas（方法：TFunctionCall.EffectiveParams 的 getter 与声明 Params 的 TAlias 按位对齐；TAlias 的 ExpectedType 给 unsigned/float/bool）。\n\n11 个 Float32 按其名与本地化标签分两组：7 个结果档（TotalVictory 1.0、MajorVictory 0.9、MinorVictory 0.8、Draw 0.7、MinorDefeat 0.6、MajorDefeat 0.5、TotalDefeat 0.4）和 4 个模式档（Skirmish 0.8、Campaign 1.0、Multi 1.0、Ranked 1.2）。它们在 NDF 引用图中是孤立的标量叶子（不在任何 Code 表达式里）；EXE 却把它们逐个登记为可读写的 float 属性（+0x1c..+0x44），本地化也有 'Victory level'、'Win streak'、'Campaign XP'、'Multiplayer XP'、'Ranked XP'、'Skirmish XP'、'XP Won Details : %1 pts'。所以‘结果/模式倍率’是强推断，具体乘法组合、在哪一层乘、是否真的全部被读，需运行时实验。\n\n5 条公式的骨架：时长分数 min(100, 100·inGameDuration/35)；胜利等级 XP = inGameDurationXP × inVictoryLevelMultiplier；连胜倍率 = min(2, 1 + inWinstreak/10)；奖励 = ((inGameDurationXP×inWinStreakMultiplier)/1000)×(inTheMoreTheBest?inPercent:100−inPercent)；总 XP = (inVictoryLevelXP + inKillsBonusXP + inCommandPointsBonusXP + inCasualtiesBonusXP) × inTotalXPMultiplier。注意 TotalXPEvaluator 的求和里没有 WinstreakMultiplierEvaluable/BonusEvaluable 的输出，这两项如何并回总分未知。\n\n措辞边界：本类名字叫 PlayerXP（玩家账号 XP），不是单位老兵经验（那是 TModernWarfareExperienceModuleDescriptor / TModernWarfareExperienceLevelDescriptor）；官方手册 p.4 只说玩家等级随战役进展、多人/遭遇战战果上升，没给公式。",
+  "how_to_use": "【它挂在哪】不是模块：/unit 的 Modules、controller、link 都挂不上（0 入边；data/editor/project.json 0 命中；T-34-85M #19914 的 295 对象闭包 0 命中）。它只在通用表编辑器的 others 里（TableStore().tables()['others'] 条目 id=TModernWarfarePlayerXPCalculatorDescriptor、count=1、title=现代战争玩家经验计算器描述符），或只读脚本 + NDF 重建器里可见。它是 top-level 单例：改一处 = 全局（所有模式、所有玩家结算）。\n\n【看】python core\\ndf_explore.py object 50 --depth 2（或自写 ndf.load）列出 #50 的 16 属性；五个入口是 #51/#52/#53/#54/#55；函数声明 #57/#60/#62/#67/#73；Code 根 #74/#76/#79/#81/#85。直接读值的脚本见 reproduction。\n\n【改倍率（最便宜）】11 个 XPMultiplier* 是 4 字节 Float32，可原位改（如 XPMultiplierSkirmish 0.8→1.6）。推荐 TableStore.set_cell(50,'XPMultiplierSkirmish','1.6')（写入覆盖层，可在 /table 或单元测试回读）；脚本里用 NdfEditor(raw).set_scalar(ed.doc.objects[50],'XPMultiplierSkirmish',1.6) 再 to_bytes()。请只在副本上做，并读 tests。它们是否被引擎消费未知（PXP-T01/T02）。\n\n【改公式（先克隆闭包）】5 个 Evaluable 是 OREF，不能写数值；要换公式需克隆对应子树（例如克隆 #54 → #67 → #81 的 18 个对象）再把 #50.BonusEvaluable 重指克隆出的 call。闭包里的常量 #92=100、#95=2、#102=1、#107=10.0、#109=1000.0 与闭包外节点共享（#102 入度 36、#95 入度 32、#92 入度 5、#107 入度 2、#109 入度 3）；只有 #112=35.0 是闭包私有。先数入边，或者整条 63 对象闭包克隆后再改（把克隆节点的 OREF 改指 remap；core/ndf_build.py 的 clone_object 只复制记录，不会自动重指，需照 deep_clone 的做法按 val.off 改 u32 目标 id）。改完重解析验证 OREF/计数/CHNK/TOPO。\n\n【改位置/结构】#50 在 ndf.Ndf 解压数据 n.data（含 40B header）偏移 4669 是对象记录起点；NdfEditor 的 body 相对偏移 = 4629（4669−40）。11 个 float 的 value 在 doc 偏移 4681,4693,…,4801（步长 12；对应 NdfEditor body 偏移 4641 起），5 个 OREF 的 value 在 doc 偏移 4817,4837,4857,4877,4897（body 相对偏移再 −40）。直接改字节时保持 4B float / 8B OREF（class_id,obj_id）格式。\n\n【写回与验证】NDF 启动时加载：改完需重启游戏。先备份 data/ndf/everything.ndfbin；测试用副本 + 统一测试通道。确认：用 ndf_explore/schema_reference 重解析，确认 16/16 属性和值；运行实验见 tests。\n\n【不要做的事】不要把 XPMultiplier* 当成表达式内的哑变量；不要假定 TotalXPEvaluable 就是结算页最终数字（表达式没含 Bonus/WinStreak 输出）；不要把 `_ShortDatabaseName` 的 'BinopCall_\"[]\"' 当运算名（真函数名在 Function 声明的 _ShortDatabaseName）；不要把 `Intrinsic`/`Variability` 的 raw 数字直接当 n.trans 下标去查名字（E-001：那是 IMPR slot，见 impr_decoded）。",
+  "key_fields": [
+    {
+      "name": "XPMultiplierTotalVictory",
+      "type": "Float32",
+      "prop_id": 110,
+      "exe_field_offset": "0x1c",
+      "meaning": "结局档倍率（7 个一组）：完全胜利（Total Victory）的玩家 XP 倍率。NDF 里 0 出边、不在任何 Evaluable 表达式树中；语义由字段名、本地化标签 'TOTAL VICTORY'/'Victory level' 与 EXE 的 float 属性注册支持，C++ 消费点未定位。",
+      "typical": "唯一实例 #50 = 1.0（float bits 0x3f800000），7 个结局档里最高；同组依次 MajorVictory 0.9、MinorVictory 0.8、Draw 0.7、MinorDefeat 0.6、MajorDefeat 0.5、TotalDefeat 0.4。",
+      "edit_tip": "4 字节 float 原地可改：TableStore.set_cell(50,'XPMultiplierTotalVictory','0.5')，或 NdfEditor.set_scalar(ed.doc.objects[50],'XPMultiplierTotalVictory',0.5) 后写测试副本。全局单例：影响所有玩家该档结算，/unit 不能逐单位覆盖。改成 0/负数/NaN 的后果未测（PXP-T01）。"
+    },
+    {
+      "name": "XPMultiplierMajorVictory",
+      "type": "Float32",
+      "prop_id": 111,
+      "exe_field_offset": "0x20",
+      "meaning": "结局档倍率：重大胜利（Major Victory）的玩家 XP 倍率；7 个结局倍率之一，值为次高档。",
+      "typical": "唯一实例 #50 = 0.9（float bits 0x3f666666；显示值 0.8999999761581421）。",
+      "edit_tip": "与 TotalVictory 同为 7 个结局倍率；4 字节 float 可原位改。改后是否按结果档生效须看 PXP-T01（整组 7 个一起改成 0.01 的测试）。"
+    },
+    {
+      "name": "XPMultiplierMinorVictory",
+      "type": "Float32",
+      "prop_id": 112,
+      "exe_field_offset": "0x24",
+      "meaning": "结局档倍率：小胜（Minor Victory）的玩家 XP 倍率；7 个结局倍率之一。",
+      "typical": "唯一实例 #50 = 0.8（float bits 0x3f4ccccd；显示值 0.800000011920929）。",
+      "edit_tip": "4 字节 float 可原位改；若只想放大某一档，先做 PXP-T01 确认这组字段真的被读。不要把它与 XPMultiplierSkirmish 的 0.8 混为一条（两字段各自独立，碰巧同值）。"
+    },
+    {
+      "name": "XPMultiplierTotalDefeat",
+      "type": "Float32",
+      "prop_id": 113,
+      "exe_field_offset": "0x28",
+      "meaning": "结局档倍率：完全失败（Total Defeat）的玩家 XP 倍率；7 个结局倍率里最低。",
+      "typical": "唯一实例 #50 = 0.4（float bits 0x3ecccccd；显示值 0.4000000059604645）。",
+      "edit_tip": "4 字节 float 可原位改；注意 7 个结局字段在 OBJE 里的顺序是 TotalVictory、MajorVictory、MinorVictory、TotalDefeat、MajorDefeat、MinorDefeat、Draw——不是按胜→负单调排列，别照位置误写。"
+    },
+    {
+      "name": "XPMultiplierMajorDefeat",
+      "type": "Float32",
+      "prop_id": 114,
+      "exe_field_offset": "0x2c",
+      "meaning": "结局档倍率：重大失败（Major Defeat）的玩家 XP 倍率；7 个结局倍率之一。",
+      "typical": "唯一实例 #50 = 0.5（float bits 0x3f000000）。",
+      "edit_tip": "4 字节 float 可原位改。若想让失败也给满 XP（是否可取待测），试 0.5→1.0；全局生效。"
+    },
+    {
+      "name": "XPMultiplierMinorDefeat",
+      "type": "Float32",
+      "prop_id": 115,
+      "exe_field_offset": "0x30",
+      "meaning": "结局档倍率：小败（Minor Defeat）的玩家 XP 倍率；7 个结局倍率之一。",
+      "typical": "唯一实例 #50 = 0.6（float bits 0x3f19999a；显示值 0.6000000238418579）。",
+      "edit_tip": "4 字节 float 可原位改；与 Draw 的 0.7 相邻但独立。"
+    },
+    {
+      "name": "XPMultiplierDraw",
+      "type": "Float32",
+      "prop_id": 116,
+      "exe_field_offset": "0x34",
+      "meaning": "结局档倍率：平局（Draw）的玩家 XP 倍率；7 个结局倍率之一。",
+      "typical": "唯一实例 #50 = 0.7（float bits 0x3f333333；显示值 0.699999988079071）。",
+      "edit_tip": "4 字节 float 可原位改；位于 7 个结局档末尾（在 OBJE 顺序里紧跟 MinorDefeat，且在 4 个模式档之前）。"
+    },
+    {
+      "name": "XPMultiplierSkirmish",
+      "type": "Float32",
+      "prop_id": 117,
+      "exe_field_offset": "0x38",
+      "meaning": "模式档倍率（4 个一组）：单机遭遇战（Skirmish）的玩家 XP 倍率。本地化有独立标签 'Skirmish XP'；推测与 7 个结局档相乘，未反编译。",
+      "typical": "唯一实例 #50 = 0.8（float bits 0x3f4ccccd），4 个模式档最低（-20%）。",
+      "edit_tip": "4 字节 float 可原位改：0.8→1.6 可测试该档整体翻倍（PXP-T02）。不能与同为 0.8 的 XPMultiplierMinorVictory 混改；两者各自 4 字节。"
+    },
+    {
+      "name": "XPMultiplierCampaign",
+      "type": "Float32",
+      "prop_id": 118,
+      "exe_field_offset": "0x3c",
+      "meaning": "模式档倍率：单人战役（Campaign）的玩家 XP 倍率。本地化标签 'Campaign XP'；与 XPMultiplierSkirmish/Multi/Ranked 组成 4 个模式档。",
+      "typical": "唯一实例 #50 = 1.0（float bits 0x3f800000），模式档的基准值。",
+      "edit_tip": "4 字节 float 可原位改（如 2.0）；用战役存档测试时注意战役进度/读档是否影响观测。测试须在副本上做，见 PXP-T02。"
+    },
+    {
+      "name": "XPMultiplierMulti",
+      "type": "Float32",
+      "prop_id": 119,
+      "exe_field_offset": "0x40",
+      "meaning": "模式档倍率：多人对局（Multiplayer；字段名缩写为 Multi，本地化标签是 'Multiplayer XP'）的玩家 XP 倍率。是 'Multi' 而非 'multiplayer' 的命名缩写；与 Ranked 分开。",
+      "typical": "唯一实例 #50 = 1.0（float bits 0x3f800000）。",
+      "edit_tip": "4 字节 float 可原位改（如 1.5）。'Multi' 与 'Ranked' 是两个独立字段：排位对局是否同时用 Multi×Ranked、还是只用 Ranked，未测。"
+    },
+    {
+      "name": "XPMultiplierRanked",
+      "type": "Float32",
+      "prop_id": 120,
+      "exe_field_offset": "0x44",
+      "meaning": "模式档倍率：排位赛（Ranked）的玩家 XP 倍率。本地化标签 'Ranked XP'；4 个模式档里唯一 >1 的值（+20%）。",
+      "typical": "唯一实例 #50 = 1.2（float bits 0x3f99999a；显示值 1.2000000476837158），4 个模式档最高。",
+      "edit_tip": "4 字节 float 可原位改（如 2.4）；若要走排位测试，最好先做单机/遭遇战的 PXP-T01/T02。把 1.2 改成整数 1 或 0 是否报错未知。"
+    },
+    {
+      "name": "GameDurationXPEvaluable",
+      "type": "ObjectReference → TFunctionCall",
+      "prop_id": 121,
+      "exe_field_offset": "0x48",
+      "exe_result_helper": "TEvaluableCallHelper<int,0>",
+      "meaning": "5 个公式入口之一：→ TFunctionCall #51 → TFunctionDeclaration #57 GameDurationXPEvaluator → Code #74。公式 IF(#93>100){100}ELSE{#93}，其中 #93=(1−((35.0−inGameDuration)/35.0))×100，即 min(100, 100.0×inGameDuration/35.0)。入参是上下文键 InGameDuration（U32）；35.0 是 #112 的私有常量。",
+      "typical": "唯一指向 #51（_ShortDatabaseName='BinopCall_\"[]\"'）→ #57 → Code #74（TIntrinsicCall_3Param，Intrinsic=IMPR[30] ifte）。EffectiveParams=[#56 TGetFromContext_U32 InGameDuration]；Params=[#75 TAlias inGameDuration:unsigned]。EXE 把该属性登记为 int 结果 helper。",
+      "edit_tip": "改它=换整个时长公式入口：克隆 #51 子树后重指本字段，不要往 OREF 写数值。要改曲线优先改私有常量 #112 (35.0)；100 常量 #92 有闭包外使用者（#100292 TActionCall.NamedParams），1 常量 #102 入度 36，别就地改。见 PXP-T03。"
+    },
+    {
+      "name": "VictoryLevelXPEvaluable",
+      "type": "ObjectReference → TFunctionCall",
+      "prop_id": 122,
+      "exe_field_offset": "0x54",
+      "exe_result_helper": "TEvaluableCallHelper<int,0>",
+      "meaning": "5 个公式入口之一：→ TFunctionCall #52 → TFunctionDeclaration #60 VictoryLevelXPEvaluator → Code #76 = inGameDurationXP × inVictoryLevelMultiplier（U32×float）。推测是结算页 'Victory level' 那一项：把时长基础 XP 乘以胜利等级倍率。",
+      "typical": "唯一指向 #52 → #60 → Code #76（TIntrinsicCall_2Param，Intrinsic=IMPR[31] IntrinsicOperatorMul）。EffectiveParams=[#58 U32 InGameDurationXP, #59 Float InVictoryLevelMultiplier]；Params=[#77 inGameDurationXP:unsigned, #78 inVictoryLevelMultiplier:float]。",
+      "edit_tip": "它是 OREF；换公式要克隆 #52 子树再重指。注意形参名是 inGameDurationXP（不是 inVictoryLevelXP）——这一项把时长 XP 与胜利等级倍率相乘；#77 入度 4、#78 入度 2，被多处共享，先数父再动。若要调胜负结果的影响，优先试 XPMultiplier* 组（PXP-T01）。"
+    },
+    {
+      "name": "WinstreakMultiplierEvaluable",
+      "type": "ObjectReference → TFunctionCall",
+      "prop_id": 123,
+      "exe_field_offset": "0x60",
+      "exe_result_helper": "TEvaluableCallHelper<float,0>",
+      "meaning": "5 个公式入口之一：→ TFunctionCall #53 → TFunctionDeclaration #62 WinstreakMultiplierEvaluator → Code #79 = IF((inWinstreak/10.0+1)>2){2}ELSE{...}，即 min(2.0, 1.0+inWinstreak/10.0)。5 个入口里唯一 float 结果 helper 的。若 inWinstreak 是整数连胜，0→1.0、每 +1 加 0.1、10→2.0 封顶（推断）。",
+      "typical": "唯一指向 #53 → #62 → Code #79（TIntrinsicCall_3Param，IMPR[30] ifte）。EffectiveParams=[#61 TGetFromContext_U32 InWinstreak]；Params=[#80 inWinstreak:unsigned]；引用的常量 #107=10.0、#95=2、#102=1（都被闭包外共用）。",
+      "edit_tip": "改公式先克隆 #53 子树；要测封顶可只把 #79.Param1 从 #95 改指另一个 TConstantInteger（不要改 #95 本身，它入度 32）。#107 还被 #102821 用、#102 入度 36。结果按 EXE RTTI 是 float（唯一）。"
+    },
+    {
+      "name": "BonusEvaluable",
+      "type": "ObjectReference → TFunctionCall",
+      "prop_id": 124,
+      "exe_field_offset": "0x6c",
+      "exe_result_helper": "TEvaluableCallHelper<int,0>",
+      "meaning": "5 个公式入口之一：→ TFunctionCall #54 → TFunctionDeclaration #67 BonusEvaluator → Code #81。公式：IF(inTheMoreTheBest){ ((inGameDurationXP×inWinStreakMultiplier)/1000.0)×inPercent } ELSE { 同 base×(100−inPercent) }；base=(inGameDurationXP×inWinStreakMultiplier)/1000.0。",
+      "typical": "唯一指向 #54 → #67 → Code #81（TIntrinsicCall_3Param，IMPR[30] ifte）；EffectiveParams=[#63 U32 InGameDurationXP, #64 Float InWinStreakMultiplier, #65 U32 InPercent, #66 Bool InTheMoreTheBest]；Params=[#77 inGameDurationXP:unsigned, #82 inWinStreakMultiplier:float, #83 inPercent:unsigned, #84 inTheMoreTheBest:bool]。",
+      "edit_tip": "改布尔来源→改 #66.Name（InTheMoreTheBest，全库唯一 bool getter）；改百分比来源→改 #65.Name（InPercent）；翻真假可试把 #81.Param1/#81.Param2 交换或换 #81.Param0。常量 #92=100 和 #109=1000.0 都被闭包外共用，不能直接就地改；先克隆闭包（PXP-T04 给出算子级测试）。"
+    },
+    {
+      "name": "TotalXPEvaluable",
+      "type": "ObjectReference → TFunctionCall",
+      "prop_id": 125,
+      "exe_field_offset": "0x78",
+      "exe_result_helper": "TEvaluableCallHelper<int,0>",
+      "meaning": "5 个公式入口之一：→ TFunctionCall #55 → TFunctionDeclaration #73 TotalXPEvaluator → Code #85 = (inVictoryLevelXP + inKillsBonusXP + inCommandPointsBonusXP + inCasualtiesBonusXP) × inTotalXPMultiplier。注意：表达式中没有把 WinstreakMultiplierEvaluable / BonusEvaluable 的输出加进来。",
+      "typical": "唯一指向 #55 → #73 → Code #85（TIntrinsicCall_2Param，IMPR[31] IntrinsicOperatorMul）。EffectiveParams=[#68 U32 InVictoryLevelXP, #69 U32 InKillsBonusXP, #70 U32 InCommandPointsBonusXP, #71 U32 InCasualtiesBonusXP, #72 Float InTotalXPMultiplier]；Params=[#86 inVictoryLevelXP:unsigned, #87 inKillsBonusXP:unsigned, #88 inCommandPointsBonusXP:unsigned, #89 inCasualtiesBonusXP:unsigned, #90 inTotalXpMultiplier:float]。",
+      "edit_tip": "不要把此字段直接当结算页的最终 XP：是否再加上 Bonus/连胜/模式倍率由 C++ 决定（未定位）。改公式先克隆 #55 子树；改上下文来源改 #68–#72.Name（#72 的 Name 是 InTotalXPMultiplier，形参 #90 是 inTotalXpMultiplier，仅大小写差）。"
+    }
+  ],
+  "relations": {
+    "references": [
+      "出边 5 条：#50 的 5 个 *Evaluable 字段各指向 1 个 TFunctionCall → #51/#52/#53/#54/#55（各 1 条入边、无共享）。",
+      "#50 递归闭包 = 63 对象 / 11 类 / 86 条内部引用边；无出边到闭包外。类计数见 closure.by_class。",
+      "调用侧：51→#57、52→#60、53→#62、54→#67、55→#73；每个 TFunctionCall 的 EffectiveParams 指向 1–5 个 TGetFromContext_* getter（共 13 个 getter：U32×9、Float×3、Bool×1），与声明 Params 的 12 个 TAlias 槽按位对齐。",
+      "声明 Code 根：57→#74 (3Param)、60→#76 (2Param)、62→#79 (3Param)、67→#81 (3Param)、73→#85 (2Param)。",
+      "EXPR 导出：对象 #50 → $/GFX/Everything/WargamePlayerXPCalculatorDescriptor（闭包内唯一有 export path 的对象；全库 15,874/30,258 top-level 有导出）。"
+    ],
+    "referenced_by": [
+      "0 条：对 126,019 个对象的 ObjectReference/List/MapList/Map 递归扫描，无任何对象指向 #50。",
+      "无 TModuleSelector / Modules / TActionCall 入边；不是单位模块，不在 /unit 或 editor project。它是 TOPO 里的 top-level 对象（top=True）+ EXPR 导出，由引擎按类/路径加载。",
+      "五个 call (#51–#55) 各只有 1 条入边（来自 #50 对应字段）；5 个声明各只有 1 条入边（来自对应 call.Function）；闭包内其余节点也不再被闭包外引用（除共享常量，见 shared_nodes_external）。"
+    ],
+    "out_edges": 5,
+    "in_edges": 0,
+    "host": "#50 TModernWarfarePlayerXPCalculatorDescriptor（唯一实例、top-level、0 入边、16 属性）；5 个字段→5 个 call。",
+    "export_path": "$/GFX/Everything/WargamePlayerXPCalculatorDescriptor",
+    "closure": {
+      "objects": 63,
+      "classes": 11,
+      "internal_edges": 86,
+      "by_class": {
+        "TModernWarfarePlayerXPCalculatorDescriptor": [
+          50
+        ],
+        "TFunctionCall": [
+          51,
+          52,
+          53,
+          54,
+          55
+        ],
+        "TFunctionDeclaration": [
+          57,
+          60,
+          62,
+          67,
+          73
+        ],
+        "TGetFromContext_U32": [
+          56,
+          58,
+          61,
+          63,
+          65,
+          68,
+          69,
+          70,
+          71
+        ],
+        "TGetFromContext_Float": [
+          59,
+          64,
+          72
+        ],
+        "TGetFromContext_Bool": [
+          66
+        ],
+        "TAlias": [
+          75,
+          77,
+          78,
+          80,
+          82,
+          83,
+          84,
+          86,
+          87,
+          88,
+          89,
+          90
+        ],
+        "TIntrinsicCall_3Param": [
+          74,
+          79,
+          81
+        ],
+        "TIntrinsicCall_2Param": [
+          76,
+          85,
+          91,
+          93,
+          94,
+          96,
+          97,
+          98,
+          99,
+          100,
+          101,
+          103,
+          104,
+          105,
+          106,
+          108,
+          110,
+          111
+        ],
+        "TConstantInteger": [
+          92,
+          95,
+          102
+        ],
+        "TConstantFloat": [
+          107,
+          109,
+          112
+        ]
+      }
+    },
+    "shared": "本类 16 个属性自身不共享（实例唯一）。5 个 call 与 5 个声明均 1 对 1、各 1 条入边；13 个 getter 全部只作 1 个 EffectiveParams 槽（两个 InGameDurationXP getter #58/#63 是不同对象、各 1 条入边）。闭包内有：TAlias #77 入度 4、#83 入度 3、其余 10 个别名入度 2；#93/#96/#103 各 2 入边。闭包外共享：见 shared_nodes_external。",
+    "shared_nodes_external": [
+      {
+        "id": 92,
+        "class": "TConstantInteger",
+        "value": 100,
+        "in_degree": 5,
+        "outside": [
+          {
+            "parent": 100292,
+            "class": "TActionCall",
+            "prop": "NamedParams"
+          }
+        ]
+      },
+      {
+        "id": 95,
+        "class": "TConstantInteger",
+        "value": 2,
+        "in_degree": 32,
+        "outside_count": 30,
+        "outside_examples": [
+          "#113939..#114229 等 TIntrinsicCall_* 的 Param1",
+          "#100175..#100351 的 TActionCall.NamedParams"
+        ]
+      },
+      {
+        "id": 102,
+        "class": "TConstantInteger",
+        "value": 1,
+        "in_degree": 36,
+        "outside_count": 34,
+        "outside_examples": [
+          "#148/#152 TIntrinsicCall_2Param.Param1",
+          "TPinnableValue.InitialValue ×6",
+          "TActionCall.NamedParams",
+          "#1139xx/#1140xx/#1141xx/#1142xx 的 2Param/3Param 因子"
+        ]
+      },
+      {
+        "id": 107,
+        "class": "TConstantFloat",
+        "value": 10.0,
+        "in_degree": 2,
+        "outside": [
+          {
+            "parent": 102821,
+            "class": "TPinnableValue",
+            "prop": "InitialValue"
+          }
+        ]
+      },
+      {
+        "id": 109,
+        "class": "TConstantFloat",
+        "value": 1000.0,
+        "in_degree": 3,
+        "outside": [
+          {
+            "parent": 113977,
+            "class": "TIntrinsicCall_2Param",
+            "prop": "Param1"
+          },
+          {
+            "parent": 114204,
+            "class": "TIntrinsicCall_2Param",
+            "prop": "Param1"
+          }
+        ]
+      },
+      {
+        "id": 112,
+        "class": "TConstantFloat",
+        "value": 35.0,
+        "in_degree": 2,
+        "outside": [],
+        "note": "两个入边 #106.Param1 / #111.Param0 都在本闭包内，是唯一闭包私有常量"
+      }
+    ],
+    "in_t34": "0：Unit_T34_85M #19914（TUniteAuSolDescriptor）的 295 对象闭包不含本类与闭包任一对象；data/editor/project.json 中 TModernWarfarePlayerXPCalculatorDescriptor / XPMultiplier* / GameDurationXPEvaluable / BonusEvaluator / InGameDurationXP 计数全 0。"
+  },
+  "host_profile": {
+    "id": 50,
+    "class": "TModernWarfarePlayerXPCalculatorDescriptor",
+    "class_id": 15,
+    "instances": 1,
+    "top_level": true,
+    "inbound": 0,
+    "outbound": 5,
+    "attrs": 16,
+    "prop_ids": "110-125",
+    "object_offset": 4669,
+    "instance_key": "唯一 top-level；EXPR $/GFX/Everything/WargamePlayerXPCalculatorDescriptor",
+    "float_multipliers": {
+      "XPMultiplierTotalVictory": 1.0,
+      "XPMultiplierMajorVictory": 0.9,
+      "XPMultiplierMinorVictory": 0.8,
+      "XPMultiplierTotalDefeat": 0.4,
+      "XPMultiplierMajorDefeat": 0.5,
+      "XPMultiplierMinorDefeat": 0.6,
+      "XPMultiplierDraw": 0.7,
+      "XPMultiplierSkirmish": 0.8,
+      "XPMultiplierCampaign": 1.0,
+      "XPMultiplierMulti": 1.0,
+      "XPMultiplierRanked": 1.2
+    },
+    "evaluable_fields": {
+      "GameDurationXPEvaluable": 51,
+      "VictoryLevelXPEvaluable": 52,
+      "WinstreakMultiplierEvaluable": 53,
+      "BonusEvaluable": 54,
+      "TotalXPEvaluable": 55
+    },
+    "role": "玩家结算 XP 公式宿主 + 11 个倍率"
+  },
+  "distribution": {
+    "class_id": 15,
+    "instances": 1,
+    "instance_ids": [
+      50
+    ],
+    "object_offset": 4669,
+    "prop_ids": [
+      110,
+      111,
+      112,
+      113,
+      114,
+      115,
+      116,
+      117,
+      118,
+      119,
+      120,
+      121,
+      122,
+      123,
+      124,
+      125
+    ],
+    "prop_fill": "16/16",
+    "property_order": [
+      "XPMultiplierTotalVictory",
+      "XPMultiplierMajorVictory",
+      "XPMultiplierMinorVictory",
+      "XPMultiplierTotalDefeat",
+      "XPMultiplierMajorDefeat",
+      "XPMultiplierMinorDefeat",
+      "XPMultiplierDraw",
+      "XPMultiplierSkirmish",
+      "XPMultiplierCampaign",
+      "XPMultiplierMulti",
+      "XPMultiplierRanked",
+      "GameDurationXPEvaluable",
+      "VictoryLevelXPEvaluable",
+      "WinstreakMultiplierEvaluable",
+      "BonusEvaluable",
+      "TotalXPEvaluable"
+    ],
+    "top_level": true,
+    "out_edges": 5,
+    "in_edges": 0,
+    "closure_objects": 63,
+    "closure_classes": 11,
+    "closure_edges": 86,
+    "sibling_classes_by_instance_count": {
+      "note": "未作全库排名；本类只有 1 个实例"
+    },
+    "editor_other_title": "现代战争玩家经验计算器描述符",
+    "editor_other_count": 1,
+    "editor_project_hits": 0,
+    "t34_closure": {
+      "objects": 295,
+      "hits": 0
+    },
+    "pre_restore": "archive/builds/pre-restore/everything_live.ndfbin：同为 126,019 对象 / 375 类；#50 同 top=True，11 个 float 同 bit 值，5 个 evaluable 同目标（51..55）。",
+    "value_bits": {
+      "XPMultiplierTotalVictory": "0x3f800000",
+      "XPMultiplierMajorVictory": "0x3f666666",
+      "XPMultiplierMinorVictory": "0x3f4ccccd",
+      "XPMultiplierTotalDefeat": "0x3ecccccd",
+      "XPMultiplierMajorDefeat": "0x3f000000",
+      "XPMultiplierMinorDefeat": "0x3f19999a",
+      "XPMultiplierDraw": "0x3f333333",
+      "XPMultiplierSkirmish": "0x3f4ccccd",
+      "XPMultiplierCampaign": "0x3f800000",
+      "XPMultiplierMulti": "0x3f800000",
+      "XPMultiplierRanked": "0x3f99999a"
+    }
+  },
+  "call_bindings": [
+    {
+      "evaluable_field": "GameDurationXPEvaluable",
+      "call": 51,
+      "function": 57,
+      "function_name": "GameDurationXPEvaluator",
+      "code": 74,
+      "code_class": "TIntrinsicCall_3Param",
+      "signature": "inGameDuration:unsigned",
+      "effective_params": [
+        {
+          "slot": 0,
+          "id": 56,
+          "class": "TGetFromContext_U32",
+          "name": "InGameDuration"
+        }
+      ],
+      "params": [
+        {
+          "slot": 0,
+          "id": 75,
+          "alias": "inGameDuration:unsigned"
+        }
+      ],
+      "result_helper": "TEvaluableCallHelper<int,0>",
+      "formula": "min(100, 100.0 * inGameDuration / 35.0)"
+    },
+    {
+      "evaluable_field": "VictoryLevelXPEvaluable",
+      "call": 52,
+      "function": 60,
+      "function_name": "VictoryLevelXPEvaluator",
+      "code": 76,
+      "code_class": "TIntrinsicCall_2Param",
+      "signature": "inGameDurationXP:unsigned, inVictoryLevelMultiplier:float",
+      "effective_params": [
+        {
+          "slot": 0,
+          "id": 58,
+          "class": "TGetFromContext_U32",
+          "name": "InGameDurationXP"
+        },
+        {
+          "slot": 1,
+          "id": 59,
+          "class": "TGetFromContext_Float",
+          "name": "InVictoryLevelMultiplier"
+        }
+      ],
+      "params": [
+        {
+          "slot": 0,
+          "id": 77,
+          "alias": "inGameDurationXP:unsigned"
+        },
+        {
+          "slot": 1,
+          "id": 78,
+          "alias": "inVictoryLevelMultiplier:float"
+        }
+      ],
+      "result_helper": "TEvaluableCallHelper<int,0>",
+      "formula": "inGameDurationXP * inVictoryLevelMultiplier"
+    },
+    {
+      "evaluable_field": "WinstreakMultiplierEvaluable",
+      "call": 53,
+      "function": 62,
+      "function_name": "WinstreakMultiplierEvaluator",
+      "code": 79,
+      "code_class": "TIntrinsicCall_3Param",
+      "signature": "inWinstreak:unsigned",
+      "effective_params": [
+        {
+          "slot": 0,
+          "id": 61,
+          "class": "TGetFromContext_U32",
+          "name": "InWinstreak"
+        }
+      ],
+      "params": [
+        {
+          "slot": 0,
+          "id": 80,
+          "alias": "inWinstreak:unsigned"
+        }
+      ],
+      "result_helper": "TEvaluableCallHelper<float,0>",
+      "formula": "min(2.0, 1.0 + inWinstreak / 10.0)"
+    },
+    {
+      "evaluable_field": "BonusEvaluable",
+      "call": 54,
+      "function": 67,
+      "function_name": "BonusEvaluator",
+      "code": 81,
+      "code_class": "TIntrinsicCall_3Param",
+      "signature": "inGameDurationXP:unsigned, inWinStreakMultiplier:float, inPercent:unsigned, inTheMoreTheBest:bool",
+      "effective_params": [
+        {
+          "slot": 0,
+          "id": 63,
+          "class": "TGetFromContext_U32",
+          "name": "InGameDurationXP"
+        },
+        {
+          "slot": 1,
+          "id": 64,
+          "class": "TGetFromContext_Float",
+          "name": "InWinStreakMultiplier"
+        },
+        {
+          "slot": 2,
+          "id": 65,
+          "class": "TGetFromContext_U32",
+          "name": "InPercent"
+        },
+        {
+          "slot": 3,
+          "id": 66,
+          "class": "TGetFromContext_Bool",
+          "name": "InTheMoreTheBest"
+        }
+      ],
+      "params": [
+        {
+          "slot": 0,
+          "id": 77,
+          "alias": "inGameDurationXP:unsigned"
+        },
+        {
+          "slot": 1,
+          "id": 82,
+          "alias": "inWinStreakMultiplier:float"
+        },
+        {
+          "slot": 2,
+          "id": 83,
+          "alias": "inPercent:unsigned"
+        },
+        {
+          "slot": 3,
+          "id": 84,
+          "alias": "inTheMoreTheBest:bool"
+        }
+      ],
+      "result_helper": "TEvaluableCallHelper<int,0>",
+      "formula": "IF(inTheMoreTheBest){((inGameDurationXP*inWinStreakMultiplier)/1000.0)*inPercent}ELSE{((inGameDurationXP*inWinStreakMultiplier)/1000.0)*(100-inPercent)}"
+    },
+    {
+      "evaluable_field": "TotalXPEvaluable",
+      "call": 55,
+      "function": 73,
+      "function_name": "TotalXPEvaluator",
+      "code": 85,
+      "code_class": "TIntrinsicCall_2Param",
+      "signature": "inVictoryLevelXP:unsigned, inKillsBonusXP:unsigned, inCommandPointsBonusXP:unsigned, inCasualtiesBonusXP:unsigned, inTotalXpMultiplier:float",
+      "effective_params": [
+        {
+          "slot": 0,
+          "id": 68,
+          "class": "TGetFromContext_U32",
+          "name": "InVictoryLevelXP"
+        },
+        {
+          "slot": 1,
+          "id": 69,
+          "class": "TGetFromContext_U32",
+          "name": "InKillsBonusXP"
+        },
+        {
+          "slot": 2,
+          "id": 70,
+          "class": "TGetFromContext_U32",
+          "name": "InCommandPointsBonusXP"
+        },
+        {
+          "slot": 3,
+          "id": 71,
+          "class": "TGetFromContext_U32",
+          "name": "InCasualtiesBonusXP"
+        },
+        {
+          "slot": 4,
+          "id": 72,
+          "class": "TGetFromContext_Float",
+          "name": "InTotalXPMultiplier"
+        }
+      ],
+      "params": [
+        {
+          "slot": 0,
+          "id": 86,
+          "alias": "inVictoryLevelXP:unsigned"
+        },
+        {
+          "slot": 1,
+          "id": 87,
+          "alias": "inKillsBonusXP:unsigned"
+        },
+        {
+          "slot": 2,
+          "id": 88,
+          "alias": "inCommandPointsBonusXP:unsigned"
+        },
+        {
+          "slot": 3,
+          "id": 89,
+          "alias": "inCasualtiesBonusXP:unsigned"
+        },
+        {
+          "slot": 4,
+          "id": 90,
+          "alias": "inTotalXpMultiplier:float"
+        }
+      ],
+      "result_helper": "TEvaluableCallHelper<int,0>",
+      "formula": "(inVictoryLevelXP + inKillsBonusXP + inCommandPointsBonusXP + inCasualtiesBonusXP) * inTotalXpMultiplier"
+    }
+  ],
+  "formulas": {
+    "notation": "TAlias 形参名；#N 是 everything.ndfbin 的对象 id。所有算子语义以 IMPR ReferenceTree 解码为准：$/System/EvaluableIntrinsics/ifte 等（见 impr_decoded）。",
+    "GameDurationXPEvaluator": {
+      "call": 51,
+      "decl": 57,
+      "code": 74,
+      "result_helper": "TEvaluableCallHelper<int,0>",
+      "input": "inGameDuration:unsigned (#75; getter #56 Name=InGameDuration)",
+      "expr": "IF( ((((1 - ((35.0 - inGameDuration) / 35.0)) * 100)) > 100) ) { 100 } ELSE { (((1 - ((35.0 - inGameDuration) / 35.0)) * 100)) }",
+      "simplified": "min(100, 100.0 * inGameDuration / 35.0)",
+      "ast_notes": "#74 TIntrinsicCall_3Param(ifte): Param0=#91, Param1=#92(100), Param2=#93; #91 = #93 > #92(100); #93 = #100 * #92; #100 = #102(1) - #106; #106 = #111 / #112(35.0); #111 = #112(35.0) - #75."
+    },
+    "VictoryLevelXPEvaluator": {
+      "call": 52,
+      "decl": 60,
+      "code": 76,
+      "result_helper": "TEvaluableCallHelper<int,0>",
+      "input": "inGameDurationXP:unsigned (#77; getter #58 Name=InGameDurationXP), inVictoryLevelMultiplier:float (#78; getter #59 Name=InVictoryLevelMultiplier)",
+      "expr": "(inGameDurationXP * inVictoryLevelMultiplier)",
+      "simplified": "inGameDurationXP * inVictoryLevelMultiplier",
+      "ast_notes": "#76 TIntrinsicCall_2Param(IMPR[31] IntrinsicOperatorMul): Param0=#77(alias), Param1=#78(alias)."
+    },
+    "WinstreakMultiplierEvaluator": {
+      "call": 53,
+      "decl": 62,
+      "code": 79,
+      "result_helper": "TEvaluableCallHelper<float,0>",
+      "input": "inWinstreak:unsigned (#80; getter #61 Name=InWinstreak)",
+      "expr": "IF( (((inWinstreak / 10.0) + 1) > 2) ) { 2 } ELSE { ((inWinstreak / 10.0) + 1) }",
+      "simplified": "min(2.0, 1.0 + inWinstreak / 10.0)",
+      "ast_notes": "#79 TIntrinsicCall_3Param(ifte): Param0=#94, Param1=#95(2), Param2=#96; #94 = #96 > #95; #96 = #101 + #102(1); #101 = #80 / #107(10.0)."
+    },
+    "BonusEvaluator": {
+      "call": 54,
+      "decl": 67,
+      "code": 81,
+      "result_helper": "TEvaluableCallHelper<int,0>",
+      "input": "inGameDurationXP:unsigned (#77/#63), inWinStreakMultiplier:float (#82/#64), inPercent:unsigned (#83/#65), inTheMoreTheBest:bool (#84/#66)",
+      "expr": "IF(inTheMoreTheBest){ (((inGameDurationXP * inWinStreakMultiplier) / 1000.0) * inPercent) } ELSE { (((inGameDurationXP * inWinStreakMultiplier) / 1000.0) * (100 - inPercent)) }",
+      "simplified": "((inGameDurationXP * inWinStreakMultiplier) / 1000.0) * IF(inTheMoreTheBest, inPercent, 100 - inPercent)",
+      "ast_notes": "#81 TIntrinsicCall_3Param(ifte): Param0=#84, Param1=#97, Param2=#98; #97=#103*#83; #98=#103*#104; #103=#108/#109(1000.0); #108=#77*#82; #104=#92(100)-#83."
+    },
+    "TotalXPEvaluator": {
+      "call": 55,
+      "decl": 73,
+      "code": 85,
+      "result_helper": "TEvaluableCallHelper<int,0>",
+      "input": "inVictoryLevelXP:unsigned (#86/#68), inKillsBonusXP:unsigned (#87/#69), inCommandPointsBonusXP:unsigned (#88/#70), inCasualtiesBonusXP:unsigned (#89/#71), inTotalXpMultiplier:float (#90/#72)",
+      "expr": "((((inVictoryLevelXP + inKillsBonusXP) + inCommandPointsBonusXP) + inCasualtiesBonusXP) * inTotalXpMultiplier)",
+      "simplified": "(inVictoryLevelXP + inKillsBonusXP + inCommandPointsBonusXP + inCasualtiesBonusXP) * inTotalXpMultiplier",
+      "ast_notes": "#85 TIntrinsicCall_2Param(IMPR[31] IntrinsicOperatorMul): Param0=#99, Param1=#90; #99=#105+#89; #105=#110+#88; #110=#86+#87."
+    }
+  },
+  "impr_decoded": {
+    "errata": "docs/modules/DEEP_ERRATA.md E-001：0x09 + 0xAAAAAAAA 不是 TRAN 下标，是 IMPORT 引用；payload 是 IMPR ReferenceTree 的 u32 slot。解析法：off,size=n.section('IMPR'); 节点 3×u32 (token,slot,childCount)，子偏移相对 node+12；token 仅用于拼路径。",
+    "counts": {
+      "impr_slots": 328,
+      "all_import_refs": 13043,
+      "closure_import_fields": 34,
+      "closure_variability_fields": 13,
+      "closure_intrinsic_fields": 21
+    },
+    "note": "本类自身的 16 个属性没有一个 import 字段（11 Float32 + 5 ObjectReference）。import 字段只出现在闭包的 13 个 getter.Variability 与 21 个 IntrinsicCall.Intrinsic 上。",
+    "rows": [
+      {
+        "slot": 29,
+        "path": "$/Variability/Fx",
+        "field": "Variability",
+        "classes": "TGetFromContext_U32(9) + TGetFromContext_Float(3) + TGetFromContext_Bool(1)",
+        "closure_count": 13,
+        "meaning": "Evaluable 的 Variability 枚举条目 Fx（不是旧档从 n.trans[29] 读出的 'System'）。全库 55 个 TGetFromContext_* 的 Variability 全是这个 IMPR[29]。"
+      },
+      {
+        "slot": 30,
+        "path": "$/System/EvaluableIntrinsics/ifte",
+        "field": "Intrinsic",
+        "classes": "TIntrinsicCall_3Param(3)",
+        "closure_count": 3,
+        "meaning": "三目条件 IF(cond){then}ELSE{else}。#74/#79/#81 三个根。"
+      },
+      {
+        "slot": 31,
+        "path": "$/System/EvaluableIntrinsics/IntrinsicOperatorMul",
+        "field": "Intrinsic",
+        "classes": "TIntrinsicCall_2Param",
+        "closure_count": 6,
+        "meaning": "乘法 (#76,#85,#93,#97,#98,#108)。"
+      },
+      {
+        "slot": 32,
+        "path": "$/System/EvaluableIntrinsics/IntrinsicOperatorGreater",
+        "field": "Intrinsic",
+        "classes": "TIntrinsicCall_2Param",
+        "closure_count": 2,
+        "meaning": "大于 (#91,#94)。"
+      },
+      {
+        "slot": 33,
+        "path": "$/System/EvaluableIntrinsics/IntrinsicOperatorAdd",
+        "field": "Intrinsic",
+        "classes": "TIntrinsicCall_2Param",
+        "closure_count": 4,
+        "meaning": "加法 (#96,#99,#105,#110)。"
+      },
+      {
+        "slot": 34,
+        "path": "$/System/EvaluableIntrinsics/IntrinsicOperatorSub",
+        "field": "Intrinsic",
+        "classes": "TIntrinsicCall_2Param",
+        "closure_count": 3,
+        "meaning": "减法 (#100,#104,#111)。"
+      },
+      {
+        "slot": 35,
+        "path": "$/System/EvaluableIntrinsics/IntrinsicOperatorDiv",
+        "field": "Intrinsic",
+        "classes": "TIntrinsicCall_2Param",
+        "closure_count": 3,
+        "meaning": "除法 (#101,#103,#106)。"
+      }
+    ],
+    "reads": {
+      "old_trans29": "n.trans[29] = 'System'（误读）",
+      "true_impr29": "$/Variability/Fx",
+      "old_trans30": "n.trans[30] = 'EvaluableIntrinsics'",
+      "true_impr30": "$/System/EvaluableIntrinsics/ifte",
+      "old_trans31": "n.trans[31] = 'ifte'",
+      "true_impr31": "$/System/EvaluableIntrinsics/IntrinsicOperatorMul",
+      "old_trans32": "n.trans[32] = 'IntrinsicOperatorMul'",
+      "true_impr32": "$/System/EvaluableIntrinsics/IntrinsicOperatorGreater",
+      "old_trans33": "n.trans[33] = 'IntrinsicOperatorGreater'",
+      "true_impr33": "$/System/EvaluableIntrinsics/IntrinsicOperatorAdd",
+      "old_trans34": "n.trans[34] = 'IntrinsicOperatorAdd'",
+      "true_impr34": "$/System/EvaluableIntrinsics/IntrinsicOperatorSub",
+      "old_trans35": "n.trans[35] = 'IntrinsicOperatorSub'",
+      "true_impr35": "$/System/EvaluableIntrinsics/IntrinsicOperatorDiv"
+    },
+    "text_source_proof": "archive/research/rd_mod-src/development/mod/model_sources/ztz99a_chi/source/units/XJU9_J20_CHI.unit.wsd:1068–1072：`TIntrinsicCall_NParam ( ... Intrinsic : t09 = $/System/EvaluableIntrinsics/ToVector )` —— WSD 文本形态也把 Intrinsic 写成 t09 的导入路径。"
+  },
+  "exe_evidence": {
+    "file": "data/orig/WarGame3.exe.orig",
+    "size": 30103040,
+    "sha256": "fe70e785b8961a4f579f49111d3f319863ace0170395471c984591b50482ecde",
+    "image_base": "0x400000",
+    "rtti": {
+      "class": "re_rtti.txt:8680 `01EEC500 .?AVTModernWarfarePlayerXPCalculatorDescriptor@IA@Eugen@@`",
+      "singleton": "re_rtti.txt:8681 `01EEC548 .?AV?$TSingleton@VTModernWarfarePlayerXPCalculatorDescriptor@IA@Eugen@@$0A@@Meta@Eugen@@`"
+    },
+    "class_registration": {
+      "string": "TModernWarfarePlayerXPCalculatorDescriptor @ file 0x15c4a60 / VA 0x19c5660",
+      "factory": "VA 0xcad190: push 0x84 (对象大小 132 B), push 0x19c5660 (类名), call 0x54f140; 存指针到 [0x204dd20]",
+      "note": "0x84 = 28B 基线 + 11×4B float (0x1c..0x44) + 5×12B evaluable helper (0x48..0x78+12)。"
+    },
+    "property_registration": {
+      "function": "VA 0xcb1470 (file 0x8b0870)；按注册顺序 push (offset, 0, 属性名VA)，再 call 0x5658a0",
+      "float_offset_type": "0x544860 → TPropertyFastAndDumbReadWriteField<float>",
+      "evaluable_offset_types": {
+        "int": "0x824720 → TPropertyFastAndDumbReadWriteField<TEvaluableCallHelper<int,0>>",
+        "float": "0x60a730 → TPropertyFastAndDumbReadWriteField<TEvaluableCallHelper<float,0>>"
+      },
+      "order": [
+        {
+          "offset": "0x1c",
+          "name": "XPMultiplierTotalVictory",
+          "helper": "float"
+        },
+        {
+          "offset": "0x20",
+          "name": "XPMultiplierMajorVictory",
+          "helper": "float"
+        },
+        {
+          "offset": "0x24",
+          "name": "XPMultiplierMinorVictory",
+          "helper": "float"
+        },
+        {
+          "offset": "0x28",
+          "name": "XPMultiplierTotalDefeat",
+          "helper": "float"
+        },
+        {
+          "offset": "0x2c",
+          "name": "XPMultiplierMajorDefeat",
+          "helper": "float"
+        },
+        {
+          "offset": "0x30",
+          "name": "XPMultiplierMinorDefeat",
+          "helper": "float"
+        },
+        {
+          "offset": "0x34",
+          "name": "XPMultiplierDraw",
+          "helper": "float"
+        },
+        {
+          "offset": "0x38",
+          "name": "XPMultiplierSkirmish",
+          "helper": "float"
+        },
+        {
+          "offset": "0x3c",
+          "name": "XPMultiplierCampaign",
+          "helper": "float"
+        },
+        {
+          "offset": "0x40",
+          "name": "XPMultiplierMulti",
+          "helper": "float"
+        },
+        {
+          "offset": "0x44",
+          "name": "XPMultiplierRanked",
+          "helper": "float"
+        },
+        {
+          "offset": "0x48",
+          "name": "GameDurationXPEvaluable",
+          "helper": "int"
+        },
+        {
+          "offset": "0x54",
+          "name": "VictoryLevelXPEvaluable",
+          "helper": "int"
+        },
+        {
+          "offset": "0x60",
+          "name": "WinstreakMultiplierEvaluable",
+          "helper": "float"
+        },
+        {
+          "offset": "0x6c",
+          "name": "BonusEvaluable",
+          "helper": "int"
+        },
+        {
+          "offset": "0x78",
+          "name": "TotalXPEvaluable",
+          "helper": "int"
+        }
+      ]
+    },
+    "context_keys": {
+      "names": [
+        {
+          "name": "InGameDuration",
+          "file_offset": "0x15bbe50",
+          "va": "0x19bca50",
+          "ndf_getter": "#56 TGetFromContext_U32"
+        },
+        {
+          "name": "InGameDurationXP",
+          "file_offset": "0x15bbe60",
+          "va": "0x19bca60",
+          "ndf_getter": "#58 U32 + #63 U32 (两个独立 getter，同名)"
+        },
+        {
+          "name": "InVictoryLevelMultiplier",
+          "file_offset": "0x15bbe74",
+          "va": "0x19bca74",
+          "ndf_getter": "#59 TGetFromContext_Float"
+        },
+        {
+          "name": "InWinstreak",
+          "file_offset": "0x15bbe90",
+          "va": "0x19bca90",
+          "ndf_getter": "#61 TGetFromContext_U32"
+        },
+        {
+          "name": "InWinStreakMultiplier",
+          "file_offset": "0x15bbe9c",
+          "va": "0x19bca9c",
+          "ndf_getter": "#64 TGetFromContext_Float"
+        },
+        {
+          "name": "InPercent",
+          "file_offset": "0x15bbeb4",
+          "va": "0x19bcab4",
+          "ndf_getter": "#65 TGetFromContext_U32"
+        },
+        {
+          "name": "InTheMoreTheBest",
+          "file_offset": "0x15bbec0",
+          "va": "0x19bcac0",
+          "ndf_getter": "#66 TGetFromContext_Bool"
+        },
+        {
+          "name": "InVictoryLevelXP",
+          "file_offset": "0x15bbed4",
+          "va": "0x19bcad4",
+          "ndf_getter": "#68 TGetFromContext_U32"
+        },
+        {
+          "name": "InKillsBonusXP",
+          "file_offset": "0x15bbee8",
+          "va": "0x19bcae8",
+          "ndf_getter": "#69 TGetFromContext_U32"
+        },
+        {
+          "name": "InCommandPointsBonusXP",
+          "file_offset": "0x15bbef8",
+          "va": "0x19bcaf8",
+          "ndf_getter": "#70 TGetFromContext_U32"
+        },
+        {
+          "name": "InCasualtiesBonusXP",
+          "file_offset": "0x15bbf10",
+          "va": "0x19bcb10",
+          "ndf_getter": "#71 TGetFromContext_U32"
+        },
+        {
+          "name": "InTotalXPMultiplier",
+          "file_offset": "0x15bbf24",
+          "va": "0x19bcb24",
+          "ndf_getter": "#72 TGetFromContext_Float"
+        }
+      ],
+      "note": "12 个名字全部在 .rdata 连续区（file 0x15bbe50–0x15bbf37，VA 0x19bca50–0x19bcb37）；按保留的 4B 对齐布局。与 #50 闭包内 13 个 getter 的 Name 的 12 个不同值逐字相同（InGameDurationXP 重复两次，getter #58/#63）。"
+    },
+    "xrefs": {
+      "class_name": "仅 1 条代码 xref：0xcad1f6 push 0x19c5660（类注册函数）。",
+      "property_names": "16 个属性名各在其注册函数 0xcb1470–0xcb1602 内被 push 1 次；另无直接消费者 xref。",
+      "interpretation": "只读反汇编没有定位到 C++ 读取这些字段值的消费点；属性通过反射/属性表或按名查找使用（未证）。"
+    },
+    "localisation_hashes": [
+      {
+        "text": "XP Won Details : %1 pts",
+        "hash": 275165881857349208
+      },
+      {
+        "text": "Victory level",
+        "hash": 275165999617632278
+      },
+      {
+        "text": "Win streak",
+        "hash": 275166068521428757
+      },
+      {
+        "text": "Campaign XP",
+        "hash": 8279680303868058
+      },
+      {
+        "text": "Multiplayer XP",
+        "hash": 8279692351207578
+      },
+      {
+        "text": "Ranked XP",
+        "hash": 8279696410237082
+      },
+      {
+        "text": "Skirmish XP",
+        "hash": 8279697650469018
+      },
+      {
+        "text": "TOTAL XP WON",
+        "hash": 4299466701678241
+      },
+      {
+        "text": "Total XP",
+        "hash": 529900722824505498
+      }
+    ],
+    "localisation_file": "pc\\localisation\\us\\localisation\\*.dic (经 core/game_data.py + core/schema_audit.read_dic 读；TRAD 格式)"
+  },
+  "samples": [
+    {
+      "id": "XP-INSTANCE-50",
+      "what": "唯一实例 #50 的完整值",
+      "values": {
+        "XPMultiplierTotalVictory": 1.0,
+        "XPMultiplierMajorVictory": 0.9,
+        "XPMultiplierMinorVictory": 0.8,
+        "XPMultiplierTotalDefeat": 0.4,
+        "XPMultiplierMajorDefeat": 0.5,
+        "XPMultiplierMinorDefeat": 0.6,
+        "XPMultiplierDraw": 0.7,
+        "XPMultiplierSkirmish": 0.8,
+        "XPMultiplierCampaign": 1.0,
+        "XPMultiplierMulti": 1.0,
+        "XPMultiplierRanked": 1.2,
+        "GameDurationXPEvaluable": 51,
+        "VictoryLevelXPEvaluable": 52,
+        "WinstreakMultiplierEvaluable": 53,
+        "BonusEvaluable": 54,
+        "TotalXPEvaluable": 55
+      }
+    },
+    {
+      "id": "XP-GAME-DURATION",
+      "what": "#51 → #57 → #74（三目 ifte）",
+      "formula": "min(100, 100.0 * inGameDuration / 35.0)"
+    },
+    {
+      "id": "XP-VICTORY-LEVEL",
+      "what": "#52 → #60 → #76（乘法）",
+      "formula": "inGameDurationXP * inVictoryLevelMultiplier"
+    },
+    {
+      "id": "XP-WINSTREAK",
+      "what": "#53 → #62 → #79（三目 ifte）",
+      "formula": "min(2.0, 1.0 + inWinstreak / 10.0)"
+    },
+    {
+      "id": "XP-BONUS",
+      "what": "#54 → #67 → #81（三目 ifte，4 个 EffectiveParams）",
+      "formula": "((inGameDurationXP*inWinStreakMultiplier)/1000.0) * (inTheMoreTheBest ? inPercent : 100-inPercent)"
+    },
+    {
+      "id": "XP-TOTAL",
+      "what": "#55 → #73 → #85（乘法）",
+      "formula": "(inVictoryLevelXP + inKillsBonusXP + inCommandPointsBonusXP + inCasualtiesBonusXP) * inTotalXpMultiplier"
+    },
+    {
+      "id": "XP-WORKED-EXAMPLE",
+      "what": "说明性数值（不是游戏实测；默认/取整未知）：inGameDuration=20, inVictoryLevelMultiplier=0.9, inWinstreak=5, inPercent=60, inTheMoreTheBest=true, inKillsBonusXP=30, inCommandPointsBonusXP=40, inCasualtiesBonusXP=20, inTotalXPMultiplier=1.0",
+      "formula": "GameDurationXP=57.1429；VictoryLevelXP=51.4286；WinstreakMultiplier=1.5；Bonus=5.1429；Total=(51.4286+30+40+20)*1.0=141.4286。取整/截断未计。"
+    }
+  ],
+  "pitfalls": [
+    "它是 top-level 单例、不是模块：0 入边、/unit 不可见、T-34 闭包 0 命中。不要试图挂到单位 Modules；一改就是所有玩家/模式的全局 XP。",
+    "11 个 XPMultiplier* 是标量叶子，不在任何一个 Code 表达式里；EXE 只证明它们被登记成可读写 Float32 属性。‘改了 XPMultiplierRanked 就一定能改排位 XP’是待测推断，不是已证事实。",
+    "TotalXPEvaluator 的 Code 只把 inVictoryLevelXP+inKillsBonusXP+inCommandPointsBonusXP+inCasualtiesBonusXP 相加再乘 inTotalXPMultiplier；不含 WinstreakMultiplierEvaluable/BonusEvaluable。不要把 TotalXPEvaluable 当结算页‘最终 XP’，C++ 可能另加/乘。",
+    "5 个 *Evaluable 的值是 ObjectReference（8 字节 class_id,obj_id）。要换公式请克隆整个子图并重指；core/ndf_edit.NdfEditor.set_scalar 不支持 OREF。不要往这些字段写数字。",
+    "`TFunctionCall._ShortDatabaseName` 是模板短名 'BinopCall_\"[]\"'（17 个 call 全同），真名在 Function→TFunctionDeclaration._ShortDatabaseName（GameDurationXPEvaluator 等）。",
+    "E-001：本闭包的 13 个 Variability 与 21 个 Intrinsic 原始字节是 09 00 00 00 AA AA AA AA + u32 slot，必须解析 IMPR ReferenceTree；n.trans[slot] 名字（System/ifte/IntrinsicOperatorMul…）是错位的另一套字符串。Variability 真实是 $/Variability/Fx，不是 System。",
+    "闭包内 6 个常量只有 #112=35.0 私有；#92=100、#95=2、#102=1、#107=10.0、#109=1000.0 都另有闭包外父节点（#102 入度 36、#95 入度 32）。就地改这些常量会波及战略自动结算/现代战争 UI，先克隆。",
+    "两个同名 getter InGameDurationXP： #58 只供 VictoryLevelXPEvaluable (#52)，#63 只供 BonusEvaluable (#54)；它们是 2 个独立对象，‘改 Name 一个影响一个函数’。不要合并/共用一个。",
+    "inVictoryLevelXP (#68) 是**上下文入参**；inVictoryLevelMultiplier (#59) 是另一个入参；不要把 #68 与 #58 的 Name 混淆。",
+    "inTotalXPMultiplier (#72) 的 Name 与 #90 形参 inTotalXpMultiplier 只差大小写；Name/ExpectedType 都是 TableString（STRG 索引，不是 LocalisationHash / import）。",
+    "表达式里的 Intrinsic 字段不要凭 _ShortDatabaseName 或旧 n.trans 名字去改：保留 09+AAAAAAAA 头并只改 u32 slot（如 #97 的 31→33 把乘法变成加法，PXP-T04）。",
+    "数据是只读基准；不要改 data/ndf/everything.ndfbin 原件。先备份副本、用统一测试通道；NDF 在启动时加载，改完要重启。",
+    "顶层 #50 在 OBJE 中只占 1 条记录（offset 4669），有 EXPR 导出；删除/再加第二个 top-level 同类实例的引擎行为未知（不要贸然做）。",
+    "本地化里的 'Victory level'/'Win streak'/'XP Won Details' 只支持 UI 线项的存在，不证明字段名与行的 1:1 对应；尤其 Multi vs Multiplayer 只是命名缩写推断。"
+  ],
+  "evidence": [
+    "data/ndf/everything.ndfbin (SHA-256 6b829a65c485346a03117f9074b1772198acc3fc28195abe923513b8799dc2c8；1,578,004 B；126,019 对象 / 375 类 / 30,258 top-level / 16,219 TRAN)：class_id=15；实例 [50]，top=True，object offset 4669；16 属性 prop_id 110–125 全填（16/16）；无 _ShortDatabaseName / ClassNameForDebug。",
+    "值：11 个 Float32 = 1.0,0.9,0.8,0.4,0.5,0.6,0.7,0.8,1.0,1.0,1.2；5 个 ObjectReference = (class,obj) → #51/#52/#53/#54/#55。bit 值见 distribution.value_bits。",
+    "引用：全库 126,019 对象递归扫 OREF/List/MapList/Map，#50 入边 0、出边 5；闭包 63 对象 / 11 类 / 86 边；#51..#55 各 1 入边；5 声明各 1 入边；无出闭包边（仅 5 个共享常量另有外部父节点）。",
+    "EXPR ReferenceTree（同 IMPR 的 walker）：exp[50]='$/GFX/Everything/WargamePlayerXPCalculatorDescriptor'，闭包内唯一有 export 的对象；全库 15,874 个对象有 export。",
+    "IMPR：328 slots，全部使用；全库 import 引用 13,043（递归）；#50 闭包 34 个 import 字段（13 Variability→IMPR[29] $/Variability/Fx；21 Intrinsic→IMPR[30..35] $/System/EvaluableIntrinsics/{ifte,IntrinsicOperatorMul,IntrinsicOperatorGreater,IntrinsicOperatorAdd,IntrinsicOperatorSub,IntrinsicOperatorDiv}）。这与旧 n.trans 读法（29=System）冲突，按 DEEP_ERRATA E-001 以 IMPR 为准。",
+    "公式 AST：5 个 call 的 EffectiveParams 与 5 个声明的 Params 槽位 100% 类型/名对齐（13 个 getter 槽对 12 个 TAlias 形参；InGameDurationXP 两个 getter 共用形参 #77）；Code 根 #74/#76/#79/#81/#85；全部节点和引用已列在 closure.by_class。",
+    "EXE（WarGame3.exe.orig，30,103,040 B，SHA-256 fe70e...）只读：类名字符串 @0x15c4a60，class 注册 push 0x84（0xcad1f1）→[0x204dd20]；16 属性注册 @0xcb1470（11 float 偏移 0x1c–0x44；evaluable 0x48,0x54,0x60,0x6c,0x78，类型 helper int ×4 / float ×1）；RTTI re_rtti:8680–8681 有类与 Meta::TSingleton。",
+    "EXE 上下文键：12 个名字在 file 0x15bbe50–0x15bbf37 连续存放，和 #50 闭包 12 个不同 getter.Name 逐字一致（13 getter，InGameDurationXP 重复）。见 exe_evidence.context_keys。",
+    "EXE 本地化（us .dic）：'XP Won Details : %1 pts'、'Victory level'、'Win streak'、'TOTAL XP WON'、'Campaign XP'、'Multiplayer XP'、'Ranked XP'、'Skirmish XP'；支持 7 结果档+4 模式档的命名读法，但非公式证据。",
+    "T-34-85M #19914（TUniteAuSolDescriptor）BFS 闭包 295 对象，命中本类/闭包 0；data/editor/project.json 中相关串 0；TableStore others 只有 1 个该表。",
+    "对照 archive/builds/pre-restore/everything_live.ndfbin：同为 126,019 对象/375 类；#50 同 16 值同 top=True。"
+  ],
+  "sources": [
+    "docs/modules/DEEP_PLAN.md §2（深度档案标准）",
+    "docs/modules/DEEP_ERRATA.md E-001（0x09+0xAAAAAAAA = IMPR 引用，不是 TRAN 下标；本档按此重读 Variability/Intrinsic）",
+    "data/reports/schema_reference.json → TModernWarfarePlayerXPCalculatorDescriptor（objects=1, 16 props）",
+    "data/ndf/everything.ndfbin（SHA-256 6b829a65…；126,019 对象/375 类/30,258 top-level；#50, class_id 15）",
+    "archive/builds/pre-restore/everything_live.ndfbin（#50 同 id 同值）",
+    "docs/modules/deep/TGetFromContext_Bool.json/.md（batch35：XP 闭包、12 键、BonusEvaluator 公式；其 Variability=TRAN[29] System 句需按 E-001 改为 IMPR[29] $/Variability/Fx）",
+    "docs/modules/deep/TGetFromContext_Float.json / TGetFromContext_I32.json / TGetFromContext_U32.json / TGetFromContext_String.json（同族 5 类；Variability 读法同上待改）",
+    "docs/modules/deep/TFunctionCall.json/.md、TFunctionDeclaration.json/.md、TAlias.json/.md、TIntrinsicCall_1Param/2Param/3Param/NParam.json/.md（表达式系统及 call→decl→Code 关系）",
+    "docs/NDF_DATA_GRAMMAR.md §1（NDF 节/类型表；旧 TransTableReference 口径以 DEEP_ERRATA E-001 为准）",
+    "docs/UNIT_SCHEMA.md:499（TModernWarfarePlayerXPCalculatorDescriptor | 1 | 16 | ...）",
+    "archive/research/WRG-Patcher-src/src/ndf/composition/wire/NativeValueLayout.h L94–99；archive/research/WRG-Patcher-src/src/ndf/composition/wire/DocumentReader.h L35–36；ReferenceTree.h L88–117（IMPR 引用树实现，经 DEEP_ERRATA 转引）",
+    "archive/research/rd_mod-src/development/mod/model_sources/ztz99a_chi/source/units/XJU9_J20_CHI.unit.wsd:1068–1072（文本 WSD 的 `Intrinsic : t09 = $/System/EvaluableIntrinsics/ToVector`，证明 Intrinsic 是 import 路径）",
+    "archive/shelved/reverse_engineering/re_rtti.txt:8680–8681；WarGame3.exe.orig（只读字符串/绝对地址 xref/capstone 反汇编；无写入）",
+    "官方手册 Wargame Red Dragon manual（Steam 托管 PDF，p.4 'PROGRESSION IN THE GAME / PLAYER LEVEL'）：https://media.st.dl.bscstorage.net/steam/apps/251060/manuals/WARGAME_RED-DRAGON_manuel_INT-digital.pdf",
+    "Steam 讨论 'Level of player'（玩家反馈‘玩家等级无游戏效果’，无公式）：https://steamcommunity.com/app/251060/discussions/0/558751813235251132",
+    "web_search 关键词：Wargame Red Dragon player XP multiplier / win streak bonus / XPMultiplier / TModernWarfarePlayerXPCalculatorDescriptor / InTheMoreTheBest / InGameDurationXP —— 无字段级公开资料（2026-12-22）。",
+    "本机游戏 .dic（us）经 core/schema_audit.read_dic 读：'XP Won Details : %1 pts'、'Victory level'、'Win streak'、'TOTAL XP WON'、'Campaign XP'、'Multiplayer XP'、'Ranked XP'、'Skirmish XP'（哈希见 exe_evidence.localisation_hashes）"
+  ],
+  "tests": [
+    {
+      "id": "PXP-T01",
+      "status": "not_run",
+      "what": "结局档倍率是否被消费。一次性 test copy：只把 #50 的 7 个结局倍率 XPMultiplier{TotalVictory,MajorVictory,MinorVictory,TotalDefeat,MajorDefeat,MinorDefeat,Draw} 从原值改为 0.01（float 4B 原地；4 个模式倍率与公式不动）；同设置打一局单机 Skirmish 到结算，记录 'XP Won Details : %1 pts' / 'TOTAL XP WON' / 玩家档案 XP；与未改版同场景基线比较。",
+      "result": "未执行。判读：若总 XP 大幅下降且 'Victory level' 一项变化 → 7 个结局倍率被 C++ 消费；若完全不变 → 也未证明是死字段（可能另有模式/条件或由别的路径读），继续 PXP-T02/T03。"
+    },
+    {
+      "id": "PXP-T02",
+      "status": "not_run",
+      "what": "模式档倍率与模式匹配。test copy A：只把 XPMultiplierSkirmish 0.8→1.6；B：只把 XPMultiplierCampaign 1.0→2.0；分别打单机 Skirmish 与 Campaign；每次与各自原版基线比较 'Total XP'。",
+      "result": "未执行。判读：若只在对应模式 XP 变化（且约按 2×）→ 模式倍率按模式被读；若 Skirmish 改了却影响 Campaign 等 → 映射不是按字段名；若全不变 → 未消费/其它层。"
+    },
+    {
+      "id": "PXP-T03",
+      "status": "not_run",
+      "what": "时长公式阈值。test copy 中只改闭包私有 TConstantFloat #112 的 Value 35.0→70.0（其两入边 #106.Param1 / #111.Param0 都在闭包内）；打两局同设置、时长不同的 Skirmish（例如 10 分钟级与 20+ 分钟级），记录 'Victory level' 与总 XP，和同条件原版比。",
+      "result": "未执行。判读：若 GameDurationXPEvaluator 被用，同时长下时长项应约减半（阈值未达到前）；若不变 → 该 evaluator 未参与该模式结算或 #112 不是时长常量。注意 inGameDuration 的单位未知（秒/分），先看原版数值再解释。"
+    },
+    {
+      "id": "PXP-T04",
+      "status": "not_run",
+      "what": "Bonus 分支的算子是否被读取。test copy：把 #97 TIntrinsicCall_2Param 的 Intrinsic 的 u32 import slot 从 31 (IntrinsicOperatorMul) 改为 33 (IntrinsicOperatorAdd)，保留 09 00 00 00 AA AA AA AA 头；只改 #97，不改 #98。打一局看 'XP Won Details'/总 XP 是否在 inTheMoreTheBest=true 的分支发生远超常规的变化（base×inPercent → base+inPercent）。",
+      "result": "未执行。判读：若总 XP/奖励项明显变化 → BonusEvaluator 的 Intrinsic 与 ifte 真分支被引擎执行；若不变 → 该布尔分支未走（inTheMoreTheBest=false）或 BonusEvaluator 未参与结算。"
+    },
+    {
+      "id": "PXP-T05",
+      "status": "not_run",
+      "what": "加载冒烟：对 PXP-T01/T02 的任一改值副本做 ndf.explore 重解析（确认 class_id 15、#50 16 属性和 5 个 OREF 不变），走 edat_write 替换 everything.ndfbin 到独立测试层，启动游戏到主菜单、进一场 Skirmish 看是否加载成功；再还原。",
+      "result": "未执行（子 Agent 不启游戏）。这是每次实验的前置验证，不计语义结论。"
+    },
+    {
+      "id": "PXP-T06",
+      "status": "not_run",
+      "what": "（可选，需可访问排位）只把 XPMultiplierRanked 1.2→2.4，打一局排位后看玩家 XP 增量/结算明细；对比原版。若不接触在线，可跳过。",
+      "result": "未执行。判读：验证 Ranked 档及它与 XPMultiplierMulti 是否叠加；未测前不作结论。"
+    }
+  ],
+  "open_questions": [
+    "11 个 XPMultiplier* 的 C++ 消费点未找到（只有类/属性注册 xref，没有直接的消费者 xref）。它们到底如何组合：结果档 × 模式档？还是分别喂给 inVictoryLevelMultiplier / inTotalXPMultiplier？未反编译、未实测。",
+    "12 个上下文键由谁填：inGameDuration 的单位（秒还是分？常数 35.0 是否分钟）、inPercent 的合法范围（0–100 还是任意）、inTheMoreTheBest 何时为真、inWinstreak 的计数口径，均无 NDF 数据。",
+    "5 个 *Evaluable 的运行时求值顺序及是否全部会被调用：TotalXPEvaluator 的求和里没有 WinstreakMultiplierEvaluator/BonusEvaluator 的输出；它们如何加入最终 XP 未知（C++ 另行相乘/相加？）。",
+    "4 个 evaluable 的 EXE helper 是 int（TEvaluableCallHelper<int,0>），但 VictoryLevelXPEvaluator 公式含 float 乘数、GameDuration 走 float 常量、TotalXPEvaluator 也乘 float；是否截断/四舍五入、如何溢出未知。",
+    "两个同名 InGameDurationXP getter (#58 给 VictoryLevel、#63 给 Bonus) 是否被引擎填同一个数值？inGameDurationXP 是不是 GameDurationXPEvaluable 的输出？",
+    "$/GFX/Everything/WargamePlayerXPCalculatorDescriptor 是否就是引擎取用该单例的键（EXPR 存在）；是否还有硬编码类名/其它 ndfbin 的路径引用？本轮只确认 everything.ndfbin 闭包与 EXE。",
+    "Variability 的真实 IMPR 目标是 $/Variability/Fx（不是 System）；Fx 在求值/缓存中起什么作用、是否可有别的值（目标类枚举）未知。",
+    "11 个倍率的 0/负数/NaN/极大值会怎样（除零、整数溢出、结算页显示），以及 XPMultiplierRanked=1.2 是否只在排位生效，未测。",
+    "inPercent 与 inTheMoreTheBest 的玩法语义：是不是在胜负双方之间分配一个奖池（inTheMoreTheBest 选 inPercent 还是 100−inPercent）？社区无此字段级资料。",
+    "把 #50 复制成第二个 top-level 实例或移除它，引擎选哪个/是否报错未知；本类没有 ObjectReference 入口可用来切换。",
+    "是否有其它 ndfbin（UI 层）通过 export path 字符串读该单例：本轮在 VFS 的 UI 相关文件未搜到，但未全量加载 12,093 个 ndfbin 搜字符串。"
+  ],
+  "corrections_to_prior_dossiers": [
+    "TGetFromContext_Bool.json/.md（batch35）与 TGetFromContext_Float/I32/U32/String 深档把 Variability 写成 `TRAN[29] 'System'`（并说 55/55 全 System）。按 E-001 更正：raw 29 是 IMPR[29] → $/Variability/Fx。这 55 个 getter 的 Variability 应读作 Fx，不是 System；‘55/55 同值’仍成立。",
+    "TIntrinsicCall_2Param/_3Param/_1Param/_NParam 旧档把 Intrinsic 数字解释成 ‘EvaluableIntrinsics 枚举内码（推断）’ 并说 ‘不是 TRAN 下标’——结论方向对，但机制应按 E-001 写成：raw 30–38/266–268 是 IMPR slot，解析后路径分别是 $/System/EvaluableIntrinsics/ifte、IntrinsicOperatorMul、…。其数字→语义表（ifte 30、Mul 31、Greater 32、Add 33、Sub 34、Div 35…）与 IMPR 解码完全一致。旧档作为依据的 n.trans[30]=EvaluableIntrinsics 等仍只是错位字符串。",
+    "docs/NDF_DATA_GRAMMAR.md 及 schema_reference 的 `TransTableReference = TRAN 下标` 旧口径：遇到本闭包的 Variability/Intrinsic 时以 IMPR 为准；本类 16 个字段本身没有这一类型。",
+    "TGetFromContext_Bool 的‘exe 12 个 XP 上下文键名与 #50 闭包 12 个不同 getter.Name 逐字一致’复核成立（本档独立重算 12/12，file offset 表见 exe_evidence.context_keys）。"
+  ],
+  "community_notes": [
+    "官方手册 p.4 ‘PROGRESSION IN THE GAME / PLAYER LEVEL’：玩家等级随单人战役进度、多人模式与遭遇战战果增长；没有公式或倍率说明。",
+    "Steam 讨论 ‘Level of player’：多名玩家称玩家等级没有解锁/属性收益；只与‘这是账号 XP’相符，不能证明公式。",
+    "US 本地化有 ‘XP Won Details : %1 pts’、‘Victory level’、‘Win streak’、‘Campaign XP’、‘Multiplayer XP’、‘Ranked XP’、‘Skirmish XP’，与 7 结果档+4 模式档的字段命名高度一致；没有详细的公式/倍率说明。",
+    "web_search 未找到 XPMultiplier*/TModernWarfarePlayerXPCalculatorDescriptor/InTheMoreTheBest 的字段级公开资料；研究主要依据原版 NDF + EXE + 本地化。"
+  ],
+  "reproduction": [
+    "import sys,struct,collections; sys.path.insert(0,'core'); import ndf",
+    "n=ndf.load('data/ndf/everything.ndfbin'); cid=n.classes.index('TModernWarfarePlayerXPCalculatorDescriptor'); L=[o for o in n.objects if o.class_id==cid]; print(cid,[o.id for o in L],L[0].top,L[0].offset)  # 15 [50] True 4669",
+    "pn={p.id:p.name for p in n.properties}; print([(pn[pid],ndf.TYPE_NAMES[v.type],v.value) for pid,v in L[0].props])  # 11 Float32 + 5 OREF -> 51..55",
+    "# inbound/closure: walk OREF/List/MapList/Map over all 126019 objects -> inbound[50]==0; BFS(50)=63 objs/11 classes/86 edges",
+    "# EXPR: off,size=n.section('EXPR'); same ReferenceTree walk -> exp[50]=='$/GFX/Everything/WargamePlayerXPCalculatorDescriptor'",
+    "# IMPR: off,size=n.section('IMPR'); node=(token,slot,count), children at node+12+4k -> imp[29]=='$/Variability/Fx'; imp[30..35]=='$/System/EvaluableIntrinsics/...'",
+    "# EXE: data=open('data/orig/WarGame3.exe.orig','rb').read(); data.find(b'TModernWarfarePlayerXPCalculatorDescriptor') -> 0x15c4a60; xref VA = off+0x400C00 -> 0x19c5660 -> push at 0xcad1f6",
+    "# property registration at VA 0xcb1470: (0x1c, 'XPMultiplierTotalVictory') ... (0x78, 'TotalXPEvaluable'); class object size 0x84 at 0xcad1f1",
+    "# context names: data.find(b'InGameDuration\\0') -> 0x15bbe50 ... InTotalXPMultiplier -> 0x15bbf24; all 12 equal to #50 closure getter.Name distinct set"
+  ],
+  "dossier_author": "deep-playerxpcalc",
+  "updated": "2026-12-22"
+}

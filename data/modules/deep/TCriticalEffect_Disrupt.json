@@ -1,0 +1,390 @@
+{
+  "class": "TCriticalEffect_Disrupt",
+  "title_zh": "致命伤·扰乱 / 直升机尾桨受损（短时失控）",
+  "status": "needs_user",
+  "confidence": "推测",
+  "confidence_note": "数据/结构面确定：唯一实例 #55614、3 个声明属性（Roll 894 / Token 895 / TimeOut 896）全填、唯一入边 #43694.EffectsOnRear[1]、CE #43694 覆盖 262 架直升机（69 个 handler + selector #30794）均为对 data/ndf/everything.ndfbin 的全库回算。EXE 静态面（WarGame3.exe 只读反汇编/交叉引用）也确定：vtable 0x19C1188 的 slot 15 返回效果类型 12，slot 14 返回 TimeOut，slot 11 把目标 TModernWarfareDamageModule 的字节 +0x1D1 置 1，slot 12 清 0；TMouvementHandlerHelicopter slot 31 经 0xCDB080 读该字节并切换移动状态。行为语义（10 秒内“失控、打转”）是强推测：社区 Wargame Fandom 的 Critical Hits 列表（经 zoc issue #233 全文转录）写 'Tail Rotor Hit: Affected helicopter loses control and spins until the timer expires.'，与 Token 'Tail rotor damage' 对应，但没有任何官方/代码级公式，也未启动游戏实测；是否停火、下坠、坠毁均未验证。全部 tests = not_run。",
+  "summary": "直升机专属的“尾桨受损”后向暴击：全库唯一实例 #55614 只挂在 TCriticalEffectModuleDescriptor #43694 CriticalEffectModule_Helico 的 EffectsOnRear[1]，Roll {7:9}、TimeOut 10 秒、Token 'Tail rotor damage'，没有强度字段。社区把该 Token 记为 “Tail Rotor Hit: loses control and spins until the timer expires”。本轮 EXE 静态分析找到了机制：类别枚举=12，Apply 把 TModernWarfareDamageModule 的 +0x1D1 置 1、到期清 0，TMouvementHandlerHelicopter 的移动状态机读它。覆盖全部 262 架直升机，T-34 不在链上。",
+  "what_it_does": "1) 身份与规模：TCriticalEffect_Disrupt 是 375 类中只有 1 个实例的叶子效果类（class_id 150，#55614；声明属性 3 个：Roll 894 / Token 895 / TimeOut 896，3/3 全填；三个都是 Map/Float32/Hash 而非 ObjectReference，0 条出边）。全库 126,019 个对象递归扫描：命中 #55614 的边恰 1 条，即 TCriticalEffectModuleDescriptor #43694（_ShortDatabaseName='CriticalEffectModule_Helico'，ControllerName='CriticalEffectController'）的 EffectsOnRear[1]。\n2) 触发：只在直升机 #43694 的“后方”表。后向暴击按 Roll {7:9} 抽中（同表 #55613 ReduceHelicoManiability {3:6} 是 60s×0.25；#55615 DieDieDie {10:10} 即死；1–2 空档）。若 Roll 是 Bounds {1:10} 的均匀 d10（强推测），后向暴击的条件概率=30%；暴击概率本身不在本类（在弹药→TModernWarfareHitRollRule 等）。\n3) 行为（本轮 EXE 只读静态分析）：TCriticalEffect_Disrupt 的 vtable 0x19C1188 有 17 槽；slot 15（0x5438C0）是 `mov eax,0xC; ret` → 效果类型枚举 12（兄弟类同槽：ReduceSpeed=1、ReduceRotation=2、LimitPrecision=3/4、ReduceHelicoManiability=5、LoseFuel=6、IncreaseFuelConsumption=7、LimitVision=8、ReduceIdentification=9、DisableShoot=10、DisableShootInMotion=11；AddDamages/DieDieDie/RemoveAmmo/EvacuateAirplane=0）。slot 14（0x532910）是 `fld dword ptr [ecx+0x28]; ret` → 返回 TimeOut（10.0）；slot 13（0x57A260）恒 false，表示本类没有 Multiplier 比较。slot 11（0xC5EFF0）是 apply：解析出目标单位的 TModernWarfareDamageModule 实例后，在 0xC5F0AA 执行 `mov byte ptr [eax+0x1D1], 1`；slot 12（0xC59D20）是 remove：在 0xC59DDA 写回 0。TCriticalEffectModuleInstance 的添加路径 0xC50C50 与到期路径 0xC597E0 会调用 slot 12 清基线、再对同类型存活条目调 slot 11 重应用；到期时间 = 当前时间 + slot 14 的 10.0 秒。\n4) 消费端：TMouvementHandlerHelicopter（RTTI vtable 0x19C8C9C）的 slot 31=0xCF55E0 在 0xCF562A 调 helper 0xCDB080；0xCDB080 解析同一伤害模块后，0xCDB0FE 读 [dmg+0x1C7]、0xCDB107 读 [dmg+0x1D1]，两者任一非 0 则 bl=1，随后按 [handler+0x160] 的移动状态（2–11，跳表 0xCDB4C8）切换：状态 2 在 bl=1 时→4；状态 4 在 bl=1 时保持、bl=0 时→2；状态 5 在 bl=1 时保持、bl=0 时→3。helper 0xCF0CD0（被 0xCF28C1/0xCF3270 调用）也在 0xCF18AB 读 [dmg+0x1D1] 选状态。本次 .text 线性反汇编扫描中，显式写 +0x1D1 的指令只有 Disrupt 的这两条；直接读它的除伤害模块的序列化/复制/重置外，是直升机移动状态机（0xCDB080、0xCF0CD0），以及 TModernWarfareDamageModule 的两个虚谓词 slot 22（0xC99B60）与 slot 23（0xC999F0）——两者把 0x1D1 与 0x1C6/0x1C7 一起当作“不可用”旗（slot 23 只在三者全 0 时返回 true）。没有发现直接读它的武器/视野/精度/伤害路径；但其它子系统可能通过那两个虚谓词间接受影响（是否禁射仍须实测）。\n5) 社区对照：Wargame Fandom「Damage」List of Critical Hits（本机 fetch 超时，经搜索摘要与 GitHub ozkriff/zoc issue #233 的 2016-09-05 评论 244720655 全文转录互证）写 'Tail Rotor Hit: Affected helicopter loses control and spins until the timer expires.'，与本类 Token 'Tail rotor damage' 对得上；同列表的 Turbine Hit/Turbine Failure/Ammo Box Hit/Collective Malfunction 也分别对得上同表其它 Token。官方 Damage 页的非穷举列表没有 Tail rotor 这一条。因此最可能的语义是：后方暴击抽中后 10 秒直升机尾桨受损、失控打转、计时结束恢复；“不能开火/下坠/坠毁”没有直接证据，必须实测。",
+  "how_to_use": "【选模板】#55614 是唯一原版模板，只挂在 #43694 CriticalEffectModule_Helico.EffectsOnRear[1]；只在直升机后向表有意义。\n【NDF 级最小改法（只影响一架；例 Unit_AH1E_Cobra #20306）】① clone CE #43694 → CE'；clone #55614 → D'；改 D'.Roll / TimeOut / Token（本类没有强度字段）。把 CE'.EffectsOnRear[1] 的引用换成 D'。要“必触发”的隔离实验：把 CE'.EffectsOnRear 清到只剩 D' 并设 Roll {1:10}；保留另两条 #55613/#55615 时不要盲改重叠。② CriticModule：clone TModuleSelector #30794 → S1'（Default=CE'），把 #20306 的 Modules['CriticModule'] 换成 S1'。③ MouvementHandler：clone handler #43796 → H'（CriticalEffectModule=CE'），clone selector #30897 → S2'（Default=H'），把 #20306 的 Modules['MouvementHandler'] 换成 S2'。④ 运行 check 校验。不要原地改 #43694 / #55614 / #30794 / #43796 / #30897：分别覆盖 262 / 262 / 262 / 11 / 11 个单位（#43694 也服务全部 262 架）。\n【调参】只有 3 个字段：Roll（改抽中区间，保持 1≤lo≤hi≤10 且不撞后表 {3:6} 与 {10:10}）、TimeOut（秒，10→更长/更短；0/负/缺省未知）、Token（纯 UI 文案，可换别的 LocalisationHash）。没有 Multiplier/Damages 等强度字段，无法在 NDF 里调“打转更强/更弱”，只能调时长/触发率/文案。\n【禁用/删除】在克隆 CE 的 EffectsOnRear 中删掉该条（3→2）；不要只把 Roll 改到空档 1–2（那反而变成新的触发区）。若确实要改全部 262 架，才直接在 #43694 上改（并同步 69 个 handler.CriticalEffectModule 与 selector #30794 两路）；一般先克隆。\n【别处】当前 data/editor/project.json 只有 T-34 草稿（92,988 字符，无 43694/55614），要在 /unit 页面编辑得先导入直升机模块；或在 NDF 层按上面克隆。不要把它加到 T-34 的 CE #34437：slot 11 只是写陆上单位的伤害模块字节，直升机移动状态机不会读，预期无可见效果（DR-T6 验证）。\n【永久强化】本类只是受暴击后 10 秒的临时失控；要永久改变直升机机动，改 TMouvementHandlerHelicopterDescriptor（CyclicManoeuvrability / TorqueManoeuvrability 等），不是本类。",
+  "key_fields": [
+    {
+      "name": "Roll",
+      "type": "Map<Int32,Int32>（单对 {lo:hi}，闭区间）",
+      "meaning": "CE 后向效果表的抽签区间：后向暴击后按 Bounds {1:10} 掷数，落入 7–9 就抽中本效果（若为均匀 d10 的强推测）。不是概率小数，也不是权重。类声明 id 894；1/1 填充。",
+      "typical": "唯一值 {7:9}（raw Int32 7 → 9），占 10 个整数中的 3 个；若均匀 d10 则后向暴击条件概率 30%。同一 #43694.EffectsOnRear 还有 {3:6} ReduceHelicoManiability、{10:10} DieDieDie，三者互不重叠；1–2 是空档。schema_reference 的 samples ['None'] 只是 Map 类型的显示方式，不是缺值。",
+      "edit_tip": "保持 1≤lo≤hi≤10 且在 Bounds {1:10} 内。要改宽（如 {1:10}）必须同时处理同表重叠：{3:6}/{10:10} 已被占，重叠是“都生效”还是“择一”未知（CE 档案 CM-T2/T3）。要测“后向暴击必出 Disrupt”，先把克隆 CE 的 EffectsOnRear 清到只剩克隆的 Disrupt，再设 {1:10}；原表别动（#43694 服务 262 架）。"
+    },
+    {
+      "name": "TimeOut",
+      "type": "Float32（秒）",
+      "meaning": "状态持续时间。EXE 中 TCriticalEffect_Disrupt 的 vtable slot 14（0x532910）就是 `fld dword ptr [ecx+0x28]; ret`，返回的正是本字段；TCriticalEffectModuleInstance 把它加到当前时间上排到期，到期调用 slot 12 把 +0x1D1 清 0。所以 10 秒 = 尾桨受损/失控状态的长度，不是触发间隔。",
+      "typical": "唯一值 10.0。全库 133 个 TCriticalEffect_* 里 10 秒的样本之一；同表 #55613 是 60.0、#55615 没有 TimeOut（即死）。",
+      "edit_tip": "直接写秒（Float32）。原版只有 10.0 一个样本；要更久写 20/30，更短 2–5。0、负数、删除 TimeOut 的行为未知（0 可能立刻到期；不要当‘永久’）。计时随引擎时间；暂停/减速/悬停时是否照走未测。"
+    },
+    {
+      "name": "Token",
+      "type": "LocalisationHash",
+      "meaning": "本地化提示文本的哈希，只用于战斗提示/UI：59119659438273 → en 'Tail rotor damage'（fr 'Dégâts rotor queue'，ru 'Повреждение РВ'，tc '尾部螺旋槳受損'）。它不决定行为：行为由 class 的 vtable GetEffectType=12 与 slot 11/12 决定。",
+      "typical": "唯一值 59119659438273。同表/邻条：#55609 'Transaxial hit'、#55610 'Fuel leak'、#55611 'Turbine failure'、#55613 'Collective malfunctioning'、#55615 'Tail rotor destroy'。社区表把本 token 条目叫 'Tail Rotor Hit'。",
+      "edit_tip": "可沿用或换别的已知 hash；删掉是否只丢提示不丢效果未知（本类无缺省样本）。不要用 Token 反推机制；EXE 里与本类相伴的说明字符串只有 'Disrupt.'（0x19C15F8），没有公式。"
+    }
+  ],
+  "distribution": {
+    "objects": 1,
+    "class_id": 150,
+    "prop_ids": {
+      "Roll": 894,
+      "Token": 895,
+      "TimeOut": 896
+    },
+    "by_direction": {
+      "EffectsOnFront": 0,
+      "EffectsOnSides": 0,
+      "EffectsOnRear": 1,
+      "EffectsFromTerrain": 0
+    },
+    "by_ce": {
+      "CriticalEffectModule_Helico": 1
+    },
+    "ce_positions": [
+      {
+        "ce": 43694,
+        "direction": "EffectsOnRear",
+        "index": 1
+      }
+    ],
+    "roll_intervals": [
+      {
+        "lo": 7,
+        "hi": 9,
+        "count": 1
+      }
+    ],
+    "timeout_seconds": {
+      "10.0": 1
+    },
+    "tokens": {
+      "Tail rotor damage": 1
+    },
+    "token_hashes": {
+      "Tail rotor damage": 59119659438273
+    },
+    "unique_parameter_signatures": 1,
+    "units_total": 2204,
+    "units_with_this_effect_ce": 262,
+    "unit_moving_types_covered": {
+      "6": 262
+    },
+    "helicopter_handlers_with_ce": 69,
+    "ce_incoming_edges": 70,
+    "instance_incoming_edges": 1,
+    "t34_in_chain": false
+  },
+  "instances": [
+    {
+      "id": 55614,
+      "class_id": 150,
+      "ce": 43694,
+      "ce_short": "CriticalEffectModule_Helico",
+      "direction": "EffectsOnRear",
+      "index": 1,
+      "roll": [
+        7,
+        9
+      ],
+      "timeout": 10.0,
+      "token": "Tail rotor damage",
+      "token_hash": 59119659438273,
+      "units": 262
+    }
+  ],
+  "coverage": {
+    "units_total": 2204,
+    "units_with_ce_43694": 262,
+    "unit_moving_type_6": 262,
+    "helicopter_handlers": 69,
+    "ce_incoming_edges": 70,
+    "selector_30794_units": 262,
+    "handler_43796_units": 11,
+    "selector_30897_units": 11,
+    "sample_units": [
+      {
+        "id": 20295,
+        "name": "Unit_A109_CM_ITOW_ITA"
+      },
+      {
+        "id": 20304,
+        "name": "Unit_AH1_Cobra"
+      },
+      {
+        "id": 20306,
+        "name": "Unit_AH1E_Cobra"
+      },
+      {
+        "id": 20315,
+        "name": "Unit_AH64_Apache"
+      }
+    ],
+    "sample_chain": "Unit_AH1E_Cobra #20306 → Modules['CriticModule'] → TModuleSelector #30794 → Default #43694；Modules['MouvementHandler'] → TModuleSelector #30897 → Default #43796 (TMouvementHandlerHelicopterDescriptor) → CriticalEffectModule #43694",
+    "ce_distribution_units": {
+      "34437_Chenilles": 774,
+      "34411_ToutTerrain": 436,
+      "34537_Infanterie": 372,
+      "45192_Airplane": 279,
+      "43694_Helico": 262,
+      "35338_Roues": 49,
+      "43401_BoatSmall": 12,
+      "43388_BoatMedium": 10,
+      "43434_BoatHeavy": 10
+    }
+  },
+  "rear_table": [
+    {
+      "index": 0,
+      "id": 55613,
+      "class": "TCriticalEffect_ReduceHelicoManiability",
+      "roll": [
+        3,
+        6
+      ],
+      "timeout": 60.0,
+      "multiplier": 0.25,
+      "token": "Collective malfunctioning",
+      "token_hash": 59119659438218
+    },
+    {
+      "index": 1,
+      "id": 55614,
+      "class": "TCriticalEffect_Disrupt",
+      "roll": [
+        7,
+        9
+      ],
+      "timeout": 10.0,
+      "token": "Tail rotor damage",
+      "token_hash": 59119659438273
+    },
+    {
+      "index": 2,
+      "id": 55615,
+      "class": "TCriticalEffect_DieDieDie",
+      "roll": [
+        10,
+        10
+      ],
+      "timeout": null,
+      "token": "Tail rotor destroy",
+      "token_hash": 59119659438274
+    }
+  ],
+  "relations": {
+    "references": [
+      "（0 条出边）3 个声明属性 Roll (Map<Int32,Int32>)、Token (LocalisationHash)、TimeOut (Float32) 都不是 ObjectReference；对 #55614 递归扫描 0 条指向其它对象的边。"
+    ],
+    "referenced_by": [
+      "TCriticalEffectModuleDescriptor.EffectsOnRear[1] — 唯一直接入边：CE #43694（_ShortDatabaseName='CriticalEffectModule_Helico'，ControllerName='CriticalEffectController'）的 EffectsOnRear = [#55613, #55614, #55615] 的第 2 项（0-based index 1）。全库 126,019 个对象递归扫描 ObjectReference/List/MapList：命中 #55614 的边 1 条；无跨 CE / 跨列表共享，无未用对象。",
+      "间接覆盖：#43694 有 70 条入边 = TModuleSelector #30794.Default（被 262 个 TUniteAuSolDescriptor 的 Modules['CriticModule'] 引用）+ 69 个 TMouvementHandlerHelicopterDescriptor.CriticalEffectModule。逐单位走 CriticModule→selector→Default 与 MouvementHandler→selector→Default→handler.CriticalEffectModule 两条路：262/262 都落到 #43694、0 mismatch；这 262 个单位 UnitMovingType 全 6（全部直升机）。",
+      "运行时（EXE，非 NDF 引用）：TCriticalEffectModuleInstance 的添加路径 0xC50C50 与到期路径 0xC597E0 调用 TCriticalEffect_Disrupt 的 vtable slot 11/12；被写对象是 TModernWarfareDamageModule 实例的字节 +0x1D1；读取方是 TMouvementHandlerHelicopter 的 vtable slot 31 = 0xCF55E0（→ helper 0xCDB080 → 状态机，状态号字段 +0x160）以及 helper 0xCF0CD0。"
+    ],
+    "in_t34": "不在 T-34 链。T-34 #19914 → Modules['CriticModule'] → selector #20888 → TCriticalEffectModuleDescriptor #34437 CriticalEffectModule_Chenilles（774 单位），没有本类；T-34 的 MouvementHandler 是陆地 handler #36088，不读该字节。全库唯一的 #55614 只在直升机 CE #43694 的 EffectsOnRear[1]。把本类硬塞进 T-34 的 CE 只会写它的伤害模块字节 +0x1D1，没有直升机移动状态机消费者，预期无可见效果（DR-T6 未运行）。"
+  },
+  "exe_static": {
+    "binary": "D:/Program Files/Epic Games/WargameRedDragon/WarGame3.exe（30,103,040 B；只读静态扫描/反汇编，未启动游戏）",
+    "note": "地址是该 Build（131544；exe 30,103,040 B）的 VA；换 build 地址会变。",
+    "rtti_name": ".?AVTCriticalEffect_Disrupt@IA@Eugen@@ @0x1EE63EC（re_rtti.txt:8465）",
+    "type_descriptor": "0x1EE63E4",
+    "complete_object_locator": "0x1BC0CB8",
+    "vtable": "0x19C1188（17 个槽，0..16）",
+    "constructor": "0xC57950（alloc 0x30；先置 base vtable 0x19C0E10，再置 0x19C1188；清 [esi+0x28] 等）",
+    "class_registration": "0xC54B10/0xC54B73（push 0x19C15E0 类名、push 0xC57950 构造器）",
+    "strings": {
+      "class_name": "0x19C15E0 'TCriticalEffect_Disrupt'",
+      "editor_description": "0x19C15F8 'Disrupt.'"
+    },
+    "slots": {
+      "slot10": {
+        "addr": "0xC512D0",
+        "role": "添加前检查（TCriticalEffectModuleInstance::Add 以模块+8 为参调用；返回 bool）"
+      },
+      "slot11": {
+        "addr": "0xC5EFF0",
+        "role": "Apply：解析目标单位 TModernWarfareDamageModule 后 `mov byte ptr [eax+0x1D1], 1` @0xC5F0AA"
+      },
+      "slot12": {
+        "addr": "0xC59D20",
+        "role": "Remove/reset：`mov byte ptr [eax+0x1D1], 0` @0xC59DDA"
+      },
+      "slot13": {
+        "addr": "0x57A260",
+        "role": "`xor al,al; ret 4`（本类无 Multiplier 比较）"
+      },
+      "slot14": {
+        "addr": "0x532910",
+        "role": "`fld dword ptr [ecx+0x28]; ret` → 返回 TimeOut（10.0）"
+      },
+      "slot15": {
+        "addr": "0x5438C0",
+        "role": "`mov eax,0xC; ret` → 效果类型枚举 12"
+      }
+    },
+    "effect_type_enum_observed": {
+      "ReduceSpeed": 1,
+      "ReduceRotation": 2,
+      "LimitPrecision": "3/4（按 [this+0x30] 字节分支）",
+      "ReduceHelicoManiability": 5,
+      "LoseFuel": "6 (TimeOut>0 时)",
+      "IncreaseFuelConsumption": 7,
+      "LimitVision": 8,
+      "ReduceIdentification": 9,
+      "DisableShoot": 10,
+      "DisableShootInMotion": 11,
+      "Disrupt": 12,
+      "AddDamages": 0,
+      "DieDieDie": 0,
+      "EvacuateAirplane": 0,
+      "RemoveAmmo": 0
+    },
+    "target_flag": {
+      "object_class": "TModernWarfareDamageModule（runtime instance）",
+      "byte_offset": "+0x1D1",
+      "evidence": "TModernWarfareDamageModule vtable slot 11 = 0xCA4900 的状态复制在 0xCA4C32 逐字节复制 +0x1D1；其序列化器 0xC96650（由 TModernWarfareDamageModule vtable slot 5 / slot 7 的 0xCA2813/0xCA28F3 调用）在 0xC9671E 读 / 写 +0x1D1；本次 .text 线性反汇编扫描中，显式写 +0x1D1 的指令只有 Disrupt 的 0xC5F0AA 与 0xC59DDA。"
+    },
+    "consumer": {
+      "class": "TMouvementHandlerHelicopter",
+      "vtable": "0x19C8C9C（58 方法）",
+      "slot31": "0xCF55E0（在 0xCF562A 调 0xCDB080）",
+      "helper_read": "0xCDB080：0xCDB0FE 读 [dmg+0x1C7]，0xCDB107 读 [dmg+0x1D1]；任一非 0 → bl=1。随后按 [handler+0x160] 状态号（2..11；跳表 0xCDB4C8）切换：状态 2 且 bl=1 → 4；状态 4 且 bl=1 保持 4、bl=0 → 2；状态 5 且 bl=1 保持 5、bl=0 → 3。",
+      "second_read": "0xCF0CD0（被 0xCF28C1、0xCF3270 调用）在 0xCF18AB 读 [dmg+0x1D1] 选状态",
+      "other_reads": "其余读 +0x1D1 的代码是 TModernWarfareDamageModule 的序列化（0xC96650/0xC96xxx）、重置（0xCA1EA0 于 0xCA1EF5）和复制（0xCA4C32）；未发现武器/视野/精度/伤害路径读它。"
+    },
+    "other_reads": "其余读 +0x1D1 的代码是 TModernWarfareDamageModule 的序列化（0xC96650/0xC96xxx）、重置（0xCA1EA0 于 0xCA1EF5）和复制（0xCA4C32）；此外 TModernWarfareDamageModule 的两个虚谓词 vtable slot 22=0xC99B60 与 slot 23=0xC999F0 也读 [dmg+0x1C7]/[dmg+0x1D1]/[dmg+0x1C6]：slot 23 只在三者全为 0 时返回 true；slot 22 在任一非 0 时返回 0。未发现武器/视野/精度/伤害管理器直接读该字节，但其它子系统可能通过这两个虚谓词间接受影响。",
+    "damage_module_predicates": {
+      "slot22": "0xC99B60：0x1c7/0x1d1/0x1c6 任一非 0 → 返回 0；全 0 时再算其它条件",
+      "slot23": "0xC999F0：仅在 [dmg+0x1c7]==0 且 [dmg+0x1d1]==0 且 [dmg+0x1c6]==0 时返回 1",
+      "meaning": "TModernWarfareDamageModule 暴露的‘无禁用旗’谓词，把 Disrupt 的 +0x1D1 与另外两个字节一起判断；其它子系统可经这两个虚方法间接受影响。"
+    }
+  },
+  "pitfalls": [
+    "共享极重：#55614 虽然只有 1 条直接入边，但它所在的 #43694 服务全部 262 架直升机，selector #30794 也服务 262 个单位；要单机改必须 clone #43694 + #55614 + selector #30794，并处理 MouvementHandler 路径（handler #43796 与其 selector #30897 各服务 11 单位）。原地改任何一个会波及大量单位。",
+    "两条入边都要接：262/262 单位的 Modules['CriticModule']（selector #30794→Default #43694）与 Modules['MouvementHandler']→selector→Default→handler.CriticalEffectModule（#43694）指向同一 CE。只 clone CE 并换其中一条，可能“表没换到”或两套效果混用；哪条驱动战斗暴击未证（见 TCriticalEffectModuleDescriptor 的 CM-T1 / TMouvementHandlerHelicopterDescriptor 的 MH-T6）。",
+    "它不是 DisableShoot：同表正面的 #55608 DisableShoot {10:10}/60s/'Fire control malfunctioning' 才是直接停火类；本类 #55614 位于后表，静态证据（slot 11 只写 TModernWarfareDamageModule 的 +0x1D1；直接读它的是 TMouvementHandlerHelicopter 与 TModernWarfareDamageModule 的 slot 22/23 虚谓词）主要支持“影响飞控/移动状态”，没有发现武器管理器直接读它。但没有实测，且 slot 22/23 是通用“不可用”谓词，别仅凭字节读者就断定完全不影响开火，也别用它给单位加“禁射”。",
+    "本类没有强度字段：类只声明 Roll / TimeOut / Token 三个属性（prop id 894–896）。不要写 Multiplier / Damages / LossRatio / Limitation / MaxRange 等别的效果类字段；要调“严重程度”在 NDF 里做不到，只能调 TimeOut（时长）、Roll（触发率）和 Token（文案）。",
+    "只在后向表：全库 1 个实例只在 #43694.EffectsOnRear[1]（后表 3 条：{3:6}、{7:9}、{10:10}；1–2 空）。不要写成“全向”或“任意方向暴击”。同一 Roll 不能与 #55613 {3:6}、#55615 {10:10} 重叠；重叠时是都生效、随机择一还是加权未知。",
+    "唯一实例、无缺省样本：TimeOut 只有 10.0，Roll 只有 {7:9}，Token 只有 59119659438273。0/负/删除 TimeOut 可能立刻结束或行为异常；“改 Roll 到空档就算禁用”是错的——1–2 空档会变成新的触发区。",
+    "布尔状态、非叠加：EXE 里 slot 11 只是把 +0x1D1 置 1，slot 12 置 0；没有乘数也没有层数。重复触发是刷新计时、保持还是无影响未测（添加/到期路径会对同类型存活条目重新调 slot 11）。不要期待 2 次触发变成“更严重的失控”。",
+    "T-34 / 陆地 CE 不适用：全库唯一 #55614 只在直升机 CE #43694；T-34 的 CE #34437（Chenilles）没有它，陆地 handler 也不读 +0x1D1。硬加进 T-34 的 CE 预期只写伤害模块旗子、无可见效果（DR-T6 验证）。T-34 的减速/转向请用 ReduceSpeed / ReduceRotation。",
+    "Token 只是 UI 文案：'Tail rotor damage'（en）/ 'Dégâts rotor queue'（fr）/ 'Повреждение РВ'（ru）/ '尾部螺旋槳受損'（tc）；EXE 里只有类名和 'Disrupt.' 这句说明，没有 'Tail rotor' 文本（含 UTF-16）。'loses control and spins' 的说法来自社区 Fandom 列表（2016 年经 GitHub issue 转录），不是官方 Damage 页（该页根本没有这条）。不要把社区文案当官方公式。",
+    "别把相邻的 #55615 DieDieDie（{10:10}，Token 'Tail rotor destroy'，无 TimeOut）误解成 Disrupt：10 段是直接即死（涡轮损毁/坠毁），7–9 段才是本类 10 秒失控。'Tail rotor damage' 与 'Tail rotor destroy' 只差一个词。",
+    "Roll 的 schema_reference 采样是 'None'，那是 Map 类型的显示方式；回库实值 {7:9}。别被 'None' 误导以为缺失。",
+    "旧计数不可信：archive/shelved/docs/UNIT_PROPERTY_SCHEMA.md:112 写 '561 units'（同表也把 ReduceHelicoManiability/DieDieDie 写 561），本次回库 262；旧 docs/modules/02-defense.md 的置信度 '不确定' 已由本轮 EXE + 社区证据收窄（仍非实测）。",
+    "当前 data/editor/project.json 只有 T-34 草稿（92,988 字符），不含 43694/55614；走 /unit 页面要先导入直升机模块。",
+    "EXE 地址只对当前 build（131544，30,103,040 B）有效；换版本/更新后 vtable 与偏移都可能变。"
+  ],
+  "evidence": [
+    "全库回库（data/ndf/everything.ndfbin，Build 131544，375 类 / 126,019 对象 / 2,204 个 TUniteAuSolDescriptor）：TCriticalEffect_Disrupt class_id 150，唯一实例 #55614；类声明 3 个属性，prop id 894 Roll、895 Token、896 TimeOut；实例 3/3 全填，无 ClassNameForDebug、无未声明属性。与 data/reports/schema_reference.json 的 objects=1 / props=3（fill=1.0，samples None / 10.0 / 'Tail rotor damage'）一致。",
+    "唯一实例 #55614 原值：Roll = Map<Int32,Int32>，items=(Int32 7, Int32 9) → {7:9}；TimeOut = Float32 10.0；Token = LocalisationHash 59119659438273。schema_reference 的 Roll 'None' 只是 Map 的采样显示，不是缺值。本类没有 Multiplier / Damages / LossRatio / Limitation / MaxRange 等任何数值强度字段。",
+    "引用扫描（全 126,019 对象、所有属性递归 ObjectReference / List / MapList）：命中 #55614 的边恰 1 条，来自 TCriticalEffectModuleDescriptor #43694 的 EffectsOnRear（0-based index 1）；#55614 出边 0 条；无未用/跨 CE/跨列表共享。",
+    "CE #43694 全量：_ShortDatabaseName='CriticalEffectModule_Helico'，ControllerName='CriticalEffectController'，EffectsOnFront 4 条 [#55605,#55606,#55607,#55608]，EffectsOnSides 4 条 [#55609,#55610,#55611,#55612]，EffectsOnRear 3 条 [#55613,#55614,#55615]，Bounds {1:10}，TerrainCriticalEffectTimer 5.0，无 EffectsFromTerrain（属性缺省）。后表三条：#55613 ReduceHelicoManiability {3:6}/60s/Multiplier 0.25/Token 59119659438218='Collective malfunctioning'；#55614 Disrupt {7:9}/10s/59119659438273='Tail rotor damage'；#55615 DieDieDie {10:10}/Token 59119659438274='Tail rotor destroy'/无 TimeOut。",
+    "覆盖（逐单位两条路径）：CE #43694 入边 70 条 = TModuleSelector #30794.Default 1 条 + TMouvementHandlerHelicopterDescriptor.CriticalEffectModule 69 条；逐单位 CriticModule→selector→Default 得 262 个 TUniteAuSolDescriptor，MouvementHandler→selector→Default→handler.CriticalEffectModule 也得 262，0 mismatch；262 个 UnitMovingType 全 6（全库 UnitMovingType=6 共 541 = 262 直升机 + 279 固定翼）。CE 分布：Chenilles #34437 774、ToutTerrain #34411 436、Infanterie #34537 372、Airplane #45192 279、Helico #43694 262、Roues #35338 49、BoatSmall #43401 12、BoatMedium #43388 10、BoatHeavy #43434 10，合计 2,204。",
+    "样本链：Unit_AH1E_Cobra #20306 → Modules['CriticModule'] → selector #30794 → Default #43694；Modules['MouvementHandler'] → selector #30897 → Default #43796（TMouvementHandlerHelicopterDescriptor）→ CriticalEffectModule #43694。#30794 服务 262 单位；#30897 与 #43796 各服务 11 单位；另一个例子 Unit_AH1_Cobra #20304 → MH selector #30885 → handler #43784。",
+    "Token 解码（core/schema_audit.py load_dic_index；us/fr/ru/tc 各 325 个 .dic、11,992 条）：59119659438273 → us 'Tail rotor damage'、fr 'Dégâts rotor queue'、ru 'Повреждение РВ'、tc '尾部螺旋槳受損'。",
+    "EXE 字符串（WarGame3.exe 30,103,040 B，只读）：'TCriticalEffect_Disrupt' @0x19C15E0；唯一的编辑器/字段说明是 'Disrupt.' @0x19C15F8；RTTI 名 .?AVTCriticalEffect_Disrupt@IA@Eugen@@ @0x1EE63EC（archive/shelved/reverse_engineering/re_rtti.txt:8465；TD 0x1EE63E4）。RTTI 链：COL 0x1BC0CB8 → vtable 0x19C1188（17 槽）；构造器 0xC57950 分配 0x30 B、置 vtable 0x19C1188、清 [esi+0x28]；类在 0xC54B10 / 0xC54B73 以（类名 0x19C15E0，构造器 0xC57950）注册。",
+    "EXE 效果类型枚举（逐类读 vtable slot 15，offset 0x3C）：Disrupt=0x5438C0 → 'mov eax,0xC; ret' = 12；兄弟值 ReduceSpeed=1、ReduceRotation=2、LimitPrecision=3/4、ReduceHelicoManiability=5、LoseFuel=6、IncreaseFuelConsumption=7、LimitVision=8、ReduceIdentification=9、DisableShoot=10、DisableShootInMotion=11；AddDamages/DieDieDie/RemoveAmmo/EvacuateAirplane=0（非计时）。Disrupt 的 slot 14=0x532910 → 'fld dword ptr [ecx+0x28]; ret' 返回 TimeOut 10.0；slot 13=0x57A260 → 'xor al,al; ret 4'（无 Multiplier 比较）。",
+    "EXE 应用/清除：Disrupt vtable slot 11 = 0xC5EFF0，在 0xC5F0AA 'mov byte ptr [eax+0x1D1], 1'；slot 12 = 0xC59D20，在 0xC59DDA 'mov byte ptr [eax+0x1D1], 0'。目标对象可定为 TModernWarfareDamageModule：0xCA4900（TModernWarfareDamageModule vtable slot 11）在 0xCA4C32 逐字节复制 +0x1D1；其序列化器 0xC96650（由 TModernWarfareDamageModule slot 5 / slot 7 在 0xCA2813/0xCA28F3 调用）也读写 +0x1D1；本次 .text 线性反汇编扫描中，显式写 +0x1D1 的指令只有 Disrupt 这两条。",
+    "EXE 调度：TCriticalEffectModuleInstance（vtable 0x19C1708）的 tick 0xC5F920 → 到期处理 0xC597E0；添加路径 0xC50C50。两条路径都先调 per-effect slot 12（把 +0x1D1 清 0 的基线），再对同类型存活条目调 slot 11（置 1）；类型用 slot 15 的 12 索引，到期时间用 slot 14 的 TimeOut 加当前时间（time 源 [0x202cfac]）安排。",
+    "EXE 消费者：TMouvementHandlerHelicopter（RTTI vtable 0x19C8C9C，58 方法）slot 31=0xCF55E0 在 0xCF562A 调 0xCDB080；0xCDB080 解析单位伤害模块后，在 0xCDB0FE 比 [dmg+0x1C7]、0xCDB107 比 [dmg+0x1D1]，任一非 0 → bl=1；再按 [handler+0x160] 的状态号（2..11，跳表 0xCDB4C8）：状态 2 且 bl=1 → 4；状态 4 且 bl=1 保持 4、bl=0 → 2；状态 5 且 bl=1 保持 5、bl=0 → 3。helper 0xCF0CD0（被 0xCF28C1、0xCF3270 调用）在 0xCF18AB 也读 [dmg+0x1D1] 选状态。其余读取来自伤害模块的序列化/重置/复制，以及 TModernWarfareDamageModule 的两个虚谓词：slot 22=0xC99B60 与 slot 23=0xC999F0 都读 [dmg+0x1C7]/[dmg+0x1D1]/[dmg+0x1C6]，slot 23 在三者全 0 时返回 true（任一非 0 → false），slot 22 任一非 0 → false。未发现武器/视野/精度/伤害管理器直接读该字节；其它子系统可能通过这两个虚谓词间接受影响。",
+    "社区：Wargame Fandom「Damage」List of Critical Hits（本机 fetch 超时，经搜索摘要 + GitHub ozkriff/zoc issue #233 的 2016-09-05 评论 244720655 全文转录互证）: 'Tail Rotor Hit: Affected helicopter loses control and spins until the timer expires.' 同列表的 'Turbine Hit'（减速）、'Turbine Failure'（坠毁）、'Ammo Box Hit'（丢一半弹药）、'Collective Malfunction'（随机变高度）分别对得上同表其它 Token——支持这份列表与本 Build 的对应关系。",
+    "官方 Eugen Damage 页（http://www.wargame-rd.com/en/rd-gameplay-damage.html，本次 fetch）：非穷举列表只有 Stabilizer hit、Fuel leak、Critical hit、Restarting firing computer、Ammunition hit、Faulty optics、Jammed weapon、Crew KO、Turbine hit（减速）、Faulty turbine（坠毁）等，没有 Tail rotor / tail rotor 条目；ResidentMario Wargame Values Manual §6.6 只讲暴击概率（每次命中基础 1%、步兵除外），没有 Tail Rotor 的时长/公式。",
+    "查过但没找到本类专文：WGRD-Mod-Toolkit parameters/units.md 与 movement-sensors.md 无 Critical Effect / Disrupt / Tail rotor 段（movement-sensors 只有 Fuel 的 LossRatio/TimeOut）；rd_mod 只有 DATA_MODEL.md:93 的 CriticModule → TCriticalEffectModuleDescriptor 与 WRECKAGE_CLEARANCE.md:40 一处提到；仓库 docs 中 'Disrupt' 只出现在旧 02-defense / 00-overview / NEEDS_USER / schema 与 deep 档案；EXE 中不存在 'Tail rotor' 文本（含 UTF-16），Token 文案只在 .dic。",
+    "旧档复核：docs/modules/02-defense.md L200–206（1 实例 / #55614 / #43694 / EffectsOnRear / {7:9} / 10s / Tail rotor damage / 262 单位）均为真；旧置信度 '不确定' 与 '可能停火/下坠' 已被本轮 EXE+社区证据收窄成 '直升机移动控制（失控打转）10 秒'，仍未实测。archive/shelved/docs/UNIT_PROPERTY_SCHEMA.md:112 的 '561 units' 是过计数（ReduceHelicoManiability/DieDieDie 同写 561），本轮回库 262；archive/shelved/projects/editor/zh_labels.json:1512 译名 '致命效果干扰'。",
+    "当前 data/editor/project.json（92,988 字符）不含 43694 / 55614 / Disrupt，只有 T-34 草稿；要 /unit 编辑需先导入直升机模块。",
+    "EXE 二进制为 D:/Program Files/Epic Games/WargameRedDragon/WarGame3.exe（30,103,040 B）；本次只做只读十六进制/反汇编/交叉引用扫描，没有改文件、没有运行游戏。"
+  ],
+  "sources": [
+    "docs/modules/DEEP_PLAN.md §2（深度档案字段标准）",
+    "data/reports/schema_reference.json → TCriticalEffect_Disrupt（objects 1；Roll/TimeOut/Token；samples）",
+    "docs/modules/02-defense.md §TCriticalEffect_Disrupt（L200–206）、§TCriticalEffect_ReduceHelicoManiability（L208–214）、§TCriticalEffectModuleDescriptor（L104–110）、§口径与不确定项（L269–274）、D25（L258）",
+    "docs/modules/deep/TCriticalEffectModuleDescriptor.json / .md（#43694 的完整效果表、两条入边、Roll/Bounds、CM-T1）",
+    "docs/modules/deep/TCriticalEffect_ReduceHelicoManiability.json / .md（本轮新出的兄弟档案：同表 {3:6}/60s 与社区 'Collective Malfunction' / 'Tail Rotor Hit' 对照）",
+    "docs/modules/deep/TMouvementHandlerHelicopterDescriptor.json / .md（69 handler / 262 单位、CriticalEffectModule 69/69→#43694、T34 对照）",
+    "docs/modules/deep/TCriticalEffect_ReduceSpeed.json / .md（同族 Multiplier/TimeOut/共享/克隆流程的格式参考）",
+    "docs/modules/00-overview.md §3 与 L95（模块总表；全局不确定项里点名 Disrupt）",
+    "docs/UNIT_AUTHORING_GUIDE.md §3.2 L210（CriticModule → CriticalEffectController）、§3.6 L351（CE 表说明）",
+    "docs/NDF_DATA_GRAMMAR.md §4.2 L265（CriticModule → TCriticalEffectModuleDescriptor）",
+    "docs/UNIT_SCHEMA.md L532（TCriticalEffect_Disrupt | 1 | 3 | Roll, TimeOut, Token）",
+    "archive/shelved/docs/UNIT_PROPERTY_SCHEMA.md:112（旧表写 561 units，已用本轮 262 更正）；archive/shelved/projects/editor/zh_labels.json:1512（译名 '致命效果干扰'）",
+    "archive/shelved/reverse_engineering/re_rtti.txt:8465（.?AVTCriticalEffect_Disrupt@IA@Eugen@@ @0x1EE63EC）；同目录 re_xrefs.pkl（本轮的字符串/数据交叉引用）",
+    "D:/Program Files/Epic Games/WargameRedDragon/WarGame3.exe（30,103,040 B，只读：类名 0x19C15E0、'Disrupt.' 0x19C15F8、TD 0x1EE63E4、COL 0x1BC0CB8、vtable 0x19C1188；vtable slot 10/11/12/13/14/15 = 0xC512D0/0xC5EFF0/0xC59D20/0x57A260/0x532910/0x5438C0；helper 0xCDB080/0xCF0CD0；flag +0x1D1）",
+    "archive/research/WGRD-Mod-Toolkit-src/Mod-SDK-Public/src/content/docs/parameters/movement-sensors.md §Aircraft and helicopters（L19–27；Cyclic=俯仰/周期变距、Torque=偏航响应）与 §Fuel（L41–44；只有 LossRatio/TimeOut 公式）",
+    "archive/research/WGRD-Mod-Toolkit-src/Mod-SDK-Public/src/content/docs/parameters/units.md（查过：本快照无 Critical Effects / Disrupt 段）",
+    "archive/research/rd_mod-src/development/docs/DATA_MODEL.md:93（CriticModule → TCriticalEffectModuleDescriptor，2,204）；WRECKAGE_CLEARANCE.md:40",
+    "GitHub ozkriff/zoc issue #233 评论 244720655：https://github.com/ozkriff/zoc/issues/233#issuecomment-244720655（2016-09-05 全文转录 WGRD Critical Hits，含 'Tail Rotor Hit: Affected helicopter loses control and spins until the timer expires.' 与 Collective Malfunction / Turbine Hit / Turbine Failure / Ammo Box Hit）",
+    "Wargame Fandom「Damage」List of Critical Hits：https://wargame.fandom.com/wiki/Damage （本机 fetch 超时；经搜索摘要与上条 GitHub 转录互证）",
+    "Eugen 官方 Wargame Red Dragon Damage system 页：http://www.wargame-rd.com/en/rd-gameplay-damage.html （非穷举列表；本次 fetch，无 Tail rotor）",
+    "Wargame: Red Dragon Values Manual（ResidentMario/wargame）：https://github.com/ResidentMario/wargame/blob/master/Wargame_Values_Manual.pdf （§6.6 Critical Hits：基础 1%/命中、步兵除外；无本类公式）",
+    "data/ndf/everything.ndfbin + core/ndf.py / core/ndf_explore.py / core/schema_audit.py（load_dic_index）/ core/schema_reference.py（本轮 %TEMP% 只读全库重算：实例、字段、引用、覆盖、Token）",
+    "data/editor/project.json（92,988 字符，仅 T-34 草稿；无 43694/55614）",
+    "搜索关键词（查过、没找到本类专门文档）：TCriticalEffect_Disrupt、DisruptController、Disrupt critical effect、Tail rotor damage、Tail Rotor Hit、Wargame Red Dragon tail rotor、WGRD Disrupt、Wargame Red Dragon critical hits list、红龙 尾桨 暴击 —— 仅得到 Fandom/zoc 的定性一句与通用 critical-hit 说明。"
+  ],
+  "tests": [
+    {
+      "id": "DR-T1-basic-tailrotor-spin-10s",
+      "status": "not_run",
+      "what": "基本定性（替代旧 D25）。复制 Unit_AH1E_Cobra #20306：clone CE #43694→CE'；clone #55614→D'；CE'.EffectsOnRear 清到只剩 D'（移除 #55613/#55615）；D'.Roll 设 {1:10}，TimeOut 保持 10。clone CriticModule selector #30794→S1'（Default=CE'），unit.Modules['CriticModule'] 换 S1'；clone MouvementHandler selector #30897→S2'，clone handler #43796→H'（CriticalEffectModule=CE'），S2'.Default=H'，unit.Modules['MouvementHandler'] 换 S2'。用高射速武器（或以克隆弹药提高暴击率）从正后方打到后向暴击出现 'Tail rotor damage' 后录像 10+ 秒：记高度、偏航/朝向、速度、对玩家指令的响应、能否开火、约 10 秒后是否恢复；原版 #43694 作对照。",
+      "result": "未运行（not_run）。预期：后向暴击 100% 出 'Tail rotor damage'，直升机失控打转约 10 秒并恢复；若完全无反应或变成停火/坠毁，则修正语义。"
+    },
+    {
+      "id": "DR-T2-timeout-boundaries",
+      "status": "not_run",
+      "what": "在 DR-T1 隔离接线上只改 D'.TimeOut：2、30、0、-1、删除 TimeOut 五个臂（Roll {1:10} 固定）。每臂至少触发一次，记录实际失控持续秒数、是否瞬间恢复、是否永久不恢复/报错；再加 30 秒臂观察暂停、悬停、静止时计时是否照走。",
+      "result": "未运行（not_run）。预期：时长≈TimeOut 秒；0/负值可能立刻或异常，删字段可能为 0 或默认；全部需实测。"
+    },
+    {
+      "id": "DR-T3-what-is-lost-axes-fire-altitude",
+      "status": "not_run",
+      "what": "DR-T1 触发一次后分项记录：分别在悬停、巡航、高速状态各触发一次；10 秒内偏航角速度/方向舵响应、俯仰/滚转/高度/垂直速度、速度、对移动/待机/攻击指令的响应、主炮/机炮/火箭/导弹能否发射、瞄准是否仍跟随、是否掉血/坠地/坠毁；未中暴击的同操作作对照。目标是把 '失控打转' 与 '停火'、'下坠' 分开。",
+      "result": "未运行（not_run）。预期（社区+静态）：主要症状是操控失效并旋转；武器系统没有直接禁用路径，但旋转可能让瞄准不可用；是否丢高度/坠毁待实测。"
+    },
+    {
+      "id": "DR-T4-roll-frequency-gap",
+      "status": "not_run",
+      "what": "用原版后表（{3:6} #55613、{7:9} #55614、{10:10} #55615、1–2 空）克隆 CE'，统计 ≥30 次后向暴击：'Tail rotor damage' 出现比例是否 ≈3/10、1–2 是否什么也没有。再 A 臂只留 D' 且 Roll {7:9}（其他空）、B 臂 {1:10}，各 ≥30 次；验证 Roll=闭区间均匀 d10 的假说。",
+      "result": "未运行（not_run）。预期：原表约 30%；隔离 {7:9} 约 30%；{1:10}≈100%；1–2 无提示。若不符，修正 Roll 语义。"
+    },
+    {
+      "id": "DR-T5-repeat-refresh-stack",
+      "status": "not_run",
+      "what": "DR-T1 隔离 CE（只留 D'），TimeOut=10、Roll {1:10}。第一次触发后约 3 秒再触发一次（同样后向暴击）：持续总时长是约 10 秒（不刷新）、约 13 秒（刷新计时），还是其它；连续触发多次观察是否只是布尔旗保持 1。可再加 TimeOut 不同的第二份 Disrupt（例如 5s 与 15s）看谁决定。",
+      "result": "未运行（not_run）。预期（静态）：+0x1D1 是布尔字节，无 Multiplier 可叠加；但添加/到期路径会 slot12→slot11 重应用，可能是刷新/延长，需实测。"
+    },
+    {
+      "id": "DR-T6-cross-class-t34-inert",
+      "status": "not_run",
+      "what": "复制 Unit_T34_85M #19914；clone CE #34437→CE'，clone #55614→D' 加入 CE'.EffectsOnRear（先清空后表后只留 D'，Roll {1:10}）；两条入边接 CE'（clone selector #20888→S'，改 unit.Modules['CriticModule']；clone #36088→H' 且 H'.CriticalEffectModule=CE'，clone #22640→S2'，改 unit.Modules['MouvementHandler']）。改弹药提高暴击率，从后方打机炮直到暴击，看是否出现 'Tail rotor damage'、T-34 是否出现任何动作/减速/停火/报错；原版对照。",
+      "result": "未运行（not_run）。预期：可能出现提示，但陆地 handler 不读 +0x1D1，T-34 行为不变；若异常/崩溃，说明陆上还有未知消费者。"
+    },
+    {
+      "id": "DR-T7-direction-placement",
+      "status": "not_run",
+      "what": "验证 '后向' 只是表位置：在 DR-T1 克隆 CE' 中把 D' 分别只放进 EffectsOnFront 或 EffectsOnSides（后表清空），Roll {1:10}；从对应方向（前/侧）打暴击，看是否出现同样的失控打转；再放入 EffectsFromTerrain（#43694 原版缺省此属性）看地形能否触发。",
+      "result": "未运行（not_run）。预期：放在哪个方向表就由哪个方向触发（slot 11 只写伤害模块字节，不读方向）；地形表可能需地形概率/timer，未见原版样本。"
+    }
+  ],
+  "open_questions": [
+    "10 秒内到底发生什么：旋转的轴/角速度、是否丢高度、能否被操控、计时到期后是否立即恢复，还是已经坠毁/掉血。社区说 'loses control and spins until the timer expires'，但没有细节；需 DR-T1/DR-T3。",
+    "它是否直接禁用开火？直接读 +0x1D1 的是直升机移动状态机与 TModernWarfareDamageModule 的 slot 22/23 虚谓词（slot 23 只在 +0x1C6/+0x1C7/+0x1D1 全 0 时返回 true）；没有发现武器管理器直接读它。按此推断不直接停火，但旋转或那两个谓词的间接调用方可能让瞄准/射击受阻。需 DR-T3 验证。",
+    "TMouvementHandlerHelicopter 的移动状态号 2..11（尤其 4、5）各代表什么？bl=1 会强制 2→4、保持 4/5、4 在 bl=0 时才回 2；但没有状态名的 RTTI/字符串，无法从静态确定 4 是 '打转'、'受惊' 还是 '失控下降'。",
+    "与 +0x1D1 做 OR 的另一个伤害模块字节 +0x1C7 是什么？它由 TModernWarfareDamageModule 的 0xCA2F60 设置；是否也是另一个 critical effect / 眩晕，会不会与本类共享同一状态切换未知。",
+    "重复触发：+0x1D1 是布尔旗，无层数/倍率；但 TCriticalEffectModuleInstance 在添加和到期时会对同类型条目重新调用 slot 11（置 1）。第二次暴击是刷新 10 秒、延长、还是无影响？多份 Disrupt 同时存在会怎样？需 DR-T5。",
+    "TimeOut 边界与时钟：0、负数、缺省时是立刻恢复、永久保持还是报错；暂停/悬停/低速时是否照走；死亡/离场/跳伞后旗子是否清掉。原版只有 10.0 样本。",
+    "本类能否应用到非直升机（T-34/飞机/船）？slot 10/11 的查表看起来是通用‘单位伤害模块’解析（含 262 架直升机的同一表），因此可能在任何 CE 上把 +0x1D1 置 1；但只有 TMouvementHandlerHelicopter 读它。DR-T6 验证是否无可见效果。",
+    "Roll 语义：所有 CE 的 Roll 都是 1–10 的 {lo:hi}、Bounds 也是 {1:10}，但均匀 d10 / 闭区间 / 空洞=无效果 / 重叠=都生效还是择一都未实测；本类 {7:9} 的 30% 只是条件读法。",
+    "两条入边谁驱动受击暴击：262/262 单位 CriticModule→#30794→#43694 与 69 个 handler.CriticalEffectModule→#43694 都指向同一 CE；只改一条会怎样？（沿 CM-T1/MH-T6，未运行）。",
+    "'Disrupt' 的命名：EXE 只有类名与 'Disrupt.'，没有任何机制说明；Token 叫 'Tail rotor damage'。是否来自旧版/AirLand Battle 的占位名、或引擎里另有 generic disrupt 语义，没有版本史可查。",
+    "此 build（131544）的 EXE 反汇编结论是否能泛化到别的版本：vtable/地址随 build 改变；行为是否改过未知。",
+    "flag 是否为瞬时布尔（在 10 秒结束后必须清 0）以及在伤害模块的 save/load、copy 状态时是否被正确复制；旧函数 0xCA1EA0 在 0xCA1EF5 清旗、0xCA4C32 复制 +0x1D1，但实际存读档未测。"
+  ],
+  "dossier_author": "deep-disrupt",
+  "updated": "2026-12-21"
+}

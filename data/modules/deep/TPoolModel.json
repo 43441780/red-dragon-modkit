@@ -1,0 +1,7538 @@
+{
+  "class": "TPoolModel",
+  "title_zh": "AI 生产池模型（战略 AI 宏动作的兵种池容器）",
+  "status": "needs_user",
+  "confidence": "推测",
+  "confidence_note": "结构面全部确定（2026-12-21 对 data/ndf/everything.ndfbin 只读全量重算）：class idx 346、84 实例、2 个声明属性、84/84 顶层且有唯一 EXPR 导出名、ModelList 335 条→335 个 TPoolElement（各 1 父）、入边 356=249 宏+107 wrapper、覆盖 78/84、6 个全无入边、PoolType 仅 28 个写 2/56 缺、T-34 闭包 0 命中、EXE 属性注册 VA 0x1074480。运行时语义（PoolType=2 的确切枚举名/是否硬门控、ModelList 与 PoolModelList 的顺序、多个池如何合并、wrapper 被谁读、未引用池是否死数据）没有函数级跟踪、未启动游戏，只能从字段名、引用图、EXPR 命名和统计推测，因此整体置信度记「推测」、status=needs_test。",
+  "summary": "TPoolModel 是战略 AI 宏动作引用的「兵种池容器」：84 个池，每个池的 ModelList 挂 1–11 个 TPoolElement（共 335 个，每个元素恰 1 个父池），PoolType 只在 28 个海上池写 2；它不引用任何具体单位，也没有 ControllerName/数值字段，不是单位模块——T-34 的 295 对象闭包里 0 命中。",
+  "what_it_does": "它处于 IAStrat（战略 AI）数据链中：TSequenceGeneratorDescriptor_Wargame.GeneratorList → TMacroActionDescriptor_*.PoolModelList → TPoolModel → ModelList → TPoolElement（TypePriority/Price/Nb/Required/FixedNb/TransportTypePriority）→ 与 TIAStratModuleDescriptor.TypeForPoolSelection 共用 TEnumUnitTypeForPool 的 0 基索引。数据面：84 个池中 67 个被 108 个宏的 249 条 PoolModelList 引用（52 种 tuple），78 个被 62 个 TEugBListPBaseClass wrapper 的 107 条 Value 引用，6 个池完全没人引用。推断的引擎用途（无源码/未实测）：AI 执行一个宏动作（Attack/Capture/Defense/AirStrike/Deploy/Supply/Harass/Reco）时，把该宏 PoolModelList 中每个池的 ModelList 当作要凑的兵种成分表——每个元素给类型优先级、价格档、件数、必选/固定数量和运输偏好，AI 再按其 deck 的 TIAStrat 分类选单位（可能凑「陆上池 + 海上池」两份）。PoolType=2 的 28 个池几乎全是 Marine/海军池（26/28 导出名含 Marine；其 91 个元素 TypePriority 共 179 次出现中 174 次=97.2% 是舰船类枚举），并与缺省池成对出现在 Attack/Defense/Capture/Supply/Deploy 的 PoolModelList 里（如 [120565 defense_blindee, 120566 Defense_Marine]）。本类自身没有数值逻辑，所有槽位语义都委托给 TPoolElement。",
+  "how_to_use": "① 定位：本类没有 ClassNameForDebug/_ShortDatabaseName/普通字符串名，但 84/84 都有唯一 EXPR 导出名 $/GFX/Everything/PoolModel_*（82 个 PoolModel_ 前缀 + 2 个 PoolModelList_ 前缀；如 #120565 → PoolModel_defense_blindee，#120638 → PoolModelList_Raid_defensecote_2KW1），可用导出名认池；实际改数据按对象 id。不要按 id 连续遍历（84 个 id 在 120563–121275 只有 39 段、缺 629 个 id，中间夹着 TPoolElement/宏/generator），要按 class_id=346 过滤。它不是单位模块，/unit 从 T-34 进不到（T-34 闭包 295 对象 0 个 TPoolModel；data/editor/project.json 里 0 命中），要改只能走表编辑器/NDF 脚本。\n② 先读入边再决定克隆层级。池内改：克隆 TPoolModel；若要改 ModelList 里的槽位字段，还要克隆对应 TPoolElement（每个元素只有 1 个父）。只让个别宏用新池：把该宏 PoolModelList 的那一项换成新池——但宏对象本身也可能被多个 generator 共用（108 个带池宏里 53 个被 >1 generator 引用，例如 #120346 AirStrike 被 66 个、#120345 Attack 30 个、#120584 AirStrike 31 个、#120313 Attack 10 个），要隔离到单个策略还得继续克隆宏/generator/strategy。各池的共用清单见 pool_models[*].macro_refs / wrapper_refs。\n③ 编辑 ModelList：有序 List<ObjectReference→TPoolElement>，84 个池全部非空，1–11 项，无重复 id，无空表；增删槽位 = 增删这个内联列表项，ObjectReference 的第二个 u32 必须是目标 class index 350。原版 84 个池全部是 TOPO 顶层对象，335 个 TPoolElement 全部不是顶层。想只改顺序/只加新元素时先克隆；不要不测就重排（TPM-T2）。元素各字段怎么填见 docs/modules/deep/TPoolElement.md 与本类 JSON 的 pool_models[*].elements 指向。\n④ PoolType：只有 28 个池写 2，其余 56 个缺。典型用法是「陆池 + 海池」成对：Attack 主 tuple [120565 defense_blindee, 120566 Defense_Marine]、Capture 主 tuple [120563,120564]、Supply [120567,120568]、Deploy [120575,120576]。新海池照有 2 的 donor 写 2（如 #120591 Attaque_Marine、#120573 NeutralCaptureMarine）；陆/通用池原样省略。显式写 0/1、把 2 改 1 或写别的值均未验证（TPM-T1）。别把它和 TMacroActionDescriptor_*.PoolType 混：同名但不同字段（值 1/11–13/31–34/61/81–82；那 39 个有值的宏全部没有 PoolModelList，两种值从未同时出现）。\n⑤ 模板：陆战主池 #120586–120590 ATK01–ATK05（各 15 宏，配 #120591 海攻池，合起来 13 个宏共享）；主防御 #120565/#120566（11 宏）；主补给 #120567/#120568；空袭 #120722 NeutralAirstrike、#120653 DefAirstrike、#120592 ATKAirstrike；Capture #120563/#120564。完整的 84 行见附录 A，52 种宏 tuple 见 JSON 的 tuples。\n⑥ 改前确认可达：6 个池完全无入边（120967、121197、121228、121256、121259、121268，共 34 个元素；17 个宏未用池合计 72 个元素），17 个池没被任何宏直接引用（11 个只被 wrapper 包 + 6 个全无入边），3 个被宏引用的池其宏都不在 generator 里（120976、120978、121275）；108 个带池宏中 22 个没被任何 generator 引用。改这些可能看不到效果。改后至少固定种子 AI 对 AI ≥3 局看采购。实验规格见 tests（TPM-T1..T8，均 not_run）。",
+  "key_fields": [
+    {
+      "name": "ModelList",
+      "type": "List<ObjectReference→TPoolElement>",
+      "prop_id": 1892,
+      "ndf_type": "List (0x11) of ObjectReference (0xBBBBBBBB；target class index 350)",
+      "used": 84,
+      "total": 84,
+      "fill": 1.0,
+      "meaning": "池的槽位表：按顺序列出该池的 TPoolElement 子槽。每个元素才带 TypePriority（0 基 TEnumUnitTypeForPool 索引的有序类型表）、Price/Nb/Required/FixedNb/TransportTypePriority；本类没有别的单位/数值字段，因此池的全部行为都通过这个列表转给元素。",
+      "typical": "84/84 有；长度 1–11（1:17, 2:17, 3:13, 4:2, 5:8, 6:9, 7:7, 8:8, 9:1, 10:1, 11:1），平均 3.99、中位 3；335 条引用 → 335 个不同 TPoolElement，无重复、无空表，每元素恰 1 个父。最长 11：#120623 PoolModel_ATK01_2KW；主攻 #120586=8、#120565=6、#120566=7、#120722=2。",
+      "edit_tip": "增/删项就直接改内联列表；每项 (id,350) 的 class index 不能写错。先克隆池（要改元素字段再克隆 TPoolElement）并把目标宏 PoolModelList 的对应项换新 id。原版无重复、无空表、顺序未被证实有语义（TPM-T2 未跑）；不要把原版列表当无序集合/排序。84/84 池为 TOPO 顶层，元素 0/335 为顶层。"
+    },
+    {
+      "name": "PoolType",
+      "type": "Int32（枚举风格，EXE 以 enum 字段注册；NDF 实存 T_INT32）",
+      "prop_id": 1893,
+      "ndf_type": "Int32 (0x02)",
+      "used": 28,
+      "total": 84,
+      "fill": 0.333,
+      "meaning": "池的分类标签；全库只有一个值 2，56 个池完全不写。三条证据指向「海上（Marine/naval）池」：28 个中 26 个导出名含 Marine；PoolType=2 的 91 个元素的 TypePriority 共 179 次出现里 174 次（97.2%）是舰船类枚举（FlagShip/EscortBoat/…），而缺省池只有 80/1380（5.8%）；它们总和对应陆池成对出现在宏 PoolModelList（[120565 陆上防御, 120566 Defense_Marine] 等）。不是硬性「只准海军」过滤器（见 pitfalls）。",
+      "typical": "仅 2（28/84；120564,120566,120568,120573,120576,120591,120596,120599,120603,120611,120612,120614,120628,120638,120666,120667,120668,120827,120828,120829,120830,120906,121214,121228,121239,121253,121268,121275）；56/84 缺省。2 池 91 元素（均值 3.25；长度 1:9,2:2,3:9,4:2,6:1,7:3,8:2），83 条宏引用+40 条 wrapper 引用，22/28 个经 generator 可达，5 个宏未用、2 个完全无入边。",
+      "edit_tip": "需要「海池」时照有值的 donor 写 2（如 120591 Attaque_Marine、120573 NeutralCaptureMarine、120566 Defense_Marine）；陆/通用池不要写。缺省语义（推测 0/陆/通用）、1 的含义、PoolType 是否影响选择/地图过滤全未证（TPM-T1）。不能因为缺省就断定「非海」：120615 Reco_Marine_Skirmish 与 120907 Airstrike_Marine_Skirmish 都含 Marine 名但没写。别与 TMacroActionDescriptor_*.PoolType 混。"
+    }
+  ],
+  "relations": {
+    "references": [
+      "TPoolElement"
+    ],
+    "references_detail": "唯一出边：ModelList → 335 条 ObjectReference，全部指向 class index 350 的 TPoolElement；84/84 个池都至少 1 项，335 个目标互不重复（=全库 335 个 TPoolElement 全覆盖），每个 TPoolElement 入度恰为 1。递归扫描全库 126,019 个对象 / 385,812 条 ObjectReference 后，TPoolModel 的其它出边为 0（无字符串、无单位引用）。",
+    "referenced_by": [
+      "TMacroActionDescriptor_Attack.PoolModelList — 107 条（29 个宏、26 池、14 种 tuple、列表长度 1/2/4/6）",
+      "TMacroActionDescriptor_Capture.PoolModelList — 55 条（33 宏、17 池、16 tuple）",
+      "TMacroActionDescriptor_Defense.PoolModelList — 29 条（12 宏、14 池、5 tuple）",
+      "TMacroActionDescriptor_AirStrike.PoolModelList — 20 条（14 宏、9 池、10 tuple）",
+      "TMacroActionDescriptor_Deploy.PoolModelList — 15 条（10 宏、9 池、6 tuple）",
+      "TMacroActionDescriptor_Supply.PoolModelList — 12 条（6 宏、7 池、6 tuple）",
+      "TMacroActionDescriptor_Harass.PoolModelList — 6 条（1 宏、6 池、1 tuple）",
+      "TMacroActionDescriptor_Reco.PoolModelList — 5 条（3 宏、4 池、3 tuple）",
+      "TEugBListPBaseClass.Value — 107 条（62 个 wrapper、78 个不同池；60 种 tuple，包含全部 52 种宏 tuple + 8 种额外 tuple）"
+    ],
+    "chain": "TSequenceGeneratorDescriptor_Wargame.GeneratorList（152 个 generator、1,054 条 → 163 个不同宏）→ TMacroActionDescriptor_*.PoolModelList（193 个宏里 108 个有池、249 条 → 67 池/52 tuple）→ TPoolModel（84）→ TPoolElement（335）→ 整数索引对齐 TEnumUnitTypeForPool(#125806, 70 项) 与 TIAStratModuleDescriptor.TypeForPoolSelection（78 个描述符）。",
+    "in_t34": "Unit_T34_85M #19914 的 ObjectReference 闭包 = 295 个对象 / 107 个类（含 selector #21184 与 TIAStratModuleDescriptor #34723），其中 TPoolModel=0、TPoolElement=0。T-34 与本类无直接引用边，只通过整数语义间接相关：TIAStrat #34723.TypeForPoolSelection=21（TEnumUnitTypeForPool[21]=CavTank）；全库 28 个 TPoolElement 的 TypePriority 含 21（分布在 21 个池；其中 22 个元素的父池被宏使用，例：主攻 #120565 的 #120692 第 4 位；#120590 的 #120753 第 1 位）。改 21 影响 CavTank 类 26 个单位，不是只改 T-34；详见 TPoolElement 深档。",
+    "breakdown": {
+      "class_index": 346,
+      "prop_ids": [
+        1892,
+        1893
+      ],
+      "instances": 84,
+      "top_level": 84,
+      "expr_exports": 84,
+      "id_min": 120563,
+      "id_max": 121275,
+      "id_runs": 39,
+      "missing_ids_in_span": 629,
+      "model_list_refs": 335,
+      "distinct_elements": 335,
+      "elements_total": 335,
+      "elements_with_exactly_one_parent": 335,
+      "element_count_hist": {
+        "1": 17,
+        "2": 17,
+        "3": 13,
+        "4": 2,
+        "5": 8,
+        "6": 9,
+        "7": 7,
+        "8": 8,
+        "9": 1,
+        "10": 1,
+        "11": 1
+      },
+      "pooltype_2": 28,
+      "pooltype_missing": 56,
+      "pooltype2_elements": 91,
+      "macro_objects_total": 193,
+      "macro_classes_total": 10,
+      "macro_objects_with_pools": 108,
+      "poolmodellist_refs": 249,
+      "macro_distinct_pools": 67,
+      "macro_distinct_tuples": 52,
+      "macro_tuple_len_hist": {
+        "1": 41,
+        "2": 44,
+        "3": 2,
+        "4": 6,
+        "6": 15
+      },
+      "wrapper_objects": 62,
+      "wrapper_value_refs": 107,
+      "wrapper_distinct_pools": 78,
+      "wrapper_distinct_tuples": 60,
+      "wrapper_tuple_len_hist": {
+        "1": 33,
+        "2": 22,
+        "3": 2,
+        "4": 3,
+        "6": 2
+      },
+      "union_pools": 78,
+      "never_referenced_pools": [
+        120967,
+        121197,
+        121228,
+        121256,
+        121259,
+        121268
+      ],
+      "macro_unused_pools": [
+        120967,
+        121191,
+        121194,
+        121197,
+        121208,
+        121214,
+        121218,
+        121222,
+        121228,
+        121232,
+        121239,
+        121248,
+        121251,
+        121253,
+        121256,
+        121259,
+        121268
+      ],
+      "wrapper_only_pools": [
+        121191,
+        121194,
+        121208,
+        121214,
+        121218,
+        121222,
+        121232,
+        121239,
+        121248,
+        121251,
+        121253
+      ],
+      "generator_objects": 152,
+      "generatorlist_refs": 1054,
+      "generator_distinct_macros": 163,
+      "pool_macros_in_generator": 86,
+      "pool_macros_not_in_generator": 22,
+      "pools_generator_reachable": 64,
+      "pools_macro_but_not_generator": [
+        120976,
+        120978,
+        121275
+      ],
+      "generators_with_pool_macro": 141,
+      "pool_macros_shared_by_multiple_generators": 53,
+      "t34_closure_objects": 295,
+      "t34_closure_classes": 107,
+      "t34_pools": 0,
+      "t34_elements": 0,
+      "pool_content_signatures": 71,
+      "content_duplicate_groups": 10,
+      "pools_in_duplicate_groups": 23,
+      "redundant_pool_copies": 13,
+      "sum_price_x_nb_min": 30,
+      "sum_price_x_nb_max": 2010,
+      "sum_price_x_nb_median": 325
+    }
+  },
+  "pitfalls": [
+    "不是单位模块：没有 ControllerName、没有 _ShortDatabaseName/ClassNameForDebug、没有字符串，也没有任何单位/descriptor 引用它能从 Modules 走进；T-34 闭包 295 对象里 0 个本类、0 个 TPoolElement；data/editor/project.json 也 0 命中。只能在 AI 宏的 PoolModelList 或 TEugB wrapper 的 Value 里碰到它，/unit 单位页当前操作不到它——改它要走表编辑器/NDF 脚本。",
+    "池共享极重：单个池最多被 15 个宏引用（#120586–120590 各 15；#120591 13；#120565/#120566 各 11；#120573 9）。原地改池（或改其元素）会同时改所有引用它的宏；只针对一个宏时必须先克隆 TPoolModel（需要改元素字段再克隆元素），再把该宏 PoolModelList 的那项换成新池 id，不要动原池。",
+    "克隆到池一级还不够：108 个带池宏里 53 个被 >1 个 generator 引用（#120346 被 66 个 generator、#120345 30、#120584 31、#120313 10、#120323 7）。改宏的 PoolModelList 会波及其所有 generator/策略。要隔离到单个策略，得继续克隆宏、TSequenceGeneratorDescriptor_Wargame 乃至 TIAGeneralStrategy；每层都存在共享。",
+    "同名 PoolType 是两个完全不同的字段：TPoolModel.PoolType 只有 2（28 个，偏海）；TMacroActionDescriptor_*.PoolType 出现在 Capture(14: 31–34)、Attack(12: 11–13)、Defense(6: 11–13)、Deploy(3:1)、Supply(2:61)、AirStrike(2:81–82) 共 39 个宏上。39 个有该字段的宏全部没有 PoolModelList，两种值从未同时出现——别把 1/11–13/31–34/61/81–82 往 TPoolModel.PoolType 里填。",
+    "PoolType=2 只是近似「海军池」，不是硬过滤：91 个 PoolType=2 元素的 TypePriority 里有 4 个元素含 ATG_AAhe（120762、120783、120904、121247）、120905 含 Supply；2 个名字带 Marine 的池没有写 2（120615 Reco_Marine_Skirmish、120907 Airstrike_Marine_Skirmish）；2 个写了 2 的池名不带 Marine（120638 Raid_defensecote_2KW1、120827 attaque_Attaque_fat_2KW1，但内容全是舰船）；缺省池里也能出现 GUN_ship。全库只见过 2 和缺省，0/1/3 都未观测。",
+    "先确认可达再改：6 个池完全无入边（120967、121197、121228、121256、121259、121268，共 34 个元素；17 个宏未用池合计 72 个元素）；17 个池没有宏直接引用（上列 6 个 + 只被 wrapper 包的 121191、121194、121208、121214、121218、121222、121232、121239、121248、121251、121253）；3 个被宏引用的池（120976、120978、121275）其宏不在任何 generator 的 GeneratorList 里；108 个带池宏里 22 个没被任何 generator 引用。改到这些池/宏可能完全看不出效果。",
+    "wrapper 不是宏的列表：62 个 TEugBListPBaseClass 顶层列表（Value 共 107 条→78 个池）和宏的宏内联 PoolModelList 没有字段边。wrapper 的 60 种 tuple 里包含全部 52 种宏 tuple，另有 8 种 _2KW 额外 tuple；62 个 wrapper 自身入边为 0。不要认为改 wrapper（如 #125957 PoolModelList_AirStrikeNeut）就会改 AI；它可能是按 EXPR 名查的默认值/注册表，是否被读未知。",
+    "“没有名字”只指没有普通字符串：84/84 个 TPoolModel 都有唯一 EXPR 导出路径 $/GFX/Everything/PoolModel_*（82 个 PoolModel_，2 个 PoolModelList_：#120638、#120827）；EXPR 树 15,874 条路径无一重复。在 UI/脚本里可用导出名末段认池，但不要把它当字段；TPoolElement 是 0 导出。两个 TPoolModel 的导出名以 PoolModelList_ 开头、另有 59 个 wrapper 也以 PoolModelList_ 开头——只是名字，不是同一类对象。",
+    "TPoolModel 的 84 个 id 不连续：120563–121275，中间 629 个 id 属于别的类（TPoolElement 335、宏、generator、condition、transition 等），只有 39 段连续。绝不要按 id 范围遍历或假设池相邻；一律按 class_id=346 过滤。找元素也是按 class index 350，不是按 id 邻接。",
+    "ModelList 虽是有序 list，但是否「有玩法语义的顺序」未测（TPM-T2）：不要把它当权重排序随意重排。原版 84 个池的 ModelList 没有重复项、没有空表；增删项/空表/重复项是否可加载未测（TPM-T6）。另外它和 TPoolElement.TypePriority 的「顺序=优先」是两码事。",
+    "元素不共享、池共享：335 条 ModelList 引用 → 335 个互不相同的 TPoolElement，每个元素只有 1 个父。克隆池时若沿用原元素的 ref，池是新的但元素仍是同一个（共享）；要独占改元素就同时克隆元素。把元素从 ModelList 移除并不会删除元素对象（会成为无入边孤儿）；把同一元素同时插进两个池会破坏「1 父」。",
+    "TOPO：84/84 个 TPoolModel 都是顶层对象（top-level），335/335 个 TPoolElement 都不是；193 个宏中 179 个是顶层，但 108 个带池宏全是顶层。用仓库 clone 工具时注意新元素不要被放进 TOPO；克隆的 TPoolModel 目前怎么拿到 EXPR 名没有现成工具（克隆不会自动有导出名）；没有 EXPR 名的池是否可用未测（TPM-T8）。",
+    "大量内容副本：84 个池按「元素顺序+六字段」签名只有 71 种（13 个冗余副本、10 个重复组、23 个池参与）。例：[120567 NeutralSupply, 120602 NeutralSupply_T_BvD, 120976 DefSupply, 121251 NeutralSupply_T_2KW] 4 个完全相同；[120568,120603,121253] 3 个；[120596,121239]、[120600,121208]、[120601,121248]、[120626,120805]、[120627,120629]、[120800,121222]、[121191,121194]、[121228,121268] 各 2 个。改了其中一个不影响别的；选模板时可互相当 donor。",
+    "Σ Price×Nb 不是 TPoolModel 的字段：只是逐池对元素求和（30..2010，中位 325；#120565=625、#120566=1180、#120586=680、#120590=875、#120591=1180、#120967=2010、#120623=1050）。它在数据上像「池值」（#120521 Capture 的 PoolModelList=[120661]，其 CaptureMinPoolValue=100.0，#120661 的 ΣPrice×Nb=100），但没有字段声明也没有代码证明。",
+    "别混淆「84 个池、335 个元素、249 条宏引用、107 条 wrapper 引用、356 条总入边、67 个宏用池、78 个 wrapper 覆盖池、52 种宏 tuple、60 种 wrapper tuple、152 个 generator、1054 条 GeneratorList 引用、163 个被引用宏、86/108 个带池宏在 generator 里」这些数。常见错法：把 249 当池数、把 356 当不同池数（其实 356 条只覆盖 78 个池）、把 86 当池数（它是有池且被 generator 引用的宏数；池是 64）。",
+    "本类 EXE 只做到属性注册与 RTTI，没有定位任何消费者函数：PoolType 的 enum 类型名、2 的官方名、用在哪张地图/哪个 AI 分支都未证。EXE 里 `PoolType` ASCII 串只 1 次，TPoolType/EPoolType/PoolType@/TEnumPool/MarinePool 均 0 命中。若给出「2=海军」要当推断而非官方定义。",
+    "TPoolElement 的 EXE-only 字段 IgnoredInRating 不属于本类；不要试图往 TPoolModel 加该属性。对 TPoolModel 而言 NDF 声明属性就 2 个：ModelList、PoolType，原版没有任何其他 prop。",
+    "本类不是社区/手册有记录的内容：Mod Toolkit 的 units.md/decks.md、rd_mod docs、全 archive grep 对 PoolModel/PoolType/TPoolModel 几乎 0 命中（只有生成的 schema/RTTI/旧档）；网上也无直接资料。现有中文标签 zh_labels 里 TPoolModel=「模型」、PoolType=「类型」是自动直译，不能当语义。"
+  ],
+  "evidence": [
+    "数据 fingerprint：data/ndf/everything.ndfbin（1,578,004 B；SHA-256 6b829a65c485346a03117f9074b1772198acc3fc28195abe923513b8799dc2c8；126,019 对象 / 375 类 / 1,996 属性 / 30,362 字符串 / 16,219 TRAN / 30,258 个 TOPO）。本轮只读重算。",
+    "类身份：TPoolModel class index=346（classes[346]），对象 84 个；按实例数排 73/375。PROP 中 class_id=346 的声明属性恰 2 个：pid 1892 ModelList、pid 1893 PoolType；实例属性签名 56×(ModelList) + 28×(ModelList,PoolType)，没有别的属性。schema_reference.json:28550 的 objects=84、ModelList 84/84、PoolType 28/84 与重算一致。",
+    "实例结构：ids 120563–121275 共 84 个（39 段连续、段内跨 713 个 id，缺 629）；84/84 top=True；84/84 有唯一 EXPR 导出路径（EXPR 解析 u32 token/oid/count；全树 15,874 条路径唯一）；导出名 82 个以 PoolModel_ 开头、2 个（120638/120827）以 PoolModelList_ 开头；无 ClassNameForDebug/_ShortDatabaseName。",
+    "ModelList：84/84 有、fill 1.0；NDF 值类型为 T_LIST(0x11)，元素全为 T_OBJECTREF(0xBBBBBBBB) 且第二 u32=350（TPoolElement）335/335；总 335 条、distinct 335、等于全库 TPoolElement 总数，无重复无空表；每个元素的父数=1（Counter={1:335}）。长度直方图 1:17,2:17,3:13,4:2,5:8,6:9,7:7,8:8,9:1,10:1,11:1（mean 3.988, median 3）。",
+    "全库 ObjectReference 递归扫描（T_LIST / T_MAPLIST / T_MAP 也展开）：385,812 条引用，target 为 TPoolModel 的入边恰 356 条 → 78 个不同的池（其中 68 个池有 >1 条入边）。来源全为两个类两个属性：8 个 TMacroActionDescriptor_* 的 PoolModelList=249 条；TEugBListPBaseClass.Value=107 条。target class index 校验 0 不匹配；其它类/属性入边 0。",
+    "宏（10 个 TMacroActionDescriptor_* 类，193 对象）：8 个带池类共 162 对象、108 个写 PoolModelList（Capture 33/50、Attack 29/43、Deploy 10/13、Supply 6/10、Defense 12/22、AirStrike 14/19、Reco 3/4、Harass 1/1；Wait 0/17、Test 0/14 从无）；249 条引用→67 个不同池、52 种 tuple；列表长度 1:41,2:44,3:2,4:6,6:15，无空表无重复项。最多复用 tuple (120586..120591) 13 次、(120565,120566) 11 次。",
+    "generator 二跳：152 个 TSequenceGeneratorDescriptor_Wargame 都有 GeneratorList（1,054 条、163 个不同宏）；其中 86/108 个带池宏被 generator 引用、141/152 个 generator 含至少一个带池宏；带池宏里 53 个被 >1 generator 引用（最大 #120346=66 个）。按「任意 generator 引用」算，64/67 个宏池可达；剩下 120976、120978、121275 不可达。",
+    "wrapper：62 个 TEugBListPBaseClass 顶层列表的 Value 指向 107 条 TPoolModel（78 个不同池）；长度 1:33,2:22,3:2,4:3,6:2；tuple 60 种（(120653,) 与 (120575,120576) 各重复 2 次）；60 种覆盖全部 52 种宏 tuple 并多出 8 种（全是 _2KW 名）。62 个 wrapper 入边为 0，全顶层；它们由 EXPR 名可读（59 个 PoolModelList_* + 3 个 PoolModel_Capture_*）。",
+    "PoolType：28/84 有值且全为 T_INT32(2)；56/84 缺省（无值为 0/1/3 等）。这 28 池=91 个元素（均值 3.25；长度 1:9,2:2,3:9,4:2,6:1,7:3,8:2），83 条宏引用 + 40 条 wrapper 引用，22/28 个经 generator 可达，5 个宏未用（121214、121228、121239、121253、121268），2 个完全无入边（121228、121268）。28 个中有 26 个导出名含 marine；2 个例外没写 2（120615、120907），2 个非 marine 名的 120638/120827 写了 2。舰船类 15 个 enum 标签集合下：PoolType=2 的 174/179 次 TypePriority 出现是舰船类（97.2%），缺省池 80/1380（5.8%）。",
+    "命名/内容辅助：84 个导出名几乎都描述行为（PoolModel_defense_blindee、PoolModel_Defense_Marine、PoolModel_ATK01..05、PoolModel_Attaque_Marine、PoolModel_NeutralCaptureMarine、PoolModel_Ravitaillement_Marine、PoolModel_NeutralAirstrike、PoolModel_DefAirstrike、PoolModel_NeutralReco 等）。按元素内容签名（Required,Price,Nb,FixedNb,TypePriority,TransportTypePriority；顺序敏感）有 84→71 种（13 个冗余副本 / 10 个重复组 / 23 个池）。逐池 ΣPrice×Nb=30..2010（中位 325）；#120661 LightCapture=100 恰等于引用它的 Capture #120521.CaptureMinPoolValue=100.0（仅相关，非证明）。",
+    "T-34：Unit_T34_85M #19914 的 ObjectReference BFS 闭包=295 对象/107 类（含 #21184 与 TIAStratModuleDescriptor #34723），TPoolModel=0、TPoolElement=0；#34723.TypeForPoolSelection=21 只在整数语义上对应 28 个 TPoolElement 的 TypePriority（分布在 21 个池，其中 22 个元素的父池被宏使用）。",
+    "EXE（只读）：WarGame3.exe 30,103,040 B，SHA-256 FE70E785B8961A4F579F49111D3F319863ACE0170395471C984591B50482ECDE。re_rtti.txt:11918–11929（evector<refptr<TPoolModel>> 的 PropertyTraits）、11982（TPoolModel@IAStrat@IA@Eugen）、12105–12106（TPropertyFastAndDumbReadWriteField<evector<refptr<TPoolModel>>>）；capstone 反汇编 VA 0x1074480 注册函数确认 ModelList（0x19f53ec=字符串 \"ModelList\"、0xc、list traits）与 PoolType（0x19f5198=字符串 \"PoolType\"、0x1c、enum traits）；`TPoolType/EPoolType/PoolType@/TEnumPool/MarinePool` 0 命中，说明 2 没有官方英文名可抄。",
+    "交叉检查：docs/UNIT_SCHEMA.md:335（84/2）、旧 bigmek class_schema_all.json（TPoolModel 84 objects/2 props，ModelList 84、PoolType 28，旧档 TPoolModel 的 PoolType 类型也记 Int32 → 一致）；docs/modules/deep/TPoolElement.json 的 pool_model_stats/relations（84 池、335 元素、PoolType 28、249 宏、107 wrapper、6 无入边）与本次独立重算逐项一致；T-34 闭包 295 一致。本轮脚本在 %TEMP%/wgr_pm_audit1..6.py、wgr_pm_builddata.py（只读，未入库）。",
+    "社区/文档：archive 下只有 deep 档、re_rtti 和生成的 bigmek schema 提到 PoolModel/PoolType；WGRD-Mod-Toolkit 的 units.md/decks.md 0 命中（只提 deck availability / ammo pools）；rd_mod docs 0 命中；rd_mod 的 unit.wsd 模板有 35 处 TypeForPoolSelection（m1 注入样例等）说明社区建模保留 TIAStrat 字段，但没有池容器内容。web_search 4 查询无直接资料（Steam 讨论是牌组码；moddingSuite/wgrd-cons-tools 是通用工具，均未提池）。"
+  ],
+  "sources": [
+    "docs/modules/DEEP_PLAN.md §2（深度档案字段/验收标准）",
+    "data/reports/schema_reference.json:28550（TPoolModel，objects=84，ModelList 84/84、PoolType 28/84）",
+    "docs/UNIT_SCHEMA.md:335（TPoolModel 84 实例 / 2 属性）；docs/NDF_DATA_GRAMMAR.md:229–259（Modules vs 非模块对象）；docs/UNIT_AUTHORING_GUIDE.md:229,244（T-34 第 22 槽 IAStrat）",
+    "docs/modules/05-identity-logic.md:181–196（旧浅层 TIAStrat 上下文；无 TPoolModel 条目）；docs/modules/00-overview.md（grep PoolModel 0 命中）",
+    "docs/modules/deep/TPoolElement.md §6（84 个 TPoolModel、覆盖/共享）与 §7；docs/modules/deep/TPoolElement.json › pool_model_stats / pool_models / relations",
+    "docs/modules/deep/TEugBListPBaseClass.md §2.2 / §4（62 个 pool wrapper、107 条 Value、78 池、52 宏 tuple + 8 额外）与 TEugBListPBaseClass.json › expr_exports",
+    "docs/modules/deep/TEugBWideString.md §4.5（:241–244，wrapper 与池 tuple 集合）",
+    "docs/modules/deep/TIAStratModuleDescriptor.md:46,51,229–241（TypeForPoolSelection 与池链）；docs/modules/deep/TIAStratModuleDescriptor.json › type_for_pool_enum（70 项 TEnumUnitTypeForPool）",
+    "docs/modules/deep/TIAGeneralStrategyTransition.json（generator 可达性背景）",
+    "archive/shelved/reverse_engineering/re_rtti.txt:11918–11929,11981–11982,12105–12106（TPoolModel 与 evector<refptr<TPoolModel>> RTTI）",
+    "WarGame3.exe（D:\\Program Files\\Epic Games\\WargameRedDragon\\WarGame3.exe；30,103,040 B；SHA-256 FE70…ECDE）只读 strings + capstone 反汇编：TPoolModel 属性注册 VA 0x1074480；未启动游戏",
+    "archive/shelved/bigmek_data/schema/class_schema_all.json（旧统计：TPoolModel 84 objects，ModelList 84 / PoolType 28）；archive/shelved/projects/editor/zh_labels.json（TPoolModel 自动标签「模型」、PoolType「类型」——不可靠，不作语义）",
+    "社区手册：archive/research/WGRD-Mod-Toolkit-src/Mod-SDK-Public/src/content/docs/parameters/units.md、decks.md、mounts-loadouts.md（grep PoolModel/PoolType/TPoolElement/ModelList 0 命中；只在 units.md:112 有无关的 mount ammunition pools）",
+    "rd_mod：archive/research/rd_mod-src/development/docs/*（DATA_MODEL.md:78 仅提 IAStratModule 4,454；其它 0）；development/mod/model_sources/*/source/units/*.unit.wsd 共 35 处 TypeForPoolSelection（如 XJU9_ZTQ15_CHI=21、XJU9_ZTZ_99A_CHI=51），无 TPoolModel/PoolType",
+    "web_search 2026-12-21：Wargame AI pool PoolModelList / TPoolElement TypePriority / TypeForPoolSelection / PoolModel 等 → 无直接资料；结果为 Steam 牌组码讨论、moddingSuite、wgrd-cons-tools 等通用工具页，未采用为语义依据"
+  ],
+  "tests": [
+    {
+      "id": "TPM-T1-pooltype2-marine-gate",
+      "status": "not_run",
+      "what": "PoolType=2 是否=海上/海军子池，缺省/1 是什么。以主防御池对 (120565 缺省, 120566=2) 为模板：A=原版；B=克隆 120566 并删 PoolType；C=克隆 120566、PoolType 2→1；D=克隆 120565、PoolType 缺省→2；E=克隆 120566、2→3（或 0，看是否加载）。为隔离共享，克隆 Attack #120313（原被 10 个 generator 引用）或一个只含该池的测试宏并把克隆池放进其 PoolModelList；同地图/难度/固定种子，普通图与海军图各 ≥3 局，记录舰船类与陆战类采购数、是否把舰船塞进陆池、是否报错。判读：B 后该宏不再买舰船/异常 → 2 是海上门控；D 后陆池买舰船/异常 → 同证；C≈B → 1 不是海；E 能加载且无差异 → 只是弱标签。",
+      "result": "not_run（未启动游戏；本子 Agent 只写规格）"
+    },
+    {
+      "id": "TPM-T2-modellist-order",
+      "status": "not_run",
+      "what": "ModelList 的顺序是否有语义（还是集合）。克隆 120565（6 元素）并把克隆池只放进克隆后的 Attack #120313.PoolModelList[0]：A=原序 [120692..120697]；B=把 #120692 与 #120693 交换；C=把 #120697（FixedNb=True 侦察槽）移到首位。固定种子 AI 对 AI ≥3 局，记录各槽位（按 Price/Nb/兵种）的采购变化。判读：B/C 与 A 无差 → 池级顺序无语义（可当集合）；有差 → 池内槽位有顺序/优先。",
+      "result": "not_run（未启动游戏）"
+    },
+    {
+      "id": "TPM-T3-shared-pool-clone-isolation",
+      "status": "not_run",
+      "what": "共享池只改一个宏的克隆隔离。A=直接删 #120565 的 #120697（原池被 11 个宏 Attack/Defense/Deploy 共用）；B=克隆 #120565 与 #120697，在克隆池里删 #120697，只把 Attack #120313 的 PoolModelList[0] 指向克隆池；C=不改。固定种子 AI 对 AI ≥3 局，看 Attack/Defense/Deploy 各宏是否仍买侦察类；若还共享宏，再克隆 #120313 宏隔离到单宏。判读：A 三类都变、B 只有目标宏（或目标 generator）变 → 克隆池+换宏引用是有效隔离。",
+      "result": "not_run（未启动游戏）"
+    },
+    {
+      "id": "TPM-T4-unused-pool-plug-in",
+      "status": "not_run",
+      "what": "完全无入边的池能否接上。用 #120967 PoolModel_ATK06（8 元素、0 宏、0 wrapper、generator 不可达）：A=原 Attack 主 tuple（克隆后 [120586..120591]）；B=克隆 tuple 并把 #120967 加到末尾；只让克隆宏在测试策略生效。固定种子 AI 对 AI，记录是否加载、是否按 #120967 的 8 个槽位采购、何时选它。判读：B 出现 #120967 的槽位/采购分布偏移 → 它只是未接线的模板；无变化 → 可能被别的条件过滤或不可用。",
+      "result": "not_run（未启动游戏）"
+    },
+    {
+      "id": "TPM-T5-wrapper-vs-macro-link",
+      "status": "not_run",
+      "what": "TEugB wrapper 是否另一条 AI 池链路。#125957 $/GFX/Everything/PoolModelList_AirStrikeNeut（Value=[120722]）。A=原版；B=只把 #125957.Value 改成 [120653]；C=把 AirStrike #120584 的 PoolModelList 中的 120722 换成 120653（对照）。固定种子空袭场景 AI 对 AI≥3 局，记录空袭机种/采购差异。判读：B 不变、C 变 → wrapper 无静态链路（可能只是注册/测试数据）；B 也变 → 引擎会按 EXPR 名读 wrapper 的另一条路径。与 TEugB 档 EBL-T5 对齐。",
+      "result": "not_run（未启动游戏）"
+    },
+    {
+      "id": "TPM-T6-modellist-add-remove-empty",
+      "status": "not_run",
+      "what": "ModelList 增删/空表/重复是否合法及效果。克隆 120565：A=原 6 项；B=克隆 #120697 并 append（7 项，同一槽内容多一份，用新元素避免共享）；C=删到只剩 1 项（如只留 #120692）；D=把 #120692 重复两项；E=空 ModelList（编辑器允许的话）。只把克隆池接到克隆宏。加载+固定种子 AI 对 AI，看是否崩溃/跳过/采购数变化。判读：B 采购翻倍或权重升 → 每项计一份；C 可运行 → 1 项最小值 ok；D/E 报错/异常 → 列表约束。",
+      "result": "not_run（未启动游戏）"
+    },
+    {
+      "id": "TPM-T7-poolvalue-capture-threshold",
+      "status": "not_run",
+      "what": "Σ Price×Nb 是否就是池价值（与 Capture.CaptureMinPoolValue 联动）。以 Capture #120521（PoolModelList=[120661]，CaptureMinPoolValue=100.0；#120661 原 ΣPrice×Nb=100）为最小样本：克隆 #120661 与 #120521，B=把克隆池某元素 Price/Nb 降到 Σ=50；C=升到 Σ=200；保持 CaptureMinPoolValue=100。固定种子 AI 对 AI 多次，观察该 Capture 宏是否触发/是否还会派队。判读：B 不触发、C 照常 → Σ Price×Nb 是池价值，阈值有效；无变化 → 阈值另有算法。",
+      "result": "not_run（未启动游戏）"
+    },
+    {
+      "id": "TPM-T8-clone-topology-and-export",
+      "status": "not_run",
+      "what": "克隆 TPoolModel 的 TOPO/导出名/加载：用现有 clone 工具克隆 #120565 得新池，A=只克隆不接线（应无效果）；B=把 #120313.PoolModelList[0] 指向新池（元素仍共享原 6 个）；C=B 且把 6 个元素也克隆后接入。检查新池是否在 TOPO（84/84 原版在）、新元素是否非 TOPO（0/335 原版不在）、新池是否有 EXPR 名（原版 84/84 有；clone 不会自动有）、加载与 AI 对 AI 是否正常、是否与 A 等价。判读：B/C 能加载且只有该宏变 → 克隆流程可行；无 EXPR 失败 → 名字是引擎必需。",
+      "result": "not_run（未启动游戏）"
+    }
+  ],
+  "open_questions": [
+    "TPoolModel.PoolType 的官方枚举名与取值域：只有写 2 或完全不写；0/1 从未出现；EXE 无 TPoolType/EPoolType 名串。2≈Marine 是统计+命名推断（26/28 名含 Marine、97.2% 舰船类 TypePriority），不是官方定义。",
+    "PoolType 在引擎里怎么用：按地图有海/无海过滤池？接入海军 AI 槽位？只是给 deck 选兵的权重标签？还是只用于编辑器分组？缺省=0 还是 1 都未知（TPM-T1）。",
+    "为什么 120615 Reco_Marine_Skirmish、120907 Airstrike_Marine_Skirmish 名字有 Marine 却没有 PoolType=2；为什么 120638 Raid_defensecote_2KW1、120827 attaque_Attaque_fat_2KW1 名字不带 Marine 却有 2（两者内容都是舰船）——是漏写/遗留还是 2 的语义其实不同？",
+    "宏 PoolModelList 里的多个池如何合并：是 union（陆池+海池都填）？按顺序先后填充？按地图/阵营选其一？为什么主 Attack tuple 是 5 个陆池 (ATK01–05) + 1 个海池 (Attaque_Marine)——是五个波次/梯队，还是 5 个互斥候选池？",
+    "TPoolModel.ModelList 和宏的 PoolModelList 是否有序/有优先级：测试 TPM-T2 未跑；现有数据无法区分 list 还是 set 语义。",
+    "62 个 TEugBListPBaseClass wrapper（107 条 Value、78 池、含 52 宏 tuple + 8 额外 tuple、自身 0 入边）谁读？是按 EXPR 名（PoolModelList_AirStrikeNeut 等）查找的全局默认/测试池表，还是只给调试/其他模式用？测试 TPM-T5。",
+    "6 个完全无入边的池（120967、121197、121228、121256、121259、121268，72 元素）是废弃/未启用/待用模板，还是被硬编码按 id 读？108 个带池宏里 22 个不在任何 generator、3 个宏池 (120976/120978/121275) 的宏不在 generator——是死数据，还是有 transition/策略之外的消费路径（战役/其他 NDF）？",
+    "39 个 TMacroActionDescriptor_*.PoolType 值的语义（1/11–13/31–34/61/81–82）与 PoolModel.PoolType 是否来自相关的枚举设计？两字段从不共存（39 个有值宏都没有 PoolModelList），为什么？",
+    "84 个池全部有唯一 EXPR 导出名（PoolModel_*），但不像 TEugB wrapper 那样被字段引用；这些导出名是给引擎按名查找、脚本/调试/编辑器用，还是序列化副产品？克隆出的新池无法自动获得导出名是否影响使用（TPM-T8）？",
+    "84 个池有 71 种内容签名（10 组 23 池重复），这些副本（如 120567/120602/120976/121251 全同）是给 BvD/2KW/不同场景复制的模板，还是遗留；共用/删除副本会不会影响别处（无入边统计只能说明静态）？",
+    "Σ Price×Nb 是否就是池价值并与 Capture.CaptureMinPoolValue / RatioMargeForUnitSelectionInPool 联动：#120661 的 Σ=100 恰等 #120521.CaptureMinPoolValue=100.0 只是相关，未验证；TPM-T7。",
+    "何时读取池：开战前一次、每次宏动作生成时，还是动态；改池是否需要新开遭遇战/重启；是否影响已生成的部队（未测）。",
+    "TPoolModel 是否只用于遭遇战/陆空海军 macro AI，还是 Army General 战役/其他 NDF 也用（TSequenceGeneratorDescriptor_Wargame 出现在 everything）？",
+    "引擎对非法数据的态度：ModelList 空/重复元素/错误 class index/PoolType 越界/新克隆对象缺 EXPR 名时是加载失败还是忽略？TPM-T6/T8 未跑。",
+    "本类运行时方法/字段是否还有未注册的（vtable/基类）？只反汇编了属性注册 0x1074480 + RTTI，没有函数级数据流；`TPoolModel` 自身除 2 属性外是否有运行时缓存未知。"
+  ],
+  "dossier_author": "deep-poolmodel",
+  "updated": "2026-12-21",
+  "class_id": 346,
+  "declared_property_ids": [
+    1892,
+    1893
+  ],
+  "instance_count": 84,
+  "rank_by_instance_count": "73/375",
+  "data_snapshot": {
+    "database": "data/ndf/everything.ndfbin",
+    "file_size_bytes": 1578004,
+    "sha256": "6b829a65c485346a03117f9074b1772198acc3fc28195abe923513b8799dc2c8",
+    "objects": 126019,
+    "classes": 375,
+    "properties": 1996,
+    "strings": 30362,
+    "trans": 16219,
+    "top_level_objects": 30258,
+    "class_index": 346,
+    "instances": 84,
+    "top_level_instances": 84,
+    "without_pooltype": 56,
+    "with_pooltype": 28,
+    "id_range": [
+      120563,
+      121275
+    ],
+    "expr_exports": 84,
+    "expr_paths_total": 15874,
+    "t34_closure_objects": 295,
+    "t34_closure_pools": 0,
+    "rank_by_instance_count": "73/375"
+  },
+  "field_distributions": {
+    "ModelList_length": {
+      "1": 17,
+      "2": 17,
+      "3": 13,
+      "4": 2,
+      "5": 8,
+      "6": 9,
+      "7": 7,
+      "8": 8,
+      "9": 1,
+      "10": 1,
+      "11": 1
+    },
+    "ModelList_length_mean": 3.988095238095238,
+    "ModelList_length_median": 3,
+    "ModelList_refs": 335,
+    "ModelList_distinct_targets": 335,
+    "PoolType": {
+      "2": 28,
+      "(absent)": 56
+    },
+    "PoolType_2_ids": [
+      120564,
+      120566,
+      120568,
+      120573,
+      120576,
+      120591,
+      120596,
+      120599,
+      120603,
+      120611,
+      120612,
+      120614,
+      120628,
+      120638,
+      120666,
+      120667,
+      120668,
+      120827,
+      120828,
+      120829,
+      120830,
+      120906,
+      121214,
+      121228,
+      121239,
+      121253,
+      121268,
+      121275
+    ],
+    "macro_ref_count_hist": {
+      "0": 17,
+      "1": 27,
+      "2": 9,
+      "3": 10,
+      "4": 5,
+      "5": 7,
+      "9": 1,
+      "11": 2,
+      "13": 1,
+      "15": 5
+    },
+    "wrapper_ref_count_hist": {
+      "0": 6,
+      "1": 56,
+      "2": 16,
+      "3": 5,
+      "4": 1
+    },
+    "total_ref_count_hist": {
+      "0": 6,
+      "1": 10,
+      "2": 27,
+      "3": 5,
+      "4": 12,
+      "5": 4,
+      "6": 6,
+      "7": 2,
+      "8": 3,
+      "12": 3,
+      "14": 1,
+      "17": 5
+    },
+    "sum_price_x_nb": {
+      "min": 30,
+      "max": 2010,
+      "median": 325
+    },
+    "id_runs": [
+      [
+        120563,
+        120568
+      ],
+      [
+        120572,
+        120576
+      ],
+      [
+        120586,
+        120593
+      ],
+      [
+        120595,
+        120596
+      ],
+      [
+        120598,
+        120603
+      ],
+      [
+        120610,
+        120612
+      ],
+      [
+        120614,
+        120615
+      ],
+      [
+        120622,
+        120629
+      ],
+      [
+        120637,
+        120638
+      ],
+      [
+        120653,
+        120653
+      ],
+      [
+        120661,
+        120661
+      ],
+      [
+        120666,
+        120668
+      ],
+      [
+        120722,
+        120722
+      ],
+      [
+        120784,
+        120784
+      ],
+      [
+        120800,
+        120805
+      ],
+      [
+        120822,
+        120822
+      ],
+      [
+        120827,
+        120830
+      ],
+      [
+        120875,
+        120876
+      ],
+      [
+        120906,
+        120907
+      ],
+      [
+        120967,
+        120967
+      ],
+      [
+        120976,
+        120976
+      ],
+      [
+        120978,
+        120978
+      ],
+      [
+        121191,
+        121191
+      ],
+      [
+        121194,
+        121194
+      ],
+      [
+        121197,
+        121197
+      ],
+      [
+        121208,
+        121208
+      ],
+      [
+        121214,
+        121214
+      ],
+      [
+        121218,
+        121218
+      ],
+      [
+        121222,
+        121222
+      ],
+      [
+        121228,
+        121228
+      ],
+      [
+        121232,
+        121232
+      ],
+      [
+        121239,
+        121239
+      ],
+      [
+        121248,
+        121248
+      ],
+      [
+        121251,
+        121251
+      ],
+      [
+        121253,
+        121253
+      ],
+      [
+        121256,
+        121256
+      ],
+      [
+        121259,
+        121259
+      ],
+      [
+        121268,
+        121268
+      ],
+      [
+        121275,
+        121275
+      ]
+    ],
+    "top_macro_pools": [
+      [
+        120586,
+        15
+      ],
+      [
+        120587,
+        15
+      ],
+      [
+        120588,
+        15
+      ],
+      [
+        120589,
+        15
+      ],
+      [
+        120590,
+        15
+      ],
+      [
+        120591,
+        13
+      ],
+      [
+        120565,
+        11
+      ],
+      [
+        120566,
+        11
+      ],
+      [
+        120573,
+        9
+      ],
+      [
+        120563,
+        5
+      ],
+      [
+        120564,
+        5
+      ],
+      [
+        120595,
+        5
+      ],
+      [
+        120596,
+        5
+      ],
+      [
+        120599,
+        5
+      ],
+      [
+        120666,
+        5
+      ]
+    ],
+    "pool_content_signatures": 71,
+    "content_duplicate_groups": 10,
+    "content_duplicate_pools": 23
+  },
+  "pool_type_2_analysis": {
+    "ids": [
+      120564,
+      120566,
+      120568,
+      120573,
+      120576,
+      120591,
+      120596,
+      120599,
+      120603,
+      120611,
+      120612,
+      120614,
+      120628,
+      120638,
+      120666,
+      120667,
+      120668,
+      120827,
+      120828,
+      120829,
+      120830,
+      120906,
+      121214,
+      121228,
+      121239,
+      121253,
+      121268,
+      121275
+    ],
+    "n_pools": 28,
+    "n_elements": 91,
+    "macro_refs": 83,
+    "wrapper_refs": 40,
+    "generator_reachable_pools": 22,
+    "unreferenced_pools": [
+      121228,
+      121268
+    ],
+    "macro_unused_pools": [
+      121214,
+      121228,
+      121239,
+      121253,
+      121268
+    ],
+    "top_type_priorities": [
+      [
+        "FlagShip",
+        32
+      ],
+      [
+        "EscortBoat",
+        28
+      ],
+      [
+        "EscortBoat_AA",
+        27
+      ],
+      [
+        "EscortBoat_CWIS",
+        23
+      ],
+      [
+        "EscortBoat_antiship",
+        17
+      ],
+      [
+        "CostalSupport",
+        15
+      ],
+      [
+        "FlagShip_light",
+        8
+      ],
+      [
+        "CostalSupport_artillerie",
+        8
+      ],
+      [
+        "AntishipHelicopter",
+        7
+      ],
+      [
+        "NavalSupply",
+        4
+      ],
+      [
+        "ATG_AAhe",
+        4
+      ],
+      [
+        "GUN_AAsh",
+        4
+      ],
+      [
+        "GUN_ship",
+        1
+      ],
+      [
+        "Supply",
+        1
+      ]
+    ],
+    "navy_labelled_occurrences": 174,
+    "navy_labelled_total": 179,
+    "unset_navy_labelled_occurrences": 80,
+    "unset_total": 1380,
+    "marine_named_pools": [
+      120564,
+      120566,
+      120568,
+      120573,
+      120576,
+      120591,
+      120596,
+      120599,
+      120603,
+      120611,
+      120612,
+      120614,
+      120615,
+      120628,
+      120666,
+      120667,
+      120668,
+      120828,
+      120829,
+      120830,
+      120906,
+      120907,
+      121214,
+      121228,
+      121239,
+      121253,
+      121268,
+      121275
+    ],
+    "marine_named_with_pooltype2": [
+      120564,
+      120566,
+      120568,
+      120573,
+      120576,
+      120591,
+      120596,
+      120599,
+      120603,
+      120611,
+      120612,
+      120614,
+      120628,
+      120666,
+      120667,
+      120668,
+      120828,
+      120829,
+      120830,
+      120906,
+      121214,
+      121228,
+      121239,
+      121253,
+      121268,
+      121275
+    ],
+    "marine_named_but_unset": [
+      120615,
+      120907
+    ],
+    "pooltype2_not_marine_named": [
+      120638,
+      120827
+    ],
+    "navy_label_set": [
+      "AntishipAircraft",
+      "AntishipHelicopter",
+      "AntishipVehicle",
+      "Barge",
+      "CostalSupport",
+      "CostalSupport_artillerie",
+      "EscortBoat",
+      "EscortBoat_AA",
+      "EscortBoat_CWIS",
+      "EscortBoat_antiship",
+      "FlagShip",
+      "FlagShip_light",
+      "GUN_AAsh",
+      "GUN_ship",
+      "NavalSupply"
+    ]
+  },
+  "content_duplicates": [
+    {
+      "pools": [
+        120567,
+        120602,
+        120976,
+        121251
+      ],
+      "names": [
+        "$/GFX/Everything/PoolModel_NeutralSupply",
+        "$/GFX/Everything/PoolModel_NeutralSupply_T_BvD",
+        "$/GFX/Everything/PoolModel_DefSupply",
+        "$/GFX/Everything/PoolModel_NeutralSupply_T_2KW"
+      ]
+    },
+    {
+      "pools": [
+        120568,
+        120603,
+        121253
+      ],
+      "names": [
+        "$/GFX/Everything/PoolModel_Ravitaillement_Marine",
+        "$/GFX/Everything/PoolModel_Ravitaillement_Marine_T_BvD",
+        "$/GFX/Everything/PoolModel_Ravitaillement_Marine_T_2KW"
+      ]
+    },
+    {
+      "pools": [
+        120596,
+        121239
+      ],
+      "names": [
+        "$/GFX/Everything/PoolModel_Attaque_Marine_BvD",
+        "$/GFX/Everything/PoolModel_Attaque_Marine_2KW"
+      ]
+    },
+    {
+      "pools": [
+        120600,
+        121208
+      ],
+      "names": [
+        "$/GFX/Everything/PoolModel_NeutralCapture_T_BvD",
+        "$/GFX/Everything/PoolModel_NeutralCapture_T_2KW"
+      ]
+    },
+    {
+      "pools": [
+        120601,
+        121248
+      ],
+      "names": [
+        "$/GFX/Everything/PoolModel_Deployment_BvD",
+        "$/GFX/Everything/PoolModel_Deployment_2KW"
+      ]
+    },
+    {
+      "pools": [
+        120626,
+        120805
+      ],
+      "names": [
+        "$/GFX/Everything/PoolModel_ATK04_2KW",
+        "$/GFX/Everything/PoolModel_ATK04_BvD"
+      ]
+    },
+    {
+      "pools": [
+        120627,
+        120629
+      ],
+      "names": [
+        "$/GFX/Everything/PoolModel_NeutralReco",
+        "$/GFX/Everything/PoolModel_BackupReco"
+      ]
+    },
+    {
+      "pools": [
+        120800,
+        121222
+      ],
+      "names": [
+        "$/GFX/Everything/PoolModel_ATKCapture_T_BvD",
+        "$/GFX/Everything/PoolModel_ATKCapture_T_2KW"
+      ]
+    },
+    {
+      "pools": [
+        121191,
+        121194
+      ],
+      "names": [
+        "$/GFX/Everything/PoolModel_ATKAirstrike_M_2KW",
+        "$/GFX/Everything/PoolModel_AirStrikeDef_M_2KW"
+      ]
+    },
+    {
+      "pools": [
+        121228,
+        121268
+      ],
+      "names": [
+        "$/GFX/Everything/PoolModel_Capture_Marine_T_2KW",
+        "$/GFX/Everything/PoolModel_Capture_Marine_T_BvD"
+      ]
+    }
+  ],
+  "macro_class_stats": [
+    {
+      "class": "TMacroActionDescriptor_Capture",
+      "objects": 50,
+      "with_poolmodellist": 33,
+      "poolmodellist_refs": 55,
+      "distinct_pools": 17,
+      "distinct_tuples": 16,
+      "list_len_hist": {
+        "1": 11,
+        "2": 22
+      }
+    },
+    {
+      "class": "TMacroActionDescriptor_Attack",
+      "objects": 43,
+      "with_poolmodellist": 29,
+      "poolmodellist_refs": 107,
+      "distinct_pools": 26,
+      "distinct_tuples": 14,
+      "list_len_hist": {
+        "1": 9,
+        "2": 4,
+        "4": 3,
+        "6": 13
+      }
+    },
+    {
+      "class": "TMacroActionDescriptor_Defense",
+      "objects": 22,
+      "with_poolmodellist": 12,
+      "poolmodellist_refs": 29,
+      "distinct_pools": 14,
+      "distinct_tuples": 5,
+      "list_len_hist": {
+        "1": 1,
+        "2": 9,
+        "4": 1,
+        "6": 1
+      }
+    },
+    {
+      "class": "TMacroActionDescriptor_AirStrike",
+      "objects": 19,
+      "with_poolmodellist": 14,
+      "poolmodellist_refs": 20,
+      "distinct_pools": 9,
+      "distinct_tuples": 10,
+      "list_len_hist": {
+        "1": 12,
+        "4": 2
+      }
+    },
+    {
+      "class": "TMacroActionDescriptor_Wait",
+      "objects": 17,
+      "with_poolmodellist": 0,
+      "poolmodellist_refs": 0,
+      "distinct_pools": 0,
+      "distinct_tuples": 0,
+      "list_len_hist": {}
+    },
+    {
+      "class": "TMacroActionDescriptor_Test",
+      "objects": 14,
+      "with_poolmodellist": 0,
+      "poolmodellist_refs": 0,
+      "distinct_pools": 0,
+      "distinct_tuples": 0,
+      "list_len_hist": {}
+    },
+    {
+      "class": "TMacroActionDescriptor_Deploy",
+      "objects": 13,
+      "with_poolmodellist": 10,
+      "poolmodellist_refs": 15,
+      "distinct_pools": 9,
+      "distinct_tuples": 6,
+      "list_len_hist": {
+        "1": 5,
+        "2": 5
+      }
+    },
+    {
+      "class": "TMacroActionDescriptor_Supply",
+      "objects": 10,
+      "with_poolmodellist": 6,
+      "poolmodellist_refs": 12,
+      "distinct_pools": 7,
+      "distinct_tuples": 6,
+      "list_len_hist": {
+        "1": 1,
+        "2": 4,
+        "3": 1
+      }
+    },
+    {
+      "class": "TMacroActionDescriptor_Reco",
+      "objects": 4,
+      "with_poolmodellist": 3,
+      "poolmodellist_refs": 5,
+      "distinct_pools": 4,
+      "distinct_tuples": 3,
+      "list_len_hist": {
+        "1": 2,
+        "3": 1
+      }
+    },
+    {
+      "class": "TMacroActionDescriptor_Harass",
+      "objects": 1,
+      "with_poolmodellist": 1,
+      "poolmodellist_refs": 6,
+      "distinct_pools": 6,
+      "distinct_tuples": 1,
+      "list_len_hist": {
+        "6": 1
+      }
+    }
+  ],
+  "pool_models": [
+    {
+      "id": 120563,
+      "export": "$/GFX/Everything/PoolModel_Capture_Statique_Infanterie_export",
+      "pool_type": null,
+      "n_elements": 6,
+      "sum_price_x_nb": 400,
+      "elements": [
+        120684,
+        120685,
+        120686,
+        120687,
+        120688,
+        120689
+      ],
+      "macro_ref_count": 5,
+      "macro_classes": [
+        "Capture"
+      ],
+      "macro_refs": [
+        {
+          "macro": 120312,
+          "class": "Capture",
+          "index": 0,
+          "in_generator": true
+        },
+        {
+          "macro": 120444,
+          "class": "Capture",
+          "index": 0,
+          "in_generator": true
+        },
+        {
+          "macro": 121099,
+          "class": "Capture",
+          "index": 0,
+          "in_generator": false
+        },
+        {
+          "macro": 121100,
+          "class": "Capture",
+          "index": 0,
+          "in_generator": false
+        },
+        {
+          "macro": 121104,
+          "class": "Capture",
+          "index": 0,
+          "in_generator": true
+        }
+      ],
+      "wrapper_ref_count": 1,
+      "wrapper_refs": [
+        {
+          "id": 125967,
+          "export": "$/GFX/Everything/PoolModel_Capture_Statique_Infanterie"
+        }
+      ],
+      "generator_reachable": true,
+      "total_refs": 6
+    },
+    {
+      "id": 120564,
+      "export": "$/GFX/Everything/PoolModel_Capture_Marine",
+      "pool_type": 2,
+      "n_elements": 2,
+      "sum_price_x_nb": 250,
+      "elements": [
+        120690,
+        120691
+      ],
+      "macro_ref_count": 5,
+      "macro_classes": [
+        "Capture"
+      ],
+      "macro_refs": [
+        {
+          "macro": 120312,
+          "class": "Capture",
+          "index": 1,
+          "in_generator": true
+        },
+        {
+          "macro": 120444,
+          "class": "Capture",
+          "index": 1,
+          "in_generator": true
+        },
+        {
+          "macro": 121099,
+          "class": "Capture",
+          "index": 1,
+          "in_generator": false
+        },
+        {
+          "macro": 121100,
+          "class": "Capture",
+          "index": 1,
+          "in_generator": false
+        },
+        {
+          "macro": 121104,
+          "class": "Capture",
+          "index": 1,
+          "in_generator": true
+        }
+      ],
+      "wrapper_ref_count": 1,
+      "wrapper_refs": [
+        {
+          "id": 125967,
+          "export": "$/GFX/Everything/PoolModel_Capture_Statique_Infanterie"
+        }
+      ],
+      "generator_reachable": true,
+      "total_refs": 6
+    },
+    {
+      "id": 120565,
+      "export": "$/GFX/Everything/PoolModel_defense_blindee",
+      "pool_type": null,
+      "n_elements": 6,
+      "sum_price_x_nb": 625,
+      "elements": [
+        120692,
+        120693,
+        120694,
+        120695,
+        120696,
+        120697
+      ],
+      "macro_ref_count": 11,
+      "macro_classes": [
+        "Attack",
+        "Defense",
+        "Deploy"
+      ],
+      "macro_refs": [
+        {
+          "macro": 120313,
+          "class": "Attack",
+          "index": 0,
+          "in_generator": true
+        },
+        {
+          "macro": 121107,
+          "class": "Attack",
+          "index": 0,
+          "in_generator": true
+        },
+        {
+          "macro": 120314,
+          "class": "Deploy",
+          "index": 0,
+          "in_generator": true
+        },
+        {
+          "macro": 120323,
+          "class": "Defense",
+          "index": 0,
+          "in_generator": true
+        },
+        {
+          "macro": 120336,
+          "class": "Defense",
+          "index": 0,
+          "in_generator": true
+        },
+        {
+          "macro": 120594,
+          "class": "Defense",
+          "index": 0,
+          "in_generator": true
+        },
+        {
+          "macro": 120659,
+          "class": "Defense",
+          "index": 0,
+          "in_generator": true
+        },
+        {
+          "macro": 120663,
+          "class": "Defense",
+          "index": 0,
+          "in_generator": true
+        },
+        {
+          "macro": 120982,
+          "class": "Defense",
+          "index": 0,
+          "in_generator": true
+        },
+        {
+          "macro": 120983,
+          "class": "Defense",
+          "index": 0,
+          "in_generator": false
+        },
+        {
+          "macro": 120986,
+          "class": "Defense",
+          "index": 0,
+          "in_generator": true
+        }
+      ],
+      "wrapper_ref_count": 1,
+      "wrapper_refs": [
+        {
+          "id": 125968,
+          "export": "$/GFX/Everything/PoolModelList_Defense"
+        }
+      ],
+      "generator_reachable": true,
+      "total_refs": 12
+    },
+    {
+      "id": 120566,
+      "export": "$/GFX/Everything/PoolModel_Defense_Marine",
+      "pool_type": 2,
+      "n_elements": 7,
+      "sum_price_x_nb": 1180,
+      "elements": [
+        120698,
+        120699,
+        120700,
+        120701,
+        120702,
+        120703,
+        120704
+      ],
+      "macro_ref_count": 11,
+      "macro_classes": [
+        "Attack",
+        "Defense",
+        "Deploy"
+      ],
+      "macro_refs": [
+        {
+          "macro": 120313,
+          "class": "Attack",
+          "index": 1,
+          "in_generator": true
+        },
+        {
+          "macro": 121107,
+          "class": "Attack",
+          "index": 1,
+          "in_generator": true
+        },
+        {
+          "macro": 120314,
+          "class": "Deploy",
+          "index": 1,
+          "in_generator": true
+        },
+        {
+          "macro": 120323,
+          "class": "Defense",
+          "index": 1,
+          "in_generator": true
+        },
+        {
+          "macro": 120336,
+          "class": "Defense",
+          "index": 1,
+          "in_generator": true
+        },
+        {
+          "macro": 120594,
+          "class": "Defense",
+          "index": 1,
+          "in_generator": true
+        },
+        {
+          "macro": 120659,
+          "class": "Defense",
+          "index": 1,
+          "in_generator": true
+        },
+        {
+          "macro": 120663,
+          "class": "Defense",
+          "index": 1,
+          "in_generator": true
+        },
+        {
+          "macro": 120982,
+          "class": "Defense",
+          "index": 1,
+          "in_generator": true
+        },
+        {
+          "macro": 120983,
+          "class": "Defense",
+          "index": 1,
+          "in_generator": false
+        },
+        {
+          "macro": 120986,
+          "class": "Defense",
+          "index": 1,
+          "in_generator": true
+        }
+      ],
+      "wrapper_ref_count": 1,
+      "wrapper_refs": [
+        {
+          "id": 125968,
+          "export": "$/GFX/Everything/PoolModelList_Defense"
+        }
+      ],
+      "generator_reachable": true,
+      "total_refs": 12
+    },
+    {
+      "id": 120567,
+      "export": "$/GFX/Everything/PoolModel_NeutralSupply",
+      "pool_type": null,
+      "n_elements": 1,
+      "sum_price_x_nb": 40,
+      "elements": [
+        120705
+      ],
+      "macro_ref_count": 2,
+      "macro_classes": [
+        "Supply"
+      ],
+      "macro_refs": [
+        {
+          "macro": 120315,
+          "class": "Supply",
+          "index": 0,
+          "in_generator": true
+        },
+        {
+          "macro": 120540,
+          "class": "Supply",
+          "index": 0,
+          "in_generator": true
+        }
+      ],
+      "wrapper_ref_count": 2,
+      "wrapper_refs": [
+        {
+          "id": 125972,
+          "export": "$/GFX/Everything/PoolModelList_SupplyNeut"
+        },
+        {
+          "id": 126018,
+          "export": "$/GFX/Everything/PoolModelList_Supply_Mixte_Skirmish"
+        }
+      ],
+      "generator_reachable": true,
+      "total_refs": 4
+    },
+    {
+      "id": 120568,
+      "export": "$/GFX/Everything/PoolModel_Ravitaillement_Marine",
+      "pool_type": 2,
+      "n_elements": 1,
+      "sum_price_x_nb": 200,
+      "elements": [
+        120706
+      ],
+      "macro_ref_count": 4,
+      "macro_classes": [
+        "Supply"
+      ],
+      "macro_refs": [
+        {
+          "macro": 120315,
+          "class": "Supply",
+          "index": 1,
+          "in_generator": true
+        },
+        {
+          "macro": 120540,
+          "class": "Supply",
+          "index": 1,
+          "in_generator": true
+        },
+        {
+          "macro": 120990,
+          "class": "Supply",
+          "index": 1,
+          "in_generator": false
+        },
+        {
+          "macro": 120994,
+          "class": "Supply",
+          "index": 1,
+          "in_generator": false
+        }
+      ],
+      "wrapper_ref_count": 4,
+      "wrapper_refs": [
+        {
+          "id": 125971,
+          "export": "$/GFX/Everything/PoolModelList_SupplyATK"
+        },
+        {
+          "id": 125972,
+          "export": "$/GFX/Everything/PoolModelList_SupplyNeut"
+        },
+        {
+          "id": 125973,
+          "export": "$/GFX/Everything/PoolModelList_SupplyDef"
+        },
+        {
+          "id": 126018,
+          "export": "$/GFX/Everything/PoolModelList_Supply_Mixte_Skirmish"
+        }
+      ],
+      "generator_reachable": true,
+      "total_refs": 8
+    },
+    {
+      "id": 120572,
+      "export": "$/GFX/Everything/PoolModel_DefCapture",
+      "pool_type": null,
+      "n_elements": 3,
+      "sum_price_x_nb": 170,
+      "elements": [
+        120707,
+        120708,
+        120709
+      ],
+      "macro_ref_count": 3,
+      "macro_classes": [
+        "Capture"
+      ],
+      "macro_refs": [
+        {
+          "macro": 120320,
+          "class": "Capture",
+          "index": 0,
+          "in_generator": true
+        },
+        {
+          "macro": 120984,
+          "class": "Capture",
+          "index": 0,
+          "in_generator": false
+        },
+        {
+          "macro": 120985,
+          "class": "Capture",
+          "index": 0,
+          "in_generator": false
+        }
+      ],
+      "wrapper_ref_count": 1,
+      "wrapper_refs": [
+        {
+          "id": 125963,
+          "export": "$/GFX/Everything/PoolModelList_CaptureDef"
+        }
+      ],
+      "generator_reachable": true,
+      "total_refs": 4
+    },
+    {
+      "id": 120573,
+      "export": "$/GFX/Everything/PoolModel_NeutralCaptureMarine",
+      "pool_type": 2,
+      "n_elements": 2,
+      "sum_price_x_nb": 175,
+      "elements": [
+        120710,
+        120711
+      ],
+      "macro_ref_count": 9,
+      "macro_classes": [
+        "Capture"
+      ],
+      "macro_refs": [
+        {
+          "macro": 120320,
+          "class": "Capture",
+          "index": 1,
+          "in_generator": true
+        },
+        {
+          "macro": 120321,
+          "class": "Capture",
+          "index": 1,
+          "in_generator": true
+        },
+        {
+          "macro": 120355,
+          "class": "Capture",
+          "index": 1,
+          "in_generator": true
+        },
+        {
+          "macro": 120511,
+          "class": "Capture",
+          "index": 1,
+          "in_generator": true
+        },
+        {
+          "macro": 120579,
+          "class": "Capture",
+          "index": 1,
+          "in_generator": true
+        },
+        {
+          "macro": 120580,
+          "class": "Capture",
+          "index": 1,
+          "in_generator": true
+        },
+        {
+          "macro": 120984,
+          "class": "Capture",
+          "index": 1,
+          "in_generator": false
+        },
+        {
+          "macro": 120985,
+          "class": "Capture",
+          "index": 1,
+          "in_generator": false
+        },
+        {
+          "macro": 120991,
+          "class": "Capture",
+          "index": 1,
+          "in_generator": true
+        }
+      ],
+      "wrapper_ref_count": 3,
+      "wrapper_refs": [
+        {
+          "id": 125961,
+          "export": "$/GFX/Everything/PoolModelList_CaptureNeut"
+        },
+        {
+          "id": 125963,
+          "export": "$/GFX/Everything/PoolModelList_CaptureDef"
+        },
+        {
+          "id": 125964,
+          "export": "$/GFX/Everything/PoolModelList_CaptureATK"
+        }
+      ],
+      "generator_reachable": true,
+      "total_refs": 12
+    },
+    {
+      "id": 120574,
+      "export": "$/GFX/Everything/PoolModel_NeutralCapture",
+      "pool_type": null,
+      "n_elements": 5,
+      "sum_price_x_nb": 300,
+      "elements": [
+        120712,
+        120713,
+        120714,
+        120715,
+        120716
+      ],
+      "macro_ref_count": 4,
+      "macro_classes": [
+        "Capture"
+      ],
+      "macro_refs": [
+        {
+          "macro": 120321,
+          "class": "Capture",
+          "index": 0,
+          "in_generator": true
+        },
+        {
+          "macro": 120511,
+          "class": "Capture",
+          "index": 0,
+          "in_generator": true
+        },
+        {
+          "macro": 120579,
+          "class": "Capture",
+          "index": 0,
+          "in_generator": true
+        },
+        {
+          "macro": 121304,
+          "class": "Capture",
+          "index": 0,
+          "in_generator": false
+        }
+      ],
+      "wrapper_ref_count": 2,
+      "wrapper_refs": [
+        {
+          "id": 125961,
+          "export": "$/GFX/Everything/PoolModelList_CaptureNeut"
+        },
+        {
+          "id": 126014,
+          "export": "$/GFX/Everything/PoolModelList_Capture_Mixte_Standard"
+        }
+      ],
+      "generator_reachable": true,
+      "total_refs": 6
+    },
+    {
+      "id": 120575,
+      "export": "$/GFX/Everything/PoolModel_Deployment",
+      "pool_type": null,
+      "n_elements": 2,
+      "sum_price_x_nb": 175,
+      "elements": [
+        120717,
+        120718
+      ],
+      "macro_ref_count": 2,
+      "macro_classes": [
+        "Deploy"
+      ],
+      "macro_refs": [
+        {
+          "macro": 120322,
+          "class": "Deploy",
+          "index": 0,
+          "in_generator": true
+        },
+        {
+          "macro": 120538,
+          "class": "Deploy",
+          "index": 0,
+          "in_generator": true
+        }
+      ],
+      "wrapper_ref_count": 2,
+      "wrapper_refs": [
+        {
+          "id": 125969,
+          "export": "$/GFX/Everything/PoolModelList_Deploy_test"
+        },
+        {
+          "id": 126016,
+          "export": "$/GFX/Everything/PoolModelList_Deploy_Mixte"
+        }
+      ],
+      "generator_reachable": true,
+      "total_refs": 4
+    },
+    {
+      "id": 120576,
+      "export": "$/GFX/Everything/PoolModel_Deployment_Marine",
+      "pool_type": 2,
+      "n_elements": 3,
+      "sum_price_x_nb": 225,
+      "elements": [
+        120719,
+        120720,
+        120721
+      ],
+      "macro_ref_count": 2,
+      "macro_classes": [
+        "Deploy"
+      ],
+      "macro_refs": [
+        {
+          "macro": 120322,
+          "class": "Deploy",
+          "index": 1,
+          "in_generator": true
+        },
+        {
+          "macro": 120538,
+          "class": "Deploy",
+          "index": 1,
+          "in_generator": true
+        }
+      ],
+      "wrapper_ref_count": 2,
+      "wrapper_refs": [
+        {
+          "id": 125969,
+          "export": "$/GFX/Everything/PoolModelList_Deploy_test"
+        },
+        {
+          "id": 126016,
+          "export": "$/GFX/Everything/PoolModelList_Deploy_Mixte"
+        }
+      ],
+      "generator_reachable": true,
+      "total_refs": 4
+    },
+    {
+      "id": 120586,
+      "export": "$/GFX/Everything/PoolModel_ATK01",
+      "pool_type": null,
+      "n_elements": 8,
+      "sum_price_x_nb": 680,
+      "elements": [
+        120723,
+        120724,
+        120725,
+        120726,
+        120727,
+        120728,
+        120729,
+        120730
+      ],
+      "macro_ref_count": 15,
+      "macro_classes": [
+        "Attack",
+        "Defense",
+        "Harass"
+      ],
+      "macro_refs": [
+        {
+          "macro": 120345,
+          "class": "Attack",
+          "index": 0,
+          "in_generator": true
+        },
+        {
+          "macro": 120354,
+          "class": "Attack",
+          "index": 0,
+          "in_generator": true
+        },
+        {
+          "macro": 120510,
+          "class": "Attack",
+          "index": 0,
+          "in_generator": true
+        },
+        {
+          "macro": 120522,
+          "class": "Attack",
+          "index": 0,
+          "in_generator": true
+        },
+        {
+          "macro": 120539,
+          "class": "Attack",
+          "index": 0,
+          "in_generator": true
+        },
+        {
+          "macro": 120585,
+          "class": "Attack",
+          "index": 0,
+          "in_generator": true
+        },
+        {
+          "macro": 120980,
+          "class": "Attack",
+          "index": 0,
+          "in_generator": false
+        },
+        {
+          "macro": 120981,
+          "class": "Attack",
+          "index": 0,
+          "in_generator": false
+        },
+        {
+          "macro": 120987,
+          "class": "Attack",
+          "index": 0,
+          "in_generator": false
+        },
+        {
+          "macro": 120988,
+          "class": "Attack",
+          "index": 0,
+          "in_generator": false
+        },
+        {
+          "macro": 120989,
+          "class": "Attack",
+          "index": 0,
+          "in_generator": false
+        },
+        {
+          "macro": 120992,
+          "class": "Attack",
+          "index": 0,
+          "in_generator": false
+        },
+        {
+          "macro": 120993,
+          "class": "Attack",
+          "index": 0,
+          "in_generator": false
+        },
+        {
+          "macro": 120676,
+          "class": "Defense",
+          "index": 0,
+          "in_generator": true
+        },
+        {
+          "macro": 120995,
+          "class": "Harass",
+          "index": 0,
+          "in_generator": false
+        }
+      ],
+      "wrapper_ref_count": 2,
+      "wrapper_refs": [
+        {
+          "id": 125960,
+          "export": "$/GFX/Everything/PoolModelList_Attaque_test"
+        },
+        {
+          "id": 126012,
+          "export": "$/GFX/Everything/PoolModelList_Attaque_Mixte_Standard"
+        }
+      ],
+      "generator_reachable": true,
+      "total_refs": 17
+    },
+    {
+      "id": 120587,
+      "export": "$/GFX/Everything/PoolModel_ATK02",
+      "pool_type": null,
+      "n_elements": 5,
+      "sum_price_x_nb": 635,
+      "elements": [
+        120731,
+        120732,
+        120733,
+        120734,
+        120735
+      ],
+      "macro_ref_count": 15,
+      "macro_classes": [
+        "Attack",
+        "Defense",
+        "Harass"
+      ],
+      "macro_refs": [
+        {
+          "macro": 120345,
+          "class": "Attack",
+          "index": 1,
+          "in_generator": true
+        },
+        {
+          "macro": 120354,
+          "class": "Attack",
+          "index": 1,
+          "in_generator": true
+        },
+        {
+          "macro": 120510,
+          "class": "Attack",
+          "index": 1,
+          "in_generator": true
+        },
+        {
+          "macro": 120522,
+          "class": "Attack",
+          "index": 1,
+          "in_generator": true
+        },
+        {
+          "macro": 120539,
+          "class": "Attack",
+          "index": 1,
+          "in_generator": true
+        },
+        {
+          "macro": 120585,
+          "class": "Attack",
+          "index": 1,
+          "in_generator": true
+        },
+        {
+          "macro": 120980,
+          "class": "Attack",
+          "index": 1,
+          "in_generator": false
+        },
+        {
+          "macro": 120981,
+          "class": "Attack",
+          "index": 1,
+          "in_generator": false
+        },
+        {
+          "macro": 120987,
+          "class": "Attack",
+          "index": 1,
+          "in_generator": false
+        },
+        {
+          "macro": 120988,
+          "class": "Attack",
+          "index": 1,
+          "in_generator": false
+        },
+        {
+          "macro": 120989,
+          "class": "Attack",
+          "index": 1,
+          "in_generator": false
+        },
+        {
+          "macro": 120992,
+          "class": "Attack",
+          "index": 1,
+          "in_generator": false
+        },
+        {
+          "macro": 120993,
+          "class": "Attack",
+          "index": 1,
+          "in_generator": false
+        },
+        {
+          "macro": 120676,
+          "class": "Defense",
+          "index": 1,
+          "in_generator": true
+        },
+        {
+          "macro": 120995,
+          "class": "Harass",
+          "index": 1,
+          "in_generator": false
+        }
+      ],
+      "wrapper_ref_count": 2,
+      "wrapper_refs": [
+        {
+          "id": 125960,
+          "export": "$/GFX/Everything/PoolModelList_Attaque_test"
+        },
+        {
+          "id": 126012,
+          "export": "$/GFX/Everything/PoolModelList_Attaque_Mixte_Standard"
+        }
+      ],
+      "generator_reachable": true,
+      "total_refs": 17
+    },
+    {
+      "id": 120588,
+      "export": "$/GFX/Everything/PoolModel_ATK03",
+      "pool_type": null,
+      "n_elements": 7,
+      "sum_price_x_nb": 800,
+      "elements": [
+        120736,
+        120737,
+        120738,
+        120739,
+        120740,
+        120741,
+        120742
+      ],
+      "macro_ref_count": 15,
+      "macro_classes": [
+        "Attack",
+        "Defense",
+        "Harass"
+      ],
+      "macro_refs": [
+        {
+          "macro": 120345,
+          "class": "Attack",
+          "index": 2,
+          "in_generator": true
+        },
+        {
+          "macro": 120354,
+          "class": "Attack",
+          "index": 2,
+          "in_generator": true
+        },
+        {
+          "macro": 120510,
+          "class": "Attack",
+          "index": 2,
+          "in_generator": true
+        },
+        {
+          "macro": 120522,
+          "class": "Attack",
+          "index": 2,
+          "in_generator": true
+        },
+        {
+          "macro": 120539,
+          "class": "Attack",
+          "index": 2,
+          "in_generator": true
+        },
+        {
+          "macro": 120585,
+          "class": "Attack",
+          "index": 2,
+          "in_generator": true
+        },
+        {
+          "macro": 120980,
+          "class": "Attack",
+          "index": 2,
+          "in_generator": false
+        },
+        {
+          "macro": 120981,
+          "class": "Attack",
+          "index": 2,
+          "in_generator": false
+        },
+        {
+          "macro": 120987,
+          "class": "Attack",
+          "index": 2,
+          "in_generator": false
+        },
+        {
+          "macro": 120988,
+          "class": "Attack",
+          "index": 2,
+          "in_generator": false
+        },
+        {
+          "macro": 120989,
+          "class": "Attack",
+          "index": 2,
+          "in_generator": false
+        },
+        {
+          "macro": 120992,
+          "class": "Attack",
+          "index": 2,
+          "in_generator": false
+        },
+        {
+          "macro": 120993,
+          "class": "Attack",
+          "index": 2,
+          "in_generator": false
+        },
+        {
+          "macro": 120676,
+          "class": "Defense",
+          "index": 2,
+          "in_generator": true
+        },
+        {
+          "macro": 120995,
+          "class": "Harass",
+          "index": 2,
+          "in_generator": false
+        }
+      ],
+      "wrapper_ref_count": 2,
+      "wrapper_refs": [
+        {
+          "id": 125960,
+          "export": "$/GFX/Everything/PoolModelList_Attaque_test"
+        },
+        {
+          "id": 126012,
+          "export": "$/GFX/Everything/PoolModelList_Attaque_Mixte_Standard"
+        }
+      ],
+      "generator_reachable": true,
+      "total_refs": 17
+    },
+    {
+      "id": 120589,
+      "export": "$/GFX/Everything/PoolModel_ATK04",
+      "pool_type": null,
+      "n_elements": 6,
+      "sum_price_x_nb": 420,
+      "elements": [
+        120743,
+        120744,
+        120745,
+        120746,
+        120747,
+        120748
+      ],
+      "macro_ref_count": 15,
+      "macro_classes": [
+        "Attack",
+        "Defense",
+        "Harass"
+      ],
+      "macro_refs": [
+        {
+          "macro": 120345,
+          "class": "Attack",
+          "index": 3,
+          "in_generator": true
+        },
+        {
+          "macro": 120354,
+          "class": "Attack",
+          "index": 3,
+          "in_generator": true
+        },
+        {
+          "macro": 120510,
+          "class": "Attack",
+          "index": 3,
+          "in_generator": true
+        },
+        {
+          "macro": 120522,
+          "class": "Attack",
+          "index": 3,
+          "in_generator": true
+        },
+        {
+          "macro": 120539,
+          "class": "Attack",
+          "index": 3,
+          "in_generator": true
+        },
+        {
+          "macro": 120585,
+          "class": "Attack",
+          "index": 3,
+          "in_generator": true
+        },
+        {
+          "macro": 120980,
+          "class": "Attack",
+          "index": 3,
+          "in_generator": false
+        },
+        {
+          "macro": 120981,
+          "class": "Attack",
+          "index": 3,
+          "in_generator": false
+        },
+        {
+          "macro": 120987,
+          "class": "Attack",
+          "index": 3,
+          "in_generator": false
+        },
+        {
+          "macro": 120988,
+          "class": "Attack",
+          "index": 3,
+          "in_generator": false
+        },
+        {
+          "macro": 120989,
+          "class": "Attack",
+          "index": 3,
+          "in_generator": false
+        },
+        {
+          "macro": 120992,
+          "class": "Attack",
+          "index": 3,
+          "in_generator": false
+        },
+        {
+          "macro": 120993,
+          "class": "Attack",
+          "index": 3,
+          "in_generator": false
+        },
+        {
+          "macro": 120676,
+          "class": "Defense",
+          "index": 3,
+          "in_generator": true
+        },
+        {
+          "macro": 120995,
+          "class": "Harass",
+          "index": 3,
+          "in_generator": false
+        }
+      ],
+      "wrapper_ref_count": 2,
+      "wrapper_refs": [
+        {
+          "id": 125960,
+          "export": "$/GFX/Everything/PoolModelList_Attaque_test"
+        },
+        {
+          "id": 126012,
+          "export": "$/GFX/Everything/PoolModelList_Attaque_Mixte_Standard"
+        }
+      ],
+      "generator_reachable": true,
+      "total_refs": 17
+    },
+    {
+      "id": 120590,
+      "export": "$/GFX/Everything/PoolModel_ATK05",
+      "pool_type": null,
+      "n_elements": 8,
+      "sum_price_x_nb": 875,
+      "elements": [
+        120749,
+        120750,
+        120751,
+        120752,
+        120753,
+        120754,
+        120755,
+        120756
+      ],
+      "macro_ref_count": 15,
+      "macro_classes": [
+        "Attack",
+        "Defense",
+        "Harass"
+      ],
+      "macro_refs": [
+        {
+          "macro": 120345,
+          "class": "Attack",
+          "index": 4,
+          "in_generator": true
+        },
+        {
+          "macro": 120354,
+          "class": "Attack",
+          "index": 4,
+          "in_generator": true
+        },
+        {
+          "macro": 120510,
+          "class": "Attack",
+          "index": 4,
+          "in_generator": true
+        },
+        {
+          "macro": 120522,
+          "class": "Attack",
+          "index": 4,
+          "in_generator": true
+        },
+        {
+          "macro": 120539,
+          "class": "Attack",
+          "index": 4,
+          "in_generator": true
+        },
+        {
+          "macro": 120585,
+          "class": "Attack",
+          "index": 4,
+          "in_generator": true
+        },
+        {
+          "macro": 120980,
+          "class": "Attack",
+          "index": 4,
+          "in_generator": false
+        },
+        {
+          "macro": 120981,
+          "class": "Attack",
+          "index": 4,
+          "in_generator": false
+        },
+        {
+          "macro": 120987,
+          "class": "Attack",
+          "index": 4,
+          "in_generator": false
+        },
+        {
+          "macro": 120988,
+          "class": "Attack",
+          "index": 4,
+          "in_generator": false
+        },
+        {
+          "macro": 120989,
+          "class": "Attack",
+          "index": 4,
+          "in_generator": false
+        },
+        {
+          "macro": 120992,
+          "class": "Attack",
+          "index": 4,
+          "in_generator": false
+        },
+        {
+          "macro": 120993,
+          "class": "Attack",
+          "index": 4,
+          "in_generator": false
+        },
+        {
+          "macro": 120676,
+          "class": "Defense",
+          "index": 4,
+          "in_generator": true
+        },
+        {
+          "macro": 120995,
+          "class": "Harass",
+          "index": 4,
+          "in_generator": false
+        }
+      ],
+      "wrapper_ref_count": 2,
+      "wrapper_refs": [
+        {
+          "id": 125960,
+          "export": "$/GFX/Everything/PoolModelList_Attaque_test"
+        },
+        {
+          "id": 126012,
+          "export": "$/GFX/Everything/PoolModelList_Attaque_Mixte_Standard"
+        }
+      ],
+      "generator_reachable": true,
+      "total_refs": 17
+    },
+    {
+      "id": 120591,
+      "export": "$/GFX/Everything/PoolModel_Attaque_Marine",
+      "pool_type": 2,
+      "n_elements": 6,
+      "sum_price_x_nb": 1180,
+      "elements": [
+        120757,
+        120758,
+        120759,
+        120760,
+        120761,
+        120762
+      ],
+      "macro_ref_count": 13,
+      "macro_classes": [
+        "Attack",
+        "Harass"
+      ],
+      "macro_refs": [
+        {
+          "macro": 120345,
+          "class": "Attack",
+          "index": 5,
+          "in_generator": true
+        },
+        {
+          "macro": 120354,
+          "class": "Attack",
+          "index": 5,
+          "in_generator": true
+        },
+        {
+          "macro": 120510,
+          "class": "Attack",
+          "index": 5,
+          "in_generator": true
+        },
+        {
+          "macro": 120522,
+          "class": "Attack",
+          "index": 5,
+          "in_generator": true
+        },
+        {
+          "macro": 120585,
+          "class": "Attack",
+          "index": 5,
+          "in_generator": true
+        },
+        {
+          "macro": 120980,
+          "class": "Attack",
+          "index": 5,
+          "in_generator": false
+        },
+        {
+          "macro": 120981,
+          "class": "Attack",
+          "index": 5,
+          "in_generator": false
+        },
+        {
+          "macro": 120987,
+          "class": "Attack",
+          "index": 5,
+          "in_generator": false
+        },
+        {
+          "macro": 120988,
+          "class": "Attack",
+          "index": 5,
+          "in_generator": false
+        },
+        {
+          "macro": 120989,
+          "class": "Attack",
+          "index": 5,
+          "in_generator": false
+        },
+        {
+          "macro": 120992,
+          "class": "Attack",
+          "index": 5,
+          "in_generator": false
+        },
+        {
+          "macro": 120993,
+          "class": "Attack",
+          "index": 5,
+          "in_generator": false
+        },
+        {
+          "macro": 120995,
+          "class": "Harass",
+          "index": 5,
+          "in_generator": false
+        }
+      ],
+      "wrapper_ref_count": 1,
+      "wrapper_refs": [
+        {
+          "id": 125960,
+          "export": "$/GFX/Everything/PoolModelList_Attaque_test"
+        }
+      ],
+      "generator_reachable": true,
+      "total_refs": 14
+    },
+    {
+      "id": 120592,
+      "export": "$/GFX/Everything/PoolModel_ATKAirstrike",
+      "pool_type": null,
+      "n_elements": 2,
+      "sum_price_x_nb": 225,
+      "elements": [
+        120763,
+        120764
+      ],
+      "macro_ref_count": 3,
+      "macro_classes": [
+        "AirStrike"
+      ],
+      "macro_refs": [
+        {
+          "macro": 120346,
+          "class": "AirStrike",
+          "index": 0,
+          "in_generator": true
+        },
+        {
+          "macro": 120670,
+          "class": "AirStrike",
+          "index": 2,
+          "in_generator": true
+        },
+        {
+          "macro": 120675,
+          "class": "AirStrike",
+          "index": 2,
+          "in_generator": true
+        }
+      ],
+      "wrapper_ref_count": 2,
+      "wrapper_refs": [
+        {
+          "id": 125959,
+          "export": "$/GFX/Everything/PoolModelList_AirStrikeATK"
+        },
+        {
+          "id": 126011,
+          "export": "$/GFX/Everything/PoolModelList_AirStrike_Mixte_Skirmish"
+        }
+      ],
+      "generator_reachable": true,
+      "total_refs": 5
+    },
+    {
+      "id": 120593,
+      "export": "$/GFX/Everything/PoolModel_ATKCapture",
+      "pool_type": null,
+      "n_elements": 5,
+      "sum_price_x_nb": 525,
+      "elements": [
+        120765,
+        120766,
+        120767,
+        120768,
+        120769
+      ],
+      "macro_ref_count": 3,
+      "macro_classes": [
+        "Capture"
+      ],
+      "macro_refs": [
+        {
+          "macro": 120355,
+          "class": "Capture",
+          "index": 0,
+          "in_generator": true
+        },
+        {
+          "macro": 120580,
+          "class": "Capture",
+          "index": 0,
+          "in_generator": true
+        },
+        {
+          "macro": 120991,
+          "class": "Capture",
+          "index": 0,
+          "in_generator": true
+        }
+      ],
+      "wrapper_ref_count": 1,
+      "wrapper_refs": [
+        {
+          "id": 125964,
+          "export": "$/GFX/Everything/PoolModelList_CaptureATK"
+        }
+      ],
+      "generator_reachable": true,
+      "total_refs": 4
+    },
+    {
+      "id": 120595,
+      "export": "$/GFX/Everything/PoolModel_defense_blindee_BvD",
+      "pool_type": null,
+      "n_elements": 6,
+      "sum_price_x_nb": 625,
+      "elements": [
+        120770,
+        120771,
+        120772,
+        120773,
+        120774,
+        120775
+      ],
+      "macro_ref_count": 5,
+      "macro_classes": [
+        "Attack",
+        "Defense",
+        "Deploy"
+      ],
+      "macro_refs": [
+        {
+          "macro": 120445,
+          "class": "Attack",
+          "index": 0,
+          "in_generator": true
+        },
+        {
+          "macro": 120467,
+          "class": "Attack",
+          "index": 0,
+          "in_generator": true
+        },
+        {
+          "macro": 120446,
+          "class": "Deploy",
+          "index": 0,
+          "in_generator": true
+        },
+        {
+          "macro": 120468,
+          "class": "Deploy",
+          "index": 0,
+          "in_generator": true
+        },
+        {
+          "macro": 120454,
+          "class": "Defense",
+          "index": 0,
+          "in_generator": true
+        }
+      ],
+      "wrapper_ref_count": 1,
+      "wrapper_refs": [
+        {
+          "id": 126000,
+          "export": "$/GFX/Everything/PoolModelList_Defense_BvD"
+        }
+      ],
+      "generator_reachable": true,
+      "total_refs": 6
+    },
+    {
+      "id": 120596,
+      "export": "$/GFX/Everything/PoolModel_Attaque_Marine_BvD",
+      "pool_type": 2,
+      "n_elements": 8,
+      "sum_price_x_nb": 1270,
+      "elements": [
+        120776,
+        120777,
+        120778,
+        120779,
+        120780,
+        120781,
+        120782,
+        120783
+      ],
+      "macro_ref_count": 5,
+      "macro_classes": [
+        "Attack",
+        "Defense",
+        "Deploy"
+      ],
+      "macro_refs": [
+        {
+          "macro": 120445,
+          "class": "Attack",
+          "index": 1,
+          "in_generator": true
+        },
+        {
+          "macro": 120467,
+          "class": "Attack",
+          "index": 1,
+          "in_generator": true
+        },
+        {
+          "macro": 120446,
+          "class": "Deploy",
+          "index": 1,
+          "in_generator": true
+        },
+        {
+          "macro": 120468,
+          "class": "Deploy",
+          "index": 1,
+          "in_generator": true
+        },
+        {
+          "macro": 120454,
+          "class": "Defense",
+          "index": 1,
+          "in_generator": true
+        }
+      ],
+      "wrapper_ref_count": 1,
+      "wrapper_refs": [
+        {
+          "id": 126000,
+          "export": "$/GFX/Everything/PoolModelList_Defense_BvD"
+        }
+      ],
+      "generator_reachable": true,
+      "total_refs": 6
+    },
+    {
+      "id": 120598,
+      "export": "$/GFX/Everything/PoolModel_DefCapture_T_BvD",
+      "pool_type": null,
+      "n_elements": 3,
+      "sum_price_x_nb": 170,
+      "elements": [
+        120785,
+        120786,
+        120787
+      ],
+      "macro_ref_count": 1,
+      "macro_classes": [
+        "Capture"
+      ],
+      "macro_refs": [
+        {
+          "macro": 120451,
+          "class": "Capture",
+          "index": 0,
+          "in_generator": true
+        }
+      ],
+      "wrapper_ref_count": 1,
+      "wrapper_refs": [
+        {
+          "id": 125997,
+          "export": "$/GFX/Everything/PoolModelList_CaptureDef_T_BvD"
+        }
+      ],
+      "generator_reachable": true,
+      "total_refs": 2
+    },
+    {
+      "id": 120599,
+      "export": "$/GFX/Everything/PoolModel_NeutralCaptureMarine_T_BvD",
+      "pool_type": 2,
+      "n_elements": 3,
+      "sum_price_x_nb": 225,
+      "elements": [
+        120788,
+        120789,
+        120790
+      ],
+      "macro_ref_count": 5,
+      "macro_classes": [
+        "Capture"
+      ],
+      "macro_refs": [
+        {
+          "macro": 120451,
+          "class": "Capture",
+          "index": 1,
+          "in_generator": true
+        },
+        {
+          "macro": 120452,
+          "class": "Capture",
+          "index": 1,
+          "in_generator": true
+        },
+        {
+          "macro": 120604,
+          "class": "Capture",
+          "index": 1,
+          "in_generator": true
+        },
+        {
+          "macro": 120605,
+          "class": "Capture",
+          "index": 1,
+          "in_generator": true
+        },
+        {
+          "macro": 120609,
+          "class": "Capture",
+          "index": 1,
+          "in_generator": true
+        }
+      ],
+      "wrapper_ref_count": 3,
+      "wrapper_refs": [
+        {
+          "id": 125996,
+          "export": "$/GFX/Everything/PoolModelList_CaptureNeut_T_BvD"
+        },
+        {
+          "id": 125997,
+          "export": "$/GFX/Everything/PoolModelList_CaptureDef_T_BvD"
+        },
+        {
+          "id": 125998,
+          "export": "$/GFX/Everything/PoolModelList_CaptureATK_T_BvD"
+        }
+      ],
+      "generator_reachable": true,
+      "total_refs": 8
+    },
+    {
+      "id": 120600,
+      "export": "$/GFX/Everything/PoolModel_NeutralCapture_T_BvD",
+      "pool_type": null,
+      "n_elements": 5,
+      "sum_price_x_nb": 300,
+      "elements": [
+        120791,
+        120792,
+        120793,
+        120794,
+        120795
+      ],
+      "macro_ref_count": 2,
+      "macro_classes": [
+        "Capture"
+      ],
+      "macro_refs": [
+        {
+          "macro": 120452,
+          "class": "Capture",
+          "index": 0,
+          "in_generator": true
+        },
+        {
+          "macro": 120604,
+          "class": "Capture",
+          "index": 0,
+          "in_generator": true
+        }
+      ],
+      "wrapper_ref_count": 1,
+      "wrapper_refs": [
+        {
+          "id": 125996,
+          "export": "$/GFX/Everything/PoolModelList_CaptureNeut_T_BvD"
+        }
+      ],
+      "generator_reachable": true,
+      "total_refs": 3
+    },
+    {
+      "id": 120601,
+      "export": "$/GFX/Everything/PoolModel_Deployment_BvD",
+      "pool_type": null,
+      "n_elements": 2,
+      "sum_price_x_nb": 175,
+      "elements": [
+        120796,
+        120797
+      ],
+      "macro_ref_count": 1,
+      "macro_classes": [
+        "Deploy"
+      ],
+      "macro_refs": [
+        {
+          "macro": 120453,
+          "class": "Deploy",
+          "index": 0,
+          "in_generator": true
+        }
+      ],
+      "wrapper_ref_count": 1,
+      "wrapper_refs": [
+        {
+          "id": 126001,
+          "export": "$/GFX/Everything/PoolModelList_Deploy_BvD"
+        }
+      ],
+      "generator_reachable": true,
+      "total_refs": 2
+    },
+    {
+      "id": 120602,
+      "export": "$/GFX/Everything/PoolModel_NeutralSupply_T_BvD",
+      "pool_type": null,
+      "n_elements": 1,
+      "sum_price_x_nb": 40,
+      "elements": [
+        120798
+      ],
+      "macro_ref_count": 1,
+      "macro_classes": [
+        "Supply"
+      ],
+      "macro_refs": [
+        {
+          "macro": 120455,
+          "class": "Supply",
+          "index": 0,
+          "in_generator": true
+        }
+      ],
+      "wrapper_ref_count": 1,
+      "wrapper_refs": [
+        {
+          "id": 126002,
+          "export": "$/GFX/Everything/PoolModelList_SupplyNeutre_T_BvD"
+        }
+      ],
+      "generator_reachable": true,
+      "total_refs": 2
+    },
+    {
+      "id": 120603,
+      "export": "$/GFX/Everything/PoolModel_Ravitaillement_Marine_T_BvD",
+      "pool_type": 2,
+      "n_elements": 1,
+      "sum_price_x_nb": 200,
+      "elements": [
+        120799
+      ],
+      "macro_ref_count": 1,
+      "macro_classes": [
+        "Supply"
+      ],
+      "macro_refs": [
+        {
+          "macro": 120455,
+          "class": "Supply",
+          "index": 1,
+          "in_generator": true
+        }
+      ],
+      "wrapper_ref_count": 1,
+      "wrapper_refs": [
+        {
+          "id": 126002,
+          "export": "$/GFX/Everything/PoolModelList_SupplyNeutre_T_BvD"
+        }
+      ],
+      "generator_reachable": true,
+      "total_refs": 2
+    },
+    {
+      "id": 120610,
+      "export": "$/GFX/Everything/PoolModel_Capture_Statique_Infanterie_T_BvD",
+      "pool_type": null,
+      "n_elements": 6,
+      "sum_price_x_nb": 400,
+      "elements": [
+        120806,
+        120807,
+        120808,
+        120809,
+        120810,
+        120811
+      ],
+      "macro_ref_count": 1,
+      "macro_classes": [
+        "Capture"
+      ],
+      "macro_refs": [
+        {
+          "macro": 120466,
+          "class": "Capture",
+          "index": 0,
+          "in_generator": true
+        }
+      ],
+      "wrapper_ref_count": 1,
+      "wrapper_refs": [
+        {
+          "id": 125999,
+          "export": "$/GFX/Everything/PoolModelList_Capture_Statique_Infanterie_T_BvD"
+        }
+      ],
+      "generator_reachable": true,
+      "total_refs": 2
+    },
+    {
+      "id": 120611,
+      "export": "$/GFX/Everything/PoolModel_Capture_Marine_CN1",
+      "pool_type": 2,
+      "n_elements": 3,
+      "sum_price_x_nb": 325,
+      "elements": [
+        120812,
+        120813,
+        120814
+      ],
+      "macro_ref_count": 3,
+      "macro_classes": [
+        "Capture"
+      ],
+      "macro_refs": [
+        {
+          "macro": 120473,
+          "class": "Capture",
+          "index": 0,
+          "in_generator": true
+        },
+        {
+          "macro": 121186,
+          "class": "Capture",
+          "index": 0,
+          "in_generator": false
+        },
+        {
+          "macro": 121272,
+          "class": "Capture",
+          "index": 0,
+          "in_generator": false
+        }
+      ],
+      "wrapper_ref_count": 1,
+      "wrapper_refs": [
+        {
+          "id": 125965,
+          "export": "$/GFX/Everything/PoolModel_Capture_Marine_CN"
+        }
+      ],
+      "generator_reachable": true,
+      "total_refs": 4
+    },
+    {
+      "id": 120612,
+      "export": "$/GFX/Everything/PoolModel_attaque_marine_CN1",
+      "pool_type": 2,
+      "n_elements": 7,
+      "sum_price_x_nb": 1075,
+      "elements": [
+        120815,
+        120816,
+        120817,
+        120818,
+        120819,
+        120820,
+        120821
+      ],
+      "macro_ref_count": 4,
+      "macro_classes": [
+        "Attack",
+        "Deploy"
+      ],
+      "macro_refs": [
+        {
+          "macro": 120474,
+          "class": "Attack",
+          "index": 0,
+          "in_generator": true
+        },
+        {
+          "macro": 120475,
+          "class": "Deploy",
+          "index": 0,
+          "in_generator": true
+        },
+        {
+          "macro": 121187,
+          "class": "Deploy",
+          "index": 0,
+          "in_generator": false
+        },
+        {
+          "macro": 121190,
+          "class": "Deploy",
+          "index": 0,
+          "in_generator": false
+        }
+      ],
+      "wrapper_ref_count": 1,
+      "wrapper_refs": [
+        {
+          "id": 126004,
+          "export": "$/GFX/Everything/PoolModelList_attaque_marine_CN"
+        }
+      ],
+      "generator_reachable": true,
+      "total_refs": 5
+    },
+    {
+      "id": 120614,
+      "export": "$/GFX/Everything/PoolModel_Capture_Marine_light_2KW1",
+      "pool_type": 2,
+      "n_elements": 3,
+      "sum_price_x_nb": 690,
+      "elements": [
+        120823,
+        120824,
+        120825
+      ],
+      "macro_ref_count": 1,
+      "macro_classes": [
+        "Capture"
+      ],
+      "macro_refs": [
+        {
+          "macro": 120480,
+          "class": "Capture",
+          "index": 0,
+          "in_generator": true
+        }
+      ],
+      "wrapper_ref_count": 1,
+      "wrapper_refs": [
+        {
+          "id": 125966,
+          "export": "$/GFX/Everything/PoolModel_Capture_Marine_light_2KW"
+        }
+      ],
+      "generator_reachable": true,
+      "total_refs": 2
+    },
+    {
+      "id": 120615,
+      "export": "$/GFX/Everything/PoolModel_Reco_Marine_Skirmish",
+      "pool_type": null,
+      "n_elements": 1,
+      "sum_price_x_nb": 30,
+      "elements": [
+        120826
+      ],
+      "macro_ref_count": 1,
+      "macro_classes": [
+        "Reco"
+      ],
+      "macro_refs": [
+        {
+          "macro": 120481,
+          "class": "Reco",
+          "index": 0,
+          "in_generator": true
+        }
+      ],
+      "wrapper_ref_count": 1,
+      "wrapper_refs": [
+        {
+          "id": 126009,
+          "export": "$/GFX/Everything/PoolModelList_Recon_Marine_Standard"
+        }
+      ],
+      "generator_reachable": true,
+      "total_refs": 2
+    },
+    {
+      "id": 120622,
+      "export": "$/GFX/Everything/PoolModel_Capture_Statique_Infanterie_T_2KW",
+      "pool_type": null,
+      "n_elements": 7,
+      "sum_price_x_nb": 420,
+      "elements": [
+        120831,
+        120832,
+        120833,
+        120834,
+        120835,
+        120836,
+        120837
+      ],
+      "macro_ref_count": 2,
+      "macro_classes": [
+        "Capture"
+      ],
+      "macro_refs": [
+        {
+          "macro": 120487,
+          "class": "Capture",
+          "index": 0,
+          "in_generator": true
+        },
+        {
+          "macro": 120636,
+          "class": "Capture",
+          "index": 0,
+          "in_generator": true
+        }
+      ],
+      "wrapper_ref_count": 1,
+      "wrapper_refs": [
+        {
+          "id": 125987,
+          "export": "$/GFX/Everything/PoolModelList_Capture_Statique_Infanterie_T_2KW"
+        }
+      ],
+      "generator_reachable": true,
+      "total_refs": 3
+    },
+    {
+      "id": 120623,
+      "export": "$/GFX/Everything/PoolModel_ATK01_2KW",
+      "pool_type": null,
+      "n_elements": 11,
+      "sum_price_x_nb": 1050,
+      "elements": [
+        120838,
+        120839,
+        120840,
+        120841,
+        120842,
+        120843,
+        120844,
+        120845,
+        120846,
+        120847,
+        120848
+      ],
+      "macro_ref_count": 3,
+      "macro_classes": [
+        "Attack",
+        "Defense"
+      ],
+      "macro_refs": [
+        {
+          "macro": 120489,
+          "class": "Attack",
+          "index": 0,
+          "in_generator": true
+        },
+        {
+          "macro": 120633,
+          "class": "Attack",
+          "index": 0,
+          "in_generator": true
+        },
+        {
+          "macro": 120488,
+          "class": "Defense",
+          "index": 0,
+          "in_generator": true
+        }
+      ],
+      "wrapper_ref_count": 1,
+      "wrapper_refs": [
+        {
+          "id": 125978,
+          "export": "$/GFX/Everything/PoolModelList_Attaque_2KW"
+        }
+      ],
+      "generator_reachable": true,
+      "total_refs": 4
+    },
+    {
+      "id": 120624,
+      "export": "$/GFX/Everything/PoolModel_ATK02_2KW",
+      "pool_type": null,
+      "n_elements": 8,
+      "sum_price_x_nb": 720,
+      "elements": [
+        120849,
+        120850,
+        120851,
+        120852,
+        120853,
+        120854,
+        120855,
+        120856
+      ],
+      "macro_ref_count": 3,
+      "macro_classes": [
+        "Attack",
+        "Defense"
+      ],
+      "macro_refs": [
+        {
+          "macro": 120489,
+          "class": "Attack",
+          "index": 1,
+          "in_generator": true
+        },
+        {
+          "macro": 120633,
+          "class": "Attack",
+          "index": 1,
+          "in_generator": true
+        },
+        {
+          "macro": 120488,
+          "class": "Defense",
+          "index": 1,
+          "in_generator": true
+        }
+      ],
+      "wrapper_ref_count": 1,
+      "wrapper_refs": [
+        {
+          "id": 125978,
+          "export": "$/GFX/Everything/PoolModelList_Attaque_2KW"
+        }
+      ],
+      "generator_reachable": true,
+      "total_refs": 4
+    },
+    {
+      "id": 120625,
+      "export": "$/GFX/Everything/PoolModel_ATK03_2KW",
+      "pool_type": null,
+      "n_elements": 9,
+      "sum_price_x_nb": 1095,
+      "elements": [
+        120857,
+        120858,
+        120859,
+        120860,
+        120861,
+        120862,
+        120863,
+        120864,
+        120865
+      ],
+      "macro_ref_count": 3,
+      "macro_classes": [
+        "Attack",
+        "Defense"
+      ],
+      "macro_refs": [
+        {
+          "macro": 120489,
+          "class": "Attack",
+          "index": 2,
+          "in_generator": true
+        },
+        {
+          "macro": 120633,
+          "class": "Attack",
+          "index": 2,
+          "in_generator": true
+        },
+        {
+          "macro": 120488,
+          "class": "Defense",
+          "index": 2,
+          "in_generator": true
+        }
+      ],
+      "wrapper_ref_count": 1,
+      "wrapper_refs": [
+        {
+          "id": 125978,
+          "export": "$/GFX/Everything/PoolModelList_Attaque_2KW"
+        }
+      ],
+      "generator_reachable": true,
+      "total_refs": 4
+    },
+    {
+      "id": 120626,
+      "export": "$/GFX/Everything/PoolModel_ATK04_2KW",
+      "pool_type": null,
+      "n_elements": 6,
+      "sum_price_x_nb": 420,
+      "elements": [
+        120866,
+        120867,
+        120868,
+        120869,
+        120870,
+        120871
+      ],
+      "macro_ref_count": 3,
+      "macro_classes": [
+        "Attack",
+        "Defense"
+      ],
+      "macro_refs": [
+        {
+          "macro": 120489,
+          "class": "Attack",
+          "index": 3,
+          "in_generator": true
+        },
+        {
+          "macro": 120633,
+          "class": "Attack",
+          "index": 3,
+          "in_generator": true
+        },
+        {
+          "macro": 120488,
+          "class": "Defense",
+          "index": 3,
+          "in_generator": true
+        }
+      ],
+      "wrapper_ref_count": 1,
+      "wrapper_refs": [
+        {
+          "id": 125978,
+          "export": "$/GFX/Everything/PoolModelList_Attaque_2KW"
+        }
+      ],
+      "generator_reachable": true,
+      "total_refs": 4
+    },
+    {
+      "id": 120627,
+      "export": "$/GFX/Everything/PoolModel_NeutralReco",
+      "pool_type": null,
+      "n_elements": 1,
+      "sum_price_x_nb": 30,
+      "elements": [
+        120872
+      ],
+      "macro_ref_count": 2,
+      "macro_classes": [
+        "Reco"
+      ],
+      "macro_refs": [
+        {
+          "macro": 120490,
+          "class": "Reco",
+          "index": 0,
+          "in_generator": true
+        },
+        {
+          "macro": 120541,
+          "class": "Reco",
+          "index": 0,
+          "in_generator": true
+        }
+      ],
+      "wrapper_ref_count": 2,
+      "wrapper_refs": [
+        {
+          "id": 125970,
+          "export": "$/GFX/Everything/PoolModelList_RecoNeut"
+        },
+        {
+          "id": 126017,
+          "export": "$/GFX/Everything/PoolModelList_Recon_Mixte_Standard"
+        }
+      ],
+      "generator_reachable": true,
+      "total_refs": 4
+    },
+    {
+      "id": 120628,
+      "export": "$/GFX/Everything/PoolModel_MarineReco",
+      "pool_type": 2,
+      "n_elements": 1,
+      "sum_price_x_nb": 300,
+      "elements": [
+        120873
+      ],
+      "macro_ref_count": 1,
+      "macro_classes": [
+        "Reco"
+      ],
+      "macro_refs": [
+        {
+          "macro": 120490,
+          "class": "Reco",
+          "index": 1,
+          "in_generator": true
+        }
+      ],
+      "wrapper_ref_count": 1,
+      "wrapper_refs": [
+        {
+          "id": 125970,
+          "export": "$/GFX/Everything/PoolModelList_RecoNeut"
+        }
+      ],
+      "generator_reachable": true,
+      "total_refs": 2
+    },
+    {
+      "id": 120629,
+      "export": "$/GFX/Everything/PoolModel_BackupReco",
+      "pool_type": null,
+      "n_elements": 1,
+      "sum_price_x_nb": 30,
+      "elements": [
+        120874
+      ],
+      "macro_ref_count": 1,
+      "macro_classes": [
+        "Reco"
+      ],
+      "macro_refs": [
+        {
+          "macro": 120490,
+          "class": "Reco",
+          "index": 2,
+          "in_generator": true
+        }
+      ],
+      "wrapper_ref_count": 1,
+      "wrapper_refs": [
+        {
+          "id": 125970,
+          "export": "$/GFX/Everything/PoolModelList_RecoNeut"
+        }
+      ],
+      "generator_reachable": true,
+      "total_refs": 2
+    },
+    {
+      "id": 120637,
+      "export": "$/GFX/Everything/PoolModel_Capture_Statique_Infanterie_defense_T_2KW",
+      "pool_type": null,
+      "n_elements": 7,
+      "sum_price_x_nb": 620,
+      "elements": [
+        120877,
+        120878,
+        120879,
+        120880,
+        120881,
+        120882,
+        120883
+      ],
+      "macro_ref_count": 1,
+      "macro_classes": [
+        "Capture"
+      ],
+      "macro_refs": [
+        {
+          "macro": 120497,
+          "class": "Capture",
+          "index": 0,
+          "in_generator": true
+        }
+      ],
+      "wrapper_ref_count": 1,
+      "wrapper_refs": [
+        {
+          "id": 125988,
+          "export": "$/GFX/Everything/PoolModelList_Capture_Statique_Infanterie_defense_T_2KW"
+        }
+      ],
+      "generator_reachable": true,
+      "total_refs": 2
+    },
+    {
+      "id": 120638,
+      "export": "$/GFX/Everything/PoolModelList_Raid_defensecote_2KW1",
+      "pool_type": 2,
+      "n_elements": 3,
+      "sum_price_x_nb": 760,
+      "elements": [
+        120884,
+        120885,
+        120886
+      ],
+      "macro_ref_count": 1,
+      "macro_classes": [
+        "Attack"
+      ],
+      "macro_refs": [
+        {
+          "macro": 120498,
+          "class": "Attack",
+          "index": 0,
+          "in_generator": true
+        }
+      ],
+      "wrapper_ref_count": 1,
+      "wrapper_refs": [
+        {
+          "id": 125983,
+          "export": "$/GFX/Everything/PoolModelList_Raid_defensecote_2KW"
+        }
+      ],
+      "generator_reachable": true,
+      "total_refs": 2
+    },
+    {
+      "id": 120653,
+      "export": "$/GFX/Everything/PoolModel_DefAirstrike",
+      "pool_type": null,
+      "n_elements": 2,
+      "sum_price_x_nb": 265,
+      "elements": [
+        120887,
+        120888
+      ],
+      "macro_ref_count": 4,
+      "macro_classes": [
+        "AirStrike"
+      ],
+      "macro_refs": [
+        {
+          "macro": 120509,
+          "class": "AirStrike",
+          "index": 0,
+          "in_generator": true
+        },
+        {
+          "macro": 120608,
+          "class": "AirStrike",
+          "index": 0,
+          "in_generator": true
+        },
+        {
+          "macro": 120670,
+          "class": "AirStrike",
+          "index": 1,
+          "in_generator": true
+        },
+        {
+          "macro": 120675,
+          "class": "AirStrike",
+          "index": 1,
+          "in_generator": true
+        }
+      ],
+      "wrapper_ref_count": 3,
+      "wrapper_refs": [
+        {
+          "id": 125958,
+          "export": "$/GFX/Everything/PoolModelList_AirStrikeDef"
+        },
+        {
+          "id": 125994,
+          "export": "$/GFX/Everything/PoolModelList_AirStrikeDef_T_BvD"
+        },
+        {
+          "id": 126011,
+          "export": "$/GFX/Everything/PoolModelList_AirStrike_Mixte_Skirmish"
+        }
+      ],
+      "generator_reachable": true,
+      "total_refs": 7
+    },
+    {
+      "id": 120661,
+      "export": "$/GFX/Everything/PoolModel_LightCapture",
+      "pool_type": null,
+      "n_elements": 3,
+      "sum_price_x_nb": 100,
+      "elements": [
+        120891,
+        120892,
+        120893
+      ],
+      "macro_ref_count": 3,
+      "macro_classes": [
+        "Capture"
+      ],
+      "macro_refs": [
+        {
+          "macro": 120521,
+          "class": "Capture",
+          "index": 0,
+          "in_generator": true
+        },
+        {
+          "macro": 120537,
+          "class": "Capture",
+          "index": 0,
+          "in_generator": true
+        },
+        {
+          "macro": 120674,
+          "class": "Capture",
+          "index": 0,
+          "in_generator": true
+        }
+      ],
+      "wrapper_ref_count": 2,
+      "wrapper_refs": [
+        {
+          "id": 125962,
+          "export": "$/GFX/Everything/PoolModelList_Capture_Legere"
+        },
+        {
+          "id": 126015,
+          "export": "$/GFX/Everything/PoolModelList_Capture_Mixte_leger"
+        }
+      ],
+      "generator_reachable": true,
+      "total_refs": 5
+    },
+    {
+      "id": 120666,
+      "export": "$/GFX/Everything/PoolModel_Capture_Marine_Skirmish01",
+      "pool_type": 2,
+      "n_elements": 3,
+      "sum_price_x_nb": 325,
+      "elements": [
+        120895,
+        120896,
+        120897
+      ],
+      "macro_ref_count": 5,
+      "macro_classes": [
+        "Capture"
+      ],
+      "macro_refs": [
+        {
+          "macro": 120537,
+          "class": "Capture",
+          "index": 1,
+          "in_generator": true
+        },
+        {
+          "macro": 120553,
+          "class": "Capture",
+          "index": 0,
+          "in_generator": true
+        },
+        {
+          "macro": 120674,
+          "class": "Capture",
+          "index": 1,
+          "in_generator": true
+        },
+        {
+          "macro": 120678,
+          "class": "Capture",
+          "index": 0,
+          "in_generator": true
+        },
+        {
+          "macro": 121304,
+          "class": "Capture",
+          "index": 1,
+          "in_generator": false
+        }
+      ],
+      "wrapper_ref_count": 3,
+      "wrapper_refs": [
+        {
+          "id": 126007,
+          "export": "$/GFX/Everything/PoolModelList_Capture_Marine_Standard"
+        },
+        {
+          "id": 126014,
+          "export": "$/GFX/Everything/PoolModelList_Capture_Mixte_Standard"
+        },
+        {
+          "id": 126015,
+          "export": "$/GFX/Everything/PoolModelList_Capture_Mixte_leger"
+        }
+      ],
+      "generator_reachable": true,
+      "total_refs": 8
+    },
+    {
+      "id": 120667,
+      "export": "$/GFX/Everything/PoolModel_Attaque_Marine_Skirmish00",
+      "pool_type": 2,
+      "n_elements": 7,
+      "sum_price_x_nb": 1385,
+      "elements": [
+        120898,
+        120899,
+        120900,
+        120901,
+        120902,
+        120903,
+        120904
+      ],
+      "macro_ref_count": 5,
+      "macro_classes": [
+        "Attack",
+        "Defense"
+      ],
+      "macro_refs": [
+        {
+          "macro": 120539,
+          "class": "Attack",
+          "index": 5,
+          "in_generator": true
+        },
+        {
+          "macro": 120554,
+          "class": "Attack",
+          "index": 0,
+          "in_generator": true
+        },
+        {
+          "macro": 121273,
+          "class": "Attack",
+          "index": 0,
+          "in_generator": false
+        },
+        {
+          "macro": 120676,
+          "class": "Defense",
+          "index": 5,
+          "in_generator": true
+        },
+        {
+          "macro": 120683,
+          "class": "Defense",
+          "index": 0,
+          "in_generator": true
+        }
+      ],
+      "wrapper_ref_count": 2,
+      "wrapper_refs": [
+        {
+          "id": 126006,
+          "export": "$/GFX/Everything/PoolModelList_Attaque_Marine_Standard"
+        },
+        {
+          "id": 126012,
+          "export": "$/GFX/Everything/PoolModelList_Attaque_Mixte_Standard"
+        }
+      ],
+      "generator_reachable": true,
+      "total_refs": 7
+    },
+    {
+      "id": 120668,
+      "export": "$/GFX/Everything/PoolModel_Ravitaillement_Marine_Skirmish",
+      "pool_type": 2,
+      "n_elements": 1,
+      "sum_price_x_nb": 200,
+      "elements": [
+        120905
+      ],
+      "macro_ref_count": 2,
+      "macro_classes": [
+        "Supply"
+      ],
+      "macro_refs": [
+        {
+          "macro": 120540,
+          "class": "Supply",
+          "index": 2,
+          "in_generator": true
+        },
+        {
+          "macro": 120555,
+          "class": "Supply",
+          "index": 0,
+          "in_generator": true
+        }
+      ],
+      "wrapper_ref_count": 2,
+      "wrapper_refs": [
+        {
+          "id": 126010,
+          "export": "$/GFX/Everything/PoolModelList_Supply_Marine_Skirmish"
+        },
+        {
+          "id": 126018,
+          "export": "$/GFX/Everything/PoolModelList_Supply_Mixte_Skirmish"
+        }
+      ],
+      "generator_reachable": true,
+      "total_refs": 4
+    },
+    {
+      "id": 120722,
+      "export": "$/GFX/Everything/PoolModel_NeutralAirstrike",
+      "pool_type": null,
+      "n_elements": 2,
+      "sum_price_x_nb": 290,
+      "elements": [
+        120914,
+        120915
+      ],
+      "macro_ref_count": 3,
+      "macro_classes": [
+        "AirStrike"
+      ],
+      "macro_refs": [
+        {
+          "macro": 120584,
+          "class": "AirStrike",
+          "index": 0,
+          "in_generator": true
+        },
+        {
+          "macro": 120670,
+          "class": "AirStrike",
+          "index": 0,
+          "in_generator": true
+        },
+        {
+          "macro": 120675,
+          "class": "AirStrike",
+          "index": 0,
+          "in_generator": true
+        }
+      ],
+      "wrapper_ref_count": 2,
+      "wrapper_refs": [
+        {
+          "id": 125957,
+          "export": "$/GFX/Everything/PoolModelList_AirStrikeNeut"
+        },
+        {
+          "id": 126011,
+          "export": "$/GFX/Everything/PoolModelList_AirStrike_Mixte_Skirmish"
+        }
+      ],
+      "generator_reachable": true,
+      "total_refs": 5
+    },
+    {
+      "id": 120784,
+      "export": "$/GFX/Everything/PoolModel_ATKAirstrike_M_BvD",
+      "pool_type": null,
+      "n_elements": 2,
+      "sum_price_x_nb": 225,
+      "elements": [
+        120916,
+        120917
+      ],
+      "macro_ref_count": 1,
+      "macro_classes": [
+        "AirStrike"
+      ],
+      "macro_refs": [
+        {
+          "macro": 120597,
+          "class": "AirStrike",
+          "index": 0,
+          "in_generator": true
+        }
+      ],
+      "wrapper_ref_count": 1,
+      "wrapper_refs": [
+        {
+          "id": 125993,
+          "export": "$/GFX/Everything/PoolModelList_AirStrikeATK_M_BvD"
+        }
+      ],
+      "generator_reachable": true,
+      "total_refs": 2
+    },
+    {
+      "id": 120800,
+      "export": "$/GFX/Everything/PoolModel_ATKCapture_T_BvD",
+      "pool_type": null,
+      "n_elements": 5,
+      "sum_price_x_nb": 525,
+      "elements": [
+        120918,
+        120919,
+        120920,
+        120921,
+        120922
+      ],
+      "macro_ref_count": 2,
+      "macro_classes": [
+        "Capture"
+      ],
+      "macro_refs": [
+        {
+          "macro": 120605,
+          "class": "Capture",
+          "index": 0,
+          "in_generator": true
+        },
+        {
+          "macro": 120609,
+          "class": "Capture",
+          "index": 0,
+          "in_generator": true
+        }
+      ],
+      "wrapper_ref_count": 1,
+      "wrapper_refs": [
+        {
+          "id": 125998,
+          "export": "$/GFX/Everything/PoolModelList_CaptureATK_T_BvD"
+        }
+      ],
+      "generator_reachable": true,
+      "total_refs": 3
+    },
+    {
+      "id": 120801,
+      "export": "$/GFX/Everything/PoolModel_ATKAirstrike_T_BvD",
+      "pool_type": null,
+      "n_elements": 2,
+      "sum_price_x_nb": 225,
+      "elements": [
+        120923,
+        120924
+      ],
+      "macro_ref_count": 1,
+      "macro_classes": [
+        "AirStrike"
+      ],
+      "macro_refs": [
+        {
+          "macro": 120606,
+          "class": "AirStrike",
+          "index": 0,
+          "in_generator": true
+        }
+      ],
+      "wrapper_ref_count": 1,
+      "wrapper_refs": [
+        {
+          "id": 125992,
+          "export": "$/GFX/Everything/PoolModelList_AirStrikeATK_T_BvD"
+        }
+      ],
+      "generator_reachable": true,
+      "total_refs": 2
+    },
+    {
+      "id": 120802,
+      "export": "$/GFX/Everything/PoolModel_ATK01_BvD",
+      "pool_type": null,
+      "n_elements": 8,
+      "sum_price_x_nb": 680,
+      "elements": [
+        120925,
+        120926,
+        120927,
+        120928,
+        120929,
+        120930,
+        120931,
+        120932
+      ],
+      "macro_ref_count": 1,
+      "macro_classes": [
+        "Attack"
+      ],
+      "macro_refs": [
+        {
+          "macro": 120607,
+          "class": "Attack",
+          "index": 0,
+          "in_generator": true
+        }
+      ],
+      "wrapper_ref_count": 1,
+      "wrapper_refs": [
+        {
+          "id": 125995,
+          "export": "$/GFX/Everything/PoolModelList_Attaque_BvD"
+        }
+      ],
+      "generator_reachable": true,
+      "total_refs": 2
+    },
+    {
+      "id": 120803,
+      "export": "$/GFX/Everything/PoolModel_ATK02_BvD",
+      "pool_type": null,
+      "n_elements": 5,
+      "sum_price_x_nb": 635,
+      "elements": [
+        120933,
+        120934,
+        120935,
+        120936,
+        120937
+      ],
+      "macro_ref_count": 1,
+      "macro_classes": [
+        "Attack"
+      ],
+      "macro_refs": [
+        {
+          "macro": 120607,
+          "class": "Attack",
+          "index": 1,
+          "in_generator": true
+        }
+      ],
+      "wrapper_ref_count": 1,
+      "wrapper_refs": [
+        {
+          "id": 125995,
+          "export": "$/GFX/Everything/PoolModelList_Attaque_BvD"
+        }
+      ],
+      "generator_reachable": true,
+      "total_refs": 2
+    },
+    {
+      "id": 120804,
+      "export": "$/GFX/Everything/PoolModel_ATK03_BvD",
+      "pool_type": null,
+      "n_elements": 7,
+      "sum_price_x_nb": 800,
+      "elements": [
+        120938,
+        120939,
+        120940,
+        120941,
+        120942,
+        120943,
+        120944
+      ],
+      "macro_ref_count": 1,
+      "macro_classes": [
+        "Attack"
+      ],
+      "macro_refs": [
+        {
+          "macro": 120607,
+          "class": "Attack",
+          "index": 2,
+          "in_generator": true
+        }
+      ],
+      "wrapper_ref_count": 1,
+      "wrapper_refs": [
+        {
+          "id": 125995,
+          "export": "$/GFX/Everything/PoolModelList_Attaque_BvD"
+        }
+      ],
+      "generator_reachable": true,
+      "total_refs": 2
+    },
+    {
+      "id": 120805,
+      "export": "$/GFX/Everything/PoolModel_ATK04_BvD",
+      "pool_type": null,
+      "n_elements": 6,
+      "sum_price_x_nb": 420,
+      "elements": [
+        120945,
+        120946,
+        120947,
+        120948,
+        120949,
+        120950
+      ],
+      "macro_ref_count": 1,
+      "macro_classes": [
+        "Attack"
+      ],
+      "macro_refs": [
+        {
+          "macro": 120607,
+          "class": "Attack",
+          "index": 3,
+          "in_generator": true
+        }
+      ],
+      "wrapper_ref_count": 1,
+      "wrapper_refs": [
+        {
+          "id": 125995,
+          "export": "$/GFX/Everything/PoolModelList_Attaque_BvD"
+        }
+      ],
+      "generator_reachable": true,
+      "total_refs": 2
+    },
+    {
+      "id": 120822,
+      "export": "$/GFX/Everything/PoolModel_AirStrikeATK_M_CN1",
+      "pool_type": null,
+      "n_elements": 2,
+      "sum_price_x_nb": 455,
+      "elements": [
+        120951,
+        120952
+      ],
+      "macro_ref_count": 2,
+      "macro_classes": [
+        "AirStrike"
+      ],
+      "macro_refs": [
+        {
+          "macro": 120613,
+          "class": "AirStrike",
+          "index": 0,
+          "in_generator": true
+        },
+        {
+          "macro": 120616,
+          "class": "AirStrike",
+          "index": 0,
+          "in_generator": true
+        }
+      ],
+      "wrapper_ref_count": 1,
+      "wrapper_refs": [
+        {
+          "id": 126003,
+          "export": "$/GFX/Everything/PoolModelList_AirStrikeATK_M_CN"
+        }
+      ],
+      "generator_reachable": true,
+      "total_refs": 3
+    },
+    {
+      "id": 120827,
+      "export": "$/GFX/Everything/PoolModelList_attaque_Attaque_fat_2KW1",
+      "pool_type": 2,
+      "n_elements": 1,
+      "sum_price_x_nb": 500,
+      "elements": [
+        120953
+      ],
+      "macro_ref_count": 1,
+      "macro_classes": [
+        "Attack"
+      ],
+      "macro_refs": [
+        {
+          "macro": 120617,
+          "class": "Attack",
+          "index": 0,
+          "in_generator": true
+        }
+      ],
+      "wrapper_ref_count": 1,
+      "wrapper_refs": [
+        {
+          "id": 125982,
+          "export": "$/GFX/Everything/PoolModelList_attaque_Attaque_fat_2KW"
+        }
+      ],
+      "generator_reachable": true,
+      "total_refs": 2
+    },
+    {
+      "id": 120828,
+      "export": "$/GFX/Everything/PoolModel_attaque_marine_medium_flag_2KW1",
+      "pool_type": 2,
+      "n_elements": 1,
+      "sum_price_x_nb": 120,
+      "elements": [
+        120954
+      ],
+      "macro_ref_count": 1,
+      "macro_classes": [
+        "Attack"
+      ],
+      "macro_refs": [
+        {
+          "macro": 120618,
+          "class": "Attack",
+          "index": 0,
+          "in_generator": true
+        }
+      ],
+      "wrapper_ref_count": 1,
+      "wrapper_refs": [
+        {
+          "id": 125979,
+          "export": "$/GFX/Everything/PoolModelList_attaque_marine_medium_flag_2KW"
+        }
+      ],
+      "generator_reachable": true,
+      "total_refs": 2
+    },
+    {
+      "id": 120829,
+      "export": "$/GFX/Everything/PoolModel_attaque_marine_medium_2KW1",
+      "pool_type": 2,
+      "n_elements": 1,
+      "sum_price_x_nb": 290,
+      "elements": [
+        120955
+      ],
+      "macro_ref_count": 1,
+      "macro_classes": [
+        "Attack"
+      ],
+      "macro_refs": [
+        {
+          "macro": 120619,
+          "class": "Attack",
+          "index": 0,
+          "in_generator": true
+        }
+      ],
+      "wrapper_ref_count": 1,
+      "wrapper_refs": [
+        {
+          "id": 125980,
+          "export": "$/GFX/Everything/PoolModelList_attaque_marine_medium_2KW"
+        }
+      ],
+      "generator_reachable": true,
+      "total_refs": 2
+    },
+    {
+      "id": 120830,
+      "export": "$/GFX/Everything/PoolModel_attaque_marine_Light_2KW1",
+      "pool_type": 2,
+      "n_elements": 1,
+      "sum_price_x_nb": 120,
+      "elements": [
+        120956
+      ],
+      "macro_ref_count": 1,
+      "macro_classes": [
+        "Attack"
+      ],
+      "macro_refs": [
+        {
+          "macro": 120620,
+          "class": "Attack",
+          "index": 0,
+          "in_generator": true
+        }
+      ],
+      "wrapper_ref_count": 1,
+      "wrapper_refs": [
+        {
+          "id": 125981,
+          "export": "$/GFX/Everything/PoolModelList_attaque_marine_Light_2KW"
+        }
+      ],
+      "generator_reachable": true,
+      "total_refs": 2
+    },
+    {
+      "id": 120875,
+      "export": "$/GFX/Everything/PoolModel_ATKAirstrike_T_2KW",
+      "pool_type": null,
+      "n_elements": 2,
+      "sum_price_x_nb": 270,
+      "elements": [
+        120957,
+        120958
+      ],
+      "macro_ref_count": 1,
+      "macro_classes": [
+        "AirStrike"
+      ],
+      "macro_refs": [
+        {
+          "macro": 120631,
+          "class": "AirStrike",
+          "index": 0,
+          "in_generator": true
+        }
+      ],
+      "wrapper_ref_count": 1,
+      "wrapper_refs": [
+        {
+          "id": 125974,
+          "export": "$/GFX/Everything/PoolModelList_AirStrikeATK_T_2KW"
+        }
+      ],
+      "generator_reachable": true,
+      "total_refs": 2
+    },
+    {
+      "id": 120876,
+      "export": "$/GFX/Everything/PoolModel_AirStrikeDef_T_2KW",
+      "pool_type": null,
+      "n_elements": 2,
+      "sum_price_x_nb": 235,
+      "elements": [
+        120959,
+        120960
+      ],
+      "macro_ref_count": 1,
+      "macro_classes": [
+        "AirStrike"
+      ],
+      "macro_refs": [
+        {
+          "macro": 120632,
+          "class": "AirStrike",
+          "index": 0,
+          "in_generator": true
+        }
+      ],
+      "wrapper_ref_count": 1,
+      "wrapper_refs": [
+        {
+          "id": 125976,
+          "export": "$/GFX/Everything/PoolModelList_AirStrikeDef_T_2KW"
+        }
+      ],
+      "generator_reachable": true,
+      "total_refs": 2
+    },
+    {
+      "id": 120906,
+      "export": "$/GFX/Everything/PoolModel_Attaque_Marine_presence_skirmish",
+      "pool_type": 2,
+      "n_elements": 4,
+      "sum_price_x_nb": 320,
+      "elements": [
+        120961,
+        120962,
+        120963,
+        120964
+      ],
+      "macro_ref_count": 1,
+      "macro_classes": [
+        "Attack"
+      ],
+      "macro_refs": [
+        {
+          "macro": 120669,
+          "class": "Attack",
+          "index": 0,
+          "in_generator": true
+        }
+      ],
+      "wrapper_ref_count": 1,
+      "wrapper_refs": [
+        {
+          "id": 126013,
+          "export": "$/GFX/Everything/PoolModelList_Attaque_presence_navale_Mixte_Standard"
+        }
+      ],
+      "generator_reachable": true,
+      "total_refs": 2
+    },
+    {
+      "id": 120907,
+      "export": "$/GFX/Everything/PoolModel_Airstrike_Marine_Skirmish",
+      "pool_type": null,
+      "n_elements": 2,
+      "sum_price_x_nb": 455,
+      "elements": [
+        120965,
+        120966
+      ],
+      "macro_ref_count": 4,
+      "macro_classes": [
+        "AirStrike"
+      ],
+      "macro_refs": [
+        {
+          "macro": 120670,
+          "class": "AirStrike",
+          "index": 3,
+          "in_generator": true
+        },
+        {
+          "macro": 120675,
+          "class": "AirStrike",
+          "index": 3,
+          "in_generator": true
+        },
+        {
+          "macro": 120679,
+          "class": "AirStrike",
+          "index": 0,
+          "in_generator": true
+        },
+        {
+          "macro": 120682,
+          "class": "AirStrike",
+          "index": 0,
+          "in_generator": true
+        }
+      ],
+      "wrapper_ref_count": 2,
+      "wrapper_refs": [
+        {
+          "id": 126005,
+          "export": "$/GFX/Everything/PoolModelList_AirStrike_Marine_Skirmish"
+        },
+        {
+          "id": 126011,
+          "export": "$/GFX/Everything/PoolModelList_AirStrike_Mixte_Skirmish"
+        }
+      ],
+      "generator_reachable": true,
+      "total_refs": 6
+    },
+    {
+      "id": 120967,
+      "export": "$/GFX/Everything/PoolModel_ATK06",
+      "pool_type": null,
+      "n_elements": 8,
+      "sum_price_x_nb": 2010,
+      "elements": [
+        120968,
+        120969,
+        120970,
+        120971,
+        120972,
+        120973,
+        120974,
+        120975
+      ],
+      "macro_ref_count": 0,
+      "macro_classes": [],
+      "macro_refs": [],
+      "wrapper_ref_count": 0,
+      "wrapper_refs": [],
+      "generator_reachable": false,
+      "total_refs": 0
+    },
+    {
+      "id": 120976,
+      "export": "$/GFX/Everything/PoolModel_DefSupply",
+      "pool_type": null,
+      "n_elements": 1,
+      "sum_price_x_nb": 40,
+      "elements": [
+        120977
+      ],
+      "macro_ref_count": 1,
+      "macro_classes": [
+        "Supply"
+      ],
+      "macro_refs": [
+        {
+          "macro": 120990,
+          "class": "Supply",
+          "index": 0,
+          "in_generator": false
+        }
+      ],
+      "wrapper_ref_count": 1,
+      "wrapper_refs": [
+        {
+          "id": 125973,
+          "export": "$/GFX/Everything/PoolModelList_SupplyDef"
+        }
+      ],
+      "generator_reachable": false,
+      "total_refs": 2
+    },
+    {
+      "id": 120978,
+      "export": "$/GFX/Everything/PoolModel_ATKSupply",
+      "pool_type": null,
+      "n_elements": 1,
+      "sum_price_x_nb": 150,
+      "elements": [
+        120979
+      ],
+      "macro_ref_count": 1,
+      "macro_classes": [
+        "Supply"
+      ],
+      "macro_refs": [
+        {
+          "macro": 120994,
+          "class": "Supply",
+          "index": 0,
+          "in_generator": false
+        }
+      ],
+      "wrapper_ref_count": 1,
+      "wrapper_refs": [
+        {
+          "id": 125971,
+          "export": "$/GFX/Everything/PoolModelList_SupplyATK"
+        }
+      ],
+      "generator_reachable": false,
+      "total_refs": 2
+    },
+    {
+      "id": 121191,
+      "export": "$/GFX/Everything/PoolModel_ATKAirstrike_M_2KW",
+      "pool_type": null,
+      "n_elements": 2,
+      "sum_price_x_nb": 270,
+      "elements": [
+        121192,
+        121193
+      ],
+      "macro_ref_count": 0,
+      "macro_classes": [],
+      "macro_refs": [],
+      "wrapper_ref_count": 1,
+      "wrapper_refs": [
+        {
+          "id": 125975,
+          "export": "$/GFX/Everything/PoolModelList_AirStrikeATK_M_2KW"
+        }
+      ],
+      "generator_reachable": false,
+      "total_refs": 1
+    },
+    {
+      "id": 121194,
+      "export": "$/GFX/Everything/PoolModel_AirStrikeDef_M_2KW",
+      "pool_type": null,
+      "n_elements": 2,
+      "sum_price_x_nb": 270,
+      "elements": [
+        121195,
+        121196
+      ],
+      "macro_ref_count": 0,
+      "macro_classes": [],
+      "macro_refs": [],
+      "wrapper_ref_count": 1,
+      "wrapper_refs": [
+        {
+          "id": 125977,
+          "export": "$/GFX/Everything/PoolModelList_AirStrikeDef_M_2KW"
+        }
+      ],
+      "generator_reachable": false,
+      "total_refs": 1
+    },
+    {
+      "id": 121197,
+      "export": "$/GFX/Everything/PoolModel_ATK05_2KW",
+      "pool_type": null,
+      "n_elements": 10,
+      "sum_price_x_nb": 925,
+      "elements": [
+        121198,
+        121199,
+        121200,
+        121201,
+        121202,
+        121203,
+        121204,
+        121205,
+        121206,
+        121207
+      ],
+      "macro_ref_count": 0,
+      "macro_classes": [],
+      "macro_refs": [],
+      "wrapper_ref_count": 0,
+      "wrapper_refs": [],
+      "generator_reachable": false,
+      "total_refs": 0
+    },
+    {
+      "id": 121208,
+      "export": "$/GFX/Everything/PoolModel_NeutralCapture_T_2KW",
+      "pool_type": null,
+      "n_elements": 5,
+      "sum_price_x_nb": 300,
+      "elements": [
+        121209,
+        121210,
+        121211,
+        121212,
+        121213
+      ],
+      "macro_ref_count": 0,
+      "macro_classes": [],
+      "macro_refs": [],
+      "wrapper_ref_count": 1,
+      "wrapper_refs": [
+        {
+          "id": 125984,
+          "export": "$/GFX/Everything/PoolModelList_CaptureNeut_T_2KW"
+        }
+      ],
+      "generator_reachable": false,
+      "total_refs": 1
+    },
+    {
+      "id": 121214,
+      "export": "$/GFX/Everything/PoolModel_NeutralCaptureMarine_T_2KW",
+      "pool_type": 2,
+      "n_elements": 3,
+      "sum_price_x_nb": 625,
+      "elements": [
+        121215,
+        121216,
+        121217
+      ],
+      "macro_ref_count": 0,
+      "macro_classes": [],
+      "macro_refs": [],
+      "wrapper_ref_count": 3,
+      "wrapper_refs": [
+        {
+          "id": 125984,
+          "export": "$/GFX/Everything/PoolModelList_CaptureNeut_T_2KW"
+        },
+        {
+          "id": 125985,
+          "export": "$/GFX/Everything/PoolModelList_CaptureDef_T_2KW"
+        },
+        {
+          "id": 125986,
+          "export": "$/GFX/Everything/PoolModelList_CaptureATK_T_2KW"
+        }
+      ],
+      "generator_reachable": false,
+      "total_refs": 3
+    },
+    {
+      "id": 121218,
+      "export": "$/GFX/Everything/PoolModel_DefCapture_T_2KW",
+      "pool_type": null,
+      "n_elements": 3,
+      "sum_price_x_nb": 170,
+      "elements": [
+        121219,
+        121220,
+        121221
+      ],
+      "macro_ref_count": 0,
+      "macro_classes": [],
+      "macro_refs": [],
+      "wrapper_ref_count": 1,
+      "wrapper_refs": [
+        {
+          "id": 125985,
+          "export": "$/GFX/Everything/PoolModelList_CaptureDef_T_2KW"
+        }
+      ],
+      "generator_reachable": false,
+      "total_refs": 1
+    },
+    {
+      "id": 121222,
+      "export": "$/GFX/Everything/PoolModel_ATKCapture_T_2KW",
+      "pool_type": null,
+      "n_elements": 5,
+      "sum_price_x_nb": 525,
+      "elements": [
+        121223,
+        121224,
+        121225,
+        121226,
+        121227
+      ],
+      "macro_ref_count": 0,
+      "macro_classes": [],
+      "macro_refs": [],
+      "wrapper_ref_count": 1,
+      "wrapper_refs": [
+        {
+          "id": 125986,
+          "export": "$/GFX/Everything/PoolModelList_CaptureATK_T_2KW"
+        }
+      ],
+      "generator_reachable": false,
+      "total_refs": 1
+    },
+    {
+      "id": 121228,
+      "export": "$/GFX/Everything/PoolModel_Capture_Marine_T_2KW",
+      "pool_type": 2,
+      "n_elements": 3,
+      "sum_price_x_nb": 735,
+      "elements": [
+        121229,
+        121230,
+        121231
+      ],
+      "macro_ref_count": 0,
+      "macro_classes": [],
+      "macro_refs": [],
+      "wrapper_ref_count": 0,
+      "wrapper_refs": [],
+      "generator_reachable": false,
+      "total_refs": 0
+    },
+    {
+      "id": 121232,
+      "export": "$/GFX/Everything/PoolModel_defense_blindee_2KW",
+      "pool_type": null,
+      "n_elements": 6,
+      "sum_price_x_nb": 625,
+      "elements": [
+        121233,
+        121234,
+        121235,
+        121236,
+        121237,
+        121238
+      ],
+      "macro_ref_count": 0,
+      "macro_classes": [],
+      "macro_refs": [],
+      "wrapper_ref_count": 1,
+      "wrapper_refs": [
+        {
+          "id": 125989,
+          "export": "$/GFX/Everything/PoolModelList_Defense_2KW"
+        }
+      ],
+      "generator_reachable": false,
+      "total_refs": 1
+    },
+    {
+      "id": 121239,
+      "export": "$/GFX/Everything/PoolModel_Attaque_Marine_2KW",
+      "pool_type": 2,
+      "n_elements": 8,
+      "sum_price_x_nb": 1270,
+      "elements": [
+        121240,
+        121241,
+        121242,
+        121243,
+        121244,
+        121245,
+        121246,
+        121247
+      ],
+      "macro_ref_count": 0,
+      "macro_classes": [],
+      "macro_refs": [],
+      "wrapper_ref_count": 1,
+      "wrapper_refs": [
+        {
+          "id": 125989,
+          "export": "$/GFX/Everything/PoolModelList_Defense_2KW"
+        }
+      ],
+      "generator_reachable": false,
+      "total_refs": 1
+    },
+    {
+      "id": 121248,
+      "export": "$/GFX/Everything/PoolModel_Deployment_2KW",
+      "pool_type": null,
+      "n_elements": 2,
+      "sum_price_x_nb": 175,
+      "elements": [
+        121249,
+        121250
+      ],
+      "macro_ref_count": 0,
+      "macro_classes": [],
+      "macro_refs": [],
+      "wrapper_ref_count": 1,
+      "wrapper_refs": [
+        {
+          "id": 125990,
+          "export": "$/GFX/Everything/PoolModelList_Deploy_2KW"
+        }
+      ],
+      "generator_reachable": false,
+      "total_refs": 1
+    },
+    {
+      "id": 121251,
+      "export": "$/GFX/Everything/PoolModel_NeutralSupply_T_2KW",
+      "pool_type": null,
+      "n_elements": 1,
+      "sum_price_x_nb": 40,
+      "elements": [
+        121252
+      ],
+      "macro_ref_count": 0,
+      "macro_classes": [],
+      "macro_refs": [],
+      "wrapper_ref_count": 1,
+      "wrapper_refs": [
+        {
+          "id": 125991,
+          "export": "$/GFX/Everything/PoolModelList_SupplyNeutre_T_2KW"
+        }
+      ],
+      "generator_reachable": false,
+      "total_refs": 1
+    },
+    {
+      "id": 121253,
+      "export": "$/GFX/Everything/PoolModel_Ravitaillement_Marine_T_2KW",
+      "pool_type": 2,
+      "n_elements": 1,
+      "sum_price_x_nb": 200,
+      "elements": [
+        121254
+      ],
+      "macro_ref_count": 0,
+      "macro_classes": [],
+      "macro_refs": [],
+      "wrapper_ref_count": 1,
+      "wrapper_refs": [
+        {
+          "id": 125991,
+          "export": "$/GFX/Everything/PoolModelList_SupplyNeutre_T_2KW"
+        }
+      ],
+      "generator_reachable": false,
+      "total_refs": 1
+    },
+    {
+      "id": 121256,
+      "export": "$/GFX/Everything/PoolModel_DefAirstrike_T_BvD",
+      "pool_type": null,
+      "n_elements": 2,
+      "sum_price_x_nb": 265,
+      "elements": [
+        121257,
+        121258
+      ],
+      "macro_ref_count": 0,
+      "macro_classes": [],
+      "macro_refs": [],
+      "wrapper_ref_count": 0,
+      "wrapper_refs": [],
+      "generator_reachable": false,
+      "total_refs": 0
+    },
+    {
+      "id": 121259,
+      "export": "$/GFX/Everything/PoolModel_ATK05_BvD",
+      "pool_type": null,
+      "n_elements": 8,
+      "sum_price_x_nb": 875,
+      "elements": [
+        121260,
+        121261,
+        121262,
+        121263,
+        121264,
+        121265,
+        121266,
+        121267
+      ],
+      "macro_ref_count": 0,
+      "macro_classes": [],
+      "macro_refs": [],
+      "wrapper_ref_count": 0,
+      "wrapper_refs": [],
+      "generator_reachable": false,
+      "total_refs": 0
+    },
+    {
+      "id": 121268,
+      "export": "$/GFX/Everything/PoolModel_Capture_Marine_T_BvD",
+      "pool_type": 2,
+      "n_elements": 3,
+      "sum_price_x_nb": 735,
+      "elements": [
+        121269,
+        121270,
+        121271
+      ],
+      "macro_ref_count": 0,
+      "macro_classes": [],
+      "macro_refs": [],
+      "wrapper_ref_count": 0,
+      "wrapper_refs": [],
+      "generator_reachable": false,
+      "total_refs": 0
+    },
+    {
+      "id": 121275,
+      "export": "$/GFX/Everything/PoolModel_Deployment_Marine_Skirmish",
+      "pool_type": 2,
+      "n_elements": 4,
+      "sum_price_x_nb": 1250,
+      "elements": [
+        121276,
+        121277,
+        121278,
+        121279
+      ],
+      "macro_ref_count": 1,
+      "macro_classes": [
+        "Deploy"
+      ],
+      "macro_refs": [
+        {
+          "macro": 121274,
+          "class": "Deploy",
+          "index": 0,
+          "in_generator": false
+        }
+      ],
+      "wrapper_ref_count": 1,
+      "wrapper_refs": [
+        {
+          "id": 126008,
+          "export": "$/GFX/Everything/PoolModelList_Deploy_Marine"
+        }
+      ],
+      "generator_reachable": false,
+      "total_refs": 2
+    }
+  ],
+  "macro_pool_lists": [
+    {
+      "id": 120312,
+      "class": "TMacroActionDescriptor_Capture",
+      "pool_ids": [
+        120563,
+        120564
+      ],
+      "length": 2,
+      "generator_ref_count": 4,
+      "in_generator": true
+    },
+    {
+      "id": 120313,
+      "class": "TMacroActionDescriptor_Attack",
+      "pool_ids": [
+        120565,
+        120566
+      ],
+      "length": 2,
+      "generator_ref_count": 10,
+      "in_generator": true
+    },
+    {
+      "id": 120314,
+      "class": "TMacroActionDescriptor_Deploy",
+      "pool_ids": [
+        120565,
+        120566
+      ],
+      "length": 2,
+      "generator_ref_count": 2,
+      "in_generator": true
+    },
+    {
+      "id": 120315,
+      "class": "TMacroActionDescriptor_Supply",
+      "pool_ids": [
+        120567,
+        120568
+      ],
+      "length": 2,
+      "generator_ref_count": 44,
+      "in_generator": true
+    },
+    {
+      "id": 120320,
+      "class": "TMacroActionDescriptor_Capture",
+      "pool_ids": [
+        120572,
+        120573
+      ],
+      "length": 2,
+      "generator_ref_count": 18,
+      "in_generator": true
+    },
+    {
+      "id": 120321,
+      "class": "TMacroActionDescriptor_Capture",
+      "pool_ids": [
+        120574,
+        120573
+      ],
+      "length": 2,
+      "generator_ref_count": 34,
+      "in_generator": true
+    },
+    {
+      "id": 120322,
+      "class": "TMacroActionDescriptor_Deploy",
+      "pool_ids": [
+        120575,
+        120576
+      ],
+      "length": 2,
+      "generator_ref_count": 23,
+      "in_generator": true
+    },
+    {
+      "id": 120323,
+      "class": "TMacroActionDescriptor_Defense",
+      "pool_ids": [
+        120565,
+        120566
+      ],
+      "length": 2,
+      "generator_ref_count": 7,
+      "in_generator": true
+    },
+    {
+      "id": 120336,
+      "class": "TMacroActionDescriptor_Defense",
+      "pool_ids": [
+        120565,
+        120566
+      ],
+      "length": 2,
+      "generator_ref_count": 8,
+      "in_generator": true
+    },
+    {
+      "id": 120345,
+      "class": "TMacroActionDescriptor_Attack",
+      "pool_ids": [
+        120586,
+        120587,
+        120588,
+        120589,
+        120590,
+        120591
+      ],
+      "length": 6,
+      "generator_ref_count": 30,
+      "in_generator": true
+    },
+    {
+      "id": 120346,
+      "class": "TMacroActionDescriptor_AirStrike",
+      "pool_ids": [
+        120592
+      ],
+      "length": 1,
+      "generator_ref_count": 66,
+      "in_generator": true
+    },
+    {
+      "id": 120354,
+      "class": "TMacroActionDescriptor_Attack",
+      "pool_ids": [
+        120586,
+        120587,
+        120588,
+        120589,
+        120590,
+        120591
+      ],
+      "length": 6,
+      "generator_ref_count": 9,
+      "in_generator": true
+    },
+    {
+      "id": 120355,
+      "class": "TMacroActionDescriptor_Capture",
+      "pool_ids": [
+        120593,
+        120573
+      ],
+      "length": 2,
+      "generator_ref_count": 9,
+      "in_generator": true
+    },
+    {
+      "id": 120444,
+      "class": "TMacroActionDescriptor_Capture",
+      "pool_ids": [
+        120563,
+        120564
+      ],
+      "length": 2,
+      "generator_ref_count": 2,
+      "in_generator": true
+    },
+    {
+      "id": 120445,
+      "class": "TMacroActionDescriptor_Attack",
+      "pool_ids": [
+        120595,
+        120596
+      ],
+      "length": 2,
+      "generator_ref_count": 4,
+      "in_generator": true
+    },
+    {
+      "id": 120446,
+      "class": "TMacroActionDescriptor_Deploy",
+      "pool_ids": [
+        120595,
+        120596
+      ],
+      "length": 2,
+      "generator_ref_count": 1,
+      "in_generator": true
+    },
+    {
+      "id": 120451,
+      "class": "TMacroActionDescriptor_Capture",
+      "pool_ids": [
+        120598,
+        120599
+      ],
+      "length": 2,
+      "generator_ref_count": 1,
+      "in_generator": true
+    },
+    {
+      "id": 120452,
+      "class": "TMacroActionDescriptor_Capture",
+      "pool_ids": [
+        120600,
+        120599
+      ],
+      "length": 2,
+      "generator_ref_count": 2,
+      "in_generator": true
+    },
+    {
+      "id": 120453,
+      "class": "TMacroActionDescriptor_Deploy",
+      "pool_ids": [
+        120601
+      ],
+      "length": 1,
+      "generator_ref_count": 1,
+      "in_generator": true
+    },
+    {
+      "id": 120454,
+      "class": "TMacroActionDescriptor_Defense",
+      "pool_ids": [
+        120595,
+        120596
+      ],
+      "length": 2,
+      "generator_ref_count": 1,
+      "in_generator": true
+    },
+    {
+      "id": 120455,
+      "class": "TMacroActionDescriptor_Supply",
+      "pool_ids": [
+        120602,
+        120603
+      ],
+      "length": 2,
+      "generator_ref_count": 3,
+      "in_generator": true
+    },
+    {
+      "id": 120466,
+      "class": "TMacroActionDescriptor_Capture",
+      "pool_ids": [
+        120610
+      ],
+      "length": 1,
+      "generator_ref_count": 2,
+      "in_generator": true
+    },
+    {
+      "id": 120467,
+      "class": "TMacroActionDescriptor_Attack",
+      "pool_ids": [
+        120595,
+        120596
+      ],
+      "length": 2,
+      "generator_ref_count": 4,
+      "in_generator": true
+    },
+    {
+      "id": 120468,
+      "class": "TMacroActionDescriptor_Deploy",
+      "pool_ids": [
+        120595,
+        120596
+      ],
+      "length": 2,
+      "generator_ref_count": 1,
+      "in_generator": true
+    },
+    {
+      "id": 120473,
+      "class": "TMacroActionDescriptor_Capture",
+      "pool_ids": [
+        120611
+      ],
+      "length": 1,
+      "generator_ref_count": 2,
+      "in_generator": true
+    },
+    {
+      "id": 120474,
+      "class": "TMacroActionDescriptor_Attack",
+      "pool_ids": [
+        120612
+      ],
+      "length": 1,
+      "generator_ref_count": 2,
+      "in_generator": true
+    },
+    {
+      "id": 120475,
+      "class": "TMacroActionDescriptor_Deploy",
+      "pool_ids": [
+        120612
+      ],
+      "length": 1,
+      "generator_ref_count": 1,
+      "in_generator": true
+    },
+    {
+      "id": 120480,
+      "class": "TMacroActionDescriptor_Capture",
+      "pool_ids": [
+        120614
+      ],
+      "length": 1,
+      "generator_ref_count": 2,
+      "in_generator": true
+    },
+    {
+      "id": 120481,
+      "class": "TMacroActionDescriptor_Reco",
+      "pool_ids": [
+        120615
+      ],
+      "length": 1,
+      "generator_ref_count": 2,
+      "in_generator": true
+    },
+    {
+      "id": 120487,
+      "class": "TMacroActionDescriptor_Capture",
+      "pool_ids": [
+        120622
+      ],
+      "length": 1,
+      "generator_ref_count": 1,
+      "in_generator": true
+    },
+    {
+      "id": 120488,
+      "class": "TMacroActionDescriptor_Defense",
+      "pool_ids": [
+        120623,
+        120624,
+        120625,
+        120626
+      ],
+      "length": 4,
+      "generator_ref_count": 1,
+      "in_generator": true
+    },
+    {
+      "id": 120489,
+      "class": "TMacroActionDescriptor_Attack",
+      "pool_ids": [
+        120623,
+        120624,
+        120625,
+        120626
+      ],
+      "length": 4,
+      "generator_ref_count": 1,
+      "in_generator": true
+    },
+    {
+      "id": 120490,
+      "class": "TMacroActionDescriptor_Reco",
+      "pool_ids": [
+        120627,
+        120628,
+        120629
+      ],
+      "length": 3,
+      "generator_ref_count": 3,
+      "in_generator": true
+    },
+    {
+      "id": 120497,
+      "class": "TMacroActionDescriptor_Capture",
+      "pool_ids": [
+        120637
+      ],
+      "length": 1,
+      "generator_ref_count": 1,
+      "in_generator": true
+    },
+    {
+      "id": 120498,
+      "class": "TMacroActionDescriptor_Attack",
+      "pool_ids": [
+        120638
+      ],
+      "length": 1,
+      "generator_ref_count": 1,
+      "in_generator": true
+    },
+    {
+      "id": 120509,
+      "class": "TMacroActionDescriptor_AirStrike",
+      "pool_ids": [
+        120653
+      ],
+      "length": 1,
+      "generator_ref_count": 37,
+      "in_generator": true
+    },
+    {
+      "id": 120510,
+      "class": "TMacroActionDescriptor_Attack",
+      "pool_ids": [
+        120586,
+        120587,
+        120588,
+        120589,
+        120590,
+        120591
+      ],
+      "length": 6,
+      "generator_ref_count": 16,
+      "in_generator": true
+    },
+    {
+      "id": 120511,
+      "class": "TMacroActionDescriptor_Capture",
+      "pool_ids": [
+        120574,
+        120573
+      ],
+      "length": 2,
+      "generator_ref_count": 1,
+      "in_generator": true
+    },
+    {
+      "id": 120521,
+      "class": "TMacroActionDescriptor_Capture",
+      "pool_ids": [
+        120661
+      ],
+      "length": 1,
+      "generator_ref_count": 7,
+      "in_generator": true
+    },
+    {
+      "id": 120522,
+      "class": "TMacroActionDescriptor_Attack",
+      "pool_ids": [
+        120586,
+        120587,
+        120588,
+        120589,
+        120590,
+        120591
+      ],
+      "length": 6,
+      "generator_ref_count": 2,
+      "in_generator": true
+    },
+    {
+      "id": 120537,
+      "class": "TMacroActionDescriptor_Capture",
+      "pool_ids": [
+        120661,
+        120666
+      ],
+      "length": 2,
+      "generator_ref_count": 4,
+      "in_generator": true
+    },
+    {
+      "id": 120538,
+      "class": "TMacroActionDescriptor_Deploy",
+      "pool_ids": [
+        120575,
+        120576
+      ],
+      "length": 2,
+      "generator_ref_count": 1,
+      "in_generator": true
+    },
+    {
+      "id": 120539,
+      "class": "TMacroActionDescriptor_Attack",
+      "pool_ids": [
+        120586,
+        120587,
+        120588,
+        120589,
+        120590,
+        120667
+      ],
+      "length": 6,
+      "generator_ref_count": 2,
+      "in_generator": true
+    },
+    {
+      "id": 120540,
+      "class": "TMacroActionDescriptor_Supply",
+      "pool_ids": [
+        120567,
+        120568,
+        120668
+      ],
+      "length": 3,
+      "generator_ref_count": 2,
+      "in_generator": true
+    },
+    {
+      "id": 120541,
+      "class": "TMacroActionDescriptor_Reco",
+      "pool_ids": [
+        120627
+      ],
+      "length": 1,
+      "generator_ref_count": 1,
+      "in_generator": true
+    },
+    {
+      "id": 120553,
+      "class": "TMacroActionDescriptor_Capture",
+      "pool_ids": [
+        120666
+      ],
+      "length": 1,
+      "generator_ref_count": 3,
+      "in_generator": true
+    },
+    {
+      "id": 120554,
+      "class": "TMacroActionDescriptor_Attack",
+      "pool_ids": [
+        120667
+      ],
+      "length": 1,
+      "generator_ref_count": 2,
+      "in_generator": true
+    },
+    {
+      "id": 120555,
+      "class": "TMacroActionDescriptor_Supply",
+      "pool_ids": [
+        120668
+      ],
+      "length": 1,
+      "generator_ref_count": 2,
+      "in_generator": true
+    },
+    {
+      "id": 120579,
+      "class": "TMacroActionDescriptor_Capture",
+      "pool_ids": [
+        120574,
+        120573
+      ],
+      "length": 2,
+      "generator_ref_count": 15,
+      "in_generator": true
+    },
+    {
+      "id": 120580,
+      "class": "TMacroActionDescriptor_Capture",
+      "pool_ids": [
+        120593,
+        120573
+      ],
+      "length": 2,
+      "generator_ref_count": 15,
+      "in_generator": true
+    },
+    {
+      "id": 120584,
+      "class": "TMacroActionDescriptor_AirStrike",
+      "pool_ids": [
+        120722
+      ],
+      "length": 1,
+      "generator_ref_count": 31,
+      "in_generator": true
+    },
+    {
+      "id": 120585,
+      "class": "TMacroActionDescriptor_Attack",
+      "pool_ids": [
+        120586,
+        120587,
+        120588,
+        120589,
+        120590,
+        120591
+      ],
+      "length": 6,
+      "generator_ref_count": 4,
+      "in_generator": true
+    },
+    {
+      "id": 120594,
+      "class": "TMacroActionDescriptor_Defense",
+      "pool_ids": [
+        120565,
+        120566
+      ],
+      "length": 2,
+      "generator_ref_count": 18,
+      "in_generator": true
+    },
+    {
+      "id": 120597,
+      "class": "TMacroActionDescriptor_AirStrike",
+      "pool_ids": [
+        120784
+      ],
+      "length": 1,
+      "generator_ref_count": 2,
+      "in_generator": true
+    },
+    {
+      "id": 120604,
+      "class": "TMacroActionDescriptor_Capture",
+      "pool_ids": [
+        120600,
+        120599
+      ],
+      "length": 2,
+      "generator_ref_count": 3,
+      "in_generator": true
+    },
+    {
+      "id": 120605,
+      "class": "TMacroActionDescriptor_Capture",
+      "pool_ids": [
+        120800,
+        120599
+      ],
+      "length": 2,
+      "generator_ref_count": 1,
+      "in_generator": true
+    },
+    {
+      "id": 120606,
+      "class": "TMacroActionDescriptor_AirStrike",
+      "pool_ids": [
+        120801
+      ],
+      "length": 1,
+      "generator_ref_count": 3,
+      "in_generator": true
+    },
+    {
+      "id": 120607,
+      "class": "TMacroActionDescriptor_Attack",
+      "pool_ids": [
+        120802,
+        120803,
+        120804,
+        120805
+      ],
+      "length": 4,
+      "generator_ref_count": 1,
+      "in_generator": true
+    },
+    {
+      "id": 120608,
+      "class": "TMacroActionDescriptor_AirStrike",
+      "pool_ids": [
+        120653
+      ],
+      "length": 1,
+      "generator_ref_count": 1,
+      "in_generator": true
+    },
+    {
+      "id": 120609,
+      "class": "TMacroActionDescriptor_Capture",
+      "pool_ids": [
+        120800,
+        120599
+      ],
+      "length": 2,
+      "generator_ref_count": 1,
+      "in_generator": true
+    },
+    {
+      "id": 120613,
+      "class": "TMacroActionDescriptor_AirStrike",
+      "pool_ids": [
+        120822
+      ],
+      "length": 1,
+      "generator_ref_count": 2,
+      "in_generator": true
+    },
+    {
+      "id": 120616,
+      "class": "TMacroActionDescriptor_AirStrike",
+      "pool_ids": [
+        120822
+      ],
+      "length": 1,
+      "generator_ref_count": 2,
+      "in_generator": true
+    },
+    {
+      "id": 120617,
+      "class": "TMacroActionDescriptor_Attack",
+      "pool_ids": [
+        120827
+      ],
+      "length": 1,
+      "generator_ref_count": 1,
+      "in_generator": true
+    },
+    {
+      "id": 120618,
+      "class": "TMacroActionDescriptor_Attack",
+      "pool_ids": [
+        120828
+      ],
+      "length": 1,
+      "generator_ref_count": 1,
+      "in_generator": true
+    },
+    {
+      "id": 120619,
+      "class": "TMacroActionDescriptor_Attack",
+      "pool_ids": [
+        120829
+      ],
+      "length": 1,
+      "generator_ref_count": 1,
+      "in_generator": true
+    },
+    {
+      "id": 120620,
+      "class": "TMacroActionDescriptor_Attack",
+      "pool_ids": [
+        120830
+      ],
+      "length": 1,
+      "generator_ref_count": 1,
+      "in_generator": true
+    },
+    {
+      "id": 120631,
+      "class": "TMacroActionDescriptor_AirStrike",
+      "pool_ids": [
+        120875
+      ],
+      "length": 1,
+      "generator_ref_count": 1,
+      "in_generator": true
+    },
+    {
+      "id": 120632,
+      "class": "TMacroActionDescriptor_AirStrike",
+      "pool_ids": [
+        120876
+      ],
+      "length": 1,
+      "generator_ref_count": 1,
+      "in_generator": true
+    },
+    {
+      "id": 120633,
+      "class": "TMacroActionDescriptor_Attack",
+      "pool_ids": [
+        120623,
+        120624,
+        120625,
+        120626
+      ],
+      "length": 4,
+      "generator_ref_count": 1,
+      "in_generator": true
+    },
+    {
+      "id": 120636,
+      "class": "TMacroActionDescriptor_Capture",
+      "pool_ids": [
+        120622
+      ],
+      "length": 1,
+      "generator_ref_count": 1,
+      "in_generator": true
+    },
+    {
+      "id": 120659,
+      "class": "TMacroActionDescriptor_Defense",
+      "pool_ids": [
+        120565,
+        120566
+      ],
+      "length": 2,
+      "generator_ref_count": 1,
+      "in_generator": true
+    },
+    {
+      "id": 120663,
+      "class": "TMacroActionDescriptor_Defense",
+      "pool_ids": [
+        120565,
+        120566
+      ],
+      "length": 2,
+      "generator_ref_count": 2,
+      "in_generator": true
+    },
+    {
+      "id": 120669,
+      "class": "TMacroActionDescriptor_Attack",
+      "pool_ids": [
+        120906
+      ],
+      "length": 1,
+      "generator_ref_count": 1,
+      "in_generator": true
+    },
+    {
+      "id": 120670,
+      "class": "TMacroActionDescriptor_AirStrike",
+      "pool_ids": [
+        120722,
+        120653,
+        120592,
+        120907
+      ],
+      "length": 4,
+      "generator_ref_count": 1,
+      "in_generator": true
+    },
+    {
+      "id": 120674,
+      "class": "TMacroActionDescriptor_Capture",
+      "pool_ids": [
+        120661,
+        120666
+      ],
+      "length": 2,
+      "generator_ref_count": 2,
+      "in_generator": true
+    },
+    {
+      "id": 120675,
+      "class": "TMacroActionDescriptor_AirStrike",
+      "pool_ids": [
+        120722,
+        120653,
+        120592,
+        120907
+      ],
+      "length": 4,
+      "generator_ref_count": 3,
+      "in_generator": true
+    },
+    {
+      "id": 120676,
+      "class": "TMacroActionDescriptor_Defense",
+      "pool_ids": [
+        120586,
+        120587,
+        120588,
+        120589,
+        120590,
+        120667
+      ],
+      "length": 6,
+      "generator_ref_count": 2,
+      "in_generator": true
+    },
+    {
+      "id": 120678,
+      "class": "TMacroActionDescriptor_Capture",
+      "pool_ids": [
+        120666
+      ],
+      "length": 1,
+      "generator_ref_count": 5,
+      "in_generator": true
+    },
+    {
+      "id": 120679,
+      "class": "TMacroActionDescriptor_AirStrike",
+      "pool_ids": [
+        120907
+      ],
+      "length": 1,
+      "generator_ref_count": 1,
+      "in_generator": true
+    },
+    {
+      "id": 120682,
+      "class": "TMacroActionDescriptor_AirStrike",
+      "pool_ids": [
+        120907
+      ],
+      "length": 1,
+      "generator_ref_count": 3,
+      "in_generator": true
+    },
+    {
+      "id": 120683,
+      "class": "TMacroActionDescriptor_Defense",
+      "pool_ids": [
+        120667
+      ],
+      "length": 1,
+      "generator_ref_count": 3,
+      "in_generator": true
+    },
+    {
+      "id": 120980,
+      "class": "TMacroActionDescriptor_Attack",
+      "pool_ids": [
+        120586,
+        120587,
+        120588,
+        120589,
+        120590,
+        120591
+      ],
+      "length": 6,
+      "generator_ref_count": 0,
+      "in_generator": false
+    },
+    {
+      "id": 120981,
+      "class": "TMacroActionDescriptor_Attack",
+      "pool_ids": [
+        120586,
+        120587,
+        120588,
+        120589,
+        120590,
+        120591
+      ],
+      "length": 6,
+      "generator_ref_count": 0,
+      "in_generator": false
+    },
+    {
+      "id": 120982,
+      "class": "TMacroActionDescriptor_Defense",
+      "pool_ids": [
+        120565,
+        120566
+      ],
+      "length": 2,
+      "generator_ref_count": 1,
+      "in_generator": true
+    },
+    {
+      "id": 120983,
+      "class": "TMacroActionDescriptor_Defense",
+      "pool_ids": [
+        120565,
+        120566
+      ],
+      "length": 2,
+      "generator_ref_count": 0,
+      "in_generator": false
+    },
+    {
+      "id": 120984,
+      "class": "TMacroActionDescriptor_Capture",
+      "pool_ids": [
+        120572,
+        120573
+      ],
+      "length": 2,
+      "generator_ref_count": 0,
+      "in_generator": false
+    },
+    {
+      "id": 120985,
+      "class": "TMacroActionDescriptor_Capture",
+      "pool_ids": [
+        120572,
+        120573
+      ],
+      "length": 2,
+      "generator_ref_count": 0,
+      "in_generator": false
+    },
+    {
+      "id": 120986,
+      "class": "TMacroActionDescriptor_Defense",
+      "pool_ids": [
+        120565,
+        120566
+      ],
+      "length": 2,
+      "generator_ref_count": 7,
+      "in_generator": true
+    },
+    {
+      "id": 120987,
+      "class": "TMacroActionDescriptor_Attack",
+      "pool_ids": [
+        120586,
+        120587,
+        120588,
+        120589,
+        120590,
+        120591
+      ],
+      "length": 6,
+      "generator_ref_count": 0,
+      "in_generator": false
+    },
+    {
+      "id": 120988,
+      "class": "TMacroActionDescriptor_Attack",
+      "pool_ids": [
+        120586,
+        120587,
+        120588,
+        120589,
+        120590,
+        120591
+      ],
+      "length": 6,
+      "generator_ref_count": 0,
+      "in_generator": false
+    },
+    {
+      "id": 120989,
+      "class": "TMacroActionDescriptor_Attack",
+      "pool_ids": [
+        120586,
+        120587,
+        120588,
+        120589,
+        120590,
+        120591
+      ],
+      "length": 6,
+      "generator_ref_count": 0,
+      "in_generator": false
+    },
+    {
+      "id": 120990,
+      "class": "TMacroActionDescriptor_Supply",
+      "pool_ids": [
+        120976,
+        120568
+      ],
+      "length": 2,
+      "generator_ref_count": 0,
+      "in_generator": false
+    },
+    {
+      "id": 120991,
+      "class": "TMacroActionDescriptor_Capture",
+      "pool_ids": [
+        120593,
+        120573
+      ],
+      "length": 2,
+      "generator_ref_count": 3,
+      "in_generator": true
+    },
+    {
+      "id": 120992,
+      "class": "TMacroActionDescriptor_Attack",
+      "pool_ids": [
+        120586,
+        120587,
+        120588,
+        120589,
+        120590,
+        120591
+      ],
+      "length": 6,
+      "generator_ref_count": 0,
+      "in_generator": false
+    },
+    {
+      "id": 120993,
+      "class": "TMacroActionDescriptor_Attack",
+      "pool_ids": [
+        120586,
+        120587,
+        120588,
+        120589,
+        120590,
+        120591
+      ],
+      "length": 6,
+      "generator_ref_count": 0,
+      "in_generator": false
+    },
+    {
+      "id": 120994,
+      "class": "TMacroActionDescriptor_Supply",
+      "pool_ids": [
+        120978,
+        120568
+      ],
+      "length": 2,
+      "generator_ref_count": 0,
+      "in_generator": false
+    },
+    {
+      "id": 120995,
+      "class": "TMacroActionDescriptor_Harass",
+      "pool_ids": [
+        120586,
+        120587,
+        120588,
+        120589,
+        120590,
+        120591
+      ],
+      "length": 6,
+      "generator_ref_count": 0,
+      "in_generator": false
+    },
+    {
+      "id": 121099,
+      "class": "TMacroActionDescriptor_Capture",
+      "pool_ids": [
+        120563,
+        120564
+      ],
+      "length": 2,
+      "generator_ref_count": 0,
+      "in_generator": false
+    },
+    {
+      "id": 121100,
+      "class": "TMacroActionDescriptor_Capture",
+      "pool_ids": [
+        120563,
+        120564
+      ],
+      "length": 2,
+      "generator_ref_count": 0,
+      "in_generator": false
+    },
+    {
+      "id": 121104,
+      "class": "TMacroActionDescriptor_Capture",
+      "pool_ids": [
+        120563,
+        120564
+      ],
+      "length": 2,
+      "generator_ref_count": 1,
+      "in_generator": true
+    },
+    {
+      "id": 121107,
+      "class": "TMacroActionDescriptor_Attack",
+      "pool_ids": [
+        120565,
+        120566
+      ],
+      "length": 2,
+      "generator_ref_count": 1,
+      "in_generator": true
+    },
+    {
+      "id": 121186,
+      "class": "TMacroActionDescriptor_Capture",
+      "pool_ids": [
+        120611
+      ],
+      "length": 1,
+      "generator_ref_count": 0,
+      "in_generator": false
+    },
+    {
+      "id": 121187,
+      "class": "TMacroActionDescriptor_Deploy",
+      "pool_ids": [
+        120612
+      ],
+      "length": 1,
+      "generator_ref_count": 0,
+      "in_generator": false
+    },
+    {
+      "id": 121190,
+      "class": "TMacroActionDescriptor_Deploy",
+      "pool_ids": [
+        120612
+      ],
+      "length": 1,
+      "generator_ref_count": 0,
+      "in_generator": false
+    },
+    {
+      "id": 121272,
+      "class": "TMacroActionDescriptor_Capture",
+      "pool_ids": [
+        120611
+      ],
+      "length": 1,
+      "generator_ref_count": 0,
+      "in_generator": false
+    },
+    {
+      "id": 121273,
+      "class": "TMacroActionDescriptor_Attack",
+      "pool_ids": [
+        120667
+      ],
+      "length": 1,
+      "generator_ref_count": 0,
+      "in_generator": false
+    },
+    {
+      "id": 121274,
+      "class": "TMacroActionDescriptor_Deploy",
+      "pool_ids": [
+        121275
+      ],
+      "length": 1,
+      "generator_ref_count": 0,
+      "in_generator": false
+    },
+    {
+      "id": 121304,
+      "class": "TMacroActionDescriptor_Capture",
+      "pool_ids": [
+        120574,
+        120666
+      ],
+      "length": 2,
+      "generator_ref_count": 0,
+      "in_generator": false
+    }
+  ],
+  "wrapper_pool_lists": [
+    {
+      "id": 125957,
+      "export": "$/GFX/Everything/PoolModelList_AirStrikeNeut",
+      "pool_ids": [
+        120722
+      ],
+      "length": 1
+    },
+    {
+      "id": 125958,
+      "export": "$/GFX/Everything/PoolModelList_AirStrikeDef",
+      "pool_ids": [
+        120653
+      ],
+      "length": 1
+    },
+    {
+      "id": 125959,
+      "export": "$/GFX/Everything/PoolModelList_AirStrikeATK",
+      "pool_ids": [
+        120592
+      ],
+      "length": 1
+    },
+    {
+      "id": 125960,
+      "export": "$/GFX/Everything/PoolModelList_Attaque_test",
+      "pool_ids": [
+        120586,
+        120587,
+        120588,
+        120589,
+        120590,
+        120591
+      ],
+      "length": 6
+    },
+    {
+      "id": 125961,
+      "export": "$/GFX/Everything/PoolModelList_CaptureNeut",
+      "pool_ids": [
+        120574,
+        120573
+      ],
+      "length": 2
+    },
+    {
+      "id": 125962,
+      "export": "$/GFX/Everything/PoolModelList_Capture_Legere",
+      "pool_ids": [
+        120661
+      ],
+      "length": 1
+    },
+    {
+      "id": 125963,
+      "export": "$/GFX/Everything/PoolModelList_CaptureDef",
+      "pool_ids": [
+        120572,
+        120573
+      ],
+      "length": 2
+    },
+    {
+      "id": 125964,
+      "export": "$/GFX/Everything/PoolModelList_CaptureATK",
+      "pool_ids": [
+        120593,
+        120573
+      ],
+      "length": 2
+    },
+    {
+      "id": 125965,
+      "export": "$/GFX/Everything/PoolModel_Capture_Marine_CN",
+      "pool_ids": [
+        120611
+      ],
+      "length": 1
+    },
+    {
+      "id": 125966,
+      "export": "$/GFX/Everything/PoolModel_Capture_Marine_light_2KW",
+      "pool_ids": [
+        120614
+      ],
+      "length": 1
+    },
+    {
+      "id": 125967,
+      "export": "$/GFX/Everything/PoolModel_Capture_Statique_Infanterie",
+      "pool_ids": [
+        120563,
+        120564
+      ],
+      "length": 2
+    },
+    {
+      "id": 125968,
+      "export": "$/GFX/Everything/PoolModelList_Defense",
+      "pool_ids": [
+        120565,
+        120566
+      ],
+      "length": 2
+    },
+    {
+      "id": 125969,
+      "export": "$/GFX/Everything/PoolModelList_Deploy_test",
+      "pool_ids": [
+        120575,
+        120576
+      ],
+      "length": 2
+    },
+    {
+      "id": 125970,
+      "export": "$/GFX/Everything/PoolModelList_RecoNeut",
+      "pool_ids": [
+        120627,
+        120628,
+        120629
+      ],
+      "length": 3
+    },
+    {
+      "id": 125971,
+      "export": "$/GFX/Everything/PoolModelList_SupplyATK",
+      "pool_ids": [
+        120978,
+        120568
+      ],
+      "length": 2
+    },
+    {
+      "id": 125972,
+      "export": "$/GFX/Everything/PoolModelList_SupplyNeut",
+      "pool_ids": [
+        120567,
+        120568
+      ],
+      "length": 2
+    },
+    {
+      "id": 125973,
+      "export": "$/GFX/Everything/PoolModelList_SupplyDef",
+      "pool_ids": [
+        120976,
+        120568
+      ],
+      "length": 2
+    },
+    {
+      "id": 125974,
+      "export": "$/GFX/Everything/PoolModelList_AirStrikeATK_T_2KW",
+      "pool_ids": [
+        120875
+      ],
+      "length": 1
+    },
+    {
+      "id": 125975,
+      "export": "$/GFX/Everything/PoolModelList_AirStrikeATK_M_2KW",
+      "pool_ids": [
+        121191
+      ],
+      "length": 1
+    },
+    {
+      "id": 125976,
+      "export": "$/GFX/Everything/PoolModelList_AirStrikeDef_T_2KW",
+      "pool_ids": [
+        120876
+      ],
+      "length": 1
+    },
+    {
+      "id": 125977,
+      "export": "$/GFX/Everything/PoolModelList_AirStrikeDef_M_2KW",
+      "pool_ids": [
+        121194
+      ],
+      "length": 1
+    },
+    {
+      "id": 125978,
+      "export": "$/GFX/Everything/PoolModelList_Attaque_2KW",
+      "pool_ids": [
+        120623,
+        120624,
+        120625,
+        120626
+      ],
+      "length": 4
+    },
+    {
+      "id": 125979,
+      "export": "$/GFX/Everything/PoolModelList_attaque_marine_medium_flag_2KW",
+      "pool_ids": [
+        120828
+      ],
+      "length": 1
+    },
+    {
+      "id": 125980,
+      "export": "$/GFX/Everything/PoolModelList_attaque_marine_medium_2KW",
+      "pool_ids": [
+        120829
+      ],
+      "length": 1
+    },
+    {
+      "id": 125981,
+      "export": "$/GFX/Everything/PoolModelList_attaque_marine_Light_2KW",
+      "pool_ids": [
+        120830
+      ],
+      "length": 1
+    },
+    {
+      "id": 125982,
+      "export": "$/GFX/Everything/PoolModelList_attaque_Attaque_fat_2KW",
+      "pool_ids": [
+        120827
+      ],
+      "length": 1
+    },
+    {
+      "id": 125983,
+      "export": "$/GFX/Everything/PoolModelList_Raid_defensecote_2KW",
+      "pool_ids": [
+        120638
+      ],
+      "length": 1
+    },
+    {
+      "id": 125984,
+      "export": "$/GFX/Everything/PoolModelList_CaptureNeut_T_2KW",
+      "pool_ids": [
+        121208,
+        121214
+      ],
+      "length": 2
+    },
+    {
+      "id": 125985,
+      "export": "$/GFX/Everything/PoolModelList_CaptureDef_T_2KW",
+      "pool_ids": [
+        121218,
+        121214
+      ],
+      "length": 2
+    },
+    {
+      "id": 125986,
+      "export": "$/GFX/Everything/PoolModelList_CaptureATK_T_2KW",
+      "pool_ids": [
+        121222,
+        121214
+      ],
+      "length": 2
+    },
+    {
+      "id": 125987,
+      "export": "$/GFX/Everything/PoolModelList_Capture_Statique_Infanterie_T_2KW",
+      "pool_ids": [
+        120622
+      ],
+      "length": 1
+    },
+    {
+      "id": 125988,
+      "export": "$/GFX/Everything/PoolModelList_Capture_Statique_Infanterie_defense_T_2KW",
+      "pool_ids": [
+        120637
+      ],
+      "length": 1
+    },
+    {
+      "id": 125989,
+      "export": "$/GFX/Everything/PoolModelList_Defense_2KW",
+      "pool_ids": [
+        121232,
+        121239
+      ],
+      "length": 2
+    },
+    {
+      "id": 125990,
+      "export": "$/GFX/Everything/PoolModelList_Deploy_2KW",
+      "pool_ids": [
+        121248
+      ],
+      "length": 1
+    },
+    {
+      "id": 125991,
+      "export": "$/GFX/Everything/PoolModelList_SupplyNeutre_T_2KW",
+      "pool_ids": [
+        121251,
+        121253
+      ],
+      "length": 2
+    },
+    {
+      "id": 125992,
+      "export": "$/GFX/Everything/PoolModelList_AirStrikeATK_T_BvD",
+      "pool_ids": [
+        120801
+      ],
+      "length": 1
+    },
+    {
+      "id": 125993,
+      "export": "$/GFX/Everything/PoolModelList_AirStrikeATK_M_BvD",
+      "pool_ids": [
+        120784
+      ],
+      "length": 1
+    },
+    {
+      "id": 125994,
+      "export": "$/GFX/Everything/PoolModelList_AirStrikeDef_T_BvD",
+      "pool_ids": [
+        120653
+      ],
+      "length": 1
+    },
+    {
+      "id": 125995,
+      "export": "$/GFX/Everything/PoolModelList_Attaque_BvD",
+      "pool_ids": [
+        120802,
+        120803,
+        120804,
+        120805
+      ],
+      "length": 4
+    },
+    {
+      "id": 125996,
+      "export": "$/GFX/Everything/PoolModelList_CaptureNeut_T_BvD",
+      "pool_ids": [
+        120600,
+        120599
+      ],
+      "length": 2
+    },
+    {
+      "id": 125997,
+      "export": "$/GFX/Everything/PoolModelList_CaptureDef_T_BvD",
+      "pool_ids": [
+        120598,
+        120599
+      ],
+      "length": 2
+    },
+    {
+      "id": 125998,
+      "export": "$/GFX/Everything/PoolModelList_CaptureATK_T_BvD",
+      "pool_ids": [
+        120800,
+        120599
+      ],
+      "length": 2
+    },
+    {
+      "id": 125999,
+      "export": "$/GFX/Everything/PoolModelList_Capture_Statique_Infanterie_T_BvD",
+      "pool_ids": [
+        120610
+      ],
+      "length": 1
+    },
+    {
+      "id": 126000,
+      "export": "$/GFX/Everything/PoolModelList_Defense_BvD",
+      "pool_ids": [
+        120595,
+        120596
+      ],
+      "length": 2
+    },
+    {
+      "id": 126001,
+      "export": "$/GFX/Everything/PoolModelList_Deploy_BvD",
+      "pool_ids": [
+        120601
+      ],
+      "length": 1
+    },
+    {
+      "id": 126002,
+      "export": "$/GFX/Everything/PoolModelList_SupplyNeutre_T_BvD",
+      "pool_ids": [
+        120602,
+        120603
+      ],
+      "length": 2
+    },
+    {
+      "id": 126003,
+      "export": "$/GFX/Everything/PoolModelList_AirStrikeATK_M_CN",
+      "pool_ids": [
+        120822
+      ],
+      "length": 1
+    },
+    {
+      "id": 126004,
+      "export": "$/GFX/Everything/PoolModelList_attaque_marine_CN",
+      "pool_ids": [
+        120612
+      ],
+      "length": 1
+    },
+    {
+      "id": 126005,
+      "export": "$/GFX/Everything/PoolModelList_AirStrike_Marine_Skirmish",
+      "pool_ids": [
+        120907
+      ],
+      "length": 1
+    },
+    {
+      "id": 126006,
+      "export": "$/GFX/Everything/PoolModelList_Attaque_Marine_Standard",
+      "pool_ids": [
+        120667
+      ],
+      "length": 1
+    },
+    {
+      "id": 126007,
+      "export": "$/GFX/Everything/PoolModelList_Capture_Marine_Standard",
+      "pool_ids": [
+        120666
+      ],
+      "length": 1
+    },
+    {
+      "id": 126008,
+      "export": "$/GFX/Everything/PoolModelList_Deploy_Marine",
+      "pool_ids": [
+        121275
+      ],
+      "length": 1
+    },
+    {
+      "id": 126009,
+      "export": "$/GFX/Everything/PoolModelList_Recon_Marine_Standard",
+      "pool_ids": [
+        120615
+      ],
+      "length": 1
+    },
+    {
+      "id": 126010,
+      "export": "$/GFX/Everything/PoolModelList_Supply_Marine_Skirmish",
+      "pool_ids": [
+        120668
+      ],
+      "length": 1
+    },
+    {
+      "id": 126011,
+      "export": "$/GFX/Everything/PoolModelList_AirStrike_Mixte_Skirmish",
+      "pool_ids": [
+        120722,
+        120653,
+        120592,
+        120907
+      ],
+      "length": 4
+    },
+    {
+      "id": 126012,
+      "export": "$/GFX/Everything/PoolModelList_Attaque_Mixte_Standard",
+      "pool_ids": [
+        120586,
+        120587,
+        120588,
+        120589,
+        120590,
+        120667
+      ],
+      "length": 6
+    },
+    {
+      "id": 126013,
+      "export": "$/GFX/Everything/PoolModelList_Attaque_presence_navale_Mixte_Standard",
+      "pool_ids": [
+        120906
+      ],
+      "length": 1
+    },
+    {
+      "id": 126014,
+      "export": "$/GFX/Everything/PoolModelList_Capture_Mixte_Standard",
+      "pool_ids": [
+        120574,
+        120666
+      ],
+      "length": 2
+    },
+    {
+      "id": 126015,
+      "export": "$/GFX/Everything/PoolModelList_Capture_Mixte_leger",
+      "pool_ids": [
+        120661,
+        120666
+      ],
+      "length": 2
+    },
+    {
+      "id": 126016,
+      "export": "$/GFX/Everything/PoolModelList_Deploy_Mixte",
+      "pool_ids": [
+        120575,
+        120576
+      ],
+      "length": 2
+    },
+    {
+      "id": 126017,
+      "export": "$/GFX/Everything/PoolModelList_Recon_Mixte_Standard",
+      "pool_ids": [
+        120627
+      ],
+      "length": 1
+    },
+    {
+      "id": 126018,
+      "export": "$/GFX/Everything/PoolModelList_Supply_Mixte_Skirmish",
+      "pool_ids": [
+        120567,
+        120568,
+        120668
+      ],
+      "length": 3
+    }
+  ],
+  "tuples": [
+    {
+      "pool_ids": [
+        120586,
+        120587,
+        120588,
+        120589,
+        120590,
+        120591
+      ],
+      "count": 13,
+      "macro_ids": [
+        120345,
+        120354,
+        120510,
+        120522,
+        120585,
+        120980,
+        120981,
+        120987,
+        120988,
+        120989,
+        120992,
+        120993,
+        120995
+      ],
+      "macro_classes": [
+        "Attack",
+        "Harass"
+      ]
+    },
+    {
+      "pool_ids": [
+        120565,
+        120566
+      ],
+      "count": 11,
+      "macro_ids": [
+        120313,
+        121107,
+        120314,
+        120323,
+        120336,
+        120594,
+        120659,
+        120663,
+        120982,
+        120983,
+        120986
+      ],
+      "macro_classes": [
+        "Attack",
+        "Defense",
+        "Deploy"
+      ]
+    },
+    {
+      "pool_ids": [
+        120563,
+        120564
+      ],
+      "count": 5,
+      "macro_ids": [
+        120312,
+        120444,
+        121099,
+        121100,
+        121104
+      ],
+      "macro_classes": [
+        "Capture"
+      ]
+    },
+    {
+      "pool_ids": [
+        120595,
+        120596
+      ],
+      "count": 5,
+      "macro_ids": [
+        120445,
+        120467,
+        120446,
+        120468,
+        120454
+      ],
+      "macro_classes": [
+        "Attack",
+        "Defense",
+        "Deploy"
+      ]
+    },
+    {
+      "pool_ids": [
+        120612
+      ],
+      "count": 4,
+      "macro_ids": [
+        120474,
+        120475,
+        121187,
+        121190
+      ],
+      "macro_classes": [
+        "Attack",
+        "Deploy"
+      ]
+    },
+    {
+      "pool_ids": [
+        120572,
+        120573
+      ],
+      "count": 3,
+      "macro_ids": [
+        120320,
+        120984,
+        120985
+      ],
+      "macro_classes": [
+        "Capture"
+      ]
+    },
+    {
+      "pool_ids": [
+        120574,
+        120573
+      ],
+      "count": 3,
+      "macro_ids": [
+        120321,
+        120511,
+        120579
+      ],
+      "macro_classes": [
+        "Capture"
+      ]
+    },
+    {
+      "pool_ids": [
+        120593,
+        120573
+      ],
+      "count": 3,
+      "macro_ids": [
+        120355,
+        120580,
+        120991
+      ],
+      "macro_classes": [
+        "Capture"
+      ]
+    },
+    {
+      "pool_ids": [
+        120611
+      ],
+      "count": 3,
+      "macro_ids": [
+        120473,
+        121186,
+        121272
+      ],
+      "macro_classes": [
+        "Capture"
+      ]
+    },
+    {
+      "pool_ids": [
+        120623,
+        120624,
+        120625,
+        120626
+      ],
+      "count": 3,
+      "macro_ids": [
+        120489,
+        120633,
+        120488
+      ],
+      "macro_classes": [
+        "Attack",
+        "Defense"
+      ]
+    },
+    {
+      "pool_ids": [
+        120667
+      ],
+      "count": 3,
+      "macro_ids": [
+        120554,
+        121273,
+        120683
+      ],
+      "macro_classes": [
+        "Attack",
+        "Defense"
+      ]
+    },
+    {
+      "pool_ids": [
+        120575,
+        120576
+      ],
+      "count": 2,
+      "macro_ids": [
+        120322,
+        120538
+      ],
+      "macro_classes": [
+        "Deploy"
+      ]
+    },
+    {
+      "pool_ids": [
+        120586,
+        120587,
+        120588,
+        120589,
+        120590,
+        120667
+      ],
+      "count": 2,
+      "macro_ids": [
+        120539,
+        120676
+      ],
+      "macro_classes": [
+        "Attack",
+        "Defense"
+      ]
+    },
+    {
+      "pool_ids": [
+        120600,
+        120599
+      ],
+      "count": 2,
+      "macro_ids": [
+        120452,
+        120604
+      ],
+      "macro_classes": [
+        "Capture"
+      ]
+    },
+    {
+      "pool_ids": [
+        120622
+      ],
+      "count": 2,
+      "macro_ids": [
+        120487,
+        120636
+      ],
+      "macro_classes": [
+        "Capture"
+      ]
+    },
+    {
+      "pool_ids": [
+        120653
+      ],
+      "count": 2,
+      "macro_ids": [
+        120509,
+        120608
+      ],
+      "macro_classes": [
+        "AirStrike"
+      ]
+    },
+    {
+      "pool_ids": [
+        120661,
+        120666
+      ],
+      "count": 2,
+      "macro_ids": [
+        120537,
+        120674
+      ],
+      "macro_classes": [
+        "Capture"
+      ]
+    },
+    {
+      "pool_ids": [
+        120666
+      ],
+      "count": 2,
+      "macro_ids": [
+        120553,
+        120678
+      ],
+      "macro_classes": [
+        "Capture"
+      ]
+    },
+    {
+      "pool_ids": [
+        120722,
+        120653,
+        120592,
+        120907
+      ],
+      "count": 2,
+      "macro_ids": [
+        120670,
+        120675
+      ],
+      "macro_classes": [
+        "AirStrike"
+      ]
+    },
+    {
+      "pool_ids": [
+        120800,
+        120599
+      ],
+      "count": 2,
+      "macro_ids": [
+        120605,
+        120609
+      ],
+      "macro_classes": [
+        "Capture"
+      ]
+    },
+    {
+      "pool_ids": [
+        120822
+      ],
+      "count": 2,
+      "macro_ids": [
+        120613,
+        120616
+      ],
+      "macro_classes": [
+        "AirStrike"
+      ]
+    },
+    {
+      "pool_ids": [
+        120907
+      ],
+      "count": 2,
+      "macro_ids": [
+        120679,
+        120682
+      ],
+      "macro_classes": [
+        "AirStrike"
+      ]
+    },
+    {
+      "pool_ids": [
+        120567,
+        120568
+      ],
+      "count": 1,
+      "macro_ids": [
+        120315
+      ],
+      "macro_classes": [
+        "Supply"
+      ]
+    },
+    {
+      "pool_ids": [
+        120567,
+        120568,
+        120668
+      ],
+      "count": 1,
+      "macro_ids": [
+        120540
+      ],
+      "macro_classes": [
+        "Supply"
+      ]
+    },
+    {
+      "pool_ids": [
+        120574,
+        120666
+      ],
+      "count": 1,
+      "macro_ids": [
+        121304
+      ],
+      "macro_classes": [
+        "Capture"
+      ]
+    },
+    {
+      "pool_ids": [
+        120592
+      ],
+      "count": 1,
+      "macro_ids": [
+        120346
+      ],
+      "macro_classes": [
+        "AirStrike"
+      ]
+    },
+    {
+      "pool_ids": [
+        120598,
+        120599
+      ],
+      "count": 1,
+      "macro_ids": [
+        120451
+      ],
+      "macro_classes": [
+        "Capture"
+      ]
+    },
+    {
+      "pool_ids": [
+        120601
+      ],
+      "count": 1,
+      "macro_ids": [
+        120453
+      ],
+      "macro_classes": [
+        "Deploy"
+      ]
+    },
+    {
+      "pool_ids": [
+        120602,
+        120603
+      ],
+      "count": 1,
+      "macro_ids": [
+        120455
+      ],
+      "macro_classes": [
+        "Supply"
+      ]
+    },
+    {
+      "pool_ids": [
+        120610
+      ],
+      "count": 1,
+      "macro_ids": [
+        120466
+      ],
+      "macro_classes": [
+        "Capture"
+      ]
+    },
+    {
+      "pool_ids": [
+        120614
+      ],
+      "count": 1,
+      "macro_ids": [
+        120480
+      ],
+      "macro_classes": [
+        "Capture"
+      ]
+    },
+    {
+      "pool_ids": [
+        120615
+      ],
+      "count": 1,
+      "macro_ids": [
+        120481
+      ],
+      "macro_classes": [
+        "Reco"
+      ]
+    },
+    {
+      "pool_ids": [
+        120627
+      ],
+      "count": 1,
+      "macro_ids": [
+        120541
+      ],
+      "macro_classes": [
+        "Reco"
+      ]
+    },
+    {
+      "pool_ids": [
+        120627,
+        120628,
+        120629
+      ],
+      "count": 1,
+      "macro_ids": [
+        120490
+      ],
+      "macro_classes": [
+        "Reco"
+      ]
+    },
+    {
+      "pool_ids": [
+        120637
+      ],
+      "count": 1,
+      "macro_ids": [
+        120497
+      ],
+      "macro_classes": [
+        "Capture"
+      ]
+    },
+    {
+      "pool_ids": [
+        120638
+      ],
+      "count": 1,
+      "macro_ids": [
+        120498
+      ],
+      "macro_classes": [
+        "Attack"
+      ]
+    },
+    {
+      "pool_ids": [
+        120661
+      ],
+      "count": 1,
+      "macro_ids": [
+        120521
+      ],
+      "macro_classes": [
+        "Capture"
+      ]
+    },
+    {
+      "pool_ids": [
+        120668
+      ],
+      "count": 1,
+      "macro_ids": [
+        120555
+      ],
+      "macro_classes": [
+        "Supply"
+      ]
+    },
+    {
+      "pool_ids": [
+        120722
+      ],
+      "count": 1,
+      "macro_ids": [
+        120584
+      ],
+      "macro_classes": [
+        "AirStrike"
+      ]
+    },
+    {
+      "pool_ids": [
+        120784
+      ],
+      "count": 1,
+      "macro_ids": [
+        120597
+      ],
+      "macro_classes": [
+        "AirStrike"
+      ]
+    },
+    {
+      "pool_ids": [
+        120801
+      ],
+      "count": 1,
+      "macro_ids": [
+        120606
+      ],
+      "macro_classes": [
+        "AirStrike"
+      ]
+    },
+    {
+      "pool_ids": [
+        120802,
+        120803,
+        120804,
+        120805
+      ],
+      "count": 1,
+      "macro_ids": [
+        120607
+      ],
+      "macro_classes": [
+        "Attack"
+      ]
+    },
+    {
+      "pool_ids": [
+        120827
+      ],
+      "count": 1,
+      "macro_ids": [
+        120617
+      ],
+      "macro_classes": [
+        "Attack"
+      ]
+    },
+    {
+      "pool_ids": [
+        120828
+      ],
+      "count": 1,
+      "macro_ids": [
+        120618
+      ],
+      "macro_classes": [
+        "Attack"
+      ]
+    },
+    {
+      "pool_ids": [
+        120829
+      ],
+      "count": 1,
+      "macro_ids": [
+        120619
+      ],
+      "macro_classes": [
+        "Attack"
+      ]
+    },
+    {
+      "pool_ids": [
+        120830
+      ],
+      "count": 1,
+      "macro_ids": [
+        120620
+      ],
+      "macro_classes": [
+        "Attack"
+      ]
+    },
+    {
+      "pool_ids": [
+        120875
+      ],
+      "count": 1,
+      "macro_ids": [
+        120631
+      ],
+      "macro_classes": [
+        "AirStrike"
+      ]
+    },
+    {
+      "pool_ids": [
+        120876
+      ],
+      "count": 1,
+      "macro_ids": [
+        120632
+      ],
+      "macro_classes": [
+        "AirStrike"
+      ]
+    },
+    {
+      "pool_ids": [
+        120906
+      ],
+      "count": 1,
+      "macro_ids": [
+        120669
+      ],
+      "macro_classes": [
+        "Attack"
+      ]
+    },
+    {
+      "pool_ids": [
+        120976,
+        120568
+      ],
+      "count": 1,
+      "macro_ids": [
+        120990
+      ],
+      "macro_classes": [
+        "Supply"
+      ]
+    },
+    {
+      "pool_ids": [
+        120978,
+        120568
+      ],
+      "count": 1,
+      "macro_ids": [
+        120994
+      ],
+      "macro_classes": [
+        "Supply"
+      ]
+    },
+    {
+      "pool_ids": [
+        121275
+      ],
+      "count": 1,
+      "macro_ids": [
+        121274
+      ],
+      "macro_classes": [
+        "Deploy"
+      ]
+    }
+  ],
+  "t34": {
+    "unit": "Unit_T34_85M",
+    "unit_id": 19914,
+    "selector": 21184,
+    "ia_strat_descriptor": 34723,
+    "type_for_pool_selection": 21,
+    "type_name": "CavTank",
+    "elements_containing_21": 28,
+    "pools_containing_21": 21,
+    "elements_in_macro_used_pools": 22,
+    "closure_objects": 295,
+    "closure_classes": 107,
+    "closure_pools": 0,
+    "closure_elements": 0,
+    "note": "T-34 闭包不含本类；仅按整数 21 与 28 个 TPoolElement 的 TypePriority 相交。"
+  },
+  "exe_evidence": [
+    "WarGame3.exe 只读：30,103,040 B；SHA-256 FE70E785B8961A4F579F49111D3F319863ACE0170395471C984591B50482ECDE；未启动游戏。",
+    "re_rtti.txt:11918–11929 有 evector<refptr<TPoolModel@IAStrat@IA@Eugen>> 的 TPropertyTraits/TTypedPropertyTraitsList/TBasePropertyTraits…；:11982 TPoolModel@IAStrat@IA@Eugen；:12105–12106 TPropertyFastAndDumbReadWriteField<evector<refptr<TPoolModel>>>。与 PoolModelList 的 vector 语义一致。",
+    "capstone 反汇编 VA 0x1074480（TPoolModel 属性注册）：mov esi,[0x2058d00]；push 0xc; push 0; push 0x19f53ec → call 0xff9eb0（list 属性 traits）→ add；push 0x1c; push 0; push 0x19f5198 → call 0xffa430（enum 属性 traits）→ add。两个名字地址分别指向 \"ModelList\" 与 \"PoolType\"；与 NDF 2 属性一致；未继续追消费者。",
+    "EXE 字符串统计：TPoolModel 16、TPoolElement 16、PoolModelList 1、PoolType 1、ModelList 2、TEnumUnitTypeForPool 3、TypeForPoolSelection 1、RatioMargeForUnitSelectionInPool 1、TProductionChooser 1、TTransportAssigner 1。TPoolType/EPoolType/PoolType@/TEnumPool/MarinePool 均 0 命中。",
+    "本档只读重算脚本：%TEMP%/wgr_pm_audit1.py…wgr_pm_audit6.py、wgr_pm_builddata.py（每个只读 data/ndf/everything.ndfbin；未写 NDF、未启动游戏）。"
+  ],
+  "community_claims": [
+    {
+      "source": "archive/research/WGRD-Mod-Toolkit-src/Mod-SDK-Public/src/content/docs/parameters/units.md",
+      "claim": "units.md 只讲生命/经验/士气/运输/补给，无 TPoolModel/PoolType/TPoolElement/ModelList。",
+      "verdict": "未覆盖（grep 0）"
+    },
+    {
+      "source": "archive/research/WGRD-Mod-Toolkit-src/Mod-SDK-Public/src/content/docs/parameters/decks.md",
+      "claim": "decks.md 只讲 deck 价格/可用性/槽位/代码，无 AI 池。",
+      "verdict": "未覆盖（grep 0）"
+    },
+    {
+      "source": "archive/research/rd_mod-src/development/mod/model_sources/*/source/units/*.unit.wsd",
+      "claim": "社区 WSD 模板 35 处 TypeForPoolSelection（如 ZTQ15=21、ZTZ99A=51、KJ2000=56），说明 TIAStrat 字段被社区保留；同一仓库无 PoolModel/PoolType。",
+      "verdict": "间接旁证，无池资料"
+    },
+    {
+      "source": "archive/shelved/bigmek_data/schema/class_schema_all.json",
+      "claim": "旧 bigmek schema：TPoolModel 84 objects / 2 properties；ModelList 84, PoolType 28。",
+      "verdict": "与本次重算一致（旧档 TPoolModel.PoolType 也记 Int32）"
+    },
+    {
+      "source": "archive/shelved/projects/editor/zh_labels.json",
+      "claim": "zh_labels: TPoolModel→\"模型\", PoolType→\"类型\"。",
+      "verdict": "自动直译，不能当语义；未采用"
+    },
+    {
+      "source": "web_search 2026-12-21 (4 queries)",
+      "claim": "Wargame AI pool PoolModelList / \"TPoolElement\" \"TypePriority\" / unit.wsd TypeForPoolSelection / PoolModel 等无相关公开文档；只有 Steam 牌组码讨论与通用 moddingSuite/wgrd-cons-tools。",
+      "verdict": "无直接社区资料"
+    }
+  ],
+  "reproduction": [
+    "load: sys.path.insert(0,\"core\"); import ndf; n=ndf.load(\"data/ndf/everything.ndfbin\")（class 346=TPoolModel，350=TPoolElement；125806=TEnumUnitTypeForPool）。",
+    "统计 TPoolModel：按 o.class_id==346 取 84 个；声明属性看 n.properties[p].class_id==346 → pids 1892/1893；实例 props 名称得 56/28 签名。",
+    "出边：Item type==T_OBJECTREF 的 value 是 (target_id,target_class_index)；递归展开 T_LIST/T_MAPLIST/T_MAP 得 335 条 ModelList → 全部 target_class_index=350。",
+    "入边：对全部 126,019 对象递归展开 ObjectReference→按 target 聚合；TPoolModel 356 条（249 宏+107 wrapper）→78 个 target。按 source class、prop 名分组。",
+    "宏/生成器：class 名 startswith TMacroActionDescriptor_ 的 10 类 193 对象；读 PoolModelList 得 108×非空/249/tuple 52；152 个 TSequenceGeneratorDescriptor_Wargame 的 GeneratorList=1054 条→163 个宏→与带池宏交集 86。",
+    "wrapper：TEugBListPBaseClass.Value 中 target 为 TPoolModel 的 62 个对象；引 107 条→78 个池；逐个读其 EXPR 名（EXPR 树 token/oid/count；n.trans[token]；路径 $/GFX/Everything/...）。",
+    "EXPR：n.section(\"EXPR\")，节点 = u32 token, u32 oid, u32 child_count + child_count×u32 relative offsets；visit(0,[]); 15874 条唯一路径，TPoolElement 0 条，TPoolModel 84 条。",
+    "PoolType 2 语义旁证：对比 28 个有值与 56 个缺省池的导出名是否含 marine；展开全部 TPoolElement.TypePriority，用 TEnumUnitTypeForPool #125806 的 70 个 Values（n.strings[表值]）数舰船类标签出现比。",
+    "EXE：pefile 读 image base=0x400000，映射 RVAs；capstone 32-bit 反汇编 VA 0x1074480；检查注册的字符串地址 0x19f53ec / 0x19f5198 与 RTTI 行。",
+    "哈希：sha256(data/ndf/everything.ndfbin)=6b829a65c485346a03117f9074b1772198acc3fc28195abe923513b8799dc2c8；sha256(WarGame3.exe)=FE70E785B8961A4F579F49111D3F319863ACE0170395471C984591B50482ECDE。"
+  ],
+  "lead_correction_2026_12_22": "TEnumUnitTypeForPool 深档核实：GUN_ship(40)/GUN_AAsh(39) 不是舰船枚举，而是直升机标签（IAStrat 描述符 #43741→51 个 AuSol、#43733→14 个，全部 UnitMovingType=6）。本档 §6 navy_label_set 把二者计入 15 个 navy 标签的原表/合计保留为旧口径；剔除后 PoolType=2 为 169/174=97.1%、缺省 15/1,315=1.1%（旧 174/179、80/1,380 应更新）。'2≈Marine' 方向不变。"
+}

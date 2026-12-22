@@ -1,0 +1,788 @@
+{
+  "class": "TSoundHappening",
+  "title_zh": "声音动作事件（Happening 叶子）",
+  "status": "needs_user",
+  "confidence": "确定",
+  "confidence_note": "结构、属性、全量分布、引用/共享由 everything.ndfbin 全量复算确定；运行期语义（LR 声道切换、Repetition 单位与停止条件、列表随机、TRAN SoundDesc、UseSpecialLoop）未实测。测试全部 not_run。",
+  "summary": "TSoundHappening 是 happening 家族里只负责“放声音”的叶子：SoundDesc/SoundDescLR（单个 TSoundDescriptor）或 SoundDescList/SoundDescLRList（TSoundDescriptorList 随机表）给出普通/长距离两路声音，RepetitionPeriod/InfiniteLoop/RepetitionCount 控制连发重复；被 TDepictionTemplate.Actions、TCompositeHappening 与 TSelectHappening 引用（225 个实例，214 个被用，11 个孤儿）。",
+  "what_it_does": "TSoundHappening 是一个没有时长/延迟/条件/概率字段的声音事件节点：happening 被触发时，它按 SoundDesc（普通）或 SoundDescList（普通随机集合）、SoundDescLR（长距离）或 SoundDescLRList（长距离随机集合）取 TSoundDescriptor，再深入 TSoundDescriptor.TheSoundStream.FileName 指向的 .wav 与 TSoundDescriptor.SoundSettingsForLoading（TSoundSettings：3D、距离淡入淡出、音量等）播放。数据里 225 个实例全部 top-level、无 ClassNameForDebug；两条主要入边：TDepictionTemplate.Actions 直挂（1,685 条 / 631 模板 / 仅 11 个对象，主要是导弹与烟雾），以及作为 TCompositeHappening.SubHappenings[1] 的“声音半”（673 条 / 673 个 composite / 186 个对象）；另有 TSelectHappening.SubHappenings 的 parPower 命中声分档（60 条 / 12 个 select / 23 个对象；其中 10 个 select、21 个 TSoundHappening 在 TImpactHappening #113629 的命中声子树里，另 2 个 select #113816/#113821 与 #113817/#113822 为孤儿批次）。18 个实例 InfiniteLoop=True+RepetitionPeriod（0.1–4.0 s）和 8 个 RepetitionPeriod≈1/6 s+RepetitionCount=5 都是连发武器的循环/连响声音。RTTI 有 TSoundHappening → TSoundHappeningInstance → TPoolAllocation（re_rtti.txt L15568–15574），说明运行期会为触发生成实例；没有公开实现可读，触发时机/优先级/与 FX 的先后未实测。",
+  "how_to_use": "1) 找入口：车辆/飞机走 单位.Modules → ApparenceModel（TModuleSelector 包壳时看 Default）→ TApparenceModelModuleDescriptor.Depiction → TTimelyReceiverFactoryCarrier.DepictionTemplate → TDepictionTemplate.Actions；键 = [TMountedWeaponDescriptor.EffectTag, 'tir'|'tir_c', 槽号]（步兵 2 段 ['weapon',N] 走 GfxWeaponModel）。T-34 主炮：模板 #53658 的 ['weapon_effet_tag1','tir','1'] → TCompositeHappening #59858 → [1] TSoundHappening #81412；tag2 #59859 复用同一个 #81412；机枪 ['weapon_effet_tag3','tir_c','1'] → #59002 → [1] #81185。2) 改声音：不要就地改共享对象；克隆 TSoundHappening → 克隆要换的 TSoundDescriptor → 克隆 TSoundStream 并改 FileName（如 GameData:/Assets/Sons/SFX_Wargame/Canon/SFX_Tir_Canon_120.wav），原 SoundSettingsForLoading 指针保留即可保留原距离/音量；要改播放参数就克隆 TSoundSettings。若要在 composite 里加/删声音，父 TCompositeHappening 也要克隆（#59858 73 模板、#59859 70、#59002 220），再把新 composite 填回克隆模板的 Actions 键。3) 直挂声音：导弹/烟雾这类没有视觉 composite 的模板，Actions 值可直接是 TSoundHappening（原版 9 个导弹声 + #108474 烟雾声 + 空 #77638，共 11 个对象；武器键 3 段 [weapon_effet_tagN,'tir',slot]，烟雾用 1 段 ['fx_smoke_sound']）。4) 换列表/随机：新建 TSoundDescriptorList（Items 列 2–9 个 TSoundDescriptor、PlayInRandomOrder=True；原版 65 个全为 True；重复引用=权重），接 SoundDescList 或 SoundDescLRList（原版不与同声道单值字段并存）。5) 循环：克隆后同时设 RepetitionPeriod（推测为秒）+ InfiniteLoop=True（无限）或 RepetitionCount=N（原版只有 N=5）；原版只出现在连发键（12 个 3 段 tir_c + 6 个 2 段 weapon,N 的 InfiniteLoop；8 个 2 段 weapon,N 的 Count=5）。6) 静音/空槽：原版 #77638 四个声道字段全空（16 Actions + 21 composite + 5 select 引用，共 42 条），可作“静音占位”的克隆来源（是否真静音未实测）；也可从 composite 删 [1]。7) 改完回读检查引用可解析、键与 EffectTag/TirContinu 对得上；实验见 tests（SH-T1…SH-T9）。",
+  "key_fields": [
+    {
+      "name": "SoundDesc",
+      "type": "ObjectReference | TransTableReference",
+      "meaning": "普通（近距离）声音主声道，单值（属性 id 1076）。181/225 指向一个 TSoundDescriptor；6/225 是 TransTableReference（Camera×2、FX_Tir_Rocket_M752_Lance×2、DynamicCampaignShadingScene×2）。不是列表——多声音集合要用 SoundDescList。原版中 SoundDesc 与 SoundDescList 从不同时填。地图脚本（docs/SCRIPTING.md §2）里也见 SoundDesc 填 TRAN 名（如 Pion_CampagneDynamique_Unknown_Pact），说明 TRAN 分支是真实存在的“命名声音事件”写法，但具体解析规则未知。",
+      "typical": "187/225（83.1%）。值类型：TSoundDescriptor 181，TRAN 6（3 个名字各 2 次）。与 SoundDescLR 成对 154/225；与 SoundDescLRList 24；TRAN+LRList 6；单 SD 3（#69244、#105575、#113702）；与 SoundDescLR+SoundDescList 并存 2。典型：T-34 #81412.SoundDesc = #94350 → TSoundStream #103182 = GameData:/Assets/Sons/SFX_Wargame/Canon/SFX_Tir_Canon_85.wav。",
+      "edit_tip": "先克隆 TSoundHappening 本身（#81412 被 16 个 composite 用、#59045 入度 1421）。要换音频：克隆 TSoundDescriptor → 克隆其 TheSoundStream（改 FileName）；只改指针到另一个现成 TSoundDescriptor 也可是零新资源做法（但对象可能被别的武器共享）。不要照抄 6 个 TRAN 值（名字不像音频，疑为占位/遗留，语义未知）；新增声音请用 TSoundDescriptor。"
+    },
+    {
+      "name": "SoundDescLR",
+      "type": "ObjectReference",
+      "meaning": "长距离（Long-range，LR）声音声道，单值（属性 id 1077）。WGRD Mod Toolkit 武器编辑器明文把两声道叫 Normal sounds / Long-range sounds，并说明是独立通道、可指同一或不同音频、各自保留播放设置。回退规则未实测：LR 未设时是静音还是回落到普通声道未知。",
+      "typical": "157/225（69.8%），全部指向 TSoundDescriptor。与 SoundDesc 成对 154；只有 LR 1（#77846）；LR+SoundDescList 2（#104555、#113863）。154 对中 31 对共用同一 TSoundStream（同 wav、不同设置），123 对换文件，0 对共用设置对象。全部 157 个 LR 描述符的 Settings_Identifier 都带 _LR（用 SoundDescLRList 的 220 个引用同样全带 _LR）；LR 设置的 3D 淡出通常更远、10 个 LR 设置里 6 个带 FadeIn。典型：T-34 #81412.SoundDescLR = #94351 → #103183 = .../Canon/SFX_Tir_Canon_85_LR.wav，设置 #100637（FadeIn 400000–600000、FadeOut 700000–900000）。",
+      "edit_tip": "改法与 SoundDesc 相同：克隆 TSoundHappening → 克隆 TSoundDescriptor → 克隆 TSoundStream 改 FileName。LR 不一定是不同文件：同 stream 不同 TSoundSettings 也有（31 对）；不要只看文件名判断是否改了 LR。删掉 LR 可能让远处无声（未测，SH-T2）。不要在同一个 TSoundHappening 同时填 SoundDescLR 与 SoundDescLRList（原版 0 例）。"
+    },
+    {
+      "name": "SoundDescLRList",
+      "type": "ObjectReference",
+      "meaning": "长距离声道的随机集合（属性 id 1110）→ TSoundDescriptorList；Items 是 TSoundDescriptor 引用列表，全部 PlayInRandomOrder=True。",
+      "typical": "63/225（28.0%），全部 → TSoundDescriptorList。组合：与 SoundDescList 33；与单 SoundDesc 24；与 TRAN SoundDesc 6；与 SoundDescLR 并存 0。63 次引用落在 40 个不同列表上，合计 252 项 = 220 个 TSoundDescriptor 引用 + 32 个 TRAN 项（#94786、#94787 各被 4 次引用×4 项，全 TRAN）。",
+      "edit_tip": "从任一个正常的 TSoundDescriptorList 克隆（如 #94189：7 项，其中 #102899/#102900/#102901 各重复 2 次=权重）；Items 长度原版 2–9，PlayInRandomOrder 原版全 True。不要复制只有 TRAN 的 #94786/#94787（其中的名字像美术/UI 资源，疑为坏数据/遗留）。列表对象自身可共享（同一 list 被多个 TSoundHappening 用），改前克隆。"
+    },
+    {
+      "name": "SoundDescList",
+      "type": "ObjectReference",
+      "meaning": "普通声道的随机集合（属性 id 1186）→ TSoundDescriptorList；多声音随机播放（Toolkit：加第二个条目会创建 sound collection，Play in random order 默认开）。",
+      "typical": "36/225（16.0%），全部 → TSoundDescriptorList。组合：与 SoundDescLRList 33；与单 SoundDescLR 2（#104555、#113863）；单独 1（#113683）。原版 0 个实例同时有 SoundDesc 与 SoundDescList。典型 SDL+LRL 例子：#81181（8 个 composite 引用，含 #59000、#59100 等；该对象不在 T-34 链上）。",
+      "edit_tip": "新建 TSoundDescriptorList → Items=[若干克隆 TSoundDescriptor] → PlayInRandomOrder=True → 接到 SoundDescList。列表长度原版 2–9；重复项=权重（65 个列表里 6 个有重复，196 个对象引用项、去重后 180）。列表被引用后改 Items 会影响所有引用者，先克隆。若只需一个声音就用 SoundDesc，不要两个都填。"
+    },
+    {
+      "name": "RepetitionPeriod",
+      "type": "Float32",
+      "meaning": "重复周期（属性 id 1240），推测单位为秒（由 0.1–4.0 与连发节奏、文件名 rpm 的对应关系推断；没有单位字段）。只与 InfiniteLoop=True（18 例）或 RepetitionCount=5（8 例）同时出现，原版无单独使用。",
+      "typical": "26/225（11.6%）。取值：0.166667×8、0.2×5、0.1×5、0.6×3、4.0×3、0.4×1、1.0×1。全部在连发武器上下文：18 个 InfiniteLoop（12 个 3 段 tir_c + 6 个 2 段 weapon,N），8 个 RepetitionCount=5（全 2 段 weapon,N，步兵）。例：#81447（0.2, InfiniteLoop）用在 31 个单位模板的 tir_c 键；#83579（0.1）是 SFX_Tir_lanceFlammes.wav；#103647（4.0）是 SFX_Tir_Bullet_1_Repeat_01.wav。",
+      "edit_tip": "必须与 InfiniteLoop=True 或 RepetitionCount 配对；原版只在 tir_c / weapon,N 连发键上。改周期先在克隆体上试（例 0.2→0.05 看节奏是否变快）。它不是 TSoundSettings 的 Loop 标记：音频文件内部循环由 TSoundSettings.UseLoopMarker / Looping 控制（Toolkit 文档）。"
+    },
+    {
+      "name": "InfiniteLoop",
+      "type": "Bool",
+      "meaning": "无限重复（属性 id 1239）：与 RepetitionPeriod 搭配按周期无限循环播放。不是音频文件自带的 loop（那是 TSoundSettings.UseLoopMarker / Looping，见 Toolkit 文档）。",
+      "typical": "18/225（8.0%），出现即 True。18 个都同时有 RepetitionPeriod；没有单独 True 或 False 的样本。典型：#81447（0.2 s，31 模板/31 单位）；#82368（0.1 s）；#103647（4.0 s）。",
+      "edit_tip": "只填 True 不填 Period 无原版样本。原版全用在 tir_c/weapon,N 连发武器上（如 T-34 的 #81185 没有此字段，连发由 TFiringHappening 驱动）；想给单发武器加循环需实测（SH-T3）。循环何时停止（停火/事件结束/换武器）未知。"
+    },
+    {
+      "name": "RepetitionCount",
+      "type": "UInt32",
+      "meaning": "重复次数（属性 id 1407）：与 RepetitionPeriod 搭配，原版只出现 5。无法从数据判断 5 是“共播放 5 次（含首响）”还是“首响后再重复 5 次”。",
+      "typical": "8/225（3.6%），8 个全为 5，且全部 RepetitionPeriod=0.166667（约 1/6 s）。全部是 2 段 weapon,N 键（步兵）的连发武器：6 个用 SD+LR 单描述符对（#103297、#103609、#103831、#103968、#104120、#105620），2 个用 SDL+LRL（#104692、#106132）。典型文件：SFX_Tir_9_Burst_500.wav、SFX_Tir_762_Auto_600.wav、SFX_Tir_Bullet_1_Instant_01.wav。",
+      "edit_tip": "必须与 RepetitionPeriod 配对；原版全在步兵 2 段键。改数值前克隆；可试 5→1/10 验证语义（SH-T4）。Count 与 InfiniteLoop 在原版 0 例并存——不要同时设。"
+    }
+  ],
+  "distribution": {
+    "count": 225,
+    "all_top_level": true,
+    "classNameForDebug": 0,
+    "declared_props": 7,
+    "fill": {
+      "SoundDesc": 187,
+      "SoundDescLR": 157,
+      "SoundDescLRList": 63,
+      "SoundDescList": 36,
+      "RepetitionPeriod": 26,
+      "InfiniteLoop": 18,
+      "RepetitionCount": 8
+    },
+    "sound_field_combos": {
+      "SoundDesc+SoundDescLR": 154,
+      "SoundDescList+SoundDescLRList": 33,
+      "SoundDesc+SoundDescLRList": 24,
+      "TRAN SoundDesc+SoundDescLRList": 6,
+      "SoundDesc only": 3,
+      "SoundDescLR+SoundDescList": 2,
+      "none": 1,
+      "SoundDescLR only": 1,
+      "SoundDescList only": 1
+    },
+    "ids_of_small_combos": {
+      "TRAN SoundDesc+SoundDescLRList": [
+        81888,
+        81889,
+        113350,
+        113873,
+        113874,
+        113875
+      ],
+      "SoundDesc only": [
+        69244,
+        105575,
+        113702
+      ],
+      "SoundDescLR+SoundDescList": [
+        104555,
+        113863
+      ],
+      "none": [
+        77638
+      ],
+      "SoundDescLR only": [
+        77846
+      ],
+      "SoundDescList only": [
+        113683
+      ]
+    },
+    "sounddesc_value_types": {
+      "TSoundDescriptor": 181,
+      "TransTableReference": 6
+    },
+    "trans_sounddesc": {
+      "81888": "Camera",
+      "81889": "Camera",
+      "113350": "FX_Tir_Rocket_M752_Lance",
+      "113873": "DynamicCampaignShadingScene",
+      "113874": "FX_Tir_Rocket_M752_Lance",
+      "113875": "DynamicCampaignShadingScene"
+    },
+    "repetition_combos": {
+      "none": 199,
+      "Period+InfiniteLoop": 18,
+      "Period+RepetitionCount": 8
+    },
+    "repetition_periods": {
+      "0.166667": 8,
+      "0.2": 5,
+      "0.1": 5,
+      "0.6": 3,
+      "4.0": 3,
+      "0.4": 1,
+      "1.0": 1
+    },
+    "infinite_loop_ids": [
+      81447,
+      81873,
+      81910,
+      82237,
+      82368,
+      82540,
+      83579,
+      83634,
+      88364,
+      89553,
+      90286,
+      91514,
+      103647,
+      103668,
+      103732,
+      104462,
+      105742,
+      105800
+    ],
+    "repetition_count_ids": [
+      103297,
+      103609,
+      103831,
+      103968,
+      104120,
+      104692,
+      105620,
+      106132
+    ],
+    "orphan_ids": [
+      113848,
+      113849,
+      113851,
+      113862,
+      113863,
+      113864,
+      113866,
+      113872,
+      113873,
+      113874,
+      113875
+    ],
+    "indegree": {
+      "total_edges": 2418,
+      "distinct_owners": 1316,
+      "targets_referenced": 214,
+      "orphans": 11,
+      "by_owner": {
+        "TDepictionTemplate.Actions": {
+          "edges": 1685,
+          "distinct_owners": 631,
+          "distinct_targets": 11
+        },
+        "TCompositeHappening.SubHappenings": {
+          "edges": 673,
+          "distinct_owners": 673,
+          "distinct_targets": 186,
+          "note": "全部在 [1]"
+        },
+        "TSelectHappening.SubHappenings": {
+          "edges": 60,
+          "distinct_owners": 12,
+          "distinct_targets": 23
+        }
+      },
+      "dist": {
+        "0": 11,
+        "1": 88,
+        "2": 50,
+        "3": 21,
+        "4": 20,
+        "5": 8,
+        "6": 4,
+        "7": 3,
+        "8": 3,
+        "9": 2,
+        "11": 3,
+        "12": 3,
+        "16": 1,
+        "18": 2,
+        "29": 1,
+        "42": 2,
+        "141": 1,
+        "164": 1,
+        "1421": 1
+      },
+      "top20": [
+        {
+          "id": 59045,
+          "indegree": 1421
+        },
+        {
+          "id": 60087,
+          "indegree": 164
+        },
+        {
+          "id": 59285,
+          "indegree": 141
+        },
+        {
+          "id": 69244,
+          "indegree": 42
+        },
+        {
+          "id": 77638,
+          "indegree": 42
+        },
+        {
+          "id": 81699,
+          "indegree": 29
+        },
+        {
+          "id": 81246,
+          "indegree": 18
+        },
+        {
+          "id": 81268,
+          "indegree": 18
+        },
+        {
+          "id": 81412,
+          "indegree": 16
+        },
+        {
+          "id": 76529,
+          "indegree": 12
+        },
+        {
+          "id": 81427,
+          "indegree": 12
+        },
+        {
+          "id": 82331,
+          "indegree": 12
+        },
+        {
+          "id": 81416,
+          "indegree": 11
+        },
+        {
+          "id": 82274,
+          "indegree": 11
+        },
+        {
+          "id": 108474,
+          "indegree": 11
+        },
+        {
+          "id": 81415,
+          "indegree": 9
+        },
+        {
+          "id": 82114,
+          "indegree": 9
+        },
+        {
+          "id": 81181,
+          "indegree": 8
+        },
+        {
+          "id": 81231,
+          "indegree": 8
+        },
+        {
+          "id": 81715,
+          "indegree": 8
+        }
+      ],
+      "overlap": {
+        "direct_only": 6,
+        "composite_only": 181,
+        "select_only": 22,
+        "direct_and_composite": [
+          59045,
+          59285,
+          60087,
+          69244,
+          77638
+        ],
+        "direct_and_select": [
+          77638
+        ],
+        "composite_and_select": [
+          77638
+        ],
+        "all_three": [
+          77638
+        ]
+      }
+    },
+    "direct_actions_11": [
+      {
+        "id": 59045,
+        "edges": 1383,
+        "templates": 551,
+        "role": "Missile_Medium，SD #81219 + LR #81220（同一 wav）"
+      },
+      {
+        "id": 59285,
+        "edges": 123,
+        "templates": 34,
+        "role": "Missile_Small，SD #81388 + LR #81389"
+      },
+      {
+        "id": 60087,
+        "edges": 88,
+        "templates": 28,
+        "role": "Missile_Large，SD #81903 + LR #81904"
+      },
+      {
+        "id": 69244,
+        "edges": 39,
+        "templates": 14,
+        "role": "Missile_Medium，仅 SoundDesc #81219"
+      },
+      {
+        "id": 77638,
+        "edges": 16,
+        "templates": 8,
+        "role": "空（四个声道字段全空，静音占位；另被 21 composite + 5 select 用）"
+      },
+      {
+        "id": 76529,
+        "edges": 12,
+        "templates": 3,
+        "role": "Missile_Small，SD #81388 + LR #90982（同一 wav）"
+      },
+      {
+        "id": 108474,
+        "edges": 11,
+        "templates": 11,
+        "role": "烟雾循环声，SD #111218 / LR #111219 → SFX_Looping_Smoke.wav/_LR.wav；键 fx_smoke_sound"
+      },
+      {
+        "id": 68152,
+        "edges": 6,
+        "templates": 2,
+        "role": "Missile_Medium，SD #84570 + LR #81220"
+      },
+      {
+        "id": 68548,
+        "edges": 4,
+        "templates": 1,
+        "role": "Missile_Large SD #81903 + LR #81220（Large 普通 / Medium LR 混搭）"
+      },
+      {
+        "id": 77846,
+        "edges": 2,
+        "templates": 1,
+        "role": "仅 LR #81220（Missile_Medium）"
+      },
+      {
+        "id": 64562,
+        "edges": 1,
+        "templates": 1,
+        "role": "SD Missile_Medium #84570 + SoundDescLRList #84571（CanonAP_3_Instant 4 个 LR 变体）"
+      }
+    ],
+    "key_family_of_direct_actions": {
+      "3_segment": 1674,
+      "1_segment": 11,
+      "2_segment": 0,
+      "3_segment_pattern": "全部是 [weapon_effet_tagN, tir, slot]；无 tir_c",
+      "1_segment_pattern": "全部是 [fx_smoke_sound]（→ #108474）",
+      "top_3seg_keys": {
+        "weapon_effet_tag1|tir|1": 277,
+        "weapon_effet_tag3|tir|1": 233,
+        "weapon_effet_tag4|tir|1": 206,
+        "weapon_effet_tag4|tir|2": 188,
+        "weapon_effet_tag3|tir|2": 174,
+        "weapon_effet_tag1|tir|2": 125,
+        "weapon_effet_tag1|tir|3": 109,
+        "weapon_effet_tag1|tir|4": 103,
+        "weapon_effet_tag2|tir|1": 39
+      }
+    },
+    "downstream": {
+      "TSoundDescriptor_unique": 373,
+      "TSoundDescriptor_total": 6117,
+      "direct_descriptor_refs": 338,
+      "direct_descriptor_unique": 213,
+      "TSoundDescriptorList_unique": 65,
+      "TSoundDescriptorList_total": 65,
+      "list_refs": 99,
+      "list_items": {
+        "total": 206,
+        "objectRef": 196,
+        "tranRef": 10,
+        "sizes": {
+          "2": 28,
+          "3": 16,
+          "4": 15,
+          "5": 2,
+          "7": 2,
+          "9": 2
+        },
+        "PlayInRandomOrder_True": 65,
+        "lists_with_repeated_refs": 6
+      },
+      "TSoundStream_unique": 198,
+      "TSoundStream_total": 5938,
+      "ext": {
+        "wav": 198
+      },
+      "folders": {
+        "GameData:/Assets/Sons/SFX_Wargame/Bullet": 89,
+        "GameData:/Assets/Sons/SFX_Wargame/Bushmaster": 57,
+        "GameData:/Assets/Sons/SFX_Wargame/Canon": 43,
+        "GameData:/Assets/Sons/SFX_Wargame/Smoke": 4,
+        "GameData:/Assets/Sons/SFX_Wargame/Missile": 4,
+        "GameData:/Assets/Sons/SFX_Wargame/LanceFlammes": 1
+      },
+      "TSoundSettings_unique": 21,
+      "TSoundSettings_total": 25,
+      "descriptors_with_settings": 369,
+      "descriptors_without_settings": [
+        94642,
+        94643,
+        95501,
+        95502
+      ],
+      "reachable_UseSpecialLoop_True": 114,
+      "reachable_TSoundHappening_using_UseSpecialLoop": 86,
+      "descriptor_reuse_dist": {
+        "1": 226,
+        "2": 96,
+        "3": 24,
+        "4": 14,
+        "5": 6,
+        "6": 7
+      },
+      "normal_vs_lr": {
+        "SD_LR_pairs": 154,
+        "same_stream_pairs": 31,
+        "different_stream_pairs": 123,
+        "same_settings_pairs": 0,
+        "normal_descriptors": 111,
+        "lr_descriptors": 102,
+        "normal_streams": 105,
+        "lr_streams": 123,
+        "shared_streams": 30,
+        "normal_descriptor_identifier_with_LR": 0,
+        "lr_descriptor_identifier_without_LR": 0,
+        "normal_identifier_refs": {
+          "SoundDesc": 181,
+          "SoundDescList": 94
+        },
+        "lr_identifier_refs": {
+          "SoundDescLR": 157,
+          "SoundDescLRList": 220
+        },
+        "normal_settings_objects": 11,
+        "lr_settings_objects": 10,
+        "normal_descriptor_files_with_LR": 1,
+        "lr_descriptor_files_without_LR": 24
+      },
+      "top_shared_streams": [
+        {
+          "id": 102845,
+          "descriptors": 5,
+          "file": "GameData:/Assets/Sons/SFX_Wargame/Bullet/SFX_Tir_127_Auto_550_LR.wav"
+        },
+        {
+          "id": 113808,
+          "descriptors": 5,
+          "file": "GameData:/Assets/Sons/SFX_Wargame/Canon/SFX_Impact_Ground_CanonAP_4_01.wav"
+        },
+        {
+          "id": 113809,
+          "descriptors": 5,
+          "file": "GameData:/Assets/Sons/SFX_Wargame/Canon/SFX_Impact_Ground_CanonAP_4_02.wav"
+        },
+        {
+          "id": 113810,
+          "descriptors": 5,
+          "file": "GameData:/Assets/Sons/SFX_Wargame/Canon/SFX_Impact_Ground_CanonAP_5_01.wav"
+        },
+        {
+          "id": 113811,
+          "descriptors": 5,
+          "file": "GameData:/Assets/Sons/SFX_Wargame/Canon/SFX_Impact_Ground_CanonAP_5_02.wav"
+        },
+        {
+          "id": 102908,
+          "descriptors": 4,
+          "file": "GameData:/Assets/Sons/SFX_Wargame/Canon/SFX_Tir_Canon_120.wav"
+        },
+        {
+          "id": 103337,
+          "descriptors": 4,
+          "file": "GameData:/Assets/Sons/SFX_Wargame/Missile/SFX_Tir_Rocket.wav"
+        },
+        {
+          "id": 103437,
+          "descriptors": 4,
+          "file": "GameData:/Assets/Sons/SFX_Wargame/Bullet/SFX_Tir_GMG_Single.wav"
+        },
+        {
+          "id": 103548,
+          "descriptors": 4,
+          "file": "GameData:/Assets/Sons/SFX_Wargame/Canon/SFX_Tir_Canon_155.wav"
+        },
+        {
+          "id": 103992,
+          "descriptors": 4,
+          "file": "GameData:/Assets/Sons/SFX_Wargame/LanceFlammes/SFX_Tir_lanceFlammes.wav"
+        }
+      ],
+      "top_shared_settings": [
+        {
+          "id": 100637,
+          "descriptors": 57,
+          "identifier": "SoundSettings_Tir_LR_1085061540316631597"
+        },
+        {
+          "id": 94148,
+          "descriptors": 39,
+          "identifier": "SoundSettings_Tir_LR_1091613907344487669"
+        },
+        {
+          "id": 97061,
+          "descriptors": 39,
+          "identifier": "SoundSettings_Tir_322319124291972074"
+        },
+        {
+          "id": 102922,
+          "descriptors": 38,
+          "identifier": "SoundSettings_Tir_2050283586291385367"
+        },
+        {
+          "id": 102924,
+          "descriptors": 38,
+          "identifier": "SoundSettings_Tir_LR_600658349834878905"
+        },
+        {
+          "id": 94147,
+          "descriptors": 34,
+          "identifier": "SoundSettings_Tir_1147069069960530902"
+        },
+        {
+          "id": 103440,
+          "descriptors": 21,
+          "identifier": "SoundSettings_Tir_LR_1596801535394062077"
+        },
+        {
+          "id": 103993,
+          "descriptors": 19,
+          "identifier": "SoundSettings_Tir_1808652158010336657"
+        }
+      ],
+      "top_reused_descriptors": [
+        {
+          "ids": [
+            102827,
+            102828,
+            102912,
+            102913,
+            102909,
+            102910,
+            102911
+          ],
+          "tsoundhappenings": 6
+        },
+        {
+          "ids": [
+            81220,
+            102829,
+            102830,
+            94356,
+            95912,
+            96844
+          ],
+          "tsoundhappenings": 5
+        },
+        {
+          "ids": [
+            81219,
+            102831
+          ],
+          "tsoundhappenings": 4
+        }
+      ]
+    },
+    "global_TSoundDescriptor_owners": {
+      "TAcknowUnitDescriptor.FXName": 6580,
+      "TAcknowHQIntelDescriptor.FXName": 239,
+      "TSoundDescriptorList.Items": 196,
+      "TSoundHappening.SoundDesc": 181,
+      "TSoundHappening.SoundDescLR": 157,
+      "TCosmeticMovementSoundOperatorDesc.RunSound": 15,
+      "TCosmeticMovementSoundOperatorDesc.IdleAndStopSound": 12,
+      "THudSoundDescriptor.SoundDescriptor": 9,
+      "TContinuousSoundImpactHappening.(4 SoundDesc* fields)": 8
+    }
+  },
+  "relations": {
+    "references": [
+      "TSoundDescriptor：338 条直接引用（SoundDesc 181 + SoundDescLR 157）→ 213 个不同对象；经 TSoundDescriptorList.Items 再并入 160 个 → 合计 373 / 6117 个（6.1%）。373 个中 226 个只被 1 个 TSoundHappening 用，最高 6 个；114 个带 UseSpecialLoop=True（86 个 TSoundHappening 链上出现）；369/373 有 SoundSettingsForLoading（4 个没有：94642、94643、95501、95502）。",
+      "TSoundDescriptorList：99 条（SoundDescList 36 + SoundDescLRList 63）→ 65 个不同对象，恰为全库 65 个（全部被本类引用）。65 个全部 PlayInRandomOrder=True；长度 2:28、3:16、4:15、5:2、7:2、9:2；206 项 = 196 个 TSoundDescriptor 引用 + 10 个 TransTableReference（#94786 4 项、#94787 4 项、#95966 2 项，全为 TRAN-only 列表）。6 个列表含重复引用（权重）。",
+      "TSoundStream：198 个不同（/5938），全部 .wav，分布在 Bullet 89 / Bushmaster 57 / Canon 43 / Smoke 4 / Missile 4 / LanceFlammes 1。198 个文件 0 缺失名。",
+      "TSoundSettings：21 个不同（/25；25-21=4 个未被本类链引用：113844–113847，新批次悬挂设置），经 TSoundDescriptor.SoundSettingsForLoading 引用 369 条；100637 被 57 个 descriptor 共用、97061 39、102922/102924 各 38、94147 34。",
+      "TransTableReference：SoundDesc 6 条（Camera×2、FX_Tir_Rocket_M752_Lance×2、DynamicCampaignShadingScene×2）；TSoundDescriptorList 内 10 个 TRAN 项（#94786/#94787/#95966）。另有 docs/SCRIPTING.md §2 的地图脚本例：SoundDesc=TRAN Pion_CampagneDynamique_Unknown_Pact、SoundDescLR=TRAN Pion_CampagneDynamique_Unknown_Neutre。"
+    ],
+    "referenced_by": [
+      "TDepictionTemplate.Actions：1,685 条 → 631 个模板 / 11 个不同 TSoundHappening；键 1,674 条是 3 段 [weapon_effet_tagN, tir, slot]（全是 tir，无 tir_c），11 条是 1 段 [fx_smoke_sound]。最大 #59045 1,383 条 / 551 模板；其次 #59285 123/34、#60087 88/28、#69244 39/14、#77638 16/8、#76529 12/3、#108474 11/11（15 单位）。9 个是导弹/火箭声（Missile/*.wav），1 个烟雾声（#108474），1 个空（#77638）。",
+      "TCompositeHappening.SubHappenings：673 条 → 673 个 composite / 186 个 TSoundHappening，全部在 SubHappenings[1]（393 条 Seq+Sound、239 条 Firing+Sound、41 条 Bomb+Sound）；与 TCompositeHappening 深档 §2.2/§3 一致。",
+      "TSelectHappening.SubHappenings：60 条 → 12 个 TSelectHappening / 23 个 TSoundHappening，Criteria 全为 parPower；10 个 select 在 TImpactHappening #113629（可达 21 个 TSoundHappening），另 2 个 orphan select #113816/#113821 → #113817/#113822。另 4 个 parTerrain 的 select 只引 TSequencingActionHappening（不在本类）。",
+      "入边合计 2,418 条 / 1,316 个不同 owner（631 模板 + 673 composite + 12 select）。214/225 被引用；11 个 0 入边孤儿：#113848、#113849、#113851、#113862、#113863、#113864、#113866、#113872、#113873、#113874、#113875（多在第 1138xx 新批次，配对 113844–7 悬挂设置与 1138xx 新描述符；用途不明）。",
+      "共享：入度 0:11、1:88、2:50、3:21、4:20、5:8、6:4、7:3、8:3、9:2、11:3、12:3、16:1、18:2、29:1、42:2、141:1、164:1、1421:1。最高 #59045 1,421（1,383 Actions + 38 composite）、#60087 164（88 Actions + 76 composite）、#59285 141（123+18）、#69244 42（39+3）、#77638 42（16 Actions + 21 composite + 5 select，三路都用）、#81699 29、#81246 18、#81268 18、#81412 16。",
+      "交叉：direct-only 6 个、composite-only 181 个、select-only 22 个；direct∩composite = 59045/59285/60087/69244/77638（5 个），direct∩select 与 composite∩select 都只有 77638。",
+      "同类音频类的分工（不要混淆）：TSoundDescriptor 是全局通用音频描述符（6,117 个，绝大多数被 TAcknowUnitDescriptor.FXName 6,580 条 / TAcknowHQIntelDescriptor.FXName 239 条引用=单位语音应答），另有 TCosmeticMovementSoundOperatorDesc（RunSound 15 / IdleAndStopSound 12）、THudSoundDescriptor（9）、TContinuousSoundImpactHappening（2 个对象 ×4 字段=8）引用；TSoundHappening 仅用 373 个（6.1%）。THudSoundDescriptor 与 TContinuousSoundImpactHappening 不是 TSoundHappening 的子类，只是共用 TSoundDescriptor。"
+    ],
+    "in_t34": "Unit_T34_85M #19914（TUniteAuSolDescriptor）→ Modules['ApparenceModel'] → TApparenceModelModuleDescriptor #28611 → Depiction #41578（TTimelyReceiverFactoryCarrier）→ DepictionTemplate #53658。T-34 单位可达 295 个对象，其中 TSoundHappening 3 个：\n(1) #81412（主炮声）：#53658.Actions['weapon_effet_tag1','tir','1']→TCompositeHappening #59858→[1] #81412；tag2 的 #59859→[1] 同一个 #81412；#81412 共被 16 个 composite 引用。SoundDesc #94350→TSoundDescriptor {Settings_Identifier=SoundSettings_Tir_322319124291972074；TheSoundStream #103182=`GameData:/Assets/Sons/SFX_Wargame/Canon/SFX_Tir_Canon_85.wav`；SoundSettingsForLoading #97061（FadeOut 300000–500000，VolumeRef 1.0）}；SoundDescLR #94351→{Settings_Identifier=SoundSettings_Tir_LR_1085061540316631597；TheSoundStream #103183=`.../Canon/SFX_Tir_Canon_85_LR.wav`；#100637（FadeIn 400000–600000 / FadeOut 700000–900000，VolumeRef 1.0）}。无重复字段。\n(2) #81185（12.7mm 连发）：#53658.Actions['weapon_effet_tag3','tir_c','1']→#59002→[1] #81185；被 3 个 composite 引用（#59002、#59386、#64774）。SoundDesc #94122→stream #102843 `.../Bullet/SFX_Tir_127_Auto_550.wav` + settings #102844，UseSpecialLoop=True；SoundDescLR #94123→stream #102845 `..._LR.wav` + settings #102846，UseSpecialLoop=True；#81185 自身无 Repetition 字段（连发节拍由 TFiringHappening.WaitBetweenShot=0.2 驱动）。\n(3) #108474（烟雾循环声，经死亡爆炸弹的烟链）：#19914.DeathExplosionAmmo→TAmmunition #20901；#20901.FireDescriptor→TUniteDescriptor #34434；#34434.Modules→TFireModuleDescriptor #47339；#47339.SmokeDescriptor→TUniteDescriptor #59029；#59029.Modules→TApparenceModelModuleDescriptor #81208；#81208.Depiction→TTimelyReceiverFactoryCarrier #94139；#94139.DepictionTemplate→TDepictionTemplate #102855；#102855.Actions['fx_smoke_sound']→#108474（同模板 ['fx_smoke']→#108473 TSequencingActionHappening）。SoundDesc #111218→#111896 `.../Smoke/SFX_Looping_Smoke.wav` + settings #111897（FadeOut 50000–150000，VolumeRef 0.5）；SoundDescLR #111219→#111898 `..._LR.wav` + #111899（FadeIn 100000–200000 / FadeOut 200000–400000，VolumeRef 0.3）；#108474 被 11 个模板的 fx_smoke_sound 引用（15 单位）。\nT-34 主链共享：descriptor #94350 被 2 个 TSH 用、#94351 4 个、#94122 2 个、#94123 1 个、#111218/111219 各 1 个；stream #103182 2 个 descriptor、#103183 2、#102843 2、#102845 5、#111896/#111898 各 1；settings #97061 39 个 descriptor、#100637 57、#102844 10、#102846 10、#111897/#111899 各 1。"
+  },
+  "pitfalls": [
+    "共享是常态，先克隆：TSoundHappening 入度最高 #59045=1421（1,383 Actions + 38 composite）、#60087=164、#59285=141、#81412=16；直接 Actions 的 11 个对象里 #59045 一个就占 1,383/1,685 条（551 个模板）。",
+    "不只克隆叶子：T-34 的父 composite #59858 被 73 模板用、#59859 70、#59002 220；#81412 被 16 个 composite 用、#81185 3 个。只改 [1] 的 TSoundHappening 或只改 composite 都会漏改/误改。",
+    "下游也共享：改 TSoundDescriptor 前注意它被几个 TSoundHappening 用（94350:2、94351:4、94122:2）；改 TSoundStream 前注意它被几个 descriptor 用（103182:2、103183:2、102843:2、102845:5）；改 TSoundSettings 前更要小心（97061:39 个 descriptor、100637:57、102922/102924:38、94147:34）。只改 FileName 也要克隆 stream。",
+    "SoundDesc 与 SoundDescList 原版从不同时填；SoundDescLR 与 SoundDescLRList 同样从不同时填（225 个组合里 0 例）。要换成列表就替换单值字段，而不是两个都填。",
+    "LR 不等于“换一个 _LR 文件”：154 对 SoundDesc/SoundDescLR 有 31 对共用同一 stream（同 wav、不同 TSoundSettings）；102 个 LR descriptor 里有 24 个的文件名不带 _LR。LR 的差异靠独立 descriptor/settings；判断 LR 用 Settings_Identifier（157+220 条引用全带 _LR，275 条普通声道引用全不带）。",
+    "LR 未设/只剩一个声道是原版就有的形态（SoundDesc only 3、LR only 1、SoundDescList only 1、全空 1），所以两个声道都不是必填。但缺 LR 时近/远如何回退未知（SH-T2）。",
+    "SoundDesc 可以是 TransTableReference（6 例：Camera、FX_Tir_Rocket_M752_Lance、DynamicCampaignShadingScene）；地图脚本也用 TRAN 名（Pion_CampagneDynamique_Unknown_Pact）。不要把 TRAN 当 TSoundDescriptor 解引用；6 个核心数据名字不像音频，疑占位，勿照抄。",
+    "3 个 TSoundDescriptorList 只有 TRAN 项（#94786 被 81888/113350/113872/113873 引用 4 次；#94787 被 81889/83618/113874/113875 引用 4 次；#95966 被 83618/113872 引用 2 次）。这些名字像别的系统资源（UIInGameCompanyLabelResources 等），疑为坏数据/遗留；新建列表不要抄。",
+    "空 TSoundHappening #77638 不是“没用”：它 42 条入边（16 Actions + 21 composite + 5 select），4 个声道字段全空——可能是故意静音占位，也可能坏数据。别当正常发声节点；要静音可克隆它但需实测（SH-T6）。",
+    "InfiniteLoop 不是音频文件 loop：它只控制 TSoundHappening 按 RepetitionPeriod 反复触发；音频内循环标记是 TSoundSettings.UseLoopMarker / Looping（Toolkit 文档明说二者不同）。",
+    "RepetitionPeriod 单位未证实（推测秒：0.1–4.0，1/6≈0.1667×8 与 5 连发搭配）；原版从不单独出现（26=18 True+8 Count）。不要把它写到没有 InfiniteLoop/Count 的单发声音上（无原版验证）。",
+    "RepetitionCount 只有 5 一值（8 例）且全是 2 段 weapon,N 步兵键；5 是总次数还是额外重复未知。原版 RepetitionCount 与 InfiniteLoop 不共存，别同时设。",
+    "18 个 InfiniteLoop 全是连发上下文（12 个 3 段 tir_c + 6 个 2 段 weapon,N）；T-34 的 #81185（12.7mm 连发）反而没有 Repetition 字段（靠 TFiringHappening 触发）；不要给普通单发炮随便加循环。",
+    "直接 Actions 的 11 个 TSoundHappening 里 9 个是导弹声、1 个烟雾声、1 个空；无 2 段键、无 tir_c。不要学这个形态给机炮/坦克炮直挂声音（原版走 composite）。1 段键只有 fx_smoke_sound。",
+    "T-34 实际有 3 个声音节点：#81412、#81185 在 #53658.Actions 的 composite 里，#108474 走 DeathExplosionAmmo→烟模板 #102855 的 fx_smoke_sound，不在 #53658.Actions。别漏掉烟雾链。",
+    "T-34 的 3 个 TSoundHappening 都没有 Repetition 字段；不要为了“循环”把 #81185 改成 InfiniteLoop（未测，SH-T3）。",
+    "TSoundDescriptor 总 6,117 个，但 TSoundHappening 只用 373 个；其余主要是单位语音应答（TAcknowUnitDescriptor.FXName 6,580 条）以及运动音、HUD、连续命中声专用。随手抓一个 TSoundDescriptor 可能不属于开火声库。",
+    "TSoundSettings 的 FadeIn/FadeOut 原始距离单位未按米验证（Toolkit 警告不要假设米）；少改动距离，先做 SH-T9。",
+    "TSoundDescriptor.UseSpecialLoop 是 descriptor 字段不是本类字段：373 个可达 descriptor 里 114 个 True（86 个 TSH 链上，T-34 机枪 94122/94123 都是 True）；4 个 descriptor 没有 SoundSettingsForLoading（94642/94643/95501/95502），缺失时默认值未知。",
+    "11 个 0 入边孤儿（#113848…#113875）+ 15 个孤儿 composite（#113315…#113368，见 TCompositeHappening 深档）+ 4 个悬挂 TSoundSettings（113844–113847）都是新批次未接线数据；不要当已跑通原版证据。",
+    "225 个 TSoundHappening 全都没有 ClassNameForDebug/_ShortDatabaseName（全是 top-level），不能按名字找；只能按 id 或 Actions/SubHappenings 链定位。",
+    "T-34 单位可达对象 295 个只有 3 个 TSoundHappening；不要从 #53658.Actions 找不到声音就以为没声音——声音都嵌在 composite/complex chain 里。"
+  ],
+  "evidence": [
+    "数据重算（2026-12-21，data/ndf/everything.ndfbin，1,578,004 B，SHA-256 6b829a65c485346a03117f9074b1772198acc3fc28195abe923513b8799dc2c8，126,019 对象 / 375 类）：TSoundHappening=225；声明属性 7 个（1076 SoundDesc、1077 SoundDescLR、1110 SoundDescLRList、1186 SoundDescList、1239 InfiniteLoop、1240 RepetitionPeriod、1407 RepetitionCount），无其它 prop；全部 top-level、无 ClassNameForDebug。",
+    "填充：SoundDesc 187（83.1%）、SoundDescLR 157（69.8%）、SoundDescLRList 63（28.0%）、SoundDescList 36（16.0%）、RepetitionPeriod 26（11.6%）、InfiniteLoop 18（8.0%）、RepetitionCount 8（3.6%）。9 种字段组合（见 distribution.sound_field_combos）；SoundDesc 值 181 TSoundDescriptor + 6 TRAN；SoundDescLR 全 157 TSoundDescriptor；SoundDescList 36 / SoundDescLRList 63 全 TSoundDescriptorList。",
+    "重复：199 例无重复字段；18 例 Period+InfiniteLoop=True（周期 0.1–4.0）；8 例 Period=0.166667+RepetitionCount=5。无 Period 单独/InfiniteLoop 单独/Count 单独；无 InfiniteLoop+Count 并存。",
+    "入边（全库 ObjectReference 递归扫描）：2,418 条 / 1,316 个 owner：TDepictionTemplate.Actions 1,685（631 模板 / 11 个不同 TSoundHappening）、TCompositeHappening.SubHappenings 673（673 个 composite / 186 个 TSH；全部在 [1]）、TSelectHappening.SubHappenings 60（12 个 select / 23 个 TSH，Criteria=parPower）。214/225 被引用；11 个零入边孤儿。",
+    "直接 Actions 的 11 个 TSoundHappening：59045(1383/551 模板)、59285(123/34)、60087(88/28)、69244(39/14)、77638(16/8，空)、76529(12/3)、108474(11/11，烟雾)、68152(6/2)、68548(4/1)、77846(2/1)、64562(1/1)；键 1,674 条 3 段 [weapon_effet_tagN,tir,slot] + 11 条 1 段 [fx_smoke_sound]；无 2 段、无 tir_c。",
+    "下游：373 个 TSoundDescriptor（/6117）、65 个 TSoundDescriptorList（=全库 65，全部 PlayInRandomOrder=True，206 项=196 对象引用+10 TRAN，长度 2–9，6 个含重复）、198 个 TSoundStream（/5938，全 .wav，6 目录）、21 个 TSoundSettings（/25；369 个 descriptor 有关联设置，4 个无）。",
+    "普通 vs 长距离：154 对 SoundDesc+SoundDescLR 中 0 对同 descriptor、0 对同 settings、31 对同 stream、123 对异 stream；普通字段 111 个不同 descriptor，LR 字段 102 个不同 descriptor；普通声道引用 275 条 identifier 全无 LR、LR 声道引用 377 条 identifier 全有 LR；LR 设置 10 个里 6 个有 FadeIn；典型 T-34 主炮 LR FadeIn 400000–600000 / FadeOut 700000–900000 vs 普通 FadeOut 300000–500000。",
+    "共享：descriptor 复用 1:226、2:96、3:24、4:14、5:6、6:7；stream 复用 1:70、2:102、3:10、4:11、5:5；settings 最重 100637=57 个 descriptor、97061=39、102922/102924=38、94147=34。top 入度：59045=1421、60087=164、59285=141、69244=42、77638=42、81699=29、81246=18、81268=18、81412=16。",
+    "T-34：单位 #19914 → #28611 → #41578 → #53658；#53658.Actions 只有 11 键、无直挂 TSoundHappening；3 个可达 TSoundHappening = #81412（16 composite）、#81185（3 composite）、#108474（11 个 fx_smoke_sound 模板/15 单位，走 DeathExplosionAmmo→#20901→#34434→#47339→#59029→#81208→#94139→#102855）。T-34 主炮 descriptor #94350/#94351 → stream #103182/#103183 → SFX_Tir_Canon_85.wav / _LR.wav，settings #97061/#100637；机枪 #94122/#94123 → #102843/#102845 → SFX_Tir_127_Auto_550.wav / _LR.wav，#102844/#102846，UseSpecialLoop=True；烟雾 #111218/#111219 → #111896/#111898 → SFX_Looping_Smoke.wav / _LR.wav，#111897/#111899。",
+    "TSoundDescriptor 全局入边：7,397 条 = TAcknowUnitDescriptor.FXName 6,580 + TAcknowHQIntelDescriptor.FXName 239 + TSoundDescriptorList.Items 196 + TSoundHappening.SoundDesc 181 + TSoundHappening.SoundDescLR 157 + TCosmeticMovementSoundOperatorDesc.RunSound 15 + IdleAndStopSound 12 + THudSoundDescriptor.SoundDescriptor 9 + TContinuousSoundImpactHappening 4 字段×2 = 8。TSoundHappening 只用 373/6,117。",
+    "RTTI：TSoundHappening（L15568）→ TSoundHappeningInstance（L15569）→ TPoolAllocation<TSoundHappeningInstance>（L15570–15574）；相邻还有 TSelectHappening 与 TCompositeHappeningInstance。说明运行期建实例，具体实现不可见。",
+    "工具链/社区：WGRD Mod Toolkit weapon-editor.md L28–55：Happening Composite = 开火时触发的 sounds+visual effects；Normal sounds 与 Long-range sounds 是独立通道、可同/不同音频且各自设置；加第二条目→sound collection 默认 Play in random order；Use_3D、Loop=UseLoopMarker、Looping 数字字段、Fade in/out 用高精度原始距离单位（不要假设米）、Pitch/VolumeRef/RandomPitch；Change sound 保留播放设置。间接验证 LR 语义与列表/设置。"
+  ],
+  "sources": [
+    "docs/modules/DEEP_PLAN.md §2（深度档案字段标准）、§3（子 Agent 只读范围）",
+    "data/reports/schema_reference.json — TSoundHappening 条目：objects=225；props=SoundDesc(used 187, samples 含 TRAN Camera / FX_Tir_Rocket_M752_Lance)、SoundDescLR(157)、SoundDescLRList(63)、SoundDescList(36)、RepetitionPeriod(26)、InfiniteLoop(18)、RepetitionCount(8)；另有 TSoundDescriptor/TSoundDescriptorList/TSoundStream/TSoundSettings 条目",
+    "data/ndf/everything.ndfbin（SHA-256 6b829a65c485346a03117f9074b1772198acc3fc28195abe923513b8799dc2c8；126,019 对象 / 375 类）— 2026-12-21 用 core/ndf.py 与 %TEMP% 只读 Python 脚本全库重算（属性分布、字段组合、入边、TSoundDescriptor/List/Stream/Settings 下游、T-34 三链、共享、孤儿）",
+    "docs/modules/03-visual.md L259–274（旧浅层 TSoundHappening 节；本档修正：LR=Long-range 声道；重复字段只用于连发武器循环；补 11 个直挂与 T-34 第 3 个声音 #108474）",
+    "docs/modules/deep/TCompositeHappening.md §2.2–2.3、§3、§4（673 条 Sound 引用 / 186 个对象 / 全部 [1]；T-34 #59858/#59859/#59002 链；与同名 .json）",
+    "docs/modules/deep/TDepictionTemplate.md §3.3（Actions 25,775 条 / 值类 18,131+5,959+1,685；T-34 #53658 清单）",
+    "docs/modules/deep/TActionCall.md §4（T-34 Action 链；本类不发声、声音在兄弟 TSoundHappening #81412）",
+    "docs/NDF_DATA_GRAMMAR.md §3.1–3.3（TSoundDescriptor → TSoundStream.FileName → .ess 映射；加一个声音的 4 步；TSoundHappening 225 个）",
+    "docs/SCRIPTING.md §2（地图脚本里 TSoundHappening 用 SoundDesc=TRAN Pion_CampagneDynamique_Unknown_Pact / SoundDescLR=TRAN Pion_CampagneDynamique_Unknown_Neutre）",
+    "docs/UNIT_AUTHORING_GUIDE.md §3.7（T-34 Actions 的键 = EffectTag; 3.7 节清单）",
+    "docs/UNIT_SCHEMA.md 类表行：`TSoundHappening` 225 / 7 属性",
+    "archive/research/WGRD-Mod-Toolkit-src/Mod-SDK-Public/src/content/docs/tutorials/weapons/weapon-editor.md L28–55（Normal sounds / Long-range sounds；独立通道；Play in random order；Use_3D、UseLoopMarker、Looping；Fade in/out 原始距离单位；Change sound 保留播放设置）",
+    "archive/shelved/docs/FIELD_GLOSSARY.md L365–387（TSoundSettings/TSoundDescriptor 字段旧中文释义：UseSpecialLoop、SoundSettingsForLoading、TheSoundStream 等）",
+    "archive/shelved/reverse_engineering/re_rtti.txt L15568–15574（TSoundHappening / TSoundHappeningInstance / TPoolAllocation）",
+    "archive/research/rd_mod-src/missile.md L439（社区 mod 记录：猎人 Type69-I 火箭筒实际引用 TSoundHappening #59045，含原近/远音效）",
+    "web_search：'TSoundHappening' 'SoundDescLR' 'SoundDescLRList' 'Wargame Red Dragon sound happening' 无直接命中（外部结果不相关）；有效社区资料为仓库内镜像的 WGRD Mod Toolkit 文档（上面已列）。"
+  ],
+  "tests": [
+    {
+      "id": "SH-T1",
+      "status": "not_run",
+      "what": "改音频是否只靠 TheSoundStream.FileName：克隆 #81412→tsh2、#94350→sd2、#103182→st2（FileName 改为 GameData:/Assets/Sons/SFX_Wargame/Canon/SFX_Tir_Canon_120.wav）；LR 同理克隆 #94351/#103183 → SFX_Tir_Canon_120_LR.wav 或保留原 LR。把 tsh2 放入克隆的 #59858 composite，接克隆 T-34 模板 #53658 的 ['weapon_effet_tag1','tir','1']，用克隆 T-34 开一炮。",
+      "result": "未执行（不启动游戏）。预期近距离/远距离主炮声都变成 120mm；若不变 → FileName 不是播放来源或接线/克隆链不完整。对照：只改父 composite 的 [1] 指针而改错共享对象，应影响原版 16 个 composite。"
+    },
+    {
+      "id": "SH-T2",
+      "status": "not_run",
+      "what": "LR 声道是否必需/如何回退：在 T-34 独立克隆链上克隆 #81412→tsh2，删掉 SoundDescLR（只留 SoundDesc #94350）或把 LR 换成另一个 wav（如 SFX_Tir_Canon_120_LR.wav）；开炮，分别用近景与远景（拉远镜头/自由相机）听。A=删 LR，B=换 LR，C=原版。",
+      "result": "未执行。预期：近距离 A 与原版一致；远距离 A 无声或回落普通声（二分支记录），B 只在远距离变化。若 A 远距离仍为原 s85 声 → 说明 LR 缺省会回退（或通道切换不是按距离）；若 B 远近都变 → LR 不是独立通道。"
+    },
+    {
+      "id": "SH-T3",
+      "status": "not_run",
+      "what": "InfiniteLoop+RepetitionPeriod 是否有连发循环效果：克隆 T-34 tag3 链（#59002、#81185、#94122/#94123）→ 在克隆的 TSoundHappening 上加 InfiniteLoop=True + RepetitionPeriod=0.2（原无）；接回克隆模板 ['weapon_effet_tag3','tir_c','1']，打 12.7mm 连发。B：同一克隆把 period 改 0.05；C：只设 InfiniteLoop=True 不设 period。",
+      "result": "未执行。预期 A 声音以 0.2 s 周期反复播放（连发时持续），B 节奏明显变快，C 可能只响一次/无循环/报错。若 A 与 C 都和原版无差 → 字段可能需要特定 TFiringHappening 配合（或只对已有 18 个原版链生效）。需同时观察停火后是否停止。"
+    },
+    {
+      "id": "SH-T4",
+      "status": "not_run",
+      "what": "RepetitionCount 单位：克隆 #81412→tsh2，在 T-34 主炮克隆链上设 RepetitionPeriod=0.2 + RepetitionCount=3（不设 InfiniteLoop）；开一炮。B：同样但 Count=1。C：Period=0.2+Count=3+InfiniteLoop=True（原版无），看谁优先。",
+      "result": "未执行。预期 A 只响有限次后停：若共 3 次（含首发）→ Count=总播放次数；若首发后另 3 次→Count=额外重复次数；若只响 1 次→tir 键或缺少 InfiniteLoop 不生效。B 若仅响 1 次支持“总次数”；C 用于探两者组合。"
+    },
+    {
+      "id": "SH-T5",
+      "status": "not_run",
+      "what": "SoundDescList 随机集合与 PlayInRandomOrder：克隆 #81412→tsh2，把 SoundDesc/SoundDescLR 换为 SoundDescList/SoundDescLRList → 克隆 TSoundDescriptorList #94118 的形态，Items=[克隆自 #94350 的 85mm descriptor, 克隆自 96844 的 SFX_Tir_CanonAP_2_Instant_01.wav descriptor]（两个都带各自 settings），PlayInRandomOrder=True。接回 T-34 主炮克隆；连开 20 炮并录屏听。B：PlayInRandomOrder=False 同 items；C：Items=[A,B,B] 权重。",
+      "result": "未执行。预期 A 20 炮中两种声音随机混播；B 可能总播第一项（或按固定顺序）；C 中 B 的出现次数约 A 的 2 倍。若 B 也随机 → 该字段在运行期可能无效；若重复项不增加权重 → 权重靠别处控制。"
+    },
+    {
+      "id": "SH-T6",
+      "status": "not_run",
+      "what": "全空 TSoundHappening 是否静音占位：克隆 T-34 主炮链的 #81412→tsh2，删除/清空 SoundDesc、SoundDescLR（4 字段全空，形状同 #77638）；接回克隆的 #59858/#53658。开炮；另可克隆 #77638 挂到 T-34 tag1 对照。",
+      "result": "未执行。预期 A 只剩炮口 FX、无炮声（确认空 = 静音占位，也解释 #77638 的 42 条入边为何在原版存在）。若仍响原 85 声 → 清空没生效/继承别的字段；若报错 → 空节点非法，#77638 只是坏数据。"
+    },
+    {
+      "id": "SH-T7",
+      "status": "not_run",
+      "what": "UseSpecialLoop 的作用：T-34 机枪 clone 链里，把 SoundDesc #94122/SoundDescLR #94123 克隆为 #94122'/#94123'，UseSpecialLoop 由 True 改 False，其他不变；接克隆 #81185'/TSoundHappening，打 12.7mm 连发，与原版对照。B：只改普通声道 False，LR 仍 True。",
+      "result": "未执行。预期若该布尔影响连发/循环方式，A 的 12.7mm 连发声节奏或尾音会变；若完全无差 → 该字段可能为兼容/预留或需要特定音频资源。绝大多数原版自动武器 descriptor 为 True，因此它对连发武器最可能有意义。"
+    },
+    {
+      "id": "SH-T8",
+      "status": "not_run",
+      "what": "TRAN SoundDesc 的语义：取原版 #81888（SoundDesc=TRAN Camera；SoundDescLRList=#94786 的 4 个 TRAN）或克隆 T-34 #81412 后把 SoundDesc 设为 TRAN 'Camera'，观察是否能加载、是否有声音/是否回落到 LR 列表。另查 #113873 的 'DynamicCampaignShadingScene' / 'FX_Tir_Rocket_M752_Lance' 是否在音频日志/资源表有对应。",
+      "result": "未执行。预期：若 TRAN 是合法“命名声音事件”，会播放某个事件或安静；若加载报警/无声 → 核心数据这 6 条 TRAN 疑为遗留坏值。不要在生产 mod 中采用，除非 SH-T8 阳性。"
+    },
+    {
+      "id": "SH-T9",
+      "status": "not_run",
+      "what": "TSoundSettings 是否控制可闻距离/音量：克隆 #97061→s2（FadeOut_3D_DistanceMax 500000→100000、VolumeRef 1.0→0.1）；克隆 #94350→sd2，把 sd2.SoundSettingsForLoading 改为 s2；用克隆 #81412 链接回 T-34 主炮。A=改后的；B=原版。在近/中/远三个镜头位听。",
+      "result": "未执行。预期 A 音量明显变小、可闻距离缩短（FadeOut 500000 对应约某距离）；若没变化 → SoundSettingsForLoading 可能不是运行时 settings 或距离单位/字段不生效。用于确认 FadeIn/FadeOut 原生单位（Toolkit 警告不是米）。"
+    }
+  ],
+  "open_questions": [
+    "LR 声道的运行期切换规则：游戏按什么距离从普通声道切到 LR（由 TSoundSettings 的 FadeOut/FadeIn 还是引擎距离阈值）？两者是否会交叉淡入淡出？",
+    "LR 未设时是静音还是回退普通声道？原版有 SD only（3 个）、LR only（1 个）、SDL only（1 个）、全空（1 个）的 TSoundHappening，说明两个声道均非必填，但听感行为未测（SH-T2）。",
+    "RepetitionPeriod 的单位：本档按数值模式与轮速推断为秒（0.1、0.2、0.4、0.6、1.0、4.0、1/6），但字段无单位、无文档明写；是否从声音开始到下一次开始，还是结束到下一次开始。",
+    "RepetitionCount=5 是总播放次数（含首响）还是额外重复 5 次？为什么原版只有 5 这一个值？是否与 5 连发 burst 对应。",
+    "InfiniteLoop=True 与 RepetitionPeriod 的实作：是否在 TSoundHappeningInstance 中起 timer 循环？停火/目标消失/切武器时如何停止？与 TFiringHappening.WaitBetweenShot（T-34 连发用 0.2）是否叠加或冲突？",
+    "单独 InfiniteLoop=True（无 period）或单独 RepetitionPeriod（无 loop/count）在原版 0 例；含义未知，可能无效果、默认值或异常。原版也 0 例 InfiniteLoop+RepetitionCount 并存。",
+    "PlayInRandomOrder=False 在运行期是否真的“固定顺序/第一项”？原版 65 个列表全 True，无对照。重复引用（6 个列表）是否就是权重？是否每次触发都重抽？",
+    "UseSpecialLoop（TSoundDescriptor 字段，非本类）的语义：373 个可达 descriptor 里 114 个 True、259 个未设（隐式默认是否 False 未知），86 个 TSoundHappening 链上有 True（T-34 机枪 #94122/#94123 是 True，主炮不是）。它控制什么发声行为？",
+    "TRAN 分支的含义：核心数据 6 个 SoundDesc=TRAN（Camera、FX_Tir_Rocket_M752_Lance、DynamicCampaignShadingScene）与 3 个 TRAN-only list（#94786/#94787/#95966）；而地图脚本也用 SoundDesc=TRAN 名（Pion_CampagneDynamique_Unknown_Pact）。这些是“命名声音事件”还是坏数据？引擎如何解析？",
+    "空 TSoundHappening #77638（4 个声道字段全空）被 42 条边使用（16 Actions + 21 composite + 5 select）：是故意静音占位还是坏数据？全空是否合法？",
+    "T-34 的第三个声音 #108474 经 DeathExplosionAmmo→#20901→#34434→#47339→#59029→#81208→#94139→#102855 的烟链到达，它是否只在死亡爆炸烟、还是普通发烟也共用？#102855 模板还挂在哪些单位？11 个 fx_smoke_sound 模板 / 15 个单位分别是哪些。",
+    "4 个没有 SoundSettingsForLoading 的 TSoundHappening 可达 descriptor（94642、94643、95501、95502）是缺省设置还是遗漏？声音会否按默认音量/距离？缺失字段对 #81699 等链有什么影响。",
+    "SoundSettingsForLoading 字段名的含义：它承载了全部 FadeIn/FadeOut/VolumeRef/Pitch 等运行时参数，但名字像“加载时设置”。它是否就是实际播放设置？是否另有一份运行期 settings 未导出？",
+    "TSoundSettings 的 FadeIn/FadeOut 距离单位是什么（原始单位 vs 米）？Toolkit 明确警告不要假设是米；本档未做换算验证。",
+    "11 个 0 入边 TSoundHappening（#113848…#113875）+ 4 个悬挂 TSoundSettings（#113844–113847）+ 15 个 0 入边 TCompositeHappening（#113315…#113368）= 一批未接线新内容（含 5.56mm 新 wav 如 556_900_rpm_auto）。是删掉的内容还是待用？",
+    "TSoundHappening 是否只由触发它的 happening 一次性播放，还是可以被复用为持续循环/环境声（原版全在武器/命中语境）；能否直接用于单位常驻引擎声、脚步等未知（那些由 TCosmeticMovementSoundOperatorDesc / 其他系统处理）。",
+    "225 个都是 top-level object、无 ClassNameForDebug/_ShortDatabaseName。top 标记与加载顺序是否影响热重载/引用解析未知。"
+  ],
+  "dossier_author": "deep-soundhappening",
+  "updated": "2026-12-21"
+}

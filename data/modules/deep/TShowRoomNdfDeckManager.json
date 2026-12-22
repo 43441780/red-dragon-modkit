@@ -1,0 +1,514 @@
+{
+  "class": "TShowRoomNdfDeckManager",
+  "title_zh": "展示厅 NDF 牌组管理器",
+  "status": "needs_user",
+  "confidence": "确定",
+  "confidence_note": "结构 / 唯一实例 / 唯一声明属性 / 2 个 key × 3 副牌 / 6 条出边 / 0 条入边 / 无 EXPORT / 无 import / 与全部邻表 0 条对象边：对 data/ndf/everything.ndfbin 全量只读复算，并对 data/orig/WarGame3.exe.orig 的字符串与 RTTI、全 VFS 12,093 个 .ndfbin 做扫描，确定。运行语义（谁在哪个界面读 DecksByNation；Starter Decks 列表 / AI Random PreMade Deck / FavouritePreMadeDeckIndex 的实际用法；key 缺失或与 deck.Nationality 冲突时谁优先；列表顺序是否即显示顺序）未实机验证，按推测标注；tests 全部 not_run。",
+  "summary": "TShowRoomNdfDeckManager 是 ShowRoom（军械库 / 组牌界面）的『静态预置牌组索引』单例：全库唯一对象 #122357（class_id 361，top-level），唯一声明字段 DecksByNation 是 2 个阵营 key 各挂 3 副 TShowRoomNdfDeck 的 MapList——0→[US Battlegroup, BLUFOR Naval Deck, BLUFOR Starter Deck]，1→[Soviet Battlegroup, REDFOR Naval Deck, REDFOR Starter Deck]。它 0 条 ObjectReference 入边（RTTI 为 TSingleton；没有 NDF 对象引用它），6 条出边到 6 个 deck，是 6 副内建牌组 / 160 张卡 / 162 个单位引用的唯一索引入口。",
+  "what_it_does": "它把『阵营 → 预置牌组列表』这张表装在一个 TSingleton 上：加载 everything.ndfbin 时，#122357 在 TOPO 里，class_id 361（TShowRoomNdfDeckManager），唯一字段 DecksByNation 读成 TFastHashMap<TWargameNationalite::Type, evector<refptr<TShowRoomNdfDeck>>>（RTTI L8190；NDF 侧是 MapList[2]）。key 0/1 按阵营分组（0=BLUFOR、1=REDFOR），每个 key 3 副牌，列表顺序统一是 Battlegroup → Naval → Starter；每副 deck 经自己的 UnitPacks 指向 160 个 TShowRoomNdfDeckPack（30/9/31/9/43/38），所以本类是 6 副内建牌组的唯一索引根。它自身不计算任何规则、不做合法性校验、也不是牌组内容：TDeckConstraints、TShowRoomDeckRuleManager、TShowRoomDeckSerializer 与它 0 条对象边（serializer 只在 Nationalities=[0,1] 等词表上同值）。运行期谁读它未反编译；从 us .dic 的 Starter Decks、white starting deck 帮助（只读、不能删、可 Copy 后编辑）、Random PreMade Deck，以及玩家 profile 的 FavouritePreMadeDeckIndex 看，它最可能是 Deck 菜单的 Starter Decks 与 AI 的 Random PreMade Deck 的候选来源（MGR-01/05）。",
+  "how_to_use": "① 定位（不是模块，不在任何单位的模块链里）：用 core/ndf.py 按 class_id=361 或 id #122357 取；唯一实例 top=True，无 ClassNameForDebug/_ShortDatabaseName/DescriptorId/NameToken，不能按名字字符串搜；T-34 的单位链/模块链不会到这里。② 读表：o.props 只有 (1966, MapList[2])。MapList 的 items 是 [(key, value), ...]；key 是 Int32 Value（0/1）；value 是 List Value，其元素是 ObjectReference Value，value.value = (对象 id, class_id)——先取 [0] 才是对象 id，6 个目标的 class_id 都是 359。读出：0→[122274, 122222, 122191]；1→[122318, 122264, 122232]。③ 改『有哪些牌组 / 顺序』：直接增删/重排这两个 List 的 ObjectReference。原版 2 个 key × 各 3 个目标互不重复、各只出现 1 次；顺序不是 id 序（见 decks 表）。保留 2 个 key 最安全（缺 key 的语义未测）。④ 加新牌组：先 clone 一个 TShowRoomNdfDeck 并深克隆它的 n 个 UnitPacks（新 pack id，不要共享原 pack），改 NameToken / Nationality / Constraint*，把新 deck id append 到目标 key 的列表；保持新 deck 为 top-level（原版 6/6 top=True）。⑤ 把牌组从一侧搬到另一侧：同时改 manager 列表归属与该 deck.Nationality（原版 key1 的 3 副写 1，key0 的 3 副省略=0）；冲突时哪边优先未测（MGR-02）。⑥ 移除牌组：只从列表删除该 id（对象与包仍在；是否作为孤儿继续显示未知）；不要为了删牌组去删 deck/pack 对象（会牵动对象数组 id）。⑦ 不要克隆 manager（TSingleton<...> 按类型取唯一实例；第二个实例没有消费者），也不要用 TDeckConstraints / TShowRoomDeckRuleManager 来『修』预置牌组（0 条对象边）。⑧ 改完做全库引用扫描确认（manager 仍 6 条出边、6 个不同 TShowRoomNdfDeck、无悬空；若加 deck 再扫下游包），再按 tests 做 A/B。",
+  "key_fields": [
+    {
+      "name": "DecksByNation",
+      "type": "MapList（NDF 0x12；RTTI: TFastHashMap<TWargameNationalite::Type, evector<refptr<TShowRoomNdfDeck>>>）",
+      "declared": true,
+      "prop_id": 1966,
+      "fill": "1/1 (100%)",
+      "meaning": "本类唯一的声明字段、也是全部功能：按阵营（side，不是国家）索引的预置 NDF 牌组有序列表。key 是 Int32 的 TWargameNationalite 枚举（RTTI: W4Type<TWargameNationalite>；实际值 0/1 = BLUFOR/REDFOR）；value 是 evector<refptr<TShowRoomNdfDeck>>（NDF List<ObjectReference>）。",
+      "typical": "唯一样本（1/1）：MapList[2]——key 0→[#122274 US Battlegroup, #122222 BLUFOR Naval Deck, #122191 BLUFOR Starter Deck]（43+9+30=82 个包）；key 1→[#122318 Soviet Battlegroup, #122264 REDFOR Naval Deck, #122232 REDFOR Starter Deck]（38+9+31=78 个包）。6 个目标互不相同、类均为 TShowRoomNdfDeck (359)、全部 top-level、全库入度=1。",
+      "edit_tip": "增/删/换/重排牌组只改这个 MapList 的元素；元素是 TShowRoomNdfDeck 的 ObjectReference（不要写成 id 字符串）。保持 key 是 Int32 0/1，不要写国家码字符串（'US'/'URSS' 属于 TShowRoomNdfDeck.ConstraintCountry，不在这里）。原版每个 key 3 副同序 Battlegroup→Naval→Starter；重排是否改变 UI 顺序未测（MGR-03）。换侧时同时改 TShowRoomNdfDeck.Nationality；冲突优先级未测（MGR-02）。加/删 key、空列表、重复 id 都未测（MGR-04）；要新增阵营 key 还得看 TShowRoomDeckSerializer.Nationalities（当前 [0,1]）。不要克隆 manager，也不要把它挂到任何单位。",
+      "evidence": "1 个实例 #122357；唯一声明属性 PROP 1966；记录 148 B（offset 18,091,735→18,091,883）；raw: class 0x169(361) / prop 0x7AE(1966) / type 0x12 / count 2 / key0 int 0 / list 3 / OREF×3(class 359) / key1 int 1 / list 3 / OREF×3(class 359)。全库 0 条 ObjectReference 指向 122357；6 条离开 122357。"
+    }
+  ],
+  "relations": {
+    "references": [
+      "TShowRoomNdfDeck ×6 —— DecksByNation 的 2 个 key × 3 项 = 6 条 ObjectReference（目标 class_id 全 359）。key 0→[#122274, #122222, #122191]；key 1→[#122318, #122264, #122232]。6 个目标互不重复、全 top-level、全库入度=1（都只被本对象引用）。",
+      "间接（2 跳外，不是本类直接出边）：6 个 TShowRoomNdfDeck.UnitPacks 共 160 条 → 160 个 TShowRoomNdfDeckPack → 190 条 → 162 个单位目标（139 个主单位 + 21 个 OptionalTransport + 2 个 OptionalSuperTransport；其中 3 个主单位是 TUniteDescriptor FOB，其余为 TUniteAuSolDescriptor）。",
+      "不直接引用：TShowRoomNdfDeckPack 无直接边；TShowRoomDeckSerializer / TShowRoomDeckRuleManager / TDeckRulesModifier / TDeckConstraints / TDeckAttributes / TShowRoomUnitSpawnManager / 任何单位/模块/选择器 均 0 条 ObjectReference 边。",
+      "无 import 字段（0 个 0x09+0xAAAAAAAA 值）；无 Map 值、无 Vector/Struct 字段。"
+    ],
+    "referenced_by": [
+      "0 条 ObjectReference 入边：全库 126,019 个对象的 385,812 个 ObjectReference 值（385,391 个可解析目标 + 421 个 0xFFFFFFFF null 哨兵）递归扫描，没有任何对象引用 #122357。",
+      "0 条 IMPR import 指向本对象；0 条 EXPR 导出名（15,874 个导出中无 object id 122357）。全 VFS 12,093 个 .ndfbin 解析后只发现 everything.ndfbin 含 TShowRoomNdfDeckManager / DecksByNation 字样（类名、属性名、strings、trans 均查），不存在其它 NDF 层按名/按 import 引用它。",
+      "运行期：作为 TSingleton<TShowRoomNdfDeckManager> 由原生代码按类型取用；RTTI 证型（re_rtti L8173–8174 与 L8190 的字段 trait），调用点/哪个界面读它未反编译。"
+    ],
+    "reference_path": "TShowRoomNdfDeckManager #122357.DecksByNation {0→[122274, 122222, 122191], 1→[122318, 122264, 122232]} → TShowRoomNdfDeck ×6 → UnitPacks → TShowRoomNdfDeckPack ×160 → TUniteAuSolDescriptor / TUniteDescriptor",
+    "inbound_count": 0,
+    "outbound_edges": 6,
+    "distinct_targets": 6,
+    "in_t34": "T-34 路径包含本类：TShowRoomNdfDeckManager #122357.DecksByNation{1}[2] → TShowRoomNdfDeck #122232 REDFOR Starter Deck → UnitPacks[17] → TShowRoomNdfDeckPack #122250 → MainUnit #19915 Unit_T34_85M1（ExperienceLevel=1，无运输）。这是 T-34 家族在 160 个预置包中的唯一入口（波兰 T-34/85M1）；苏军 Unit_T34_85M #19914 不在任何预置包，也就不用这个 manager。反查路径：只有 key1 的第 3 副牌把 T-34 带进这 6 副牌。",
+    "shared": "对象层：无共享——2 个 key 的 6 个 deck 各不相同，每个 deck 入度=1，每个只出现 1 次；manager 也没有被别的对象引用。值层：key 的 0/1 与 TWargameNationalite（serializer.Nationalities=[0,1]、deck.Nationality、TShowRoomDeckRuleManager.ModifiersForAlliance 的 key）是同一枚举词表；不与其它表共享任何对象。",
+    "not_linked": [
+      "TShowRoomDeckSerializer #122358 —— 仅相邻的 top-level 单例（TSingleton）；0 条对象边。值级：Nationalities=[0,1] 与本表 key 同词表；CountriesNATO 17 / CountriesPACT 9 / Coalitions 12 / UnitTypes 7 / Categories 3 / MaxNbSuperTransports 16 / MaxNbTransports 32 / MaxExperienceLevel 5 都只是同块邻居或成员池，不是本表的字段或过滤器。",
+      "TShowRoomNdfDeckPack（160）—— 不是本类直接引用；要经过 TShowRoomNdfDeck.UnitPacks。",
+      "TShowRoomDeckRuleManager #121517 / TDeckRulesModifier / TDeckConstraints #121518–#122189 / TDeckAttributes #121331 —— 0 条对象边；后者只是 token 词表，不参与这 6 副预置牌组的合法性校验。",
+      "TWargameDecks #121471.DefaultDeckByNation —— key 同为 TWargameNationalite，但值是 TWargameNationDeck #121447/#121467（Start NATO Deck / Start Pact Deck），这是战役/默认牌组的另一张 map；与本类 0 边、不是同一类 deck。",
+      "TWargamePlayerShowRoomDecks@ProfileWargame —— EXE 里的玩家 profile 类型（字段：FavouritePreMadeDeckIndex / FavouriteCustomDeckIndex / FavouriteRandomDeckIndex / FavouriteDeckType / MissionDeckList / CustomDeckList / CustomDeckIndex），不在 everything.ndfbin；与 6 副 NDF 预置 0 条对象边。RTTI 另有 TFastHashMap<unsigned, refptr<TShowRoomNdfDeck>>（玩家自定义牌组），不是本类。",
+      "TUIWargameDeckConstraintManager #122190 —— 相邻 top-level、4 个资源列表（图标），0 条出边到本类；ShowRoom 资源 UI（components.ndfbin 的 TUIWargame2ShowRoomResources #2400 / TUIWargame2ShowRoomMainContainerResource #2401，managers.ndfbin 的 TUIWargame2ShowRoomManagerHandler #2）也无字段/import 指向本类。",
+      "TUniteAuSolDescriptor / TUniteDescriptor / TModuleSelector / 单位闭包 —— 本类不直接引用单位；只有 6 副 deck → 160 pack 后才到单位。T-34 的 295 对象闭包不含本类（manager 是并列的全局根）。"
+    ]
+  },
+  "instance_stats": {
+    "class_id": 361,
+    "class_names_neighbors": {
+      "359": "TShowRoomNdfDeck",
+      "360": "TShowRoomNdfDeckPack",
+      "361": "TShowRoomNdfDeckManager",
+      "362": "TShowRoomDeckSerializer",
+      "363": "TDynamicCampaignEventDescriptor"
+    },
+    "objects": 1,
+    "ids": [
+      122357
+    ],
+    "top_level": true,
+    "top_level_count": 1,
+    "object_offset": 18091735,
+    "next_object_offset": 18091883,
+    "record_bytes": 148,
+    "declared_props": [
+      {
+        "prop_id": 1966,
+        "name": "DecksByNation"
+      }
+    ],
+    "filled_props": 1,
+    "unfilled_declared_props": 0,
+    "undeclared_props_on_instance": 0,
+    "special_attrs": {
+      "ClassNameForDebug": false,
+      "_ShortDatabaseName": false,
+      "DescriptorId": false,
+      "NameToken": false
+    },
+    "imports": 0,
+    "export_path": null,
+    "rtti": "TShowRoomNdfDeckManager + TSingleton<TShowRoomNdfDeckManager>::Meta (re_rtti L8173–8174)"
+  },
+  "all_instances": [
+    {
+      "id": 122357,
+      "top": true,
+      "offset": 18091735,
+      "record_bytes": 148,
+      "props": [
+        {
+          "prop_id": 1966,
+          "name": "DecksByNation",
+          "ndf_type": "MapList",
+          "ndf_type_id": 18,
+          "keys": [
+            0,
+            1
+          ],
+          "lengths": [
+            3,
+            3
+          ],
+          "targets": {
+            "0": [
+              122274,
+              122222,
+              122191
+            ],
+            "1": [
+              122318,
+              122264,
+              122232
+            ]
+          }
+        }
+      ]
+    }
+  ],
+  "distribution": {
+    "DecksByNation": {
+      "n_objects_with_prop": 1,
+      "n_objects": 1,
+      "ndf_type": "MapList",
+      "n_keys": 2,
+      "keys": [
+        {
+          "value": 0,
+          "side": "BLUFOR",
+          "n": 3,
+          "deck_ids": [
+            122274,
+            122222,
+            122191
+          ],
+          "names": [
+            "US Battlegroup",
+            "BLUFOR Naval Deck",
+            "BLUFOR Starter Deck"
+          ],
+          "total_packs": 82
+        },
+        {
+          "value": 1,
+          "side": "REDFOR",
+          "n": 3,
+          "deck_ids": [
+            122318,
+            122264,
+            122232
+          ],
+          "names": [
+            "Soviet Battlegroup",
+            "REDFOR Naval Deck",
+            "REDFOR Starter Deck"
+          ],
+          "total_packs": 78
+        }
+      ],
+      "total_refs": 6,
+      "distinct_targets": 6,
+      "target_class": "TShowRoomNdfDeck",
+      "target_class_id": 359,
+      "target_inbound_counts": {
+        "122274": 1,
+        "122222": 1,
+        "122191": 1,
+        "122318": 1,
+        "122264": 1,
+        "122232": 1
+      }
+    }
+  },
+  "decks": [
+    {
+      "manager_key": 0,
+      "manager_index": 0,
+      "id": 122274,
+      "name": "US Battlegroup",
+      "name_token": 53985045533443,
+      "unitpacks_len": 43,
+      "nationality_raw": null,
+      "nationality_effective": 0,
+      "constraint_unit_type": "Armored",
+      "constraint_category": "1980 and less",
+      "constraint_country": "US",
+      "pack_id_range": [
+        122275,
+        122317
+      ]
+    },
+    {
+      "manager_key": 0,
+      "manager_index": 1,
+      "id": 122222,
+      "name": "BLUFOR Naval Deck",
+      "name_token": 221122246063998367,
+      "unitpacks_len": 9,
+      "nationality_raw": null,
+      "nationality_effective": 0,
+      "constraint_unit_type": "Naval",
+      "constraint_category": null,
+      "constraint_country": null,
+      "pack_id_range": [
+        122223,
+        122231
+      ]
+    },
+    {
+      "manager_key": 0,
+      "manager_index": 2,
+      "id": 122191,
+      "name": "BLUFOR Starter Deck",
+      "name_token": 221122185968010655,
+      "unitpacks_len": 30,
+      "nationality_raw": null,
+      "nationality_effective": 0,
+      "constraint_unit_type": "None",
+      "constraint_category": "1986 and later",
+      "constraint_country": null,
+      "pack_id_range": [
+        122192,
+        122221
+      ]
+    },
+    {
+      "manager_key": 1,
+      "manager_index": 0,
+      "id": 122318,
+      "name": "Soviet Battlegroup",
+      "name_token": 221122745301619459,
+      "unitpacks_len": 38,
+      "nationality_raw": 1,
+      "nationality_effective": 1,
+      "constraint_unit_type": "Armored",
+      "constraint_category": "1980 and less",
+      "constraint_country": "URSS",
+      "pack_id_range": [
+        122319,
+        122356
+      ]
+    },
+    {
+      "manager_key": 1,
+      "manager_index": 1,
+      "id": 122264,
+      "name": "REDFOR Naval Deck",
+      "name_token": 221122246064063438,
+      "unitpacks_len": 9,
+      "nationality_raw": 1,
+      "nationality_effective": 1,
+      "constraint_unit_type": "Naval",
+      "constraint_category": null,
+      "constraint_country": null,
+      "pack_id_range": [
+        122265,
+        122273
+      ]
+    },
+    {
+      "manager_key": 1,
+      "manager_index": 2,
+      "id": 122232,
+      "name": "REDFOR Starter Deck",
+      "name_token": 221122185968075726,
+      "unitpacks_len": 31,
+      "nationality_raw": 1,
+      "nationality_effective": 1,
+      "constraint_unit_type": "None",
+      "constraint_category": "1986 and later",
+      "constraint_country": null,
+      "pack_id_range": [
+        122233,
+        122263
+      ]
+    }
+  ],
+  "downstream": {
+    "levels": [
+      {
+        "level": 0,
+        "count": 1,
+        "classes": {
+          "TShowRoomNdfDeckManager": 1
+        }
+      },
+      {
+        "level": 1,
+        "count": 6,
+        "classes": {
+          "TShowRoomNdfDeck": 6
+        }
+      },
+      {
+        "level": 2,
+        "count": 160,
+        "classes": {
+          "TShowRoomNdfDeckPack": 160
+        }
+      },
+      {
+        "level": 3,
+        "count": 162,
+        "classes": {
+          "TUniteAuSolDescriptor": 159,
+          "TUniteDescriptor": 3
+        }
+      }
+    ],
+    "level3_detail": {
+      "distinct_main_units": 139,
+      "main_units_breakdown": {
+        "TUniteAuSolDescriptor": 136,
+        "TUniteDescriptor": 3
+      },
+      "distinct_optional_transport": 21,
+      "distinct_optional_super_transport": 2,
+      "union": 162
+    },
+    "closure_incl_self": {
+      "objects": 13211,
+      "classes": 180,
+      "max_depth": 18
+    },
+    "note": "按有效 ObjectReference 目标（对象 id < 126019）BFS；全库另有 421 个 0xFFFFFFFF null 哨兵不计入。深度 4 有 1,398 个对象（主要是 TModuleSelector 958、TUIResourceTexture 185、TApparenceModelModuleDescriptor 137 等）。"
+  },
+  "neighborhood": {
+    "objects": "122190 TUIWargameDeckConstraintManager（top）｜122191–122356 六副 TShowRoomNdfDeck + 160 个 TShowRoomNdfDeckPack（6 deck 全 top=True；160 pack 全 top=False）｜122357 TShowRoomNdfDeckManager（top）｜122358 TShowRoomDeckSerializer（top）｜122359+ TDynamicCampaignEventDescriptor。",
+    "block_stats": "122190–122358 共 169 个 id：TUIWargameDeckConstraintManager 1 + TShowRoomNdfDeck 6 + TShowRoomNdfDeckPack 160 + TShowRoomNdfDeckManager 1 + TShowRoomDeckSerializer 1。",
+    "class_table": "class_id 359 TShowRoomNdfDeck（6 props: 1956–1959,1964,1965）→ 360 TShowRoomNdfDeckPack（1960–1963）→ 361 TShowRoomNdfDeckManager（1966）→ 362 TShowRoomDeckSerializer（1967–1977）。manager 正好占 1 个 PROP id、1 个对象。"
+  },
+  "exe_evidence": {
+    "strings": [
+      "0x15bb3c4 'TShowRoomNdfDeckManager'（全 EXE 仅此一处类名块）→ 0x15bb3dc 'DecksByNation'（全 EXE 仅 1 次）；同块前为 TShowRoomNdfDeckPack 与 TShowRoomNdfDeck/UnitPacks，后为 'barge' 与 TDeckRulesModifier。",
+      "EXE 里 TShowRoomNdfDeckManager 字样共 3 处：0x15bb3c4（NDF 类名块）、0x1adb3e8 / 0x1adb42a（RTTI 的类名与 TSingleton<...> 名）。",
+      "ShowRoom = 军械库/组牌界面：EXE 有 TShowRoomArmory、TShowRoomDeckBuildingScreen、TUIWargame2ShowRoomManagerHandler、TUIWargame2ShowRoomDeckLine、TUIWargame2ShowRoomResources、TUIWargame2ShowRoomMainContainerResource、TWargameShowRoomLogicManagerHandler、TShowRoomUnitSpawnManager 等（只证命名语境，均不是本对象的 NDF 引用）。",
+      "TWargamePlayerShowRoomDecks@ProfileWargame 的字段串（0x15e5e30–0x15e5f50）：FavouritePreMadeDeckIndex、FavouriteCustomDeckIndex、FavouriteRandomDeckIndex、FavouriteDeckType、MissionDeckList、CustomDeckList、CustomDeckIndex——profile 按索引收藏预置牌组（是否以本表列表下标为准未证）。"
+    ],
+    "rtti": [
+      "re_rtti.txt L8173: TShowRoomNdfDeckManager；L8174: TSingleton<TShowRoomNdfDeckManager, ...>::Meta（与 L8171–8172 的 Pack/Deck、L8176–8177 的 RuleManager/其 Meta 连续）。",
+      "re_rtti.txt L8190: TPropertyFastAndDumbReadWriteField<TFastHashMap<W4Type<TWargameNationalite>, evector<refptr<TShowRoomNdfDeck>> ...>>——属性 trait 与 NDF 的 MapList<Int32,List<ObjectReference>> 对应；L8133–8140 是该 map/list 的 property traits。",
+      "re_rtti.txt L11031–11058 / L12085: 另有 TFastHashMap<unsigned, refptr<TShowRoomNdfDeck>> 与 refptr<TShowRoomNdfDeck> 的 field trait；这条是玩家 profile 的 ShowRoom 牌组，不是本 NDF manager。"
+    ],
+    "notes": "未反编译；没有找到引用 0x15bb3dc（DecksByNation）指针的代码 xref（re_xrefs.pkl 无该地址键）。EXE 字符串块只用于证明 NDF 字段为原生注册，不用于推断调用顺序。"
+  },
+  "vfs_scan": {
+    "ndfbin_files_parsed": 12093,
+    "failures": 0,
+    "files_with_class_names": [
+      "pc/ndf/patchable/gfx/everything.ndfbin"
+    ],
+    "files_with_strings_or_props": [
+      "pc/ndf/patchable/gfx/everything.ndfbin"
+    ],
+    "note": "解析全 VFS（game_data.GameData，21 层 overlay）后按类名 / 属性名 / strings / trans 查 TShowRoomNdfDeckManager / DecksByNation / NdfDeck：只有 everything.ndfbin。UI 层 components.ndfbin（115 类 / 2816 对象）、managers.ndfbin（4 类）、logicmanagers.ndfbin（6 类）的 ShowRoom 对象也没有字段或 import 指向本类。"
+  },
+  "localisation": {
+    "six_deck_names": {
+      "221122185968010655": "BLUFOR Starter Deck",
+      "221122246063998367": "BLUFOR Naval Deck",
+      "221122185968075726": "REDFOR Starter Deck",
+      "221122246064063438": "REDFOR Naval Deck",
+      "53985045533443": "US Battlegroup",
+      "221122745301619459": "Soviet Battlegroup"
+    },
+    "ui_strings_related": {
+      "258524132264163102": "Starter Decks",
+      "511222701369385813": "Random PreMade Deck",
+      "511222687464743765": "Random Custom Deck",
+      "4039439532024536": "BLUFOR Decks",
+      "4039439532208990": "REDFOR Decks",
+      "8288488440784094": "This deck is read-only. You may copy it from your deck list in order to edit its content at will.",
+      "134491079856197": "When the deck name appears in white, the deck is a starting deck and it cannot be deleted. However, you can duplicate it and edit it by using the Copy button. ..."
+    },
+    "note": "us .dic 325 文件 / 11,992 键；上述 UI 串是强线索，但没有 NDF 对象边把它接到 DecksByNation 的六个元素。"
+  },
+  "reproduction": [
+    "import sys; sys.path.insert(0, 'core'); import ndf; n = ndf.load('data/ndf/everything.ndfbin')",
+    "cid = n.classes.index('TShowRoomNdfDeckManager')  # 361",
+    "objs = [o for o in n.objects if o.class_id == cid]; print([(o.id, o.top, o.offset) for o in objs])  # [(122357, True, 18091735)]",
+    "o = objs[0]; print([(p.id, n.properties[p.id].name, hex(v.type)) for p, v in o.props])  # [(1966, 'DecksByNation', '0x12')]",
+    "pid, val = o.props[0]; print(len(val.items))  # 2",
+    "for k, lst in val.items: print(k.value, [(x.value[0], x.value[1], n.classes[n.objects[x.value[0]].class_id]) for x in lst.items])  # 0 [...]; 1 [...]",
+    "# typ 注意：ObjectReference 的 Value.value 是 (object_id, class_id)；对象 id 是 [0] 不是 [1]"
+  ],
+  "samples": [
+    {
+      "kind": "T-34",
+      "path": "TShowRoomNdfDeckManager #122357.DecksByNation{1}[2] -> TShowRoomNdfDeck #122232 'REDFOR Starter Deck' -> UnitPacks[17] -> TShowRoomNdfDeckPack #122250 -> MainUnit #19915 Unit_T34_85M1 (ExperienceLevel=1)",
+      "note": "manager key 1 的第 3 项；T-34 家族在 160 个预置包中的唯一入口。"
+    },
+    {
+      "kind": "largest",
+      "path": "TShowRoomNdfDeckManager #122357.DecksByNation{0}[0] -> TShowRoomNdfDeck #122274 'US Battlegroup' (43 packs; ConstraintCountry=US, Armored, 1980 and less)",
+      "note": "key 0 的第一项，也是 6 副牌中包数最多的一副。"
+    },
+    {
+      "kind": "minimal",
+      "path": "TShowRoomNdfDeckManager #122357.DecksByNation{1}[1] -> TShowRoomNdfDeck #122264 'REDFOR Naval Deck' (9 packs)",
+      "note": "与 BLUFOR Naval 同为 9 包，ConstraintUnitType=Naval、无 ConstraintCategory。"
+    }
+  ],
+  "pitfalls": [
+    "**不是“国家”是“阵营”。** DecksByNation 的 key 类型是 TWargameNationalite（RTTI W4Type<TWargameNationalite>），当前只有 0/1 两值 = BLUFOR/REDFOR，不是 Country（US/URSS…）。国家在 TShowRoomNdfDeck.ConstraintCountry / TShowRoomDeckSerializer.Countries*。把 key 写成国家字符串或改 key 类型会破坏 MapList。",
+    "**只有一个声明字段，不要虚构管理字段。** 本类只有 DecksByNation（PROP 1966）。`TWargameDecks #121471.DefaultDeckByNation` 是另一类/另一张 map（key 也是 TWargameNationalite，值是 TWargameNationDeck #121447 Start NATO Deck、#121467 Start Pact Deck；战役/默认牌组），不是本管理器。",
+    "**0 入边 ≠ 没人用。** 没有任何 NDF 对象引用 #122357，但 RTTI 证明它是 TSingleton<TShowRoomNdfDeckManager>，由原生代码按类型取用；不要因“0 入边/无 EXPR”就删它，也不要克隆 manager——第二个实例不是单例，没有消费者会拿到它。",
+    "**本类自身没有名字。** 没有 NameToken / ClassNameForDebug / _ShortDatabaseName / DescriptorId；/unit 里从 T-34 的模块/引用链到不了它。要改牌组显示名，改 TShowRoomNdfDeck.NameToken，不是这里；manager 没有可显示的显示名。",
+    "**MapList 读法：** val.items 是 [(key,value),...]；key 是 Int32 Value；value 是 List Value；元素是 ObjectReference，其 `.value` = (object_id, class_id)。对象 id 取 [0]，不是 [1]。另外旧 `archive/shelved/bigmek_data/schema/component_audit.json` 把 DecksByNation 记为 `refs: []`、`samples: ['None']`——那是旧分析器没展开 MapList 的漏报；本轮权威计数是 6 条 OREF。",
+    "**顺序 ≠ id 序。** key 0 = [122274 US Battlegroup, 122222 BLUFOR Naval Deck, 122191 BLUFOR Starter Deck]；key 1 = [122318 Soviet Battlegroup, 122264 REDFOR Naval Deck, 122232 REDFOR Starter Deck]，两边同序 Battlegroup→Naval→Starter。id 升序是 BLUFOR Starter→BLUFOR Naval→REDFOR Starter→REDFOR Naval→US Battlegroup→Soviet Battlegroup。不要为了“顺 id”重排。",
+    "**6 个 deck 不共享：** 2×3 的 6 个 id 互不相同、各出现 1 次、各入度 1。不要把同一个 TShowRoomNdfDeck 同时挂到两个 key（行为未测，可能重复/冲突）；克隆加牌组时要深克隆 UnitPacks，不要共享（否则一份 pack 被两副 deck 引用）。",
+    "**manager 的 key 与 deck.Nationality 是两份阵营信息。** 原版 6/6 一致：key1 的三副 deck 显式 Nationality=1，key0 的三副缺省（=0，含 US Battlegroup）。换侧必须同时改两处；哪边权威未测（MGR-02）。",
+    "**不要用 TDeckConstraints / TShowRoomDeckRuleManager 校验这 6 副预置牌组。** 它们 0 条对象边，只共享 token（None/1986+ 在约束里 0 行；两副 Starter 的内容也不遵守年代标签）。预置牌组与玩家组牌规则是两套轴：规则在 rule manager + TDeckConstraints；内容在 deck.UnitPacks；本类只管“有哪些 / 哪一侧 / 什么顺序”。",
+    "**删除列表项 ≠ 删除 deck 对象。** 从 manager 移除引用后 deck 及其 packs 仍在（top-level 的 deck 仍是导出？未测），是否还会被别的路径显示未知；删对象会牵动对象数组 id，别做。反过来，加 deck 时 clone deck + 深克隆 packs 后 append id，并保持新 deck top=True。",
+    "**缺 key / 空列表 / 新 key 未测。** 原版只有 key 0 与 1 各 3 项（MapList 顺序也是 0,1）。不要写 key=2/其它枚举值（serializer.Nationalities=[0,1]）；不要删 key 或给空列表当成“关闭一侧”的已知方法（可能崩溃/回退默认，MGR-04）。",
+    "**showroom 在这里指游戏的军械库/组牌界面，不是 WGRD Mod Toolkit 的 Showroom 标签页**（工具 UI），也不是 showroom 3D 场景地图/资源。TShowRoomDeckRuleManager 深档亦用同一口径：ShowRoom = 军械库/展示厅·建立牌组。",
+    "**别与玩家 profile 类型混淆。** TWargamePlayerShowRoomDecks（ProfileWargame，EXE 类型，不在 everything）带 FavouritePreMadeDeckIndex / MissionDeckList / CustomDeckList / CustomDeckIndex 等字段，还有 TFastHashMap<unsigned, refptr<TShowRoomNdfDeck>>（玩家牌组）；6 个 NDF 预置是只读 starting decks（us .dic：白名/不可删/可 Copy），复制后才会变成玩家牌组。FavouritePreMadeDeckIndex 是否按本表顺序编号未测。",
+    "**全 VFS 只有 everything.ndfbin 含本类名。** 其它 NDF 层不按类名/import 引用它；没有 EXPR 导出路径。但原生代码中可能有 ShowRoom UI 逻辑读取它（EXE 的 TShowRoom* 类很多）——不要因为“NDF 里搜不到”就断定未使用。"
+  ],
+  "evidence": [
+    "数据库 data/ndf/everything.ndfbin：1,578,004 B，SHA-256 6b829a65c485346a03117f9074b1772198acc3fc28195abe923513b8799dc2c8；core/ndf.py 只读：375 类 / 126,019 对象 / 1,996 属性 / 30,362 字符串 / 30,258 top-level。",
+    "类与实例：TShowRoomNdfDeckManager class_id=361（n.classes[361]）；全库该类 obj 只有 #122357，top=True，object offset=18,091,735；下一个对象 #122358 的 offset=18,091,883 ⇒ 记录 148 B。",
+    "声明属性：PROP 表里 class_id==361 的属性恰 1 个：1966 DecksByNation；对象上恰 1 个属性、fill 1/1；0 个未声明属性；无 ClassNameForDebug/_ShortDatabaseName/DescriptorId/NameToken。相邻类的 PROP id：359=1956–1959/1964–1965，360=1960–1963，361=1966，362=1967–1977。",
+    "值结构：DecksByNation type=0x12(18) MapList，count=2；key0=int 0 → List[3] → OREF (122274,359)/(122222,359)/(122191,359)；key1=int 1 → List[3] → OREF (122318,359)/(122264,359)/(122232,359)。raw 记录可复核：69 01 00 00 ae 07 00 00 12 00 00 00 02 00 00 00 ...（class 361 / prop 1966 / MapList / 2）。",
+    "出边：manager 的 ObjectReference 出边=6（2 key × 3），目标=6 个不同 TShowRoomNdfDeck（class 359），全部 top-level，全部入度 1；无其它类型/其它属性出边，无 import 值。",
+    "入边：全库 126,019 对象、385,812 个 ObjectReference 值递归扫描（385,391 个有效目标 + 421 个 0xFFFFFFFF null 哨兵），指向 #122357 的入边=0、指向 class 361 任对象的入边=0。EXPR 树 15,874 条导出无 122357；IMPR 328 个 path 无本类名/路径。",
+    "下游：BFS 得 1→6 TShowRoomNdfDeck→160 TShowRoomNdfDeckPack→162 个单位目标（159 TUniteAuSolDescriptor + 3 TUniteDescriptor；139 主单位 + 21 OptionalTransport + 2 OptionalSuperTransport，三集合无交集；139 主单位 = 136 AuSol + 3 FOB）。完整有效闭包含自身 13,211 个对象 / 180 类 / 最大深度 18。",
+    "邻域：122190–122358 共 169 个 id，只有 TUIWargameDeckConstraintManager×1、TShowRoomNdfDeck×6、TShowRoomNdfDeckPack×160、TShowRoomNdfDeckManager×1、TShowRoomDeckSerializer×1；相邻单例均无对象边。",
+    "EXE：data/orig/WarGame3.exe.orig（30,103,040 B）0x15bb3c4 类名块 → 0x15bb3dc DecksByNation（各在 EXE 中出现 1 次/1 次）；RTTI re_rtti L8173–8174（类 + TSingleton）、L8190（TPropertyFastAndDumbReadWriteField<TFastHashMap<W4Type<TWargameNationalite>, evector<refptr<TShowRoomNdfDeck>>>>）、L8133–8140、L11031–11058、L12085。",
+    "全 VFS：用 game_data.GameData 读 12,093 个 .ndfbin（0 失败）并解析，只有 pc/ndf/patchable/gfx/everything.ndfbin 的 class 列表/strings/trans/props 出现 TShowRoomNdfDeckManager 或 DecksByNation 或 NdfDeck；UI 层 components/managers/logicmanagers 的 ShowRoom 类没有字段/import 指向本类。",
+    "词表与 UI 线索：us .dic（325 文件/11,992 键）解出 6 个 NameToken（见 localisation）并含 Starter Decks、Random PreMade Deck、Random Custom Deck、BLUFOR Decks、REDFOR Decks、\"white = starting deck, cannot be deleted, copy to edit\"、\"This deck is read-only...\" 等 UI 帮助串；TShowRoomDeckSerializer #122358.Nationalities=[0,1]。",
+    "EXE 另有 TShowRoom* 界面/逻辑类与 TWargamePlayerShowRoomDecks（FavouritePreMadeDeckIndex 等 7 个字段串），以及 RTTI 的 TFastHashMap<unsigned, refptr<TShowRoomNdfDeck>>：支持“ShowRoom=军械库/组牌；NDF 管理静态预置、profile 管理玩家牌组”的分层，但都没与本对象建对象边。",
+    "schema_reference.json objects=1、props=[DecksByNation(MapList, used 1/total 1, samples [Map[2]])]；schema_classes.json 含本类（375 类之一）；class_schema_all.json 的 props 仅 DecksByNation。docs/UNIT_SCHEMA.md L618：1 对象 / 1 属性 / DecksByNation。",
+    "旧审计（archive/shelved/bigmek_data/schema/component_audit.json）对本类 refs=[]、samples=['None']：是旧分析器不展开 MapList 值的漏报，不能当作“无引用”结论。"
+  ],
+  "sources": [
+    "docs/modules/DEEP_PLAN.md §2（深度档案标准，L27–52）",
+    "data/reports/schema_reference.json → TShowRoomNdfDeckManager（objects=1；props=[DecksByNation: MapList used 1/total 1, samples Map[2]]）及邻表 TShowRoomNdfDeck / TShowRoomNdfDeckPack / TShowRoomDeckSerializer",
+    "data/ndf/everything.ndfbin（本轮全部数字只读复算；SHA-256 6b829a65…9dc2c8）；data/reports/schema_classes.json L293；data/schema/unit_schema/class_schema_all.json L10617（TShowRoomNdfDeckManager）",
+    "docs/UNIT_SCHEMA.md L618（TShowRoomNdfDeckManager 1 对象 / 1 属性 DecksByNation）；L616–619 邻表",
+    "docs/NDF_DATA_GRAMMAR.md §2.1 L92–100（TShowRoomDeckSerializer 国家/联盟/Nationalities [0,1] 词表）、§2.3 / §4.6（Nationalite vs MotherCountry、7 特化 token）",
+    "docs/SCRIPTING.md L133（WargameNationalite.NATO 的枚举调用实例）",
+    "docs/modules/deep/TShowRoomNdfDeck.json/.md（batch24：6 副牌 6 属性、NameToken、Nationality、Constraint*、UnitPacks、入边/出边、T-34 路径、顺序与约束非硬筛）",
+    "docs/modules/deep/TShowRoomNdfDeckPack.json/.md（batch15：160 包、MainUnit/ExperienceLevel/OptionalTransport/OptionalSuperTransport、139 主单位/21 OT/2 OST、白名单）",
+    "docs/modules/deep/TShowRoomDeckRuleManager.json/.md（batch42：ShowRoom=军械库/组牌界面；ModifiersForAlliance key 0/1 TWargameNationalite；0 对象边）",
+    "docs/modules/deep/TDeckConstraints.json/.md（672 行；None 与 1986+ 0 行；0 对象边）",
+    "docs/modules/deep/TWargameNationDeck.md L34/L258（TWargamePlayerShowRoomDecks 的 MissionDeckList/CustomDeckList/FavouritePreMadeDeckIndex；TWargameDecks.DefaultDeckByNation 2 个默认战斗群）",
+    "data/orig/WarGame3.exe.orig（只读 ASCII：0x15bb3c4/0x15bb3dc 字段名块；0x15e5e30–0x15e5f50 player profile 字段；TShowRoom* / TSingleton / TFastHashMap RTTI 串）",
+    "archive/shelved/reverse_engineering/re_rtti.txt L8127–8140、L8171–8177、L8189–8190、L11031–11058、L12085",
+    "archive/research/WGRD-Mod-Toolkit-src/Mod-SDK-Public/src/content/docs/parameters/decks.md、guides/decks.md、guides/showroom.md（查过；Showroom 是工具 tab，无 TShowRoomNdfDeckManager 专页；decks.md 提供牌组码/预算旁证）",
+    "archive/research/rd_mod-src/development/docs/DECK_AND_FACTIONS.md L38–51/L91（Nationalite 0 蓝/1 红与牌组词表旁证）",
+    "docs/modules/00-overview.md、05-identity-logic.md、06-misc.md（grep ShowRoomNdfDeckManager / DecksByNation = 0 命中；旧浅档没有本类专页）",
+    "data/reports/ndf_dictionary.json / docs/ndf_dict.html（只有自动空释“展示厅 NDF 牌组管理器”；本档重算）",
+    "Web（社区线索，非本类专页）：Quarter To Three 论坛 Wargame: Red Dragon 帖（搜索摘要：AI 默认用 Random PreMade deck = 从 Starter decks 随机，2014 时只有 1 副）https://forum.quartertothree.com/t/wargame-red-dragon-fighting-a-land-war-in-asia/74089",
+    "Web：Steam 讨论 how to play against AI（搜索摘要：“there are 4 default decks ... pre-made decks”，与数据 6 副不一致，待实机核对）https://steamcommunity.com/app/251060/discussions/0/7336985412177814909",
+    "Web：ModDB Airland Dragon 截图（游戏设置里出现 Soviet Battlegroup 名称）https://www.moddb.com/mods/airland-dragon/images/image-3",
+    "本轮检索过而无本类专页的关键词：TShowRoomNdfDeckManager, DecksByNation, ShowRoomNdfDeck, TShowRoomNdfDeck, ShowRoomDeckManager, 展示厅 NDF 牌组管理器, Random PreMade Deck（Toolkit、rd_mod 文档/源码、旧浅档、Web）"
+  ],
+  "tests": [
+    {
+      "id": "MGR-01-consumer-and-starter-list",
+      "status": "not_run",
+      "what": "验证谁读 DecksByNation。A 原样：打开 Deck 菜单，记录 6 个名字是否出现在 Starter Decks 筛选/列表、是否白名/只读（不可删、可 Copy），并记录数量（社区有 4 副 default 说法，需核对）；同时记录遭遇战 AI 的 Random PreMade Deck 可选清单。B 深克隆 REDFOR Starter #122232（31 个 pack 用新 id）为新 deck，NameToken 改名（新 .dic 词条或可辨认现有 token），append 到 manager.DecksByNation[1] 末尾；重进 Deck 菜单并在 Starter Decks 里找它/看数量是否 +1、是否白名只读。C 把 #122232 从 manager key1 列表移除（保留 deck 对象）。D 只改 #122232 的 NameToken 作对照。判据：B 出现 + C 消失 + D 改名跟随 → Deck 菜单的 Starter Decks 直接经 manager→deck→NameToken 取；若无变化 → 另有来源/缓存（如 profile/其它表）。",
+      "result": "未运行（not_run）；实验规格，交 lead 统一测试通道。"
+    },
+    {
+      "id": "MGR-02-key-vs-deck-nationality",
+      "status": "not_run",
+      "what": "验证 key（TWargameNationalite）与 deck.Nationality 的权威/一致性。A 原样。B 把 #122232（原 key1，deck.Nationality=1）从 key1 移到 key0，其余不动。C 保持 #122232 在 key1，只把 deck.Nationality 改成 0/删除。D 把 #122232 同时放进 key0 与 key1（同一 deck id 出现两次）。E 给 key0 的 #122191 在 deck 上写 Nationality=1。分别观察：Deck 菜单按哪一侧过滤（BLUFOR/REDFOR Decks）、Starter Decks 里出现在哪、能否被选用/进战斗、是否重复或报错。判据：只看 key → key 权威；跟着 deck.Nationality → 字段权威；冲突时看报错/回退/双投。注意 E 请用副本避免污染其它臂。",
+      "result": "未运行（not_run）；实验规格，交 lead 统一测试通道。"
+    },
+    {
+      "id": "MGR-03-order-and-favourite-index",
+      "status": "not_run",
+      "what": "验证两个 key 内列表顺序是否有显示/索引用途。A 原样：记录 Deck 菜单里 Starter Decks 的排序（Battlegroup→Naval→Starter 还是按其它规则）。B 把 key0 的 3 项整体反转/把 US Battlegroup 移到末尾；C 在 key0 末尾 append 一个克隆 deck。观察菜单顺序是否跟随（或是否按名称/id/单局规则排序），以及新 deck 的位置。D 在 profile 收藏一副预置牌组（FavouritePreMadeDeckIndex）后重排/增删列表项，重进游戏看收藏是否落到另一副牌（→ 索引是列表下标）；同时对照只改变 collection 不重排。判据：UI 顺序随列表变 → 顺序有意义；收藏随位置变 → profile 的 index 直接指向本表顺序。",
+      "result": "未运行（not_run）；实验规格，交 lead 统一测试通道。"
+    },
+    {
+      "id": "MGR-04-missing-keys-empty-lists-duplicates",
+      "status": "not_run",
+      "what": "验证 MapList 的健壮性/缺省语义。A 原样。B 将 key1 的值列表清空（[]）。C 删除整个 key1 条目（只剩 key0）。D 删除 DecksByNation 属性/把 MapList 清空（MapList[0]）。E 新增 key 2 或 key 99（值随便一个合法 deck），并观察是否被忽略。分别重进 Deck 菜单/ShowRoom/遭遇战，记录两侧列表是否为空、是否回退出默认牌组、是否崩溃/报错；判据：空/缺 key 是否被安全处理；新增枚举 key 是否进入 UI。风险：可能崩溃/存档不兼容，先在副本/备份 everything.ndfbin 上做。",
+      "result": "未运行（not_run）；实验规格，交 lead 统一测试通道。"
+    },
+    {
+      "id": "MGR-05-ai-random-premade-pool",
+      "status": "not_run",
+      "what": "验证 AI 的 Random PreMade Deck 是否从 DecksByNation 抽。A 原样：在遭遇战把 AI 牌组设为 Random PreMade Deck，记录可选项/默认；B 克隆并改名一个显著不同的 deck（如把某 9 包 Naval 复制成 31 包或改全部卡）append 到 key1；多次开遭遇战（可固定/重开）看 AI 是否抽到它，或清单是否多一项；C 临时把 key1 的列表只留一个 deck（另两副去掉），看 AI 是否只用它；D 把 key0/key1 的列表数改成不相等，观察随机是否按 side 分布。判据：新 deck 被抽到/清单随 manager 变 → AI 的随机预置池同源；若无 → AI 用别的表/缓存。",
+      "result": "未运行（not_run）；实验规格，交 lead 统一测试通道。"
+    }
+  ],
+  "open_questions": [
+    "谁在运行期读 DecksByNation、在哪个界面消费：Deck 菜单的 Starter Decks 筛选？军械库 ShowRoom 的预置牌组页？遭遇战的 AI Random PreMade Deck？还是全部？RTTI/EXE 只证 TSingleton 与字段，未反编译调用点；全 VFS 无其它 NDF 引用。→ MGR-01/05。",
+    "us .dic 的 starter 帮助（白名、不可删、可 Copy）是否就是这 6 副 NDF 牌组的只读身份？Steam 玩家贴说只有 4 副 default decks（另有 6 副数据）——UI 是显示 6 还是 4（是否按某规则排除 US/Soviet Battlegroup）？→ MGR-01。",
+    "key 枚举 TWargameNationalite：是否严格只有 0=BLUFOR/REDFOR 1 两个值？还有没有其它值？0/1 的语义由 serializer.Nationalities=[0,1]、deck.Nationality 的取值旁证，但未实测确认 0 蓝/1 红（若反了，BLUFOR 名字和 key0 的对应关系会矛盾？数据上 key0 的 deck 都缺省 Nationality=0 / 名字叫 BLUFOR，与 0=BLUFOR 一致）。→ MGR-02。",
+    "缺 key（只有 0/1 之一）、空列表、MapList[0]、多 key（2/99）时的行为：fallback、空列表、崩溃还是忽略？没有文档。→ MGR-04。",
+    "两个 key 内列表顺序（Battlegroup→Naval→Starter）是否有意义：是 Deck 菜单的显示顺序、Starter Decks 的顺序，还是被排序规则覆盖？→ MGR-03。",
+    "key 与 TShowRoomNdfDeck.Nationality 冲突时哪个权威？为什么两处都存阵营（其实 deck.Nationality 3/6 显式）？移到另一侧应否两处都改？→ MGR-02。",
+    "FavouritePreMadeDeckIndex（player profile）是否是本表列表的下标（按 side 各数、还是把 6 副摊平的全局 index）？重排 manager 会让收藏指向别副/失效吗？→ MGR-03。",
+    "AI 的 Random PreMade Deck 是否就是这 6 副（或 4 副）？还是另一套表？→ MGR-05。",
+    "为什么叫 DecksByNation 而 key 是阵营（TWargameNationalite / side）而不是国家 MotherCountry？Nation 在本引擎的代称吗？",
+    "“Ndf”前缀是不是指『来自 everything.ndfbin 的静态 NDF 预置牌组』（相对 profile 的 TWargamePlayerShowRoomDecks）？玩家 Copy 出来的牌组是否仍使用 TShowRoomNdfDeck 类（RTTI 有 TFastHashMap<unsigned, refptr<TShowRoomNdfDeck>>）？",
+    "为什么恰好 6 副（每侧 Battlegroup/Naval/Starter 3 副，Battlegroup 只有 US/USSR）？是人工配置、构建脚本生成，还是 DLC/版本累积？",
+    "US Battlegroup / Soviet Battlegroup 是 AI 的默认牌组还是玩家 Starter 之一？两者在同名的 starter 列表里，名字却不带 Starter；游戏菜单里如何分组？",
+    "同一个 deck id 出现在两个 key / 同一个 key 两次，或一个空列表，是否被允许/怎么显示？克隆时共享 packs 是否可接受？→ MGR-02/04 与 TShowRoomNdfDeck 的 SND-06。",
+    "如果改/删这 6 副预置牌组，会不会影响玩家已经 Copy 出来的自定义牌组、旧存档的 FavouritePreMadeDeckIndex、导出的牌组码或教程/成就引用？",
+    "本类没有 EXPR 导出、没有 import 指向；UI 是否通过编译进 EXE 的 TSingleton 静态调用，而不是任何 NDF 字段？EXE 中是否还有按类名字符串/反射查找的入口？",
+    "本类与 TShowRoomDeckSerializer 的 Nationalities 是否必须同步（当前都 [0,1]）？新增一个 side key 需要动哪些表（DeckAttributes.MapFaction*、RuleManager.ModifiersForAlliance、TDeckConstraints 等）？"
+  ],
+  "dossier_author": "deep-showroomndfmanager",
+  "updated": "2026-12-22"
+}

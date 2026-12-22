@@ -1,0 +1,385 @@
+{
+  "class": "TGamePhaseManagerDescriptor",
+  "title_zh": "游戏阶段管理器描述符（全局阶段机总表）",
+  "status": "needs_user",
+  "confidence": "推测",
+  "confidence_note": "数据事实为只读全量重算的确定值（2 实例、2 属性、2/2 填充、入边 0、出边 5、闭包 61/4、EXPR 2 个导出名）。语义分两层：①父子引用、InitPhaseType 与 list 内 GamePhaseType 的取值对应是直接数据；②“InitPhaseType 为默认起手类型 → 0xAB3FF0 按类型查 GamePhaseDescriptorList → CreatePhase(0x28)”来自 data/orig/WarGame3.exe.orig 的静态反汇编（0xAA6970 / 0xAB3FF0 / 0xAB06C0）。未启动游戏、未改 NDF 实测，故 status=needs_test、confidence=推测。",
+  "summary": "游戏阶段机（TGamePhaseManager）的总控描述符：每个实例保存本模式的全部阶段描述符清单 GamePhaseDescriptorList，以及默认开局阶段类型 InitPhaseType。全库仅 2 个实例：#18571 是经典 Wargame 战斗支（部署 1 + 指挥 2，默认起点类型 2），#18628 是 Army General / CampDyn 战略支（Init 5 → EnvoiOrdre 3 → Realisation 4，默认起点类型 5）。",
+  "what_it_does": "它是运行期 TGamePhaseManager 的静态描述：两个 top 根靠 EXPR 名被取出（#18571=$/GFX/Everything/gamePhaseManagerDescriptor，#18628=$/GFX/Everything/campDynGamePhaseManagerDescriptor），引擎 new 出 TGamePhaseManager 并把描述符存到 manager+4（0xAA0C20；安装 0xAB4730 写入 [0x202cfa8+0x38]）。初始化 0xAA6970 的规则：调用方传了非 0 的 phase type 就用它；传 0 就读描述符 +0x1C 的 InitPhaseType。随后 0xAB3FF0 在 GamePhaseDescriptorList 中逐项比对阶段描述符 +0x14 的 GamePhaseType（返回第一个相同者），再调该描述符 vtable+0x28 的 CreatePhase 造出运行期阶段，存入 manager+8。运行中切换（0xAA3310）和读档重建（0xAA94C9）也走同一条“类型→列表查找→CreatePhase”链。因此 GamePhaseDescriptorList 是按类型取阶段对象的注册表，不是执行序列；#18628 的 5→3→4→3 循环顺序由各 TWargameStrategicGamePhaseDescriptor 的 NextPhase 链决定。",
+  "how_to_use": "① 不在 /unit：data/editor/project.json 与 core/deep_clone.CLONE_CLASSES 均无；T-34 #19914 的 295 对象闭包 0 命中。只能走 NDF 工具/全局表：`python core\\ndf_explore.py class-objs TGamePhaseManagerDescriptor`（#18571、#18628），或 `object 18571 --depth 2`。② 入口树：#18571 → GamePhaseDescriptorList=[#18572 TWargameGamePhaseDescriptor(GamePhaseType=2, ZoneManagerDescriptor→#18574), #18573 TDeploiementGamePhaseDescriptor(GamePhaseType=1, ZoneManagerDescriptor→#18575, GracePeriodForTimer=20, StepList→#18576–#18579)]；#18628 → [#18629 (5, Init), #18630 (3, EnvoiOrdre, IsTimerPaused=True), #18631 (4, Realisation, 86400s / 48 frames)]。③ 改默认起点：用 core/ndf_edit.py 的 NdfEditor 改标量，例如 `ed=NdfEditor(raw); ed.set_scalar(ed.doc.objects[18628],'InitPhaseType',3); out=ed.to_bytes()`；新值必须等于本实例 list 中某阶段描述符的 GamePhaseType（#18628 可为 3/4/5；#18571 可为 1/2）。④ 改清单成员：GamePhaseDescriptorList 是 ObjectReference 的 List，NdfEditor 只包 scalar → 需 core/ndf_build.py（clone_object / rebuild）或自写 patch；把一个已有引用换成另一个可做等长 8 字节 patch，增删要重建 OBJE。克隆新阶段后还要改该阶段描述符的 GamePhaseType/NextPhase（战略支）、把新 id 写进 list、必要时改 InitPhaseType。⑤ 改阶段行为不在本类：时长 / 暂停 / 宽限 / 阶段类型 / NextPhase / ZoneManagerDescriptor 都在 5 个阶段描述符（#18572/#18573/#18629–31）上。⑥ 先备份；只读回读验证后再交统一测试通道，不启动游戏。",
+  "key_fields": [
+    {
+      "name": "GamePhaseDescriptorList",
+      "prop_id": 344,
+      "type": "List (ObjectReference → TGamePhaseDescriptor；C++ evector<refptr<TGamePhaseDescriptor>>)",
+      "fill": "2/2",
+      "meaning": "本管理器可用的全部阶段描述符（按类型查表的注册表）。管理器初始化/切换时用 0xAB3FF0 遍历这个 vector，把每个元素 +0x14 的 GamePhaseType 与请求类型比较并返回第一个匹配项；命中后调该描述符 vtable+0x28 的 CreatePhase 生成运行期阶段。它不是执行顺序：经典 #18571 的 list[0]=type 2 (Command)、list[1]=type 1 (Deploiement)，而实际战斗逻辑是部署在前；战略支的先后由各阶段 NextPhase 链（5→3→4→3）决定。NDF List 每个元素是 8 字节 ObjectReference（目标 id + class_id），本类 2 个实例分别 2 / 3 项，全库共 5 个列表项、指向 5 个不同对象（class_id 63 / 64 / 79）。",
+      "typical": "#18571: [#18572 TWargameGamePhaseDescriptor (GamePhaseType=2, WargameCommandPhase), #18573 TDeploiementGamePhaseDescriptor (GamePhaseType=1, WargameDeploiementPhase)]；#18628: [#18629 (5, CampDynInitPhase), #18630 (3, CampDynEnvoiOrdrePhase), #18631 (4, CampDynRealisationPhase)]。",
+      "edit_tip": "不要用 NdfEditor.set_scalar（只支持标量）；List 需 ndf_build / 自写 patch。只换一个 8 字节引用可原地 patch；增删改变长度要 rebuild OBJE。元素必须是 TGamePhaseDescriptor 派生对象（本库只有 class 63/64/79 三种）；同一 GamePhaseType 重复时只有第一个命中；删掉被 NextPhase 指向的项会让下一次按类型查找失败（推测空指针，见 pitfalls）。想改起点优先改 InitPhaseType；想改流程先改对应阶段描述符的 NextPhase/GamePhaseType，保持 list、NextPhase、InitPhaseType 三者自洽。"
+    },
+    {
+      "name": "InitPhaseType",
+      "prop_id": 345,
+      "type": "Int32（语义=TGamePhase::Type 枚举；RTTI 有 TPropertyTraits<W4Type@TGamePhase@IA@Eugen@@>）",
+      "fill": "2/2",
+      "meaning": "默认起始阶段类型（字面“初始类型”，archive 的 zh_labels 也译“初始类型”）。启动阶段时 TGamePhaseManager::Init（EXE 0xAA6970）：若调用参数为 0，就读 [descriptor+0x1C]=本值，否则用调用方传入的类型；然后 0xAB3FF0 按该值在 GamePhaseDescriptorList 中匹配 GamePhaseType，CreatePhase 建出当前阶段。枚举（EXE 0x1D95668 名字表）：0 NotInitialized、1 WargameDeploiementPhase、2 WargameCommandPhase、3 ModernWarfareCampDynEnvoiOrdrePhase、4 ModernWarfareCampDynRealisationPhase、5 ModernWarfareCampDynInitPhase。它是“类型”不是 list 下标。",
+      "typical": "#18571=2 → 命中 #18572(GamePhaseType=2, WargameCommandPhase)；#18628=5 → 命中 #18629(GamePhaseType=5, CampDynInitPhase)。全库本属性只有这两个值。",
+      "edit_tip": "Int32，可 NdfEditor.set_scalar(obj,'InitPhaseType', 新值)。必须等于本实例 own list 中某个阶段的 GamePhaseType；不匹配时 0xAB3FF0 返回 0 → 0xAA6996 起（`mov ecx,eax; mov edx,[eax]`）空指针，推测进入该模式就崩溃（未实测）。#18571 可试 1（改成从部署起）或保持 2；#18628 可试 3/4/5，别写 1/2（本 list 里没有那些类型）。它只决定“默认起点”：0xAB06C0 的另一条分支可传显式类型（见 exe_evidence / open_questions），所以改它不一定每次都改变开局。"
+    }
+  ],
+  "relations": {
+    "references": [
+      "TWargameGamePhaseDescriptor #18572（#18571.GamePhaseDescriptorList[0]；GamePhaseType=2=WargameCommandPhase；带 ZoneManagerDescriptor→#18574 TCommandementZoneManagerDescriptor）",
+      "TDeploiementGamePhaseDescriptor #18573（#18571.GamePhaseDescriptorList[1]；GamePhaseType=1=WargameDeploiementPhase；ZoneManagerDescriptor→#18575；另有 GracePeriodForTimer=20、StepList→#18576–#18579）",
+      "TWargameStrategicGamePhaseDescriptor #18629/#18630/#18631（#18628.GamePhaseDescriptorList[0..2]；GamePhaseType 5/3/4；NextPhase 成环 5→3→4→3）",
+      "C++ 基类（非 NDF 类）：TGamePhaseDescriptor → TWargameGamePhaseDescriptor / TDeploiementGamePhaseDescriptor；TStrategicGamePhaseDescriptor → TWargameStrategicGamePhaseDescriptor。本类只有 NDF prop 344/345 两个字段。",
+      "EXE 静态：TGamePhaseManager（RTTI 0x1EB0794、vtable 0x19A91EC、ctor 0xAA0C20）持有本描述符指针；TGamePhase::Type traits（RTTI 0x1EAF3C8）；TPropertyFastAndDumbReadWriteField<evector<refptr<TGamePhaseDescriptor>>>（RTTI 0x1EB2670）"
+    ],
+    "referenced_by": [
+      "全库 ObjectReference 入边 = 0（126,019 对象 / 385,812 条引用全扫）；反向闭包各只有自身 1 个；top=True（TOPO），无 ClassNameForDebug / _ShortDatabaseName。没有任何 NDF 字段引用它。",
+      "唯一 NDF 定位入口是 EXPR 导出表：#18571 → $/GFX/Everything/gamePhaseManagerDescriptor；#18628 → $/GFX/Everything/campDynGamePhaseManagerDescriptor（自写 EXPR 解析，15,874 条导出路径）。",
+      "运行期被 TGamePhaseManager 消费：0xAB4730 安装、0xAA0C20 ctor 取描述符指针、0xAA6970 读 InitPhaseType、0xAB3FF0 读 list；没有静态 NDF 边直接连到管理器对象。"
+    ],
+    "in_t34": "0。Unit_T34_85M #19914 的 295 个对象前向闭包不含 2 个管理器 / 5 个阶段；data/editor/project.json 0 命中；core/deep_clone.CLONE_CLASSES 不含；不在 /unit。它是全局阶段树（下游 zone manager / UI label），所有单位链都不可达。",
+    "not_linked_to": "两个分支的闭包不相交（#18571 闭包 61 与 #18628 闭包 4 交集 0）。没有从 TWorldInterface #115030 指向这两个管理器的 NDF 边；但 #18571 闭包与 #115030 闭包（18,364 对象）共享 35 个对象（#18580、#18583–#18587、#18595、#18601–#18603 及各自 UI 子树）——下游是共享的，改下游要当心。"
+  },
+  "instance_stats": {
+    "class_id": 62,
+    "objects": 2,
+    "object_ids": [
+      18571,
+      18628
+    ],
+    "object_offsets": {
+      "18571": 1256376,
+      "18628": 1261369
+    },
+    "declared_props": 2,
+    "prop_ids": {
+      "GamePhaseDescriptorList": 344,
+      "InitPhaseType": 345
+    },
+    "fill": "GamePhaseDescriptorList 2/2、InitPhaseType 2/2（合计 4/4 格）",
+    "top_true": 2,
+    "inbound_objectref_edges": 0,
+    "outbound_objectref_edges": 5,
+    "in_degree": {
+      "18571": 0,
+      "18628": 0
+    },
+    "out_degree": {
+      "18571": 2,
+      "18628": 3
+    },
+    "forward_closure": {
+      "18571": 61,
+      "18628": 4
+    },
+    "reverse_closure": {
+      "18571": 1,
+      "18628": 1
+    },
+    "list_targets": {
+      "18571": [
+        18572,
+        18573
+      ],
+      "18628": [
+        18629,
+        18630,
+        18631
+      ]
+    },
+    "list_target_classes": {
+      "18571": [
+        "TWargameGamePhaseDescriptor",
+        "TDeploiementGamePhaseDescriptor"
+      ],
+      "18628": [
+        "TWargameStrategicGamePhaseDescriptor",
+        "TWargameStrategicGamePhaseDescriptor",
+        "TWargameStrategicGamePhaseDescriptor"
+      ]
+    },
+    "init_matches": {
+      "18571": {
+        "InitPhaseType": 2,
+        "phase_id": 18572,
+        "GamePhaseType": 2,
+        "name": "WargameCommandPhase"
+      },
+      "18628": {
+        "InitPhaseType": 5,
+        "phase_id": 18629,
+        "GamePhaseType": 5,
+        "name": "ModernWarfareCampDynInitPhase"
+      }
+    },
+    "expr_exports": {
+      "18571": "$/GFX/Everything/gamePhaseManagerDescriptor",
+      "18628": "$/GFX/Everything/campDynGamePhaseManagerDescriptor",
+      "18572": "（无 EXPR 名）",
+      "18573": "（无 EXPR 名）",
+      "18629": "（无 EXPR 名）",
+      "18630": "$/GFX/Everything/campDynEnvoiOrdreGamePhaseDescriptor",
+      "18631": "$/GFX/Everything/campDynRealisationGamePhaseDescriptor"
+    },
+    "everything_totals": "375 类 / 1,996 属性 / 126,019 对象 / 385,812 条 ObjectReference 边"
+  },
+  "all_instances": [
+    {
+      "id": 18571,
+      "offset": 1256376,
+      "top": true,
+      "expr_name": "$/GFX/Everything/gamePhaseManagerDescriptor",
+      "GamePhaseDescriptorList": [
+        18572,
+        18573
+      ],
+      "InitPhaseType": 2,
+      "init_matches": 18572,
+      "init_matches_name": "WargameCommandPhase (2)",
+      "in_degree": 0,
+      "out_degree": 2,
+      "forward_closure": 61,
+      "reverse_closure": 1,
+      "inbound": [],
+      "outbound": [
+        "GamePhaseDescriptorList[0] -> #18572 TWargameGamePhaseDescriptor",
+        "GamePhaseDescriptorList[1] -> #18573 TDeploiementGamePhaseDescriptor"
+      ],
+      "note": "经典 Wargame 战斗支：部署(1)+指挥(2)。默认起点类型 2（Command）。包含 #18573 的宽限 4 步（#18576–#18579）与两个 ZoneManager 的 UI/反馈子树，闭包 61。与 #18628 闭包完全不相交。"
+    },
+    {
+      "id": 18628,
+      "offset": 1261369,
+      "top": true,
+      "expr_name": "$/GFX/Everything/campDynGamePhaseManagerDescriptor",
+      "GamePhaseDescriptorList": [
+        18629,
+        18630,
+        18631
+      ],
+      "InitPhaseType": 5,
+      "init_matches": 18629,
+      "init_matches_name": "ModernWarfareCampDynInitPhase (5)",
+      "in_degree": 0,
+      "out_degree": 3,
+      "forward_closure": 4,
+      "reverse_closure": 1,
+      "inbound": [],
+      "outbound": [
+        "GamePhaseDescriptorList[0] -> #18629 TWargameStrategicGamePhaseDescriptor",
+        "GamePhaseDescriptorList[1] -> #18630 TWargameStrategicGamePhaseDescriptor",
+        "GamePhaseDescriptorList[2] -> #18631 TWargameStrategicGamePhaseDescriptor"
+      ],
+      "note": "Army General / CampDyn 战略支：Init(5) → EnvoiOrdre(3, 暂停) → Realisation(4, 86400s/48 帧) → EnvoiOrdre…。默认起点类型 5（Init）。闭包只有 #18628–#18631 四个对象。"
+    }
+  ],
+  "distribution": {
+    "count": 2,
+    "branches": {
+      "classic_wargame": {
+        "manager": 18571,
+        "expr": "$/GFX/Everything/gamePhaseManagerDescriptor",
+        "closure": 61,
+        "init_phase_type": 2,
+        "init_phase": "TWargameGamePhaseDescriptor #18572 (GamePhaseType=2, WargameCommandPhase)",
+        "phase_sequence_note": "list=[Command(2), Deploiement(1)]，但游戏流程是部署→指挥；顺序由运行期按类型请求/切换（0xAA3310 读 pending type），不是 list 下标。",
+        "phases": [
+          {
+            "id": 18572,
+            "class": "TWargameGamePhaseDescriptor",
+            "GamePhaseType": 2,
+            "type_name": "WargameCommandPhase",
+            "in_degree": 1,
+            "key_children": [
+              "ZoneManagerDescriptor -> #18574 TCommandementZoneManagerDescriptor (20 fields)"
+            ]
+          },
+          {
+            "id": 18573,
+            "class": "TDeploiementGamePhaseDescriptor",
+            "GamePhaseType": 1,
+            "type_name": "WargameDeploiementPhase",
+            "in_degree": 1,
+            "key_children": [
+              "ZoneManagerDescriptor -> #18575 TDeploiementZoneManagerDescriptor (19 fields)",
+              "GracePeriodForTimer=20",
+              "StepList=[#18576,#18577,#18578,#18579]"
+            ]
+          }
+        ]
+      },
+      "campdyn_strategic": {
+        "manager": 18628,
+        "expr": "$/GFX/Everything/campDynGamePhaseManagerDescriptor",
+        "closure": 4,
+        "init_phase_type": 5,
+        "init_phase": "TWargameStrategicGamePhaseDescriptor #18629 (GamePhaseType=5, ModernWarfareCampDynInitPhase)",
+        "phase_sequence_note": "由各阶段 NextPhase 成环：#18629(5) → #18630(3) → #18631(4) → #18630(3)…；list 顺序恰好也是 [5,3,4]。",
+        "phases": [
+          {
+            "id": 18629,
+            "class": "TWargameStrategicGamePhaseDescriptor",
+            "GamePhaseType": 5,
+            "type_name": "ModernWarfareCampDynInitPhase",
+            "in_degree": 1,
+            "note": "GameTimeDurationInFrames=1；NextPhase→#18630"
+          },
+          {
+            "id": 18630,
+            "class": "TWargameStrategicGamePhaseDescriptor",
+            "GamePhaseType": 3,
+            "type_name": "ModernWarfareCampDynEnvoiOrdrePhase",
+            "in_degree": 3,
+            "note": "IsTimerPaused=True；NextPhase→#18631"
+          },
+          {
+            "id": 18631,
+            "class": "TWargameStrategicGamePhaseDescriptor",
+            "GamePhaseType": 4,
+            "type_name": "ModernWarfareCampDynRealisationPhase",
+            "in_degree": 2,
+            "note": "RealTimeDurationInSeconds=86400、GameTimeDurationInFrames=48；NextPhase→#18630"
+          }
+        ]
+      }
+    },
+    "init_phase_type_values": {
+      "2": "#18571 → #18572 TWargameGamePhaseDescriptor (WargameCommandPhase)",
+      "5": "#18628 → #18629 TWargameStrategicGamePhaseDescriptor (ModernWarfareCampDynInitPhase)"
+    },
+    "list_item_count": 5,
+    "list_item_targets_unique": 5,
+    "list_target_classes": {
+      "TWargameGamePhaseDescriptor": 1,
+      "TDeploiementGamePhaseDescriptor": 1,
+      "TWargameStrategicGamePhaseDescriptor": 3
+    },
+    "shared_between_branches": false,
+    "shared_with_world_interface": 35,
+    "object_ids": [
+      18571,
+      18628
+    ]
+  },
+  "exe_evidence": [
+    "RTTI（archive/shelved/reverse_engineering/re_rtti.txt）：L6991 TPropertyTraits<W4Type@TGamePhase@IA@Eugen@@>（支持 InitPhaseType 是 TGamePhase::Type 枚举）；L7016 TGamePhaseManager@IA@Eugen@@；L7071 TGamePhaseManagerDescriptor@IA@Eugen@@；L7083 TPropertyFastAndDumbReadWriteField<evector<refptr<TGamePhaseDescriptor>>>（支持 GamePhaseDescriptorList 是 evector<TGamePhaseDescriptor*>）。",
+    "属性注册 0xAB6350：GamePhaseDescriptorList 名串 VA 0x19A956C、offset +0xC、helper 0xAACE30；InitPhaseType 名串 VA 0x19A9584、offset +0x1C、helper 0xA9CA30。即描述符 C++ 布局中 list 在 +0xC（evector 数据），InitPhaseType 在 +0x1C。",
+    "TGamePhaseManager ctor 0xAA0C20：mov [esi],0x19A91EC（vtable）、mov [esi+4],arg(descriptor)、[esi+8]=[esi+0xC]=[esi+0x10]=0（另在 +0x10 分配 0x2C 辅助对象）。installer 0xAB4730：new 0x14 → call 0xAA0C20(descriptor) → mov [*(0x202cfa8)+0x38],eax；唯一调用点 0xA44F00（InitializeGameplayServices 路径）。",
+    "TGamePhaseManager::Init 0xAA6970（唯一调用点 0xAB06C0）：ecx=[edi+4]（descriptor）；test esi,esi; jne；esi=0 时 `mov esi,[ecx+0x1c]`（=InitPhaseType）；push esi; call 0xAB3FF0（按类型查找）；命中后 `mov eax,[ecx]; call [eax+0x28]`（CreatePhase）→ mov [edi+8],eax（当前阶段）。**这是 InitPhaseType 的实际消费点**。",
+    "调用点 0xAB06C0 上下文（0xAB06A0 起）：xor eax,eax; esi=[0x202cfa8]; cmp [0x202cfac],eax; je 0xAB06BC；非零时从 [esi+0x3c] 取对象、vtable+4 调用后取 [eax+0xc] 当显式 phase type；随后 ecx=[esi+0x38]（manager）、push eax、call 0xAA6970、mov byte [esi+0x40],1。→ InitPhaseType 只是参数为 0 时的默认值，存在显式覆盖分支（0x202cfac 标志含义/触发模式未定）。",
+    "按类型查表 0xAB3FF0：eax=[ecx+0x14]（begin）、ecx=[ecx+0x18]（count），按 4 字节元素遍历：edx=[eax]; cmp [edx+0x14],esi(type); je 返回 edx；扫完返回 0。→ 遍历 descriptor 的 GamePhaseDescriptorList，比较阶段描述符 +0x14 的 GamePhaseType，取第一个命中；返回 0 时 0xAA6996 起马上访问 [eax]（推测空指针）。",
+    "切换 0xAA3310：edi=[0x202cfa8]+0x38（manager）；eax=[edi+0xC]（pending type）；若当前 [edi+8] 的阶段类型 [ecx+4]==eax 则返回；否则 call 0xAB3FF0([edi+4],eax) → call [vtable+0x28]（CreatePhase）→ 初始化 → [edi+8]=esi；最后 [edi+0xC]=0。读档 0xAA94C9 同样：读存档里的 int type → 0xAB3FF0 → CreatePhase → [edi+8]。→ 运行期阶段一律由 type 查 list 再创建。",
+    "TGamePhase::Type 名字表 0x1D95668（file 0x1994A68，本轮复核）：(ModernWarfareCampDynInitPhase,5)、(ModernWarfareCampDynRealisationPhase,4)、(ModernWarfareCampDynEnvoiOrdrePhase,3)、(WargameCommandPhase,2)、(WargameDeploiementPhase,1)、(NotInitialized,0)。",
+    "旁证 CreatePhase 0xC01380（TDeploiementGamePhaseDescriptor，TGracePeriod 深档）：读 [desc+0x14] 的 GamePhaseType，1→TDeploiementGamePhase（0xC0 字节，ctor 0xBCF710），2→0x18 字节 / 0xBC18B0，其它 nullptr。说明同一个 GamePhaseType 值同时驱动「查哪张描述符」与「建哪个运行期类」。",
+    "TCommonGamePhaseManagerLogicIATo3D RTTI 0x1FA59D8（re_rtti L13849，vtable 0x1A1FD2C）名字像阶段管理器逻辑层，但本档没有找到它与 TGamePhaseManager 之间的直接数据边；不据此下结论。",
+    "调用 0xAA6970 后 [manager+8] 非 0 才继续（0xAA6996 起取 [eax]）；0xAA5F40 直接返回 [0x202cfa8]+0x38（当前 manager），0xBE5319 调 0xAA3310，0x103C55C 用 [[manager+8]+4] 判断当前 phase type —— 与“manager+8=当前阶段对象、phase+4=类型”的布局一致。"
+  ],
+  "pitfalls": [
+    "0 入边 ≠ 未用：两个实例都是 top 根、没有 NDF 边；由 EXPR 名 $/GFX/Everything/gamePhaseManagerDescriptor 与 $/GFX/Everything/campDynGamePhaseManagerDescriptor 取。你要克隆一个新管理器对象，仅改 list 不会让引擎看到它——还得有一个同名的 EXPR 入口/选择机制（本库只有这两个导出名）。",
+    "#18571 与 #18628 是平行的两套管理器（闭包交集 0）：#18571 = 经典 Wargame 战斗支（Deploiement 1 + Command 2）；#18628 = Army General/CampDyn 战略支（5/3/4）。不要把两种阶段的 GamePhaseType 混进对方的 list/InitPhaseType，也不要以为它们共享阶段对象。",
+    "InitPhaseType 是类型不是下标：必须等于本实例 list 中某阶段描述符的 GamePhaseType。0xAB3FF0 找不到会返回 0；0xAA6996 随后的 `mov edx,[eax]` 推测会空指针崩溃（静态推断，未实测）。#18571 只能 1/2；#18628 只能 3/4/5。",
+    "list 顺序不是执行顺序：#18571 的 list[0] 是 Command(2)、list[1] 是 Deploiement(1)，而实际流程是部署→指挥；顺序只在同一 GamePhaseType 出现多次时决定「第一个命中」。战略支的 5→3→4→3 顺序由 NextPhase 链决定，不由 list 顺序。",
+    "InitPhaseType 只是默认值：0xAA6970 的参数非 0 时不用它；0xAB06C0 在 [0x202cfac] 非 0 时从 [0x202cfa8]+0x3c 取显式类型传入。所以改它不一定改到每一局的开局，需先确认走的是哪条路径。",
+    "改 list 不能用 NdfEditor.set_scalar：它是 List/ObjectReference；需 ndf_build（clone_object/rebuild）或自写 patch。增删元素会变长度，要重建 OBJE；改后要保证 list、NextPhase、InitPhaseType 三处自洽，否则下一次切换 lookup 可能失败。",
+    "本类只有 2 个声明属性；MenuDescriptor / ZoneManagerDescriptor 不在本类（它们是阶段描述符的字段，见 #18572/#18573/#18629–31）。不要按 C++ 基类印象硬加属性；NDF 只认已注册 schema。",
+    "全局共享：两个管理器各自只有 1 个实例、服务于整个模式；改任何一个字段都是全局效果，不是某个单位/某场部署的私有设置。不在 /unit，不在 T-34 的任何链上。",
+    "#18571 的闭包（61）与 TWorldInterface #115030 的闭包共享 35 个对象（#18580 生效、#18583–#18587 路径、#18595 与 #18601–#18603 标签及 UI 子树）。改这些下游会影响脚本区/战斗区 UI；先克隆再改。两个 ZoneManager（#18574/#18575）也共用 #18580、#18583–#18587，但各自有私有 wrapper（#18582/#18588–#18590 vs #18591–#18594）。",
+    "两个管理器与 5 个阶段描述符都没有 ClassNameForDebug / _ShortDatabaseName；`ndf_explore.py object <名字>` 找不到，要用 id 或 `class-objs`。",
+    "别把 InitPhaseType 和 `TSequenceCondition_Phase.PhaseType`（全 2）、`TDeploiementGamePhaseDescriptor.GamePhaseType`、脚本 DSL 的 `WargameTacticalGameRulesDefault.InitialGamePhase` 混为一谈：名字近、值域有交集但字段不同（InitialGamePhase 在 everything.ndfbin 中无同名属性）。",
+    "以上运行期结论全部是静态反汇编 + 数据推断；未启动游戏、未改 NDF。别把 tests 里的 not_run 当实测；任何改动先备份并在副本上试。"
+  ],
+  "evidence": [
+    "数据：data/ndf/everything.ndfbin 126,019 对象 / 375 类 / 1,996 属性 / 385,812 条 ObjectReference 边；class_id=62 的 TGamePhaseManagerDescriptor 恰 2 个对象 #18571(offset 1256376)、#18628(offset 1261369)，top=True；#18571={GamePhaseDescriptorList=[#18572,#18573], InitPhaseType=2}；#18628={GamePhaseDescriptorList=[#18629,#18630,#18631], InitPhaseType=5}。",
+    "声明属性 prop_id 344 GamePhaseDescriptorList(List)、345 InitPhaseType(Int32)，used/total 均 2/2；全库只有这两个对象使用这两个属性；无 ClassNameForDebug、无 _ShortDatabaseName、无其它属性。",
+    "出边 5 条（全为 GamePhaseDescriptorList）：#18571→#18572(class 63)/#18573(class 64)，#18628→#18629/#18630/#18631(class 79)。入边 0 条；反向闭包各=1（仅自身）；全库其它对象都没有指向它们的引用。",
+    "前向闭包：#18571=61 个对象（8×TGfxDescriptorRuseChrono、5×TGfxDescriptorPath、5×TViewVariantDescriptor、5×TTextStyle、5×TTFSCommand_UISymbol、5×TUIResourceTexture、4×TGracePeriodStepForDeploiementTimer、4×TRuseChronoLabelDescriptor、2×TAreaEffect、2×TLabelTransformationComposition、2×TParagraphStyle、2×TTFSCommand_StyleChange，及 manager/2 phase/2 zone manager 等各 1）；#18628=4 个（manager+3 strategic phase）。两闭包交集 0。#18571 闭包与 TWorldInterface #115030 闭包（18,364）共享 35 个对象。",
+    "T-34 #19914 前向闭包 295 个对象与 2 个管理器 / 5 个阶段 / 61+4 闭包交集 0；data/editor/project.json 0 命中；core/deep_clone.CLONE_CLASSES 不含本类。",
+    "EXPR（自写 EXPR 树解析，15,874 条导出路径）：#18571=$/GFX/Everything/gamePhaseManagerDescriptor；#18628=$/GFX/Everything/campDynGamePhaseManagerDescriptor；#18572/#18573 无导出名；5 个阶段里只有 #18630、#18631 另有导出名。",
+    "EXE 静态（data/orig/WarGame3.exe.orig，30,103,040 B，imagebase 0x400000，SHA-256 FE70E785…）：见 exe_evidence 的 0xAA6970（InitPhaseType 读点 0xAA697F）、0xAB06C0（唯一调用点）、0xAB3FF0（按类型查表）、0xAA3310（切换）、0xAA94C9（读档）、0x1D95668（枚举名表）。",
+    "schema/旧档交叉：data/reports/schema_reference.json → TGamePhaseManagerDescriptor objects=2、2 props used/total 2/2；archive/shelved/bigmek_data/schema/component_audit.json 同 2 实例 sample_ids [18571,18628]；archive/shelved/projects/editor/zh_labels.json:421–422,1565 → GamePhaseDescriptorList=描述符列表、InitPhaseType=初始类型。",
+    "查过无果：archive/research（WGRD-Mod-Toolkit-src / rd_mod-src）与 docs/UNIT_AUTHORING_GUIDE.md / docs/modules/00-overview.md / docs/modules/05-identity-logic.md 无本类或字段专节；web_search 对 GamePhaseManagerDescriptor / InitPhaseType / GamePhaseDescriptorList / Wargame Red Dragon Army General turn phases 无直接社区技术页。"
+  ],
+  "sources": [
+    "docs/modules/DEEP_PLAN.md §2（深度档案字段与验收标准）",
+    "data/reports/schema_reference.json → TGamePhaseManagerDescriptor（objects=2；GamePhaseDescriptorList used 2/2 samples List[2],List[3]；InitPhaseType used 2/2 samples 2,5）",
+    "data/reports/ndf_dictionary.json → TGamePhaseManagerDescriptor（o=2, p=2 项）",
+    "data/ndf/everything.ndfbin 只读全量（core/ndf.py；本档自写统计与引用扫描）",
+    "docs/UNIT_SCHEMA.md:450,469,515–516（375 类清单：TGamePhaseManagerDescriptor 2 实例 2 属性、TWargameGamePhaseDescriptor 1、TDeploiementGamePhaseDescriptor 1、TWargameStrategicGamePhaseDescriptor 3）",
+    "docs/modules/deep/TWargameStrategicGamePhaseDescriptor.md:10,23,151,283–299（#18628 列表与 InitPhaseType=5；该档 L151 说挑法未反编译，本档补上 0xAB3FF0）；同 .json",
+    "docs/modules/deep/TGracePeriodStepForDeploiementTimer.md:67,129,144（#18573 的 StepList / GracePeriodForTimer；CreatePhase 0xC01380 认 1/2）",
+    "docs/modules/deep/TRuseChronoLabelDescriptor.md:60–64,191；docs/modules/deep/TGfxDescriptorRuseChrono.md:44–45,148–155；docs/modules/deep/TGfxDescriptorPath.md:187–195（#18571→#18574/#18575→反馈标签；共享/可达性）",
+    "docs/modules/deep/TEugBInteger.md:110–114,146–152,164–165（DeploiementPhase=1、CommandPhase=2、CampDyn EnvoiOrdre=3、Realisation=4、Init=5 与描述符同值）",
+    "docs/modules/deep/TSequenceCondition_Phase.md:50,413（GamePhaseType 全库 1–5；不要把 PhaseType 当同一枚举）",
+    "docs/SCRIPT_DSL.md:392（WargameTacticalGameRulesDefault.InitialGamePhase，另有脚本参数，未在 everything.ndfbin 出现）",
+    "archive/shelved/reverse_engineering/re_rtti.txt:6991,7016,7071,7083,13849（TGamePhase traits / manager / descriptor / evector trailer / logic class）",
+    "archive/shelved/projects/editor/zh_labels.json:421–422,1565（InitPhaseType 中文旧译“初始类型”）",
+    "archive/shelved/bigmek_data/schema/component_audit.json:16264–16320（旧 audit 同样 2 实例 sample_ids [18571,18628]）",
+    "EXE 只读静态：data/orig/WarGame3.exe.orig（30,103,040 B，SHA-256 FE70E785B8961A4F579F49111D3F319863ACE0170395471C984591B50482ECDE），0xAA0C20 / 0xAA6970 / 0xAA3310 / 0xAA94C9 / 0xAB3FF0 / 0xAB4730 / 0xAB6350 / 0x1D95668",
+    "社区背景（只证 Army General 是回合/战役制，不证字段）：Wargame: Red Dragon 中国战役心得 https://gl.ali213.net/html/2014-4/41264.html ；英文维基 https://en.wikipedia.org/wiki/Wargame:_Red_Dragon",
+    "web_search 查过：GamePhaseManagerDescriptor / InitPhaseType / GamePhaseDescriptorList / Wargame Red Dragon Army General turn phases → 无直接字段级命中（结果多为 Army General 攻略与 ndf-parse README）",
+    "查过无果：archive/research/WGRD-Mod-Toolkit-src、archive/research/rd_mod-src 的 docs 及 docs/UNIT_AUTHORING_GUIDE.md、docs/modules/00-overview.md、docs/modules/05-identity-logic.md 无本类专节或字段命中"
+  ],
+  "tests": [
+    {
+      "id": "TGPM-01-baseline-classic",
+      "status": "not_run",
+      "what": "不改 NDF，开一局普通遭遇战（AI 对 AI 或 skirmish），记录加载后最先出现的阶段：是否先有部署阶段（launch battle / 倒计时）、再进入战斗；加载是否正常。判读：若 #18571.InitPhaseType=2 但第一可见阶段是部署(1)，说明正常战斗不由 InitPhaseType 这个默认值起手（调用方传了显式 type=1，或部署另有入口）；若直接进入指挥阶段，则与默认值一致。",
+      "result": "not_run（未启动游戏）"
+    },
+    {
+      "id": "TGPM-02-initphase-classic-2to1",
+      "status": "not_run",
+      "what": "副本只把 #18571.InitPhaseType 2→1（list 内合法），开普通遭遇战并与 TGPM-01 对比。判读：开局/部署行为变化 → InitPhaseType 被当作默认起手；完全不变 → 正常流程总以显式类型调用 0xAA6970 或根本不走这个默认分支。风险：可能进部署阶段后卡住，先备份。",
+      "result": "not_run"
+    },
+    {
+      "id": "TGPM-03-initphase-campaign-5to3",
+      "status": "not_run",
+      "what": "副本只把 #18628.InitPhaseType 5→3（list 内合法），开 Army General 战役。判读：若直接进入 EnvoiOrdre / 可下命令阶段（跳过 Init 的 1 帧）→ 默认起点确由 InitPhaseType 决定；若无变化 → 战役实际起点由显式参数/别的路径决定。",
+      "result": "not_run"
+    },
+    {
+      "id": "TGPM-04-invalid-out-of-list",
+      "status": "not_run",
+      "what": "副本把 #18628.InitPhaseType 5→9（或 #18571 2→9）。进入相关模式。判读：加载/进入瞬间崩溃、卡死或报错 → 支持 0xAB3FF0 找不到→0xAA6996 空指针；若回退到第一项或默认值 → 有容错。高风险，只在副本上试。",
+      "result": "not_run"
+    },
+    {
+      "id": "TGPM-05-remove-nextphase-target",
+      "status": "not_run",
+      "what": "副本从 #18628.GamePhaseDescriptorList 删掉 #18630（GamePhaseType=3），但保留 #18629.NextPhase→#18630。进入 Army General 并让 Init(5) 结束。判读：切换时找不到 type 3 → 失败/崩溃（支持“按类型查 list”）；若仍能跳到 #18630 → 切换不经过 list 查找或另有容错。",
+      "result": "not_run"
+    },
+    {
+      "id": "TGPM-06-swap-list-order-classic",
+      "status": "not_run",
+      "what": "副本在 #18571 中把 GamePhaseDescriptorList 顺序换成 [#18573(1), #18572(2)]（仍是同样两项、InitPhaseType 仍 2）。开普通遭遇战，对比 TGPM-01。判读：完全不变 → 顺序无语义（只按 type 查找）；行为变化 → 顺序另有用处。",
+      "result": "not_run"
+    },
+    {
+      "id": "TGPM-07-save-reload-current-phase",
+      "status": "not_run",
+      "what": "不改 NDF，在 Army General 的中途（如 EnvoiOrdre #18630 或 Realisation #18631）存档再读档，观察恢复到哪个阶段。判读：若恢复保存时的阶段而不是回到 #18629 Init(5) → 与 0xAA94C9 读档路径“取保存的 type→0xAB3FF0→CreatePhase”一致，也说明 InitPhaseType 只用于新局默认值。",
+      "result": "not_run"
+    }
+  ],
+  "open_questions": [
+    "为什么 #18571.InitPhaseType=2（WargameCommandPhase）而不是部署阶段 1？如果 0xAA6970 在普通遭遇战里按默认值走，岂不是从 Command 起手、跳过部署？实际可能由调用方传显式 type=1（0xAB06C0 的非默认分支）或部署走别的入口——需要动态断点/实验（TGPM-01/02）确认。",
+    "0xAB06C0 的另一条分支：比较 [0x202cfac] 是否为 0；非 0 时从 [0x202cfa8]+0x3c 的对象经 vtable+4 取 [eax+0xc] 作为显式 phase type。这个标志与对象是什么（存档恢复？replay？任务脚本？），哪些模式会走它、此时 InitPhaseType 是否被忽略，未查。",
+    "0xAA3310 的 pending phase type 写在 manager+0xC；本档没有定位到把某类型写进 manager+0xC 的 setter/调用者（谁在部署结束/按钮/计时到达时请求下一阶段）。切换由 0xAA3310 按类型查表已证实；触发时机未追。",
+    "0xAA6970 里 0xAB3FF0 返回 0 时跳到 0xAA6993，随后 0xAA6996 起 `mov edx,[eax]` 未判空 → 推测空指针崩溃；CreatePhase 返回 0 也会同样出事。合法值的容错/报错行为没有实测（TGPM-04）。",
+    "0xAB3FF0 对重复 GamePhaseType 取 first-match；重复/空 list/顺序会怎样、有没有 schema 或运行时校验，未知；list 顺序有没有除 first-match 外的语义（TGPM-06）。",
+    "两个管理器如何被“选择”：EXPR 名存在、无 NDF 入边；0xAA6970 的唯一调用点 0xAB06C0 到底属于哪一场开局/读档流程、谁决定当前该用 #18571 还是 #18628，本档没追到 selector。",
+    "0xAA6970 之外，0xAA0C20 之后的管理器初值/安装链路有 0xAB4730 → [0x202cfa8+0x38]；0xAB4730 唯一 caller 0xA44F00 的上一层怎样按 EXPR 或注册表找到 descriptor，0x15438f0/0x1543e70 的查找键是什么，未完全逆向。",
+    "#18572（TWargameGamePhaseDescriptor，type 2）的 CreatePhase 没有单独反汇编；#18573 的 0xC01380 已知能建 type 1→TDeploiementGamePhase 和 type 2→0xBC18B0。InitPhaseType=2 命中的是 #18572，它建出来的运行期类是什么、与用 #18573 建 type 2 是否相同，未确认。",
+    "Manager 描述符的 C++ 尺寸/析构、evector 内部布局（+0x14 begin / +0x18 count）只从 0xAB3FF0 的读取推定；TGamePhaseManager 的 +0x10 辅助对象（0x2C 字节）角色未查。",
+    "与 TCommonGamePhaseManagerLogicIATo3D（RTTI 0x1FA59D8）的关系：名字像阶段管理器逻辑层，但没找到数据边；它是否读 InitPhaseType / 参与 pending 写入，未知。",
+    "docs/SCRIPT_DSL.md:392 的 WargameTacticalGameRulesDefault.InitialGamePhase（2 个实例，值 NotInitialized；不在此 NDF 的属性表）与 InitPhaseType 是否同一套选择逻辑、谁覆盖谁，未查。",
+    "全库数据仅统计 data/ndf/everything.ndfbin；其它 NDF 包（campaign map / patch 层）里是否另有 TGamePhaseManagerDescriptor 实例或引用未全扫（先前 batch 只抽查了部分 wgr_everything 层，大小一致）。"
+  ],
+  "dossier_author": "deep-gamephasemanager-b",
+  "updated": "2026-12-22"
+}

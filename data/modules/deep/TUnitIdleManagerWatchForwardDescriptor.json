@@ -1,0 +1,475 @@
+{
+  "class": "TUnitIdleManagerWatchForwardDescriptor",
+  "title_zh": "单位待机管理器·前向观察描述符（炮塔待机环视）",
+  "status": "needs_user",
+  "confidence": "确定",
+  "confidence_note": "数据/计数/引用/字段偏移/运行时类层级/公式来自 data/ndf/everything.ndfbin 全量复算 + WarGame3.exe.orig 只读静态反汇编（2026-12-22；未启动游戏）。结构、3 实例、7 字段、1,291 条入边、单位/国家/角色分布均为确定事实；字段语义（Spread 度/总角、Wait 秒、俯仰度）有直接反汇编指令级证据（待实测核对）。仍属推测/未证的：随机函数分布、触发条件、转速倍率消费点与实际游戏观感——见 open_questions；tests 全为 not_run。",
+  "summary": "炮塔 `TTurretTwoAxisDescriptor.UnitIdleManagerDescriptor` 的“待机·前向观察”配置：单位空闲时让炮塔围绕 `AngleRotationBase` 在 ±Spread/2 的扇面内随机选方位（Spread 是度、总角），随机等待 WaitMin..WaitMax 秒后再选，转速按 TurretRotationSpeedMultiplier 缩放；可选 VerticalAngleMin..Max 俯仰扫视。全库仅 3 个对象：#59092（80°/1–4 s，1010 塔/702 单位）、#59363（180°/2–4 s，281 塔/201 单位，几乎专供侦察车）、#114670（79°/1 s/1–25° 俯仰，0 引用，疑似遗留）。不是侦察/探测模块。",
+  "what_it_does": "它是炮塔的“待机·前向观察（watch forward）”行为配置对象，只被 `TTurretTwoAxisDescriptor.UnitIdleManagerDescriptor` 引用（全库 1,291 条入边全来自该字段；0 出边、0 其它类入边）。\n引擎在 `TTurretTwoAxis` 运行时对象 +0x2A0 内嵌 `TUnitIdleManager` 子对象，初始化时把炮塔描述符 +0x64 的 UnitIdleManagerDescriptor 指针复制到 +0x2A4（0xDABCB0），之后按描述符虚函数分派调用本类覆盖的待机逻辑。\n待机时本类提供的动作（WarGame3.exe 只读静态反汇编，未实机）：① 水平目标角 yaw = AngleRotationBase + (2U−1) × 0.5 × min(Spread×π/180, AngleRotationMax)（0xDAEDD0；U 来自 0xBB58C0）；② 俯仰默认固定在 AngleRotationBasePitch，若 UseCustomVerticalAngles=True 则改为在 [clamp(VerticalAngleMin°, MinPitch, MaxPitch), clamp(VerticalAngleMax°, MinPitch, MaxPitch)] 内随机；③ 把 WaitMinInSeconds..WaitMaxInSeconds 的随机时长交给待机状态机（0xDB6F10：WaitMin+(WaitMax−WaitMin)×U → 0xD949E0 写状态 2 的等待量）；④ 待机转速由 TurretRotationSpeedMultiplier 缩放（getter 覆盖返回字段值，基类实现 0xC9FB70 返回 1.0；字段挂在 vtable+0x28）。\n因此它是**炮塔姿态/表现层的待机环视**：让空闲炮塔在“正前”（更准确说 AngleRotationBase）附近随机张望，隔几秒换一个方向。不含任何探测、视野、侦察、命中或射速字段，也不被 Scanner/Visibility 模块引用。它与 TStateEngineModuleDescriptor 的 UnitIdle 状态机不是一回事，与 TUniteBehaviourDescriptor.IdleLookProba（0.03，372/372）也无引用关系（后者是单位行为表的另一套参数）。\n数据侧：3 个实例、7 个声明属性；#59092/#59363 被 1,291 座双轴炮塔、903 个单位（2,204 个地面单位中的 41.0%）共享；#59363 的单位 94% 是侦察类（126/134 有 TypeUnitValue 的：装甲侦察 104、侦察 20、装甲侦察原型 2），#59092 是通用款；#114670 全库 0 引用且是唯一填了俯仰 1..25° 的实例。",
+  "how_to_use": "【在 /unit 里看】单位 → Modules['WeaponManager'] 的 TModuleSelector → Default 的 TWeaponManagerModuleDescriptor → TurretDescriptorList[i]（TTurretTwoAxisDescriptor）→ UnitIdleManagerDescriptor → 本类对象页。本类 7 个属性都是标量（4 个 Float32 + 1 个 Bool + 2 个 Float32），没有任何 ObjectReference 子模块。T-34 85M 的两座炮塔 #53659/#53660 都指到共享的 #59092。\n【模板怎么选】一般单位（80° 窄幅、1–4 s）：#59092（默认首选，也是 T-34、M1A1HA、AH-64 用的）。侦察/装甲侦察车辆（180° 宽幅、2–4 s）：#59363。要垂直扫视的样例只有 #114670（79° / 1 s / 1–25°，0 引用，作为“字段模板”用，其可用性待 WF-T6）。\n【只改一辆车（推荐流程）】① 若只改这一辆：先克隆该炮塔对象（或整单位），但不要改原对象；② 克隆它引用的 UnitIdleManagerDescriptor（#59092 或 #59363）→ 新对象 M′（叶子对象，7 个标量属性；无需连子模块）；③ 在 M′ 上改 Spread/WaitMin/WaitMax/TurretRotationSpeedMultiplier 等；④ 把目标炮塔的 UnitIdleManagerDescriptor 指向 M′；⑤ 校验/保存。单位若有多个待机炮塔且需要一致行为，让它们共用同一个 M′（原版与 rd_mod 都是这样）。\n【常见目标怎么改】只想要更窄的环视：Spread=40（±20°）或 20（±10°）；想 180° 宽扫：Spread=180（±90°）；注意有效半角还会被炮塔 AngleRotationMax/2 截断（15° 炮塔写 180 也只有 ±7.5°）。想更快/更慢：TurretRotationSpeedMultiplier 0.25→1.0（原速）/0.05（很慢），它只是乘数。想让待机停顿更长：同步加 WaitMin/WaitMax（保持 Min≤Max）。想加俯仰扫视：设置 UseCustomVerticalAngles=True 并加 VerticalAngleMin/VerticalAngleMax（度），例如 1 与 25（受炮塔俯仰限位夹紧）；只写 Min/Max 不设 flag 不生效。\n【给原本没有 idle manager 的炮塔加】1874 座双轴炮塔里 165 座未填 UnitIdleManagerDescriptor（91.2% 有）。做法：克隆 #59092 为 M′ → 把该炮塔的 UnitIdleManagerDescriptor 设为 M′ → 按上面调值。不要拿别的类（DCA/ArtillerieAutoMoteur）的字段来填本类。\n【社区先例】rd_mod 的 WSD 源码把本类对象直接内联在炮塔描述符里：`UnitIdleManagerDescriptor : t09 = @object_142 TUnitIdleManagerWatchForwardDescriptor toplevel ( Spread : t05 = 80.0; WaitMinInSeconds : t05 = 1.0; WaitMaxInSeconds : t05 = 4.0; TurretRotationSpeedMultiplier : t05 = 0.25 )`，同车第二座炮塔用 `&object_142` 共享它（XJU9_ZTZ_99A_CHI.unit.wsd L752–759、L780；Type_85_III_CHI.unit.wsd L763–770、L791；XJU9_ZTQ15_CHI.unit.wsd L763–770、L791 同样）。这是“克隆模板值、多塔共享”的安全写法。\n【不要做的事】不要就地改 #59092/#59363（共享 702/201 单位）；不要把本类字段当弧度；不要指望只填 VerticalAngle* 就生效；不要往本类加未声明属性（NDF 严格 schema）；不要把它当状态机/侦察模块。",
+  "key_fields": [
+    {
+      "name": "Spread",
+      "type": "Float32",
+      "meaning": "待机环视的水平扇形“总张角”，单位=度（不是弧度、不是半角）。0xDAEDD0 的代码：yaw = AngleRotationBase + (2U−1) × 0.5 × min(Spread×π/180, AngleRotationMax)。也就是先在基准方位两侧 ±Spread/2 内随机取一个水平目标角，再由炮塔自身的最大水平射界 AngleRotationMax（rad）截断。Spread 不是命中散布，也不是 TTurretTwoAxisDescriptor.AngleDispersion（炮口散布）。",
+      "typical": "3/3 全填：80.0（#59092；1010 座/702 单位，主力）；180.0（#59363；281 座/201 单位，侦察车占绝大多数）；79.0（#114670；0 引用）。没有其它取值。对应 T-34（#59092，80）= ±40°，#59363（180）= ±90°（以 AngleRotationBase 为中心）。",
+      "edit_tip": "写“度”：80→±40°、180→±90°；不要照 TTurretTwoAxisDescriptor 的弧度习惯写成 1.57（那会被当成 1.57°，环视几乎不可见）。有效半角 = 0.5×min(Spread°, AngleRotationMax°)，所以改宽前先看目标炮塔 AngleRotationMax：15° 的炮塔即使 Spread=180 也只有 ±7.5°；360° 炮塔才能扫满 ±90°。想窄扫写 40（±20°）；想完全不动可试 0 或删除 UnitIdleManagerDescriptor 引用（0 的情况未实测）。原点始终是炮塔的 AngleRotationBase（0=车体正前，rad；1010 座 #59092 参考塔里 44 座写了非零 Base、281 座 #59363 里 2 座写了），不是当前炮管朝向。"
+    },
+    {
+      "name": "WaitMinInSeconds",
+      "type": "Float32",
+      "meaning": "待机随机等待时长下限（秒）。0xDB6F10 读 [this+0x10]/[this+0x14] 后：wait = WaitMin + (WaitMax−WaitMin) × U（U 来自随机数助手 0xBB58C0，推测 [0,1) 均匀），把 wait 交给 0xD949E0（写入一个状态字的 2 与 +0xc 的浮点等待时长）。是“待机动作之间的停留时长”，不是瞄准时间、不是射速。",
+      "typical": "3/3 全填：1.0（#59092、#114670）、2.0（#59363）。与 WaitMax 配对：80 派是 1–4 s，侦察 180 派是 2–4 s，孤例 #114670 是 1–1 s（固定 1 秒）。",
+      "edit_tip": "单位是秒，Float32，可写 0.5 等小数。必须 ≤ WaitMax：0xDB6F10 对两端没有夹紧代码，Min>Max 会得负区间/异常，别写。Min=Max 就是固定节拍（#114670 为 1/1）。想让待机更“急躁”就把两个都调小；调大则转向间隔拉长、看起来更迟钝。等待是随机的，验证要跑足够久并记录多个周期。"
+    },
+    {
+      "name": "WaitMaxInSeconds",
+      "type": "Float32",
+      "meaning": "待机随机等待时长上限（秒）；与 WaitMinInSeconds 成对定义 U∈[0,1) 的线性区间 [Min,Max]。代码在 0xDB6F10（0xDB6FB6 附近）先算差、乘 U、加 Min，再调用 0xD949E0。",
+      "typical": "3/3 全填：4.0（#59092、#59363）、1.0（#114670）。所以常见每组停顿的期望是 (Min+Max)/2 = 2.5 s（80 派）、3 s（180 派）、1 s（孤例）。",
+      "edit_tip": "与 WaitMin 成对改，保持 ≥ Min。写 4.0 的意思是最多停 4 s；如果只改这一项而不改 Min 会改变平均值/方差，可能让动作忽快忽慢。别把单位当毫秒：数据中的 1..4 是秒（字段名即 InSeconds，且实测节奏 1–4 s 与值一致——静态+命名，未实机计时）。"
+    },
+    {
+      "name": "TurretRotationSpeedMultiplier",
+      "type": "Float32",
+      "meaning": "待机环视的炮塔转速倍率（倍；1.0=正常，0.25=四分之一）。基类 TUnitIdleManagerDescriptor 的同名虚函数 0xC9FB70 返回 1.0；TUnitIdleManagerWatchForwardDescriptor 在 vtable 槽 +0x28 覆盖为 0x6DAC90：fld dword ptr [ecx+0x18]（直接返回本字段）。DCA 的 vtable 也复用同一 0x6DAC90。它只作用于待机运动；不是 TTurretTwoAxisDescriptor.VitesseRotation 本身（战斗转速，rad/s），也不是 TCriticalEffect_ReduceRotation 的暴击减速。",
+      "typical": "3/3 全填 0.25（全是 0.25，没有 1.0 等其它值）。T-34 主塔 VitesseRotation=0.523599 rad/s=30°/s、副塔 150°/s；若按倍率估算，待机时主塔约 7.5°/s、副塔约 37.5°/s（待实测）。",
+      "edit_tip": "这是倍率不是角速度：0.25 表示“按炮塔本来转速的 1/4”；写 1.0 恢复原速；0.05 会非常慢。未在代码里追到“乘法”的调用点（getter 已证实），实际是乘在水平/俯仰哪一项、是否同时影响加减速，需 WF-T3 验证。不要改 TTurretTwoAxisDescriptor.VitesseRotation 来调待机转速；那个同时影响战斗瞄准。"
+    },
+    {
+      "name": "UseCustomVerticalAngles",
+      "type": "Bool",
+      "meaning": "是否启用以 VerticalAngleMin/VerticalAngleMax 为上下界的待机俯仰扫视。0xDAEDD0 在 0xDAEE79 读 byte [this+0x24]（true 时进入 0xDAEE89 分支）；false/缺省时俯仰上下界都取 0xDAFF80 的返回值（=运行时 +0x200，由 TTurretTwoAxisDescriptor.AngleRotationBasePitch 初始化）→ 俯仰固定在基准俯仰（通常 0°），不上下扫。",
+      "typical": "1/3 填 True（仅 #114670）；#59092/#59363 未写（0xDAE840 构造器把 byte [this+0x24] 清 0 → 默认 False）。因此原版 1291 座在用的 WatchForward 炮塔都没有俯仰扫视。",
+      "edit_tip": "想加俯仰扫视：复制 #114670 的 3 个字段，或 cloned #59092 上补 UseCustomVerticalAngles=True + VerticalAngleMin/Max。只写 VerticalAngleMin/Max 而不把 flag 设为 True 不会生效（flag 为假时这条分支不读它们）。典型值不要随意开：多数炮塔的待机只为水平环视，打开会改变炮管静止姿态。"
+    },
+    {
+      "name": "VerticalAngleMin",
+      "type": "Float32",
+      "meaning": "自定义待机俯仰下限（度；绝对仰角，0=水平，负=俯角）。仅当 UseCustomVerticalAngles=True 时生效；0xDAEDD0 读 [this+0x1c]，乘 π/180，再夹到炮塔的 AngleRotationMinPitch..AngleRotationMaxPitch（0xDB00C0/0xDB0020 返回的值，运行时取自 +0x1f8/+0x1fc，初值来自 descriptor +0x58/+0x60、+0x5c）。",
+      "typical": "1/3 填：1.0（仅 #114670）。#59092/#59363 未写（构造器清 0）。#114670 的区间 = 1°..25°，正好在 T-34 类炮塔 -10°..25° 俯仰范围内。",
+      "edit_tip": "写度，不是弧度。要与 VerticalAngleMax 成对、Min≤Max。超出炮塔 AngleRotationMinPitch..MaxPitch 会被代码夹回（如写 −30 会被夹到炮塔最小俯角）。如果只要仰角上扫，可把 Min 写 0 或 1；负值表示压炮口向下。不要把它当成绝对世界仰角——它相对车体/炮塔的俯仰基准，和 AngleRotationBasePitch 属于同一套炮塔角度体系。"
+    },
+    {
+      "name": "VerticalAngleMax",
+      "type": "Float32",
+      "meaning": "自定义待机俯仰上限（度；绝对仰角）。仅当 UseCustomVerticalAngles=True 时生效；0xDAEDD0 读 [this+0x20]，乘 π/180，再夹到炮塔 AngleRotationMinPitch..AngleRotationMaxPitch。同名字段也存在于 TUnitIdleManagerDCADescriptor（#59048 的 10.0），但那是另一个 NDF 类/另一组属性 id（1082），不是本类。",
+      "typical": "1/3 填：25.0（仅 #114670）。这是 3 个本类实例里唯一填了此字段的；常见值 10.0 属于 DCA 类，不要混。",
+      "edit_tip": "与 VerticalAngleMin 成对写，Min≤Max。T-34 85M 的 AngleRotationMaxPitch=25°（0.436332 rad），#114670 的 Max=25 刚好顶格；若炮塔 MaxPitch 是 45°，写 25 只扫到 25°，写 60 会被夹到 45°。必须同时 UseCustomVerticalAngles=True 才会被读取。"
+    }
+  ],
+  "instances": [
+    {
+      "id": 59092,
+      "props": {
+        "Spread": 80.0,
+        "WaitMinInSeconds": 1.0,
+        "WaitMaxInSeconds": 4.0,
+        "TurretRotationSpeedMultiplier": 0.25
+      },
+      "missing_props": [
+        "UseCustomVerticalAngles",
+        "VerticalAngleMin",
+        "VerticalAngleMax"
+      ],
+      "incoming_refs": 1010,
+      "source_class": "TTurretTwoAxisDescriptor",
+      "source_field": "UnitIdleManagerDescriptor",
+      "managers": 702,
+      "units": 702,
+      "countries": 23,
+      "sample_units": [
+        "Unit_T34_85M",
+        "Unit_AH64_Apache",
+        "Unit_M1A1HA_Abrams_US"
+      ],
+      "note": "主力款。T-34 85M 两座炮塔（#53659/#53660）都指向它；1010 座塔分布于 702 个单位（每单位恰一个带它的 WeaponManager）。"
+    },
+    {
+      "id": 59363,
+      "props": {
+        "Spread": 180.0,
+        "WaitMinInSeconds": 2.0,
+        "WaitMaxInSeconds": 4.0,
+        "TurretRotationSpeedMultiplier": 0.25
+      },
+      "missing_props": [
+        "UseCustomVerticalAngles",
+        "VerticalAngleMin",
+        "VerticalAngleMax"
+      ],
+      "incoming_refs": 281,
+      "source_class": "TTurretTwoAxisDescriptor",
+      "source_field": "UnitIdleManagerDescriptor",
+      "managers": 201,
+      "units": 201,
+      "countries": 23,
+      "sample_units": [
+        "Unit_AMX13_FL12_NL",
+        "Unit_BRDM2",
+        "Unit_AMX_10_RC",
+        "Unit_ASLAV25_ANZ",
+        "Unit_AufkPz_BRM1"
+      ],
+      "note": "宽扫款：180°→±90°（以 AngleRotationBase 为中心）。201 个单位中 126/134 个有 TypeUnitValue 的属侦察类（装甲侦察 104、侦察 20、装甲侦察原型 2）；另有指挥车 4、APC 3、坦歼原型 1，67 个无 TypeUnitValue。"
+    },
+    {
+      "id": 114670,
+      "props": {
+        "Spread": 79.0,
+        "WaitMinInSeconds": 1.0,
+        "WaitMaxInSeconds": 1.0,
+        "TurretRotationSpeedMultiplier": 0.25,
+        "UseCustomVerticalAngles": true,
+        "VerticalAngleMin": 1.0,
+        "VerticalAngleMax": 25.0
+      },
+      "missing_props": [],
+      "incoming_refs": 0,
+      "source_class": null,
+      "source_field": null,
+      "managers": 0,
+      "units": 0,
+      "countries": 0,
+      "sample_units": [],
+      "note": "孤立对象：全库 0 条 ObjectReference 指向它。唯一同时填了 UseCustomVerticalAngles/VerticalAngleMin/Max 的实例，且数值是 79 / 1–1 / 1–25（不是 80）。其 id 夹在 TResourceMultiMaterialMesh 区间中（114660–114669、114671–114680 都是该资源类），不像早期成组的 idle 管理器（59014/59048/59092/59363）。"
+    }
+  ],
+  "distribution": {
+    "objects": 3,
+    "declared_props": 7,
+    "fill_counts": {
+      "Spread": 3,
+      "WaitMinInSeconds": 3,
+      "WaitMaxInSeconds": 3,
+      "TurretRotationSpeedMultiplier": 3,
+      "UseCustomVerticalAngles": 1,
+      "VerticalAngleMin": 1,
+      "VerticalAngleMax": 1
+    },
+    "fill_fraction": {
+      "Spread": 1.0,
+      "WaitMinInSeconds": 1.0,
+      "WaitMaxInSeconds": 1.0,
+      "TurretRotationSpeedMultiplier": 1.0,
+      "UseCustomVerticalAngles": 0.333,
+      "VerticalAngleMin": 0.333,
+      "VerticalAngleMax": 0.333
+    },
+    "value_histograms": {
+      "Spread": {
+        "80.0": 1,
+        "180.0": 1,
+        "79.0": 1
+      },
+      "WaitMinInSeconds": {
+        "1.0": 2,
+        "2.0": 1
+      },
+      "WaitMaxInSeconds": {
+        "4.0": 2,
+        "1.0": 1
+      },
+      "TurretRotationSpeedMultiplier": {
+        "0.25": 3
+      },
+      "UseCustomVerticalAngles": {
+        "True": 1,
+        "(absent)": 2
+      },
+      "VerticalAngleMin": {
+        "1.0": 1
+      },
+      "VerticalAngleMax": {
+        "25.0": 1
+      }
+    },
+    "in_edges": {
+      "total": 1291,
+      "by_target": {
+        "59092": 1010,
+        "59363": 281,
+        "114670": 0
+      },
+      "all_from": "TTurretTwoAxisDescriptor.UnitIdleManagerDescriptor"
+    },
+    "coverage": {
+      "ttwoaxis_total": 1874,
+      "watchforward_turrets": 1291,
+      "watchforward_turrets_share": 0.689,
+      "units_total": 2204,
+      "watchforward_units": 903,
+      "watchforward_units_share": 0.41,
+      "units_with_any_idle_manager": 1232,
+      "units_mixing_watchforward_variants": 0,
+      "units_with_some_2axis_turret_missing_idle": 0
+    },
+    "angle_rotation_max_deg_of_referring_turrets": {
+      "59092": {
+        "360": 880,
+        "220": 63,
+        "80": 34,
+        "15": 19,
+        "180": 4,
+        "90": 3,
+        "5": 2,
+        "45": 2,
+        "120": 2,
+        "30": 1
+      },
+      "59363": {
+        "360": 264,
+        "180": 13,
+        "200": 2,
+        "15": 1,
+        "120": 1
+      },
+      "114670": {}
+    },
+    "angle_rotation_base_present": {
+      "59092": "44/1010 (966 absent; 37=+90°, 3=−180°, ...)",
+      "59363": "2/281 (279 absent; +90°, 270°)"
+    },
+    "country_counts": {
+      "59092": {
+        "total_countries": 23,
+        "top": {
+          "URSS": 84,
+          "US": 62,
+          "TCH": 35,
+          "POL": 34,
+          "NK": 34,
+          "RDA": 34,
+          "ISR": 32,
+          "CHI": 32,
+          "RFA": 31,
+          "YUG": 28,
+          "ROK": 27,
+          "UK": 26,
+          "ITA": 26,
+          "FR": 25,
+          "SA": 24,
+          "ANZ": 24,
+          "CAN": 24,
+          "FIN": 23,
+          "HOL": 23,
+          "SWE": 21,
+          "JAP": 20,
+          "NOR": 19,
+          "DAN": 14
+        }
+      },
+      "59363": {
+        "total_countries": 23,
+        "top": {
+          "US": 16,
+          "URSS": 15,
+          "RDA": 12,
+          "TCH": 11,
+          "HOL": 11,
+          "ITA": 10,
+          "UK": 10,
+          "FIN": 9,
+          "YUG": 9,
+          "POL": 9,
+          "RFA": 9,
+          "SA": 8,
+          "NK": 8,
+          "ANZ": 8,
+          "FR": 8,
+          "ISR": 7,
+          "CAN": 7,
+          "DAN": 7,
+          "CHI": 6,
+          "JAP": 6,
+          "ROK": 6,
+          "SWE": 5,
+          "NOR": 4
+        }
+      }
+    },
+    "role_profile_typeunit_value": {
+      "59363": {
+        "units_with_value": 134,
+        "units_without_value": 67,
+        "7 Armored recon": 104,
+        "8 recon": 20,
+        "9 Armored recon Prototype": 2,
+        "14 Command Vehicle": 4,
+        "10 APC": 3,
+        "6 Tank Destroyer Prototype": 1
+      },
+      "59092": {
+        "units_with_value": 604,
+        "units_without_value": 98,
+        "top": {
+          "2 Main Battle Tank": 197,
+          "10 Armored Personnel Carrier": 89,
+          "12 Tank Destroyer": 89,
+          "33 Transport Helicopter": 54,
+          "25 Fire Support Vehicle": 38,
+          "16 Anti-Tank Team": 37,
+          "27 Gunship Helicopter": 33,
+          "4 Cavalry Tank": 27,
+          "24 Flamethrower Vehicle": 9,
+          "3 Main Battle Tank Prototype": 7,
+          "29 Anti-aircraft Helicopter": 6,
+          "6 Tank Destroyer Prototype": 5,
+          "35 Command Helicopter": 4,
+          "7 Armored recon": 2,
+          "8 recon": 1,
+          "30 ATGM / AA Helicopter": 2,
+          "31 ATGM Helicopter": 2,
+          "32 Recon Helicopter": 2
+        }
+      }
+    },
+    "reading": "59363 是侦察/装甲侦察专用款（126/134 有 TypeUnitValue 的为侦察类，占 94%）；59092 是全域通用款（702 个单位覆盖 23 国、几乎所有兵种：MBT/APC/坦歼/武装与运输直升机…）。全库没有任何单位同时使用 #59092 与 #59363；有 ≥1 个带 UnitIdleManagerDescriptor 的双轴炮塔的单位里，所有这类炮塔的指向完全一致（0 个混合/部分覆盖样本）→ 这是单位级统一配置而非逐炮塔微调。"
+  },
+  "relations": {
+    "references": [
+      "无出边：7 个声明属性全是 Float32/Bool 标量（无 ObjectReference/List），所以本类对象页没有子模块可点。"
+    ],
+    "referenced_by": [
+      "TTurretTwoAxisDescriptor.UnitIdleManagerDescriptor（ObjectReference）— 全库共 1,291 条，全部来自该字段：-> #59092 1,010 条；-> #59363 281 条；-> #114670 0 条。对 126,019 个对象的全部属性递归扫描，没有其它类/字段引用这 3 个 id。"
+    ],
+    "in_t34": "Unit_T34_85M #19914 → Modules['WeaponManager'] 的 TModuleSelector #28612 → Default #41579 TWeaponManagerModuleDescriptor → TurretDescriptorList[0] #53659 与 [1] #53660（两座 TTurretTwoAxisDescriptor）→ 两座的 UnitIdleManagerDescriptor 都是 #59092（同一个共享对象）。",
+    "runtime_class_hierarchy": "MSVC RTTI（WarGame3.exe.orig）：TUnitIdleManagerWatchForwardDescriptor 的直接基类是 TUnitIdleManagerDescriptor（该抽象基类没有 NDF 类/实例）；TUnitIdleManagerDCADescriptor 的直接基类是 TUnitIdleManagerWatchForwardDescriptor（它是唯一继承本类的类）；TUnitIdleManagerArtillerieAutoMoteurDescriptor 直接继承 TUnitIdleManagerDescriptor。NDF 数据层没有继承声明，DCA 有自己独立的 5 个属性 id（1078–1082），本类是 1097–1100/1631–1633。",
+    "sibling_classes": [
+      "TUnitIdleManagerDCADescriptor：#59048，1 个对象，5 个属性（Spread=180、WaitMin=2、WaitMax=4、TurretRotationSpeedMultiplier=0.5、VerticalAngleMax=10），167 座/157 单位。运行期是 WatchForward 的子类（同一 0x28 字节布局，ctor 也清 7 个槽位），但 NDF 只列 5 个属性。",
+      "TUnitIdleManagerArtillerieAutoMoteurDescriptor：#59014，1 个对象，0 个属性，251 座/172 单位。直接继承基类，行为大概全硬编码（未研究）。",
+      "TUnitIdleManagerDescriptor：只有 RTTI（TD 0x1F00FF8，TD 名 .?AVTUnitIdleManagerDescriptor@IA@Eugen@@，vtable 0x19CD8D4 / 12 槽），NDF 里没有这个类的对象。"
+    ]
+  },
+  "sharing": {
+    "is_shared": true,
+    "detail": "#59092 被 1,010 座炮塔 / 702 个单位共享；#59363 被 281 座 / 201 个单位共享。同单位的多座炮塔通常共用一个（T-34 的 #53659、#53660 都是 #59092；#59092 参考塔的 TagIndex 分布 1:693、2:289、3:28，说明多塔共用）。3 个对象是全局唯一实例，没有 per-unit 副本。",
+    "edit_advice": "就地改 #59092 会一次改动 702 个单位 / 1,010 座炮塔（含 T-34 两座）；改 #59363 影响 201 单位。要只改一辆车：克隆 UnitIdleManagerDescriptor 对象（7 个标量属性、无子对象，是叶子）→ 改新对象字段 → 把目标 TTurretTwoAxisDescriptor.UnitIdleManagerDescriptor 指到新对象。若该单位有多个待机炮塔而你想统一行为，让它们都指向同一克隆。克隆单位本身不会克隆共享的 manager（仍然指向原对象）。",
+    "unit_level_pattern": "903 个 WatchForward 单位中，每个单位全部带 idle 的双轴炮塔都共用同一个 manager；0 个单位混用 #59092/#59363，0 个单位出现“有的炮塔有 idle、有的没有”。"
+  },
+  "exe_evidence": [
+    "字符串/类块：WarGame3.exe.orig 0x15CD108 (VA 0x19CDD08) = 'TUnitIdleManagerWatchForwardDescriptor'；其后 0x19CDD30..0x19CDDA4 是本类字段名 'WaitMinInSeconds'、'WaitMaxInSeconds'、'TurretRotationSpeedMultiplier'、'UseCustomVerticalAngles'、'VerticalAngleMin'、'VerticalAngleMax'（Spread 复用别处已有串 0x19B10F4）。同一 rdata 块还依次有 TUnitIdleManagerDCADescriptor (0x19CDDB8)、TUnitIdleManagerArtillerieAutoMoteurDescriptor (0x19CDDD8)。",
+    "类注册：函数 0xDA2EE0（引用类名 0x19CDD08）以父类 global [0x205092C]（TUnitIdleManagerDescriptor）创建本类描述符，结果存 global 0x2050930；对象大小 0x28（40 B）；构造器 0xDAE840。父类注册在 0xDA2E30；DCA 在 0xDA2D80 以 [0x2050930] 为父类（→ DCA 继承 WatchForward），Artillerie 在 0xDA2CE0 以 [0x205092c] 为父类。",
+    "字段注册：函数 0xDB06D0（挂到 [0x2050930]）。逐字段（[factory, offset, name]）：Spread +0x0c / WaitMinInSeconds +0x10 / WaitMaxInSeconds +0x14 / TurretRotationSpeedMultiplier +0x18 / UseCustomVerticalAngles (Bool 1 字节) +0x24 / VerticalAngleMin +0x1c / VerticalAngleMax +0x20。用 0x544860 建 float 属性、0x545460 建 bool 属性。ctor 0xDAE840 将 +0x0c..+0x20 的 6 个 dword 与 byte +0x24 全部清 0。",
+    "RTTI：TD 0x1F01084（.?AVTUnitIdleManagerWatchForwardDescriptor@IA@Eugen@@），COL 0x1BD0708，vtable 0x19CD908（14 槽）。基类 TD 0x1F00FF8 / COL 0x1BD05B0 / vtable 0x19CD8D4；DCA TD 0x1F01110 / COL 0x1BD07D0 / vtable 0x19CD978；Artillerie TD 0x1F010C8 / COL 0x1BD076C / vtable 0x19CD944。解析 CHD 得到 WatchForward 基链含 TUnitIdleManagerDescriptor，DCA 基链含 TUnitIdleManagerWatchForwardDescriptor（8→9 项）。",
+    "待机角函数：vtable 槽 +0x30（索引 12）= 0xDAEDD0。0xDAEDE5 读 Spread [this+0x0c] × [0x1964F04]=0.017453292（π/180）；0xDAEDF2 取 TTurretTwoAxisDescriptor 的 +0x50（AngleRotationMax，注册见 0xDB05B0）；0xDAEDFC min；0xDAEE20 ×[0x194A07C]=0.5；0xDAEE14 调 0xBB58C0 取 U；0xDAEE35 计算 U×2−1；0xDAEE49 加基准 yaw（基准来自 vtable 槽 0x44 → 0xD9F730：fld [desc+0x54] = AngleRotationBase）；写 out1=[ebp+0x10]。",
+    "俯仰：0xDAEE5E 调 0xDB0020 得 V2（取 turret+0x1fc，由 desc+0x5c AngleRotationMaxPitch 初始化，0xDABBAC）；0xDAEE69/0xDAEE74 调两次 0xDAFF80 得 P1/P2（取 turret+0x200，由 desc+0x60 AngleRotationBasePitch 初始化，0xDABBB4）；0xDAEE79 判 [this+0x24]；true 时 0xDAEE89 读 [this+0x1c]（VerticalAngleMin）×π/180、0xDAEE9C 夹到最小俯仰、0xDAEEBD 读 [this+0x20]（VerticalAngleMax）×π/180、0xDAEED1 夹到最大俯仰 → 区间 [lo,hi]；false 时 lo=hi=P1；0xDAEEFA 再取随机、0xDAEF05..0xDAEF28 得 lo+U×(hi−lo)，0xDAEF32..0xDAEF3D 再夹到 [V1,V2]；写 out2=[ebp+0x14]。",
+    "等待：vtable 槽 +0x2C（索引 11）= 0xDB6F10。0xDB6FB6 读 [this+0x10]（WaitMin）与 [this+0x14]（WaitMax），0xDB6FD2 调 0xBB58C0 随机；差×U+Min 后进 0xD949E0（写 [ecx]=2，[ecx+0xc]=等待秒）。同函数 type=1 分支在 0xDB7039 经 vtable+0x30 调 0xDAEDD0，再调 0xD93B60 写 [ecx]=3、[ecx+4]/[ecx+8]=两个角度。",
+    "转速倍率：vtable 槽 +0x28（索引 10）= 0x6DAC90，只有 `fld dword ptr [ecx+0x18]; ret`，直接回字段。基类同名槽 = 0xC9FB70 只有 `fld1; ret`（1.0）。DCA vtable 的该槽也=0x6DAC90（继承此行为）。",
+    "TurretTwoAxis 运行时：TTurretTwoAxis vtable 0x19CD834（27 槽），TUnitIdleManager 运行时 vtable 0x19CD814（7 槽）；TTurretTwoAxis 对象 +0x2A0 处内嵌 TUnitIdleManager 子对象（析构 0xD9DE70 写 [esi+0x2a0]=0x19CD814）。初始化/刷新函数 0xDABB60 把 desc+0x58→[this+0x1F8]（读 0xDABB97，写 0xDABB9F）、desc+0x5c→[this+0x1FC]（读 0xDABBA7，写 0xDABBAC）、desc+0x60→[this+0x200]（读 0xDABBB4，写 0xDABBB9）、desc+0x64 UnitIdleManagerDescriptor→[this+0x2A4]（读 0xDABCB0，写 0xDABCB3）。",
+    "TTurretTwoAxisDescriptor 字段偏移（由 0xDB04FD 起的注册函数）：VitesseRotation +0x48、AngleRotationMax +0x50、AngleRotationBase +0x54、AngleRotationMinPitch +0x58、AngleRotationMaxPitch +0x5c、AngleRotationBasePitch +0x60、UnitIdleManagerDescriptor +0x64（对象大小 0x68）。",
+    "以上为读取 data/orig/WarGame3.exe.orig（30,103,040 B；SHA-256 FE70E785B8961A4F579F49111D3F319863ACE0170395471C984591B50482ECDE）的静态分析；没有运行游戏。0xBB58C0 随机助手的输出范围未细读（按调用形态推测 [0,1)）。"
+  ],
+  "pitfalls": [
+    "共享不可就地改：#59092 → 1010 座塔/702 单位；#59363 → 281 座/201 单位。T-34 的主、副塔都指 #59092。改一个值影响 702 辆车的待机姿态。先 clone manager 再换引用；克隆单位本身不会克隆它（仍共享原对象）。",
+    "Spread 单位是度，而且是“总角”不是半角、不是弧度：代码先 Spread×π/180，再 min(Spread_rad, AngleRotationMax)，再 ×0.5 作为 ±半径。80 ⇒ ±40°，180 ⇒ ±90°。别套 TTurretTwoAxisDescriptor 的 AngleRotationMax（rad）写法：1.57 只会是 1.57°。",
+    "Spread 会被炮塔的 AngleRotationMax 截断：有效半角 = 0.5×min(Spread°, AngleRotationMax°)。在 1010 座 #59092 参考塔里有 34 座弧=80°、19 座=15°、63 座=220° 等（360°=880）；180° 的 #59363 参考塔也有 13 座=180°、2 座=200°、1 座=15°。给窄弧炮塔写 180 不会真的转 ±90°，只会转满它的弧。",
+    "待机扫视的中心是 AngleRotationBase（0=车体正前），不是“当前炮管朝向”，也不是整机朝向：0xD9F730 读 TTurretTwoAxisDescriptor+0x54。未写=0。0x59092 参考塔有 44 座写了非零 Base（37 座 +90°），#59363 有 2 座；不要忽略这些 Base。",
+    "默认没有俯仰扫视：UseCustomVerticalAngles 缺省 False，此时 VerticalAngleMin/Max 根本不读，俯仰固定在 AngleRotationBasePitch（一般 0°）。要扫俯仰必须同时设 UseCustomVerticalAngles=True 和 VerticalAngleMin/Max。3 个原版实例里只有无引用的 #114670 这么做。",
+    "VerticalAngleMin/Max 是“度”，会被夹到炮塔 AngleRotationMinPitch..AngleRotationMaxPitch；最小值 1、最大 25 是 #114670 的取值，不是全局默认。同名 VerticalAngleMax 也出现在 TUnitIdleManagerDCADescriptor（#59048=10）上，属另一个 NDF 类（不同属性 id、DCA 在 RTTI 里是 WatchForward 的子类），别把 #59048 的值当成本类默认。",
+    "TurretRotationSpeedMultiplier=0.25 是“待机转速倍率”，不是 TTurretTwoAxisDescriptor.VitesseRotation，也不是 TCriticalEffect_ReduceRotation 的暴击减速；别把 0.25 写进 VitesseRotation（单位也是 rad/s，会变成 0.25 rad/s 战斗转速）。基类默认值是 1.0（0xC9FB70 fld1）；该 getter 在 0x6DAC90 覆盖。",
+    "WaitMin/WaitMax 的代码没有夹紧：0xDB6F10 直接 WaitMin+(WaitMax−WaitMin)×U；Min>Max 会得到负区间/奇怪时长，务必 Min≤Max。单位是秒，可写 0.5 等小数。",
+    "#114670 是孤儿不是“第 4 个常规模板”：0 条入边，数值 79°/1–1s/1–25° 与 59092 的 80 差 1，且 id 夹在 TResourceMultiMaterialMesh 区间（114660–114669、114671–114680 都是 TResourceMultiMaterialMesh）。很可能后期补丁添加后没接上；不要假定它在游戏里能加载（WF-T6 验证），可以只借它的 3 个字段做模板。",
+    "本类没有 ObjectReference：7 个属性全是标量，所以“子模块”区为空；/unit 里“接引用”只能从 TTurretTwoAxisDescriptor 的 UnitIdleManagerDescriptor 接进来，不能从本类接出。加未声明属性会被 NDF 严格 schema/校验拒绝。",
+    "不要与 TStateEngineModuleDescriptor 的 UnitIdle 状态机、TCriticalEffect_ReduceRotation、TTurretTwoAxisDescriptor.VitesseRotation、TUniteBehaviourDescriptor.IdleLookProba 相混：它们都出现在同一辆车的链/表里，但字段和消费者完全不同。UnitIdle 是状态机初始状态名；IdleLookProba=0.03 是单位行为表的另一参数，不引用本类。",
+    "只有这 3 个实例：全库 0 出边、0 其它类入边、165 座双轴炮塔未填 UnitIdleManagerDescriptor。不要把“有 idle manager 的 1709 座”说成全是本类（1709 包括 DCA 167 + Artillerie 251；本类只有 1291）。",
+    "同单位的一致性：有 idle 的双轴炮塔全部同指一个 manager（0 个混用/部分覆盖）。若你只给一辆车的一座塔换 M′、另一座不换，就会造出原版不存在的混合配置——能否工作未测，最好两座一起指同一个克隆。",
+    "本类 7 属性用两种类型：UseCustomVerticalAngles 是 Bool（1 字节，+0x24），其余 6 个是 Float32（分别 +0x0c/+0x10/+0x14/+0x18/+0x1c/+0x20）；用错类型/漏字段在 NDF 层有校验风险。"
+  ],
+  "evidence": [
+    "数据（全量只读复算，2026-12-22）：data/ndf/everything.ndfbin（1,578,004 B；SHA-256 6B829A65C485346A03117F9074B1772198ACC3FC28195ABE923513B8799DC2C8；126,019 对象 / 375 类 / 1,996 属性）。TUnitIdleManagerWatchForwardDescriptor：3 个对象（#59092/#59363/#114670）、7 个声明属性、无未声明属性；填充：Spread/WaitMin/WaitMax/TurretRotationSpeedMultiplier 各 3/3，UseCustomVerticalAngles/VerticalAngleMin/VerticalAngleMax 各 1/3。",
+    "数据：逐对象取值见 instances/distribution（#59092 Spread 80/WaitMin 1/WaitMax 4/×0.25；#59363 180/2/4/0.25；#114670 79/1/1/0.25 + True/1/25）。",
+    "数据：全库 ObjectReference 递归扫描（所有属性含 List/Map/MapList 内）：到这三个 id 的入边 1,291 条，全部来自 TTurretTwoAxisDescriptor.UnitIdleManagerDescriptor（#59092 1,010；#59363 281；#114670 0）；出边 0；无其它类/字段。",
+    "数据：映射到单位：经 TTurretTwoAxisDescriptor→TWeaponManagerModuleDescriptor→TModuleSelector.Default→TUniteAuSolDescriptor 。#59092 → 702 WM / 702 单位 / 23 国；#59363 → 201 WM / 201 单位 / 23 国；#114670 → 0。903/2,204 单位（41.0%）使用本类；1,291/1,874 双轴炮塔（68.9%）指向本类；有任意 idle 单位的 1,232 个中 903 个用 WatchForward，其余用 DCA/Artillerie。",
+    "数据：没有任何单位同时用 #59092 与 #59363（0）；所有有 ≥1 个带 idle 双轴炮塔的单位里，各炮塔目标相同（0 混合、0 部分覆盖）；903 个 WatchForward 单位均 1 WM。参考塔的 TagIndex 分布（59092：1:693/2:289/3:28；59363：1:201/2:77/3:3）与 Mounted 数（1–4）说明多炮塔车共用同一 manager。",
+    "数据·角色：TypeUnitValue（TTypeUnitModuleDescriptor 附录 C）——#59363 的 201 单位：134 有值，其中 104=7 Armored recon、20=8 recon、2=9 Armored recon Prototype、4=14 Command Vehicle、3=10 APC、1=6 Tank Destroyer Prototype；67 无值。#59092 的 702 单位：604 有值，197=2 MBT、89=10 APC、89=12 Tank Destroyer、54=33 Transport Helicopter、38=25 Fire Support Vehicle、37=16 Anti-Tank Team、33=27 Gunship Helicopter、27=4 Cavalry Tank…（广泛）。",
+    "数据·角度：参考塔 AngleRotationMax（度）——#59092：360°×880、220°×63、80°×34、15°×19、180°×4、90°×3、5°×2、45°×2、120°×2、30°×1；#59363：360°×264、180°×13、200°×2、15°×1、120°×1。AngleRotationBase 有值：“#59092 44/1010（37×+90°、3×−180°、其余各1）”；“#59363 2/281（+90°、270°）”。",
+    "样本链：Unit_T34_85M #19914 →selector #28612 →WM #41579 → 塔 #53659（主，tourelle1，2 挂载）/ #53660（副，tourelle2，1 挂载）→ 两塔都 #59092。Unit_AH64_Apache #20315 → #30954/#43853 → #55740 → #59092（它的另两座是 TTurretUnitDescriptor）。Unit_M1A1HA_Abrams_US #19388 → #25535/#38753 → 3 座塔 #51072–#51074 都 → #59092。",
+    "样本链（#59363）：Unit_AMX13_FL12_NL #18662（HOL）→ #21115/#34655 → #47509/#47510 → #59363；Unit_BRDM2 #18781（URSS）→ #21895/#35394 → #48089 → #59363；Unit_AMX_10_RC #18669（FR）→ #21171/#34710 → #47543/#47544 → #59363；Unit_ASLAV25_ANZ #18706 → #21434/#34950 → #47735/#47736 → #59363；Unit_AufkPz_BRM1 #18732 → #21595/#35099 → #47855 → #59363。",
+    "社区/模组先例：archive/research/rd_mod-src/development/mod/model_sources/ztz99a_chi/source/units/XJU9_ZTZ_99A_CHI.unit.wsd L752–759 内联 TUnitIdleManagerWatchForwardDescriptor（Spread 80.0、WaitMin 1.0、WaitMax 4.0、TurretRotationSpeedMultiplier 0.25），同车第二塔 L780 用 `&object_142` 共享；同类文件的 Type_85_III_CHI / XJU9_ZTQ15_CHI 也是 80/1/4/0.25。",
+    "WGRD Mod Toolkit / rd_mod docs：只在 mounts-loadouts.md 有 TTurretTwoAxisDescriptor 的 AngleRotationMax/AngleRotationBase/VitesseRotation 解释；没有 UnitIdleManager* 的条目（grep Idle/IdleManager/WatchForward/Spread 全仓零命中）。WARNO-DATA Data-Dictionary（后继作）同样没有 UnitIdleManager。web_search 关键词 TUnitIdleManagerWatchForwardDescriptor / UnitIdleManagerDescriptor / TurretRotationSpeedMultiplier / UseCustomVerticalAngles 没有有效社区结果（多为无关命中）。",
+    "EXE（WarGame3.exe.orig，30,103,040 B，SHA-256 FE70E785B8961A4F579F49111D3F319863ACE0170395471C984591B50482ECDE，只读、未运行）：0xDA2EE0 类注册 / 0xDAE840 ctor / 0xDB06D0 字段注册 / vtable 0x19CD908（14 槽）/ 0xDAEDD0 水平+俯仰角公式 / 0xDB6F10 等待公式 / 0x6DAC90 转速倍率 getter / 0xD9F730 AngleRotationBase / 0xDB00C0+0xDB0020+0xDAFF80 俯仰边界与 BasePitch；完整地址与推导见 exe_evidence。",
+    "EXE/RTTI：re_rtti.txt L9143–9174 的 TUnitIdleManagerDescriptor、TUnitIdleManager、TUnitIdleManagerWatchForwardDescriptor、TUnitIdleManagerDCADescriptor、TUnitIdleManagerArtillerieAutoMoteurDescriptor；解析 TD/COL/CHD 验证 WatchForward 基链（8 项）与 DCA 基链（9 项，含 WatchForward）。",
+    "本次未启动游戏、未改 everything.ndfbin；所有新结论里“公式/单位/偏移”来自只读 EXE 反汇编（未实机），因此 tests 全为 not_run。"
+  ],
+  "sources": [
+    "docs/modules/DEEP_PLAN.md §2（深度档案字段标准/验收）",
+    "data/reports/schema_reference.json → TUnitIdleManagerWatchForwardDescriptor（3 objects / 7 props；完整字段值/填充与全量复算一致）",
+    "docs/modules/01-weapons.md §TTurretTwoAxisDescriptor（旧浅层：UnitIdleManagerDescriptor 三型、WatchForward 1291、T-34 #59092）",
+    "docs/modules/deep/TTurretTwoAxisDescriptor.md / .json（父链深档：13 属性、UnitIdleManagerDescriptor 分布、T-34 两塔 #59092、#114670 未引用；本档补充字段语义与 EXE 公式）",
+    "docs/modules/deep/TStateEngineModuleDescriptor.md（边界：UnitIdle 状态机 ≠ 本类）",
+    "docs/UNIT_AUTHORING_GUIDE.md L279（T-34 链：UnitIdleManagerDescriptor → tunitidlemanagerwatchforwarddescriptor_59092）",
+    "docs/UNIT_SCHEMA.md L457（TUnitIdleManagerWatchForwardDescriptor | 3 | 7 | 字段列表）、L539（DCA 类另列）",
+    "docs/NDF_WEAPONS.md §附：炮塔/射界字段（UnitIdleManagerDescriptor 链位置）",
+    "archive/research/WGRD-Mod-Toolkit-src/Mod-SDK-Public/src/content/docs/parameters/mounts-loadouts.md §Turret gameplay limits / §Cosmetic rotation（AngleRotationMax/AngleRotationBase/VitesseRotation 的社区解释；无 UnitIdleManager 条目）",
+    "archive/research/WGRD-Mod-Toolkit-src/.../parameters/movement-sensors.md（通读；无 idle 条目）",
+    "archive/research/rd_mod-src/development/mod/model_sources/ztz99a_chi/source/units/XJU9_ZTZ_99A_CHI.unit.wsd L752–759、L780（内联 WatchForward 80/1/4/0.25 + &object_142 共享）；Type_85_III_CHI.unit.wsd L763–770/L791；XJU9_ZTQ15_CHI.unit.wsd L763–770/L791",
+    "archive/shelved/reverse_engineering/re_rtti.txt L9143–9174（TUnitIdleManager* RTTI）；data/orig/WarGame3.exe.orig 只读（见 exe_evidence）",
+    "web: https://github.com/dreamfarer/WARNO-DATA/wiki/Data-Dictionary （读过；无 UnitIdleManager/IdleManager 字段）；web_search `TUnitIdleManagerWatchForwardDescriptor`、`UnitIdleManagerDescriptor`、`TurretRotationSpeedMultiplier`、`UseCustomVerticalAngles` 无有效社区字段说明（查过）"
+  ],
+  "tests": [
+    {
+      "id": "WF-T1 (P0) spread-total-degrees",
+      "status": "not_run",
+      "what": "验证 Spread 是度、总张角、绕 AngleRotationBase 中心。克隆 Unit_T34_85M 及炮塔链；克隆 #59092 → M′（其它字段不变）；四臂 A=Spread 80（原样）、B=40、C=160、D=360（挂到主炮塔 #53659 的副本；保持 AngleRotationMax=2π）。在无敌人的开阔图，停下、停火、不要给攻击指令，待机≥60 s，俯视录屏/定时截图，量炮塔左右极限相对车体正前（或 AngleRotationBase）的角度。可另加 E=同 M′ 但挂到受限 15° 的炮塔，验证 clamp。",
+      "result": "未执行。预期 A ±40°、B ±20°、C ±80°、D ±180°（=Spread/2）；若 A 实测 ±80° 则说明是半角语义，与 0xDAEDD0 的 ×0.5 反汇编不符，需复核。也应观察到方向随机、往复；E 只会在 ±7.5° 内（受 AngleRotationMax 限制）。"
+    },
+    {
+      "id": "WF-T2 (P0) wait-dwell-seconds",
+      "status": "not_run",
+      "what": "验证 WaitMin/WaitMax 是“每次选向后的随机停留时长（秒）”。克隆 #59092→M′；A=1/4（原样）、B=1/1、C=0.5/2、D=5/5。T-34 炮塔待机录屏≥90 s，从“开始转动/停稳”切换时刻取多个间隔，统计分布。",
+      "result": "未执行。预期每个方位停 [Min,Max] 内的均匀随机秒数后转向下一随机方位（B 固定 1 s，D 固定 5 s，C 0.5–2 s，A 1–4 s，期望 2.5 s）；转动本身占用的时间另计。若固定为某个其它值或与转动重叠，记录实际时序并修正。"
+    },
+    {
+      "id": "WF-T3 (P1) speed-multiplier",
+      "status": "not_run",
+      "what": "验证 TurretRotationSpeedMultiplier 作用于待机转速且不碰战斗转速。克隆 #59092→M′；A=0.25（原样）、B=1.0、C=0.05，挂 T-34 主塔（VitesseRotation=0.523599 rad/s=30°/s）副本；可用同车两塔分别挂不同 M′。分别测待机转向的角速度/总转向耗时；再给攻击指令观察瞄准转向速度。",
+      "result": "未执行。预期待机角速度≈30°/s×倍率（0.25→7.5°/s、1.0→30°/s、0.05→1.5°/s）；战斗瞄准仍为 30°/s，不受影响。若倍率也影响俯仰或加减速，记录。"
+    },
+    {
+      "id": "WF-T4 (P1) custom-vertical-angles",
+      "status": "not_run",
+      "what": "验证 UseCustomVerticalAngles/VerticalAngleMin/Max 的俯仰扫视与夹紧。克隆 #59092→M′ 并补 3 字段；挂 T-34 85M 主塔副本（MinPitch=−10°、MaxPitch=25°、BasePitch 缺省 0°）。A=不带 flag（只水平）；B=flag True/Min 1/Max 25；C=B 但 flag False（Min/Max 仍在）；D=B 但 Min −30/Max 60。侧视录屏量炮管俯仰范围。",
+      "result": "未执行。预期 A 俯仰固定 0°（BasePitch）不扫；B 在 1°..25° 随机上下扫；C 同 A；D 被夹到 −10°..25°。若 A 本来有俯仰或 C 有变化，则 flag/默认值语义需修正。"
+    },
+    {
+      "id": "WF-T5 (P0/P1) delete-repoint-and-is-it-sensor",
+      "status": "not_run",
+      "what": "验证删除/替换 manager 的后果以及它是否只是姿态而非侦察。A=Unit_T34_85M 基线；B=克隆 #53659 炮塔并删掉 UnitIdleManagerDescriptor（或改指 #59014 空 ArtillerieAutoMoteur）；C=改指 #59363 宽扫。三项观察：①无目标静止时炮塔是否不再自转 / 变成宽扫；②下攻击指令，瞄准转速、命中、射速是否与原版一致；③把一辆敌方车辆放在本单位侦察范围内但不在炮塔待机指向的方向，比较首次发现时间（“观察”如有探测效果，时间应随 Spread/炮塔朝向变化）。",
+      "result": "未执行。预期 B 待机不再转（或只回正），C 宽扫；战斗瞄准/命中/转速与原版相同；发现时间只由 Scanner/Visibility 模块决定，与炮塔姿态无关。若发现时间随 Spread 或朝向改变，则“纯姿态”的判断被推翻。"
+    },
+    {
+      "id": "WF-T6 (P1) orphan-114670-usable",
+      "status": "not_run",
+      "what": "验证 0 引用的 #114670 能否直接当 manager 用。把 Unit_T34_85M 主塔副本的 UnitIdleManagerDescriptor 指到 #114670（只读共享，不改它）；静态待机观察是否报错/崩溃，以及是否呈现 ±39.5° 水平、1 s 固定停留、俯仰 1..25°。再 clone #114670 → M′ 并改一值验证可编辑。",
+      "result": "未执行。预期可正常加载（数值有效；类合法）：水平 ±39.5°、每秒换向、俯仰在 1..25°；若加载报错/无动作，说明这是未完成/被淘汰对象，不能当模板使。无论结果如何都记录——能回答“为何有第 3 个 0 引用实例”。"
+    },
+    {
+      "id": "WF-T7 (P2) sharing-and-clone-independence",
+      "status": "not_run",
+      "what": "验证共享与克隆行为。clone #59092→M′，只把 Unit_T34_85M 主塔的引用改为 M′、副塔仍用 #59092；对比两塔的待机 Spread（可见同车混合不同 manager 是否各自生效）。另用观察/日志确认未改的 #59092 及其它 701 个单位行为不变。最后把 M′ 改回 #59092 值确认恢复。",
+      "result": "未执行。预期主塔按 M′ 的新值、副塔仍 ±40°（原 #59092 80°）；其余单位仍原样。#59092 永远不被修改。若同车不同 manager 不生效/被整体覆盖，记录引擎的合并规则。（此实验也补足原版没有的混合样本。）"
+    },
+    {
+      "id": "WF-OFF1 (P1, 离线) clone-roundtrip",
+      "status": "not_run",
+      "what": "用 core/ndf_build.clone_object（或 lead 的统一离线工具）克隆 #59092（新 id）→ 改 Spread 40 → 写回临时 ndfbin 并重解析：确认新对象仍是 TUnitIdleManagerWatchForwardDescriptor 且 7 字段类型/值正确；原 #59092 不变；新增 1 条入边后基线不变；check/pack 不报未声明属性/类型错。再把 7 个字段（含 #114670 的 3 个）全写到一个克隆上测试 roundtrip。",
+      "result": "未执行。预期：clone 字段集合与值一致（无自动补默认值时缺失字段保持缺失）；向类加未声明属性应被校验拒绝；重打包可往返。未启动游戏。"
+    }
+  ],
+  "open_questions": [
+    "随机数助手 0xBB58C0 的分布/范围未细读（按调用形态推测 [0,1) 连续均匀）；若它是别的分布，Spread 端点与待机时长的期望会变。",
+    "待机状态机的完整时序（先转后等还是先等后转、一次循环是否只选一个新目标、会否重复抽到同一方位、类型标签 1/2/3 的确切含义）只从 0xDB6F10/0xD949E0/0xD93B60 的写入推断，未运行验证。",
+    "触发条件：是只在“无目标 + 静止”时运行，还是移动中也运行？什么情况下回正？会不会被选择“Hold Fire”/角色掩蔽等改动？引擎是否还有别的 Idle 概率（TUniteBehaviourDescriptor.IdleLookProba=0.03）参与这个待机环视？需要运行观察/进一步逆向。",
+    "它是纯表现（炮塔朝向）还是会影响实际探测/先发/命中/反应？静态上无任何探测字段被引用、Scanner/Visibility 模块也没有指向本类；目前判“纯姿态”。WF-T5 的发现时间对比可证伪。",
+    "TurretRotationSpeedMultiplier 的乘法消费点没有逐条追到（只证实 getter 被覆盖且基类返回 1.0）；它乘的是不是 TTurretTwoAxisDescriptor.VitesseRotation、是否也影响俯仰/加减速、是否在战斗时也生效，待 WF-T3。",
+    "UseCustomVerticalAngles=False 时两个 VerticalAngleMin/Max 被忽略（静态），但代码里 0xDB00C0/0xDB0020 从运行时 +0x1f8/+0x1fc 的俯仰边界里还减去了 0xd93c10 参数带来的微调——这部分动态量未完全解码，因此“绝对度数=实际俯仰角”只在初始值上确定。",
+    "Spread 取 0、负数、NaN 或 >AngleRotationMax 时的行为：正数超限被 min 夹住；0 按公式半角=0（应只留基准角）；负数会得负半角（疑似反向/无效），原版无样本，未测。",
+    "WaitMin/WaitMax 取 0、负数、相等或 Min>Max 的行为：代码无夹紧；相等是固定节拍（#114670 的 1/1 应如此），其余未测。",
+    "#114670 为何 0 引用且唯一启用 UseCustomVerticalAngles（79°/1–1/1–25°）：id 夹在 TResourceMultiMaterialMesh 区间，像后期补丁追加的未接线对象；原本属于哪个单位、是否曾使用、是否任何数据层（DLC/其他 ndfbin）还会引用它，未知。",
+    "DCA 在 C++ RTTI 里是 WatchForward 的子类（同 0x28 布局、共用 0x6DAC90 getter；ctor 也清零 7 槽），但 NDF 只列 5 个属性（id 1078–1082，没有 UseCustomVerticalAngles/VerticalAngleMin）；数据层与运行期的这种错位如何对齐、DCA 的 VerticalAngleMax=10 是不是其自身覆盖逻辑在另一偏移处读，尚未深究（超出本类）。",
+    "是否还有一切别的东西引用本类对象而 ObjectReference 扫描看不到（如按字符串名、按 id 的脚本/场景/其它数据层）？本档只扫了 everything.ndfbin（及其对象引用）；未扫 DLC/其他 ndfbin。"
+  ],
+  "dossier_author": "deep-watchforward",
+  "updated": "2026-12-22"
+}

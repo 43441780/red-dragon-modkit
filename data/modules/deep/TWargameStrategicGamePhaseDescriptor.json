@@ -1,0 +1,344 @@
+{
+  "class": "TWargameStrategicGamePhaseDescriptor",
+  "title_zh": "战争游戏·战略游戏阶段描述符（Army General 战役动态阶段）",
+  "status": "needs_user",
+  "confidence": "推测",
+  "confidence_note": "数据事实确定：3 个实例、5 个声明属性、3/3/2/1/1 填充、6 条入边、3 条出边、唯一根 #18628、T-34 闭包 0 命中，以及 EXPR 导出名（重算）。运行期语义为 WarGame3.exe.orig 静态反汇编推断：0xC01540 按 GamePhaseType 3/4/5 创建三个 TCampDyn* 运行期类；0xAA5D60 做「总秒数 / 帧数」整数除；0xAA6B10 检查 IsTimerPaused 与帧数。未启动游戏实测，故整体置信度写「推测」、status=needs_test。",
+  "summary": "Wargame 动态战役（社区常称 Army General；内部名 CampDyn）战略层的 3 个阶段描述符，只挂在唯一的 TGamePhaseManagerDescriptor #18628 下：初始化(5) → 发令(3，计时暂停) → 推演(4，48 帧 / 86400 秒) → 回到发令(3)，EXE 按 GamePhaseType 为每个阶段创建对应的 TCampDyn*GamePhase 运行期对象。",
+  "what_it_does": "这是 Wargame 动态战役（社区常称 Army General；内部名 CampDyn）战略层的阶段机描述符，全库只有 3 个：Init #18629 (GamePhaseType=5) → EnvoiOrdre #18630 (3) → Realisation #18631 (4) → EnvoiOrdre #18630… 的循环。#18628 的 InitPhaseType=5 指定从 Init 开始。EXE 的 TWargameStrategicGamePhaseDescriptor::CreatePhase（0xC01540）读描述符 +0x14 的 GamePhaseType：3→new TCampDynEnvoiOrdreGamePhase、4→TCampDynRealisationGamePhase、5→TCampDynInitGamePhase（都 0x18 字节），其它值返回 nullptr；运行期阶段对象由 0xAA0390 保存描述符指针到 [phase+8]。时长：0xAA5D60 把 RealTimeDurationInSeconds 除以 GameTimeDurationInFrames（商存描述符 +0x24、余数存 +0x28）；默认 86400 / 48 = 1800 秒/帧、余数 0，即一回合＝一天＝48 个 30 分钟时间步。计时判定函数 0xAA6B10 读取 [desc+0x18] IsTimerPaused 与 [desc+0x20] GameTimeDurationInFrames：true 时直接返回 false（暂停）；否则比较全局对象 [0x202e924]+0x1C 的计数 ≥ 帧数 → 返回 true。该函数在 TCampDynInitGamePhase 与 TCampDynEnvoiOrdreGamePhase 的 vtable 第 33 槽；TCampDynRealisationGamePhase 的第 33/34 槽换成了 0xC423F0 / 0xC43E20（override），所以推演阶段的实际结束判定另走一条路径（未逆向清）。全图无任何单位/模块引用；根 #18628 自身 0 入边，靠 EXPR 名 $/GFX/Everything/campDynGamePhaseManagerDescriptor 被取到。",
+  "how_to_use": "① 不在 /unit 里：本类不在 data/editor/project.json（0 命中）、不在 core/deep_clone.CLONE_CLASSES、T-34 闭包 295 个对象 0 命中。只能走 NDF 工具/原生表编辑器。② 入口：EXPR 路径 $/GFX/Everything/campDynGamePhaseManagerDescriptor → #18628 TGamePhaseManagerDescriptor（top，0 入边）→ GamePhaseDescriptorList=[#18629,#18630,#18631]；InitPhaseType=5 即 #18629。③ 改指令：用 python core\\ndf_explore.py class-objs TWargameStrategicGamePhaseDescriptor（得 #18629–#18631），再按 id 看；标量用 NdfEditor.set_scalar(obj,'GamePhaseType'|'GameTimeDurationInFrames'|'IsTimerPaused'|'RealTimeDurationInSeconds', 新值)，四者都支持（Int32/Bool/UInt32）。④ 改时长：优先成对改 #18631.RealTimeDurationInSeconds 与 GameTimeDurationInFrames 以保持整除（例：86400/48→43200/24 仍 1800 s/帧；只改 frames 48→24 则 3600 s/帧）。⑤ 改流程：NextPhase/列表是 ObjectReference/List，NdfEditor 只包 scalar；要克隆对象（core/ndf_build.clone_object）、改 NextPhase、重建 #18628.GamePhaseDescriptorList，并确保 InitPhaseType 指向要开局的 GamePhaseType；无现成 list helper，自写 patch。⑥ 不要给本类写 1/2（那是 TDeploiement/TWargame 类阶段的类型）或用它去加战斗 ZoneManager；本类也没有 MenuDescriptor / ZoneManagerDescriptor 属性。⑦ 先备份 data/ndf/everything.ndfbin 的副本；所有改动先只读回读后，再交统一测试通道。",
+  "key_fields": [
+    {
+      "name": "GamePhaseType",
+      "prop_id": 431,
+      "type": "Int32",
+      "fill": "3/3",
+      "meaning": "战略阶段类型，TGamePhase::Type 枚举值。EXE 的枚举名表（VA 0x1D95668）逐对给出：NotInitialized=0、WargameDeploiementPhase=1、WargameCommandPhase=2、ModernWarfareCampDynEnvoiOrdrePhase=3、ModernWarfareCampDynRealisationPhase=4、ModernWarfareCampDynInitPhase=5。本类只有 3/4/5。CreatePhase 0xC01540 读 [desc+0x14]：3→TCampDynEnvoiOrdreGamePhase(ctor 0xC39440)、4→TCampDynRealisationGamePhase(0xC39480)、5→TCampDynInitGamePhase(0xC39460)，其它→nullptr。TEugBInteger 的同值导出 #123130–#123132 也叫 CampDynEnvoiOrdre/Realisation/InitPhase。",
+      "typical": "#18629=5（CampDynInitPhase）；#18630=3（CampDynEnvoiOrdrePhase）；#18631=4（CampDynRealisationPhase）。全库 GamePhaseType 合计 5 个值：1=#18573 TDeploiement、2=#18572 TWargameGamePhase、3/4/5=本类。",
+      "edit_tip": "本类只允许 3/4/5：其它值 CreatePhase 返 nullptr（推测会让阶段无法创建/跳过/卡住，未测）。改它等于换运行期类——例如把 #18631 的 4 改成 3 会让「推演」阶段实际运行 EnvoiOrdre 的类。保持与 #18628.InitPhaseType 对应（初始节点 5）。别把 1/2（别的描述符类的值）抄进来；NDF 只存 Int32，没有类内校验证据。"
+    },
+    {
+      "name": "NextPhase",
+      "prop_id": 433,
+      "type": "ObjectReference",
+      "fill": "3/3",
+      "meaning": "本阶段结束后切换到的下一阶段描述符（同类 TWargameStrategicGamePhaseDescriptor 的对象引用）。三个全填且成环：#18629→#18630、#18630→#18631、#18631→#18630，即 Init→EnvoiOrdre→Realisation→EnvoiOrdre…；没有 null，也没有回 #18629 的边（Init 只跑一次）。NDF 类型 ObjectReference（8 字节：目标 id + class_id=79）。",
+      "typical": "#18629.NextPhase=#18630；#18630.NextPhase=#18631；#18631.NextPhase=#18630。",
+      "edit_tip": "只能指向本类且最好在 #18628.GamePhaseDescriptorList 里的对象；要新节点就 clone（新 id）后同时补 list 与 NextPhase、InitPhaseType。NdfEditor 只包 scalar，写 ObjectReference 要用 ndf_build/自写 patch。把环改断/指到列表外对象的后果未知（可能停住或空指针），先在副本里试。"
+    },
+    {
+      "name": "GameTimeDurationInFrames",
+      "prop_id": 432,
+      "type": "Int32",
+      "fill": "2/3",
+      "meaning": "阶段持续的「帧 / tick」数（不是秒）。描述符 vtable 槽 7 的 0xAA5D60 先把 RealTimeDurationInSeconds ÷ 本值（无符号 div）→ 商写 [desc+0x24]、余数写 [desc+0x28]；仅当本值 > 0 才做，<=0 则跳过。计时判定 0xAA6B10 把全局计数 [0x202e924]+0x1C 与本值比较：>= 本值且未暂停 → true（计时到）。",
+      "typical": "#18629=1（Init 只跑 1 帧）；#18631=48（Realisation 48 帧）；#18630 缺省（构造默认 0，该阶段 IsTimerPaused=True）。",
+      "edit_tip": "单位是帧不是秒。改 48→24 而秒数仍 86400 ⇒ 每帧 3600 s（若两字段确实驱动推演时间）；要维持 30 min/帧就把秒数也减半。别给需要计时的阶段设 0/负数：0xAA5D60 的 jle 跳过除法，0xAA6B10 的 counter>=0 在未暂停时会立刻为 true。无范围校验证据。"
+    },
+    {
+      "name": "IsTimerPaused",
+      "prop_id": 434,
+      "type": "Bool",
+      "fill": "1/3",
+      "meaning": "True=计时暂停。0xAA6B10 先 `cmp byte ptr [desc+0x18], 0`，非 0 直接返回 false（阶段不会因计时到而结束）。唯一为 True 的是 #18630（EnvoiOrdre 发令阶段）；它的 GameTimeDurationInFrames 也缺省（默认 0）。推测该阶段靠玩家结束回合/各方提交命令等外部事件结束（未动态确认）。#18629/#18631 未写该属性 → 构造默认 False。",
+      "typical": "只有 #18630=True；另外 2 个缺省 False（ctor 0xAA0E20 把 +0x18 字节置 0）。",
+      "edit_tip": "Bool 可原地 set_scalar(True/False)。把 #18630 改 False：它会走计时判定，但它的 frames 缺省 0 ⇒ 未暂停时 counter>=0 立即真（可能马上跳过发令阶段）。把 #18631 改 True：计时阶段永不结束（循环冻结）。两种都会动到整局节奏，必须副本+实测。"
+    },
+    {
+      "name": "RealTimeDurationInSeconds",
+      "prop_id": 435,
+      "type": "UInt32",
+      "fill": "1/3",
+      "meaning": "整个阶段的总时长（秒）。0xAA5D60 用它对 GameTimeDurationInFrames 做无符号整数除，商←0x24、余数←0x28。#18631=86400=24h；TEugBInteger 同值导出 #123126 RealisationPhaseSimulatedTimeDurationInSeconds=86400（名称带 Simulated）。与 48 帧配：86400/48=1800 秒/帧（30 min）。字段名里的 RealTime 与导出名的 Simulated 并存，不能当作现实挂钟时间；更像战役推演时钟的总秒数。",
+      "typical": "#18631=86400（唯一实例）；#18629/#18630 缺省（构造默认 0；#18629 有 frames=1 但秒=0 ⇒ 0/1=0、余 0）。",
+      "edit_tip": "UInt32。与 GameTimeDurationInFrames 成对改；不整除时余数写 +0x28（余数怎么用未逆向）。只改它会让每帧秒数变化。例：86400→3600、frames=48 ⇒ 75 s/帧；86400→43200、48→24 ⇒ 仍是 1800 s/帧。"
+    }
+  ],
+  "relations": {
+    "references": [
+      "TWargameStrategicGamePhaseDescriptor #18630 / #18631（NextPhase：3 条出边，全部同类）",
+      "EXE：CreatePhase 0xC01540 按 GamePhaseType 创建 TCampDynInitGamePhase / TCampDynEnvoiOrdreGamePhase / TCampDynRealisationGamePhase（三个运行期方法各自的 RTTI/COL/vtable 见 exe_evidence）",
+      "C++ 基类字段（本 NDF 类未声明、未设置）：TGamePhaseDescriptor.MenuDescriptor(+0xC，TGamePhaseUIDescriptor 引用)、TGamePhaseDescriptor.ZoneManagerDescriptor(+0x10)；TStrategicGamePhaseDescriptor 的 +0x24/+0x28 是两个未注册的除法缓存槽"
+    ],
+    "referenced_by": [
+      "TGamePhaseManagerDescriptor #18628.GamePhaseDescriptorList[0]→#18629、[1]→#18630、[2]→#18631（3 条）",
+      "TWargameStrategicGamePhaseDescriptor.NextPhase：#18629→#18630、#18630→#18631、#18631→#18630（3 条；其中 #18630 同时被 #18629 和 #18631 指，入度 3）",
+      "全库合计 6 条入边 / 3 条出边；没有其它类/字段引用本类。EXE 里还有派生用法的关系（运行期类）见 exe_evidence。"
+    ],
+    "in_t34": "0。Unit_T34_85M #19914 的 295 对象 BFS 闭包无本类、无 #18628；所有单位/模块/武器链都不可达。反向祖先并集（含 3 目标）只有 4 个对象 = #18628–#18631；0 入边根只有 #18628（EXPR 导出名 $/GFX/Everything/campDynGamePhaseManagerDescriptor）。#18628 前向闭包 4、#18629 前向闭包 3、#18630/#18631 各 2。",
+    "not_linked_to": "与 TWorldInterface #115030、TGracePeriodStepForDeploiementTimer #18576–#18579、TRuseChronoLabelDescriptor、ZoneManagerDescriptor 等均无 NDF ObjectReference 边：全部祖先/后代就是 #18628–#18631 这 4 个对象，没有别的线。TGracePeriod 只挂在 TDeploiementGamePhaseDescriptor #18573；本类是平行的 CampDyn 战略管理器支。"
+  },
+  "instance_stats": {
+    "objects": 3,
+    "class_id": 79,
+    "declared_props": 5,
+    "prop_ids": {
+      "GamePhaseType": 431,
+      "GameTimeDurationInFrames": 432,
+      "NextPhase": 433,
+      "IsTimerPaused": 434,
+      "RealTimeDurationInSeconds": 435
+    },
+    "top_true": 3,
+    "inbound_objectref_edges": 6,
+    "outbound_objectref_edges": 3,
+    "in_degree": {
+      "18629": 1,
+      "18630": 3,
+      "18631": 2
+    },
+    "out_degree": {
+      "18629": 1,
+      "18630": 1,
+      "18631": 1
+    },
+    "fill": "GamePhaseType 3/3、NextPhase 3/3、GameTimeDurationInFrames 2/3、IsTimerPaused 1/3、RealTimeDurationInSeconds 1/3（合计 10/15 格）；三个都没有 ClassNameForDebug / _ShortDatabaseName / 其它属性",
+    "object_ids": [
+      18629,
+      18630,
+      18631
+    ],
+    "manager": 18628,
+    "manager_init_phase_type": 5,
+    "forward_closure": {
+      "18628": 4,
+      "18629": 3,
+      "18630": 2,
+      "18631": 2
+    },
+    "reverse_union": 4,
+    "top_root": 18628,
+    "expr_exports": {
+      "18628": "$/GFX/Everything/campDynGamePhaseManagerDescriptor",
+      "18630": "$/GFX/Everything/campDynEnvoiOrdreGamePhaseDescriptor",
+      "18631": "$/GFX/Everything/campDynRealisationGamePhaseDescriptor",
+      "18629": "（无 EXPR 导出名；仅经 #18628.GamePhaseDescriptorList[0] 可达）",
+      "18571": "$/GFX/Everything/gamePhaseManagerDescriptor",
+      "18572": "（无 EXPR 名，经 #18571 list）",
+      "18573": "（无 EXPR 名，经 #18571 list）"
+    },
+    "everything_totals": "375 类 / 1,996 属性 / 126,019 对象"
+  },
+  "all_instances": [
+    {
+      "id": 18629,
+      "offset": 1261449,
+      "top": true,
+      "expr_name": null,
+      "GamePhaseType": 5,
+      "phase_name": "CampDynInitPhase (Init)",
+      "GameTimeDurationInFrames": 1,
+      "NextPhase": 18630,
+      "inbound": [
+        "#18628.GamePhaseDescriptorList[0]"
+      ],
+      "outbound": [
+        "NextPhase -> #18630"
+      ],
+      "in_degree": 1,
+      "out_degree": 1,
+      "note": "初始化阶段；1 帧、0 秒（缺省）；不暂停。"
+    },
+    {
+      "id": 18630,
+      "offset": 1261501,
+      "top": true,
+      "expr_name": "$/GFX/Everything/campDynEnvoiOrdreGamePhaseDescriptor",
+      "GamePhaseType": 3,
+      "phase_name": "CampDynEnvoiOrdrePhase (order/command dispatch)",
+      "IsTimerPaused": true,
+      "NextPhase": 18631,
+      "inbound": [
+        "#18628.GamePhaseDescriptorList[1]",
+        "#18629.NextPhase",
+        "#18631.NextPhase"
+      ],
+      "outbound": [
+        "NextPhase -> #18631"
+      ],
+      "in_degree": 3,
+      "out_degree": 1,
+      "note": "发令阶段；计时暂停；帧/秒缺省（0/0）；循环的汇合点。"
+    },
+    {
+      "id": 18631,
+      "offset": 1261550,
+      "top": true,
+      "expr_name": "$/GFX/Everything/campDynRealisationGamePhaseDescriptor",
+      "GamePhaseType": 4,
+      "phase_name": "CampDynRealisationPhase (simulation / resolution)",
+      "RealTimeDurationInSeconds": 86400,
+      "GameTimeDurationInFrames": 48,
+      "NextPhase": 18630,
+      "inbound": [
+        "#18628.GamePhaseDescriptorList[2]",
+        "#18630.NextPhase"
+      ],
+      "outbound": [
+        "NextPhase -> #18630"
+      ],
+      "in_degree": 2,
+      "out_degree": 1,
+      "note": "推演阶段；86400 s / 48 帧 = 1800 s/帧；不暂停（缺省）。"
+    }
+  ],
+  "distribution": {
+    "count": 3,
+    "game_phase_types": {
+      "5": "#18629 CampDynInitPhase",
+      "3": "#18630 CampDynEnvoiOrdrePhase",
+      "4": "#18631 CampDynRealisationPhase"
+    },
+    "cycle": [
+      "#18629 (5 Init)",
+      "#18630 (3 EnvoiOrdre)",
+      "#18631 (4 Realisation)",
+      "#18630 (3 EnvoiOrdre)",
+      "..."
+    ],
+    "init_phase_type": 5,
+    "durations": {
+      "init": {
+        "GameTimeDurationInFrames": 1,
+        "RealTimeDurationInSeconds": "缺省 0",
+        "IsTimerPaused": "缺省 False"
+      },
+      "envoi_ordre": {
+        "GameTimeDurationInFrames": "缺省 0",
+        "RealTimeDurationInSeconds": "缺省 0",
+        "IsTimerPaused": true
+      },
+      "realisation": {
+        "GameTimeDurationInFrames": 48,
+        "RealTimeDurationInSeconds": 86400,
+        "IsTimerPaused": "缺省 False"
+      }
+    },
+    "realisation_seconds_per_frame": 1800,
+    "realisation_remainder": 0,
+    "unique_value_counts": {
+      "GamePhaseType": 3,
+      "GameTimeDurationInFrames": 2,
+      "NextPhase": 2,
+      "IsTimerPaused": 1,
+      "RealTimeDurationInSeconds": 1
+    },
+    "derived": "86400 / 48 = 1800 s（30 min）/帧，余数 0。Init: 0/1 = 0 s/帧，余数 0。Envoi: frames=0 时 0xAA5D60 跳过除法（+0x24/+0x28 保持 0）。"
+  },
+  "exe_evidence": [
+    "RTTI：TWargameStrategicGamePhaseDescriptor 名串 VA 0x1EDF004（file 0x1ADE404）；TypeDescriptor 0x1EDEFFC；COL 0x1BBBD04；CHD 0x1BBBD18（9 个基类：TWargameStrategicGamePhaseDescriptor→TStrategicGamePhaseDescriptor→TGamePhaseDescriptor→TBaseClass→TAbstractBaseClass→TWeakAndRefCountableWithVirtualDestructor→TWeakAndRefCountable→TSafeCountable→TClassWithVirtualDestructor）；vtable 0x19BCDD4，11 槽；槽 10 = 0xC01540（CreatePhase）。",
+    "描述符工厂/克隆 0xC02C70：分配 0x30 (48) 字节 → 调 0xAA0E20（基类构造）→ 写 vtable 0x19BCDD4。0xAA0E20 初始化：+0xC/+0x10/+0x14=0，+0x18 字节=0，+0x1C=0，+0x20=0，+0x24=0，+0x28=0，+0x2C=0。即缺省 = 非暂停、0 帧、0 秒、无 NextPhase。",
+    "属性注册：0xAA7EC0（TGamePhaseDescriptor 段）登记 +0xC MenuDescriptor（名 VA 0x19A9124，helper 0xA9C930）、+0x10 ZoneManagerDescriptor（0x19A9134，0xA9C9B0）、+0x14 GamePhaseType（0x19A914C，0xA9CA30）。0xAA7F50（TStrategicGamePhaseDescriptor 段）登记 +0x18 IsTimerPaused（0x19A917C，helper 0x545460=Bool）、+0x1C RealTimeDurationInSeconds（0x19A918C，0x5447E0=UInt32）、+0x20 GameTimeDurationInFrames（0x19A91A8，0x544760=Int32）、+0x2C NextPhase（0x19A91C4，0xA9C7B0=ObjectReference）；+0x24/+0x28 未注册。RTTI 有 TPropertyTraits<W4Type@TGamePhase@IA@Eugen@@>（0x1EAF3C8 等），证实 GamePhaseType 的类型是 TGamePhase::Type 枚举。",
+    "0xC01540 CreatePhase（TWargameStrategicGamePhaseDescriptor vtable 槽 10）：取 [esi+0x14]=GamePhaseType；==3→alloc 0x18 调 0xC39440（ctor 先 push 3，写 vtable 0x19C0610 = TCampDynEnvoiOrdreGamePhase）；==4→0xC39480（push 4，vtable 0x19C0738 = TCampDynRealisationGamePhase）；==5→0xC39460（push 5，vtable 0x19C06A4 = TCampDynInitGamePhase）；其它→返回 nullptr。三个 ctor 都调用 0xAA0390(phase, descriptor, type)。",
+    "运行期 RTTI/COL/vtable：TCampDynInitGamePhase 名 0x1EE52E4、COL 0x1BBFEE4、vtable 0x19C06A4；TCampDynEnvoiOrdreGamePhase 名 0x1EE52B0、COL 0x1BBFE94、vtable 0x19C0610；TCampDynRealisationGamePhase 名 0x1EE5314、COL 0x1BBFF34、vtable 0x19C0738。三者均 IStrategicGamePhase→IGamePhase 派生，对象 0x18 字节。0xAA0390 在 [phase+8] 保存描述符指针，并从 [desc+0xC]（MenuDescriptor）/ [desc+0x10]（ZoneManagerDescriptor）建辅助对象（本类这 2 槽为 0）。",
+    "0xAA5D60（TStrategicGamePhaseDescriptor vtable 槽 7，TWargameStrategic 继承；0x19A90D0 与 0x19BCDF0 都指向它）：`push [esp+8]; call 0x55D190; ecx=[esi+0x20]; eax=[esi+0x1C]; test ecx,ecx; jle 跳过; xor edx,edx; div ecx; [esi+0x24]=eax; [esi+0x28]=edx`。→ RealTimeDurationInSeconds ÷ GameTimeDurationInFrames 的商/余数；86400/48=1800、余 0。",
+    "0xAA6B10（TCampDynInit/TCampDynEnvoiOrdre vtable 槽 33：0x19C0728 / 0x19C0694）：`ecx=[ecx+8]; cmp byte [ecx+0x18],0; jne false; eax=[0x202E924]; eax=[eax+0x1C]; cmp eax,[ecx+0x20]; jb false; return true`。→ 未暂停 且 全局计数 ≥ GameTimeDurationInFrames 才为 true；Envoi 因 IsTimerPaused=true 永远 false；Init frames=1 一 tick 后 true。",
+    "TCampDynRealisationGamePhase 的 vtable 槽 33/34 是 0xC423F0 / 0xC43E20（不是 0xAA6B10 / 0x4D7EA0）：0xC423F0 构造一个含 1/4/2/3 的数组，用 ecx=[0x2036500] 调 0xA89060 后返回 `!al`；0xC43E20 调 0xA893E0。它们可能是推演结束/回合结算的另一套判定（未确认），所以不能把 0xAA6B10 的阈值结论直接套到 Realisation 的结束时机上。",
+    "TGamePhase::Type 枚举名表 VA 0x1D95668（文件 0x1994A68）：条目 (串VA,值) = (0x1D94AB8 Init,5)、(0x1D94AD8 Realisation,4)、(0x1D94B00 EnvoiOrdre,3)、(0x1D94B24 Command,2)、(0x1D94B38 Deploiement,1)、(0x1D94B50 NotInitialized,0)。→ 确认 5/4/3 以及 1/2 的枚举名，数值与 TEugBInteger 的 CampDyn*/CommandPhase/DeploiementPhase 导出常量一致。",
+    "TGamePhaseManagerDescriptor #18628 的属性注册（0xAB6350）：GamePhaseDescriptorList +0xC、InitPhaseType +0x1C；#18628 是 top 根、0 入边，EXPR 名 $/GFX/Everything/campDynGamePhaseManagerDescriptor；对照 #18571 的 EXPR 名 $/GFX/Everything/gamePhaseManagerDescriptor。",
+    "运行期消费者线索：TGamePhaseManager RTTI 名 0x1EB0794、COL 0x1BA04AC、vtable 0x19A91EC（对象 0x14 字节）；其 ctor 0xAA0C20 把描述符指针存 [manager+4]（0xAB4730 的安装函数把新 manager 存 [*(0x202cfa8)+0x38]，调用点 0xA44F00；0xAA0C20 只在此处被调）。同区还有 TCommonGamePhaseManagerLogicIATo3D（RTTI 0x1FA59D8、vtable 0x1A1FD2C）——名字指向阶段管理器逻辑，但没有把 #18628 与它连起来的直接数据边。"
+  ],
+  "pitfalls": [
+    "它不进任何单位：T-34 295 对象闭包 0 命中、无 ControllerName、/unit 与 data/editor/project.json 都没有它；别把它当模块挂到单位，也不要找「加个单位字段」的改法。",
+    "不是所有 GamePhaseType 都对它有意义：本类 CreatePhase 只认 3/4/5；1（Deploiement）与 2（Wargame Command）属于别的描述符类（#18573/#18572）。填 0/1/2/6… 会让 CreatePhase 返回 nullptr（静态推断）。",
+    "不要用「阶段名」直接读：NDF 对象无 ClassNameForDebug；只有 #18630/#18631 有 EXPR 名（campDynEnvoiOrdreGamePhaseDescriptor / campDynRealisationGamePhaseDescriptor），#18629（Init）连 EXPR 名都没有。定位用 id 或 #18628 的 list。",
+    "#18628 是 top + 0 入边的根：不要因为「无入边」就断定未用。引擎很可能按 EXPR 名 $/GFX/Everything/campDynGamePhaseManagerDescriptor 取它（#18628 与 #18571 是平行两套管理器：经典 Wargame 阶段 vs CampDyn 战略阶段）。",
+    "GameTimeDurationInFrames 不是秒：0/负数会令 0xAA5D60 跳过除法，也让 0xAA6B10 的 `counter>=frames` 在未暂停时立刻为真。改时长要同时看 RealTimeDurationInSeconds。",
+    "86400 与 48 是配套的：86400/48=1800 秒（30 分钟）/帧、余 0。只改其一等于改每帧步长；有余数时写进 +0x28，余数用途未逆向。字段名 RealTime vs 常量名 Simulated 的命名冲突不代表它是现实挂钟秒数。",
+    "IsTimerPaused=True 在 EnvoiOrdre #18630 上与缺省 frames=0 配套：它靠外部事件/玩家结束回合推进；若改成 False，0xAA6B10 的 `counter>=0` 会立即可结束该阶段（可能跳过发令）。",
+    "Realisation #18631 的 vtable 槽 33 被 0xC423F0 覆盖（Init/Envoi 是 0xAA6B10）——它可能另有结束判定/结算流程。别只凭 0xAA6B10 就断言 48 帧计时会在推演阶段结束时触发。",
+    "C++ 基类还有 MenuDescriptor(+0xC)/ZoneManagerDescriptor(+0x10)，但本 NDF 类没有这两个属性（值也未设）；0xAA0390 会分别处理它们，本类为 0。不要硬加这两个字段来「补全」。",
+    "NextPhase 是 ObjectReference（不是 id 数字 scalar）；NdfEditor 只有 set_scalar，改引用/列表要 ndf_build 或自写 patch。改环要同时维持 #18628.GamePhaseDescriptorList 与 InitPhaseType，否则阶段机可能走进死路（未知）。",
+    "三个对象 top=True 是 NDF 顶层标记，不是「没被引用」：#18630 的入度是 3（manager list[1] + #18629.NextPhase + #18631.NextPhase）。",
+    "所有结论都还没在游戏里验证；没有启动游戏、没有改 NDF。不要把这个档的实验规格当成已测。"
+  ],
+  "evidence": [
+    "数据：data/ndf/everything.ndfbin（126,019 对象 / 375 类 / 1,996 属性）中 class_id=79 的 TWargameStrategicGamePhaseDescriptor 恰 3 个对象 #18629/#18630/#18631（offsets 1261449/1261501/1261550，全 top=True，无 ClassNameForDebug）；5 个属性 id 431–435：GamePhaseType(Int32)、GameTimeDurationInFrames(Int32)、NextPhase(ObjectReference→本类)、IsTimerPaused(Bool)、RealTimeDurationInSeconds(UInt32)。",
+    "填充：GamePhaseType 3/3；NextPhase 3/3；GameTimeDurationInFrames 2/3（#18629=1、#18631=48，缺 #18630）；IsTimerPaused 1/3（#18630=True）；RealTimeDurationInSeconds 1/3（#18631=86400）。全值：#18629 {5, 1, →#18630}；#18630 {3, True, →#18631}；#18631 {4, 86400, 48, →#18630}。",
+    "入边 6 条：TGamePhaseManagerDescriptor #18628.GamePhaseDescriptorList[0..2] → #18629/#18630/#18631；NextPhase：#18629→#18630、#18631→#18630、#18630→#18631。入度 1/3/2；出边 3 条。无其它来边（全库递归扫 ObjectReference/List/MapList/Map 的 key+value）。",
+    "根/闭包：#18628 的入边 0、top=True，是唯一根；反向祖先并集 4 个对象 (#18628–#18631)；前向闭包 #18628=4、#18629=3、#18630=2、#18631=2；与之对照的经典 manager #18571 前向闭包 61（含 zone managers/labels）。",
+    "T-34：Unit_T34_85M #19914 闭包 295 个对象，0 命中；无任何单位链可达；data/editor/project.json 0 命中；core/deep_clone.CLONE_CLASSES 不含本类；/unit 无入口。",
+    "EXPR（EXPR 树解析，15,874 条导出路径）：#18628 = $/GFX/Everything/campDynGamePhaseManagerDescriptor；#18630 = .../campDynEnvoiOrdreGamePhaseDescriptor；#18631 = .../campDynRealisationGamePhaseDescriptor；#18629 无导出名；对照 #18571 = $/GFX/Everything/gamePhaseManagerDescriptor。",
+    "EXE 静态（data/orig/WarGame3.exe.orig，30,103,040 B，imagebase 0x400000）：0xC01540 CreatePhase 的 3/4/5→TCampDyn* 分派；三个运行期类 RTTI/vtable；0xAA5D60 的 div 商/余数（[desc+0x24]/[+0x28]）；0xAA6B10 的暂停+帧数判定；0x1D95668 的 TGamePhase::Type 枚举名表（Init=5/Realisation=4/EnvoiOrdre=3/Command=2/Deploiement=1/NotInitialized=0）；0xAA7F50 的属性注册与 +0x18/+0x1C/+0x20/+0x2C 偏移。",
+    "TEugBInteger 深档同值对应（docs/modules/deep/TEugBInteger.md:110–114,146–152,165）：CampDynEnvoiOrdrePhase=3→#18630.GamePhaseType；CampDynRealisationPhase=4→#18631；CampDynInitPhase=5→#18629 且 #18628.InitPhaseType=5；RealisationPhaseTickCount=48→#18631.GameTimeDurationInFrames；RealisationPhaseSimulatedTimeDurationInSeconds=86400→#18631.RealTimeDurationInSeconds（该档对 86400 的配对强度标「中-强」，因为导出名是 Simulated 而字段名是 RealTime）。",
+    "社区旁证（只证 Army General 是回合制/以天计，不证字段）：Wargame: Red Dragon Army General 中国战役攻略按「第0天/第1天/…」讲解，每个回合花费行动点、结束回合后推进（gl.ali213.net/html/2014-6/42801.html）；namu.wiki 的战役页写「within 16 days」并提到「before turn 7」，显示天与回合同步。这与 86400 s = 1 天/回合、48 帧/回合吻合。"
+  ],
+  "sources": [
+    "docs/modules/DEEP_PLAN.md §2（深度档案字段与验收标准）",
+    "data/reports/schema_reference.json → TWargameStrategicGamePhaseDescriptor（objects=3；5 个属性 used/total：GamePhaseType 3/3、NextPhase 3/3、GameTimeDurationInFrames 2/3、IsTimerPaused 1/3、RealTimeDurationInSeconds 1/3）",
+    "data/ndf/everything.ndfbin 只读全量（core/ndf.py + %TEMP% 自写统计脚本）：3 实例全值、6 入边/3 出边、闭包、T-34 闭包、EXPR 导出路径",
+    "docs/modules/deep/TEugBInteger.md:60–67,107–114,146–152,165（CampDyn* 枚举名与 48/86400 常量的同值配对）",
+    "docs/modules/deep/TSequenceCondition_Phase.md:50,413（GamePhaseType 全库 1–5；提示不要与 TSequenceCondition_Phase.PhaseType 混同）",
+    "docs/modules/deep/TGfxDescriptorRuseChrono.md:148–155（经典 #18571→#18572/#18573 阶段树对照）；docs/modules/deep/TGfxDescriptorPath.md:187–195",
+    "docs/modules/deep/TGracePeriodStepForDeploiementTimer.md:61–70,126–143（TDeploiementGamePhase 与 CreatePhase 0xC01380 的对照；0xC01380 只认 1/2）",
+    "docs/UNIT_SCHEMA.md:450,469,515–516（3 实例/5 属性；TGamePhaseManager 2 实例；两个 Wargame 阶段描述符）",
+    "docs/NDF_DATA_GRAMMAR.md §1.2–1.3（Int32/UInt32/Bool 0x02/0x03/0x00、List/ObjectReference、稀疏属性）",
+    "archive/shelved/reverse_engineering/re_rtti.txt:6991–6996,7016,7048–7049,7056,7071,8241,8426–8428,13849（TGamePhase 枚举 traits、TStrategic/TWargameStrategic 描述符、运行期 TCampDyn* 类、TGamePhaseManager/TCommonGamePhaseManagerLogicIATo3D）",
+    "EXE 只读静态：data/orig/WarGame3.exe.orig，0xC01540 / 0xC39440 / 0xC39460 / 0xC39480 / 0xC394A0 / 0xAA0390 / 0xAA0E20 / 0xAA5D60 / 0xAA6B10 / 0xAA7EC0 / 0xAA7F50 / 0x1D95668 / COL 与 vtable 见 exe_evidence",
+    "Wargame: Red Dragon 中国战役攻略（游侠网，按天/回合、行动点）：https://gl.ali213.net/html/2014-6/42801.html",
+    "Wargame: Red Dragon/Campaign（namu.wiki，战役目标以 days/turns 计）：https://en.namu.wiki/w/%EC%9B%8C%EA%B2%8C%EC%9E%84:%20%EB%A0%88%EB%93%9C%20%EB%93%9C%EB%9E%98%EA%B3%A4/%EC%BA%A0%ED%8E%98%EC%9D%B8",
+    "Army General 名称旁证（WARNO 论坛称与 Wargame Red Dragon / Steel Division 2 同系统）：https://forum.quartertothree.com/t/warno-the-rts-formerly-known-as-wargame-4/154403/90 ；本作 EXE 无 “Army General” 字符串（只有 Campaign），Army General 是社区通称。",
+    "查过无果：archive/research/WGRD-Mod-Toolkit-src 与 rd_mod-src 的 docs 无 GamePhaseType/GameTimeDurationInFrames/RealTimeDurationInSeconds/NextPhase/IsTimerPaused 命中（仅 CampDyn 地图文件名）；网络搜索这些字段名无直接社区页；docs/UNIT_AUTHORING_GUIDE.md 无 GamePhase/CampDyn 命中；docs/modules/00-overview.md、05-identity-logic.md 无专节。"
+  ],
+  "tests": [
+    {
+      "id": "TWSP-01-baseline-campaign-cycle",
+      "status": "not_run",
+      "what": "不改 NDF，开一场 Army General 战役（如中国战役/釜山），记录进入战略层后的阶段顺序：开局是否短暂 Init，然后进入可下命令、可点结束回合的阶段；点结束回合后是否进入推演/结算阶段，完成后回到可下命令状态。对照 3 节点循环 Init(5)→EnvoiOrdre(3)→Realisation(4)→EnvoiOrdre。判读：若确有 Init→发令→推演→发令循环，且发令阶段不会自己倒计时结束，则与静态模型一致；若没有独立 Init 或顺序不同，需重估。",
+      "result": "not_run（未启动游戏）"
+    },
+    {
+      "id": "TWSP-02-frames-scaling",
+      "status": "not_run",
+      "what": "副本只改 #18631.GameTimeDurationInFrames 48→24（RealTimeDurationInSeconds 仍 86400），跑同一战役并计时从结束回合到进入推演再到回到发令阶段的耗时/地图推进量；与基线比较。判读：推演推进速度/长度近似减半 ⇒ frames 驱动推演步数；不变 ⇒ 可能被别处覆盖或不读该字段。再试 48→96 反向验证。",
+      "result": "not_run"
+    },
+    {
+      "id": "TWSP-03-seconds-scaling",
+      "status": "not_run",
+      "what": "副本只改 #18631.RealTimeDurationInSeconds 86400→43200（frames 仍 48），观察推演阶段的一天推进/日期或计时条是否变为一半（每帧 900 s）。判读：若时间流速减半 ⇒ 字段确为推演总秒数；若不变 ⇒ 读的是常量 86400 或另有来源。可同时试 86400→3600（75 s/帧）放大差异。",
+      "result": "not_run"
+    },
+    {
+      "id": "TWSP-04-pause-flag",
+      "status": "not_run",
+      "what": "A：只把 #18630.IsTimerPaused True→False（frames 仍缺省 0）；B：只把 #18631.IsTimerPaused 加为 True。A 看发令阶段是否在玩家还没结束回合时自动跳过/推进；B 看推演阶段是否永远不结束/卡住。判读：若 A 立即跳阶段、B 冻结 ⇒ IsTimerPaused 就是 0xAA6B10 的暂停门；若无变化 ⇒ 该字段可能不被读/另有状态。",
+      "result": "not_run"
+    },
+    {
+      "id": "TWSP-05-nextphase-cycle",
+      "status": "not_run",
+      "what": "副本改 NextPhase（需重写 ObjectReference）：把 #18631.NextPhase 从 #18630 改为 #18629（Realisation→Init），跑一个回合看是否回到 Init 而不是发令阶段；或把 #18630.NextPhase 从 #18631 改为 #18629。判读：阶段顺序跟随 NextPhase ⇒ 字段是跳转边；仍按固定顺序 ⇒ 另有硬编码或排序逻辑。风险：可能卡死，先备份。",
+      "result": "not_run"
+    },
+    {
+      "id": "TWSP-06-phase-type-dispatch",
+      "status": "not_run",
+      "what": "副本把 #18629.GamePhaseType 5→6（非法）或 5→3（换成 Envoi 类型），观察加载/阶段切换：是否报错、卡住、还是运行出别类阶段行为。判读：非法值导致阶段创建失败/卡死 ⇒ CreatePhase 只认 3/4/5；变成 Envoi 行为 ⇒ 3/4/5 的分派确被使用。也可 4↔3 互换验证推演/发令行为互换。",
+      "result": "not_run"
+    },
+    {
+      "id": "TWSP-07-init-phase-type",
+      "status": "not_run",
+      "what": "副本只改 #18628.InitPhaseType 5→3（仍为列表内合法值），开局进 Army General。判读：若开局直接从发令阶段开始（不再有 Init 的 1 帧）⇒ InitPhaseType 是开局类型选择；若无变化 ⇒ 初始阶段另有固定逻辑。",
+      "result": "not_run"
+    }
+  ],
+  "open_questions": [
+    "0xAA6B10 的精确语义/接口名：它是 Init/Envoi 的 vtable 第 33 槽，读取 [phase+8] 描述符的 IsTimerPaused(+0x18) 与 GameTimeDurationInFrames(+0x20)，并对比全局 [0x202e924]+0x1C；返回值被谁消费（是否即“阶段可结束”）未追调用点。",
+    "全局对象 [0x202e924] 的身份及其 +0x1C 字段究竟是什么计数（帧数？tick？回合内步数？），谁递增它，未确认；静态只看得到比较 `>= GameTimeDurationInFrames`。",
+    "TCampDynRealisationGamePhase 把 vtable 槽 33/34 换成 0xC423F0/0xC43E20（并非 0xAA6B10）：它检查什么（0xC423F0 调 0xA89060，传含 1/4/2/3 的数组；0xC43E20 调 0xA893E0），以及推演阶段到底靠 48 帧计时、结算完成，还是两者都要，未逆向清。",
+    "0xAA5D60 算出的商/余数写到描述符 +0x24/+0x28 后，谁读这两个槽？是否用于按帧累加模拟时间（86400 = 48×1800）？没有追到消费者。",
+    "RealTimeDurationInSeconds 的语义：字段名写 RealTime，而同值导出名写 RealisationPhaseSimulatedTimeDurationInSeconds（Simulated）。它是战役推演时间（一天）还是现实挂钟时间？静态无法定论。",
+    "EnvoiOrdre 阶段的结束条件：IsTimerPaused=True 时 0xAA6B10 永远 false。是玩家按「结束回合」/所有玩家提交命令/某 UI 事件触发 NextPhase 吗？调用路径未追。",
+    "Init 阶段 GameTimeDurationInFrames=1、RealTimeDurationInSeconds 缺省 0：1 帧的时长由谁决定（一 tick 的现实时长）？为什么 Init 没有 EXPR 导出名而 Envoi/Realisation 有？",
+    "谁是 #18628 的消费者/选择机制：EXPR 名 $/GFX/Everything/campDynGamePhaseManagerDescriptor 看起来是入口（#18571 对应 gamePhaseManagerDescriptor），但引擎是读 EXPR 名、还是硬编码对象 id、还是某种 gameplay type 开关，未确认。",
+    "这两个管理器如何互斥：#18571（InitPhaseType=2，Deploiement+Command）与 #18628（InitPhaseType=5，CampDyn）都 top+0 入边；是否经典 Wargame 模式用 #18571、Army General 用 #18628？有没有模式同时用？未实测。",
+    "本类只在这一个 everything.ndfbin 中统计；其它 pack/场景 ndfbin 是否另有 TWargameStrategicGamePhaseDescriptor 副本（不同战役/版本）未全库扫描；本档数据事实仅限 data/ndf/everything.ndfbin。",
+    "缺省属性是否真的等于 ctor 默认 0/False（NDF 未写 IsTimerPaused=False 的 #18629/#18631 在二进制里靠 ctor 0）？加载器是否在某处填别的默认值？静态看起来是 ctor 默认，未在运行时验证。",
+    "C++ 基类 TGamePhaseDescriptor 的 MenuDescriptor(+0xC)/ZoneManagerDescriptor(+0x10) 在本 NDF 类的 5 个属性中根本不在 schema 里；是注册时按类裁剪了吗？若手工加上这两个属性，0xAA0390 会不会真去建 Menu/ZoneManager？（未测，不建议。）",
+    "改 NextPhase/列表/GamePhaseType/IsTimerPaused 的容错与合法域（nullptr、环断、非法值 0/1/2/6、越界帧数）全部没有动态数据；7 个实验（TWSP-01..07）都还没跑。"
+  ],
+  "dossier_author": "deep-stratgamephase",
+  "updated": "2026-12-22"
+}

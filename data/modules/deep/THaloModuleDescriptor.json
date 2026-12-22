@@ -1,0 +1,202 @@
+{
+  "class": "THaloModuleDescriptor",
+  "title_zh": "光环模块描述符（选中 / 高亮 / 补给圈）",
+  "status": "needs_user",
+  "confidence": "确定",
+  "confidence_note": "结构、计数、共享关系和字段值为只读全量重算=确定；haloSelect/haloHighlight/haloSupply 的触发时机、IsFlyer/Progressive 的精确作用、DefaultRadius 的米制换算=推测（有旁证但本轮未实测）。",
+  "summary": "《战争游戏：红龙》每个单位的 Halo 槽背后只有 5 个类级 THaloModuleDescriptor（车/舰、步兵、直升机、固定翼、建筑），它只做三件事：报出 HaloController、把 Depiction 指向一个单字段 carrier、给两种空中分支标 IsFlyer。真正画圈的是 carrier → TDepictionTemplate → Operators 里的 TCosmeticHaloDesc（haloSelect / haloHighlight / haloSupply）与 TMetaCircleDrawer；模板的网格共用空文件 Rien。全库 2,227 个单位全部经 5 个共享 selector 使用这 5 条分支。",
+  "what_it_does": "THaloModuleDescriptor 是单位 Modules['Halo'] 槽（ControllerName=HaloController）背后的模块描述符。全库只有 5 个，都是类级模板而不是每单位一份：5 个 TModuleSelector（全库唯一带 _ShortDatabaseName 的 5 个 selector，也恰好是唯一 top=True 的 5 个）的 Default 指向它们，被 1,291 个车/舰、372 个步兵、262 架直升机、279 架固定翼、23 个 FOB 建筑（合计 2,227 = 全库 TypeUnitController selector 数）的 Modules['Halo'] 共享。描述符自身不画东西：Depiction → TTimelyReceiverFactoryCarrier（单字段壳）→ TDepictionTemplate；模板的唯一 high 备选共用空网格 Rien.Ase2NdfBin（#81200 → #94137），视觉内容全在 Operators 里的 TCosmeticHaloDesc 算子，半径和颜色由算子的 DefaultRadius 与各自的 TMetaCircleDrawer 决定。IsFlyer 只在直升机 #43701 与固定翼 #45199 上为 True，这两支的所有算子也都带 IsFlyer=True。RTTI 有 THaloModuleDescriptor / THaloModule / TModernWarfareUnitLogicHaloModuleData；rd_mod 的照明与电子战 mod 实际克隆过 #20871 → #34422 → #47332 → #59025 → #81203 这条链，并记录了实机看到 HaloController 画出圆环，所以「可见圈由 halo 算子绘制、不是网格」有数据与归档实机记录双重支持。",
+  "how_to_use": "在 /unit 页面按 T-34 链逐层点：Unit_T34_85M #19914 → HaloController 行 → THaloModuleDescriptor #34422 → Depiction → TTimelyReceiverFactoryCarrier #47332 → DepictionTemplate #59025 → Operators[3] → TCosmeticHaloDesc 81201/81202/81203 → CircleDrawer 6/8/4。不要把它当成每单位一个的独立对象：5 个描述符 / 5 个 selector / 5 个 carrier / 5 个模板都是全类共享的；原位改半径会牵动整类（1,291 / 372 / 262 / 279 / 23 个单位），算子还跨类共享（#81203=车+建筑，#89831=直升机+飞机）。要给单个单位换光环，必须克隆整条链：selector（或在 unit 的 Halo 条目上保留 controller/selection，只换 default）→ THaloModuleDescriptor → TTimelyReceiverFactoryCarrier → TDepictionTemplate → 要改的 TCosmeticHaloDesc（若改颜色/线宽还要 clone 对应 TMetaCircleDrawer），然后逐层重接：unit.Modules['Halo'] → 新 selector.Default → 新 descriptor.Depiction → 新 carrier.DepictionTemplate → 新 template.Operators[i] → 新 TCosmeticHaloDesc.CircleDrawer → 新 drawer。只换指针、不 clone 内容会共享供体对象。编辑器里可用 python core\\unit_editor.py show thalomoduledescriptor_34422、clone-module thalomoduledescriptor_34422 --id g_halo、set g_halo Depiction @g_carrier、check；data/editor/project.json 已把 T-34 的 halo 子图（thalomoduledescriptor_34422、ttimelyreceiverfactorycarrier_47332、tdepictiontemplate_59025、tcosmetichalodesc_81201/81202/81203、tmetacircledrawer_6/8/4、tmoduleselectorfilter_34410）导入为 206 个模块的一部分。只改半径：clone 链后 set <haloDesc>.DefaultRadius <float>；只改颜色：clone drawer 后 set Color（BGRA 4 字节，如金黄 [0,232,255,255]）并让算子的 CircleDrawer 指向新 drawer；要更大半径还要看 drawer 的 MaxStepCountRadius / MaxStepCount（#4 有 52000 / 32 步的上限）。改 IsFlyer 时要把模块级和该支所有算子的 IsFlyer 一起改（数据里两者总是一致）；haloHighlight 的 Progressive=True 也要成对保留或一起关。改完离线 check / 写回，战斗内验证（军械库预览未必走这条链）。",
+  "key_fields": [
+    {
+      "name": "ControllerName",
+      "type": "TableString",
+      "meaning": "模块控制器分派键，告诉引擎这个模块描述符交给哪个 controller。对应运行时的 THaloModule；与 TModuleSelector.ControllerName、单位 Modules 槽名 Halo 配套（槽名不等于 controller 名）。",
+      "typical": "5/5 = HaloController。5 个 Halo selector 的 ControllerName 也都是 HaloController；没有第二个取值。",
+      "edit_tip": "克隆描述符时原样保留 HaloController，并保持 selector.ControllerName 与之一致。不要改成别的 controller 名（没有原版样本，行为未知）；若换 controller，实际是另一套模块，不能只改这个串。"
+    },
+    {
+      "name": "Depiction",
+      "type": "ObjectReference",
+      "meaning": "指向外观链的「外观载体」TTimelyReceiverFactoryCarrier（它只有一个 DepictionTemplate 字段，再指向 TDepictionTemplate）。光环的模板/算子/圆圈都在那里；本字段本身只是指针。",
+      "typical": "5/5 有值，5 个目标互不相同且各单位独占：34422→47332→59025（车/舰）、34544→47435→59215（步兵）、43701→55622→74525（直升机）、45199→56842→77148（固定翼）、47210→58910→81098（建筑）。T-34 是 #34422 → #47332 → #59025。",
+      "edit_tip": "原地改 Depiction 会改掉整类（#34422 被 1,291 个单位经 #20871 共用），所以换之前 clone：descriptor、carrier、template、要动的算子（和 drawer）。只想换成现成的另一条光环链也要 clone selector/descriptor 再指，否则本类全体一起换。目标必须是 TTimelyReceiverFactoryCarrier，不能直接指 TDepictionTemplate（数据里无此样本）。"
+    },
+    {
+      "name": "IsFlyer",
+      "type": "Bool",
+      "meaning": "标记这个 Halo 模块属于飞行单位（直升机 / 固定翼）。推测用于让 HaloController 选飞行单位的光圈层（对应的 drawer ViewVariant 是 Calque_SelectionCirclesAvion / Calque_HighlightCirclesAvion，且飞行 drawer 没有 MinZOffset/MaxZOffset）；其精确作用与与算子级 IsFlyer 的分工未实测。",
+      "typical": "2/5 设 True：#43701（HeliHalo）与 #45199（PlaneHalo）；另外 3 个（#34422 车、#34544 步兵、#47210 建筑）不写该字段。全库没有显式 False，缺省即未写。",
+      "edit_tip": "直升机/固定翼才设 True。数据里模块级 IsFlyer 与整条分支上 5 个算子的 TCosmeticHaloDesc.IsFlyer 完全一致（2 模块 ↔ 5 算子），拼装时应成对设置；只改共享描述符会牵动整类（如所有直升机），要 clone。删掉/改 False 的后果没有样本，属待测。"
+    }
+  ],
+  "relations": {
+    "references": [
+      "TTimelyReceiverFactoryCarrier（Depiction）：5/5，目标 47332 / 47435 / 55622 / 56842 / 58910，全是 TTimelyReceiverFactoryCarrier，且 5 个 carrier 各自只被这 1 个 THaloModuleDescriptor 引用（入度 1，无共享）。它们各自只有 DepictionTemplate → TDepictionTemplate 59025 / 59215 / 74525 / 77148 / 81098。",
+      "经 carrier → template 的间接出边：TDepictionTemplate 5 个；TDepictionDescriptor #81200（共享，被 26 个模板的 DepictionAlternatives 引用）；TResourceMultiMaterialMesh #94137（Rien.Ase2NdfBin，UsefulnessMask=81920，全库只被 #81200.MeshDescriptor 引用）；TAdditionalMaterialTags #18565（0 字段，全库 12,014 次引用）；TDebugDepictionSelector #18562（0 字段，全库 390 个模板共用）；TCosmeticHaloDesc 12 个（14 条 Operators 引用）；TMetaCircleDrawer 7 个（其中 #14/#16 无入边）；TViewVariantDescriptor 7 个（#5/#7/#9/#11/#13/#15/#17）。",
+      "条件链：TModuleSelector.Selection → TModuleSelectorFilter #34410 → Condition #47305（TModuleSelectorCondition_OR）→ A #47302 / B #47303（均 ParamEquals_Integer，ParamId=11，ParamValue=1 和 2）；#34410 无 Descriptor 覆盖。",
+      "没有任何其它字段/类指向本类；THaloModuleDescriptor 没有除 ControllerName/Depiction/IsFlyer 之外的声明属性，出边除 Depiction 外没有 ObjectReference 或字符串引用。"
+    ],
+    "referenced_by": [
+      "TModuleSelector.Default：恰好 5 条：20871→34422、20998→34544、30800→43701、32302→45199、34314→47210。5 个 selector 的 ControllerName 都是 HaloController、Selection 都是 [#34410]、无 InitStage。它们是全库唯一带 _ShortDatabaseName 的 5 个 selector（HaloModuleDescriptor / InfantryHaloModuleDescriptor / HeliHaloModuleDescriptor / PlaneHaloModuleDescriptor / BuildingHaloModuleDescriptor），也是全库 10,918 个 TModuleSelector 中仅有的 5 个 top=True。",
+      "5 个 selector 被单位 Modules['Halo'] 引用：TUniteAuSolDescriptor 1,291 + 372 + 262 + 279 = 2,204（全部 AuSol 单位），TUniteDescriptor 23（23 个 Building_FOB_*）→ 合计 2,227 个单位，等于全库 TypeUnitController selector 数 2,227。没有单位直接指向 THaloModuleDescriptor。",
+      "无其它父类/字段。除 selector 外没有第二个入口。"
+    ],
+    "in_t34": "Unit_T34_85M #19914（TUniteAuSolDescriptor）→ Modules['Halo'] → TModuleSelector #20871（ControllerName=HaloController，_ShortDatabaseName=HaloModuleDescriptor，Selection=[#34410]，Default=#34422，top=True）→ THaloModuleDescriptor #34422（ControllerName=HaloController，Depiction=#47332；无 IsFlyer）→ TTimelyReceiverFactoryCarrier #47332（DepictionTemplate=#59025）→ TDepictionTemplate #59025（DepictionAlternatives[1]=#81200 high / mesh #94137 Rien.Ase2NdfBin / tags #18565；Selector=#18562；Operators[3]=[#81201 haloSelect r780→drawer#6, #81202 haloHighlight r780 Progressive→drawer#8, #81203 haloSupply r52000→drawer#4]；无 Actions/SubDepictions）。#19914 是 1,291 个用 #20871 的单位之一。"
+  },
+  "pitfalls": [
+    "5 个描述符是「全类共享的模板」，不是每单位一个：改 #34422.Depiction 会动 1,291 个车/舰单位；#34544 动 372 个步兵；#43701 动 262 架直升机；#45199 动 279 架固定翼；#47210 动 23 个 FOB。原位改任何一级（selector/descriptor/carrier/template）都波及整类。",
+    "selector、descriptor、carrier、template 在同一分支内都是 1:1、入度 1；但算子有跨类共享：#81203（haloSupply）由 T-34 的 #59025 与建筑的 #81098 共用；#89831（haloSupply, IsFlyer）由直升机 #74525 与固定翼 #77148 共用。改这两个算子会同时动两类。",
+    "可见光环不是网格：5 个模板都用同一个 TDepictionDescriptor #81200 → TResourceMultiMaterialMesh #94137，FileName=CommonData:/Assets/3D/Misc/Rien.Ase2NdfBin（空模型，UsefulnessMask=81920）。#81200 还被其它 21 个模板共用（共 26 个，含烟雾与 #81340 GroupDepiction），别为了调光环去动它。改大小/颜色请动 TCosmeticHaloDesc.DefaultRadius 或它的 TMetaCircleDrawer。",
+    "旧说法「5 个模板各 3 个算子」不准确：实际 3/2/3/3/3（14 条 operator 边、12 个不同对象）。步兵模板只有 select+highlight（无 supply）；建筑模板第 3 个 supply 是借 T-34 的 #81203；固定翼模板第 3 个 supply 是借直升机的 #89831（IsFlyer=True）。",
+    "半径换算是世界单位，不是米也不是屏幕像素。按项目统一距离换算 ÷74.2857：780≈10.5 m、520≈7 m、1690≈22.75 m、3900≈52.5 m、13000≈175 m、52000≈700 m。haloSupply 的 52000 恰好等于 TModernWarfareSupplyDescriptor #21.DefaultSupplyRange=52000.0（700 m），且 #4 是黄色，对应社区所说「单位周围黄圈 = 补给范围」。注意 rd_mod 照明/电子战配方把半径按 ×52 设（750m→39000、2000m→104000），与 ÷74.2857 相差约 1.43 倍；该用哪个换算未实测，别把 52 当定论。",
+    "haloSupply 不是给任何单位都显示的「补给光环」：步兵分支没有它，车/舰、直升机、固定翼、建筑分支有；它的触发条件（选中补给单位？处于补给范围内？）未测。它只是视觉圈，不提供任何补给/指挥/士气等玩法效果（这些由其它模块处理）。",
+    "IsFlyer 在模块（2/5）与 TCosmeticHaloDesc（5/12）各有一份，数据上完全同步：飞行两分支的模块 IsFlyer=True、其全部算子 IsFlyer=True；非飞行分支都不写。作用未实测。克隆时两份要一起改；只在共享描述符上改 IsFlyer 会影响整类。",
+    "Progressive 只出现在 5 个 haloHighlight 算子上（5/12，全 True），haloSelect/haloSupply 都没有。推测是「高亮圈渐进/脉动」动画开关；没有它是否变静态、删掉会不会报错未测。",
+    "5 个 Halo selector 是全库 10,918 个 TModuleSelector 中唯一 top=True 的 5 个，也是唯一带 _ShortDatabaseName 的 5 个；5 个 carrier 与 7 个 TMetaCircleDrawer 也 top=True，但 5 个模板与全部 halo 描述符/算子 top=False。top 不是「是否被引用」的开关（模板都 top=False 却在用），别依赖它的字面含意。",
+    "5 个 selector 的 Selection 都是共享的 TModuleSelectorFilter #34410（Condition=OR(ParamId 11==1, 11==2)，无 Descriptor）；#34410 被全库 3,741 个 selector 共用，#47305/#47302/#47303 也共享。克隆时不要改它们。rd_mod 照明配方把克隆 selector 的 Selection 置 [] 后仍看到圆（archive 实机记录），说明空 Selection 至少在该上下文可用；但默认拼装仍应保留 [#34410] 或克隆的等价 filter，别绕过 selector 直接挂描述符（无原版样本）。",
+    "Property 不是纯注释：它的原版值只有 haloSelect / haloHighlight / haloSupply（5/5/2 个）。rd_mod 的照明与电子战把它改成自定义串（haloIllumination / haloElectronicSuppression），但同时用运行时 hook 把对应描述符的 active 值强制为 1.0；没有 hook 时自定义 Property 是否会被引擎识别、是否就不显示，未验证。别随手改名。",
+    "同一个外观里放多个「同类」光环算子不会叠加成多个圆：rd_mod 日志记录「同一外观放入多个同类光环操作器，只看到最后的圆圈」；要填充圆面，他们改成单个宽圆（DefaultRadius 与 drawer 的 MinWidth=MaxWidth 拉宽），而不是多个同心圆。如需叠加不同属性（select/highlight/supply）是正常用法。",
+    "TMetaCircleDrawer 只有 5 个在用（#4/#6/#8/#10/#12），#14/#16 零入边是未用变体（MinWidth/MaxWidth 6000/2000 与 6000/15000）。7 个 drawer 中 #4/#6/#10/#14 的 MinWidth（250 或 6000）反而大于 MaxWidth（200 或 2000），这与直觉相反，是原版值；不要没测就把它「修正」。",
+    "#4 supply drawer 的 MaxStepCountRadius=52000、MaxStepCount=32；其余用到的 drawer 只有 3 步。若把 haloSupply 半径改得比 52000 大很多，可能因步数上限变粗糙或裁切，需同时 clone drawer 调 MaxStepCountRadius/MaxStepCount（推测，未测）。",
+    "不要给 T-34 只新增一个 THaloModuleDescriptor 就完事：原版单位从不直接指描述符，入口是 Modules['Halo'] → TModuleSelector（ControllerName=HaloController + Selection + Default）。只加描述符会丢 selector 层/Selection 条件。原版 2,227 个单位每个都有 Halo 槽，缺省/删槽的行为未知。",
+    "core/deep_clone.py 的 CLONE_CLASSES 有 TModuleSelector，但没有 THaloModuleDescriptor / TTimelyReceiverFactoryCarrier / TDepictionTemplate / TCosmeticHaloDesc / TMetaCircleDrawer：深克隆单位会把 selector 克隆出来，但其 Default 仍指原 #34422，整条 halo 链继续共享。编辑器 /unit 的 clone-module 是浅克隆（只复制本对象字段，引用仍指原对象），要独立改必须逐层 clone 并重接。data/editor/project.json 已将 T-34 的 halo 子图导入，可离线 show/check；clone 之后记得把 unit 的 Halo default 指到新 selector/描述符。",
+    "Halo 在本数据里只是视觉圈，不是玩法光环（AWACS/指挥/压制加成的「光环」在别的模块/系统里）。不要把它和 gameplay aura 混为一谈；THaloModuleDescriptor 没有任何数值字段。",
+    "RTTI 里还有 TCosmeticRectHaloDesc / TCosmeticRectHalo（以及 TMetaCircleDrawerItem 等），但 NDF 全库 0 个 RectHalo 实例，只有圆 halo（12 个 TCosmeticHaloDesc + 7 个 TMetaCircleDrawer）被使用。不要以为矩形 halo 是可直接改的现成资产。"
+  ],
+  "evidence": [
+    "schema_reference（data/reports/schema_reference.json）：THaloModuleDescriptor objects=5；props=ControllerName(TableString, 5/5, sample 'HaloController')、Depiction(ObjectReference, 5/5, sample '-> TTimelyReceiverFactoryCarrier')、IsFlyer(Bool, 2/5, sample True)。同表 TCosmeticHaloDesc objects=12（CircleDrawer 12/12、Property 12/12、DefaultRadius 12/12、IsFlyer 5/12、Progressive 5/12）；TMetaCircleDrawer objects=7（20 属性）。",
+    "只读重算（core/ndf.py 加载 data/ndf/everything.ndfbin；126,019 对象 / 375 类 / 1,996 属性；本次没有改任何 NDF）：THaloModuleDescriptor class_id=105，5 个对象 #34422/#34544/#43701/#45199/#47210，全 top=False；声明属性恰为 3 个（PROP id 607/608/681），对象上也没有额外字段（无 ClassNameForDebug / _ShortDatabaseName）。",
+    "5 个对象逐值：34422 {ControllerName=HaloController, Depiction=#47332}；34544 {ControllerName=HaloController, Depiction=#47435}；43701 {ControllerName=HaloController, Depiction=#55622, IsFlyer=True}；45199 {ControllerName=HaloController, Depiction=#56842, IsFlyer=True}；47210 {ControllerName=HaloController, Depiction=#58910}。无显式 False。",
+    "入边：递归扫描全库所有 ObjectReference 后，指向 5 个 THaloModuleDescriptor 的仅 TModuleSelector.Default 5 条（20871→34422、20998→34544、30800→43701、32302→45199、34314→47210），各 1 条；没有单位或其它类直接指它们。5 个 selector 的 ControllerName 全 HaloController、Selection 全为 [#34410]、无 InitStage；_ShortDatabaseName 依次 HaloModuleDescriptor / InfantryHaloModuleDescriptor / HeliHaloModuleDescriptor / PlaneHaloModuleDescriptor / BuildingHaloModuleDescriptor；全 top=True。全库 10,918 个 TModuleSelector 中 top=True 的恰好这 5 个、带 _ShortDatabaseName 的也恰好这 5 个。",
+    "selector 使用量（按 TUniteAuSolDescriptor / TUniteDescriptor 的 Modules key='Halo' 槽逐条计数）：#20871→1,291（全 TUniteAuSolDescriptor；含 T-34 #19914、Unit_2S1_Gozdzik、Unit_Kongo 等车/舰）；#20998→372（全 TUniteAuSolDescriptor；Unit_2eme_REP 等）；#30800→262（全 TUniteAuSolDescriptor；Unit_AH1_Cobra 等）；#32302→279（全 TUniteAuSolDescriptor；Unit_A10_Thunderbolt_II 等）；#34314→23（TUniteDescriptor；Building_FOB_ANZ … Building_FOB_YUG 全部 23 个 FOB）。合计 2,227 = 全库 TypeUnitController selector 数 2,227；TUniteAuSolDescriptor 共 2,204 个，全部有 Halo 槽。",
+    "5 个 selector 的 Selection 都是同一个 TModuleSelectorFilter #34410：只有 Condition=#47305、无 Descriptor；#47305 = OR(#47302 ParamEquals_Integer ParamId=11 ParamValue=1, #47303 同 ParamId=11 ParamValue=2)。#34410 全库被 3,741 个 selector 共用；#47302 被 17 个 filter 直接引用、#47303 被 2,229 个 filter 直接引用。",
+    "carrier→template 5 条全 1:1 且独享：47332→59025、47435→59215、55622→74525、56842→77148、58910→81098；5 个 carrier top=True、5 个 template top=False，template 的入边只有来自上一级 carrier 的 1 条。T-34 链：#19914.Modules['Halo']→#20871→Default #34422→Depiction #47332→DepictionTemplate #59025。",
+    "5 个 template 都只有 3 个字段（无 Actions/SubDepictions/SubDepictionGenerators/Constants）：DepictionAlternatives 各 1 条 [TDepictionDescriptor #81200]；Selector 都是 #18562 TDebugDepictionSelector（0 字段，全库 390 个模板共用，top=True）。#81200 也是共享对象：SelectorId='high'、MeshDescriptor=#94137（TResourceMultiMaterialMesh：UsefulnessMask=81920、FileName='CommonData:/Assets/3D/Misc/Rien.Ase2NdfBin'，即共用空网格）、AdditionalMaterialTags=#18565（0 字段，全库 12,014 次引用）；#81200 被 26 个模板共用（5 个 halo + 20 个烟雾/特效等模板 + #81340 GroupDepiction）。#94137 只被 #81200.MeshDescriptor 引用。",
+    "Operators 共 14 条引用、12 个不同 TCosmeticHaloDesc（全库 12 个 TCosmeticHaloDesc 全部被这里使用；无其它类入边）。逐模板：59025（车/舰）= [81201 haloSelect r780→drawer6, 81202 haloHighlight r780 Progressive→drawer8, 81203 haloSupply r52000→drawer4]；59215（步兵）= [81335 haloSelect r520→drawer6, 81336 haloHighlight r520 Progressive→drawer8]（无 supply）；74525（直升机）= [89829 haloSelect r1690 IsFlyer→drawer10, 89830 haloHighlight r1690 Progressive IsFlyer→drawer12, 89831 haloSupply r52000 IsFlyer→drawer4]；77148（固定翼）= [91320 haloSelect r3900 IsFlyer→drawer10, 91321 haloHighlight r3900 Progressive IsFlyer→drawer12, 89831 haloSupply r52000 IsFlyer→drawer4]；81098（建筑）= [94083 haloSelect r13000→drawer6, 94084 haloHighlight r13000 Progressive→drawer8, 81203 haloSupply r52000→drawer4]。共享算子：81203 被 59025+81098（车+建筑），89831 被 74525+77148（直升机+飞机）。",
+    "TCosmeticHaloDesc 字段全量（12 个对象）：CircleDrawer 12/12 → TMetaCircleDrawer；Property 12/12；DefaultRadius 12/12；Progressive 5/12（全部是 haloHighlight）；IsFlyer 5/12（89829/89830/89831/91320/91321，即直升机+固定翼的全部算子）。Property 分布：haloSelect 5、haloHighlight 5、haloSupply 2。DefaultRadius 分布：780×2、520×2、1690×2、3900×2、13000×2、52000×2。Bool 为 False 时在数据里直接不写（没有显式 False）；12 个算子 top 全 False。",
+    "TMetaCircleDrawer：全库 7 个（class_id=4，全 top=True，20 个声明属性），被 halo 算子引用的只有 5 个（#4/#6/#8/#10/#12）；#14/#16 零入边（未用；尺寸 6000/2000 与 6000/15000 的备用变体）。入边数：#4←2、#6←3、#8←3、#10←2、#12←2。关键值（Color 按 BGRA 存储；WSD 记作 hAARRGGBB；EW 的 [220,65,190,255] 被作者称紫色也与此序一致）：#4 supply: Color(0,232,255,255)=黄、VV#5 Calque_SelectionCircles、MinWidth250/MaxWidth200、MinZOffset250/MaxZOffset1500、MaxRadiusExpander3000、MinStepCount3/MaxStepCount32、MinStepCountRadius5000/MaxStepCountRadius52000、Material ONE circle TRAN[2]='Scene'；#6 select: Color(255,255,255,128)=白 50%、VV#7 Calque_SelectionCircles、250/200、Z50/500、MaxRadiusExpander3000、Step3、TRAN[2]='Scene'；#8 highlight: 白 50%、VV#9 Calque_HighlightCircles、250/7000、Z50/500、MinRadiusExpander250/MaxRadiusExpander10200、Step3、TRAN[6]='Material_FeedbackSelection_Halo'；#10/#12 是飞行版（VV#11 Calque_SelectionCirclesAvion / VV#13 Calque_HighlightCirclesAvion），不写 MinZOffset/MaxZOffset，其余与 #6/#8 同；所有 drawer: GeometrySubTiling_OneCircle=3、MinStepCount=3、MaxRange=9000000；#14/#16 未用，其宽度 6000/2000 与 6000/15000、expander 3000 与 6000/20000。",
+    "半径与补给旁证：项目统一距离换算 raw÷74.2857=米（docs/modules/00-overview.md:66；DATA_MODEL.md 写 ×7/520），所以 780≈10.5m、520≈7m、1690≈22.75m、3900≈52.5m、13000≈175m、52000≈700m。TModernWarfareSupplyDescriptor #21 的 DefaultSupplyRange=52000.0（docs/modules/06-misc.md:208 记全 18 个 TModuleModernWarfareSupplyDescriptor 都指 #21）；社区文章 Intrepid Toad《Logistics》写「单位周围的黄圈表示可接受补给的范围」；#4 的 BGRA=(0,232,255,255)=黄 → haloSupply 很可能就是补给范围圈。注意 rd_mod 照明/电子战按 ×52 换算（750m→39000、2000m→104000）设半径，与 ÷74.2857 有约 1.43 倍出入，这一点见 open_questions。",
+    "RTTI（archive/shelved/reverse_engineering/re_rtti.txt）：8565 .?AVTHaloModuleDescriptor@IA@Eugen@@；8566 .?AVTHaloModule@IA@Eugen@@；8567 TCommonGameplayUnitModuleIATo3D<TModernWarfareUnitLogicHaloModuleData>；9774 .?AVTCosmeticHaloDesc@Eugen@@；9775 .?AVTCosmeticHalo@Eugen@@；9797/9798 .?AVTCosmeticRectHaloDesc@Eugen@@ / TCosmeticRectHalo@Eugen@@（NDF 里 0 个 RectHalo 实例）；14041 TModernWarfareUnitLogicHaloModuleData。类真实存在，运行时名 THaloModule / TCosmeticHalo。",
+    "归档实机记录（rd_mod 开发层；不是本轮测试）：（a）2026-12-10 照明弹：克隆 #81203/#59025/#47332/#34422/#20871；Clone drawer #4 改 Color/MinWidth=MaxWidth/MinRadiusExpander=MaxRadiusExpander、DefaultRadius 改 39000（他们按 ×52 称 750 m）、Property 改 haloIllumination；用只带 TypeUnit/Position/LinkTeam/Halo 的世界0最小实体，HaloController 成功显示并清理圆圈（日志：世界0最小 HaloController 标记已实测生成和清理，无崩溃；单个原生宽圆环能形成红色填充圆面…多发重叠颜色加深）；同一个外观放 16 个同心环只看到最后一个，改单个宽圆后正常。把普通 HaloController 加进烟雾世界两次在模块工厂 0xBB2963 崩溃（烟雾世界没有注册它）。该配方把克隆 selector 的 Selection 置 []（illumination/build_data.py:56）而圆仍显示。（b）电子战：同样克隆 #81203/#59025/#47332，drawer 改 Color [220,65,190,255] 并缩扩 0、半径 104000（称作 2000 米），用户确认紫圈正常；同时用 halo.h 的运行时 hook 把匹配描述符的 active 强制为 1.0。",
+    "WSD 源旁证（rd_mod 的 Type_85_IIA_CHI.unit.wsd:926-1029）是同构的 Halo 段：HaloModuleDescriptor:TModuleSelector(ControllerName=HaloController, Selection=[&object_10], Default=THaloModuleDescriptor(Depiction=TTimelyReceiverFactoryCarrier(DepictionTemplate=TDepictionTemplate(DepictionAlternatives=[TDepictionDescriptor(SelectorId='high', Rien mesh)], Operators=[3 个 TCosmeticHaloDesc: haloSelect/haloHighlight/haloSupply], Selector=TDebugDepictionSelector))))。它是 mod 作者重写的副本（材质/颜色/宽度等与二进制原版并不全同），只作结构旁证，不能当原版值。",
+    "互证：docs/modules/deep/TModuleSelector.json/.md（1,291 等计数、_ShortDatabaseName、top、#34410 共享 3,741）；deep/TTimelyReceiverFactoryCarrier.json/.md（5 条 halo carrier→template 配对、5 个 carrier 全 top=True）；deep/TDepictionTemplate.json/.md（Operators 类计数 TCosmeticHaloDesc 14 条/12 对象；TDebugDepictionSelector 390 模板；共享空模板 #81340）；deep/TResourceMultiMaterialMesh.md（#94137 Rien 空网格，UsefulnessMask 81920）。本次逐项重算均一致，并修正了旧 03-visual.md 的「5 个模板 3 个算子」笼统说法（实际 3/2/3/3/3）。",
+    "代码/编辑器：core/deep_clone.py:19-34 的 CLONE_CLASSES 含 TModuleSelector 但不含 THaloModuleDescriptor / TTimelyReceiverFactoryCarrier / TDepictionTemplate / TCosmeticHaloDesc / TMetaCircleDrawer → 深克隆单位的 selector 会克隆但 Default 仍指原 #34422；core/unit_model.py:95-102 的 clone_module 是浅克隆。data/editor/project.json 已导入 T-34 的 halo 子图：thalomoduledescriptor_34422、ttimelyreceiverfactorycarrier_47332、tdepictiontemplate_59025、tcosmetichalodesc_81201/81202/81203、tmetacircledrawer_6/8/4；unit 的 Halo 条目为 controller=HaloController / default / selection=[tmoduleselectorfilter_34410]。",
+    "社区查证：web 检索 TCosmeticHaloDesc / HaloController / HaloModuleDescriptor / haloSelect / haloHighlight / haloSupply，无字段级公开说明；Mod-SDK parameters/visuals.md（41 行）与 effects.md（61 行）只讲材质、LOD、粒子、特效，无 Halo/圆环；TK3600 cheat sheet 已抓取正文，无 Halo 条目；Steam 的 help for modding 帖（https://steamcommunity.com/app/251060/discussions/0/558752450924292432）本次 web_fetch 超时。唯一有用社区来源是 Intrepid Toad 的 Logistics 文章（黄圈=补给范围，2021-05-17）。",
+    "旧浅层 docs/modules/03-visual.md:157-171 的结论（5 实例；ControllerName 全 HaloController；Depiction 5/5；T-34 链 #20871→#34422→#47332→#59025；空 Rien 网格；3 个 halo 算子；IsFlyer 只有 #43701/#45199；5 模板共享 #18562）本次复核为真；新增/修正：步兵模板只有 2 个算子、建筑第 3 个是共享 #81203、固定翼第 3 个是共享 #89831；算子级 IsFlyer 5/12；haloSupply 52000 对齐 DefaultSupplyRange；5 个 selector 是仅有的 5 个 top=True 与带 _ShortDatabaseName 的 TModuleSelector。"
+  ],
+  "sources": [
+    "docs/modules/DEEP_PLAN.md §2（深度档案格式）",
+    "docs/modules/03-visual.md:157-171（THaloModuleDescriptor 旧浅层节，本次复核并修正）",
+    "docs/modules/00-overview.md:38,55,66（Halo 槽、外观链、距离换算）",
+    "data/reports/schema_reference.json → THaloModuleDescriptor / TCosmeticHaloDesc / TMetaCircleDrawer / TViewVariantDescriptor / TDepictionTemplate",
+    "docs/modules/deep/TModuleSelector.md 与 .json（§2 属性、§3 filter、§5 Halo 行、_ShortDatabaseName/top 统计）",
+    "docs/modules/deep/TTimelyReceiverFactoryCarrier.md 与 .json（§4.3 五条 halo carrier→template）",
+    "docs/modules/deep/TDepictionTemplate.md 与 .json（TCosmeticHaloDesc 14 条/12 对象；TDebugDepictionSelector 390）",
+    "docs/modules/deep/TDepictionDescriptor.md（TDebugDepictionSelector / 81200 相关）",
+    "docs/modules/deep/TResourceMultiMaterialMesh.md（#94137 Rien.Ase2NdfBin；UsefulnessMask 81920）",
+    "docs/modules/06-misc.md:208（DefaultSupplyRange 52000 = 700m；18 个补给模块共用 #21）",
+    "docs/UNIT_AUTHORING_GUIDE.md:221,244-245,353（Halo 槽、HaloController、Depiction）",
+    "docs/UNIT_SCHEMA.md:392,417,427（属性表）",
+    "docs/NDF_DATA_GRAMMAR.md:58,80,254（TransTableReference / Halo 槽）",
+    "archive/research/rd_mod-src/development/docs/ILLUMINATION.md:16-20,43-53",
+    "archive/research/rd_mod-src/development/logs/2026-12-10-illumination.md:27-45",
+    "archive/research/rd_mod-src/development/docs/ELECTRONIC_WARFARE.md:20-21",
+    "archive/research/rd_mod-src/development/tools/runtime/illumination/build_data.py:45-59",
+    "archive/research/rd_mod-src/development/tools/runtime/electronic_warfare/build_data.py:41-49",
+    "archive/research/rd_mod-src/development/tools/runtime/electronic_warfare/halo.h:12-35",
+    "archive/research/rd_mod-src/development/mod/model_sources/ztz99a_chi/source/units/Type_85_IIA_CHI.unit.wsd:926-1029（mod 重写副本，只作结构旁证）",
+    "archive/shelved/reverse_engineering/re_rtti.txt:8565-8567,9774-9775,9797-9798,14041",
+    "archive/research/WRG-Patcher-src/src/ndf/classification/GraphEquivalence.h:81,91（CopySafe 含本类及 TCosmeticHaloDesc/TMetaCircleDrawer）",
+    "archive/research/WGRD-Mod-Toolkit-src/Mod-SDK-Public/src/content/docs/parameters/visuals.md 与 effects.md（查过，无 Halo/圆环内容）",
+    "archive/shelved/tools_legacy/editor_server.py:1100（COMPOSER_SLOTS['Halo'] = THaloModuleDescriptor）",
+    "archive/shelved/docs/COMPONENT_DEPENDENCIES.md:46 / COMPONENT_AUDIT.md:47（旧 scanner 归类，仅参考）",
+    "core/deep_clone.py:19-34（CLONE_CLASSES 无 halo 链类）；core/unit_model.py:95-102（clone_module 浅克隆）；data/editor/project.json（T-34 halo 子图）",
+    "https://intrepidtoad.com/pijove/articles/Logistics.html（Intrepid Toad《Logistics》，2021-05-17：黄色圈=补给范围；本次 web_fetch 成功）",
+    "https://github-wiki-see.page/m/TK3600/Wargame-Red-Dragon-modding-wiki/wiki/TK3600's-cheat-sheets（本次 web_fetch 成功；无 Halo 条目）",
+    "web_search：TCosmeticHaloDesc、HaloController HaloModuleDescriptor、haloSelect haloHighlight、Wargame Red Dragon Halo TModuleSelector —— 无相关公开字段级资料；Steam help for modding 帖本次 web_fetch 超时。"
+  ],
+  "tests": [
+    {
+      "id": "HALO-01",
+      "status": "not_run",
+      "what": "半径（选中圈）：clone T-34 整条 Halo 链（TModuleSelector #20871 → THaloModuleDescriptor #34422 → carrier #47332 → template #59025 → operators #81201/#81202/#81203），至少 clone 到 operator 层；把 clone 的 haloSelect 算子（#81201）DefaultRadius 780→2000。在 Unit_T34_85M 的测试克隆上把 Modules['Halo'] 的 Default 指到 clone 的 selector/描述符（保留 Selection），保持其它单位用原链。战斗内选中该单位对比原版单位。",
+      "result": "未执行（not_run）。预期：只有该单位选中圈变大；其余 1,290 个用 #20871 的单位不受影响。若原链被原位改，则 1,291 个单位一起变（可同时作为共享验证）。也可对照：把 #81201 原位改则所有车/舰都变。"
+    },
+    {
+      "id": "HALO-02",
+      "status": "not_run",
+      "what": "三个算子各画什么：clone T-34 链，A 组克隆 template 的 Operators 只留 [#81201，#81202]（去掉 haloSupply）；B 组只留 [#81201，#81203]（去掉 haloHighlight）；C 组只留 [#81202，#81203]。分别装到 T-34 克隆体；战斗内观察选中（点击/框选）、悬停、选中补给车/让 T-34 处在补给范围内时的圆圈。",
+      "result": "未执行（not_run）。预期 A：选中圈在、补给圈无；B：高亮圈无、选中圈仍在；C：没有选中圈。用于验证 81201=select、81202=highlight、81203=supply 的名称推断与 haloSupply 的触发条件；若某算子删掉后仍出现该圈，说明还有别的来源。"
+    },
+    {
+      "id": "HALO-03",
+      "status": "not_run",
+      "what": "颜色/线宽由 TMetaCircleDrawer 控制：clone #81201 与 drawer #6（VV#7 Calque_SelectionCircles）。set clone drawer Color = [0,0,255,255]（BGRA → 红）、MinWidth/MaxWidth 改 600/600，把 clone 算子.CircleDrawer 指到 clone drawer；接到 T-34 克隆体。",
+      "result": "未执行（not_run）。预期选中圈变红、线宽/尺寸变化；证明 Color 的字节序（BGRA 还是 RGBA）与 drawer 是否控制这些外观参数。若 Color 顺序反了会得蓝而不是红，正好记录。"
+    },
+    {
+      "id": "HALO-04",
+      "status": "not_run",
+      "what": "IsFlyer 的层级与作用：A 组：clone 直升机链（#30800→#43701→#55622→#74525，抄 89829/89830/89831 算子）装到一个直升机克隆体，删掉模块与 3 个算子的 IsFlyer（或设 False）；B 组：clone T-34 链，把模块 IsFlyer 与 3 个算子 IsFlyer 都设 True，装到 T-34 克隆体。战斗内对比原版。",
+      "result": "未执行（not_run）。预期 IsFlyer 影响飞行层/高度偏移（drawer 的 ViewVariant 是 *Avion、且飞行 drawer 没写 ZOffset）；若 A 仍正常显示，说明模块级 IsFlyer 只是提示；若 B 的圈跑到飞行层/不显示，说明必须与层一致。用于回答两份 IsFlyer 的分工。"
+    },
+    {
+      "id": "HALO-05",
+      "status": "not_run",
+      "what": "Progressive：clone T-34 链的 #81202 haloHighlight，A 组删 Progressive（或 False），B 组保留 True；给 T-34 克隆体的 haloHighlight 换成各自。战斗内悬停/选中观察高亮圈是否闪动/扩张/进度式变化。",
+      "result": "未执行（not_run）。预期 True=渐进/脉动动画（名字与只在 haloHighlight 上出现的数据事实）；若两者无差别，则 Progressive 是别的作用或遗留。"
+    },
+    {
+      "id": "HALO-06",
+      "status": "not_run",
+      "what": "haloSupply 的触发与半径：clone T-34 链，A 组把 haloSupply 的 DefaultRadius 52000→104000，并把 clone drawer #4 的 MaxStepCountRadius 52000→104000；B 组删掉 haloSupply 算子。用补给车 Unit_Alvis_Stalwart（或 Unit_AMX_PRVR_NL）和一部 T-34 做对照：选中补给车看黄圈半径是否与 52000=700m 相合；让 T-34/Merkava 处在补给范围内、离开范围；分别观察 B 组是否黄圈消失。",
+      "result": "未执行（not_run）。用于确认 haloSupply 就是黄圈、是否只对带补给模块的单位显示、以及 52000 的世界单位→米到底按 ÷74.2857（700m）还是 ×52（1000m，rd_mod 配方用的换算）。同时验证把半径调大是否受 MaxStepCountRadius/MaxStepCount 上限影响。"
+    },
+    {
+      "id": "HALO-07",
+      "status": "not_run",
+      "what": "selector 包装层与空 Selection：A 组 clone #20871 的 selector，保持 Selection=[#34410]，Default 指 clone 的 THaloModuleDescriptor，挂到 T-34 克隆体；B 组同样但把 clone selector.Selection 置 []；C 组绕过 selector，把单位 Modules['Halo'] 直接指 clone 的 THaloModuleDescriptor（若写回器允许）。战斗内看是否都显示选中圈。",
+      "result": "未执行（not_run）。rd_mod 的照明配方（archive）用 Selection=[] 克隆 selector 后圆仍显示；本测试确认一般化是否成立，以及绕过 selector 是否可行/丢失条件。预期 A 正常；B 很可能正常（存档旁证）；C 未知——若不显示/崩溃，说明 selector 层是必须的。"
+    },
+    {
+      "id": "HALO-08",
+      "status": "not_run",
+      "what": "Property 名称是否必须：clone #81201，把 Property 从 haloSelect 改为自定义串 haloTest；不启用任何运行时 hook，装回 T-34 克隆体看选中圈是否消失；另 clone #81203 把 Property 改成 haloHighlight，看黄圈是否变成高亮圈的显示时机/颜色。",
+      "result": "未执行（not_run）。预期不改代码时自定义 Property 的圈不会被激活（rd_mod 两次改造都配合 hook 强制 active）；若仍显示，则 Property 只作标签、无枚举约束（重大修正）。用于定 Property 的语义与自定义名的可行性。"
+    },
+    {
+      "id": "HALO-09",
+      "status": "not_run",
+      "what": "共享波及面（测试副本，勿发布）：只把原版 #81201.DefaultRadius 780→2000，再看 Unit_2S1_Gozdzik、Unit_2S19_MstaS、Unit_Kongo 等用 #20871 的单位选中圈；再只把 #81203.DefaultRadius 52000→26000，看用 #81203 的 T-34 类与 Building_FOB_* 是否一起变；再只把 #89831.DefaultRadius 改动，看直升机与固定翼（Unit_AH1_Cobra / Unit_A10_Thunderbolt_II）。每次回读受影响单位数。",
+      "result": "未执行（not_run）。预期：改 #81201 → 1,291 个车/舰变；改 #81203 → 1,291 车/舰 + 23 FOB 变；改 #89831 → 262 直升机 + 279 固定翼变。用于验证「跨类共享的只有 #81203 和 #89831」与单位计数。"
+    },
+    {
+      "id": "HALO-10",
+      "status": "not_run",
+      "what": "离线编辑器链路（不需游戏）：在 data/editor/project.json 的副本上依次 clone-module thalomoduledescriptor_34422 --id g_halo、ttimelyreceiverfactorycarrier_47332 --id g_carrier、tdepictiontemplate_59025 --id g_tpl、tcosmetichalodesc_81201 --id g_op、tmetacircledrawer_6 --id g_drawer；set 各引用（g_halo.Depiction→g_carrier、g_carrier.DepictionTemplate→g_tpl、g_tpl.Operators 指向 g_op 等）；把 Unit_T34_85M 的 Halo default 指到 g_halo；check；回读原 #34422/#47332/#59025/#81201 的引用是否未变、受影响单位计数是否不变。再用 core/deep_clone.py 克隆 Unit_T34_85M 回读 selector.Default 是否仍指原 #34422。",
+      "result": "未执行（not_run）。预期浅克隆保留原引用（必须逐层 set 重接）；deep_clone 的 selector 被克隆但 Default 仍指原 #34422（halo 链共享）。用于验收 how_to_use 的克隆步骤与编辑器可行性。"
+    },
+    {
+      "id": "HALO-11",
+      "status": "not_run",
+      "what": "填充圆面的既有配方复现：clone #81203 + drawer #4；把 clone drawer 的 MinWidth=MaxWidth=radius（例如 39000）、MinRadiusExpander=MaxRadiusExpander=0、Color=[48,48,255,20]（BGRA，红 20/255 透明），clone halo 的 Property 改私有名、DefaultRadius=39000；挂到一个世界0的最小实体（只带 TypeUnit/Position/LinkTeam/Halo，参照 rd_mod 的 illumination build_data）并让 HaloController 处理；进图看是否得到红色半透明圆面，以及把它挂到普通烟雾/普通单位时是否崩溃。",
+      "result": "未执行（not_run）。rd_mod 的归档日志称：世界0最小实体可行、单个宽圆环形成红色填充圆面、同一外观多个同心 halo 只显示最后一个、直接给烟雾世界加普通 HaloController 两次在 0xBB2963 崩溃。本轮只把此作为待复现实验（需要 lead 的统一测试通道），不当作本轮已证实。"
+    }
+  ],
+  "open_questions": [
+    "haloSelect / haloHighlight / haloSupply 三个 Property 的精确触发逻辑：谁在什么时候把哪个属性置为激活？为什么步兵模板没有 haloSupply、而固定翼模板有补给圈？haloSupply 是只在补给单位被选中时出现，还是所有单位在补给范围内都显示？未实测。",
+    "IsFlyer 为什么会同时存在于 THaloModuleDescriptor 与 TCosmeticHaloDesc 两层？是否分工（模块级决定控制器/相机/高度，算子级决定渲染层）？删掉任一层会怎样？未测。",
+    "Progressive 的语义（只出现在 5 个 haloHighlight 上，全 True）：是渐进/脉动动画、淡入，还是别的？设为 False 或删除的后果？未测。",
+    "Property 的语义与自定义名：原版只有 haloSelect/haloHighlight/haloSupply；rd_mod 改成自定义串时同时用 hook 把 active 强制为 1.0。无 hook 的自定义 Property 是否永不显示？引擎是否硬编码只认这三个名字？另外 rd_mod hook 用描述符前 4 字节==0x19c8dc0 与 +0x18 的 float 来识别 52000 半径的补给 halo，这个常量的含义（是否是某属性 ID/hash）未解。",
+    "DefaultRadius 的实际尺度：项目统一距离换算 ÷74.2857 得 52000≈700m（与 DefaultSupplyRange 对齐），但 rd_mod 照明/电子战按 ×52 设半径（750m→39000、2000m→104000）。哪一个与屏幕上的圈/模拟半径一致？缺少实测测量。",
+    "top 标志的语义：全库仅 5 个 Halo selector、5 个 carrier、7 个 TMetaCircleDrawer（及 18562 等）top=True，而 5 个模板、12 个算子、5 个描述符 top=False；为什么唯有 Halo 的 5 个 selector 是 top=True？是否影响加载/保存/复制？未测。",
+    "TMetaCircleDrawer 的 20 个字段里 MinWidth/MaxWidth、MinStepCount/MaxStepCount、*RadiusExpander、*ZOffset、MaxRange、VisibilityRange、MeshMaterialOneCircle 的精确语义和彼此约束未逐项验证；#4/#6/#10/#14 出现 MinWidth > MaxWidth 的原版值是什么意思？#4 supply drawer 的 32 步与 5000/52000 步长半径是针对 52000 半径的；半径改大后是否需要同步改这些值（否则圆会粗糙/被裁）？",
+    "7 个 drawer 中 #14/#16 零入边、尺寸是 6000/2000 与 6000/15000；是给更大 circles 的备用/遗留，还是某种条件下被引擎直接按 ID 取用？TCosmeticRectHaloDesc/TCosmeticRectHalo 只在 RTTI 出现、NDF 0 实例——该版本是否支持矩形 halo？",
+    "空 Selection 或绕过 selector 直接挂 THaloModuleDescriptor 是否可靠：rd_mod 照明配方以 Selection=[] 的克隆 selector 实机见到圆；但直接挂描述符、把选择条件改别的条件、删 Halo 槽的行为无样本未测。",
+    "把 THaloModuleDescriptor.Depiction 指到非 halo 模板（有真实网格/其它算子）时，HaloController 是否也一并渲染网格/其它 operator？还是只渲染 TCosmeticHaloDesc？未测。",
+    "同一外观多个同 Property 的 halo 算子只显示最后一个（rd_mod 归档记录）；这是否表示引擎每个 property 只保留一个活跃 halo？多属性（select+highlight+supply）如何并行共用 HaloController 的时序 / 优先级？未从引擎侧确认。"
+  ],
+  "dossier_author": "deep-halo",
+  "updated": "2026-12-21"
+}

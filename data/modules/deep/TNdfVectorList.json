@@ -1,0 +1,228 @@
+{
+  "class": "TNdfVectorList",
+  "title_zh": "NDF向量列表",
+  "status": "needs_user",
+  "confidence": "确定",
+  "confidence_note": "结构、实例数、声明属性、全部值、入/出边、共享链、几何数值均由 data/ndf/everything.ndfbin 全量只读复算，并用全 VFS 12,093 个 .ndfbin 复核；ByPass/FactoryEntry 的运行时语义、坐标单位与闭合规则未实测，按字段名 + FOB 对象链推断并标为“推测”。",
+  "summary": "TNdfVectorList 是一个只装 VectorList（List，元素为 NDF Vector=3×Float32）的 NDF 辅助值对象：把一组三维向量包成可被 ObjectReference 指向的对象。全库/全 VFS 只有 2 个实例 #48/#49（无名字、非顶层），唯一入边是 TBatimentPaths #47 的 ByPass[0]→#48 与 FactoryEntry[0]→#49；#47 经 TBuildingModuleDescriptor #34307.BatimentPaths 被 23 座 FOB（Building_FOB_*）共享。它承载的是 FOB 建筑路径几何：#48 是 15695×15695、中心 (537.5,0)、z=0 的 4 点方形轮廓；#49 是两枚完全相同的 (0,0,-1)。",
+  "what_it_does": "TNdfVectorList 是 NDF 的“向量列表对象”包装：唯一声明属性 VectorList 是 List，2 个实例的每个元素都是类型码 0x0B 的 NDF Vector（3 个 Float32，12 B）；对象自身没有名字、控制器、ObjectReference 或其它元数据。全量数据：everything.ndfbin 的 126,019 个对象中只有 2 个（class_id 14，prop_id 109），2/2 都写了 VectorList：#48 长度 4（4 个不同顶点），#49 长度 2（两个完全相同的 (0,0,-1)）；全 VFS 12,093 个 .ndfbin 也只有这 2 个。两对象均 top=False，紧跟在唯一的 TBatimentPaths #47（top=True，偏移 4445）之后；入边扫描显示 #48 的唯一入边是 #47.ByPass[0]，#49 的唯一入边是 #47.FactoryEntry[0]，两者的出边都是 0。再向上：#47 只被 #34307 TBuildingModuleDescriptor 的 BatimentPaths 引用；#34307 是 23 个 FOB（TUniteDescriptor Building_FOB_ANZ #20835 至 Building_FOB_YUG #20857）的 Modules['Building'] 槽的唯一目标（23 条入边，去重后 1 个对象）。所以这两个列表承载的是所有 FOB 共用的建筑路径几何。语义（推断）：ByPass 是一个 4 点闭合方形轮廓（x∈[-7310,8385]、y∈[-7847.5,7847.5]、z=0；边长 15695；中心 (537.5,0)），父对象 Radius=7847.5 恰是半边长；FactoryEntry 是两枚相同的 (0,0,-1)，像是退化占位（FOB 不是工厂）。合理推测 ByPass 是建筑脚印/寻路绕行多边形，但运行时用途、坐标单位和闭合规则均未实测。旁证：RTTI 明确存在 TProperty<evector<refptr<TNdfVectorList>>, TBatimentPaths> 与 TPropertyTraits<evector<refptr<TNdfVectorList>>>；T-34-85M 不可达（BFS 295 个对象中无它），除 23 个 FOB 外无其它单位可达。",
+  "how_to_use": "【在哪里】它不是模块，没有 ControllerName，不能直接挂到单位上；只存在于 TBatimentPaths 的 ByPass/FactoryEntry 引用里。唯一链（/unit 对象页逐层点）：Building_FOB_ANZ #20835 → Modules['Building'] → TBuildingModuleDescriptor #34307 → BatimentPaths → TBatimentPaths #47 → ByPass[0] #48 或 FactoryEntry[0] #49 → VectorList[i]。表编辑器也可按类 TNdfVectorList 直接打开（2 行 × 1 列）；两对象无 _ShortDatabaseName / ClassNameForDebug，只能按 id #48/#49 或链位置认。\n【读值】#48 = [(-7310.0,-7847.5,0.0), (8385.0,-7847.5,0.0), (8385.0,7847.5,0.0), (-7310.0,7847.5,0.0)]；#49 = [(0.0,0.0,-1.0), (0.0,0.0,-1.0)]。\n【写值】表编辑器该列显示 vec[...]；编辑框是 edit_text() 的 json 语法：json:[{\"$vec\":[-7310.0,-7847.5,0.0]}, ...]；/unit 的 set_prop 走 unit_editor.parse_value()，同样用 json: 前缀 + 原始 JSON。不要用 refs: / nums: / @id —— 这里元素是 Vector 值不是引用，nums: 只能产出扁平数字。如果手工写 NDF 文本，每个元素是 NDF Vector（0x0B，3×float32，12 B）。\n【全局改】原地改 #48.VectorList 的四个点 → 23 座 FOB（全阵营/全部模式）的 ByPass 一起变；原地改 #49 同样影响所有 FOB。因为 #48 ← #47 ← #34307 ← 23 个 FOB，上三层全部共享。改前备份 everything.ndfbin；改后重载 NDF / 重启游戏（缓存策略未测）。\n【只改一座 FOB】需要深克隆整条链（#34307 TBuildingModuleDescriptor → #47 TBatimentPaths → #48/#49 TNdfVectorList），再把目标 FOB 的 Modules['Building'] 指向克隆的 TBuildingModuleDescriptor。注意 Modules 是 List<Map>（#20835 的 Building 是索引 6 的 entry，value 直接是 TBuildingModuleDescriptor，不是 TModuleSelector）；clone_module 只克隆一个对象，不会深拷贝 children，要逐层 clone 并手动 repoint。\n【几何改法】#48 原顺序是标准 XY 下的逆时针四角（左下→右下→右上→左上），首尾不重复（闭合隐含）：新轮廓保持同类顺序，z 写 0；不要为了 2D 口味丢掉 z。\n【单位】TBatimentPaths 的坐标单位未由文档证实；若套用 WGRD 通用单位距离换算 raw×7/520=米，则 15695×7/520≈211.3 m 见方、Radius 7847.5≈105.6 m、Height 2150≈28.9 m、Margin 750≈10.1 m（2026-12-22 更正：旧稿 157.0/78.5/21.5 是 raw÷100 误算）、DistanceToRoad 5000≈67.3 m（只作量级旁证，勿当已证事实直接换算）。",
+  "key_fields": [
+    {
+      "name": "VectorList",
+      "prop_id": 109,
+      "type": "List（元素实际为 NDF Vector 类型 0x0B，3×Float32，12 B；schema_reference 只列顶层 List）",
+      "fill": "2/2（fill 1.0；每个对象恰有 1 个属性）",
+      "meaning": "唯一声明属性（class_id 14）：一组三维向量。语义随宿主 TBatimentPaths 的槽位命名：#47.ByPass[0] 的 #48 是一个 4 点方形轮廓；#47.FactoryEntry[0] 的 #49 是两枚相同 (0,0,-1)。不是 ObjectReference 列表，也不含对象 id、名字或元数据。",
+      "typical": "#48 = [(-7310.0,-7847.5,0.0),(8385.0,-7847.5,0.0),(8385.0,7847.5,0.0),(-7310.0,7847.5,0.0)]：4 点、无重复首尾（隐式闭合），x 跨度 15695、y 跨度 15695，中心 (537.5,0,0)，z 全 0；若按 raw×7/520=米仅作量级旁证 ≈211.3 m 见方（×7/520 口径；旧稿 157.0 为 raw÷100 误算）。#49 = [(0.0,0.0,-1.0),(0.0,0.0,-1.0)]：完全相同的 2 个点（退化）。全 NDF“元素全为 Vector 的 List”只有这 2 处（6 个 Vector / 18 个 float）；单值 Vector 属性有 15 个 (class,prop) 名、172 次使用。",
+      "edit_tip": "先从 FOB 链定位（#20835 → Modules['Building'] #34307 → BatimentPaths #47 → ByPass[0]/FactoryEntry[0]），或按 id #48/#49。改 #48 的四个向量会全局改 23 座 FOB 的 ByPass 轮廓；要只改一座 FOB，先深克隆 #34307 → #47 → #48（及 #49）再重接。表编辑器/ /unit 编辑框写 json:[{\"$vec\":[-7310.0,-7847.5,0.0]}, …]；不要写 refs:/nums:/@id，不要丢 z 或把向量写成 2 个 float。原版首尾不重复，闭合是隐含的；保持逆时针顺序。改完重载 NDF / 重启游戏（缓存策略未测）。"
+    }
+  ],
+  "instance_stats": {
+    "objects": 2,
+    "class_id": 14,
+    "declared_props": 1,
+    "prop_ids": {
+      "VectorList": 109
+    },
+    "fill": "2/2 对象都有 1 个 VectorList；无空对象、无其它属性",
+    "object_ids": [
+      48,
+      49
+    ],
+    "object_offsets": {
+      "48": 4533,
+      "49": 4617
+    },
+    "top_true": 0,
+    "inbound_objectref_edges": 2,
+    "outbound_objectref_edges": 0,
+    "list_lengths": {
+      "48": 4,
+      "49": 2
+    },
+    "vector_count": 6,
+    "unique_vectors": 5,
+    "direct_referrers": {
+      "48": "TBatimentPaths #47.ByPass[0]",
+      "49": "TBatimentPaths #47.FactoryEntry[0]"
+    },
+    "indirect_ref_counts": {
+      "TBatimentPaths (#47)": 1,
+      "TBuildingModuleDescriptor (#34307)": 1,
+      "TUniteDescriptor (23 FOB, Modules['Building'])": 23
+    },
+    "vfs_ndfbin_scanned": 12093,
+    "vfs_hit_files": 1
+  },
+  "all_instances": [
+    {
+      "id": 48,
+      "offset": 4533,
+      "top": false,
+      "props": 1,
+      "prop": "VectorList",
+      "length": 4,
+      "vectors": [
+        [
+          -7310.0,
+          -7847.5,
+          0.0
+        ],
+        [
+          8385.0,
+          -7847.5,
+          0.0
+        ],
+        [
+          8385.0,
+          7847.5,
+          0.0
+        ],
+        [
+          -7310.0,
+          7847.5,
+          0.0
+        ]
+      ],
+      "role": "TBatimentPaths #47.ByPass[0]",
+      "shape": "4-point square, side 15695, center (537.5,0), z=0, implicit closure; circumradius 11098.041"
+    },
+    {
+      "id": 49,
+      "offset": 4617,
+      "top": false,
+      "props": 1,
+      "prop": "VectorList",
+      "length": 2,
+      "vectors": [
+        [
+          0.0,
+          0.0,
+          -1.0
+        ],
+        [
+          0.0,
+          0.0,
+          -1.0
+        ]
+      ],
+      "role": "TBatimentPaths #47.FactoryEntry[0]",
+      "shape": "two identical points (0,0,-1); degenerate zero-length"
+    }
+  ],
+  "relations": {
+    "references": [
+      "无 ObjectReference 出边：唯一属性 VectorList 的内联元素是 Vector 值（3×float32），不是引用；2 个对象的 outbound 均为 0。",
+      "宿主（父对象）：TBatimentPaths #47 —— ByPass[0] → #48；FactoryEntry[0] → #49（List<ObjectReference> 的两条槽位）。#47 另带 Radius=7847.5、Height=2150.0，均在本类之外。",
+      "TBatimentPaths #47 的唯一入边来自 TBuildingModuleDescriptor #34307.BatimentPaths；#34307 的唯一入边来自 23 个 FOB 的 TUniteDescriptor.Modules['Building']。"
+    ],
+    "referenced_by": [
+      "#48 ← TBatimentPaths #47.ByPass[0]（1 条）；#49 ← TBatimentPaths #47.FactoryEntry[0]（1 条）。",
+      "间接：#34307 TBuildingModuleDescriptor（1 个，BatimentPaths→#47）→ 23 个 TUniteDescriptor Building_FOB_* #20835–#20857 的 Modules['Building']（23 条入边，去重目标只有 #34307）。",
+      "再向上（不是引用本类的直接边）：牌组/展示/限制/AllUnits/UnitSpawnInfos 等 392 个对象经 23 个 FOB 可达 #48（TWargameNationDeck 288、TLimitationPerUnit 56、TUnitSpawnInfos 5 等）。",
+      "无 TUniteAuSolDescriptor（含 Unit_T34_85M）可达；不在 T-34 链。"
+    ],
+    "in_t34": "不在 T-34-85M（#19914）可达集（BFS：295 个对象，无 #47/#48/#49/#34307）。只有 23 个 FOB 及引用 FOB 的牌组/限制等对象能间接到它。"
+  },
+  "pitfalls": [
+    "共享面大：改 #48 或 #49 是原地改共享对象，23 座 FOB（全阵营）一起变；#34307 和 #47 也各只有 1 个实例、被 23 座 FOB 共享。要只改一座 FOB，必须深克隆 #34307 → #47 → #48（及 #49）再重接它的 Modules['Building']。",
+    "#34307 是 23 个 FOB 共享的（全量扫描：23 条入边全指向它）。docs/modules/deep/TUniteDescriptor.md L442 把 #34307 列在“私有如 …”中，与本档扫描和 TGfxDescriptorModifyLevelBuild.md 的“共享”表述矛盾；以数据为准（该处建议 lead 回改）。",
+    "本类只有 1 个属性 VectorList。ByPass、FactoryEntry、Radius、Height 都是 TBatimentPaths #47 的字段，不是本类的；要改轮廓/入口/高度必须分清在哪一层改。",
+    "VectorList 是 List<Vector>，不是 List<ObjectReference>：不能写 @id / refs: / tran:；表编辑器或 /unit 的编辑框必须写 json:[{\"$vec\":[x,y,z]}, …]。",
+    "不要按 2D 处理：NDF Vector 明确 3×float32（12 B）。#48 的 z 全是 0，但 #49 的 z 是 -1，可能带语义；丢 z 或只写两个数是错的。",
+    "闭合与绕序：#48 的 4 个点首尾不重复，闭合是隐式（隐含连回第一点）；原顺序在标准 XY 下是逆时针（左下→右下→右上→左上）。不要随手加重复结束点，也不要假设引擎会自动凸包或接受任意绕序（未测）。",
+    "#49 的两个点完全相同 (0,0,-1)，是零长度退化项，不是正常多边形。FOB 不是工厂，所以它可能是占位/未用；不要先入为主地“修正”它，先做 TVL-02 判读。",
+    "坐标单位/轴向/原点未证：不要直接把 15695 当米，或擅自套 raw×7/520。按通用单位距离换算只是候选（约 211.3 m 见方、Radius 105.6 m、Height 28.9 m）；轴/局部原点也需 TVL-04 实测。",
+    "两个实例都 top=False，是嵌套对象（不在 TOPO 顶层表）；#47 才 top=True。手写 NDF/克隆工具要保证新 TNdfVectorList 被 #47 的 list 正确引用并保留嵌套地位，不要把它们变成无主的顶层孤儿。",
+    "两对象没有 _ShortDatabaseName 或 ClassNameForDebug，无法按名字查找/显示名字；只能按 id #48/#49 或 FOB 链到达。",
+    "T-34-85M 的单位页/对象图到不了它（BFS 295 个对象，0 命中）；只有 FOB 的 Building 链能到。别在 T-34 链里找本类。",
+    "它不是普通单位链上的通用“向量列表”组件：全 NDF 只有这 2 个实例，且只被 TBatimentPaths 的 ByPass/FactoryEntry 引用；其它 Vector 都是单值属性（172 次、15 个 (class,prop) 组合）。",
+    "不要拿它调伤害/射程/平衡：它的唯一作用对象是 FOB 的建筑路径几何（推测），与武器/装甲无关。"
+  ],
+  "evidence": [
+    "schema_reference.json → TNdfVectorList：objects=2；props=[{prop:'VectorList', type:'List', used:2, total:2, fill:1.0, samples:['List[4]','List[2]'], meaning:'vector列表（直译，含未确认词：vector）', meaning_source:'auto-partial', unknown_tokens:['vector']}]。",
+    "core/ndf.py 只读解析 data/ndf/everything.ndfbin（1,578,004 B，sha256 6b829a65c485346a03117f9074b1772198acc3fc28195abe923513b8799dc2c8，与 VFS 的 pc\\ndf\\patchable\\gfx\\everything.ndfbin 字节相同）：375 类 / 1,996 属性 / 126,019 对象；TNdfVectorList class_id=14，唯一声明属性 VectorList prop_id=109；2 个实例，全部 top=False、各有 1 个属性、无空对象、无名字。",
+    "实例值：#48 offset 4533：VectorList[4] = (-7310.0,-7847.5,0.0), (8385.0,-7847.5,0.0), (8385.0,7847.5,0.0), (-7310.0,7847.5,0.0)；#49 offset 4617：VectorList[2] = (0.0,0.0,-1.0), (0.0,0.0,-1.0)。所有元素均为 NDF Vector（0x0B，3×float32，12 B）；解码值可被 float32 精确表示。",
+    "几何：#48 4 点无首尾重复 → 隐式闭合方形；x∈[-7310,8385]、y∈[-7847.5,7847.5]、z=0；宽=高=15695；中心 (537.5,0)；四角到中心距离 11098.041（外接圆）；父 TBatimentPaths.Radius=7847.5＝半边长，不是外接圆半径。#49 两点相同 (0,0,-1)，零长度。",
+    "全 NDF 的 List 里，元素全是 Vector 的只有 2 个（TNdfVectorList.VectorList）；Vector 作为单值属性出现在 15 个 (class,prop) 名中、共 172 次（如 TUnitSpawnInfos.Position 93、TPositionModuleDescriptor.RelativeScanningPosition 40、TGfxDescriptorRotor.RotationAxis 10）。",
+    "入边扫描：递归遍历 126,019 个对象的全部属性（ObjectReference / List / MapList / Map），命中仅 2 条：#47 TBatimentPaths.ByPass[0] → #48；#47.FactoryEntry[0] → #49。两对象 outbound ObjectReference = 0。",
+    "#47 TBatimentPaths（class_id 13，top=True，offset 4445，4 props）：ByPass=List[1]→#48；FactoryEntry=List[1]→#49；Radius=7847.5；Height=2150.0。对象表中：#46 TModernWarfareTacticalGameRulesHelper → #47 → #48 → #49 → #50 TModernWarfarePlayerXPCalculatorDescriptor；#48/#49 连续且 top=False。",
+    "#47 入边仅 1 条：#34307 TBuildingModuleDescriptor.BatimentPaths → #47。#34307（class_id 94，offset 5052655，6 props）：ControllerName='BuildingController'，BatimentPaths→#47，Margin=750.0，DistanceToRoad=5000.0，BuildPolicy=1，TypeBatiment=16。该类全库仅此 1 个实例。",
+    "#34307 有 23 条入边，全部来自 TUniteDescriptor.Modules['Building']：Building_FOB_ANZ #20835、CAN #20836、CHINE #20837、CZ #20838、DK #20839、FIN #20840、FR #20841、HOL #20842、ISR #20843、ITA #20844、JAP #20845、NK #20846、NOR #20847、OTAN #20848、POL #20849、RDA #20850、RFA #20851、ROK #20852、SA #20853、SWE #20854、UK #20855、Varsovie #20856、YUG #20857。23 条边去重目标=1（#34307）；23 个 FOB 全 top=True；Modules 是 List<Map>，在 #20835 里 Building entry 的索引=6。全库 TUniteDescriptor 2,641 个，只有这 23 个带 Building 槽。",
+    "全 VFS（core/game_data.py）扫描 12,093 个 .ndfbin（20.8 MB、21 层）：全部解析成功，errors=0，15.4 s；只有 pc\\ndf\\patchable\\gfx\\everything.ndfbin 含 TNdfVectorList（2 个，id 48/49），其余 12,092 个文件 0。VFS 读出的 everything 与本地 data/ndf/everything.ndfbin 同 sha256。",
+    "有向可达性：从 Unit_T34_85M #19914 BFS 可达 295 个对象，不含 #47/#48/#49/#34307；反向从 #48 可达 392 个对象（经 23 FOB 向 deck/限制/AllUnits 等扩散：TWargameNationDeck 288、TLimitationPerUnit 56、TUnitSpawnInfos 5、TEugBListPBaseClass 4、TShowRoomNdfDeck 3、TShowRoomNdfDeckPack 3 等），其中没有 TUniteAuSolDescriptor。",
+    "RTTI（archive/shelved/reverse_engineering/re_rtti.txt）：L6736 TPropertyTraits<evector<refptr<TNdfVectorList>>>；L6771 .?AVTNdfVectorList@Eugen@@；L6773 TProperty<evector<refptr<TNdfVectorList>>, TBatimentPaths>；L6764 .?AVTBatimentPaths@Eugen@@。→ 两个字段的成员类型是 evector<refptr<TNdfVectorList>>。L6772 紧跟一个 ITypedProperty<TContiguousVectorWithInSituStorage<EugVector<float,2>,…>>（未证是否对应 VectorList）。",
+    "WarGame3.exe.orig（data/orig）只读字符串：0x15a4218 'TNdfVectorList'、0x15a4260 'VectorList'、0x15a426c 'TBatimentPaths'、0x15a427c 'ByPass'，随后 0x15a4284 'Vision'、0x15a428c 'MultiPathParking'、0x15a42a0 'ParkingExit'、0x15a42ac 'ParkingEntryLarge'、0x15a42c0 'ParkingEntrySmall'、0x15a42d4 'Runway'、0x15a42dc 'FactoryEntry'、0x15a42ec 'FactoryExit'；0x15a5834 'BuildingController'。这些路径名没有进本 NDF 的 1996 条属性声明（只有 ByPass/FactoryEntry 是 TBatimentPaths 属性），像是引擎侧其它路径类型或旧版遗留。",
+    "仓库深档：docs/modules/deep/TUniteDescriptor.md L287（FOB Building 槽）、L440（建筑放置限制）、L504（FOB 模块链）；docs/modules/deep/TGfxDescriptorModifyLevelBuild.md L50 / L223 / L236 / L264 两次说“23 座 FOB 共享 TBuildingModuleDescriptor #34307 … BatimentPaths→#47”。",
+    "矛盾记录：docs/modules/deep/TUniteDescriptor.md L442 把 #34307 归入“私有如 …”之中；本次全量扫描显示 23 个 FOB 的 Modules['Building'] 全部指向同一个 #34307，TGfxDescriptorModifyLevelBuild 深档也明确说共享。建议 lead 回改 TUniteDescriptor.md 那一句。",
+    "旧浅层：docs/UNIT_SCHEMA.md L467 '| TNdfVectorList | 2 | 1 | VectorList |'（L498 TBatimentPaths / L525 TBuildingModuleDescriptor）；data/schema/unit_schema/class_schema_all.json 的 classes.TNdfVectorList={objects:2, property_count:1, properties:{VectorList:{types:['List'],occurrences:2}}}；archive/shelved/bigmek_data/schema/class_schema_all.json 同；property_classification.json 把 TNdfVectorList 标 category=visual_audio、clone_policy=share_optional，把 TBatimentPaths 标 category=mobility、clone_policy=clone（旧自动分类，仅供参考）。",
+    "旧档 component_audit.json：details.TNdfVectorList={class:'TNdfVectorList', count:2, sample_ids:[48,49], props:{VectorList:{type:17,count:2,samples:['None']}}}；details.TBatimentPaths={count:1, sample_ids:[47], props:…, missing_count:4}。",
+    "旧文档/社区检索：docs/modules/03-visual.md 与 docs/modules/00-overview.md 全文 grep VectorList / Vector：0 命中；docs/NDF_DATA_GRAMMAR.md 只讲 NDF Vector（§1.2）与类型码，无本类；WGRD Mod Toolkit docs 全文 grep VectorList|BatimentPaths|FactoryEntry|ByPass|BuildingModule：0 命中；rd_mod docs 只有 DATA_MODEL.md L111 '| Building | TBuildingModuleDescriptor | 23 | FOB 等建筑 |'。",
+    "Web 检索（web_search）：'Wargame Red Dragon NDF \"TBatimentPaths\"'、'Eugen NDF \"NdfVectorList\" OR \"VectorList\"'、'Wargame Red Dragon \"FactoryEntry\" building paths'、'\"TBatimentPaths\"'、'\"FactoryEntry\" \"ByPass\" NDF'、'\"NdfVectorList\" wargame'、'\"TBuildingModuleDescriptor\"'、'Wargame Red Dragon mod FOB footprint size building placement' → 没有本类可用语义文档；仅命中第三方 NDF 编辑器页面提到类名、ParNDF 手册的 Vector 语法、WGRD 攻略中 FOB 要离道路（与 DistanceToRoad 相符）等间接/无关内容。",
+    "原始字节：#48 片段 0e000000 6d000000 11000000 04000000 0b000000 0070e4c5 003cf5c5 00000000 …（class 14、prop 109、List=0x11、len=4、Vector=0x0B×float32）；#49 片段 0e000000 6d000000 11000000 02000000 0b000000 00000000 00000000 000080bf ×2 … 0b…。对象记录长度：#48 4533–4617（84 B），#49 4617–4669（52 B）。"
+  ],
+  "sources": [
+    "data/reports/schema_reference.json → TNdfVectorList（objects=2；VectorList List 2/2，samples List[4]/List[2]）；data/reports/schema_classes.json（375 类）；data/reports/ndf_dictionary.json（index 206）",
+    "data/ndf/everything.ndfbin 只读解析（core/ndf.py、core/ndf_explore.py、core/nest_graph.py；sha256 6b829a65…9dc2c8；375 类 / 1,996 属性 / 126,019 对象）",
+    "全 VFS 只读扫描（core/game_data.py；12,093 个 ndfbin、21 层、20.8 MB；唯一命中 pc\\ndf\\patchable\\gfx\\everything.ndfbin）",
+    "docs/UNIT_SCHEMA.md L467 TNdfVectorList、L498 TBatimentPaths、L525 TBuildingModuleDescriptor；docs/NDF_DATA_GRAMMAR.md §1.2（Vector 类型）",
+    "docs/modules/deep/TUniteDescriptor.md L287/L440/L504（并在 L442 发现共享口径矛盾，见 open_questions）",
+    "docs/modules/deep/TGfxDescriptorModifyLevelBuild.md L50/L223/L236/L264（23 FOB 共享 #34307 → #47）",
+    "archive/shelved/reverse_engineering/re_rtti.txt L6734–6741、L6764、L6771–6774（TProperty<evector<refptr<TNdfVectorList>>, TBatimentPaths>）",
+    "data/orig/WarGame3.exe.orig 只读字符串（0x15a4218 / 0x15a4260 / 0x15a426c / 0x15a427c / 0x15a42dc …）",
+    "archive/shelved/bigmek_data/schema/class_schema_all.json、component_audit.json、property_classification.json（旧浅层计数/自动分类）",
+    "archive/research/WGRD-Mod-Toolkit-src/Mod-SDK-Public/src/content/docs/parameters/*.md（grep VectorList / BatimentPaths / FactoryEntry / ByPass：0 命中）",
+    "archive/research/rd_mod-src/development/docs/DATA_MODEL.md L111（Building | TBuildingModuleDescriptor | 23 | FOB 等建筑）",
+    "docs/modules/03-visual.md、docs/modules/00-overview.md（grep VectorList / Vector：0）；docs/modules/DEEP_PLAN.md §2 深度标准；docs/modules/DEEP_QA.md",
+    "Web：web_search 'Wargame Red Dragon NDF \"TBatimentPaths\"' / 'Eugen NDF \"NdfVectorList\" OR \"VectorList\"' / 'Wargame Red Dragon \"FactoryEntry\" building paths' / '\"TBatimentPaths\"' / '\"NdfVectorList\" wargame' / '\"TBuildingModuleDescriptor\"' → 无本类可用语义资料（只命中一个第三方 NDF 编辑器页面提到类名等）"
+  ],
+  "tests": [
+    {
+      "id": "TVL-01-bypass-footprint",
+      "status": "not_run",
+      "what": "备份后，用 everything.ndfbin 副本把 #48.VectorList 的 4 点缩成明显更小的方形（如 x/y 均 ±2000，z=0）；在遭遇战选 FOB（至少看 Building_FOB_ANZ #20835 与 Building_FOB_RDA #20850），进入部署阶段，观察 FOB 放置预览/可视脚印、能否放得离其它建筑/道路/障碍更近，以及普通单位能否穿过原方形所在区域（在可达平地上做移动路径对比）。恢复原版后，再把 #48 换为三角形 (0,0,0),(12000,0,0),(6000,10000,0)。",
+      "result": "未执行（not_run）。判读：若放置净空与寻路阻挡范围随 #48 变化 → ByPass 是建筑脚印/绕行多边形（并记录它按多边形还是只按 Radius 起作用）；若完全无变化 → ByPass 可能未被消费或只用于编辑器预览。每次只改一处并记录原始值。"
+    },
+    {
+      "id": "TVL-02-factory-entry",
+      "status": "not_run",
+      "what": "把 #49.VectorList 从两枚 (0,0,-1) 改为非退化值并分方案测试：A) [(0,0,0),(10000,0,0)]；B) [(0,0,-1),(0,5000,-1)]；C) 复刻 #48 的大方形。每次只做一个方案，进 FOB 部署并建好，观察是否影响建成动画、补给/援军到达位置、门的朝向/出入点、加载警告或崩溃。",
+      "result": "未执行（not_run）。FOB 不是工厂，预期可能完全无变化（两个相同 (0,0,-1) 像占位）；若它有生成/进场路径或载入校验读取 FactoryEntry，则会看到位置/朝向/报错差异。阴性结果也记录。"
+    },
+    {
+      "id": "TVL-03-sharing-clone",
+      "status": "not_run",
+      "what": "A) 只改 #48（如改成三角形），分别看 Building_FOB_ANZ 与 Building_FOB_RDA 是否同时变化。B) 从 #34307 起逐层 clone TBuildingModuleDescriptor → TBatimentPaths → TNdfVectorList #48/#49，得到新 id 链；只把 RDA #20850 的 Modules['Building'] 改指克隆的 #34307（其 BatimentPaths 指向克隆 #47、ByPass/FactoryEntry 指向克隆 #48/#49），改克隆 #48 为另一种形状；进游戏比较 ANZ 原版方形与 RDA 新形状。",
+      "result": "未执行（not_run）。A 两阵营同变 → 共享链成立；若只有 ANZ 变，说明还有漏掉的引用。B 只有 RDA 变 → 可按 FOB 单独定制；若其余 FOB 也变 → 复制时某层没接上，或引擎仍读原 #47。"
+    },
+    {
+      "id": "TVL-04-units-axes",
+      "status": "not_run",
+      "what": "把 #48 改成已知矩形 x∈[-2600,2600]、y∈[-5200,5200]、z=0（raw）；用建筑放置预览/截图或地图坐标测量 footprint 的实际 x/y 尺寸与方向，再换成旋转 90° 的版本。若按 WGRD 常见距离换算 raw×7/520=米，期望约 70 m × 140 m；若按地形内部单位 215/m，则约 24.2 m × 48.4 m。另单独把一角 z 改为 5000 或 -5000，看预览/碰撞是否改变。",
+      "result": "未执行（not_run）。判读：测出实际比例与轴方向；z 改动若无效说明 ByPass 只用 x/y 或忽略 z；若预览尺寸与两个候选都不符，记录 raw/米的比例。"
+    },
+    {
+      "id": "TVL-05-list-shape-cardinality",
+      "status": "not_run",
+      "what": "（备份副本）依次把 #48.VectorList 改为 3 点三角形、凹 5 边形、首尾重复同一坐标的 5 项（显式闭合）、1 点、空列表；另克隆 #48 为 #48b，把 #47.ByPass 改为 [->#48, ->#48b] 两个列表，以及删掉 [->#48] 一项；逐项进游戏观察警告/崩溃/footprint 表现，并逐项恢复。",
+      "result": "未执行（not_run）。判读：能接受三角形/凹形 → 按顶点序使用（非凸包）；显式重复首尾若产生重边或仍正常 → 判断自动闭合；多列表都生效 → ByPass 可有多条轮廓/环；空/1 点若崩溃 → 最小顶点数有要求。某些改动可能令载入失败，只在副本上逐项做。"
+    }
+  ],
+  "open_questions": [
+    "ByPass 的精确运行时用途未定：是建筑占地/放置碰撞轮廓、寻路障碍/绕行多边形、禁区、选择框，还是仅编辑器预览？数据只证明它被 TBatimentPaths.ByPass 与 FOB 链引用，未证明引擎如何消费。",
+    "FactoryEntry 的精确含义与点数的语义未定：是工厂入口路径点、入口-出口成对、两点的线（门），还是入口朝向？为何两枚完全相同的 (0,0,-1)？FOB 不是工厂，它可能是无意义的占位；是否被读取未知。",
+    "坐标空间与单位未证：x/y/z 的轴向、局部原点（方形中心偏到 (537.5,0) 说明不居中）、z=0 是否贴地、z=-1 是向下方向还是高度偏移？raw 是 cm、m、游戏世界单位还是 7/520 raw/米？套 7/520 只是候选（≈157 m 见方）。",
+    "多边形规则未测：4 个点是否隐式闭合？绕序（CCW/CW）会不会影响填充/法线？凹多边形、自交、重复顶点、<3 点会怎样？一个 ByPass 列表里放多个 TNdfVectorList 是多个建筑、多个环，还是其它？原版只有 1 个元素，没有多元素样本。",
+    "Radius/Height 与 ByPass 的关系未定：Radius=7847.5 恰为半边长，但四角外接圆半径 11098；它是包围圆柱、寻路半径还是仅大致尺寸？Height=2150 是遮挡/碰撞体高度吗？改 #48 后是否必须同步 Radius/Height？",
+    "EXE 字符串池里，TNdfVectorList / VectorList / TBatimentPaths / ByPass 之后紧邻 Vision、MultiPathParking、ParkingExit、ParkingEntryLarge、ParkingEntrySmall、Runway、FactoryEntry、FactoryExit。它们在 NDF schema 中只出现 ByPass 与 FactoryEntry；其余是引擎内部 TBatimentPaths 的更多路径槽（可能在别的版本/作品）、枚举值还是别的类字段？",
+    "为什么 23 座 FOB 的 Modules['Building'] 全部指向同一个 #34307（其 BatimentPaths 全部指向同一个 #47），但 docs/modules/deep/TUniteDescriptor.md L442 把 #34307 列为“私有”？本次全量扫描和 TGfxDescriptorModifyLevelBuild 深档都支持“共享”；请 lead 回改该行。",
+    "RTTI 里紧跟 TNdfVectorList 的 ITypedProperty<TContiguousVectorWithInSituStorage<EugVector<float,2>,…>> 是否就是 VectorList 的运行时字段类型？若是，为什么 NDF 里是 3 个 float（z 是否只用于 NDF、运行时被丢掉、或另有用途）？未解绑。",
+    "为什么 #48 的方形中心在 (537.5,0) 而不在原点？是 FOB 模型/建筑局部原点偏移，还是 4 个点本来就不对称？23 座 FOB 若共用同一模型/脚印，为何不同型号没有差异？",
+    "除本 everything.ndfbin（131544）外，其它版本/其它 Eugen 游戏是否也有 TNdfVectorList 的更多实例/用法？本次只验证了本机 WGRD VFS 12,093 个 .ndfbin，只命中 everything.ndfbin。",
+    "TBuildingModuleDescriptor.TypeBatiment=16 / BuildPolicy=1 与 ByPass 的关系未解；这两个枚举值和 Building 模块的语义属相邻类，本档未做实测，也不在本类字段内。",
+    "是否必须保留对象编号 #48/#49 与对象顺序（对象表相邻、非 top）？如果克隆整链，新 TNdfVectorList 的嵌套地位/顺序是否影响引擎读取或存档？"
+  ],
+  "dossier_author": "deep-ndfvectorlist",
+  "updated": "2026-12-22"
+}

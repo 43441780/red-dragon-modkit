@@ -1,0 +1,928 @@
+{
+  "class": "TTextFormatScript",
+  "title_zh": "文本格式脚本（#哈希标签命令字典）",
+  "status": "needs_user",
+  "confidence": "确定",
+  "confidence_note": "结构/计数/全部取值/引用与闭包/跨 NDF 包分布/EXE 类工厂与字段注册/us 本地化文本命中均为只读重算与静态反汇编；`#tag` 的运行时替换、作用范围、键选择、缺键回退与重复键优先级未启动游戏验证（tests 全部 not_run）。",
+  "summary": "TTextFormatScript 是一张「文本里的 #代码 → 命令对象」查找表：唯一字段 Commands（MapList）的值是 TTextFormatScriptCommand 的两个 NDF 具体子类——TTFSCommand_UISymbol（内嵌贴图）与 TTFSCommand_StyleChange（切到某 TTextStyle）。在 375 类口径的 everything.ndfbin 里只有 1 个实例 #18608（7 键：5 图标 + 2 样式），只经 TRuseChronoLabelDescriptor #18595.TFSName 挂在 CommandPoint 3D 标签上，被 3 个 ZoneManager 共享、任何单位不可达。跨包复核同层 2664 个 ndfbin 后发现：components.ndfbin 另有 5 张 UI 文本表（273 键：216 UISymbol + 57 StyleChange）和 271 个地图的 cutscenevideos.ndfbin 各 1 张过场表（各 2 键，共 542 个 StyleChange），全层合计 277 张 TFS / 822 对；因此「全库只有 1 张」只在 everything.ndfbin 口径成立。",
+  "what_it_does": "TTextFormatScript 就是一个纯字典对象：NDF 只声明 1 个字段 Commands（MapList，prop id 415；fill 1/1；7 对），EXE 版 TTextFormatScript 也只在 offset 0xc 持有 1 个 TFastHashMap<TEugString<wchar_t>, refptr<TTextFormatScriptCommand>> 字段（对象大小 0x18；工厂 @0x79bbef，构造器 @0x7a0b80，字段注册 @0x7a62a0–0x7a62c1 只有一个字段）。运行期用途是给富文本里的 #代码 分派命令：TTFSCommand_UISymbol 把 tag 换成一张 Texture 贴图（带 BBMin/BBMax 局部包围盒、ShaderDescriptor、可选 UseTextColor），TTFSCommand_StyleChange 把 tag 区段切到 Style 指向的 TTextStyle。证据链：everything #18608 的 7 个值全是这两个子类（5+2）；EXE 的 CommandPoint UTF-16 模板是 `+%1#command` + LF + `%2`，字面 `#command` 与键 command 对应；us 本地化 .dic 里实际有 `#command`（171 处）、`#styleGreen{…}`、`#styleyellow{…}` 和 `#conquestincometext{[+%1]}#command` 等；Steam 指南把 TTextFormatScript 描述为游戏文本内嵌图形的查找表，并给出 `#代码{文本}`、可堆叠、反斜杠转义等语法；components 的 140 个键名中有 60 个以 `#key` 形式出现在 6 个 us .dic（584 条含 # 的文本）里，指南列出的 #OTAN/#FINPOL/#YUGVAK/#styleyellow/#pricetext/#Mecanized/#reco1 等与键名大量逐字对应。everything 的唯一实例 #18608 只有 1 条入边：TRuseChronoLabelDescriptor #18595.TFSName；#18595 被 3 个 TGfxDescriptorRuseChrono wrapper（#18582/#18591/#115041）引用，分别是 TCommandementZoneManagerDescriptor #18574、TDeploiementZoneManagerDescriptor #18575、TScriptZoneManagerDescriptor #115036 的 CommandPointFeedbackDescriptor。它不是单位模块：T-34 #19914 的 295 对象前向闭包与 #18608 的前向/反向闭包交集都是 0，反向 12 个对象全是全局 UI/阶段对象。跨包还有 components.ndfbin 的 5 张 UI 表（#90/#327/#391/#550/#578，由 2 个 TUIWargame2CockpitStyleGuide 与 3 个 TUIWargame2DeskStyleGuide 的 TextFormatScript 字段引用）与 271 个 cutscenevideos.ndfbin 的顶层表（各 default/invisible → 2 个 StyleChange）。",
+  "how_to_use": "① 先定口径：在 375 类表编辑器里只有 TTextFormatScript #18608（class idx 73，唯一字段 Commands，7 对）；它不在 T-34 或任何单位闭包里，只能从类表/直接按 id 18608 进入，或从 TRuseChronoLabelDescriptor #18595.TFSName 进入。② 改某个键的行为：Commands 是 WideString→ObjectReference 的 MapList，把该 key 的值改指到已有或克隆的 TTFSCommand_UISymbol / TTFSCommand_StyleChange（everything 里是 #18615/#18617–#18620 与 #18614/#18616）；不要直接指 TTextStyle、TUIResourceTexture，也不要写字符串或 TRAN。③ 改外观/图标：图标由 UISymbol.Texture→TUIResourceTexture 决定（另看 BBMin/BBMax、UseTextColor 与 TRAN[65] ShaderDescriptor）；文字由 StyleChange.Style→TTextStyle 的 FontSize/ColorUp/ColorBottom/ColorStroke/Stroke/AllowSmallFont 决定。这些都不是 TTextFormatScript 自己的字段。④ 加键：clone #18608 连同整张 Commands（7 对）→ 追加一对 WideString→命令对象，key 写 `#` 后面的字样、不要写 `#`；只有文本里出现 `#key{…}` 且该文本真的读取这张 TFS 才会生效（375 类口径只有 #18595 有 TFSName）。⑤ 改键名：必须与显示文本中的 `#code` 一致；components 里 styleYellow 与 styleyellow、styleblue 与 blue、stylered 与 red 同时存在并指向同一 TTextStyle，说明大小写敏感、两种拼写是刻意提供的别名（运行时未实测）。⑥ 隔离共享：everything 口径下原地改 #18608 的任一键都会影响 3 个 ZoneManager 的 CommandPoint 槽；要单槽生效，clone #18595 → clone #18608 →（按需）clone 命令对象与 TTextStyle → clone 目标 wrapper，再把对应 manager 的 CommandPointFeedbackDescriptor 重指到 clone wrapper（配方见 TTFSCommand_UISymbol / TTFSCommand_StyleChange / TRuseChronoLabelDescriptor 深档）。⑦ 要改 UI 文案里的 #标签（components 口径）：5 张 TFS 分别由 TUIWargame2CockpitStyleGuide #76/#326 与 TUIWargame2DeskStyleGuide #381/#549/#577 的 TextFormatScript 引用，服务 HUD/ShowRoom/战略/Outgame 整套 UI 文本；先 clone style guide 或 TFS、改完把 TextFormatScript 重指，不要原地改共享 TTextStyle（#74 被 205 处引用）。",
+  "key_fields": [
+    {
+      "name": "Commands",
+      "prop_id": 415,
+      "type": "MapList（NDF type 0x12）",
+      "schema_declared": "schema_reference.json: objects 1; prop Commands, type MapList, used 1 / total 1 / fill 1.0 / samples ['MapList[7]']。class_schema_all.json: objects 1 / property_count 1 / Commands occurrences 1。schema 只到 MapList，不声明 key/value 类型。",
+      "fill": "everything: 1/1（1.0），7 对；components: 5/5，共 273 对；cutscene: 271/271，每张 2 对。全层合计 277 张表 / 822 对，全部是 WideString→ObjectReference。",
+      "key_type": "WideString（0x08，内联 UTF-16）。键是显示文本里 # 后面的字样本身、不含 #：everything 的 command、default、DLC2_*；components 的 styleGreen、styleYellow、pricetext、star、US、type_tank…；cutscene 的 default、invisible。",
+      "value_type": "ObjectReference（0xBBBBBBBB，8 B）。目标必须是 TTextFormatScriptCommand 的实例；NDF 中出现过的具体子类只有 TTFSCommand_UISymbol 与 TTFSCommand_StyleChange。EXE RTTI 证实运行时容器是 TFastHashMap<TEugString<wchar_t>, refptr<TTextFormatScriptCommand>>（re_rtti.txt:3256–3261, 3382）。",
+      "exe_layout": "EXE TTextFormatScript 工厂 @0x79bbef（size 0x18、name VA 0x1978058、ctor 0x7a0b80、base [0x2011cd4]）；构造器 @0x7a0b80 把 [esi+0xc]=0、[esi+0x10]=0；字段注册 @0x7a62a0–0x7a62c1 只有 1 个：offset 0xc, name VA 0x19780a4 = `Commands`, creator 0x794280。",
+      "meaning": "文本代码 → 命令对象的查找表。运行期文本里的 `#code{…}`（或省略闭括号）用 code 查这张表；值是命令对象而不是样式/贴图。UISymbol 把 tag 换成贴图（内嵌图标/旗/星/兵种符号），StyleChange 把后续文字切到某 TTextStyle（颜色/字号等）。在 everything 里这张表只服务 CommandPoint 3D 标签的 Name 段（#18595.TFSName）；在 components 里服务整套 UI 文本；在 cutscene 里很可能服务过场字幕（顶层、无入边，未证）。",
+      "typical": "everything #18608：7 对 = 5 个 UISymbol（command→com_unit_big.png；DLC2_NATO/PACT/NATO_OPFOR/PACT_OPFOR→4 张 Zone_*.png）+ 2 个 StyleChange（default→#18621 黄；DLC2_NOBODY→#18623 灰→浅蓝）；全填、无空值。components：18–97 对，140 个不同键名（国家代码、兵种类型、星、reco、style* 等），216 UISymbol + 57 StyleChange。cutscene：每张 2 对，default/invisible 都是 StyleChange。",
+      "entries_everything": [
+        {
+          "index": 0,
+          "key": "default",
+          "target": 18614,
+          "target_class": "TTFSCommand_StyleChange",
+          "effect": "Style→TTextStyle #18621：FontSize 35000，ColorUp=ColorBottom=(255,255,117,255)，ColorStroke=(0,0,0,255)；未写 Stroke/AllowSmallFont。"
+        },
+        {
+          "index": 1,
+          "key": "command",
+          "target": 18615,
+          "target_class": "TTFSCommand_UISymbol",
+          "effect": "Texture→#18622 GameData:/Assets/2D/Interface/UseInGame/Area/com_unit_big.png；BBMin (0,-20000,0)，BBMax (40000,0,0)；ShaderDescriptor TRAN[65] Typefaces；UseTextColor True。"
+        },
+        {
+          "index": 2,
+          "key": "DLC2_NOBODY",
+          "target": 18616,
+          "target_class": "TTFSCommand_StyleChange",
+          "effect": "Style→TTextStyle #18623：FontSize 35000，ColorUp=(128,128,128,255)，ColorBottom=(128,128,255,255)，ColorStroke=(0,0,0,255)；未写 Stroke/AllowSmallFont。"
+        },
+        {
+          "index": 3,
+          "key": "DLC2_NATO",
+          "target": 18617,
+          "target_class": "TTFSCommand_UISymbol",
+          "effect": "Texture→#18624 Zone_NATO.png；BBMin (0,-40000,0)，BBMax (40000,0,0)；ShaderDescriptor TRAN[65]；UseTextColor 未写（缺省=False）。"
+        },
+        {
+          "index": 4,
+          "key": "DLC2_PACT",
+          "target": 18618,
+          "target_class": "TTFSCommand_UISymbol",
+          "effect": "Texture→#18625 Zone_PACT.png；其余同 #18617。"
+        },
+        {
+          "index": 5,
+          "key": "DLC2_NATO_OPFOR",
+          "target": 18619,
+          "target_class": "TTFSCommand_UISymbol",
+          "effect": "Texture→#18626 Zone_NATO_OPFOR.png；其余同 #18617。"
+        },
+        {
+          "index": 6,
+          "key": "DLC2_PACT_OPFOR",
+          "target": 18620,
+          "target_class": "TTFSCommand_UISymbol",
+          "effect": "Texture→#18627 Zone_PACT_OPFOR.png；其余同 #18617。"
+        }
+      ],
+      "edit_tip": "改值是改 ObjectReference（`@id`/等价对象引用语法），目标是 command 对象，不是 TTextStyle 或贴图。整张 MapList 是共享对象的一部分：换键、加键前先 clone 整表并重指 #18595.TFSName（单槽隔离还要 clone #18595 与 wrapper）。键名必须与文本中的 #code 一致；不要给键加 # 前缀。重复键（components TFS #90 的 PACT×2、#391 的 styleGreen×2）目前两值视觉相同，但运行时谁被取用未知；不要故意造重复键或把 MapList 顺序当优先级（运行时是 hash map）。"
+    }
+  ],
+  "relations": {
+    "references": [
+      "直接出边 7 条（全部）：Commands 的 7 个 ObjectReference 分别指向 #18614、#18615、#18616、#18617、#18618、#18619、#18620；每键恰 1 条，无其它 ObjectReference/TRAN/字符串出边。",
+      "前向闭包（含自身）15 个对象：1 TTextFormatScript + 2 TTFSCommand_StyleChange（#18614/#18616）+ 5 TTFSCommand_UISymbol（#18615/#18617–#18620）+ 2 TTextStyle（#18621/#18623）+ 5 TUIResourceTexture（#18622/#18624–#18627）。",
+      "5 个 UISymbol 各引用 1 张 TUIResourceTexture（#18615→#18622，其余 4 个各→#18624/#18625/#18626/#18627）；ShaderDescriptor 5/5 = TRAN[65] Typefaces 是 TRAN 不是对象；4 张 Zone_* 贴图另带 AsynchronousTextureSourceCarac=TRAN[66]。",
+      "2 个 StyleChange 各引用 1 个 TTextStyle：#18614.Style→#18621、#18616.Style→#18623；两个 TTextStyle 均为叶子（无出边）。",
+      "EXE 静态类型：Commands 的 value 是 refptr<TTextFormatScriptCommand>（RTTI 的 TPropertyTraits/TFastHashMap）；UISymbol 与 StyleChange 的直接基类均为 TTextFormatScriptCommand（另见 TTFSCommand_StyleChange / TTFSCommand_UISymbol 深档的工厂证据）。"
+    ],
+    "referenced_by": [
+      "唯一入边（everything.ndfbin 全量扫描 385k+ 条 ObjectReference 边）：TRuseChronoLabelDescriptor #18595 的 TFSName 字段 → #18608。全库 TFSName 只此 1 处（#18595 的 12 个字段之一，fill 1/4）。",
+      "#18595 的入边 3 条：TGfxDescriptorRuseChrono wrapper #18582、#18591、#115041 的唯一字段 RuseChronoLabelDescriptor → #18595。",
+      "3 个 wrapper 分别由 manager 的 CommandPointFeedbackDescriptor 引用：#18582←TCommandementZoneManagerDescriptor #18574；#18591←TDeploiementZoneManagerDescriptor #18575；#115041←TScriptZoneManagerDescriptor #115036。",
+      "更上游：#18574←TWargameGamePhaseDescriptor #18572.ZoneManagerDescriptor←TGamePhaseManagerDescriptor #18571.GamePhaseDescriptorList[0]；#18575←TDeploiementGamePhaseDescriptor #18573.ZoneManagerDescriptor←#18571.GamePhaseDescriptorList[1]；#115036←TWorldInterface #115030.ScriptZoneManagerDescriptor。",
+      "反向闭包（含 #18608 自身）= 12 个对象：18608 + 18595 + 18582/18591/115041 + 18574/18575/115036 + 18572/18573 + 18571/115030。",
+      "跨包（非 everything 口径）：components.ndfbin 的 5 张 TFS 各只有 1 条入边——TUIWargame2CockpitStyleGuide #76→#90、#326→#327；TUIWargame2DeskStyleGuide #381→#391、#549→#550、#577→#578，字段均为 TextFormatScript。271 个 cutscenevideos.ndfbin 的 TFS 是 top-level 且文件内 0 入边。"
+    ],
+    "in_t34": "0。Unit_T34_85M #19914 的前向闭包 295 个对象与 #18608 的前向 15 / 反向 12 个对象交集均为 0；反向闭包里没有任何 TUnite* / 模块类。它不是单位模块，属于全局 3D 标签/UI 文本系统。",
+    "shared_objects": [
+      "everything 口径本层无共享：7 个命令对象入度各 1（来自 #18608）、5 张贴图入度各 1、2 个 TTextStyle 入度各 1。",
+      "真正的共享在上游：#18595 入度 3，三个 ZoneManager 的 CommandPointFeedbackDescriptor 槽共用同一 label → 同一张 #18608 → 同一张 7 键表。原地改 #18608 任一键、任一命令对象、任一 TTextStyle 或贴图，都会同时影响命令阶段、部署阶段、脚本战区 3 个槽。",
+      "跨包 components 的共享很重：命令对象（216 UISymbol + 57 StyleChange）入度恰 1（不被复用），但 TTextStyle 28 个里 16 个被多处引用，最热 #74 入度 205（style guides 的 BasicTextStyle；也是 TFS #391/#550/#578 的 default 指向的样式）；#511 被 styleGreen×2 引用，#533 被 styleYellow/styleyellow 共用，#538 被 blue/styleblue 共用，#541 被 red/stylered 共用。TUIResourceTexture 925 张中 96 张多引用（最多 #1126 32 条）。改这些共享目标会波及整套 UI。",
+      "cutscene：每个文件里 2 个 StyleChange 与 2 个 TTextStyle 都只被本地 TFS 引用（入度 1）；271 个文件之间是不同文件里的独立对象（本地 id 相同不代表同一对象）。",
+      "components 的 5 张 TFS 都是文件内独立对象、彼此不共享；但 5 张表的键名大量重叠（都含 default/pricetext 等），指向各自不同的命令/样式对象。"
+    ],
+    "siblings_family": [
+      "TTextFormatScriptCommand：EXE 基类（RTTI re_rtti.txt:3375；工厂 @0x79bc40，size 0x10）——本层 0 个 NDF class、0 个实例。",
+      "TTFSCommand_AbstractSymbol：EXE 类（RTTI 3378，工厂 @0x79ba8f，size 0x10）——本层 0 个 NDF class、0 个实例。",
+      "TTFSCommand_StyleChange：EXE 类（RTTI 3377，工厂 @0x79bb3f，size 0x14，唯一 NDF 字段 Style→TTextStyle）——everything 2 个（#18614/#18616）+ components 57 个 + cutscene 542 个 = 601 个实例。",
+      "TTFSCommand_UISymbol：EXE 类（RTTI 11575，工厂 @0xf8a5af，size 0x48，NDF 字段 Texture/BBMin/BBMax/ShaderDescriptor/UseTextColor）——everything 5 个 + components 216 个 = 221 个实例。",
+      "TTFSCommand_AlternativeUISymbol：EXE 类（RTTI 11576，工厂 @0xf8a4ff，size 0x1c，EXE 字段 SymbolFalse/SymbolTrue/Condition）——本层 0 个 NDF class、0 个实例。",
+      "TTextModifier_UISymbolInsert / TTextModifier_StyleChange / _RelativeStyleChange / _Color / _Justification 等只在 RTTI（re_rtti.txt:3368–3374, 11574）出现，本层无 NDF class/实例，与本类的调用关系未证，不要混同。"
+    ]
+  },
+  "distribution": {
+    "everything_ndfbin": {
+      "file": "data/ndf/everything.ndfbin",
+      "sha256": "6B829A65C485346A03117F9074B1772198ACC3FC28195ABE923513B8799DC2C8",
+      "file_size": 1578004,
+      "class_index": 73,
+      "object_count": 1,
+      "object_ids": [
+        18608
+      ],
+      "top_level": "0/1（#18608 非 top，top=False）",
+      "debug_names": "0/1（#18608 无 ClassNameForDebug，也无 _ShortDatabaseName）",
+      "declared_properties": [
+        "Commands"
+      ],
+      "property_ids": {
+        "Commands": 415
+      },
+      "fill": {
+        "Commands": "1/1 (1.0)"
+      },
+      "total_property_uses": 1,
+      "commands_entries": 7,
+      "value_types": {
+        "TTFSCommand_UISymbol": 5,
+        "TTFSCommand_StyleChange": 2
+      },
+      "forward_closure_size": 15,
+      "reverse_closure_size": 12,
+      "t34_forward_intersection": 0,
+      "object_offset": 1260001
+    },
+    "components_ndfbin": {
+      "file": "pc\\ndf\\patchable\\ui\\components.ndfbin（从 data/orig/_ndfL_131544.orig 只读抽出；NDF_Win_131544.orig 同）",
+      "file_size": 48651,
+      "objects": 2816,
+      "classes": 115,
+      "properties": 730,
+      "strings": 1036,
+      "trans": 712,
+      "top_objects": 841,
+      "class_index": 12,
+      "tfs_count": 5,
+      "tfs_ids": [
+        90,
+        327,
+        391,
+        550,
+        578
+      ],
+      "commands_prop_id": 98,
+      "top_level": "0/5",
+      "declared_properties": [
+        "Commands"
+      ],
+      "fill": "Commands 5/5",
+      "commands_entries": 273,
+      "entries_per_table": {
+        "90": 97,
+        "327": 51,
+        "391": 86,
+        "550": 21,
+        "578": 18
+      },
+      "distinct_key_names": 140,
+      "value_types": {
+        "TTFSCommand_UISymbol": 216,
+        "TTFSCommand_StyleChange": 57
+      },
+      "referrers": {
+        "90": "TUIWargame2CockpitStyleGuide #76.TextFormatScript",
+        "327": "TUIWargame2CockpitStyleGuide #326.TextFormatScript",
+        "391": "TUIWargame2DeskStyleGuide #381.TextFormatScript",
+        "550": "TUIWargame2DeskStyleGuide #549.TextFormatScript",
+        "578": "TUIWargame2DeskStyleGuide #577.TextFormatScript"
+      },
+      "root_style_guides": [
+        "TUIWargame2CockpitStyleGuide #76/#326 ← TUIWargame2InGameResources #2204.MainStyleGuides[0..1]、TUIWargame2ShowRoomResources #2400.MainStyleGuides[0..1]、TUIWargameStrategicResources #2434.MainStyleGuides[0..1]",
+        "TUIWargame2DeskStyleGuide #381/#549/#577 ← TUIWargame2OutGameResources #635.MainStyleGuides[0..2]"
+      ],
+      "duplicate_keys": [
+        {
+          "table": 90,
+          "key": "PACT",
+          "indices": [
+            37,
+            40
+          ],
+          "targets": [
+            133,
+            136
+          ],
+          "note": "两个 UISymbol 的 Texture 与 BB 完全相同（#196 PACT_FLAG.png，BB (0,-0.85,0)/(1.7,0.15,0)），视觉上等价。"
+        },
+        {
+          "table": 391,
+          "key": "styleGreen",
+          "indices": [
+            2,
+            66
+          ],
+          "targets": [
+            402,
+            466
+          ],
+          "note": "两个 StyleChange 的 Style 都指向 TTextStyle #511（绿色 117,255,127,255），视觉上等价。"
+        }
+      ],
+      "alias_same_style": [
+        {
+          "style": 533,
+          "keys": [
+            "styleYellow",
+            "styleyellow"
+          ]
+        },
+        {
+          "style": 538,
+          "keys": [
+            "blue",
+            "styleblue"
+          ]
+        },
+        {
+          "style": 541,
+          "keys": [
+            "red",
+            "stylered"
+          ]
+        }
+      ]
+    },
+    "cutscenevideos_ndfbin": {
+      "file_pattern": "pc\\ndf\\patchable\\map\\<map>\\cutscenevideos.ndfbin",
+      "file_count": 271,
+      "class_index": 0,
+      "tfs_per_file": 1,
+      "tfs_count": 271,
+      "commands_prop_id": 0,
+      "top_level": "271/271 top=True",
+      "indegree_of_tfs_within_file": 0,
+      "commands_entries_per_file": 2,
+      "commands_entries_total": 542,
+      "keys": [
+        "default",
+        "invisible"
+      ],
+      "value_types": {
+        "TTFSCommand_StyleChange": 542,
+        "TTFSCommand_UISymbol": 0
+      },
+      "style_signature_all_271_identical": true,
+      "styles": {
+        "default": "StyleChange → TTextStyle：FontSize 40.0，Offset (0.0, 20.0, 0.0)，ColorUp=ColorBottom=(255,255,255,255)，ColorStroke=(0,0,0,255)，Stroke=True（6 个属性）。",
+        "invisible": "StyleChange → TTextStyle：FontSize 26.0，Stroke=True（仅 2 个属性）。"
+      },
+      "note": "271 个文件的键集合与两个 TTextStyle 的全部属性签名逐值一致（全量比对）。TFS 顶层、文件内无 ObjectReference 入边；同级还有 TVideoSubtitlesDico / TCutSceneBlackBoards / TParagraphStyle / TLoadableQuadTextureAnimatedBlade 等对象。推测是过场字幕的默认/隐藏格式表，但未证明是哪个字段选出它。"
+    },
+    "layer_131544_total": {
+      "ndfbin_files_parsed": 2664,
+      "files_containing_target_classes": 273,
+      "files_breakdown": {
+        "gfx/everything": 1,
+        "ui/components": 1,
+        "map/cutscenevideos": 271
+      },
+      "tfs_objects": 277,
+      "commands_entries": 822,
+      "ttfscommand_uisymbol": 221,
+      "ttfscommand_stylechange": 601,
+      "ttfscommand_abstractsymbol": 0,
+      "ttfscommand_alternativeuisymbol": 0,
+      "ttfscommand_stylechange_class_files": 273,
+      "ttfscommand_uisymbol_class_files": 2,
+      "textformatscriptcommand_class_in_any_ndf": false,
+      "groups": [
+        {
+          "pattern": [
+            1,
+            5,
+            2
+          ],
+          "count": 1,
+          "meaning": "everything.ndfbin：1 TFS / 5 UISymbol / 2 StyleChange"
+        },
+        {
+          "pattern": [
+            1,
+            0,
+            2
+          ],
+          "count": 271,
+          "meaning": "每个 cutscenevideos.ndfbin：1 TFS / 0 UISymbol / 2 StyleChange"
+        },
+        {
+          "pattern": [
+            5,
+            216,
+            57
+          ],
+          "count": 1,
+          "meaning": "components.ndfbin：5 TFS / 216 UISymbol / 57 StyleChange"
+        }
+      ]
+    },
+    "all_layers": {
+      "layers_scanned": 11,
+      "layers": [
+        "_ndfL_116084.orig",
+        "_ndfL_130278.orig",
+        "_ndfL_131544.orig",
+        "_ndfL_48574.orig",
+        "_ndfL_49125.orig",
+        "_ndfL_49964.orig",
+        "_ndfL_58710.orig",
+        "_ndfL_59095.orig",
+        "_ndfL_59638.orig",
+        "_ndfL_68335.orig",
+        "_ndfL_72352.orig"
+      ],
+      "ndfbin_per_layer": 2664,
+      "tfs_objects_per_layer": "277（11/11 层完全相同）",
+      "files_per_layer": "273（11/11 层完全相同）",
+      "stylechange_per_layer": "601（11/11 层完全相同）",
+      "uisymbol_per_layer": {
+        "current_131544": 221,
+        "min": 216,
+        "max": 221,
+        "note": "只差 components.ndfbin 的 UISymbol 数量随补丁层变化：216/219/221。"
+      },
+      "ndf_win_131544": "另扫 data/orig/NDF_Win_131544.orig：同样 2664 个 ndfbin、277 TFS（1+5+271）、601 StyleChange、221 UISymbol。"
+    },
+    "components_tables": [
+      {
+        "id": 90,
+        "key_count": 97,
+        "style_change_count": 7,
+        "uisymbol_count": 90,
+        "style_guide_id": 76,
+        "style_guide_class": "TUIWargame2CockpitStyleGuide",
+        "main_style_guide_slots": [
+          "TUIWargame2InGameResources #2204.MainStyleGuides[0]",
+          "TUIWargame2ShowRoomResources #2400.MainStyleGuides[0]",
+          "TUIWargameStrategicResources #2434.MainStyleGuides[0]"
+        ],
+        "keys": [
+          "default",
+          "coloredtext1",
+          "coloredtext2",
+          "pricetext",
+          "conquestincometext",
+          "smallertitle",
+          "stroked",
+          "smallstar",
+          "star",
+          "starIcon",
+          "lockIcon",
+          "TCH",
+          "CZ",
+          "FR",
+          "FRA",
+          "POL",
+          "RDA",
+          "RFA",
+          "UK",
+          "URSS",
+          "US",
+          "CAN",
+          "DAN",
+          "SWE",
+          "NOR",
+          "NK",
+          "ROK",
+          "CHI",
+          "JAP",
+          "ANZ",
+          "HOL",
+          "ISR",
+          "FIN",
+          "YUG",
+          "SA",
+          "ITA",
+          "NATO",
+          "PACT",
+          "GER",
+          "OTAN",
+          "PACT",
+          "EURO",
+          "NSWP",
+          "CMW",
+          "REDDRAGONS",
+          "BLUEDRAGONS",
+          "SCAND",
+          "LAND",
+          "NORAD",
+          "NLGR",
+          "FINPOL",
+          "YUGVAK",
+          "type_infantry",
+          "type_tank",
+          "type_light_tank",
+          "type_meca",
+          "type_para",
+          "type_marine",
+          "type_engineer",
+          "type_aero",
+          "type_hq_vehicle",
+          "type_hq_tank",
+          "type_hq_marine",
+          "type_artillery",
+          "type_at_vehicle",
+          "type_reco_veh",
+          "type_sam",
+          "type_militia",
+          "type_support",
+          "type_at_heli",
+          "type_hq_heli",
+          "type_tr_heli",
+          "type_atship_hel",
+          "type_reco_heli",
+          "type_log_heli",
+          "type_log_veh",
+          "type_destroy",
+          "type_air_sup",
+          "type_air_atship",
+          "type_air_ground",
+          "type_air_multi",
+          "type_air_sead",
+          "initiative_full",
+          "initiative_empty",
+          "cohesion_full",
+          "cohesion_empty",
+          "cohesion_bonus_full",
+          "cohesion_bonus_empty",
+          "reco1",
+          "reco2",
+          "reco3",
+          "command",
+          "unplugged",
+          "capital",
+          "airport",
+          "harbor",
+          "loupe"
+        ]
+      },
+      {
+        "id": 327,
+        "key_count": 51,
+        "style_change_count": 6,
+        "uisymbol_count": 45,
+        "style_guide_id": 326,
+        "style_guide_class": "TUIWargame2CockpitStyleGuide",
+        "main_style_guide_slots": [
+          "TUIWargame2InGameResources #2204.MainStyleGuides[1]",
+          "TUIWargame2ShowRoomResources #2400.MainStyleGuides[1]",
+          "TUIWargameStrategicResources #2434.MainStyleGuides[1]"
+        ],
+        "keys": [
+          "default",
+          "coloredtext1",
+          "coloredtext2",
+          "pricetext",
+          "conquestincometext",
+          "smallertitle",
+          "smallstar",
+          "star",
+          "starIcon",
+          "lockIcon",
+          "TCH",
+          "FR",
+          "POL",
+          "RDA",
+          "RFA",
+          "UK",
+          "URSS",
+          "US",
+          "CAN",
+          "DAN",
+          "SWE",
+          "NOR",
+          "NK",
+          "ROK",
+          "CHI",
+          "JAP",
+          "ANZ",
+          "HOL",
+          "ISR",
+          "FIN",
+          "YUG",
+          "SA",
+          "EURO",
+          "NSWP",
+          "CMW",
+          "REDDRAGONS",
+          "BLUEDRAGONS",
+          "SCAND",
+          "LAND",
+          "NORAD",
+          "NLGR",
+          "FINPOL",
+          "YUGVAK",
+          "NATO",
+          "PACT",
+          "GER",
+          "reco1",
+          "reco2",
+          "reco3",
+          "command",
+          "unplugged"
+        ]
+      },
+      {
+        "id": 391,
+        "key_count": 86,
+        "style_change_count": 20,
+        "uisymbol_count": 66,
+        "style_guide_id": 381,
+        "style_guide_class": "TUIWargame2DeskStyleGuide",
+        "main_style_guide_slots": [
+          "TUIWargame2OutGameResources #635.MainStyleGuides[0]"
+        ],
+        "keys": [
+          "default",
+          "style1",
+          "styleGreen",
+          "pricetext",
+          "grayed",
+          "grayed2",
+          "star",
+          "cohesion",
+          "FRA",
+          "RFA",
+          "UK",
+          "US",
+          "DAN",
+          "SWE",
+          "CAN",
+          "JAP",
+          "ROK",
+          "NK",
+          "ANZ",
+          "HOL",
+          "ISR",
+          "FIN",
+          "YUG",
+          "SA",
+          "ITA",
+          "CZ",
+          "CHI",
+          "NOR",
+          "POL",
+          "RDA",
+          "URSS",
+          "CMW",
+          "EURO",
+          "OTAN",
+          "PACT",
+          "SCAND",
+          "NSWP",
+          "BLUEDRAGONS",
+          "REDDRAGONS",
+          "NORAD",
+          "LAND",
+          "NLGR",
+          "FINPOL",
+          "YUGVAK",
+          "Armored",
+          "Marine",
+          "Mecanized",
+          "Motorised",
+          "Airborne",
+          "Support",
+          "Naval",
+          "CatA",
+          "CatB",
+          "CatC",
+          "1vs1",
+          "2vs2",
+          "3vs3",
+          "4vs4",
+          "10vs10",
+          "sea",
+          "land_sea",
+          "reco1",
+          "reco2",
+          "reco3",
+          "command",
+          "contentDLC",
+          "styleGreen",
+          "styleYellow",
+          "styleTurquoise",
+          "styleOTAN",
+          "stylePACT",
+          "locked",
+          "blue",
+          "blueNATO",
+          "redPACT",
+          "red",
+          "stylered",
+          "styleblue",
+          "styleyellow",
+          "gras",
+          "gras1",
+          "iconSteam",
+          "iconGOG",
+          "iconEpic",
+          "iconWargaming",
+          "iconEugen"
+        ]
+      },
+      {
+        "id": 550,
+        "key_count": 21,
+        "style_change_count": 12,
+        "uisymbol_count": 9,
+        "style_guide_id": 549,
+        "style_guide_class": "TUIWargame2DeskStyleGuide",
+        "main_style_guide_slots": [
+          "TUIWargame2OutGameResources #635.MainStyleGuides[1]"
+        ],
+        "keys": [
+          "default",
+          "style1",
+          "styleGreen",
+          "pricetext",
+          "grayed",
+          "grayed2",
+          "star",
+          "supply",
+          "reco",
+          "command",
+          "styleYellow",
+          "styleTurquoise",
+          "styleOTAN",
+          "stylePACT",
+          "gras",
+          "gras1",
+          "iconSteam",
+          "iconGOG",
+          "iconEpic",
+          "iconWargaming",
+          "iconEugen"
+        ]
+      },
+      {
+        "id": 578,
+        "key_count": 18,
+        "style_change_count": 12,
+        "uisymbol_count": 6,
+        "style_guide_id": 577,
+        "style_guide_class": "TUIWargame2DeskStyleGuide",
+        "main_style_guide_slots": [
+          "TUIWargame2OutGameResources #635.MainStyleGuides[2]"
+        ],
+        "keys": [
+          "default",
+          "pricetext",
+          "style1",
+          "grayed",
+          "grayed2",
+          "star",
+          "styleGreen",
+          "styleYellow",
+          "styleTurquoise",
+          "styleOTAN",
+          "stylePACT",
+          "gras",
+          "gras1",
+          "iconSteam",
+          "iconGOG",
+          "iconEpic",
+          "iconWargaming",
+          "iconEugen"
+        ]
+      }
+    ]
+  },
+  "samples": [
+    "everything #18608：只有 1 个对象、1 个字段 Commands（MapList 7 对）。7 对全值见 key_fields.entries_everything。",
+    "components #90（97 对，由 TUIWargame2CockpitStyleGuide #76.TextFormatScript 引用）：default→StyleChange #96；coloredtext1→#97；coloredtext2→#98；pricetext→#99；conquestincometext→#100；smallertitle→#101；stroked→#102；smallstar→UISymbol #103；star→#104；starIcon→#105；lockIcon→#106；TCH→#107；CZ→#108；FR→#109；FRA→#110；…；NATO→#132；PACT→#133；GER→#134；OTAN→#135；PACT→#136（重复键）；EURO→#137；NSWP→#138；CMW→#139；REDDRAGONS→#140；BLUEDRAGONS→#141；SCAND→#142；LAND→#143；NORAD→#144；NLGR→#145；FINPOL→#146；YUGVAK→#147；type_infantry→#148；type_tank→#149；type_light_tank→#150；…；type_air_sead→#177；initiative_full→#178；initiative_empty→#179；cohesion_full→#180；cohesion_empty→#181；cohesion_bonus_full→#182；cohesion_bonus_empty→#183；reco1→#184；reco2→#185；reco3→#186；command→#187；unplugged→#188；capital→#189；airport→#190；harbor→#191；loupe→#192。",
+    "components #391（86 对，由 TUIWargame2DeskStyleGuide #381.TextFormatScript 引用）：default→#400；style1→#401；styleGreen→#402；pricetext→#403；grayed→#404；grayed2→#405；…；styleYellow→#467；styleTurquoise→#468；styleOTAN→#469；stylePACT→#470；blue→#472；blueNATO→#473；redPACT→#474；red→#475；stylered→#476；styleblue→#477；styleyellow→#478；gras→#479；gras1→#480；iconSteam/epic 等→#481–#485；其中 styleGreen 在第 2 与第 66 项各出现一次（#402 与 #466，同指 TTextStyle #511）。",
+    "components #550（21 对）/ #578（18 对）：较小的 desk 表，仍有 default/style1/styleGreen/pricetext/grayed/grayed2/star/styleYellow/styleTurquoise/styleOTAN/stylePACT/gras/gras1/iconSteam/GOG/Epic/Wargaming/Eugen；#550 另含 supply/reco/command，#578 只有 star + 5 个平台图标。",
+    "cutscene 样本（#_2x2_port_wonsan，全 271 份同签名）：TFS 本地 id 0（top=True），Commands = {default→StyleChange #1→TTextStyle #3, invisible→StyleChange #2→TTextStyle #4}；#3 = {FontSize 40.0, Offset (0,20,0), ColorUp/Bottom 白, ColorStroke 黑, Stroke True}；#4 = {FontSize 26.0, Stroke True}。",
+    "components 的 `command` UISymbol 样本：TFS 90→#187、327→#377、391→#464：Texture→#320 `GameData:/Assets/2D/Interface/UseInGame/LabelIcons/com_unit.PNG`，BBMin (0,-0.8,0)、BBMax (2.0,0.2,0)，UseTextColor True，ShaderDescriptor TRAN[38]；TFS 550→#560 用 `UseOutGame/com_unit.PNG`、BBMax x=1.0、无 UseTextColor。与 everything 的 #18615（com_unit_big.png、BB 40000 量级、UseTextColor True）是同一语义、不同 UI 量纲。"
+  ],
+  "exe_evidence": [
+    "RTTI：re_rtti.txt:3376 `.?AVTTextFormatScript@Eugen@@`（0x1E3E288）；3375 TTextFormatScriptCommand（0x1E3E258）；3377 TTFSCommand_StyleChange（0x1E3E2B0）；3378 TTFSCommand_AbstractSymbol（0x1E3E2DC）；11575 TTFSCommand_UISymbol（0x1F5B198）；11576 TTFSCommand_AlternativeUISymbol（0x1F5B1C4）。",
+    "类工厂 @0x79bbef–0x79bc1d：push 0；push 0x18（对象大小）；push 0x1978058（类名 `TTextFormatScript`，file 0x15774a8）；push 0x7a0b80（构造器）；push dword [0x2011cd4]（基类）；call 0x54f140；结果存 [0x2024bd8]。",
+    "构造器 @0x7a0b80：call 0x556f90 分配 0x18；call 0x54ec90 基类初始化；[esi]=0x1977f98（vtable）；[esi+0xc]=0；[esi+0x10]=0；ret。即唯一的 0xc 字节字段（hash map 头）从空开始。",
+    "字段注册 @0x7a62a0–0x7a62c1：mov esi,[0x2024bd8]；push 0xc（offset）；push 0；push 0x19780a4（字符串 `Commands`，file 0x15774a4）；call 0x794280（TPagedProperty creator？）；mov ecx,esi；push eax；call 0x5658a0（注册）；pop esi；ret。整个类只注册 1 个字段。紧接着 0x7a62d0 是别的类（[0x2024ba0]）的字段注册，不要读混。",
+    "RTTI 属性 traits（来自 TTFSCommand_StyleChange 深档，地址同块）：re_rtti.txt:3256–3261 = TPropertyTraits<TFastHashMap<TEugString<wchar_t>, refptr<TTextFormatScriptCommand>>> 相关；:3382 对应 TPropertyFastAndDumbReadWriteField<该 map>。这就是 Commands 的运行时容器。",
+    "CommandPoint 模板（TTFSCommand_UISymbol/StyleChange 深档）：UTF-16 `+%1#command` + LF + `%2` @file 0x15b9b94→VA 0x19ba794，xref 0xbc6ea9。字面 `#command` 与 #18608 的 command 键同名；%1 推测是 Name 文本、%2 推测是点数/另一段（未证）。",
+    "全 EXE 搜 `DLC2_NOBODY`、`DLC2_NATO`、`#default`、`styleyellow`（ASCII/UTF-16LE）0 命中（TTFSCommand_StyleChange 深档）；说明这些键不是硬编码字面量，可能由本地化文本或运行态选表。",
+    "TTextFormatScript 类名 VA 0x1978058、Commands 属性名 VA 0x19780a4；同一字符串块 0x19780a0 起还有 TTextFormatScriptCommand、TTFSCommand_StyleChange、Style、TTFSCommand_AbstractSymbol、TTextStyle 等（见 TTFSCommand_StyleChange 深档 §6.1）。",
+    "TTextFormatScriptCommand / TTFSCommand_AbstractSymbol / TTFSCommand_AlternativeUISymbol 在层内全部 2664 个 ndfbin 的 class 表里 0 出现、0 实例（只存在于 EXE RTTI/工厂）——不要试图按这些 class 名写 NDF。"
+  ],
+  "cross_package_notes": [
+    "DEEP_PLAN/schema_reference 的 375 类来自 data/ndf/everything.ndfbin。该文件口径下 TFS 1 个、UISymbol 5 个、StyleChange 2 个；但同层（_ndfL_131544.orig）2664 个 ndfbin 全量解析后：277 TFS、221 UISymbol、601 StyleChange。额外实例在 components.ndfbin（5 / 216 / 57）和 271 个 map/cutscenevideos.ndfbin（271 / 0 / 542）。",
+    "跨包 NDF 的 class index / property id 是文件局部的：TTextFormatScript 在 everything 是 class idx 73、Commands pid 415；components 是 idx 12、Commands pid 98；每个 cutscenevideos 是 idx 0、Commands pid 0。不能把 everything 的 (73, 415) 套到别的文件。",
+    "各包的 TTextStyle schema 也不同：everything/components 的 TTextStyle 没有 Offset，cutscene 的 TTextStyle 有 Offset 且没有 AllowSmallFont；everything 的 FontSize 是 35000 量级，components 多为 1.0，cutscene 是 40/26。因此 TTextFormatScript 的表必须按所在文件理解，跨包 copy 会语义/量纲错。",
+    "components 的 5 张表内容与 Steam 指南（2014–2021）逐字对应：指南的 #OTAN、#FINPOL、#YUGVAK、#NLGR、#styleyellow、#styleGreen、#pricetext、#grayed、#Mecanized（拼写与数据一致）、#reco1–3 等都在 140 个键名中。指南的 `#default/#coloredtext1/#conquestincometext/#smallertitle` 注明「Ingame flare markers only」，正对应 cockpit 表（#90/#327）里的键。",
+    "271 个 cutscene TFS 是文件内 top-level 且 0 入边，说明仅靠 ObjectReference 图不能证明它被使用；顶层对象也可能按 class/注册表被消费（与 TTextStyle 档里 top-level 的用法一致）。不要把 top=True 当「在用」的证明，也不要因为没有入边就删除。"
+  ],
+  "localisation_usage": {
+    "method": "data/reports/vfs_index.json 的 GameData overlay → 325 个 us TRAD .dic（schema_audit.read_dic）→ 对 140 个 components TFS 键做 `#key` 正则匹配（后随非 [A-Za-z0-9_] 字符）。",
+    "us_trad_dic_count": 325,
+    "us_trad_entries_with_sentinel": 20455,
+    "dics_containing_hash": 6,
+    "entries_containing_hash": 584,
+    "matched_keys": "60 / 140",
+    "matched_files": [
+      "pc\\localisation\\us\\localisation\\event_popup.dic",
+      "pc\\localisation\\us\\localisation\\interface_ingame.dic",
+      "pc\\localisation\\us\\localisation\\interface_outgame.dic",
+      "pc\\localisation\\us\\localisation\\maps.dic",
+      "pc\\localisation\\us\\localisation\\tutos.dic",
+      "pc\\localisation\\us\\localisation\\unites.dic"
+    ],
+    "top_hits": {
+      "command": 171,
+      "reco2": 128,
+      "reco1": 103,
+      "reco3": 32,
+      "3vs3": 14,
+      "1vs1": 13,
+      "4vs4": 13,
+      "2vs2": 12,
+      "styleGreen": 12,
+      "sea": 8,
+      "styleYellow": 8,
+      "land_sea": 6,
+      "styleblue": 5,
+      "stylered": 5,
+      "RFA": 4,
+      "star": 4,
+      "10vs10": 3,
+      "CAN": 3,
+      "CZ": 3,
+      "DAN": 3,
+      "NK": 3,
+      "POL": 3
+    },
+    "examples": [
+      {
+        "key": "command",
+        "file": "interface_ingame.dic",
+        "text": "#conquestincometext{[+%1]}#command",
+        "note": "同一串同时用到 StyleChange 的 conquestincometext 与 UISymbol 的 command（两个键都在 components TFS 90/327 中）。"
+      },
+      {
+        "key": "command",
+        "file": "tutos.dic",
+        "text": "To capture an area, you need to place a command unit on it. Command units are indicated by the #command symbol and can be found in the LOG category of the deployment menu.",
+        "note": "教程正文直接把 #command 当图标标签用；可能与 CommandPoint 模板是两张不同 TFS 的 command 键。"
+      },
+      {
+        "key": "styleGreen",
+        "file": "event_popup.dic",
+        "text": "#styleGreen{Le cessez-le-feu entrera en vigueur demain 6h. Il ne vous reste que 24h à tenir !}",
+        "note": "与 TStrategicMapEventPopupDescriptor 档的 us 正文统计一致（12 条含 #style…）。"
+      },
+      {
+        "key": "styleYellow",
+        "file": "interface_ingame.dic",
+        "text": "A conflict is occurring in zone #styleTurquoise{%1} at #styleYellow{%2}",
+        "note": "两个不同样式 tag 嵌套在带 %1/%2 占位符的字符串中。"
+      },
+      {
+        "key": "star",
+        "file": "interface_outgame.dic",
+        "text": "Next level star reward #styleYellow{+%1}#star",
+        "note": "样式 tag 包住内容，后跟无括号的图标 tag。"
+      },
+      {
+        "key": "styleblue",
+        "file": "maps.dic",
+        "text": "… #styleblue{M1A1 Abrams} …",
+        "note": "战役说明正文中包住单位名。"
+      },
+      {
+        "key": "3vs3",
+        "file": "maps.dic",
+        "text": "#3vs3 Bloody Ridge",
+        "note": "地图名以 #1vs1/#2vs2/#3vs3/#4vs4/#10vs10 标签开头。"
+      },
+      {
+        "key": "RFA",
+        "file": "interface_outgame.dic",
+        "text": "#RFA WEST-GERMANY",
+        "note": "国家旗标；#US→#US USA 同文件。"
+      }
+    ],
+    "caveat": "这些命中证明 #标签语法与 components 键表确实被本地化文本使用，且与 Steam 指南一致；但不能证明某个具体 UI 字符串由 5 张 components 表中的哪一张解析（引擎选 style guide 的规则未证），也不能直接证明 everything #18608 的 7 个键在本地化文本里出现（7 键中只有 command 在 us dic 命中 1 次，但可能来自 components 的 command 键）。"
+  },
+  "corrections_to_prior_dossiers": [
+    "TTFSCommand_UISymbol、TTFSCommand_StyleChange、TRuseChronoLabelDescriptor、TGfxDescriptorRuseChrono、TTextStyle 等深档中「全库只有 1 张 TTextFormatScript #18608」「全库 5 个 UISymbol」「全库 2 个 StyleChange」的计数，只在 data/ndf/everything.ndfbin（375 类数据集）口径成立。按 data/orig/_ndfL_131544.orig 的 2664 个 ndfbin 全量解析：TFS 277、UISymbol 221、StyleChange 601（components: 5/216/57；271×cutscene: 271/0/542；everything: 1/5/2）。建议这些深档的「全库」表述加限定语（或引用本档 §4）；不改变 everything 口径下的全部结论（#18608 唯一入边、7 键、闭包 15/12、T-34 可达 0 等仍正确）。",
+    "TTFSCommand_UISymbol 的 open_questions 中「everything.ndfbin 之外（其它 NDF 包/语言/模式）是否还有 TTextFormatScript 实例？」已有答案：有——components.ndfbin 5 个、271 个 cutscenevideos.ndfbin 各 1 个。且 components 的 216 个 UISymbol 与 57 个 StyleChange 全被这 5 张表按 key 引用（入度各 1），不是「只有 5 个」。",
+    "TTFSCommand_StyleChange 的「#18608 前向闭包 15」「#18608 唯一入边 #18595.TFSName」保持不变；cutscene 的 542 个 StyleChange 与 components 的 57 个不在 everything 闭包里。",
+    "TTextStyle 档说「全库 18 个 TTextStyle、18 个都无出边」同样是 everything 口径；components 有 28 个 TTextStyle（含 Stroke/AllowSmallFont 字段声明，无 Offset），每个 cutscenevideos 有 3 个本地 TTextStyle（声明含 Offset、无 AllowSmallFont）。Deep 档的「全库」计数请统一加口径。",
+    "TTFSCommand_UISymbol 的 `BBMin/BBMax` 量纲描述只在 everything 的 CommandPoint 场景为 40000 量级；components 的 UISymbol 用 1–2 单位的 UI 量纲（command 图标 BBMax (2,0.2,0) 等），不要跨包套用。",
+    "Steam 指南在 TTFSCommand_StyleChange 档中已成功抓取（SteamSolo 镜像）；本轮再次抓取成功并验证：指南列出的 #OTAN/#FINPOL/#YUGVAK/#NLGR/#TCH/#Mecanized/#styleyellow/#styleGreen/#pricetext/#reco1–3 等与 components 5 张表的键名对应，指南的 `#default/#coloredtext1/#conquestincometext/#smallertitle` 的「Ingame flare markers only」注释正好对应 cockpit 表 #90/#327 中的键。"
+  ],
+  "pitfalls": [
+    "「1 实例」只在 everything.ndfbin（375 类数据集）成立。同层全包有 277 个 TFS：components 5 个、271 个 cutscenevideos 各 1 个。不要把它当全游戏唯一，也不要用 everything 的一个对象概括全套 UI 文本。",
+    "本类只有 1 个声明字段 Commands（pid 415；EXE 也只注册 offset 0xc 的这一个字段）。不要在本类写 Name/Keys/Color/FontSize/Style/Texture 等——EXE 没有这些字段。",
+    "Commands 的值是 ObjectReference → 命令对象（TTFSCommand_UISymbol / StyleChange 等子类），不是 TTextStyle、TUIResourceTexture、字符串或 TRAN。把 command 键改成 StyleChange 会让 CommandPoint 图标消失（见 T-UISYMBOL/T-TFSSTYLE 实验）；不要为了改图标把 TTextStyle 塞进 Commands。",
+    "schema_reference 只写 `Commands: MapList`，没有 key/value 类型；要按 WideString→ObjectReference 处理。若编辑器不拆 MapList，需专用 setter/整表 clone；手改时别把 WideString key 写成 TableString 或带 # 前缀。",
+    "MapList 的序列化顺序不是优先级证据：EXE 运行时是 TFastHashMap。`default` 是否 fallback、重复键谁被取用、删除键后的行为都未测；不要依赖 MapList 第 0 项是 default 兜底。",
+    "components 里确实有重复键：TFS #90 的 PACT 两次（#133/#136，同 texture #196）、#391 的 styleGreen 两次（#402/#466，同 TTextStyle #511）；可能是 alias/历史残留。不要新增重复键。",
+    "键名大小写敏感（推测，未实测）：components 同时提供 styleYellow 与 styleyellow、styleblue 与 blue、stylered 与 red，并映射到同一 TTextStyle；用 #StyleYellow 这类未列出的写法可能不生效。",
+    "共享在上游：#18595 被 3 个 wrapper 引用 → #18608 一张表同时服务命令阶段、部署阶段、脚本战区的 CommandPoint 槽。原地改 #18608 的任一键/命令对象会三槽同变；要单槽生效必须 clone label→TFS（→命令/TTextStyle）→wrapper→manager 字段。",
+    "不是单位模块：T-34 #19914 闭包与它交集 0；反向闭包 12 个对象也没有任何 TUnite*。在 /unit 的单位页永远找不到它；只能按类表/id 或从 #18595 上溯。",
+    "无 ClassNameForDebug / _ShortDatabaseName，非 top-level（everything）；data/editor/project.json 与 core/deep_clone.py 的 CLONE_CLASSES 均无本类（第 3 方工具/测试通道需通用 clone）。",
+    "跨包 class index / prop id 不同（everything 73/415；components 12/98；cutscene 0/0）；TTextStyle 声明字段也不同（cutscene 有 Offset 无 AllowSmallFont；everything/components 反之）。在 components/cutscenevideos 里改 NDF 需要对应文件的 schema，不能照 everything 的 schema 硬套。",
+    "跨包量纲不同：everything 的 CommandPoint UISymbol BB 是 40000×20000/40000，TTextStyle FontSize 35000；components 的 command 图标是 2×0.2，FontSize 1.0；cutscene 是 40/26。把 BB/字号值跨包复制会导致极小/极大或不可见。",
+    "components 的 TTextStyle 共享严重：最热 #74 入度 205；#511/#533/#538/#541 也被多个 key 共享；TUIResourceTexture 96/925 多引用。改这些对象会全局变；要只改一个 key 先 clone 该 key 的 StyleChange/Style 或 UISymbol/Texture。",
+    "cutscene TFS 是 top=True 且文件内 0 入边（不像 everything #18608 有 #18595.TFSName 入边）。不要因为没有入边就说它废弃；也不要假设它由 ObjectReference 查找。它是 271 个文件各一份的本地模板，改一个 map 只影响那个 map 的过场（若被消费），改 271 份才会全改。",
+    "本类不是 TTextStyle/TParagraphStyle：没有字体/对齐字段，StyleChange 也只能指向 TTextStyle，不能指 TParagraphStyle；没有段落切换命令。TTFSCommand_AlternativeUISymbol（SymbolFalse/SymbolTrue/Condition）只在 EXE，0 个 NDF class/实例。",
+    "跨包样本与「唯一」纠偏：若只读 schema_reference/375 类报告，会漏掉 components 的 5 张实际 UI 标签表与 271 张 cutscene 表；如果问「哪里能改 #styleGreen/#US 等文本颜色与旗标」，答案不是 everything #18608，而是 components 的 5 张表（其 style guide 的 TextFormatScript 字段引用）。",
+    "尚未启动游戏、未写任何 NDF/本地化；所有 tests 为 not_run。对多人同步/存档/反作弊/语言切换的影响未知；先测试副本。"
+  ],
+  "evidence": [
+    "everything.ndfbin（1,578,004 B；SHA-256 6B829A65C485346A03117F9074B1772198ACC3FC28195ABE923513B8799DC2C8）：126,019 对象 / 375 类 / 1,996 属性 / 30,362 字符串 / 16,219 TRAN / 30,258 top。TTextFormatScript = class idx 73，仅 1 个实例 #18608（top=False，offset 1,260,001）；1 个声明属性 Commands（pid 415，MapList，1/1 fill），7 对，key 全 WideString、value 全 ObjectReference。",
+    "7 对全值（按 MapList 顺序）：default→18614 StyleChange；command→18615 UISymbol；DLC2_NOBODY→18616 StyleChange；DLC2_NATO→18617；DLC2_PACT→18618；DLC2_NATO_OPFOR→18619；DLC2_PACT_OPFOR→18620（后 4 个为 UISymbol）。全库扫描入边：仅 #18595.TFSName→#18608 一条。",
+    "前向闭包（含自身）15 = {18608} ∪ {18614,18616} ∪ {18615,18617,18618,18619,18620} ∪ {18621,18623} ∪ {18622,18624,18625,18626,18627}；反向闭包 12 = {18608,18595,18582,18591,115041,18574,18575,115036,18572,18573,18571,115030}。T-34 #19914 前向 295 对象 ∩ 前向 15 = 0，∩ 反向 12 = 0。",
+    "schema_reference.json:6364–6383：TTextFormatScript objects 1、props 1 条（Commands, MapList, used 1, total 1, fill 1.0, samples ['MapList[7]'], meaning auto-partial 未识别 commands 词）。class_schema_all.json:11621–11632：objects 1 / property_count 1 / Commands occurrences 1。UNIT_SCHEMA.md:519：`| TTextFormatScript | 1 | 1 | Commands |`。",
+    "同层全量扫描（data/orig/_ndfL_131544.orig，2664 个 ndfbin 全部 ndf.Ndf 解析成功）：273 个文件含目标类；TFS 277 = everything 1 + components 5 + 271×cutscene 1；Commands 项 822 = 7 + 273 + 542；UISymbol 221 = 5 + 216；StyleChange 601 = 2 + 57 + 542。分组 (1,5,2)×1、(5,216,57)×1、(1,0,2)×271。",
+    "11 个 _ndfL_*.orig 层逐层扫描：每层 2664 ndfbin、277 TFS、273 含 TFS 文件、601 StyleChange；UISymbol 总数 216–221（components 变化）。NDF_Win_131544.orig 同层同样 277/601/221。",
+    "components.ndfbin（pc\\ndf\\patchable\\ui\\components.ndfbin，48,651 B；2,816 对象 / 115 类 / 730 属性）：TTextFormatScript class idx 12、5 个 (#90,#327,#391,#550,#578)，Commands pid 98；入边各 1 条来自 TUIWargame2CockpitStyleGuide #76/#326 与 TUIWargame2DeskStyleGuide #381/#549/#577 的 TextFormatScript 字段。5 表键数 97/51/86/21/18，合计 273，140 个不同键名；值 = 216 UISymbol + 57 StyleChange，全部 273 个入度 1。",
+    "components 2 个 cockpit style guide 与 3 个 desk style guide 都是 top=True；MainStyleGuides 引用：TUIWargame2InGameResources #2204 / ShowRoomResources #2400 / StrategicResources #2434 的 [0..1] → #76/#326；TUIWargame2OutGameResources #635 的 [0..2] → #381/#549/#577。",
+    "components 共享统计：TTFSCommand_UISymbol 216 个入度均 1；StyleChange 57 个入度均 1；TTextStyle 28 个中 16 个入度>1（#74 入度 205，FontSize 1.0 白；#511 styleGreen；#533 styleYellow/styleyellow；#538 blue/styleblue；#541 red/stylered）；TUIResourceTexture 925 张中 96 张入度>1（#1126 最多 32）。",
+    "components 重复键全量核对：TFS #90 `PACT` 在第 37/40 项各一（→#133/#136，Texture 同为 #196 PACT_FLAG.png，BB 同为 (0,-0.85,0)/(1.7,0.15,0)）；TFS #391 `styleGreen` 在第 2/66 项各一（→#402/#466，Style 同为 TTextStyle #511）。未见其它重复键。",
+    "cutscenevideos.ndfbin（271 个文件；每个例如 _2x2_port_wonsan 1,256 B / 26 对象 / 11 类）：每个文件 TTextFormatScript 1 个（本地 id 0，top=True），Commands pid 0，2 对 {default→StyleChange, invisible→StyleChange}；271 个文件的两个 TTextStyle 全字段签名逐值一致：default={FontSize 40.0, Offset (0,20,0), ColorUp/Bottom (255,255,255,255), ColorStroke (0,0,0,255), Stroke True}，invisible={FontSize 26.0, Stroke True}。TFS 在该文件内入度 0。",
+    "本地化验证（GameData overlay，us 语言 325 个 TRAD .dic，20,455 条含 1 sentinel/文件≈20,130 有效）：6 个 .dic 的 584 条文本含 #；60/140 个 components 键名以 #key 命中；#command 171 次、#reco2 128、#reco1 103、#reco3 32、#3vs3 14、#styleGreen 12、#styleYellow 8、#styleblue 5、#star 4 等。例：`#conquestincometext{[+%1]}#command`（interface_ingame.dic）、`#styleGreen{…}`（event_popup.dic）、`Next level star reward #styleYellow{+%1}#star`（interface_outgame.dic）、`#3vs3 Bloody Ridge`（maps.dic）、`#RFA WEST-GERMANY`（interface_outgame.dic）。",
+    "本地化限制：7 个 everything 键中只有 command 在 us .dic 命中 1 次（tutos.dic 的 `#command symbol`）；其余 default/DLC2_* 0 命中。不能据此证明 everything #18608 的 7 键用在这些本地化字符串上——tutos.dic 的 #command 更可能由 components 的 command 键解析。",
+    "EXE：WarGame3.exe.orig（30,103,040 B）；TTextFormatScript 工厂 @0x79bbef（push 0, 0x18, 0x1978058, 0x7a0b80, [0x2011cd4] → call 0x54f140 → [0x2024bd8]）；构造器 @0x7a0b80（alloc 0x18、vtable 0x1977f98、[esi+0xc]=[esi+0x10]=0）；Commands 字段注册 @0x7a62a0–0x7a62c1（offset 0xc, name VA 0x19780a4, creator 0x794280, 注册 0x5658a0）——唯一字段。",
+    "EXE RTTI：re_rtti.txt:3375 TTextFormatScriptCommand, 3376 TTextFormatScript, 3377 TTFSCommand_StyleChange, 3378 TTFSCommand_AbstractSymbol, 11575 TTFSCommand_UISymbol, 11576 TTFSCommand_AlternativeUISymbol；:3256–3261 / 3262–3265 / 3382 / 3384 是 map/refptr 属性 traits（TTFSCommand_StyleChange 档已读）。",
+    "社区指南：Vaakalintu《Text Format Script: How I Learned to Stop Wargaming and Love the Tag》（Steam 原文 id=355698402，SteamSolo 镜像 2026-12-22 fetch 成功）说明 `#YourTextFormatScriptCodeHere{YourTextHere}`、闭括号可省、可堆叠（`#blue{VIVE#style1{LA#red{FRANCE`）、反斜杠转义（`\\#`）、`#default/#coloredtext1/#conquestincometext/#smallertitle` 标注「Ingame flare markers only」；列出 #PACT/#OTAN/#YUGVAK/#FINPOL/#NLGR/#TCH/#RFA/#styleyellow/#styleGreen/#pricetext/#Mecanized/#reco1/#reco2/#reco3/#command/#star 等，全部与 components 的 140 个键名对得上。",
+    "旧浅层 docs/modules/03-visual.md、docs/modules/00-overview.md 无 TTextFormatScript/TFS/TTFSCommand 命中；DEEP_COVERAGE.md:364 当时把本类列为 batch44 researching。既有深档 TTFSCommand_UISymbol（batch25）、TTFSCommand_StyleChange（batch30）、TRuseChronoLabelDescriptor（batch26）、TTextStyle（batch19）、TGfxDescriptorRuseChrono 有 #18608 的 7 键/入边/闭包细节，本轮逐一复算一致（除「全库」计数口径已在本档纠正）。"
+  ],
+  "sources": [
+    "data/reports/schema_reference.json:6364–6383（TTextFormatScript: objects 1; Commands MapList used 1 total 1 fill 1.0 samples MapList[7]）; data/schema/unit_schema/class_schema_all.json:11621–11632; docs/UNIT_SCHEMA.md:519; docs/modules/DEEP_COVERAGE.md:364（batch44 派工）. ",
+    "data/ndf/everything.ndfbin 只读重算（SHA-256 6B829A65C485346A03117F9074B1772198ACC3FC28195ABE923513B8799DC2C8；126,019 对象/375 类/1,996 属性）+ core/ndf.py、core/ndf_explore.py；本轮只读脚本在 %TEMP%（tfs_analyze.py / tfs_graph.py / tfs_layer_counts.py / tfs_components.py / tfs_hashtags.py 等）。",
+    "data/orig/_ndfL_131544.orig 与 data/orig/NDF_Win_131544.orig 全量 2664 个 ndfbin 只读解析（core/edat.py + ndf.Ndf）；data/orig/_ndfL_*.orig 另 10 层的 TFS 计数复核（11/11 层 277）。",
+    "data/orig/WarGame3.exe.orig 只读反汇编（pefile + capstone）：TTextFormatScript 工厂 @0x79bbef、ctor @0x7a0b80、Commands 字段注册 @0x7a62a0、字符串 VA 0x1978058/0x19780a4；archive/shelved/reverse_engineering/re_rtti.txt:3375–3378、11575–11576、3256–3265、3382–3384。",
+    "本地化：core/game_data.py 的 GameData overlay + core/schema_audit.py read_dic；pc\\localisation\\us\\localisation\\{event_popup,interface_ingame,interface_outgame,maps,tutos,unites}.dic 的 #标签统计（见 localisation_usage）。",
+    "docs/modules/deep/TTFSCommand_UISymbol.json/.md（batch25）：7 键全表、5 UISymbol、#18595→#18608、CommandPoint 模板 `+%1#command`、family RTTI、BB/UseTextColor/Typefaces 细节。",
+    "docs/modules/deep/TTFSCommand_StyleChange.json/.md（batch30）：#18614/#18616 全值、Style→#18621/#18623、EXE 工厂/字段注册、Steam 指南抓取摘要、测试 T-TFSSTYLE-01…07。",
+    "docs/modules/deep/TRuseChronoLabelDescriptor.json/.md（batch26）：#18595.TFSName（prop 403，fill 1/4）、3 wrapper、3 ZoneManager、CommandPoint Name 段四元组；docs/modules/deep/TGfxDescriptorRuseChrono.json/.md（12 wrapper、40 对象闭包、3 ZoneManager×4 槽）。",
+    "docs/modules/deep/TTextStyle.json/.md（batch19）：#18606/#18607/#18611/#18621/#18623 全值、RGBA 约定与 18 个 TTextStyle；docs/modules/deep/TLabelTransformationComposition.json/.md（#18604 在 #18595 参照系链里，非本类）。",
+    "docs/modules/deep/TStrategicMapEventPopupDescriptor.md：event_popup.dic 365 条正文中 12 条含 `#styleGreen{…}` 的独立统计（line 88/178/179/207），本轮 us 本地化扫描复现。",
+    "archive/research/WGRD-Mod-Toolkit-src/Mod-SDK-Public/src/content/docs/parameters/{visuals,text-settings,interface}.md（读查、无 TFS 字段说明）；archive/research/rd_mod-src/development/docs/DATA_MODEL.md:284（TTextStyle 18/TParagraphStyle 6 的旧口径）；docs/modules/03-visual.md、docs/modules/00-overview.md（无 TFS 命中）。",
+    "Steam 指南（Vaakalintu, 2014–2021）：https://steamcommunity.com/sharedfiles/filedetails/?id=355698402 ；镜像（本轮 2026-12-22 HTTP 200 全文）：https://steamsolo.com/guide/text-format-script-how-i-learned-to-stop-wargaming-and-love-the-tag-everything-you-need-flags-colours-symbols-and-more-wargame-red-dragon/ （#代码{}、堆叠、转义、#styleYellow/#styleGreen/#pricetext/#Mecanized/#reco1 等逐字命中）。",
+    "Web search 2026-12-22：`TTextFormatScript`、`TTFSCommand_UISymbol`、`Wargame Red Dragon Text Format Script hashtag styleGreen`、`Wargame Red Dragon #command #styleYellow`——除 Steam 指南/SteamSolo 镜像/Steam 论坛转发外无字段级页面；无 TTFSCommand_UISymbol 硬编码命中。",
+    "旧资料：docs/modules/DEEP_PLAN.md §2（档案格式）§3（子 Agent 口径）；docs/modules/DEEP_ERRATA.md（E-001/E-004 提醒：本类无 0x09+0xAAAAAAAA 字段；Commands 的 ObjectReference 读法不受 errata 影响）。"
+  ],
+  "tests": [
+    {
+      "id": "T-TFS-01",
+      "status": "not_run",
+      "what": "验证 Commands 的 key 解析与克隆链：测试副本 clone #18608→g_tfs；clone #18615→g_icon、clone #18622→g_tex 并把 FileName 改成一张显眼图（保留 mask 81920 与 2:1 比例）；set g_icon.Texture=@g_tex；把 g_tfs.Commands 的 command 键值改为 @g_icon（其余 6 对不变）；clone #18595→g_cp，set g_cp.TFSName=@g_tfs；clone #115041→g_w，set g_w.RuseChronoLabelDescriptor=@g_cp；set #115036.CommandPointFeedbackDescriptor=@g_w。进遭遇战到部署/指挥/脚本战区，看脚本战区 CommandPoint 的 #command 图标是否换图，命令/部署阶段是否不变。",
+      "result": "未执行。预期只有脚本战区换图：证明 key=command 走 #18608.Commands→UISymbol→Texture，且 clone TFS/label/wrapper 链有效。若不换查 key 选择/共享缓存/Clone命令对象。"
+    },
+    {
+      "id": "T-TFS-02",
+      "status": "not_run",
+      "what": "验证新增 hashtag（components 口径，需可写 components.ndfbin 与 us .dic 的测试通道）：clone components TFS #578→g_tfs；clone 一个 TTextStyle（例如 #533→g_ts）设 FontSize 1.0、ColorUp=ColorBottom=(255,0,255,255)、ColorStroke=(0,0,0,255)、AllowSmallFont=True；clone #579（default StyleChange）→g_sc，set g_sc.Style=@g_ts；在 g_tfs.Commands 追加一对 WideString `styleMagenta`→@g_sc；clone TUIWargame2DeskStyleGuide #577→g_sg，set g_sg.TextFormatScript=@g_tfs；clone TUIWargame2OutGameResources #635→g_res 并把 MainStyleGuides[2] 改成 @g_sg（或先只改 #577.TextFormatScript，取决于能否重指）；把 us interface_outgame.dic 的某条可见文案（如 OK 或某按钮）改成 `#styleMagenta{TEST}`。启动 Outgame 对应界面。",
+      "result": "未执行。预期该文案变洋红：证明 Commands 的键就是文本 # 后的词、新键可被解析、style guide 的 TextFormatScript 是活动表。若始终原色/显示字面：检查键名大小写/是否需同时改另 4 张表/更新被引用缓存。"
+    },
+    {
+      "id": "T-TFS-03",
+      "status": "not_run",
+      "what": "验证重复键的运行时优先级：components TFS #391 有两条 styleGreen：第 2 项→#402、第 66 项→#466（都→TTS #511 绿色）。测试副本中只把 #466.Style 改指 TTS #74（白）而 #402 留绿色；在 us interface_outgame/event_popup 的可见文本保留/加入 `#styleGreen{AAA}`；启动 UI 看 AAA 是绿还是白。可反向再做一次（改 #402 留 #466）。同样可用 TFS #90 的两条 PACT 改其中一个 Texture 做图标版。",
+      "result": "未执行。绿→首条/前项生效（或独立 hash 结构里 #402）；白→后项覆盖或后写胜。若两都影响（双写）：记录。结论只作该 map 副本行为，不外推。"
+    },
+    {
+      "id": "T-TFS-04",
+      "status": "not_run",
+      "what": "验证键名大小写敏感：components TFS #391 有 styleYellow→#467 与 styleyellow→#478，二者最终都落同一 TTS #533。修改 #478（styleyellow）的 Style 指向一个洋红 clone TTS；保留 #467 黄；在 us 本地化文本里放入同一段同时含 `#styleYellow{A}` 与 `#styleyellow{B}` 的测试文案（或借现有 #styleYellow 8 条命中对照，另造一处 #styleyellow）。看 A/B 颜色是否一黄一洋红。",
+      "result": "未执行。A 黄 B 洋红 → 大小写敏感（两份键是别名）；A/B 都洋红 → 大小写不敏感或后项归一化；都不变 → 测试 TFS 未生效。"
+    },
+    {
+      "id": "T-TFS-05",
+      "status": "not_run",
+      "what": "验证 default 是 fallback 还是字面量 tag，以及缺键行为：clone components TFS #578→g_tfs（保留其余键），分别做 A) 删 default；B) 把 default→#579 改成别的 TTS；把 TUIWargame2DeskStyleGuide #577.TextFormatScript 暂时指 g_tfs。观察三段文本：① 无 # 的普通 UI 文案；② 含 `#default{XYZ}` 的文案；③ 含未注册 `#nosuch{XYZ}` 的文案。记录字面显示/颜色/缺字/图标等。",
+      "result": "未执行。若①的颜色/字体随 default 改变 → default 是默认回退；若只有②生效、①不受影响 → default 只是字面量 #default 的键（指南也说 `#default` 是 flare markers only）；③显示字面还是被吞/回退决定缺键行为。"
+    },
+    {
+      "id": "T-TFS-06",
+      "status": "not_run",
+      "what": "验证 cutscene TFS 的归属与 default/invisible 语义：取一个 map 的 cutscenevideos.ndfbin 测试副本；clone 它的 TTextStyle #3（default 的 40 号白字）→改亮洋红；clone TTS #4（invisible 的 26 号）→改亮绿；分别改 default/invisible→StyleChange→Style 指向 clone；进该地图过场，看字幕在有/无字幕或切换时是否按两种颜色变化。另做只改 default 的 A/B 确认生效。",
+      "result": "未执行。若过场字幕变洋红/绿 → 该顶层 TFS 就是字幕格式表且 default/invisible 被引擎消费；若完全无变化 → 它可能由别的上下文使用（或死数据），需查 TFS 的顶层注册。未触发过场的 map 不用于判断。"
+    },
+    {
+      "id": "T-TFS-07",
+      "status": "not_run",
+      "what": "验证同一 #command 在 components 与 everything 两套 TFS 中各自独立：A) 只改 components TFS 90 的 command UISymbol #187 Texture（→ 明显图）；进游戏看 tutorial 文本 `Command units are indicated by the #command symbol` 与 HUD 的 `#conquestincometext{[+%1]}#command` 是否换图，同时看 3D CommandPoint 的 #18615 图标是否保持 com_unit_big.png；B) 反过来只改 everything #18615.Texture。",
+      "result": "未执行。A 改教程/HUD 不改 3D 标签 → 两套表分流（本地化 UI 走 components，3D 标签走 everything）；若都变 → 存在跨表回退/同一解析器，需重新判定。"
+    }
+  ],
+  "open_questions": [
+    "`#代码{文本}` 的解析器精确语法与边界：闭括号可否总省略？嵌套/堆叠的最大深度、换行是否继续、`#` 后允许哪些字符（`_`/数字/大小写）、反斜杠转义 `\\#` 的作用域？Steam 指南给了规则（2014–2021），本轮未在引擎实测。",
+    "每个 UI 文本究竟由哪一张 TFS 解析？components 的 5 张表分别挂在 2 个 cockpit 与 3 个 desk style guide 上（MainStyleGuides[0..1]/[0..2]）；是随屏幕/分辨率/语言/UI 层级选择？#90 vs #327（97 vs 51 键）的用途差别不明；#391/#550/#578 亦然。",
+    "everything #18608 的 7 键中 `default`、`DLC2_NOBODY` 如何被选中：是本地化文本里可写的 `#default{}`/`#DLC2_NOBODY{}`，还是引擎按 DLC2/阵营/OPFOR 自动选择的槽？EXE 仅硬编码 `#command`，其余 6 个键名在 EXE 0 命中；MapList 顺序不等于运行时 hash map 的优先级。",
+    "`DLC2_*` 四个 UISymbol 与 `DLC2_NOBODY` StyleChange 的 `DLC2` 指哪个 DLC/模式？为何 nobody 是样式而不是 flag？是否与 0 引用的 Zone_NOBODY.png #115140 同源？",
+    "重复键（components TFS #90 PACT×2、#391 styleGreen×2）在运行时的取用规则？两条值恰好视觉等价（同贴图/同 TTS），所以即使有覆盖也不可观察；若将来改成不同值会怎样？",
+    "components 中同名/大小写别名（styleYellow/styleyellow→#533、blue/styleblue→#538、red/stylered→#541）说明大小写敏感并有意并存；#StyleYellow 或其他大小写写法是否不生效？",
+    "`default` 是「无 tag 文本的默认样式」还是仅为字面 `#default` 键？若是前者，MapList 里删除 default 会回退到最外层 TextStyle 还是保留上一段样式/丢字？",
+    "cutscene 的 271 个顶层 TFS 由谁消费、如何找到（按 class 的 top-level 注册表？按场景/字幕管理器？）？default/invisible 各在什么时候生效？为何 271 个文件各自复制完全相同的 6/2 属性 TTS，而不是共享？",
+    "TTextFormatScript 的字段在第 3 方工具（NDF 编辑器）中怎么表示 MapList 的 WideString 键与 ObjectReference 值？是否支持和写出重复键、没有 # 前缀的 Unicode 键？NdfEditor / table_store 的 `$tran` 显示约定对 MapList 是否安全？",
+    "跨包编辑的工具缺口：components.ndfbin 与 cutscenevideos.ndfbin 的 TFS/UISymbol/StyleChange/TTextStyle 不在 everything 的 375 类 schema_reference 里；要测试 components/cutscene 的假设，需要扩展 schema/写回通道并处理文件局部 class index / property id。",
+    "TTFSCommand_AlternativeUISymbol（SymbolFalse/SymbolTrue/Condition，EXE 0x1c，0 个 NDF 实例）原本做什么？是否提供按条件切换两图的能力、为何当前无数据？RTTI 的 TTextModifier_* 与 TFS 命令是同一渲染管线的哪一段？",
+    "UseTextColor 的着色算法、BBMin/BBMax 的量纲与显示尺寸的换算（everything 40000 vs components 1–2 vs cutscene 40/26 的 FontSize）——属相邻类深档，但会影响 TFS 里的值该填多少。本轮只确证量纲随上下文变。",
+    "为什么 components 的 UISymbol 数随补丁层变（216→219→221）而 TFS 数/键总数 273 不变？是新增/删除被多处引用的 UISymbol 而键不变，还是某些层重新指向？本次只对 131544 层的键做了完整枚举。",
+    "本层 2664 个 ndfbin 之外（其它语言目录的本地化 .dic、其它 depot/未来补丁包）是否还有不同的 TFS？本地化只扫了 us；语言 .dic 里的 # 标签可能随翻译变化，未做多语言统计。",
+    "运行时改 TFS 是否要求重启或清缓存（聊天气泡/单位名/地图名/提示文本是否即时刷新）？对多人同步/回放/存档/反作弊的影响完全未知；本轮未启动游戏、未写任何 NDF 或 .dic。"
+  ],
+  "dossier_author": "deep-textformatscript",
+  "updated": "2026-12-22"
+}

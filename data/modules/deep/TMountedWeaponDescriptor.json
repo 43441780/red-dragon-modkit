@@ -1,0 +1,190 @@
+{
+  "class": "TMountedWeaponDescriptor",
+  "title_zh": "武器挂载表（挂载武器描述符）",
+  "status": "needs_user",
+  "confidence": "确定",
+  "summary": "炮塔到弹药之间的一条“挂载”：选一份 TAmmunition，并规定开火特效标签、备弹池、卡面武器组与三个行为/表现开关。它本身没有伤害、射程、射速数值。",
+  "what_it_does": "挂载是武器链的第 4 层：单位 → TWeaponManagerModuleDescriptor → 炮塔（4 种 TTurret*）→ TMountedWeaponDescriptor → TAmmunition。全库 4,986 个实例，每个都恰好被一个炮塔的 MountedWeaponDescriptorList 引用，分属 2,008 个 TUniteAuSolDescriptor 单位（每个单位 1 个武器管理器），没有独立数值。它用 Ammunition 指向携带全部数值的弹药；EffectTag 选择该单位外观 TDepictionTemplate.Actions 中的开火 happening 键；SalvoStockIndex 选武器管理器 Salves[29] 的备弹池；SalvoStockIndex_ForInterface 决定卡面武器分组；TirEnMouvement、TirContinu、AnimateOnlyOneSoldier 分别控制行进射击、连发（选 tir_c）与开火动画人数。引擎在炮塔开火时经此读取弹药、备弹池和动作标签；静态对象图里它不参与任何数值计算。",
+  "how_to_use": "对象页路径（DEEP_PLAN §5 的 /unit）：Unit_T34_85M #19914 → 模块表 WeaponManager（TModuleSelector #28612）→ TWeaponManagerModuleDescriptor #41579 → 炮塔 #53659/#53660 → 挂载 #70663/#70664/#70665 → 弹药 #87905/#87906/#81197。最简模板 #70663（只写 Ammunition+EffectTag，2 个字段），最全模板 #70665（7 个字段）。改武器：先 clone-module 克隆目标 TAmmunition（要改命中则连 HitRollRule 一起克隆）与 TMountedWeaponDescriptor，再把克隆挂载的 Ammunition 指过去；要新增武器：把新挂载追加进克隆后的 MountedWeaponDescriptorList，在克隆的 manager.Salves 里选一个未用且 >0 的槽并设 SalvoStockIndex（与已有武器同槽=共享消耗），再按需设 SalvoStockIndex_ForInterface。EffectTag 必须是本单位 TDepictionTemplate.Actions 已有的键首段，或先克隆模板并补 [tag, tir|tir_c, n] 的 happening 链；只想改伤害/射程就只克隆弹药，只想改表现才动 EffectTag/TirContinu。最后用 /unit 的校验或 `python core\\unit_editor.py check` 检查。",
+  "key_fields": [
+    {
+      "name": "Ammunition",
+      "type": "ObjectReference → TAmmunition",
+      "meaning": "本挂载使用的弹药，是唯一出引用；伤害、射程、命中、射速、弹道、图标全在 TAmmunition 上。4,986/4,986 有值，只指向 1,794 个不同 TAmmunition（全部目标都是 TAmmunition 类）。",
+      "typical": "1,794 个；最高共享 #81464（12.7mm M2HB）202 个挂载/200 个单位，其后 #81260（NSVT）61/60、#81287（PKT）49/49、#82834 47/47、#81197（DShK）46/46。T-34：#70663→#87905（85mm AP，Arme 44）、#70664→#87906（85mm HE，Arme 3）、#70665→#81197（12.7mm DShK，Arme 1）。990 个弹药只被 1 个挂载使用，804 个 ≥2 挂载，786 个 ≥2 单位。",
+      "edit_tip": "不要原地改共享弹药：先克隆 TAmmunition（要改命中再克隆其 HitRollRule），再把挂载的 Ammunition 指到克隆。只改挂载的库存/开关时可不克隆弹药；原挂载 4,986 个全部 1:1 不共享，但共享管理器/浅克隆单位会让两条链共用。"
+    },
+    {
+      "name": "EffectTag",
+      "type": "TableString",
+      "meaning": "开火动作/特效标签，应等于本单位 TDepictionTemplate.Actions 键的第一段。4,986/4,986 有值，实际只有 14 个值 weapon_effet_tag1..14；与弹药不绑定：同一 tag 被 KE/HE/HEAT/HMG 共用，157 个弹药在不同单位用多个 tag。",
+      "typical": "tag1 1,936、tag2 1,208、tag3 1,204、tag4 552、tag5 45、tag6 16、tag7 9、tag8 6、tag9 4、tag10 2、tag11–14 各 1。T-34：#70663→tag1、#70664→tag2、#70665→tag3；模板 #53658 的 Actions 是 [tag1,tir,1]→#59858、[tag2,tir,1]→#59859、[tag3,tir_c,1]→#59002。静态复核 1,636 个有 ApparenceModel+WeaponManager 的单位的 3,660 个挂载，首段 3,660/3,660 命中。",
+      "edit_tip": "改 tag 前先读本单位 TDepictionTemplate.Actions（ApparenceModel→Depiction→TTimelyReceiverFactoryCarrier→DepictionTemplate），只能选已有首段；要新 tag 就克隆模板 Actions，补 [tagN, tir|tir_c, n] → 现有或克隆的 happening 链（不会凭空生成 FX）。1,326 个步兵挂载不走 ApparenceModel，其 GroupeCombat 武器模板只有 [weapon,N] 键，不能套这个匹配（见 open_questions）。"
+    },
+    {
+      "name": "SalvoStockIndex",
+      "type": "Int32",
+      "meaning": "这条挂载从所属 TWeaponManagerModuleDescriptor.Salves[29] 的哪一格取备弹/扣弹（0 基，0–28）。未写等价 0（社区手册明确；2,976/2,976 个未写挂载都落在 Salves[0]>0 的槽）；显式值只写 1–13。不是炮塔序号：和炮塔位置相等 3,895 个、不等 1,091 个。",
+      "typical": "未写 2,976；显式 1:1,110、2:652、3:193、4:21、5:13、6:7、7:5、8:3、9:2、10–13 各 1；没有显式 0。T-34 主炮 AP/HE 都未写→同用 Salves[0]=38；机枪写 1 用 Salves[1]=10。全员 manager.Salves 恒 29 项，4,986/4,986 的有效索引都指向正值。",
+      "edit_tip": "新增/换池必须让所属 manager 的 Salves[index] > 0（-1=未用）；同 index 的挂载共享一个备弹池（原版 1,140 个库存组被多条挂载共用，最多 3 条，且从不跨炮塔）。要独立计数就选新槽并在 Salves 写值；别按炮塔位置填。显式写 0 在原版无先例（语义应等同未写，待测）。"
+    },
+    {
+      "name": "SalvoStockIndex_ForInterface",
+      "type": "Int32",
+      "meaning": "卡面/界面武器分组号（2016 手册旧名 SalvoStock_ForInterface）：同组的多个挂载在卡面并列/合并成一个武器条目（典型 AP+HE 共用一组），不参与备弹消耗；-1=隐藏该武器显示。显式值只出现 1、2、3、-1；未写 2,986 个。",
+      "typical": "显式 2,000：1:1,130、2:656、3:169、-1:45。与有效库存不同的显式值 78 个（45 个 -1 + 33 个改号），全部在 25 个 Factory=12 的海军单位上。例 Unit_Chamsuri：stock1 与 stock3 的两座 Sea Vulcan 都写 UI=1，stock2 与 stock4 的两个双联 M2HB 都写 UI=2，主炮不写；Unit_Najin：两个 100mm 主炮不写、P15 导弹 stock1&6→UI1、57mm stock2&7→UI2、25mm 和 CIWS 全 -1。",
+      "edit_tip": "想隐藏一条武器栏/计数先试 -1（rd_mod 的 Perry 先例：挂载 #74158 stock3、ForInterface=-1、弹药 AffichageMenu 仍 True；45 个 -1 全部 AffichageMenu=True，且大多是 CIWS/副武器）。它不改实际备弹与开火。把 AP/HE 设同组可让卡面合并；不要拿它分配备弹。未写很可能进入第 0 组（与有效 stock 无关），但这只是数据反推（10 个 stock 有值而 ForInterface 未写的例子见 open_questions）。"
+    },
+    {
+      "name": "TirEnMouvement",
+      "type": "Bool",
+      "meaning": "True = 该挂载可行进间射击；未写 = 不行进间射击（2016 社区手册：卡面 [STAT] 标签的来源；为 True 时若弹药有 MissileDescriptor，则 IsFireAndForget=True→[F&F]、False→[SA]，无 MissileDescriptor 则不再加标签）。真正的移动命中率在 TAmmunition.HitRollRule.HitProbabilityWhileMoving，不在本字段。3,638 个 True（73.0%）、1,348 个未写；全库没有存出来的 Bool=False（27,123 个 True、0 个 False）。",
+      "typical": "按炮塔：双轴 1,854/2,728、步兵 865/1,326、TTurretUnit 825/838、Bombardier 94/94。T-34 只有 #70665 写 True；#70663/#70664 主炮 AP/HE 未写，尽管它们共用的 #94387 规则仍有 WhileMoving=0.05。",
+      "edit_tip": "克隆 #70663 补 TirEnMouvement=True 是旧 P1 E7 实验：预期主炮获得行进射击、移动命中按 0.05 计（未实机）。别用 HitRollRule 反推：1,035 个未写本字段的挂载，其弹药仍有 >0 的 HitProbabilityWhileMoving。它不改变弹药数值；关闭就删属性（不要写 False 对抗原版稀疏写法）。"
+    },
+    {
+      "name": "TirContinu",
+      "type": "Bool",
+      "meaning": "连发/持续开火。静态上决定 TDepictionTemplate.Actions 键的第二段：True→tir_c，未写→tir（1,636 个单位/3,660 个挂载中 3,657 符合）；Toolkit 英文文档称“firing behavior across salvo boundaries”，2016 手册称 Unknown。原版只写 True 或未写；而且同一种弹药的所有挂载取值一致（1,794 个弹药中 0 个同时出现 True/未写），实际按弹种恒定。",
+      "typical": "1,748 个 True（35.1%）。按炮塔：双轴 1,217/2,728、步兵 229/1,326、TTurretUnit 302/838、Bombardier 0/94。按 Arme：1/重机枪 425/426（99.8%）、3/HE 576/1,965、5–34/KE 212/521、35–64/HEAT 9/811。T-34 #70665=True 对应模板里的 [tag3,tir_c,1]。",
+      "edit_tip": "不要单独把主炮改成 True：T-34 模板 #53658 的 tag1/tag2 只有 tir 键、没有 tir_c；要么保持原样，要么克隆模板 Actions 增 [weapon_effet_tag1,tir_c,1]→现有/克隆的 firing happening（未实测）。原版没有 False，要关闭就删属性。3 个例外单位见 open_questions。"
+    },
+    {
+      "name": "AnimateOnlyOneSoldier",
+      "type": "Bool",
+      "meaning": "开火动画限制（Toolkit 文档：restricts the firing animation to one soldier）；强推测是纯表现开关，不改伤害/射速/备弹。1,826 个 True（36.6%）、3,160 个未写；不限于步兵：步兵 584/1,326，非步兵炮塔 1,242/1,826。同一弹药可跨 True/未写（81 个弹药），不像 TirContinu 按弹种恒定。",
+      "typical": "True 1,826：双轴 652、TTurretUnit 497、Bombardier 93、步兵 584。T-34 #70665=True；Unit_CHI_85_Riflemen #61444、#61445=True（同单位 #61442/#61443 未写）；Unit_2eme_REP #59212=True。",
+      "edit_tip": "要“只有一名士兵播放开火动画”就克隆同单位/同类挂载并保留 True；不要写 False，原版只有 True/未写，关闭就删属性。2016 手册“仅步兵/仅步兵第一人”的描述与现库不符（1,242 个非步兵挂载为 True），以数据为准；不是步兵专属。"
+    }
+  ],
+  "relations": {
+    "references": [
+      "TAmmunition"
+    ],
+    "referenced_by": [
+      "TTurretTwoAxisDescriptor",
+      "TTurretInfanterieDescriptor",
+      "TTurretUnitDescriptor",
+      "TTurretBombardierDescriptor"
+    ],
+    "in_t34": "Unit_T34_85M #19914 → Modules[\"WeaponManager\"] 的 TModuleSelector #28612（Default）→ TWeaponManagerModuleDescriptor #41579，Salves=[38,10,-1×27]；TurretDescriptorList[0] TTurretTwoAxisDescriptor #53659（Tag tourelle1、TagIndex 1）→ 挂载 #70663（AP，Ammunition #87905，EffectTag weapon_effet_tag1，其余 5 属性未写→SalvoStockIndex=0）与 #70664（HE，#87906，weapon_effet_tag2，其余未写）；TurretDescriptorList[1] #53660（tourelle2、TagIndex 2）→ #70665（12.7mm DShK，#81197，weapon_effet_tag3，SalvoStockIndex=1，SalvoStockIndex_ForInterface=1，TirEnMouvement=True，TirContinu=True，AnimateOnlyOneSoldier=True）。外观：TApparenceModelModuleDescriptor #28611 → TTimelyReceiverFactoryCarrier #41578 → TDepictionTemplate #53658，Actions 的 [weapon_effet_tag1,tir,1]→#59858、[weapon_effet_tag2,tir,1]→#59859、[weapon_effet_tag3,tir_c,1]→#59002。"
+  },
+  "pitfalls": [
+    "先克隆再改弹药：786/1,794 个被挂载使用的弹药被 ≥2 个单位共享，最高 #81464 被 202 个挂载/200 个单位用；只改挂载 Ammunition 到新克隆（改命中还要克隆 #HitRollRule）。",
+    "EffectTag 不是任意字符串：必须是本单位 TDepictionTemplate.Actions 的键首段。T-34 模板 #53658 只有 tag1/tag2/tag3；改成 tag9 不会自动生成 FX（预期开火动画/声音消失，旧 P0 E8 尚未跑）。",
+    "TirContinu=True 要有 tir_c 键：T-34 tag1/tag2 只有 tir；直接把主炮改 True（而不补 Actions 键）是未验证组合。",
+    "原版有 3 个 ProtoBatal 例外（OTAN #74248 / PACT #74258、#74259）不符合 TirContinu→tir_c；规则是强相关不是绝对规律，改出新组合必须实测。",
+    "EffectTag 与弹药没有绑定关系：157 个弹药在不同挂载用多个 tag（#81464 用 tag1/2/3/4），同一 tag 又跨 KE/HE/HEAT/HMG；换单位/模型后要重新对 Actions。",
+    "不要从 HitRollRule.HitProbabilityWhileMoving>0 判断能移动射击：1,035 个未写 TirEnMouvement 的挂载其弹药移动命中率仍 >0（T-34 主炮就是 0.05）；mount 上的 TirEnMouvement 才是门槛。",
+    "SalvoStockIndex 不是炮塔序号：与 turret_index 相等 3,895/4,986、不等 1,091；未写=0。用 weapons manager 的 Salves 选池，不要按炮塔第几个去填。",
+    "同 SalvoStockIndex 的挂载共享一池：T-34 的 AP/HE 同用 Salves[0]=38；1,140 个库存组被多条挂载共用（最多 3 条，且全部在同一炮塔内）。独立备弹要另设新槽并在 Salves 写正值；指向 Salves=-1 在原版无先例。",
+    "SalvoStockIndex_ForInterface 只影响卡面分组/隐藏（-1 隐藏），不改实际扣弹；不要把它当备用库存。45 个 -1 的弹药 AffichageMenu 全为 True，说明隐藏不等于关闭。",
+    "ForInterface 未写不是 -1，也不是“等于有效 stock”：2,976 个两者都未写（主炮常如此），按数据模式应进第 0 组；显式 0 在原版无先例。把 AP/HE 设同组可让卡面合并（例如 T-34 两者都未写）。",
+    "Bool 字段原版只写 True、不写 False（全库 Bool=True 27,123 次、False 0 次）；要关闭就删属性/写未写，别照别的游戏写 False（写 False 是否等价未实测）。",
+    "AnimateOnlyOneSoldier 不是步兵专属：1,242/1,826 个 True 在非步兵炮塔（双轴 652、TTurretUnit 497、Bombardier 93）；2016 手册“仅步兵第一人”的说法已过时。",
+    "“3,660/3,660 命中”只覆盖 1,636 个有 ApparenceModel+WeaponManager 的单位；余 1,326 个挂载全部来自 372 个步兵单位（都无 ApparenceModel，GroupeCombat 武器模板 Actions 只有 [weapon,N] 键），不能外推成全库 4,986/4,986。",
+    "旧文档 01-weapons 说“88 个挂载与库存索引不同”：复算是 78 个显式 ForInterface 与有效 stock 不等（45 个 -1 + 33 个改号）＋10 个 stock 有值而 UI 未写；比较口径不同，别混用。",
+    "字段值里的 TableString 是字符串（weapon_effet_tag1），不是 schema_reference 样例里显示的整数索引（15218 等）；`weapon_effet_tagN_physic_fire_effect` 只作为 TDepictionDescriptor.DisabledOperators 的算子名存在，不是 EffectTag 取值。",
+    "共享管理器/浅克隆单位会绕过“原版挂载 1:1”的安全假象：挂载本来不共享（4,986 条引用到 4,986 个不同对象），但克隆单位要把 弹药(含HitRollRule)→挂载→炮塔→管理器 整条链复制，否则改一个会连带改原单位。"
+  ],
+  "evidence": [
+    "数据（全库）：data/ndf/everything.ndfbin 126,019 对象 / 375 类；TMountedWeaponDescriptor 4,986 个实例、7 个声明属性（Ammunition, EffectTag, SalvoStockIndex, SalvoStockIndex_ForInterface, TirEnMouvement, TirContinu, AnimateOnlyOneSoldier）；对象内无未声明属性；字段数分布 2:692、3:1,476、4:883、5:444、6:807、7:684。",
+    "数据（入边）：全对象图共 4,986 条 ObjectReference 指向本类，1:1（0 个多引、0 个漏引）：TTurretTwoAxisDescriptor 2,728、TTurretInfanterieDescriptor 1,326、TTurretUnitDescriptor 838、TTurretBombardierDescriptor 94。全部属于 2,008 个 TUniteAuSolDescriptor 单位、2,008 个 TWeaponManagerModuleDescriptor（每单位 1 个 manager；TUniteDescriptor 导弹/其他没有挂到本类）。",
+    "数据（出边/共享）：Ammunition 4,986/4,986 指向 TAmmunition（4,986 条 → 1,794 个对象）；990 个弹药只被 1 个挂载用，804 个 ≥2 挂载、786 个 ≥2 单位；最高 #81464 为 202 挂载/200 单位，其次 #81260 61/60、#81287 49/49、#82834 47/47、#81197 46/46。本类没有第二个对象引用属性。",
+    "数据（EffectTag 取值）：14 个值合计 4,986：weapon_effet_tag1 1,936、tag2 1,208、tag3 1,204、tag4 552、tag5 45、tag6 16、tag7 9、tag8 6、tag9 4、tag10 2、tag11–14 各 1；没有 `_physic_fire_effect` 取值。",
+    "数据（EffectTag↔Actions 复核）：同时有 ApparenceModel+WeaponManager 的 1,636 个单位、3,660 个挂载中，EffectTag 第一段在 TDepictionTemplate.Actions 键首段命中 3,660/3,660。全库 TDepictionTemplate 的 Actions 键长 1 段 10,520、2 段 9,973、3 段 5,282；其中首段为 weapon_effet_tag* 的键 5,282 个、全部 3 段，第二段 tir 3,587 / tir_c 1,695，第三段有 24 种（1–24，1 占 3,669）。",
+    "数据（覆盖空白）：余下 1,326 个挂载全部在 372 个没有 ApparenceModel 的步兵单位（全部 TTurretInfanterieDescriptor）；其 GroupeCombat→GfxWeaponModels→TWeaponModelHolder 的 3 个 TDepictionTemplate 的 Actions 首段只有 `weapon`（2,302 次），与 1,326 个 EffectTag 的匹配数为 0/1,326。步兵 346/372 个单位的 EffectTag 数字后缀恰好是 1..n（n=挂载数），但未证实与 [weapon,N] 的映射。",
+    "数据（EffectTag↔弹药）：157 个弹药出现在 >1 个 EffectTag 的挂载上（如 #81464：tag1/2/3/4；#81260：1/3/4/5）；同一 tag 跨弹种：tag1 的 1,936 个中 HE 605、无 Arme 507、KE 426、HEAT 276、HMG 122。故 EffectTag 是单位模型/炮位的外观标签，不是弹种枚举。",
+    "数据（TirContinu→tir_c）：3,660 个可查挂载中 3,657 符合（未写→有 tir 无 tir_c 2,139；True→有 tir_c 无 tir 1,518）；3 个例外：Unit_ProtoBatal_OTAN #20281 的挂载 #74248（tag1, TirContinu=True, 模板 #55482 仅有 tir）、Unit_ProtoBatal_PACT #20282 的 #74258（tag2, 未写, 模板 #55486 仅有 tir_c）与 #74259（tag3, 未写, 仅有 tir_c）。无任何挂载同时有 tir 和 tir_c 两种键。",
+    "数据（TirContinu 取值）：1,748 True / 3,238 未写；按炮塔 双轴 1,217/2,728、步兵 229/1,326、TTurretUnit 302/838、Bombardier 0/94；按 Arme 1(重机枪) 425/426、3(HE) 576/1,965、KE 212/521、HEAT 9/811。1,794 个弹药中 0 个同时出现 TirContinu=True 与未写（按弹种恒定）；AnimateOnlyOneSoldier 则有 81 个弹药两种状态都有。",
+    "数据（TirEnMouvement 与命中）：3,638 True / 1,348 未写。True 中 3,631 个其弹药 HitRollRule.HitProbabilityWhileMoving>0，7 个完全无该字段（均为 #34433 规则，Fremantle 迫击炮/烟雾、Howitzer、PC_Chong_ju、Shmel、Type_068_Yuqing 等间接火力）；未写中 1,035 个仍有 >0 的 WhileMoving、18 个有基础 HitProbability 但无 WhileMoving、295 个两者都无。21 个弹药同时被 True 和未写挂载使用（例如 #81464、#82617、#82618）；T-34 #70663/#70664 未写但 #94387 的 WhileMoving=0.05。",
+    "数据（TirEnMouvement 与弹种）：未写=1,348 中 973 为无导弹、312 为有 MissileDescriptor 且非 F&F、63 为 F&F；True=3,638 中 3,142 无导弹、144 有导弹非 F&F、352 有导弹且 F&F。有导弹的挂载共 871 个（True 496、未写 375）。TirIndirect=True 的 416 个挂载中 109 个仍写 True。",
+    "数据（SalvoStockIndex）：2010 显式（1:1,110、2:652、3:193、4:21、5:13、6:7、7:5、8:3、9:2、10–13 各 1），2976 未写。manager.Salves 2,008 个全部 29 项；4,986 个有效索引（未写=0）全部指向 Salves>0，0 个坏索引。库存组（manager,index）3,845 个，1,140 个被 >1 挂载共用（最多 3），跨炮塔共用 0 个。与 turret_index 相等 3,895、不等 1,091。",
+    "运行期旁证：archive/research/rd_mod-src/fpv.md 第 479 行记录其运行时读取原生挂载状态——遍历 0x70 字节挂载记录、用 CE0F00 解析 SalvoStockIndex 并按库存索引匹配——说明 SalvoStockIndex 确实被引擎消费（不是纯编辑器字段）。",
+    "数据（ForInterface）：2000 显式（1:1,130、2:656、3:169、-1:45），2,986 未写；4,986 组合：both unset 2,976、stock有值/UI未写 10、both set 相等 1,922、both set 不同 78。不同 78 = 45 个 -1 + 33 个正数改号，全部 25 个海军单位（Factory=12、Category=2，且全是 TTurretTwoAxisDescriptor）。45 个 -1 的弹药 AffichageMenu 全 True；有正 UI 值的槽位对应的 Salves 全部 >0。1173 个 UI 分组含 >1 挂载，其中 1,132 个含 >1 弹药（AP+HE 堆叠）；有 UI 组跨多个 stock（未写→0 组口径 37 组，例如 Unit_Chamsuri 的 UI1={stock1,stock3}）。",
+    "数据（SalvoStockIndex_ForInterface 的默认模型）：把未写暂记 0、-1 排除后，manager 的 UI 组集合分布为 (0) 703、(0,1) 649、(0,1,2) 348、(0,2,3) 137、(0,2) 98、(2) 27、(2,3) 15、(0,3) 15、(1) 10、(1,2) 4、(0,1,3) 1、(3) 1；最大组号 3。该模型可解释 T-34（主炮未写、机枪=1）与 Najin（两门主炮 stock0/5 未写，导弹 UI1、57mm UI2、25mm/CIWS -1），但只是数据反推，未实测。",
+    "数据（AnimateOnlyOneSoldier）：1,826 True / 3,160 未写；按炮塔 双轴 652、步兵 584、TTurretUnit 497、Bombardier 93。按 Arme 组：HE 676、无 Arme 389、HEAT 456、HMG 277、KE 28 为 True。非步兵 True=1,242，直接反驳 2016 手册“仅步兵”说。全库 Bool 值 27,123 个 True、0 个 False。",
+    "数据（T-34 弹药与命中）：#87905 Arme 44、PhysicalDamages 1.0、PorteeMaximale 130000、NbTirParSalves 1、HitRollRule #94387（Hit .40 / WhileMoving .05 / MinHit .05 / MinCrit .01）；#87906 Arme 3、PhysicalDamages 3.0、同 #94387；#81197 Arme 1、PhysicalDamages .75、Portee 78000、NbTirParSalves 10、AffichageMunitionParSalve 100、HitRollRule #94136（.10/.05/.05/.01）。T-34 外观模板 #53658 的 8 个其它 Actions 键为 Fx_Cadavre_*、Stress_*、fx_deplacement 等非武器键。",
+    "复核：前轮 docs/modules/03-visual.md 的 1,636 单位/3,660 挂载、首段 3,660/3,660、TirContinu 3,657/3,660 与本次读库完全一致；Actions 键长全库 10,520/9,973/5,282 也一致。旧 01-weapons 的“88 个 UI 不同”可拆成 78 个显式不等 + 10 个 stock 有值/UI 未写（见 pitfalls）；旧 NDF_WEAPONS 把 `_physic_fire_effect` 列为 EffectTag 取值，实际那 4 个字符串只出现在 TDepictionDescriptor.DisabledOperators。"
+  ],
+  "sources": [
+    "archive/research/WGRD-Mod-Toolkit-src/Mod-SDK-Public/src/content/docs/parameters/mounts-loadouts.md — Mounted-weapon fields（Ammunition/SalvoStockIndex/SalvoStockIndex_ForInterface/TirEnMouvement/TirContinu/AnimateOnlyOneSoldier/Salves 的界面释义）；发布页 https://blacktearemos.github.io/WGRD-Mod-Toolkit/parameters/mounts-loadouts/",
+    "archive/research/WGRD-Mod-Toolkit-src/Mod-SDK-Public/src/content/docs/parameters/weapons.md — Accuracy/Moving accuracy（HitProbabilityWhileMoving）、salvo timing 与 display 说明；发布页 https://blacktearemos.github.io/WGRD-Mod-Toolkit/parameters/weapons/",
+    "archive/research/WGRD-Mod-Toolkit-src/Mod-SDK-Public/src/content/docs/parameters/values-and-ownership.md — Unset 与 zero/false 的区别、单位换算",
+    "archive/research/rd_mod-src/development/docs/DATA_MODEL.md（第 139–149 行）— 挂载链与 7 字段清单；rd_mod 为 WGRD 社区逆向项目",
+    "archive/research/rd_mod-src/development/docs/WEAPON_TARGET_SYSTEM.md（第 112 行）— 挂载 TirEnMouvement 与持续制导/SA 的关系",
+    "archive/research/rd_mod-src/development/logs/2026-12-06/ztz100-smoke-restore/NOTES.md（第 28、46 行）与 2026-12-05/controller-restore-repair/NOTES.md（第 34 行）— SalvoStockIndex_ForInterface=-1 的 45 个先例、Perry #74158 stock3/UI-3、隐藏武器栏的用途说明",
+    "archive/research/rd_mod-src/fpv.md（第 479 行）— 运行时代码遍历 0x70 字节挂载记录、CE0F00 解析 SalvoStockIndex 并匹配库存索引，旁证 SalvoStockIndex 被引擎实际读取",
+    "ResidentMario, Wargame: Red Dragon Internal Mechanics Manual（2016，v510049986）— https://raw.githubusercontent.com/ResidentMario/wargame/master/Wargame_Internal_Values_Manual.tex ：SalvoStockIndex=null→0；SalvoStock_ForInterface 控制卡面位置且 AP/HE 同值堆叠；TirEnMouvement 与 [STAT]/[SA]/[F&F]；AnimateOnlyOneSoldier 的旧说（与现库不符，见 pitfalls）",
+    "ResidentMario/wargame-data README — https://github.com/ResidentMario/wargame-data ：显示弹数/实际弹数、武器 Tags 的来源说明（背景，不直接定义本类）",
+    "docs/modules/03-visual.md（T-34 外观链与挂载↔Actions 前轮复核）、docs/modules/01-weapons.md（TMountedWeaponDescriptor 浅层节）、docs/NDF_WEAPONS.md §五、docs/UNIT_AUTHORING_GUIDE.md §3.4/§3.7",
+    "docs/NDF_DATA_GRAMMAR.md（L184、L529；挂载的调用语法）、docs/UNIT_SCHEMA.md（L280：4,986/7）、docs/UNIT_EDITOR.md（模块拼装/克隆命令）",
+    "后继作品交叉：WARNO DATA Dictionary（Salves/SalvoStockIndex 定义；仅旁证，非 WGRD 证据）— https://github-wiki-see.page/dreamfarer/WARNO-DATA/wiki/Data-Dictionary"
+  ],
+  "tests": [
+    {
+      "id": "MWD-T1",
+      "status": "not_run",
+      "what": "EffectTag↔Actions 硬匹配：复制 T-34，克隆 #70663，把 EffectTag 从 weapon_effet_tag1 改成模板 #53658 里不存在的 weapon_effet_tag9（其余不动）；对照把 #53658 的模板克隆并补 [weapon_effet_tag9,tir,1]→克隆 #59858。",
+      "result": "未执行。预期前者弹药/弹道/数值不变而主炮开火动画/声音消失（或回退），后者恢复开火表现；若前者仍有原 FX，则说明不是硬匹配/有回退。"
+    },
+    {
+      "id": "MWD-T2",
+      "status": "not_run",
+      "what": "TirContinu→tir_c：克隆 T-34 模板 #53658，给新增键 [weapon_effet_tag1,tir_c,1]→克隆 #59858；克隆 #70663 设 TirContinu=True 并接新模板，对照只改 TirContinu 不加键。",
+      "result": "未执行。预期加键组播放 tir_c 连发动作，不加键组找不到 tir_c（可能无 FX 或回退 tir）；同时观察开火逻辑是否改变。"
+    },
+    {
+      "id": "MWD-T3",
+      "status": "not_run",
+      "what": "TirEnMouvement 门控：复制 T-34，克隆 #70663，补 TirEnMouvement=True（保持 Ammunition #87905 与 HitRollRule #94387）；在移动中下达攻击。",
+      "result": "未执行。预期主炮获得行进间射击，命中按 HitProbabilityWhileMoving=0.05 结算，卡面 [STAT] 标签应改变；若仍不可，查单位/运动类型层门槛。"
+    },
+    {
+      "id": "MWD-T4",
+      "status": "not_run",
+      "what": "ForInterface 只影响显示：复制 T-34，克隆 #70665，设 SalvoStockIndex_ForInterface=-1；另一组把 #70663 设为 1（与机枪同 UI 组）。看卡面武器行/计数、机枪是否仍能开火并扣 Salves[1]。",
+      "result": "未执行。预期 -1 隐藏该武器行/计数但不改实际开火与备弹；同 UI 组时卡面并组显示、库存仍各按自己的 SalvoStockIndex 扣。"
+    },
+    {
+      "id": "MWD-T5",
+      "status": "not_run",
+      "what": "SalvoStockIndex 选池：复制 T-34，克隆 #70663 并设 SalvoStockIndex=1（与机枪共 Salves[1]=10）；另一组 clone manager 后加 Salves[5]=5 并把挂载指向 5；再试显式写 0 与未写对照。",
+      "result": "未执行。预期前者主炮与机枪共享 10 发池（AP/HE 同时消耗）；新槽独立 5 发；显式 0 与未写行为相同（未写=0 来自社区手册）。"
+    },
+    {
+      "id": "MWD-T6",
+      "status": "not_run",
+      "what": "AnimateOnlyOneSoldier 的表现作用：复制 Unit_CHI_85_Riflemen，克隆 #61444（原 True）并删除该属性（变未写），对照克隆 #61445/原版；观察班内开火动作人数与数值。",
+      "result": "未执行。预期未写后多名士兵/全班播开火动画，伤害、命中、备弹不变；用来确认它是纯表现字段。"
+    },
+    {
+      "id": "MWD-T7",
+      "status": "not_run",
+      "what": "步兵 EffectTag 是否生效：复制 Unit_CHI_85_Riflemen，克隆 #61442，把 EffectTag 从 weapon_effet_tag1 改为 weapon_effet_tag9（模板里不存在）；另一组改为同单位其它已有 tag（如 tag4），观察开火 FX/动作。",
+      "result": "未执行。若步兵不走 Actions 匹配则两者开火表现均无变化（EffectTag 对步兵可能被忽略）；若 EffectTag 后缀映射 [weapon,N] 则会出现 FX 切换/错位。"
+    },
+    {
+      "id": "MWD-T8",
+      "status": "not_run",
+      "what": "ForInterface 默认组：复制 Unit_Najin，克隆 #74112（stock5、ForInterface 未写，主炮 #74111 stock未写），分别保持未写、显式写 0、显式写 1；看它们在卡面与 #74111 主炮、#74113/#74114 P15 导弹（UI1）如何并组。",
+      "result": "未执行。若未写=0 组的模型成立，#74112 与 #74111 并组；显式 1 则与 P15 组(#74113/#74114)并组。用于确认 ForInterface 的 0 基分组/默认值。"
+    }
+  ],
+  "open_questions": [
+    "EffectTag→Actions 首段与 TirContinu→tir_c 目前只有静态相关（3,660/3,660、3,657/3,660）+ 社区字段说明，没有 EXE 消费点或实机验证。3 个 ProtoBatal 例外是 tir_c↔tir 回退，还是该挂载根本不播对应 happening？",
+    "Actions 键第三段（1–24，1 有 3,669 次）是什么（弹数/齐射序号/FX 变体）？未解。",
+    "1,326 个步兵挂载（372 个无 ApparenceModel 的步兵单位）的 EffectTag 是否被引擎使用？其 GroupeCombat 武器模板 Actions 只有 [weapon,1..4] 首段；346/372 个单位的 EffectTag 数字后缀恰好为 1..n（n=挂载数），但是否与 [weapon,N] 对应未证实。",
+    "AnimateOnlyOneSoldier 在非步兵炮塔（1,242/1,826 个 True）到底控制什么？2016 手册说仅步兵第一人，与现库冲突；未实测。",
+    "SalvoStockIndex_ForInterface 未写是否就是 0 组（0 基的卡面武器组）？T-34（主炮默认、机枪=1）和 Najin/Chamsuri 的分组支持此模型；但没有源码/UI 证据，也不明白为什么组号不是连续（(0,2,3) 等）。",
+    "显式 SalvoStockIndex=0 是否完全等同未写？写 Bool=False 是否等同未写？指向 Salves=-1/越界 index 会报错还是无弹？原版均无先例，未测。",
+    "TirContinu 是否不只选 tir_c 动画，还改变真正的“跨齐射边界”逻辑（Toolkit 的说法），或只是表现？未实机。",
+    "为什么 1,794 个弹药中没有一个同时出现 TirContinu=True 与未写（按弹种恒定）？是作者规则还是引擎要求；只翻转单条挂载是否有效未测。",
+    "TirEnMouvement=True 是否还受单位移动类型/状态/炮塔或弹药门槛限制（T-34 主炮 E7 未跑）；2016 手册的 [STAT]/[SA]/[F&F] 标签推导是否仍适用于当前版本？",
+    "EffectTag 同弹药多 tag（157 个）、同 tag 跨弹类的规律（模型/炮位）；它是否还有除开火 FX 之外的作用（未发现）？",
+    "全库 Bool 只存 True（27,123 True、0 False）说明字段稀疏、未写大概率=默认 False；但 NDF 的 unset 与 false 在其它字段未必等价（Toolkit 文档提醒），这里只能标强推断。",
+    "旧 01-weapons 的 88 个 UI 不一致没有说明口径；我们复算成 78 显式不等 + 10 个 UI 未写，建议以该分解为准并请 lead 复核。"
+  ],
+  "dossier_author": "deep-mountedweapon",
+  "updated": "2026-12-21"
+}

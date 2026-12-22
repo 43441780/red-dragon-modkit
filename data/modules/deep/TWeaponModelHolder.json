@@ -1,0 +1,201 @@
+{
+  "class": "TWeaponModelHolder",
+  "title_zh": "武器模型持有者",
+  "status": "needs_user",
+  "confidence": "确定",
+  "summary": "步兵班的外观根记录（不是武器数值表）：挂在 TGroupeCombatModuleDescriptor.GfxWeaponModels 上，用 GfxWeaponModel（普通兵/克隆兵）与 GfxSecondaryWeaponModel（军士/第二兵员模型）两条 carrier→TDepictionTemplate 决定整班外观、LOD、骨骼动画和 [weapon,N] 开火动作；另有 372 个全共享的 GroupDepiction（Rien 空占位）与全为 TRAN 91 的材质包占位。372 个实例与 372 个纯步兵单位一一对应，全库没有其它引用者。",
+  "what_it_does": "它是步兵的外观根，不是武器数值表。步兵没有 ApparenceModel 模块，所以 TGroupeCombatModuleDescriptor.GfxWeaponModels（单个 ObjectReference，不是 List）直接把整班的模型挂到本类：GfxWeaponModel 是普通兵/克隆兵（社区 cheat sheet：for the clones），GfxSecondaryWeaponModel 是军士/第二种兵员模型（社区：for the Sergeant）。两者各经唯一一个 TTimelyReceiverFactoryCarrier 指向唯一一个 TDepictionTemplate；模板用共享 TLodSelector #94256 在 high/mid/low/none 四档切换，挂 1 个 biped 骨骼动画 operator，并以两段键 [weapon,N] 的 Actions 响应挂载 EffectTag 的后缀 N。59 个主/副模板还有 SubDepictions：把步枪/MG/反坦克发射器的网格挂到 Arme_1/Arme_2 骨骼上（61 个子模板、61 条额外 [weapon,N]）。GroupDepiction 372 个全指同一空模板 #81340（Rien.Ase2NdfBin，无 Actions，只有移动声音 operator）；DefaultMultiRenderTypeMaterialPack 372 个全是 TRAN 91（CommonTexture_MotherCountryFlag_FIN）。两个字段都疑似占位/遗留。引擎具体把主/副模型怎样分配给班内兵员没有字段可证，属推测，待实测。",
+  "how_to_use": "在 /unit 走：单位 → Modules['GroupeCombat'] 的 TModuleSelector（如 #22496）→ Default 的 TGroupeCombatModuleDescriptor（如 #35973）→ GfxWeaponModels → TWeaponModelHolder（如 #48545）。首选模板 Unit_CHI_85_Riflemen #18880：holder #48545 → GfxWeaponModel #61447 → 模板 #82688（Zhanshi_75.Ase2NdfBin）；GfxSecondaryWeaponModel #61448 → #82689（Zhanshi_90_bazooka.Ase2NdfBin）；两模板 Actions 都是 [weapon,1]→#94301、[2]→#94319、[3]→#94303、[4]→#94304，对应 TTI #48542/#48543 的挂载 tag1/tag3/tag2/tag4。改法：① 要独立的一条外观链就克隆 holder → 需要的 carrier → 主/副模板 → 3 个高/中/低 TDepictionDescriptor 与 3 个 TResourceMultiMaterialMesh，再改 high/mid/low 三个 FileName（三档当前同文件、须一起改；none 用的 #94254 是共享的，别动）；② 只换整套造型可把 carrier.DepictionTemplate 改到另一已有模板（会共享模板）；③ 共享对象（TLodSelector #94256、operator #94255/#94263、accessor #103129/#103138、动作目标、#94254、材质标签 #103126/#18565、GroupDepiction 全链、TRAN 91）要改必须先 clone；④ 改武器侧时，新 EffectTag 的后缀 N 必须在主、副模板（以及本单位的 SubDepiction 子模板，如有）的 Actions 里都有 [weapon,N]；⑤ 不要用 core/deep_clone.py 克隆外观：CLONE_CLASSES 不含 TWeaponModelHolder / TGroupeCombatModuleDescriptor / TTurretInfanterieDescriptor；⑥ 兵员数在 BehaviourDescriptor.NbSoldatInGroupeCombat（与 Damage 同步），不在本类；GroupDepiction 与 material pack 当占位，别当第三个模型或国旗。",
+  "key_fields": [
+    {
+      "name": "GfxWeaponModel",
+      "type": "ObjectReference → TTimelyReceiverFactoryCarrier（carrier.DepictionTemplate → TDepictionTemplate）",
+      "meaning": "普通兵/克隆兵的兵员外观入口（社区 cheat sheet：GfxWeaponModel is for the clones）。它不是枪械或武器挂件。经 TTimelyReceiverFactoryCarrier.DepictionTemplate 到一个 TDepictionTemplate：TLodSelector #94256 的 high/mid/low/none 四档 → TDepictionDescriptor → TResourceMultiMaterialMesh（.Ase2NdfBin）；1 个 biped 骨骼动画 operator；Actions 用两段键 [weapon,N] 响应挂载 EffectTag 的后缀 N。",
+      "typical": "372/372 填；372 个 carrier 与 372 个模板全部不同（1:1）。模板 id 81338–89340；主模板共用 261 个不同 .Ase2NdfBin 文件名。样本 Unit_CHI_85_Riflemen #18880 → holder #48545 → carrier #61447 → 模板 #82688 → high/mid/low = TDepictionDescriptor #95224/#95225/#95226（mesh #103652/#103653/#103654）→ GameData:/Assets/3D/Units/CHI/Infanterie/Zhanshi/Zhanshi_75.Ase2NdfBin；2eme_REP #18648 → holder #47438 → #59217 → #81338 → 2emeREP.Ase2NdfBin。",
+      "edit_tip": "换主兵员模型：克隆 holder→carrier→模板→该模板的 3 个 TDepictionDescriptor/3 个 TResourceMultiMaterialMesh，再改 high/mid/low 三个 FileName（只改一档会不一致；这 3 个 mesh 对象全库入边=1，可原地改但 clone 更稳）；也可只把 carrier.DepictionTemplate 指向另一个已有模板（共享目标）。不要改共享的 Selector/operator/action/#94254。若模板有 SubDepictions（本链 59 个主/副模板），换主模板不会换那些挂在 Arme_1/Arme_2 上的枪/MG/LAW。"
+    },
+    {
+      "name": "GfxSecondaryWeaponModel",
+      "type": "ObjectReference → TTimelyReceiverFactoryCarrier（carrier.DepictionTemplate → TDepictionTemplate）",
+      "meaning": "第二兵员模型入口。社区称 Sergeant（军士）；数据上它是与主模型并列的另一套完整 TDepictionTemplate（同 TLodSelector #94256、4 档、1 个 biped operator、Actions [weapon,N]），不是武器附件，也不是每名士兵的第二把枪。副模板的 AnimationFastAccessor #103138 比主模板多 16 个 *_special 动画状态键（#111242）。",
+      "typical": "370/372（fill 0.995）；370 carrier→370 模板，均 1:1、互不共享。缺 2 个：holder #53386 → Unit_Soldat_Allemand_Leger_SOLO #19862（carrier #70223→模板 #87659→MotorStrelki.Ase2NdfBin）；holder #53410 → Unit_Soldat_US_Leger_SOLO #19866（#70248→#87677→Riflemen.Ase2NdfBin）；二者只有 1 座 TTI/1 条 tag1 挂载，Behaviour.NbSoldat=10。样本：CHI_85_Riflemen #48545→#61448→#82689→Zhanshi_90_bazooka.Ase2NdfBin；2eme_REP #47438→#59218→#81339→Command_Squad.Ase2NdfBin；Senke #53305→#70078→#87577→Senke_sniper.Ase2NdfBin。370 个有副模板的 holder 里，主副顶层 Actions 键集与逐键目标 370/370 相同；有 6 个单位主副模型 FileName 相同（如 US Riflemen #19752）。",
+      "edit_tip": "不要再把它当“副武器模型”去配枪：枪/弹药/EffectTag 在 WeaponManager→TTI→挂载。换 Sergeant/第二兵员外观才改这条 carrier→模板链（改法同 GfxWeaponModel，3 档 FileName 一起改）。缺字段的 2 个 SOLO 单位不要当故障补；要验证回退，克隆它们后补/删 GfxSecondaryWeaponModel 再做 TWMH-T3。"
+    },
+    {
+      "name": "GroupDepiction",
+      "type": "ObjectReference → TTimelyReceiverFactoryCarrier（carrier.DepictionTemplate → TDepictionTemplate）",
+      "meaning": "“组外观”入口（schema 名）。372 个 holder 全部指向同一个共享 carrier #59219 → 同一模板 #81340：TDebugDepictionSelector #18562（无字段）→ 1 个 high 替代 #81200 → TResourceMultiMaterialMesh #94137 → CommonData:/Assets/3D/Misc/Rien.Ase2NdfBin（法语“什么都没有”；UsefulnessMask 81920、AdditionalMaterialTags #18565）；Operators 1 条 #94264 TCosmeticMovementSoundOperatorDesc（RunSound #18500 等 7 字段）；无 Actions、无 SubDepictions、无骨骼动画 operator。不是第三个兵员模板。",
+      "typical": "372/372 有；去重 = 1 个 carrier #59219（全库 372 条入边全来自 GroupDepiction）+ 1 个模板 #81340（只被 #59219 引用）。模板 #81340 仅 3 个属性：DepictionAlternatives(1)、Operators(1)、Selector。",
+      "edit_tip": "全 372 班共享：不要原地改 #59219/#81340/#18562/#81200/#94137/#94264。它很可能是空占位（Rien）+ 移动声音占位；是否被引擎读取、是否影响编队显示或班组移动声未知。要试就 clone carrier+template（以及 selector）再接回单个 holder（TWMH-T6）。"
+    },
+    {
+      "name": "DefaultMultiRenderTypeMaterialPack",
+      "type": "TransTableReference",
+      "meaning": "多渲染类型材质包（TRAN 表引用）。数据上是全域固定值 TRAN[91] = CommonTexture_MotherCountryFlag_FIN，不是模型路径；名字像国旗贴图但与单位国籍无关。与 TApparenceModelModuleDescriptor 的同名字段（全 TRAN[90] CHI）、TGfxLevelBuildGeoDatabaseModification（全 JAP）一样，属各表固定占位/遗留默认值。",
+      "typical": "372/372 = TRAN[91]；全库 TRAN 共 16,219 条，只有这 372 个 holder 引用 91（唯一消费者），无其它类/字段使用 91。样本 CHI_85_Riflemen（CHI）也是 FIN，2eme_REP（FR）同样 FIN。",
+      "edit_tip": "别当真实国旗/涂装，别改（372 个都指同一 TRAN 表项）。只在克隆 holder 上换另一 TRAN 做 A/B（TWMH-T6）；若未来证明有效也不要改共享表项。"
+    }
+  ],
+  "relations": {
+    "references": [
+      "GfxWeaponModel → TTimelyReceiverFactoryCarrier 372 → 372 个不同 carrier → 372 个 TDepictionTemplate；GfxSecondaryWeaponModel 370 → 370 carrier → 370 模板；GroupDepiction 372 → 同一 carrier #59219 → 同一模板 #81340。合计 1,114 条 → 743 个 distinct carrier（id 59217–73430）/ 743 个 distinct 模板（81338–89340）。主/副 742 个模板对象全不同；743 = 372 主 + 370 副 + 1 个 Group 共享链。",
+      "TDepictionTemplate（主/副 742 个）：每模板 4 条 DepictionAlternatives → TDepictionDescriptor；high/mid/low 各一条并各引 TResourceMultiMaterialMesh，第 4 条 none → 共享 #94254（RequireOthersSkeleton=True、无 Mesh）。high AdditionalMaterialTags → #103126（Tags=['dualquaternion']）；mid/low → #18565（空 Tags）。本链 742×4 + 61×4 = 3,212 条 DepictionAlternatives 引用；2,410 个 distinct descriptor（2,409 个唯一 alt + 共享 #94254）；2,409 个 TResourceMultiMaterialMesh 全部唯一、全库入边=1。",
+      "Selector：TLodSelector #94256 被本链 803 个模板共用（742 主/副 + 61 子）；HighMidLimit=20000.0、MidLowLimit=125000.0、LowNoneLimit=250000.0、HighKey='high'、MidKey='mid'、LowKey='low'、NoneKey='none'、Camera TRAN[3] DefaultWorld、CameraMoverManagerModernWarfare TRAN[93] CommonTexture_MotherCountryFlag_RFA。GroupDepiction 模板用 TDebugDepictionSelector #18562（0 属性）。",
+      "Operator/动画：主模板 Operator→TCosmeticSkeletalAnimationOperatorDesc #94255（372 次），副→#94263（370 次）；均 OperatorId='biped'、DefaultAnimationKey='STAND'、Torso→TCosmeticTorsoTwisterOperatorDesc #103130（OperatorId='torso'、OperatedBone='Bip01 Spine'）、Camera TRAN[3] DefaultWorld。AnimationFastAccessor：主 #103129→TMultipleResourceAnimationMapHolder #108710=[NULL,#111227(62 项),#111228(110 项),NULL]；副 #103138→#108717=[NULL,#111240(62),#111241(110),#111242(16)]；#111242 的 16 个键全为 *_special（stand/course/course_droite/gauche/arriere 的 vise_special、tir_special、transition_to/from_special 的 t_/b_ 对）。这些 TResourceAnimationMapHolder 的 ResourceAnimations 是 MapList<TableString→TGfxDescriptorAnimation>。与每个 BehaviourDescriptor 自己的 AnimationFastAccessor 是两条不同链：例如 CHI #48544 → Behaviour.AnimationFastAccessor #61446→TMultipleResourceAnimationMapHolder #82687，与 holder 的 operator 链互不共享。",
+      "SubDepictions：59 个顶层模板（main 46、sec 13）的 TDepictionTemplate.SubDepictions 共 61 条 → 61 个 TSubDepiction → 61 个不同子模板（id 103410–106035）。TSubDepiction 只有 Anchor+Depiction；Anchor 60 个 'Arme_1'、1 个 'Arme_2'。子模板只有 DepictionAlternatives(4，含共享 #94254 none)/Selector(#94256)/Actions（恰好 1 条 [weapon,N]），无 Operators、无 SubDepictions；网格 16 个不同 .Ase2NdfBin（AK47、G3A2、Vektor_R1/R2/R4/R5、M16、BM59、BM59_TA、AR70、AR70_90、AR70_90_SCP、Beretta_M38、MG42_59、M72_LAW、M60）。46 个单位带 SubDepictions（ITA 23、SA 21、US 2）。",
+      "Actions：值 → TCompositeHappening 或 TSequencingActionHappening。顶层 2,302 条 → 107 个 distinct 目标（TCompositeHappening 106 个/2,294 条 + TSequencingActionHappening #99034/8 条）；再加 61 条子模板 Actions → 2,363 条/108 目标（新增 #108942，仅 23 个 ITA 子模板用）。键全为长度 2 的 List<TableString> ['weapon','N']，N∈1..5；N 计数：1 696、2 485、3 733、4 447、5 2（顶层分别 650/484/732/434/2）。",
+      "共享清单（改动波及很多单位）：TLodSelector #94256（本链 803 模板）、TDepictionDescriptor #94254（803）、TAdditionalMaterialTags #103126/#18565、operators #94255/#94263 + Torso #103130、accessors #103129/#103138、multiple #108710/#108717、resource map holders #111227/#111228/#111240/#111241/#111242、108 个 action 目标（#94301 270 次、#94303 270、#94281 198、#94283 186…）、GroupDepiction 的 carrier #59219/模板 #81340/selector #18562/mesh #94137/operator #94264、TRAN 91。",
+      "武器侧字符串耦合（不是 ObjectReference）：TUniteAuSolDescriptor.Modules['WeaponManager']→TModuleSelector→TWeaponManagerModuleDescriptor.TurretDescriptorList[]→TTurretInfanterieDescriptor.MountedWeaponDescriptorList[]→TMountedWeaponDescriptor.EffectTag='weapon_effet_tagN' 的后缀 N ↔ 模板/子模板 Actions 键 ['weapon','N']。把主+副+SubDepiction 的 action 键合并后：265/372 单位与 EffectTag 后缀集合完全相等，107/372 是严格子集（缺 N2 101 单位、缺 N4 9、缺 N3 3；N1/N5 不缺），0 个单位有 action 多于 tag；只看主+副顶层是 230 相等/142 子集。",
+      "挂载侧相关字段（不在本类）：TMountedWeaponDescriptor.AnimateOnlyOneSoldier 在 1,326 个步兵挂载中 584 个 True（N1 0/372、N2 344/344、N3 3/370、N4 236/239、N5 1/1），说明 N2/N4 重武器通常只让一名士兵播开火动画；可解释常见 bazooka/Command_Squad/MG 副模型，但数据没有把模型模板绑定到某个 N 的字段。",
+      "对比 TApparenceModelModuleDescriptor：2,216 个有 Depiction 的外观模块也走 TTimelyReceiverFactoryCarrier→TDepictionTemplate，但入口是 Modules['ApparenceModel']；本类 372 个单位都没有 ApparenceModel（0/372），只有 GroupeCombat。本类只用 TLodSelector、4 档、无 wrecked 档、无战车炮塔/履带 operator。",
+      "引擎/工具旁证：archive/shelved/reverse_engineering/re_rtti.txt 有 ?AVTWeaponModelHolder@IA@Eugen@@、TSoldierGroupeCombat、TGroupeCombatModuleDescriptor；archive/research/WRG-Patcher-src/src/ndf/classification/RenderRules.h 与 GraphEquivalence.h 有路线 TGroupeCombatModuleDescriptor.GfxWeaponModels→TWeaponModelHolder→{GfxWeaponModel,GfxSecondaryWeaponModel,GroupDepiction}→TTimelyReceiverFactoryCarrier→TDepictionTemplate→DepictionAlternatives/SubDepictions。"
+    ],
+    "referenced_by": [
+      "TGroupeCombatModuleDescriptor.GfxWeaponModels：372 条 / 372 个不同 holder，每 holder 恰好 1 条；全库递归扫描（126,019 对象）无其它类/字段引用 TWeaponModelHolder。",
+      "上游路径：TUniteAuSolDescriptor.Modules['GroupeCombat']（每单位恰好 1 个）→ TModuleSelector（372 个不同；全为 GroupeCombatController、Selection=[#34407]）→ Default → TGroupeCombatModuleDescriptor（372 个不同）→ GfxWeaponModels → holder。",
+      "372 个单位 = 全部有 GC 的步兵班：id 18648–20211、UnitMovingType=1、Category=3、无 ApparenceModel；Factory 6:294 / 10:55 / 3:23；NbSoldat 2:79 / 5:85 / 10:172 / 15:36；24 模块 349 / 25 模块 23（有 CommandManager）；23 国（URSS 25、ITA 23、SA 22、US 20…）。每 holder ↔ 每 GC ↔ 每单位 1:1。",
+      "本类所引用对象的入边：372 个 GfxWeaponModel carrier 与 370 个 GfxSecondaryWeaponModel carrier 各自只被本类 1 个字段引用；GroupDepiction carrier #59219 被 372 个 holder 引用；743 个模板各只有 1 条入边（来自各自 carrier）。"
+    ],
+    "in_t34": "T-34 不在本类链上：Unit_T34_85M #19914 走 Modules['ApparenceModel'] → TApparenceModelModuleDescriptor #28611 → Depiction #41578（carrier）→ TDepictionTemplate #53658（TWreckageAndLodSelector #58999，6 个 alternatives，含 wrecked 三档），没有 GroupeCombat 槽，也没有 TWeaponModelHolder。本类只出现在 372 个纯步兵班（UnitMovingType=1、Category=3、无 ApparenceModel）。步兵样本用 Unit_CHI_85_Riflemen #18880（holder #48545）或 Unit_2eme_REP #18648（holder #47438）。"
+  },
+  "pitfalls": [
+    "名不副实：“武器模型持有者”不是武器数值表，也不放枪械模型；它是步兵外观根。伤害/射程/射速在 TAmmunition，备弹在 manager.Salves，挂载/EffectTag 在 TTurretInfanterieDescriptor→TMountedWeaponDescriptor。",
+    "TGroupeCombatModuleDescriptor.GfxWeaponModels 是单个 ObjectReference（名字复数），不是 List；372 个 holder 各被 1 个 GC 引用、1:1，无共享 holder。",
+    "GfxSecondaryWeaponModel 不是“副武器/第二把枪”：社区称它是 Sergeant，数据上是第二兵员模型模板（Command_Squad、Zhanshi_90_bazooka、Senke_sniper）；6 个单位的主/副 FileName 相同（如 US Riflemen #19752）。不要把副武器配件挂这里。",
+    "只有 2 个 holder 缺 GfxSecondaryWeaponModel：#53386→Unit_Soldat_Allemand_Leger_SOLO #19862、#53410→Unit_Soldat_US_Leger_SOLO #19866。二者 Behaviour.NbSoldat=10 但只有 1 座 TTI/1 条 tag1 挂载；属性数因此是 4:370 + 3:2。别以为所有 holder 都有 4 个字段。",
+    "372 个 holder 都没有 ClassNameForDebug / _ShortDatabaseName（label 只有类名+id）；UI/脚本只能拿 id（47438–55059）或从 GC 的 GfxWeaponModels 进入。",
+    "共享对象很多：GroupDepiction carrier #59219/模板 #81340（372 个）、TRAN 91（372 个）、TLodSelector #94256（本链 803 个模板）、actions 目标（108 个；#94301 被 270 个模板引用）、operator #94255/#94263、accessor #103129/#103138、multiple #108710/#108717、TDepictionDescriptor #94254（803）、AdditionalMaterialTags #103126/#18565。改任一个都会波及大量单位，先 clone。",
+    "反过来，holder 本身、主/副 carrier、742 个主/副模板、2,409 个 alt descriptor/mesh 对象在本链都是 1:1 独占（mesh 入边=1）。单班改高/中/低三个 MeshDescriptor.FileName 理论上可原地改；但持有链上的 operator/action/selector 仍是共享的，clone 全链最稳。",
+    "TLodSelector #94256 的阈值 20000 / 125000 / 250000、键 high/mid/low/none 是全链共用的一个对象（803 模板）；要改 LOD 先 clone selector（TWMH-T7）。阈值单位/是否按相机距离未知。",
+    "每模板 high/mid/low 三个替代都指向同一个 .Ase2NdfBin 文件（0 例外；只是 3 个不同 mesh 对象）+ 一个共享 none（#94254，RequireOthersSkeleton=True）。只改 high 的 FileName，mid/low 还是旧模型；想要真正 LOD 差异，要分别给三档换不同文件。",
+    "主/副模板 Actions 与 SubDepiction Actions 的键都是 List<TableString> 两段 ['weapon','N']（N 是 TableString，不是 Int），不是车辆的三段 [weapon_effet_tagN,tir|tir_c,槽]。抄 T-34 的三键写法对不上号。",
+    "Actions 值高度共享（107 个顶层目标：106 个 TCompositeHappening + 1 个 TSequencingActionHappening #99034；#99034 只被 4 个 Soldat 单位的 8 个模板以 [weapon,3] 引用）。改一个 happening 会改一批班；先 clone 目标或其子树。",
+    "EffectTag↔Actions 的 N 不是挂载序号、不是 TTI 下标：CHI_85_Riflemen 的两座 TTI 挂载顺序是 tag1/tag3 然后 tag2/tag4。新增/改挂载时必须让 EffectTag 的后缀 N 在模板 Actions 里有 [weapon,N]（主+副都要，如有 SubDepiction 子模板也要检查），单改挂载不会生成开火特效/动画。",
+    "只算顶层主/副模板，230/372 单位完全覆盖 tag 后缀、142 严格子集；把 SubDepictions 的 Actions 算进来才是 265 完全相等/107 严格子集（缺 N2 101、N4 9、N3 3；0 个 action-only）。不要重复“142 子集”而不说 SubDepictions 例外；缺 action 在原版大量存在，不等于坏数据。",
+    "59 个主/副模板带 SubDepictions（main 46、sec 13；61 条 → 61 个子模板），只在 ITA 23 / SA 21 / US 2 的 46 个单位。子模板只有 DepictionAlternatives/Selector/Actions（无 Operators、无 SubDepictions），是挂在骨骼上的枪/MG/LAW 网格（Anchor Arme_1 60、Arme_2 1）。",
+    "Unit_Riflemen #19752（holder #52883）是唯一“主副顶层 Actions 全空”的单位：主 #87160、副 #87161 均无 Actions，4 个 [weapon,1..4] 全在 4 个 SubDepiction 子模板里（#105514/#105515/#105519/#105520）。判断 Actions 前必须先扫 SubDepictions；把顶层无 Action 当作无开火动作会漏。",
+    "ITA/SA 单位靠 SubDepiction 补枪（AR70/BM59/Vektor 等 16 个文件）；若只换主模板到自带步枪的模型而不处理 SubDepictions，可能多枪/叠枪；若把 SubDepiction 删了，可能是空手。改前先确认该单位是否属于 46 个带子外观的班。",
+    "GroupDepiction 不是第三个兵员模型：372 个全指 #59219→#81340 空模板（Rien.Ase2NdfBin、TDebugDepictionSelector #18562、1 个 TResourceMultiMaterialMesh + 1 个移动声音 operator #94264、无 Actions）。全链共享，别原地改；它是否被引擎读取未知。",
+    "DefaultMultiRenderTypeMaterialPack 372 个全是 TRAN 91 CommonTexture_MotherCountryFlag_FIN（全库唯一使用 91 的地方），与单位国籍无关（CHI/FR 也是 FIN）；同类字段在 TApparenceModelModuleDescriptor 是 TRAN 90 CHI。疑似占位/遗留默认值，不要当国旗/涂装，别改。",
+    "core/deep_clone.py 的 CLONE_CLASSES 不含 TWeaponModelHolder、TGroupeCombatModuleDescriptor、TTurretInfanterieDescriptor、TTimelyReceiverFactoryCarrier/TDepictionTemplate：用它克隆单位的副本，GC.GfxWeaponModels 仍指向原 holder→原模板→原 mesh，外观没有独立。要做独立外观必须手工 clone 整条链。",
+    "Animation：742 个模板共用 2 个 operator（主 #94255/副 #94263）→ 2 个 accessor（#103129/#103138）→ 2 个 multiple（#108710/#108717）。改 operator/accessor/map 会波及 372/370 个模板。要改动画先 clone operator+accessor+multiple→resource maps。主/副 operator 只有 accessor 不同；副多的 16 个 *_special 键只在 #111242。它们与 BehaviourDescriptor.AnimationFastAccessor 的每单位动画链是两套。",
+    "TMountedWeaponDescriptor.AnimateOnlyOneSoldier=True 的 584 个步兵挂载几乎全是 N2/N4（344/344、236/239）：说明重武器通常只让 1 人开火动画。它不是 holder 字段，也不告诉你哪条模型是 Sergeant；不要把‘一名士兵’直接等同于 GfxSecondaryWeaponModel。",
+    "MeshDescriptor.FileName 只是资源路径；新模型/贴图必须进 mesh_all.spk/纹理包，否则静默无模型。对象级唯一不代表文件路径唯一：742 个主模板只用到 261 个文件名、370 个副模板 326 个、61 个子模板 16 个（有复用），改 .Ase2NdfBin 本体波及更广。"
+  ],
+  "evidence": [
+    "schema_reference.json：TWeaponModelHolder objects=372；4 个声明属性：DefaultMultiRenderTypeMaterialPack(TransTableReference, 372/372)、GfxWeaponModel(ObjectReference, 372/372)、GroupDepiction(ObjectReference, 372/372)、GfxSecondaryWeaponModel(ObjectReference, 370/372, fill 0.995)。本轮 core/ndf.py 只读重算：class_id=147（prop id 873–876），372 实例 id 47438–55059；属性数 4:370 + 3:2；无 ClassNameForDebug / _ShortDatabaseName / 未声明属性。",
+    "全库递归 ObjectReference 扫描（126,019 对象 / 385,763 条引用）：指向 372 个 holder 的入边恰 372 条，全部来自 TGroupeCombatModuleDescriptor.GfxWeaponModels，每 holder 1 条；无 TModuleSelector、单位或其它类直接引用。",
+    "holder→unit：372 个 GC 的 GfxWeaponModels→holder 1:1；372 个不同 selector 各 Default→1 个 GC，各被 1 个 TUniteAuSolDescriptor.Modules['GroupeCombat'] 引用。372 单位 id 18648–20211，全部 UnitMovingType=1、Category=3、无 ApparenceModel（0/372）；Factory 6:294 / 10:55 / 3:23；NbSoldat 2:79 / 5:85 / 10:172 / 15:36；24 模块 349 / 25 模块 23；23 国（URSS 25、ITA 23、SA 22、US 20、FR 18、UK 18、TCH 17、POL 17、RDA 17、FIN 16、CAN 15、ISR 15、YUG 15、CHI 15、RFA 14、NOR 14、NK 14、ROK 14、ANZ 13、DAN 13、HOL 13、SWE 12、JAP 12）。",
+    "出边 1,114 条（GfxWeaponModel 372、GfxSecondaryWeaponModel 370、GroupDepiction 372）→ 743 个不同 TTimelyReceiverFactoryCarrier（id 59217–73430）→ 743 个不同 TDepictionTemplate（id 81338–89340）。743 = 372 主 + 370 副 + 1 个 Group 共享链；主/副 carrier 与模板各自 1 入边，GroupDepiction carrier #59219 被 372 个 holder 引用。",
+    "742 个主/副模板：Selector 全 TLodSelector #94256（HighMidLimit 20000.0、MidLowLimit 125000.0、LowNoneLimit 250000.0、HighKey high、MidKey mid、LowKey low、NoneKey none、Camera TRAN[3] DefaultWorld、CameraMoverManagerModernWarfare TRAN[93] CommonTexture_MotherCountryFlag_RFA）；每模板 4 alternatives：high/mid/low 的 SelectorId 分别为 high/mid/low、三者同一模板内 FileName 相同（0 例外）且 UsefulnessMask 相同，high AdditionalMaterialTags #103126（Tags=['dualquaternion']）、mid/low #18565（空 Tags）；第 4 条 none 是共享 descriptor #94254（RequireOthersSkeleton=True、无 Mesh，803 个模板共用）。742×4+61×4=3,212 条 alternatives 引用 → 2,410 个 distinct descriptor（2,409 个唯一 + #94254）→ 2,409 个 TResourceMultiMaterialMesh 全部唯一且全库入边=1。主模板 261 个不同 FileName、副 326、子模板 16（另有 Group 的 Rien 1 个）。",
+    "模板/动作规模：372 主模板共 1,152 条 Actions（4 键 164、2 键 103、3 键 93、1 键 11、0 键 1〔#87160〕）；370 副模板共 1,150 条（4 键 164、2 键 103、3 键 93、1 键 9、0 键 1〔#87161〕）。370 个有副模板的 holder 主副键集相同且逐键目标相同（370/370）。顶层 Actions 键计数：weapon1 650、2 484、3 732、4 434、5 2。",
+    "顶层 Actions 2302 条 → 107 个目标：TCompositeHappening 106 个（2,294 条）+ TSequencingActionHappening #99034（8 条，键全为 [weapon,3]，来自 Unit_Soldat_Allemand_Leger #19861、_Lourd #19863、Unit_Soldat_US_Leger #19865、_Lourd #19867 四单位×主副；#99034.ActionDescriptor→TActionDescriptorLaunchEffetOnSousMobile #105679）。共享 Top：94301 270、94303 270、94281 198、94283 186、94304 106、94522 94、94510 80、94302 70、95083 60、96247 46、95054 44、94781 40、94468 40、94258 36、94257 34、95240 28、94282 22、96540 20、96541 20、96102 20。",
+    "Actions 键全为长度 2 的 List<TableString> ['weapon','N']，无其它首段/长度。加 61 条子模板 Actions 后共 2,363 对（与 TDepictionTemplate 深档 TLod 族 2,363 对一致）：N 计数 1:696、2:485、3:733、4:447、5:2；目标去重 108（新增 #108942，仅 23 个 ITA 子模板用）。#108942 是 TCompositeHappening，SubHappenings=[TSequencingActionHappening #103131,#104181]。",
+    "SubDepictions：59 个顶层模板有（main 46、sec 13）→61 条 TSubDepiction→61 个不同子模板（103410–106035）。Anchor：Arme_1 60、Arme_2 1；子模板属性仅 DepictionAlternatives(4)/Selector(#94256)/Actions(1 条)；无 Operators/SubDepictions。子模板 Actions 键 1:46、4:13、2:1、3:1，目标 7 个（108942 23、95084 21、96314 12、94281 2、94283 1、94522 1、94616 1）；网格 16 个不同文件：AK47、AR70、AR70_90、AR70_90_SCP、BM59、BM59_TA、Beretta_M38、G3A2、M16、M60、M72_LAW、MG42_59、Vektor_R1、Vektor_R2、Vektor_R4、Vektor_R5。",
+    "SubDepiction 单位 46 个（ITA 23、SA 21、US 2 = Unit_Riflemen #19752、Unit_US_85_Riflemen #20107）；NbSoldat 10:23、5:9、2:8、15:6。46 个带 SubDepiction 的单位在顶层都缺 [weapon,1]；13 个带 SubDepiction 的副模板全部在顶层缺 [weapon,4]。Unit_Riflemen #19752 的主 #87160、副 #87161 是仅有的两个无 Actions 模板，4 个 SubDepiction（#98730/#98731/#98735/#98736→#105514/#105515/#105519/#105520）分别带 [weapon,1]/[3]/[2]/[4]。",
+    "EffectTag↔Actions 全量：1,326 个步兵挂载的 EffectTag 后缀 N：1:372、2:344、3:370、4:239、5:1（挂载数 4:214、3:156、1:2；TTI 数 2:368、1:2、3:2）。只看主+副顶层：230/372 完全相等、142 严格子集；加 SubDepictions：265/372 相等、107 严格子集（95 只缺 N2、6 缺 N2+N4、3 只缺 N4、3 只缺 N3），0 个 action 多于 tag。按 N 覆盖：N1 372/372、N2 243/344、N3 367/370、N4 230/239、N5 1/1。",
+    "特殊样本：#53386（Unit_Soldat_Allemand_Leger_SOLO #19862）缺副：主 carrier #70223→#87659→MotorStrelki.Ase2NdfBin，Actions 仅 [weapon,1]→94281；#53410（Unit_Soldat_US_Leger_SOLO #19866）缺副：主 #70248→#87677→Riflemen.Ase2NdfBin，Actions 仅 [weapon,1]→94281；两单位均 1 TTI、1 挂载(tag1)、NbSoldat=10。Unit_Senke #19846 holder #53305：主 #70077→#87576→Senke.Ase2NdfBin、副 #70078→#87577→Senke_sniper.Ase2NdfBin，两模板 Actions 都含 [weapon,5]（全库仅此 2 条），tags 1/3/4/5。6 个单位主副 FileName 相同：Fernspaher #49289、RBS_70_Mk2_NO #52567、Unit_Riflemen #52883、Soldat_Allemand_Leger #53381、Soldat_US_Leger #53405、Soldat_US_Lourd #53417。",
+    "GroupDepiction：#59219 carrier（全库 372 条入边全来自 GroupDepiction）→ TDepictionTemplate #81340（仅 3 属性）→ DepictionAlternatives 1 个 #81200(high)→TResourceMultiMaterialMesh #94137（CommonData:/Assets/3D/Misc/Rien.Ase2NdfBin，UsefulnessMask 81920，AdditionalMaterialTags #18565）；Selector #18562 TDebugDepictionSelector（0 属性）；Operators 1 个 #94264 TCosmeticMovementSoundOperatorDesc（RunInFadeVelocity 2.0、RunOutFadeVelocity 4.0、RunOutPitchToGo 0.8、RunOutPitchVelocity 0.4、IdleAndStopOutFadeVelocity 2.0、IdleAndStopTime 1.0、RunSound→TSoundDescriptor #18500）；无 Actions、无 SubDepictions、无骨骼动画 operator。",
+    "DefaultMultiRenderTypeMaterialPack 全 372 都是 TRAN[91] 'CommonTexture_MotherCountryFlag_FIN'；全库 16,219 条 TRAN 中只有 372 个 holder 引用 91，无其它对象使用；TApparenceModelModuleDescriptor 同名字段 2,216 个全 TRAN[90] CHI、TGfxLevelBuildGeoDatabaseModification 全 JAP——是各表固定占位值、与国籍无关。",
+    "动画链：TUnite_Gdc_AnimationFastAccessor #103129→TMultipleResourceAnimationMapHolder #108710（ResourceAnimationsList 4 槽：[NULL,#111227(62 项),#111228(110 项),NULL]）；#103138→#108717（[NULL,#111240(62),#111241(110),#111242(16)]）；#111242 的 16 个键是 t_/b_stand_vise_special、t_/b_course_vise_special、左右/后向 vise_special、t_/b_tir_special、transition_to/from_special 的 t_/b_ 对。主/副 operator 只有 AnimationFastAccessor 不同；BehaviourDescriptor.AnimationFastAccessor（372 个行为各不同，如 CHI #61446→#82687）是另一条 TMultipleResourceAnimationMapHolder 链。",
+    "挂载侧 AnimateOnlyOneSoldier（非本类字段）：1,326 个步兵挂载中 584 True：N1 0/372、N2 344/344、N3 3/370、N4 236/239、N5 1/1；说明 N2/N4 通常只让一名士兵播开火动画，与副模型存在的关联待测。",
+    "全部重算来自 data/ndf/everything.ndfbin（core/ndf.py + core/ndf_explore.Model，只读，126,019 对象 / 375 类），并用独立别名/上下文核对 schema_reference.json（objects=372, 4 props, GfxSecondaryWeaponModel used=370/total=372, fill=0.995）。"
+  ],
+  "sources": [
+    "docs/modules/DEEP_PLAN.md §2（深度档案格式与验收标准）",
+    "data/reports/schema_reference.json 的 TWeaponModelHolder 条目（objects=372；4 props；GfxSecondaryWeaponModel 370/372，fill 0.995）；data/reports/schema_classes.json",
+    "docs/modules/03-visual.md（TTimelyReceiverFactoryCarrier / TDepictionTemplate 浅层链；GroupDepiction→Rien；同名字段 DefaultMultiRenderTypeMaterialPack 全 CHI 的对照）",
+    "docs/modules/06-misc.md §TGroupeCombatModuleDescriptor（372 步兵班；GfxWeaponModels→TWeaponModelHolder；旧浅层底稿）",
+    "docs/modules/deep/TGroupeCombatModuleDescriptor.md 与 .json §2.4–2.5、§4（holder 4 字段、模板/动作/共享、样本全值；本档补 SubDepictions 并把逐单位比较更新为 265/107）",
+    "docs/modules/deep/TTurretInfanterieDescriptor.md 与 .json（TTI→MountedWeaponDescriptorList→EffectTag 后缀；372 GC 集合；挂载与 AnimateOnlyOneSoldier）",
+    "docs/modules/deep/TDepictionTemplate.md 与 .json（TLodSelector #94256、4 档、Actions [weapon,N] 2,363、SubDepictions 61 条、Actions 目标共享）",
+    "docs/modules/deep/TTimelyReceiverFactoryCarrier.md 与 .json（carrier 入边：GfxWeaponModel 372/GfxSecondaryWeaponModel 370/GroupDepiction 372→#59219；模板共享）",
+    "docs/modules/deep/TResourceAnimationMapHolder.md 与 .json（#103129/#103138→#108710/#108717→#111227 等；与 Behaviour accessor 的分工）",
+    "docs/modules/deep/TApparenceModelModuleDescriptor.md 与 .json（同名字段 TRAN 90 CHI vs 本类 TRAN 91 FIN；deep_clone 不复制外观链）",
+    "docs/modules/deep/TDepictionDescriptor.md 与 .json（#94254 共享、#103126/#18565 标签、TLod 4 档、UsefulnessMask）",
+    "docs/modules/deep/TMountedWeaponDescriptor.md 与 .json（EffectTag 4,986 条；步兵 1,326 挂载；AnimateOnlyOneSoldier 584 True）",
+    "docs/UNIT_AUTHORING_GUIDE.md §3.7、§4.4–4.5、§8（EffectTag→Actions 键；新增 EffectTag 必须补 Actions；T-34 示范）",
+    "docs/NDF_DATA_GRAMMAR.md §5.1（步兵例外：GroupeCombat→GfxWeaponModels→TWeaponModelHolder→carrier→depiction）与 §3.2（Actions→Happening）",
+    "docs/UNIT_SCHEMA.md（TWeaponModelHolder 372/4 props；TGroupeCombat.GfxWeaponModels 372/372→TWeaponModelHolder）",
+    "archive/research/WGRD-Mod-Toolkit-src/Mod-SDK-Public/src/content/docs/parameters/visuals.md（Models and LODs：Importing on a LOD row replaces that LOD；未给本类字段）",
+    "archive/research/WGRD-Mod-Toolkit-src/Mod-SDK-Public/src/content/docs/parameters/units.md（Identity / presentation 与 Infantry 文档，无 TWeaponModelHolder 字段）",
+    "archive/research/rd_mod-src/development/docs/DATA_MODEL.md（TGroupeCombatModuleDescriptor 372、GroupeCombat 模块表；无本类字段说明）",
+    "archive/research/WRG-Patcher-src/src/ndf/classification/RenderRules.h 与 GraphEquivalence.h（GC.GfxWeaponModels→TWeaponModelHolder→carrier→TDepictionTemplate 的路线旁证）",
+    "archive/shelved/reverse_engineering/re_rtti.txt（?AVTWeaponModelHolder@IA@Eugen@@、TSoldierGroupeCombat、TGroupeCombatModuleDescriptor 的 RTTI）",
+    "archive/shelved/projects/editor/zh_labels.json（类/字段中文标签：武器模型持有器、图形武器模型、群组外观、默认多渲染材质包）",
+    "https://github-wiki-see.page/m/TK3600/Wargame-Red-Dragon-modding-wiki/wiki/TK3600's-cheat-sheets（社区速查：'GfxWeaponModel is for the clones; GfxSecondaryWeaponModel is for the Sergeant; Actions 4 effects: 1 primary rifle, 2 AT, 3 CQC primary, 4 MG'；2026-12-21 抓取）",
+    "web_search 2026-12-21 关键词 TWeaponModelHolder / GfxSecondaryWeaponModel / GroupDepiction / Wargame Red Dragon modding（除 TK3600 速查页外未找到引擎级字段文档；GroupDepiction / DefaultMultiRenderTypeMaterialPack 无社区说明）",
+    "data/ndf/everything.ndfbin 只读全量重算（core/ndf.py + core/ndf_explore.Model；126,019 对象 / 375 类；递归扫描全部 ObjectReference）"
+  ],
+  "tests": [
+    {
+      "id": "TWMH-T1",
+      "status": "not_run",
+      "what": "主模型换皮（克隆全链）：在 Unit_CHI_85_Riflemen #18880 的副本上，克隆 holder #48545 → carrier #61447 → 模板 #82688 → 3 个 TDepictionDescriptor #95224–#95226 与 3 个 TResourceMultiMaterialMesh #103652–#103654，把 high/mid/low 的 MeshDescriptor.FileName 都改成另一份已有步兵网格（如 2emeREP #81338 的路径），GC.GfxWeaponModels 指向新 holder。",
+      "result": "未执行（仅实验规格；子 Agent 不启动游戏）。预期：只有该班普通兵外观改变，副模型/GroupDepiction/动作不变，其它班不受影响。"
+    },
+    {
+      "id": "TWMH-T2",
+      "status": "not_run",
+      "what": "主/副模板的兵员分配（Sergeant 假说）：克隆 #18880（或任一 10 人班）的主/副两条模板链，把主/副模型分别换成肉眼可区分的已有兵员网格（或者把副模板换成另一个班的明显不同模型）；进游戏观察 10 名兵员中主/副模型各几名、是否仅 1 名 Sergeant，并记录各模型开火时对应的 [weapon,N]（N1/3 vs N2/4）与 AnimateOnlyOneSoldier 的关系。",
+      "result": "未执行（仅实验规格）。验证点：主=普通兵/克隆兵、副=Sergeant（社区说法）；若实际不是 1 名，记录真实比例并写回 open_questions。"
+    },
+    {
+      "id": "TWMH-T3",
+      "status": "not_run",
+      "what": "缺 GfxSecondaryWeaponModel 的语义：克隆 Unit_Soldat_Allemand_Leger_SOLO #19862（holder #53386 只有 3 字段）与普通班 #18880；给 SOLO holder 补 GfxSecondaryWeaponModel → 克隆的 carrier/模板（可用 #82689 链），或反向在普通班 holder 的克隆体里删该字段；比较模型数、是否报错/回退主模型、Actions 是否照常。",
+      "result": "未执行（仅实验规格）。预期能回答：缺字段是否可选、补上是否真的出现第二模型/Sergeant。"
+    },
+    {
+      "id": "TWMH-T4",
+      "status": "not_run",
+      "what": "SubDepiction 的 Actions 是否参与 [weapon,N] 解析：克隆 Unit_Riflemen #19752（holder #52883；主 #87160/副 #87161 无 Actions；4 个 SubDepiction #98730/#98731/#98735/#98736 → 子模板 #105514/#105515/#105519/#105520 各带 [weapon,1]/[3]/[2]/[4]）。只把 #105515 的 [weapon,3] 删掉或改到另一目标，保存后看 CQC 开火特效/动画是否只缺 N3，N1/N2/N4 是否正常。",
+      "result": "未执行（仅实验规格）。这是 #19752 四键齐全的唯一机制（顶层 Actions 为空）。"
+    },
+    {
+      "id": "TWMH-T5",
+      "status": "not_run",
+      "what": "缺动作的挂载补 [weapon,N]：克隆 Unit_ANZ_MILAN #18691（holder #47661；tags=1,3,2；主/副顶层 Actions 只有 [weapon,1]/[weapon,3]，缺 [weapon,2]）。克隆主、副模板，各加一条 [weapon,2] → 现有 TCompositeHappening 目标（可借其它 AT 班的 #94319 或合适目标）；比较只补主 / 只补副 / 两边都补时开火特效与动画是否出现。",
+      "result": "未执行（仅实验规格）。验证顶层主副是否必须同时有键，以及缺失动作是否只是没有开火表现。"
+    },
+    {
+      "id": "TWMH-T6",
+      "status": "not_run",
+      "what": "GroupDepiction 与 DefaultMultiRenderTypeMaterialPack 是否被引擎读取：在 #18880 的克隆 holder 上 (a) 把 GroupDepiction 从 #59219 改指一个含可见网格的现有 carrier（或用新克隆模板），(b) 把 DefaultMultiRenderTypeMaterialPack 从 TRAN 91 换成另一 TRAN（如 90 或 92）。分别进游戏看是否出现额外模型或材质变化。",
+      "result": "未执行（仅实验规格）。预期都无可见变化（占位/遗留），但需实测；若有变化，记录效果。"
+    },
+    {
+      "id": "TWMH-T7",
+      "status": "not_run",
+      "what": "TLodSelector #94256 与 LOD 档位：克隆 #82688→模板，同时克隆 #94256→TLodSelector，把 HighMidLimit/MidLowLimit/LowNoneLimit 改成小值（如 2000/5000/10000）；把 mid/low 的 MeshDescriptor.FileName 改成另一已有模型（原版三档同文件，看不出切换）。观察不同镜头距离是否在 high/mid/low/none 之间切换，并记录阈值单位/口径。",
+      "result": "未执行（仅实验规格）。验证 selector 的作用距离语义和 LOD 三档真能各自换模型。"
+    },
+    {
+      "id": "TWMH-T8",
+      "status": "not_run",
+      "what": "动画 operator/accessor 的作用与隔离：克隆 #18880 主模板的 #94255 operator（及其 #103129→#108710 链），把 AnimationFastAccessor 换到副模板的 #103138（或改 DefaultAnimationKey STAND 为另一已知状态键），观察 idle/瞄准姿态变化；确认 #111242 的 16 个 *_special 键是否只在副模板生效。对照克隆后只影响一个模板。",
+      "result": "未执行（仅实验规格）。验证 operator 的 accessor 分工、副模板 extra special 动画层是否被使用。"
+    },
+    {
+      "id": "TWMH-T9",
+      "status": "not_run",
+      "what": "共享动作目标的隔离性：克隆 #82688 模板和它 [weapon,1] 指向的 #94301（全库被 270 个模板引用），改变克隆 #94301 的 SubHappenings 或 ActionDescriptor；把克隆模板的 Actions[weapon,1] 指到克隆目标。观察是否只有该班 N1 特效变化，其它 269 个模板不变；同时确认必须连 SubHappenings 子树一起 clone。",
+      "result": "未执行（仅实验规格）。验证 Action 目标共享层级与正确克隆范围。"
+    }
+  ],
+  "open_questions": [
+    "GfxWeaponModel 与 GfxSecondaryWeaponModel 到底怎样分配给班内兵员？社区说主=clones、副=Sergeant；数据只有两条模板和 NbSoldat，没有“谁用哪条/各几人”的字段。实际是 1 名 Sergeant + N−1 名主模型，还是重武器手/军士各 1？待 TWMH-T2 实测。",
+    "6 个单位主/副 FileName 相同（Unit_Riflemen #19752、Fernspaher #49289、RBS_70_Mk2_NO #52567、Soldat ×3），其余 364 个有副模板的单位主副造型不同。相同时副模板是否还有独立作用（16 个 *_special 动画键/Sergeant 逻辑）？是否只是历史复制残留？",
+    "GroupDepiction 的用途：为什么 372 个全部是共享的 Rien 空模板（TDebugDepictionSelector + 1 个移动声音 operator，无 Actions）？是占位/遗留，还是引擎会读它来控制班组移动音/编队/选择显示？有可观察效果吗（TWMH-T6）？",
+    "DefaultMultiRenderTypeMaterialPack 的语义：为何全 372 是 TRAN 91 CommonTexture_MotherCountryFlag_FIN（全库唯一用 91 的地方）且与国籍无关？是否真正影响渲染材质包？还是像 TApparenceModel 的 TRAN 90 CHI 一样只是占位（TWMH-T6）？",
+    "SubDepiction 的 Actions 与顶层模板的 Actions 在引擎里如何合并？本链原版里主/副顶层与子模板的 [weapon,N] 互不重叠（0 例），无法从数据判断优先级/覆盖/是否只有子模板参与。是否只要任一图层有键就触发（TWMH-T4）？",
+    "107/372 单位在顶层+子模板合并后仍有挂载的 EffectTag 后缀 N 没有对应 [weapon,N]（N2 101、N4 9、N3 3；N1/N5 完整）。这些是引擎容忍的“无开火特效/动画”还是某处有回退（例如套用别的 N 或共用动作）？缺 N2 常见于导弹班（GC 档指 96 条 MissileDescriptor+NeedModelChange），是否故意不做开火动作？",
+    "TLodSelector #94256 的阈值单位/口径是什么（20000/125000/250000；相机距离？游戏单位？），且 high/mid/low 三档原版都指同一 .Ase2NdfBin、只靠 AdditionalMaterialTags('dualquaternion' vs 空) 区分——三档在画面上的实际差别是什么？是否为脚本遗留的“同模型三档”？",
+    "缺 GfxSecondaryWeaponModel 的 2 个 SOLO 单位（#53386/#53410）在运行时是否只是显示主模型，还是引擎要求该字段而会报错/不显示？补回后是否出现 Sergeant/第二模型（TWMH-T3）？",
+    "SubDepictions 只在 ITA(23)/SA(21)/US(2) 的 46 个单位上：这是历史建模方式（这些单位的主网格不含枪）还是功能需求（Sergeant/重武器手）？为什么 23 个 ITA 子模板统一用新目标 #108942 而 SA 用 #95084、US 用 #94281 等共享目标？",
+    "副模板 AnimationFastAccessor #103138 多出的 16 个 *_special 动画键是否实际被 Sergeant/重武器手使用？主/副 operator 只有 accessor 不同（Torso/Camera/DefaultAnimationKey 全同），它们和 BehaviourDescriptor.AnimationFastAccessor 的每单位动画表谁覆盖谁？",
+    "GfxWeaponModel / GfxSecondaryWeaponModel 的 mesh 对象全为 1 入边且唯一；若只改一个模板的 3 个 FileName，是否会因为 .Ase2NdfBin 资源被多个模板路径共用（主 261 / 副 326 / 子 16 个不同文件名）而在打包/缓存层产生联动？新资源需要什么打包流程（mesh_all.spk）？本档只读数据，未测。"
+  ],
+  "dossier_author": "deep-weaponmodelholder",
+  "updated": "2026-12-21"
+}

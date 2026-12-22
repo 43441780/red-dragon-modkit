@@ -1,0 +1,966 @@
+{
+  "class": "TModernWarfareUnitRatioDescriptor",
+  "title_zh": "现代战争单位比率描述符（单位信息面板色阶阈值表）",
+  "status": "needs_user",
+  "confidence": "推测",
+  "confidence_note": "数据面（1 实例 #115160、11/11 属性、10×List<Float32> + 1×Float32、ObjectReference 出 0/入 0、无 EXPR 导出、11 个历史层逐值同、12,093 个 VFS ndfbin 中只有 everything.ndfbin 有它）与 EXE 静态证据（TSingleton RTTI、类注册、属性注册偏移、8 个颜色查找函数及其调用点、2 个 TJauge 消费者）为确定级。运行时显示效果（色板、Jauge 的实际比例来源、MaxAccuracyRatio 的消费者）未实测，所以总体 confidence 记「推测」。",
+  "summary": "Wargame2 座舱（UIWargame2Cockpit）单位信息面板的全局「颜色分档阈值表」单例：唯一实例 #115160（class_id 323，top-level）= 10 个 List<Float32> 阈值数组 + 1 个 Float32 MaxAccuracyRatio(0.65)。无 ObjectReference 出/入边、无 EXPR 导出，靠 TSingleton 类注册被 UI 代码使用。EXE 里 8 个查找函数把单位统计值换成颜色序号（Strength / Size / Discretion / OptiqueSol / OptiqueAir / OptiqueBoat / TimeOverTarget / RateOfTurn）；JaugeColorStepUnitInfo / JaugeColorStepScore 两个数组被 TJauge 整体拷走，供应单位信息量表与分数表。它只影响显示颜色，不改数值，也不参与战斗；T-34 不用。",
+  "what_it_does": "它不是能挂到单位上的模块，而是 Wargame2 座舱 UI 用的一张「数值 → 颜色档」阈值表（类名 UnitRatio 的直译是「单位比率」；实际字段全是 *ColorStep 阈值 + Jauge 色阶 + MaxAccuracyRatio）。全库只有 #115160 一个对象，11 个属性全部填满：10 个 List<Float32>（长度 3/4/5/6 不等，共 47 个 float）与 1 个 Float32。它没有任何 ObjectReference（出 0、入 0）、没有 EXPR 导出名，但在 TOPO 里 top=True。引擎侧它是 TSingleton<TModernWarfareUnitRatioDescriptor>（Eugen 命名空间）：类元数据访问函数 0x135C820（TClass；登记类名/工厂/大小）、工厂 0x135CDE0、构造器 0x135BA00（对象大小 0x108），构造器把实例写到全局指针 [0x204CF8C]。静态反汇编找到 5 个读取该指针的消费函数和 8 个颜色查找方法（0x135CAF0..0x135CC70/0x135CCA0）：单位信息行构造器 0x11EAA66 用它们把 STRENGTH、SIZE、OPTICS、OPTICSSEA、DETECAIR、RATETURN、TMOVETGT、DISCRET 这些行算出颜色档；另一处构造器 0x1176500 是 TJauge@UIWargame2Cockpit@Wargame 的构造器，它把 JaugeColorStepUnitInfo 整个向量拷进自己的 +0x2A0，另一条路径（0x1189959 → 0x117B370）把 JaugeColorStepScore 同样拷进 TJauge。MaxAccuracyRatio=0.65 只找到了属性注册（offset 0xDC、float traits），5 个单例消费点里没有直接读取它的指令，推测是命中率/精度条的归一化上限（accuracy/MaxAccuracyRatio）或已不用的字段。由此可以把它定性为「UI 颜色分级配置」，不是平衡数值表。",
+  "how_to_use": "【入口】它不是模块：/unit 的 Modules / controller / link 都挂不上（0 入边、data/editor/project.json 0 命中、T-34 #19914 的 295 对象闭包 0 命中）。在表编辑器里是 others 类的 TModernWarfareUnitRatioDescriptor（中文表名「现代战争单位比率描述符」），全表唯一一行 #115160；也可用 `python core/ndf_explore.py object 115160` 查看，或 `python core/table_store.py ...` 的表格视图。\n【怎么改】TableStore().set_cell(115160, 'StrengthColorStep', '[1, 5, 10, 15]')（List 用 JSON 数组文本，Float32 用 '0.65'）；然后在既有写回通道里把 everything.ndfbin 的编辑落盘/打包。改前先备份；本轮未改任何 NDF。\n【只改颜色】这些值是 ColorStep 阈值：改成什么只影响对应行/量表画成第几档颜色，不改变面板上显示的数字，也不改变命中率/强度/光学。\n【顺序】除 RateOfTurnColorStep 是降序 [700,400,200,100] 外，其余阈值数组原版都是升序；查找函数按「第一个 ≥ v」或「≤ v 的个数」工作，乱序会让色阶反转或跳到末档。\n【长度】原版长度 3/4/5/6；Discretion 的调用方用 7 项跳表（0..6），Strength/Size/RateOfTurn/TimeOverTarget 调用方会 +1 再 clamp 到 4（0..4 色号），Optique 三列直接拿 0..5 的下标。不要随意删空数组或扩到远超原长度的档数（未实测）。\n【使用范围】单例是全局的：改 #115160 一个数 = 所有单位的单位信息面板同名字段换档；没有第二个同类实例可 clone 来隔离。若要做「仅某单位换色」，这张表做不到（它不在单位引用链上）。\n【实验】先备份原 11 值；tests 里的 URD-T1..T7 是留给 lead 统一测试通道的规格（全部 not_run）。",
+  "key_fields": [
+    {
+      "name": "StrengthColorStep",
+      "type": "List<Float32> [4]",
+      "prop_id": 1759,
+      "runtime_offset": "0x5C（列表包装：begin 指针 +0x64，count +0x68）",
+      "group": "单位信息行色阶（STRENGTH）",
+      "meaning": "单位信息面板 STRENGTH 行的颜色分档阈值。查找函数 0x135CC70 返回「阈值 ≤ v 的个数」（0..4）；调用方 0x11EABE1 再 +1 并 clamp 到 4：v<1→色号1，1≤v<5→2，5≤v<10→3，v≥10→4。",
+      "typical": "[1.0, 5.0, 10.0, 15.0]（F32 位 0000803f 0000a040 00002041 00007041）；唯一实例，11 个历史层同值。",
+      "edit_tip": "升序。按调用方逻辑 15 永远到不了（v≥10 已是最高档 4）；想拉高最高档要改 10 而不是 15。不要指望它改显示数值——它只决定颜色号。"
+    },
+    {
+      "name": "SizeColorStep",
+      "type": "List<Float32> [5]",
+      "prop_id": 1760,
+      "runtime_offset": "0x6C（begin +0x74, count +0x78）",
+      "group": "单位信息行色阶（SIZE）",
+      "meaning": "单位信息面板 SIZE 行的颜色分档阈值。查找函数 0x135CC20：v ≤ t0 → 0；随后只在 v 与某个中间阈值精确相等时返回该下标（1..3）；其余一律返回最后一个下标 4；调用方同样 +1/clamp。也就是说它像「离散尺寸 token 的相等匹配」，不是连续区间映射（静态反汇编所见）。",
+      "typical": "[-0.10000000149011612, -0.05000000074505806, 0.0, 0.05000000074505806, 0.10000000149011612]（以 0 为中间的 5 档，F32 位 cdccccbd cdcc4cbd 00000000 cdcc4c3d cdcccc3d）",
+      "edit_tip": "先确认喂进来的是连续值还是量化 token：从 0x135CC20 的指令（ucomiss + lahf/test ah,0x44 + jnp）看，非精确匹配的值会落到最后一档。要改变连续值色阶，这个函数的行为需先实测（URD-T3）。"
+    },
+    {
+      "name": "DiscretionColorStep",
+      "type": "List<Float32> [6]",
+      "prop_id": 1761,
+      "runtime_offset": "0x7C（begin +0x84, count +0x88）",
+      "group": "单位信息行色阶（DISCRET 隐蔽）",
+      "meaning": "单位信息面板 DISCRET（discretion，法语「隐蔽/谨慎」之意；对应英语 stealth 概念）行的颜色分档阈值。查找函数 0x135CAF0 返回「第一个 ≥ v 的阈值下标」，没有则返回最后一个下标 5；调用方 0x11EB789 用跳转表 0x11EC06C 把 0..6 映射成 [1,1,2,3,3,4,0]。",
+      "typical": "[0.5, 1.0, 1.5, 2.0, 2.5, 3.0]（F32 位 0000003f 0000803f 0000c03f 00000040 00002040 00004040）",
+      "edit_tip": "升序。按跳表：v<1.0→1，[1,1.5)→2，[1.5,2)→3，[2,2.5)→3，[2.5,3)→4，≥3→4。数组只有 6 项，不要扩到超过跳表覆盖的 7 个下标（未实测）。"
+    },
+    {
+      "name": "OptiqueSolColorStep",
+      "type": "List<Float32> [6]",
+      "prop_id": 1762,
+      "runtime_offset": "0x8C（begin +0x94, count +0x98）",
+      "group": "单位信息行色阶（OPTICS 地面光学）",
+      "meaning": "单位信息面板 OPTICS 行的颜色分档阈值。查找函数 0x135CBB0 返回第一个 ≥ v 的阈值下标；调用方 0x11EAEC7 直接使用该下标（0..5，无 +1）。",
+      "typical": "[40.0, 60.0, 80.0, 120.0, 170.0, 220.0]。与 TScannerConfigurationDescriptor.OpticalStrength 全库 78 个非空值的 6 个 distinct 精确相同：40×5、60×21、80×17、120×19、170×11、220×5。",
+      "edit_tip": "若想保持「每个光学档一种颜色」，这 6 个数正好是原版全部 OpticalStrength 值；插值行为是第一个 ≥ v，所以阈值之间会有归并。改上限/下限前先确认要改的是这个面板类还是 scanner 的 OpticalStrength 本身。"
+    },
+    {
+      "name": "OptiqueAirColorStep",
+      "type": "List<Float32> [6]",
+      "prop_id": 1763,
+      "runtime_offset": "0x9C（begin +0xA4, count +0xA8）",
+      "group": "单位信息行色阶（DETECAIR 对空探测）",
+      "meaning": "单位信息面板 DETECAIR（对空探测）行的颜色分档阈值。查找函数 0x135CB30 返回第一个 ≥ v 的下标；调用方 0x11EAF57（带跳转表 0x11EC050）与 0x11EB17A 使用它。",
+      "typical": "[20.0, 40.0, 80.0, 150.0, 300.0, 500.0]（F32 位 0000a041 00002042 0000a042 00001643 00009643 0000fa43）",
+      "edit_tip": "这 6 个数与 OpticalStrengthAltitude 的 12 个 distinct 值（10,20,40,80,120,150,160,170,250,300,450,900）不一一对应，来源量未定（可能另有公式/字段）。先实测 DETECAIR 行吃的是哪个统计量，再谈改阈值。"
+    },
+    {
+      "name": "MaxAccuracyRatio",
+      "type": "Float32",
+      "prop_id": 1764,
+      "runtime_offset": "0xDC",
+      "group": "精度显示归一化（未定位消费者）",
+      "meaning": "最大命中率比率 0.65。属性注册函数 0x135D0B0 用 offset 0xDC + 名字 0x1A2274C + float traits（0x544860，0x135D13A 的 push 0xDC）注册；在 5 个读单例指针的消费函数里没找到直接读取 [desc+0xDC] 的指令。推测用于命中率/精度条的颜色归一化（accuracy / MaxAccuracyRatio）或上限截断，未证。",
+      "typical": "0.6499999761581421（F32 位 3f262666）；唯一实例。",
+      "edit_tip": "写 0.65（0..1 的比例），不要写 65。若要做效果实验，设 0.1 / 1.0 观察单位信息中的 ACCURACY 行颜色/数值是否变化（URD-T6）；读取路径未定位，也可能是只能被反射读取的字段。"
+    },
+    {
+      "name": "OptiqueBoatColorStep",
+      "type": "List<Float32> [6]",
+      "prop_id": 1765,
+      "runtime_offset": "0xAC（begin +0xB4, count +0xB8）",
+      "group": "单位信息行色阶（OPTICSSEA 海上光学）",
+      "meaning": "单位信息面板 OPTICSSEA 行的颜色分档阈值。查找函数 0x135CB70 返回第一个 ≥ v 的下标；调用方 0x11EB0DD 直接使用。",
+      "typical": "[40.0, 60.0, 80.0, 120.0, 170.0, 220.0]。与 OptiqueSolColorStep 逐值相同——这是 NDF 里两份独立列表的原样，不是抄错。",
+      "edit_tip": "若想海/陆光学用不同色阶，必须分别改这两个列表；原版完全相同。"
+    },
+    {
+      "name": "TimeOverTargetColorStep",
+      "type": "List<Float32> [4]",
+      "prop_id": 1766,
+      "runtime_offset": "0xBC（begin +0xC4, count +0xC8）",
+      "group": "单位信息行色阶（TMOVETGT）",
+      "meaning": "单位信息面板 TMOVETGT（Time over target）行的颜色分档阈值。查找函数 0x135CCA0 返回第一个 ≥ v 的下标；调用方 0x11EBA07 再 +1/clamp 到 4。",
+      "typical": "[60.0, 70.0, 80.0, 90.0]（F32 位 00007042 00008c42 0000a042 0000b442）",
+      "edit_tip": "升序。单位/量纲未证（可能是飞机的时间量，秒或度）；改前先实测该行数值从何而来。"
+    },
+    {
+      "name": "RateOfTurnColorStep",
+      "type": "List<Float32> [4]",
+      "prop_id": 1767,
+      "runtime_offset": "0xCC（begin +0xD4, count +0xD8）",
+      "group": "单位信息行色阶（RATETURN）",
+      "meaning": "单位信息面板 RATETURN（转向速率）行的颜色分档阈值。查找函数 0x135CBF0 与其它不同：返回「第一个 v ≥ 阈值」的下标（按降序阈值工作，值越大下标越小 = 越好）；调用方 0x11EB536 再 +1/clamp 到 4。",
+      "typical": "[700.0, 400.0, 200.0, 100.0]（降序！F32 位 00002f44 0000c843 00004843 0000c842）",
+      "edit_tip": "唯一一个降序数组，别顺手 sort 成升序（会把高档/低档反转）。数值单位未证（可能不是简写 °/s）；改阈值前先弄清 RATETURN 的量。"
+    },
+    {
+      "name": "JaugeColorStepUnitInfo",
+      "type": "List<Float32> [3]",
+      "prop_id": 1768,
+      "runtime_offset": "0xE0（begin +0xE8, count +0xEC）",
+      "group": "量表色阶（UnitInfo gauge）",
+      "meaning": "单位信息量表（TJauge）的色阶阈值。TJauge 构造器 0x1176500 在 0x1176695 取 [0x204CF8C]，把本类 +0xE8（begin）/ +0xEC（count）的整个 float 向量拷入新 TJauge 的 +0x2A0（0x117669E..0x11766EA）。推测是 0..1 比例的三道分界，把量表分成 4 段颜色。",
+      "typical": "[0.30000001192092896, 0.5, 0.699999988079071]（F32 位 9a99993e 0000003f 3333333f）",
+      "edit_tip": "按 0..1 的小数写，不要写 30/50/70。与 TTypeUnitModuleDescriptor.UnitInfoJaugeType（UInt32，原值 1..5）配套：类型决定画哪种量表，本数组决定量表的颜色分界。"
+    },
+    {
+      "name": "JaugeColorStepScore",
+      "type": "List<Float32> [3]",
+      "prop_id": 1769,
+      "runtime_offset": "0xF0（begin +0xF8, count +0xFC）",
+      "group": "量表色阶（Score gauge）",
+      "meaning": "分数/得分量表的色阶阈值，与 JaugeColorStepUnitInfo 同型。0x1189959 处把本类 +0xF0 的列表包装指针传给 TJauge 的方法 0x117B370，后者把它的 float 向量拷到 TJauge 的 +0x2A0（对应 0x117B380..0x117B3CF）。",
+      "typical": "[0.4000000059604645, 0.6000000238418579, 0.800000011920929]（F32 位 cdcccc3e 9a99193f cdcc4c3f）",
+      "edit_tip": "按 0..1 小数写。与 JaugeColorStepUnitInfo 共用 TJauge 的同一个成员槽，但走不同入口；要单独改「分数表」颜色就改这一列。"
+    }
+  ],
+  "relations": {
+    "references": [
+      "0 条出向 ObjectReference：11 个属性全是 Float32 或 List<Float32>，无 ObjectReference / List<Map>/Map，无子对象。",
+      "无控制器名、无 _ShortDatabaseName、无 ClassNameForDebug。"
+    ],
+    "referenced_by": [
+      "0 条入向 ObjectReference：对 126,019 个对象的全部属性（含 List / MapList 的 key+value / Map）递归扫 ObjectReference，按目标 id 115160 或 class_id 323 扫都是 0。",
+      "没有 TModuleSelector / Modules / TActionCall 入边；不是模块。data/editor/project.json 0 命中。",
+      "实际引用是 EXE 侧按类型名的 TSingleton：TClass 元数据访问函数 0x135C820 登记工厂 0x135CDE0/类名/大小，工厂 new 后构造时把实例存入 [0x204CF8C]；5 个消费者函数直接读这个全局指针。这一层不进 NDF 的 ObjectReference 计数。"
+    ],
+    "in_t34": "不在：Unit_T34_85M #19914 的 295 对象闭包 0 命中（BFS 验证）；而且 0 OREF 入边意味着任何单位闭包都到不了它。",
+    "access_mechanism": "Eugen::Meta::TSingleton<TModernWarfareUnitRatioDescriptor>（RTTI 0x01FAAC60）+ 全局实例指针 [0x0204CF8C]；NDF 侧无引用路径，无 EXPR 导出名。",
+    "siblings": [
+      "TModernWarfareUnitDescriptorResource #113877（同批另一单例，UI 数值/索引色 evaluables）——同一 UI 主题，但两者之间 0 OREF，未发现直接引用。",
+      "TUIModernWarfareStrategicWorldLogicResources（EXE 里紧邻的另一个 TSingleton，类元数据访问 0x135C8D0）——不同类，无关。"
+    ]
+  },
+  "instance_stats": {
+    "class_id": 323,
+    "instances": 1,
+    "instance_ids": [
+      115160
+    ],
+    "object_offset": 17391311,
+    "declared_property_count": 11,
+    "filled_property_count": 11,
+    "prop_ids": [
+      1759,
+      1760,
+      1761,
+      1762,
+      1763,
+      1764,
+      1765,
+      1766,
+      1767,
+      1768,
+      1769
+    ],
+    "property_order": [
+      "StrengthColorStep",
+      "SizeColorStep",
+      "DiscretionColorStep",
+      "OptiqueSolColorStep",
+      "OptiqueAirColorStep",
+      "MaxAccuracyRatio",
+      "OptiqueBoatColorStep",
+      "TimeOverTargetColorStep",
+      "RateOfTurnColorStep",
+      "JaugeColorStepUnitInfo",
+      "JaugeColorStepScore"
+    ],
+    "type_counts": {
+      "List<Float32>": 10,
+      "Float32": 1
+    },
+    "list_lengths": {
+      "StrengthColorStep": 4,
+      "SizeColorStep": 5,
+      "DiscretionColorStep": 6,
+      "OptiqueSolColorStep": 6,
+      "OptiqueAirColorStep": 6,
+      "OptiqueBoatColorStep": 6,
+      "TimeOverTargetColorStep": 4,
+      "RateOfTurnColorStep": 4,
+      "JaugeColorStepUnitInfo": 3,
+      "JaugeColorStepScore": 3
+    },
+    "list_scalar_total": 47,
+    "top_level": true,
+    "expr_export": null,
+    "out_edges": 0,
+    "in_edges": 0,
+    "neighbors": {
+      "prev": "#115159 TWargameShowRoomLogicIATo3D",
+      "next": "#115161 TModernWarfareExperienceLevelDescriptor"
+    },
+    "editor_other_title": "现代战争单位比率描述符",
+    "editor_project_hits": 0,
+    "t34_closure": {
+      "objects": 295,
+      "hits": 0
+    }
+  },
+  "data_snapshot": {
+    "StrengthColorStep": [
+      1.0,
+      5.0,
+      10.0,
+      15.0
+    ],
+    "SizeColorStep": [
+      -0.10000000149011612,
+      -0.05000000074505806,
+      0.0,
+      0.05000000074505806,
+      0.10000000149011612
+    ],
+    "DiscretionColorStep": [
+      0.5,
+      1.0,
+      1.5,
+      2.0,
+      2.5,
+      3.0
+    ],
+    "OptiqueSolColorStep": [
+      40.0,
+      60.0,
+      80.0,
+      120.0,
+      170.0,
+      220.0
+    ],
+    "OptiqueAirColorStep": [
+      20.0,
+      40.0,
+      80.0,
+      150.0,
+      300.0,
+      500.0
+    ],
+    "MaxAccuracyRatio": 0.6499999761581421,
+    "OptiqueBoatColorStep": [
+      40.0,
+      60.0,
+      80.0,
+      120.0,
+      170.0,
+      220.0
+    ],
+    "TimeOverTargetColorStep": [
+      60.0,
+      70.0,
+      80.0,
+      90.0
+    ],
+    "RateOfTurnColorStep": [
+      700.0,
+      400.0,
+      200.0,
+      100.0
+    ],
+    "JaugeColorStepUnitInfo": [
+      0.30000001192092896,
+      0.5,
+      0.699999988079071
+    ],
+    "JaugeColorStepScore": [
+      0.4000000059604645,
+      0.6000000238418579,
+      0.800000011920929
+    ]
+  },
+  "float32_bits": {
+    "StrengthColorStep": [
+      "0000803f",
+      "0000a040",
+      "00002041",
+      "00007041"
+    ],
+    "SizeColorStep": [
+      "cdccccbd",
+      "cdcc4cbd",
+      "00000000",
+      "cdcc4c3d",
+      "cdcccc3d"
+    ],
+    "DiscretionColorStep": [
+      "0000003f",
+      "0000803f",
+      "0000c03f",
+      "00000040",
+      "00002040",
+      "00004040"
+    ],
+    "OptiqueSolColorStep": [
+      "00002042",
+      "00007042",
+      "0000a042",
+      "0000f042",
+      "00002a43",
+      "00005c43"
+    ],
+    "OptiqueAirColorStep": [
+      "0000a041",
+      "00002042",
+      "0000a042",
+      "00001643",
+      "00009643",
+      "0000fa43"
+    ],
+    "MaxAccuracyRatio": "3f262666",
+    "OptiqueBoatColorStep": [
+      "00002042",
+      "00007042",
+      "0000a042",
+      "0000f042",
+      "00002a43",
+      "00005c43"
+    ],
+    "TimeOverTargetColorStep": [
+      "00007042",
+      "00008c42",
+      "0000a042",
+      "0000b442"
+    ],
+    "RateOfTurnColorStep": [
+      "00002f44",
+      "0000c843",
+      "00004843",
+      "0000c842"
+    ],
+    "JaugeColorStepUnitInfo": [
+      "9a99993e",
+      "0000003f",
+      "3333333f"
+    ],
+    "JaugeColorStepScore": [
+      "cdcccc3e",
+      "9a99193f",
+      "cdcc4c3f"
+    ]
+  },
+  "lookup_algorithms": [
+    {
+      "field": "StrengthColorStep",
+      "lookup_va": "0x135CC70",
+      "rule": "返回第一个阈值 > v 的下标（若全部 ≤ v 则返回 count=4）。调用方（0x11EABE6）eax+1、负数归 0、>4 归 4。equivalently：色号 = clamp(count(threshold ≤ v)+1, 0, 4)。",
+      "observed_buckets": "v<1 → 1；1≤v<5 → 2；5≤v<10 → 3；v≥10 → 4（15 这档在 caller 的 clamp 下到不了）",
+      "caller": "0x11EABE1（单位信息行 STRENGTH；标签 HSTRENGTH/TSTRENGTH/STRENGTH 在 0x1A0FB4C/58/64）"
+    },
+    {
+      "field": "SizeColorStep",
+      "lookup_va": "0x135CC20",
+      "rule": "v≤t0→0；之后只在 v 精确等于 t1/t2/t3 时返回该下标；否则返回 count-1=4。ucomiss v,t + lahf/test ah,0x44 + jnp 的指令序列表明是中段『相等才命中』的判定。",
+      "observed_buckets": "离散 token 值的等值命中（非连续区间）；连续 v 几乎总落到 4",
+      "caller": "0x11EACB8（SIZE；HSIZE/TSIZE/SIZE 在 0x1A0FB84/8C/94）"
+    },
+    {
+      "field": "DiscretionColorStep",
+      "lookup_va": "0x135CAF0",
+      "rule": "第一个阈值 ≥ v 的下标（无则最后下标）。调用方用跳转表 0x11EC06C 映射 0..6 → [1,1,2,3,3,4,0]。",
+      "observed_buckets": "v<1→1；[1,1.5)→2；[1.5,2)→3；[2,2.5)→3；[2.5,3)→4；≥3→4（按跳表）",
+      "caller": "0x11EB789（DISCRET；HDISCRET/TDISCRET/DISCRET 在 0x1A0FCAC/B8/C4）"
+    },
+    {
+      "field": "OptiqueSolColorStep",
+      "lookup_va": "0x135CBB0",
+      "rule": "第一个阈值 ≥ v 的下标；直接作为颜色号（0..5）。",
+      "observed_buckets": "v≤40→0，40<v≤60→1，60<v≤80→2，80<v≤120→3，120<v≤170→4，170<v≤220→5，>220→5",
+      "caller": "0x11EAEC7 与 0x11EB040（OPTICS；HOPTICS/TOPTICS/OPTICS 在 0x1A0FB9C/A4/AC）"
+    },
+    {
+      "field": "OptiqueAirColorStep",
+      "lookup_va": "0x135CB30",
+      "rule": "第一个阈值 ≥ v 的下标；调用方有跳转表 0x11EC050（0..6 映射）。",
+      "observed_buckets": "阈值为升序 [20,40,80,150,300,500]；具体色号映射见 0x11EC050 跳表",
+      "caller": "0x11EAF57 与 0x11EB17A（DETECAIR；HDETECAIR/TDETECAIR/DETECAIR 在 0x1A0FBD8/E4/F0）"
+    },
+    {
+      "field": "OptiqueBoatColorStep",
+      "lookup_va": "0x135CB70",
+      "rule": "第一个阈值 ≥ v 的下标；直接使用（与 OptiqueSol 的查找函数不同地址、逻辑相同）。",
+      "observed_buckets": "同 OptiqueSol 列表",
+      "caller": "0x11EB0DD（OPTICSSEA；HOPTICSSEA/TOPTICSSEA/OPTICSSEA 在 0x1A0FBB4/C0/CC）"
+    },
+    {
+      "field": "TimeOverTargetColorStep",
+      "lookup_va": "0x135CCA0",
+      "rule": "第一个阈值 ≥ v 的下标；调用方 +1/clamp 到 4。",
+      "observed_buckets": "lookup 下标 0..3 再 +1：v≤60→1；60<v≤70→2；70<v≤80→3；v>80→4（>90 也落到 lookup 末档 3）",
+      "caller": "0x11EBA07（TMOVETGT；HTMOVETGT/TTMOVETGT/TMOVETGT 在 0x1A0FD1C/28/34）"
+    },
+    {
+      "field": "RateOfTurnColorStep",
+      "lookup_va": "0x135CBF0",
+      "rule": "第一个 v ≥ 阈值 的下标（阈值数组降序 [700,400,200,100]）；调用方 +1/clamp 到 4。",
+      "observed_buckets": "lookup 下标 0..3 再 +1：v≥700→1；400≤v<700→2；200≤v<400→3；100≤v<200→4；v<100→4（lookup 无命中时返回末档 3）",
+      "caller": "0x11EB536（RATETURN；HRATETURN/TRATETURN/RATETURN 在 0x1A0FC44/50/5C）"
+    },
+    {
+      "field": "JaugeColorStepUnitInfo / JaugeColorStepScore",
+      "lookup_va": "无查找函数——整体拷贝",
+      "rule": "TJauge 构造器 0x1176500（0x1176695 取单例、0x117669E 读 +0xE8/+0xEC、0x11766E8 写 this+0x2A0）拷 UnitInfo；0x11898C0 的函数在 0x1189959 把 +0xF0 作为参数传给 TJauge 方法 0x117B370（0x117B380 读 +8/+0xC、0x117B3CC 写 count），拷 Score。取值/比较发生在 TJauge 其它方法（未在本次静态分析中闭环）。",
+      "observed_buckets": "三条阈值 → 四段颜色（0..1 比例）",
+      "caller": "TJauge@UIWargame2Cockpit@Wargame@Eugen（RTTI COL 0x1C1E32C）"
+    }
+  ],
+  "consumer_sites": {
+    "singleton_instance_pointer": "0x0204CF8C",
+    "global_pointer_raw_xref_count_in_text": 10,
+    "consumer_xrefs": [
+      {
+        "va": "0xC2C61B",
+        "function": "0xC2C3C0 的方法（单位统计/评价值回调）",
+        "reads": [
+          "desc+0x1C 表",
+          "desc+0x54/+0x58 运行期 min/max 缓存（写）",
+          "desc+0x100/+0x104 运行期 min/max 缓存（写）"
+        ],
+        "note": "不调用 8 个颜色查找函数；它把本类当共享缓存对象，在计算单位%时更新两组 min/max。"
+      },
+      {
+        "va": "0x1176695",
+        "function": "TJauge::TJauge (0x1176500)",
+        "reads": [
+          "JaugeColorStepUnitInfo: +0xE8 begin / +0xEC count"
+        ],
+        "note": "拷入 this+0x2A0。此 TU 的 vtable/RTTI 已解码：TJauge@UIWargame2Cockpit@Wargame@Eugen。"
+      },
+      {
+        "va": "0x1189959",
+        "function": "0x11898C0 的函数（把 TJauge 配置起来）",
+        "reads": [
+          "JaugeColorStepScore: 传入 +0xF0 包装指针"
+        ],
+        "note": "调 TJauge 方法 0x117B370，拷贝 +0xF8 begin / +0xFC count 到 TJauge+0x2A0。"
+      },
+      {
+        "va": "0x11EAB6F",
+        "function": "0x11EAA66 起（单位信息行构造器 / UI 行布局）",
+        "reads": [
+          "通过 8 个 lookup 方法读 8 个 ColorStep 字段"
+        ],
+        "note": "标签 STRENGTH/SIZE/OPTICS/OPTICSSEA/DETECAIR/RATETURN/TMOVETGT/DISCRET；也出现 ACCURACY/TRAINING/BOATCIWS/SPEEDON 行（ACCURACY 用的是另一条 evaluable 值×100，不读 MaxAccuracyRatio）。"
+      },
+      {
+        "va": "0x11EC3FD",
+        "function": "0x11EC3BE 的代码路径（单位统计/评价值）",
+        "reads": [
+          "desc+0x1C",
+          "desc+0x54/+0x58",
+          "desc+0x100/+0x104"
+        ],
+        "note": "与 0xC2C61B 同一组缓存字段的读取侧；也扫 desc+0x1C 的 map（+0x24/+0x2c/+0x34/+0x3c/+0x44/+0x4c 等基类属性表）。"
+      }
+    ],
+    "non_consumer_pointers": [
+      "0x135BA5E 构造器写 [0x204CF8C] = this",
+      "0x135C07A / 0x135C09B：析构/清理路径：取 [0x204CF8C]，push eax+0xC 调 0x514C30，然后 mov [0x204CF8C],0（把全局指针清零）",
+      "0x135C45C / 0x135C47D：另一条析构/清理路径，同样把 [0x204CF8C] 清零"
+    ],
+    "lookup_call_sites": [
+      {
+        "va": "0x11EABE1",
+        "lookup": "0x135CC70",
+        "field": "StrengthColorStep"
+      },
+      {
+        "va": "0x11EACB8",
+        "lookup": "0x135CC20",
+        "field": "SizeColorStep"
+      },
+      {
+        "va": "0x11EAEC7",
+        "lookup": "0x135CBB0",
+        "field": "OptiqueSolColorStep"
+      },
+      {
+        "va": "0x11EB040",
+        "lookup": "0x135CBB0",
+        "field": "OptiqueSolColorStep"
+      },
+      {
+        "va": "0x11EAF57",
+        "lookup": "0x135CB30",
+        "field": "OptiqueAirColorStep"
+      },
+      {
+        "va": "0x11EB17A",
+        "lookup": "0x135CB30",
+        "field": "OptiqueAirColorStep"
+      },
+      {
+        "va": "0x11EB0DD",
+        "lookup": "0x135CB70",
+        "field": "OptiqueBoatColorStep"
+      },
+      {
+        "va": "0x11EB536",
+        "lookup": "0x135CBF0",
+        "field": "RateOfTurnColorStep"
+      },
+      {
+        "va": "0x11EB789",
+        "lookup": "0x135CAF0",
+        "field": "DiscretionColorStep"
+      },
+      {
+        "va": "0x11EBA07",
+        "lookup": "0x135CCA0",
+        "field": "TimeOverTargetColorStep"
+      }
+    ],
+    "ui_label_strings": {
+      "STRENGTH": [
+        "0x1A0FB4C HSTRENGTH",
+        "0x1A0FB58 TSTRENGTH",
+        "0x1A0FB64 STRENGTH"
+      ],
+      "SIZE": [
+        "0x1A0FB84 HSIZE",
+        "0x1A0FB8C TSIZE",
+        "0x1A0FB94 SIZE"
+      ],
+      "OPTICS": [
+        "0x1A0FB9C HOPTICS",
+        "0x1A0FBA4 TOPTICS",
+        "0x1A0FBAC OPTICS"
+      ],
+      "OPTICSSEA": [
+        "0x1A0FBB4 HOPTICSSEA",
+        "0x1A0FBC0 TOPTICSSEA",
+        "0x1A0FBCC OPTICSSEA"
+      ],
+      "DETECAIR": [
+        "0x1A0FBD8 HDETECAIR",
+        "0x1A0FBE4 TDETECAIR",
+        "0x1A0FBF0 DETECAIR"
+      ],
+      "RATETURN": [
+        "0x1A0FC44 HRATETURN",
+        "0x1A0FC50 TRATETURN",
+        "0x1A0FC5C RATETURN"
+      ],
+      "TMOVETGT": [
+        "0x1A0FD1C HTMOVETGT",
+        "0x1A0FD28 TTMOVETGT",
+        "0x1A0FD34 TMOVETGT"
+      ],
+      "DISCRET": [
+        "0x1A0FCAC HDISCRET",
+        "0x1A0FCB8 TDISCRET",
+        "0x1A0FCC4 DISCRET"
+      ],
+      "other rows": [
+        "HBOATCIWS/TBOATCIWS/BOATCIWS 0x1A0FC68/74/80",
+        "HSPEEDON/TSPEEDON/SPEEDON 0x1A0FC8C/98/A4",
+        "HTRAINING/TRAINING 0x1A0FC2C/38",
+        "ACCURACY 0x1A0FA8C"
+      ]
+    }
+  },
+  "runtime_hidden_fields": [
+    {
+      "offset": "0x54",
+      "kind": "float",
+      "init": "-1.0f (0xBF800000)",
+      "observed_use": "在 0xC2C8D2..0xC2C911 里按 min 累积：xmm0=[obj+0x9C]；当 [obj+0xF1]==0 且 [obj+0xEC]!=4 时更新。0x11ECA52 处被读取并与 0x58 一起参与运算。不在 NDF 属性表。",
+      "confidence": "高：来自反汇编"
+    },
+    {
+      "offset": "0x58",
+      "kind": "float",
+      "init": "-1.0f",
+      "observed_use": "与 0x54 成对的 max 缓存（同一个更新块）。",
+      "confidence": "高：来自反汇编"
+    },
+    {
+      "offset": "0x100",
+      "kind": "float",
+      "init": "-1.0f",
+      "observed_use": "在 0xC2CA1B..0xC2CA8D 里更新：eax=[obj+0xE8]，落在 0x22..0x40 时 xmm0=(eax-0x22)*[obj+0xAC]，与 0x104 一起取 min/max。0x11ECF54 处读取。",
+      "confidence": "高：来自反汇编"
+    },
+    {
+      "offset": "0x104",
+      "kind": "float",
+      "init": "-1.0f",
+      "observed_use": "与 0x100 成对的 max 缓存。",
+      "confidence": "高：来自反汇编"
+    }
+  ],
+  "exe_evidence": {
+    "file": "D:\\Program Files\\Epic Games\\WargameRedDragon\\WarGame3.exe",
+    "file_size": 30103040,
+    "sha256": "fe70e785b8961a4f579f49111d3f319863ace0170395471c984591b50482ecde",
+    "image_base": "0x400000",
+    "rtti": {
+      "class": "archive/shelved/reverse_engineering/re_rtti.txt:14074 01FAAC24 .?AVTModernWarfareUnitRatioDescriptor@Eugen@@（Eugen 命名空间，不是 IA）",
+      "singleton": "re_rtti.txt:14075 01FAAC60 .?AV?$TSingleton@VTModernWarfareUnitRatioDescriptor@Eugen@@$0A@@Meta@Eugen@@",
+      "vtable": "0x01A22698（对象 [0]=它）；COL 0x01C44F18；type descriptor 0x01FAAC1C；class hierarchy 0x01C44F2C",
+      "class_hierarchy": "TModernWarfareUnitRatioDescriptor → TBaseClass@RTTI → TAbstractBaseClass → TWeakAndRefCountableWithVirtualDestructor → TWeakAndRefCountable → TSafeCountable → TClassWithVirtualDestructor；另有 TSingleton<…> → TSingletonBase（CH.numBaseClasses=9，条目数组在 0x1C44F3C）",
+      "note": "RTTI 名字在 file offset 0x1BAA024，VA 0x1FAAC24；单独字符串搜索 TModernWarfareUnitRatioDescriptor 得 3 处（file 0x1621AC8/0x1BAA028/0x1BAA080）。"
+    },
+    "class_registration": {
+      "function": "0x135C820（TClass 元数据访问器：首次调用时 new(0xAC) TClass 并登记工厂/类名/大小；不是实例 getter）",
+      "string": "0x1A226C8 (VA) = 'TModernWarfareUnitRatioDescriptor'；0x135C886 处 push",
+      "factory": "0x135CDE0：new(0x108)（0x135CE09 push 0x108; 0x135CE0E call 0x556F90）→ 构造器 0x135BA00",
+      "constructor": "0x135BA00；0x135BA5E mov [0x204CF8C], edi（实例指针）",
+      "object_size": "0x108 (264 B)",
+      "registration_helper": "0x54F140（参数：class 对象、工厂 0x135CDE0、类名、大小 0x108、0）；该 TClass 元数据对象指针存放在 [0x20612A4]（类元数据访问函数 0x135C820 会读它）"
+    },
+    "property_registration": {
+      "function": "0x135D0B0（VA；对每个属性 push offset, 0, name-va；list: ctor 0x545060，float: ctor 0x544860；再 call 0x5658A0 登记）",
+      "note": "注册顺序（与属性 id 顺序不同！）：offset 0x5C Strength、0x6C Size、0x7C Discretion、0x8C OptiqueSol、0x9C OptiqueAir、0xDC MaxAccuracyRatio、0xAC OptiqueBoat、0xBC TimeOverTarget、0xCC RateOfTurn、0xE0 JaugeUnitInfo、0xF0 JaugeScore。NDF 的 PROP 顺序（1759..1769）按 offset 升序把 MaxAccuracyRatio 放在 1764。",
+      "rows": [
+        {
+          "offset": "0x5C",
+          "name": "StrengthColorStep",
+          "name_va": "0x1A226EC",
+          "trait_ctor": "0x545060",
+          "kind": "list"
+        },
+        {
+          "offset": "0x6C",
+          "name": "SizeColorStep",
+          "name_va": "0x1A22700",
+          "trait_ctor": "0x545060",
+          "kind": "list"
+        },
+        {
+          "offset": "0x7C",
+          "name": "DiscretionColorStep",
+          "name_va": "0x1A22710",
+          "trait_ctor": "0x545060",
+          "kind": "list"
+        },
+        {
+          "offset": "0x8C",
+          "name": "OptiqueSolColorStep",
+          "name_va": "0x1A22724",
+          "trait_ctor": "0x545060",
+          "kind": "list"
+        },
+        {
+          "offset": "0x9C",
+          "name": "OptiqueAirColorStep",
+          "name_va": "0x1A22738",
+          "trait_ctor": "0x545060",
+          "kind": "list"
+        },
+        {
+          "offset": "0xDC",
+          "name": "MaxAccuracyRatio",
+          "name_va": "0x1A2274C",
+          "trait_ctor": "0x544860",
+          "kind": "float"
+        },
+        {
+          "offset": "0xAC",
+          "name": "OptiqueBoatColorStep",
+          "name_va": "0x1A22760",
+          "trait_ctor": "0x545060",
+          "kind": "list"
+        },
+        {
+          "offset": "0xBC",
+          "name": "TimeOverTargetColorStep",
+          "name_va": "0x1A22778",
+          "trait_ctor": "0x545060",
+          "kind": "list"
+        },
+        {
+          "offset": "0xCC",
+          "name": "RateOfTurnColorStep",
+          "name_va": "0x1A22790",
+          "trait_ctor": "0x545060",
+          "kind": "list"
+        },
+        {
+          "offset": "0xE0",
+          "name": "JaugeColorStepUnitInfo",
+          "name_va": "0x1A227A4",
+          "trait_ctor": "0x545060",
+          "kind": "list"
+        },
+        {
+          "offset": "0xF0",
+          "name": "JaugeColorStepScore",
+          "name_va": "0x1A227BC",
+          "trait_ctor": "0x545060",
+          "kind": "list"
+        }
+      ],
+      "list_memory_layout": "list 字段占 0x10 B：offset+0x0 / +0x4 是包装器的前置成员（构造器清 +0x0，+0x4 不动），+0x8 = begin 指针、+0xC = count。例：Strength 的 begin 在 +0x64、count 在 +0x68；JaugeColorStepUnitInfo begin +0xE8 / count +0xEC。列表数据是 float32。"
+    },
+    "lookup_methods": [
+      {
+        "va": "0x135CAF0",
+        "field": "DiscretionColorStep",
+        "op": "first t >= v; else len-1"
+      },
+      {
+        "va": "0x135CB30",
+        "field": "OptiqueAirColorStep",
+        "op": "first t >= v; else len-1"
+      },
+      {
+        "va": "0x135CB70",
+        "field": "OptiqueBoatColorStep",
+        "op": "first t >= v; else len-1"
+      },
+      {
+        "va": "0x135CBB0",
+        "field": "OptiqueSolColorStep",
+        "op": "first t >= v; else len-1"
+      },
+      {
+        "va": "0x135CBF0",
+        "field": "RateOfTurnColorStep",
+        "op": "first v >= t (descending thresholds); else len-1"
+      },
+      {
+        "va": "0x135CC20",
+        "field": "SizeColorStep",
+        "op": "v<=t0 ? 0 : (v==t[i] ? i : len-1)"
+      },
+      {
+        "va": "0x135CC70",
+        "field": "StrengthColorStep",
+        "op": "count(t <= v) (0..len); caller +1/clamp"
+      },
+      {
+        "va": "0x135CCA0",
+        "field": "TimeOverTargetColorStep",
+        "op": "first t >= v; else len-1"
+      }
+    ],
+    "other_class_methods": [
+      "0x135CCE0：读成员 +4 并查 app 状态（与阈值无关）",
+      "0x135CD20 / 0x135CD50：固定大小 0xC8 条目的查找/工厂（与阈值无关，类内辅助）"
+    ]
+  },
+  "cross_checks": {
+    "OptiqueSolColorStep_vs_OpticalStrength": "精确一致：OptiqueSolColorStep 的 6 个值 = TScannerConfigurationDescriptor.OpticalStrength 的 6 个 distinct 值（40,60,80,120,170,220）；78 个非空值频次 5/21/17/19/11/5。这强烈支持 OptiqueSol 就是按 OPTICS 显示档位画色。",
+    "OptiqueBoatColorStep": "与 OptiqueSol 同列表（原版就是这样，不是复制错）。可能海上光学面板直接复用同样 6 档。",
+    "OptiqueAirColorStep": "不等于 OpticalStrengthAltitude 的 12 个 distinct 值（10,20,40,80,120,150,160,170,250,300,450,900）；阈值 [20,40,80,150,300,500] 只是其子集值域。来源量未定。",
+    "StrengthColorStep": "阈值 [1,5,10,15] 与步兵班 NbSoldatInGroupeCombat 的 4 档（2/5/10/15）以及 MaxDamages 的常见值（1/2/5/10/15）接近，但未证明喂给 0x135CC70 的 v 是兵员数、HP 还是别的合成量；该 v 来自 [obj+0xB8] 的 getter（0xB9FFF0）。",
+    "MaxAccuracyRatio": "0.65 未与任何 candidate 字段/常量对上（ACCURACY 行用 x*100 显示，未读此字段）；只有属性注册。"
+  },
+  "historical_layers": {
+    "files_scanned": 11,
+    "all_values_identical": true,
+    "per_layer": [
+      {
+        "file": "_ndfL_48574.orig",
+        "instance": 104567
+      },
+      {
+        "file": "_ndfL_49125.orig",
+        "instance": 104567
+      },
+      {
+        "file": "_ndfL_49964.orig",
+        "instance": 104567
+      },
+      {
+        "file": "_ndfL_58710.orig",
+        "instance": 109639
+      },
+      {
+        "file": "_ndfL_59095.orig",
+        "instance": 109840
+      },
+      {
+        "file": "_ndfL_59638.orig",
+        "instance": 109842
+      },
+      {
+        "file": "_ndfL_68335.orig",
+        "instance": 109842
+      },
+      {
+        "file": "_ndfL_72352.orig",
+        "instance": 109842
+      },
+      {
+        "file": "_ndfL_116084.orig",
+        "instance": 109842
+      },
+      {
+        "file": "_ndfL_130278.orig",
+        "instance": 115160
+      },
+      {
+        "file": "_ndfL_131544.orig",
+        "instance": 115160
+      }
+    ],
+    "note": "11/11 层都能解析出 TModernWarfareUnitRatioDescriptor，均 1 实例；对象 id 随构建变（104567 → … → 115160），但 11 个字段逐值（含 float32 位）完全相同。最新 130278/131544 的对象 id = 115160，与 everything.ndfbin 一致。"
+  },
+  "vfs_scan": {
+    "ndfbin_files_parsed": 12093,
+    "errors": 0,
+    "classes_with_target": [
+      "pc\\ndf\\patchable\\gfx\\everything.ndfbin"
+    ],
+    "note": "用 core.game_data.GameData() 读全 VFS 的 12,093 个 .ndfbin，逐个 ndf.Ndf 解析：只有 everything.ndfbin 的 classes 含 TModernWarfareUnitRatioDescriptor，且只有 1 个实例 #115160。"
+  },
+  "pitfalls": [
+    "不是模块：/unit 的 Modules、controller、link 均不适用；不要试图往任何单位挂它。它以 TSingleton 形式由类注册表加载，0 条 NDF ObjectReference。",
+    "全局单例：全库只有 #115160 一个实例，编辑它会影响所有单位的单位信息面板同名字段的颜色；没有第二条同类对象可供 clone 隔离。",
+    "只变颜色，不变数值：字段名 *ColorStep 是阈值，不改变面板显示的数字、实际命中率、光学或强度。要改数值去 TScannerConfigurationDescriptor.OpticalStrength / TModernWarfareDamageModuleDescriptor 等。",
+    "数组是 List<Float32>，写成 JSON 数字即可；不要写整数位掩码/枚举，也不要写 65 当作 0.65。",
+    "阈值方向：仅 RateOfTurnColorStep 是降序 [700,400,200,100]；其余原版升序。查找函数有 first>=v、count<=v、以及 Strength 的 +1/clamp，乱序会得到反色或落到末档。",
+    "StrengthColorStep 的 15 在现有调用方（0x11EABE1，+1 后 clamp 到 4）永远到不了；当前 buckets 是 <1→1、<5→2、<10→3、≥10→4。要改最高档边界改 10。",
+    "不要随意改 List 长度：Discretion 的调用方 switch 只处理 0..6（6 阈值正好 6 档），Optique 三个直接拿 0..5 下标。原版 3/4/5/6 项；除正常列能容忍的范围外未实测。",
+    "SizeColorStep 的查找不是连续区间映射而是『相等才命中，否则末档』（0x135CC20 的 ucomiss/lahf/test/jnp）；按连续阈值直觉去调可能没效果。",
+    "JaugeColorStepUnitInfo / JaugeColorStepScore 是 0..1 比例（不是 0..100）；它们被拷进 TJauge+0x2A0，与 TTypeUnitModuleDescriptor.UnitInfoJaugeType（UInt32 1..5）配套，但具体哪种 JaugeType 用哪套阈值未证。",
+    "拼写是法语 Optique（OptiqueSolColorStep / OptiqueAirColorStep / OptiqueBoatColorStep），不是 OpticalStrengthColorStep；按 Optical 搜不到。",
+    "不要清空 List（count=0）：查找函数会返回 count-1=-1，调用方 +1 后得到 0（或可能越界读取，未测）。改前备份整个对象。",
+    "0x54/0x58 与 0x100/0x104 四个 float 是运行时 min/max 缓存（构造器置 -1.0），不是 NDF 属性，表编辑器改不到；每次运行由单位扫描重新填。",
+    "无 EXPR 导出名、无 _ShortDatabaseName；不要按名字路径找它。工具里只能从类名/对象 id 115160 找。",
+    "本次只做只读复核（NDF + EXE）；未启动游戏。所有 tests 均 not_run，运行时效果待 lead 实测。"
+  ],
+  "evidence": [
+    "schema_reference.json → TModernWarfareUnitRatioDescriptor：objects=1，11 个 props 全 used=1/total=1（fill=1.0）。逐值/逐类型与回库重算一致。",
+    "data/ndf/everything.ndfbin：126,019 对象 / 375 类 / 30,258 top-level / 1,996 属性 / 16,219 TRAN。TModernWarfareUnitRatioDescriptor class_id=323、实例 id=115160（#115160 的 class_id=323；top=True；对象起点 offset 17391311，解压后 OBJE 偏移）。",
+    "PROP 1759..1769 依次为 StrengthColorStep, SizeColorStep, DiscretionColorStep, OptiqueSolColorStep, OptiqueAirColorStep, MaxAccuracyRatio, OptiqueBoatColorStep, TimeOverTargetColorStep, RateOfTurnColorStep, JaugeColorStepUnitInfo, JaugeColorStepScore。类型计数：List×10（子项均为 Float32）+ Float32×1；47 个 float 标量。",
+    "引用/导出：全 126,019 对象递归扫 OREF/List/MapList/Map，指向 #115160 的为 0；#115160 发出的也为 0；按 class_id 323 也是 0。EXPR 树 15,874 条路径（无重复）里没有 115160（top-not-exported=14,384）。TOP0 中 top=True。",
+    "相邻：#115159 TWargameShowRoomLogicIATo3D，后 #115161/#115162 TModernWarfareExperienceLevelDescriptor（#115161 的 PROP 从 1770 起）。",
+    "T-34：Unit_T34_85M #19914 的 BFS 闭包 295 个对象，不含 115160；data/editor/project.json 中 TModernWarfareUnitRatioDescriptor 0 命中。",
+    "11 个历史层（data/orig/_ndfL_*.orig，经 core.edat.EdatContainer 取 everything.ndfbin）：都只有本类 1 实例（对象 id 从 104567…109842 到 115160）；11 字段逐值完全相同。当前 130278/131544 的实例 id=115160。",
+    "VFS 全扫：用 core.game_data.GameData() 读全部 12,093 个 .ndfbin（0 失败）并 ndf.Ndf 解析，只有 pc\\ndf\\patchable\\gfx\\everything.ndfbin 含本类，且仅 1 实例 #115160。",
+    "EXE：WarGame3.exe 30,103,040 B，sha256 fe70e785…82ecde，image base 0x400000。re_rtti.txt L14074-14075 有 TModernWarfareUnitRatioDescriptor@Eugen 与 TSingleton。vtable 0x1A22698，COL 0x1C44F18。",
+    "EXE 类注册：类名字符串 VA 0x1A226C8；TClass 元数据访问 0x135C820；factory 0x135CDE0（new 0x108）；ctor 0x135BA00；全局实例指针 [0x204CF8C]（ctor 0x135BA5E 写入）。全 .text 原始扫描 0x204CF8C 出现 10 次（5 个消费 + 1 个构造器写入 + 2 组各 2 处的析构清零）。",
+    "EXE 属性注册 0x135D0B0：按 (offset,0,name) 注册 11 字段；列表走 0x545060，MaxAccuracyRatio 走 0x544860；字段偏移见 exe_evidence.property_registration。对象大小 0x108，构造器初始化列表包装和 4 个 -1.0f（0x54/0x58/0x100/0x104）。",
+    "EXE 颜色查找函数 8 个：0x135CAF0 Discretion、0x135CB30 Air、0x135CB70 Boat、0x135CBB0 Sol、0x135CBF0 RateOfTurn、0x135CC20 Size、0x135CC70 Strength、0x135CCA0 TimeOverTarget；调用点全在 0x11EA...–0x11EB... 的单位信息行构造器里；各字段的 UI 标签逐个对上（STRENGTH/SIZE/OPTICS/OPTICSSEA/DETECAIR/RATETURN/TMOVETGT/DISCRET）。",
+    "EXE Jauge 消费：TJauge@UIWargame2Cockpit@Wargame@Eugen 的 ctor 0x1176500 在 0x1176695 读 [0x204CF8C]，0x117669E 读 +0xE8/+0xEC，拷到本对象 +0x2A0；0x1189959 把 +0xF0 传给 TJauge 方法 0x117B370（0x117B380 用 +8/+0xC）。TJauge 的 RTTI/COL 解码为 TJauge@UIWargame2Cockpit@Wargame@Eugen。",
+    "EXE 额外缓存：0x54/0x58 在 0xC2C8D2..0xC2C911 被 min/max 更新（x=[obj+0x9C]，条件 [obj+0xF1]==0 且 [obj+0xEC]!=4）；0x100/0x104 在 0xC2CA1B..0xC2CA8D 更新（x=(eax-0x22)*[obj+0xAC]，eax=[obj+0xE8]∈0x22..0x40）。两处均在 0x11EC… 的路径读取。构造器初值 -1.0（0xBF800000）。",
+    "交叉校验：OptiqueSolColorStep 6 值与 TScannerConfigurationDescriptor.OpticalStrength 的 6 个 distinct 值逐个相同（40×5, 60×21, 80×17, 120×19, 170×11, 220×5，78 个非空）；OptiqueBoat 同一列表；OptiqueAir 不与 OpticalStrengthAltitude 的 12 个 distinct 对齐。",
+    "严格反汇编：8 个 lookup 的语义；Strength 调用方 +1/clamp 4；Discretion 跳转表 0x11EC06C → [1,1,2,3,3,4,0]；Size 的相等判定；RateOfTurn 的降序语义。",
+    "全库仅本类有这些属性名（StrengthColorStep…JaugeColorStepScore 各只出现一次）；没有同名兄弟（统计所有 1,996 个属性名）。"
+  ],
+  "sources": [
+    "docs/modules/DEEP_PLAN.md §2（深度档案规格）、§3（子 Agent 规则）",
+    "docs/modules/DEEP_ERRATA.md E-001/E-004：0x09+0xAAAAAAAA 是 IMPR import；本类 11 属性无 TransTableReference / import，不受此勘误影响",
+    "data/reports/schema_reference.json → TModernWarfareUnitRatioDescriptor（objects=1, 11 props, 全 fill=1.0）",
+    "data/ndf/everything.ndfbin（class_id 323 / #115160；126,019 对象 / 375 类 / 30,258 top-level）与 archive/builds/pre-restore/everything_live.ndfbin（同 1 实例 #115160，同值）",
+    "data/orig/_ndfL_*.orig 共 11 个历史层（经 core/edat.py 读 NDF_Win 容器里的 pc\\ndf\\patchable\\gfx\\everything.ndfbin）：11 层同值",
+    "docs/UNIT_SCHEMA.md L610 附近（TModernWarfareUnitRatioDescriptor 1 实例/11 属性；others 类清单）；docs/modules/DEEP_COVERAGE.md L318",
+    "archive/shelved/reverse_engineering/re_rtti.txt L14074–14075（.?AVTModernWarfareUnitRatioDescriptor@Eugen@@；TSingleton<…>）",
+    "WarGame3.exe（D:\\Program Files\\Epic Games\\WargameRedDragon\\WarGame3.exe，30,103,040 B，sha256 fe70e785…82ecde）：只读字符串扫描 + capstone 反汇编（archive/shelved/tools_legacy/re_pe.py）；本档引用的 VA 全部按 image base 0x400000。",
+    "archive/research/rd_mod-src/development/docs/DATA_MODEL.md L325（只提到 FiringUnitRatio 等 Infantry 概率抽象，不是本类）；L274 同类；查 'UnitRatio' 全文只命中这两个 FiringUnitRatio 语境。",
+    "archive/research/WGRD-Mod-Toolkit-src/Mod-SDK-Public/src/content/docs/parameters/*.md（units/visuals/weapons/mounts-loadouts/values-and-ownership）查过：ColorStep / MaxAccuracyRatio / UnitRatioDescriptor 0 命中。",
+    "archive/shelved/reverse_engineering/re_hits.txt、re_xrefs.pkl（按 VA 查属性名/类名 xref 用）；class-name xref 只有注册点，属性名 xref 只有各自注册 push。",
+    "docs/modules/05-identity-logic.md、docs/modules/00-overview.md、docs/NDF_DATA_GRAMMAR.md、docs/UNIT_AUTHORING_GUIDE.md（读了口径/单位换算；无本类专门说明）",
+    "web_search 2026-12-22：'TModernWarfareUnitRatioDescriptor'、'MaxAccuracyRatio ColorStep Wargame'、'JaugeColorStepScore OR JaugeColorStepUnitInfo'、'WARNO UnitRatio ColorStep' → 无相关命中（返回的是无关游戏/文档）。WARNO Data Dictionary 也没有这些字段名（仅类比）。",
+    "本档只读重算：core/ndf.py 载入 everything.ndfbin（126,019 对象）；EXE 用 archive/shelved/tools_legacy/re_pe.py + capstone；工具脚本在 %TEMP%\\u*.py（未入仓库）。未启动游戏、未改 NDF/EXE。"
+  ],
+  "tests": [
+    {
+      "id": "URD-T1",
+      "status": "not_run",
+      "what": "备份 everything.ndfbin；只改 #115160.StrengthColorStep 为 [100, 200, 300, 400]（同时观察原值 [1,5,10,15]）。进入游戏查看一个步兵（如 Unit_CHI_85_Riflemen，Strength 约 10）和一个坦克的单位信息面板 STRENGTH 行的颜色。",
+      "result": "未执行。预期：同一数值的两个变体颜色不同，且所有单位一起变（单例全局）。用来证明该字段确实是 STRENGTH 颜色阈值。"
+    },
+    {
+      "id": "URD-T2",
+      "status": "not_run",
+      "what": "只改 StrengthColorStep：[0,0,0,0] 与 [1000000,1000000,1000000,1000000] 两变体，其余不动；看 STRENGTH 行颜色是否到两端；另把最后一个 15 改成 3（不改 10），看是否无变化。",
+      "result": "未执行。预期：按静态语义，≥10 已到最高档，改 15 应无效果；若要改最高档边界应改 10。回答 +1/clamp 语义是否正确。"
+    },
+    {
+      "id": "URD-T3",
+      "status": "not_run",
+      "what": "只改 SizeColorStep 为 [−1,−0.5,0,0.5,1] / 全 0；看 SIZE 行颜色是否随连续值平滑变化，还是只有离散相等才命中（静态函数 0x135CC20 的等值判定）。",
+      "result": "未执行。预期：若为等值语义，改阈值基本无连续效果；若实际有平滑映射，则说明我反汇编读 flag 有误。回答 SIZE 的值域/来源（可能是量化 token）。"
+    },
+    {
+      "id": "URD-T4",
+      "status": "not_run",
+      "what": "只改 DiscretionColorStep：升序 [0.5..3] → 降序 [3,2.5,2,1.5,1,0.5]；观察 DISCRET 行颜色是否反转/变异常；另设 6 个 1.0 看是否饱和。",
+      "result": "未执行。预期：按 0x135CAF0 的 first>=v 语义，降序会得到不同（往往全部中档/末档）的结果。回答阈值顺序是否必须升序。"
+    },
+    {
+      "id": "URD-T5",
+      "status": "not_run",
+      "what": "改 OptiqueSolColorStep 为 [0,0,0,0,0,0] 与 [10000,...]；选一个 OpticalStrength=220 的 scanner 单位、一个 40 的，看 OPTICS 行颜色；再改 OptiqueBoat / OptiqueAir 看 OPTICSSEA / DETECAIR 是否独立响应。",
+      "result": "未执行。预期：OPTICS 颜色分别到最差/最好档；三者互不影响。回答 OptiqueAir 的输入量（是否 OpticalStrengthAltitude）与阈值单位。"
+    },
+    {
+      "id": "URD-T6",
+      "status": "not_run",
+      "what": "确认在表编辑器 others 里打开 TModernWarfareUnitRatioDescriptor 行 #115160；把 JaugeColorStepUnitInfo 改为 [0.1,0.2,0.3]、JaugeColorStepScore 改为 [0.1,0.5,0.9]；选带单位信息量表/分数表的界面观察段色；另试 MaxAccuracyRatio 0.65→0.1/1.0 看 ACCURACY 行。",
+      "result": "未执行。预期：两个 Jauge 数组分别改变不同量表的段色；MaxAccuracyRatio 若被反射读取，会在精度条上体现，否则无效。回答 MaxAccuracyRatio 的消费者和 Jauge 的比例来源。"
+    },
+    {
+      "id": "URD-T7",
+      "status": "not_run",
+      "what": "边界/健壮性（在副本上）：A 把 StrengthColorStep 清空 []；B 写成 [1,2]；C 把 DiscretionColorStep 写 8 项；D 写负数/NaN；重启看是否崩溃或控制台报错。",
+      "result": "未执行。预期：count=0 时 lookup 返回 -1；caller+1→0 或越界。不要在正式存档上做。回答 List 长度/排序的约束。"
+    },
+    {
+      "id": "URD-T8",
+      "status": "not_run",
+      "what": "在同一单位同一截图里，记录 STRENGTH/SIZE/OPTICS/… 的数字文本与颜色；改阈值后对比数字是否不变。",
+      "result": "未执行。预期：数字不变、仅颜色（色号）改变。验证『只影响显示颜色，不参与 gameplay』。"
+    }
+  ],
+  "open_questions": [
+    "MaxAccuracyRatio (0.65) 的运行时消费者是谁？静态只找到属性注册（offset 0xDC，float traits），5 个单例读取点都没有直接读它；可能是反射式 UI 绑定，也可能当前版本没用（死字段）。",
+    "JaugeColorStepUnitInfo / JaugeColorStepScore 的确切比例量是什么（HP 余量？胜率？分数/目标？），如何映射成 4 段颜色？我们只证明了 TJauge 构造器/设置路径把它们拷进 this+0x2A0，没追到比较代码。",
+    "『Jauge』两者分别对应哪个 TJauge 实例/界面？UnitInfoJaugeType（TTypeUnitModuleDescriptor，1..5）与这两套阈值怎样对应？",
+    "Strength 行喂给 0x135CC70 的 v 从 [obj+0xB8] 的 0xB9FFF0 getter 来——它是兵员数、HP、还是合成的 strength 值？与 NbSoldat（2/5/10/15）或 MaxDamages（1/2/5/10/15）的关系未证。",
+    "SizeColorStep 的 0x135CC20 在静态上看是『等值命中，否则末档』；实际 SIZE 的值是离散 token 吗？这段循环是刻意如此还是实现缺陷？需要 URD-T3 实机确认。",
+    "Discretion（法语 discretion）在 UI 里对应英语的 stealth 还是另一个隐蔽量？阈值 [0.5..3] 的单位/来源未证。",
+    "OptiqueAirColorStep [20,40,80,150,300,500] 的来源量是什么？与 OpticalStrengthAltitude 的 12 个 distinct 值只有部分重合，不能确认就是它。",
+    "TimeOverTargetColorStep 与 RateOfTurnColorStep 的单位（秒/度每帧/其它）及输入字段未证。",
+    "8 个 lookup 的颜色号到实际颜色的映射（调色板）在哪（贴图/UI 资源），以及 0 号色是否存在，未定位。",
+    "4 个运行时缓存（+0x54/+0x58、+0x100/+0x104）的一对 min/max 分别缓存什么量（来自 [obj+0x9C] 和 (类别-0x22)*[obj+0xAC] 两个公式）；初始 -1 的语义（未初始化）与跨局是否清零未证。",
+    "改动 List 长度（尤其 >6）是否安全：caller 的 switch 只处理 0..6，lookup 动态用 count；未测。",
+    "是否只有 everything.ndfbin 里的这一份才有效，其它 ndfbin 没有本类（已全扫 12,093）；不存在 per-mode/per-DLC 的覆盖实例。"
+  ],
+  "corrections_to_prior_dossiers": [
+    "docs/UNIT_SCHEMA.md 的 others 行只列了 6 个属性名（是节选），实际 11 个全在；属性名不是 OpticalStrength* 而是法语 Optique*。",
+    "旧 rd_mod DATA_MODEL L325 的 UnitRatio 字样其实指 TUniteBehaviourDescriptor.FiringUnitRatio（步兵开火概率），与本类无关；不要混。",
+    "本档没有用到 n.trans[...]：11 个属性的值全是 Float32 或 List<Float32>，不存在 0x09+0xAAAAAAAA 的 IMPR 引用（E-001 不适用）。"
+  ],
+  "community_search": {
+    "queries": [
+      "TModernWarfareUnitRatioDescriptor",
+      "MaxAccuracyRatio ColorStep Wargame",
+      "JaugeColorStepScore OR JaugeColorStepUnitInfo",
+      "WARNO UnitRatio ColorStep"
+    ],
+    "result": "无相关命中；WARNO Data Dictionary 与本地 rd_mod/WGRD-Mod-Toolkit 文档均没有本类逐字段说明。只有 WarGame3.exe 内的属性名/UI 字符串/调用点提供证据，因此本档主要为静态反汇编结论。",
+    "local_docs_checked": [
+      "docs/modules/05-identity-logic.md",
+      "docs/modules/00-overview.md",
+      "docs/NDF_DATA_GRAMMAR.md",
+      "docs/UNIT_AUTHORING_GUIDE.md",
+      "archive/research/rd_mod-src/development/docs/DATA_MODEL.md",
+      "archive/research/WGRD-Mod-Toolkit-src/Mod-SDK-Public/src/content/docs/parameters/"
+    ]
+  },
+  "reproduction": [
+    "import sys; sys.path.insert(0,'core'); import ndf; n=ndf.load('data/ndf/everything.ndfbin')",
+    "cid=n.classes.index('TModernWarfareUnitRatioDescriptor')  # 323; lb=[o for o in n.objects if o.class_id==cid]; print([o.id for o in lb], lb[0].top, lb[0].offset)  # [115160] True 17391311",
+    "pn={p.id:p.name for p in n.properties}; print([(pid,pn[pid],ndf.TYPE_NAMES[v.type],[x.value for x in v.items] if v.items else v.value) for pid,v in lb[0].props])",
+    "# OREF in/out: walk all props recursively (List/MapList/Map) -> count target 115160 or class_id 323 == 0; out == 0; EXPR path for 115160 == None",
+    "# EXPR parse: off,size=n.section('EXPR'); node=(token,oid,count) at tree+off; children relative to node+12; token→n.trans; 15,874 paths, no 115160",
+    "# EXE: data=open('.../WarGame3.exe','rb').read(); data.find(b'TModernWarfareUnitRatioDescriptor') -> file 0x1621AC8 (VA 0x1A226C8); xref 0x135C886 (push name) -> class-meta accessor 0x135C820 (records factory), factory 0x135CDE0, ctor 0x135BA00 writes global [0x204CF8C]",
+    "# property registration 0x135D0B0: push offset/name; 0x5C Strength ... 0xF0 JaugeColorStepScore; verify with re_pe.PE() + capstone",
+    "# consumers: data.find(struct.pack('<I',0x204CF8C)) in .text -> 10 hits incl. 0xC2C61B / 0x1176695 / 0x1189959 / 0x11EAB6F / 0x11EC3FD; disasm each",
+    "# cross-check: TScannerConfigurationDescriptor.OpticalStrength distinct == OptiqueSolColorStep list; 78 non-null values (40:5,60:21,80:17,120:19,170:11,220:5)",
+    "# historical: for f in sorted(glob('data/orig/_ndfL_*.orig')): c=edat.EdatContainer(f); read entry name 'everything.ndfbin'; ndf.Ndf(...) -> same 11 values; instance ids differ",
+    "# VFS: g=game_data.GameData(); parse all 12,093 *.ndfbin -> only everything.ndfbin contains class; 1 instance 115160"
+  ],
+  "coverage": "schema 11/11 声明属性全覆盖（key_fields 11 条 + data_snapshot 全值 + float32_bits）；实例 #115160 全字段读回；0 出/0 入 OREF；EXPR 无；11 历史层同值；VFS 12,093 ndfbin 全扫只有 1 处；EXE RTTI/类注册/属性注册/8 个 lookup/5 个消费者/TJauge 路径/4 个隐藏缓存已定位。运行时视觉与 MaxAccuracyRatio 消费者未测 → needs_test。",
+  "dossier_author": "deep-unitratio",
+  "updated": "2026-12-22"
+}

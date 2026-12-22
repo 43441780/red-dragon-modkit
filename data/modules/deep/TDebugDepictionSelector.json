@@ -1,0 +1,1321 @@
+{
+  "class": "TDebugDepictionSelector",
+  "title_zh": "调试外观选择器（零字段 / 单档 high 选择器）",
+  "status": "needs_user",
+  "confidence": "确定",
+  "confidence_note": "结构事实确定：CLAS[56]='TDebugDepictionSelector'，PROP 表 0 声明属性；everything 中唯一 #18562（top=True、0 出边、8 字节记录）；390 条入边全部来自 TDepictionTemplate.Selector（prop 326）；390 个模板均只有 1 条 SelectorId='high' 的 TDepictionDescriptor；宿主、单位并集、共享与全包扫描均为 data/ndf/everything.ndfbin + data/orig/_ndfL_131544.orig 只读复算。运行时语义（恒 high / 取第一条 / 不参与 LOD 切换）为高置信推断，未实测（tests 全部 not_run）。",
+  "summary": "TDebugDepictionSelector 是 TDepictionTemplate.Selector 的五种选择器之一：NDF 只声明 0 个属性，everything 里只有 #18562 一个对象，却被 390 个模板共用。这 390 个模板清一色只有 1 条 SelectorId='high' 的 TDepictionDescriptor，因此无论引擎的选择逻辑是硬编码 high 还是取第一条，结果都只会显示这唯一的 high 外观。名字带 Debug，但官方内容的 360 个导弹弹体、14 个烟雾、8 个火焰、2 个测试特效实体、2 架直升机、HEMTT_E3、5 个 Halo 模板、空 GroupDepiction 和 GfxFumigene 都在用它——不是纯调试物。",
+  "what_it_does": "在 TDepictionTemplate → TDepictionDescriptor → TResourceMultiMaterialMesh 的外观链里，Selector 回答“该显示哪一条 DepictionAlternatives”。TDebugDepictionSelector 没有任何声明字段（没有 HighMidLimit、HighKey、PhysicalProperty、Camera …）；唯一对象 #18562 props=[]、无出边，只被 390 个 TDepictionTemplate.Selector 指向（390 条入边）。390 个模板全部只有 1 条备选外观，SelectorId 全为 high；数据能确定的是“只有一条 high 候选”，若这些官方内容能正常显示，那就是恒显示这唯一 high 档——引擎究竟返回字面量 high、取第 1 条，还是完全不参与 LOD 切换，没有实测（tests 全部 not_run）。\n它实际服务于大范围官方内容：387 个 TApparenceModelModuleDescriptor 指向的 383 个模板，覆盖 384 个 TUniteDescriptor 特效实体（360 Missile_* + 14 Smoke_* + 8 Fire_* + 2 Wargame*ForTestIA）和 3 个 TUniteAuSolDescriptor（Unit_AH1_Cobra_Sidewinder #20305、Unit_MI24_Hind #20417、Unit_HEMTT_E3 #113400）；5 个 Halo 模板覆盖 2,227 个单位；1 个 GroupDepiction 模板被 372 个 TWeaponModelHolder 共享；1 个 GfxFumigene 模板挂在全局 TBaseUniteConstantes #18529 上。直接单位并集 2,611 个。RTTI 有 TDebugDepictionSelector@Eugen（re_rtti.txt:15552），与 TAbstractDepictionSelector、TDepictionDistanceToCameraBasedSelector、TDepictionTemplate 相邻。",
+  "how_to_use": "1) 在 /unit 对象页：本类应显示“0 个声明属性、不可编辑”；它不是模块，不能挂进单位 Modules。唯一入口是 TDepictionTemplate.Selector（ObjectReference，prop 326）→ #18562。\n2) 读链：单位/特效实体 → ApparenceModel.Depiction（TTimelyReceiverFactoryCarrier）→ DepictionTemplate → Selector #18562；或单位 Modules['Halo'] → TModuleSelector → THaloModuleDescriptor → Depiction → carrier → TDepictionTemplate → Selector。要改外观改的是 DepictionAlternatives[0].MeshDescriptor（TResourceMultiMaterialMesh.FileName）、模板 Operators/Actions 等（若存在），不是改本类。\n3) 只在单档模板沿用：新建 TDepictionTemplate，放 1 条 SelectorId='high' 的 TDepictionDescriptor，Selector 指向 #18562（0 字段）。官方把这条线用于导弹/烟雾/火焰/光环/占位桩；普通可玩单位的主外观应沿用 TWreckageAndLodSelector #58999（6 档）或 TLodSelector #94256（4 档），不要因省事把主外观改成 TDebug（未验证，且失去 LOD/残骸）。\n4) 做多 LOD 不能给 TDebug 加字段：NDF 是严格 schema（0 声明属性）；不要对 #18562 set HighMidLimit/HighKey 等（预期 KeyError/破坏）。要 LOD 切换应换成有阈值和 Key 的选择器（克隆 #58999 或 #94256），给每个 TDepictionDescriptor.SelectorId 命中其声明的 Key（high/mid/low/wrecked* 或 high/mid/low/none），再配 DisabledOperators / RequireOthersSkeleton。未实测（DBG-T3）。\n5) 改网格先 clone 共享链：#81200 被 26 个模板共用（含 5 Halo + #81340 + 20 个 smoke/fire/test 模板），其 mesh #94137 Rien 也共享；#59025 被 1,291 个单位共享；#81340 被 372 个 holder 共享。clone carrier→template→descriptor→mesh 后再改唯一拥有者的指针；不要原地改共享模板/描述符。\n6) 只想换外观不换 LOD：找到目标模板（TDebug 模板只有 DepictionAlternatives[0]）→ clone TDepictionDescriptor + TResourceMultiMaterialMesh → 改 FileName；或 clone 模板并改共用链。390 个模板没有 mid/low/wrecked 可改。\n7) 社区做法：rd_mod 的 11 个 .unit.wsd 里 TDebugDepictionSelector 只出现在克隆自 T-34 的 Halo 分支（1 条 high + 2~3 个 TCosmeticHaloDesc 的模板段，例如 XJU9_ZTZ_99A_CHI.unit.wsd:1028 / ztz99a-toolkit-original.unit.wsd:1031）；主战车本体仍是 6 档 TWreckage 模板。",
+  "key_fields": [],
+  "key_fields_note": "CLAS 56 = TDebugDepictionSelector；PROP 表 class_id=56 的声明行数 = 0；唯一实例 #18562 props=[]；全包 543 个同名对象也全部 props=[]。按 DEEP_PLAN §2 “key_fields 覆盖全部声明属性” → key_fields=[]（覆盖 0/0），没有 name/type/meaning/typical/edit_tip 可列。唯一可改的是引用方 TDepictionTemplate.Selector（prop 326）及模板自身其它字段。",
+  "schema_clarification": "data/reports/schema_reference.json（365 键）没有 TDebugDepictionSelector 条目，docs/UNIT_SCHEMA.md 也没有；原因是 core/schema_reference.py 的 collect() 只遍历 PROP 表里有属性声明的类：375 类 − 365 = 10 个 0 属性类，恰好是 FxEvent_OnAddToWorld、FxEvent_OnRemoveFromWorld、TBaseClass、TCosmeticSetToPoseOperatorDesc、TDebugDepictionSelector、TLabelTransformScaleAsInterface、TMissileCarriageConnoisseurHandler、TSequenceCondition_CmdInDeck、TUnitIdleManagerArtillerieAutoMoteurDescriptor、TWargameResourcesAccesser。类真实存在：data/reports/schema_classes.json 的 375 名单含它；everything 的 CLAS[56] 是它；对象 #18562 存在。不要与 TDepictionDescriptor（5 字段）、TDepictionMissileSelector（5 字段）、TLodSelector / TWreckageAndLodSelector / TDepictionPylonSelector 等混；EXE 的类名字符串块中 TDebugDepictionSelector 后直接是 TDepictionTemplate，'TDebugDepictionSelector.*' 属性串 0 条，和 0 字段一致。",
+  "data_profile": {
+    "class_id": 56,
+    "class_list_index": 56,
+    "ndf_classes_neighbourhood": "TDepictionDescriptor=55, TDebugDepictionSelector=56, TSequencingActionHappening=57, TResourceMultiMaterialMesh=58",
+    "objects": 1,
+    "object_ids": [
+      18562
+    ],
+    "declared_properties": 0,
+    "property_ids": {},
+    "top_true": 1,
+    "has_debug_name": false,
+    "has_short_database_name": false,
+    "raw_record_bytes": 8,
+    "raw_record_hex": "38000000abababab",
+    "object_offsets": {
+      "18562": 1255947
+    },
+    "direct_in_edges": 390,
+    "incoming_refs_per_object": {
+      "18562": 390
+    },
+    "direct_out_edges": 0,
+    "incoming_by_prop": {
+      "TDepictionTemplate.Selector": 390
+    },
+    "incoming_by_owner_class": {
+      "TDepictionTemplate": 390
+    },
+    "distinct_templates": 390,
+    "templates_min_max_ids": [
+      18557,
+      115182
+    ],
+    "carrier_edges_from_templates": 394,
+    "distinct_carriers": 394,
+    "app_model_descriptors": 387,
+    "halo_module_descriptors": 5,
+    "weapon_model_holders": 372,
+    "base_unite_constantes": 1,
+    "template_hosts_by_kind": {
+      "TApparenceModelModuleDescriptor": 383,
+      "THaloModuleDescriptor": 5,
+      "TWeaponModelHolder": 1,
+      "TBaseUniteConstantes": 1
+    },
+    "unit_union": 2611,
+    "unit_union_classes": {
+      "TUniteAuSolDescriptor": 2204,
+      "TUniteDescriptor": 407
+    },
+    "schema_reference_entry": false,
+    "schema_reference_keys": 365,
+    "schema_classes_entry": true,
+    "zero_property_classes": 10,
+    "legacy_old_schema": "archive/shelved/docs/UNIT_PROPERTY_SCHEMA.md:285 记 TDebugDepictionSelector | 1 | 2612 | 0 | readonly；2612 = 2,611 个直接命名单位 + 1 个 GfxFumigene 模板（TAdditionalMaterialTags 深档口径），不是 2,612 个独立单位。"
+  },
+  "instances": [
+    {
+      "id": 18562,
+      "class_id": 56,
+      "offset": 1255947,
+      "raw_bytes": 8,
+      "raw_hex": "38000000abababab",
+      "top": true,
+      "props": 0,
+      "has_debug_name": false,
+      "indeg": 390,
+      "outdeg": 0,
+      "incoming": {
+        "TDepictionTemplate.Selector": 390
+      }
+    }
+  ],
+  "full_package_scan": {
+    "source": "data/orig/_ndfL_131544.orig",
+    "ndfbin_files": 2664,
+    "parse_failures": 0,
+    "layers_with_class": 543,
+    "objects_with_class": 543,
+    "main_layer": {
+      "path": "pc\\ndf\\patchable\\gfx\\everything.ndfbin",
+      "class_id": 56,
+      "object_id": 18562,
+      "incoming": 390
+    },
+    "scenario_layer_copies": 542,
+    "scenario_copies_with_incoming": 6,
+    "scenario_copies_without_incoming": 536,
+    "scenario_file_kinds": {
+      "ndfscripting.ndfbin": 271,
+      "ndfscriptingadditionalinfos.ndfbin": 265,
+      "ndfscriptingforalternative1.ndfbin": 6
+    },
+    "all_scenario_copies_top_true": true,
+    "layers_with_TDepictionTemplate": 7,
+    "campaign_layers_with_ref": [
+      "campdyn_2nd_korean_war",
+      "campdyn_climbnarodnaia",
+      "campdyn_crown_jewel",
+      "campdyn_debug",
+      "campdyn_proto1",
+      "campdyn_pusan_pocket"
+    ],
+    "campaign_template_shape": "6 个 campdyn 层各有 1 个局部 TDepictionTemplate（1 条 SelectorId='high' 的 DA + 2 个 TCosmeticHaloDesc 算子）→ 本层 TDebugDepictionSelector；与 everything 的 #59215 型 2-Halo 模板同构（局部副本）。",
+    "note": "场景层的 TDebugDepictionSelector 每层 1 个局部对象（class_id 0–44 不等、object_id 局部），不是对 #18562 的 ObjectReference；536 个场景副本无入边，6 个 campdyn 层各被本层 TDepictionTemplate.Selector 引用 1 次。"
+  },
+  "distribution": {
+    "templates_total": 390,
+    "template_ids": [
+      18557,
+      55675,
+      56177,
+      59025,
+      59215,
+      74525,
+      77148,
+      81098,
+      81209,
+      81340,
+      102855,
+      111212,
+      111222,
+      111223,
+      111224,
+      111225,
+      111226,
+      111262,
+      111263,
+      111264,
+      111265,
+      111266,
+      111267,
+      111268,
+      111269,
+      111270,
+      111271,
+      111272,
+      111273,
+      111274,
+      111275,
+      111293,
+      111295,
+      111296,
+      111302,
+      111303,
+      111304,
+      111305,
+      111306,
+      111307,
+      111317,
+      111319,
+      111320,
+      111321,
+      111322,
+      111323,
+      111324,
+      111328,
+      111329,
+      111330,
+      111331,
+      111332,
+      111333,
+      111334,
+      111335,
+      111337,
+      111338,
+      111339,
+      111340,
+      111341,
+      111346,
+      111366,
+      111367,
+      111368,
+      111369,
+      111371,
+      111375,
+      111376,
+      111377,
+      111381,
+      111382,
+      111383,
+      111384,
+      111385,
+      111387,
+      111388,
+      111390,
+      111391,
+      111392,
+      111402,
+      111403,
+      111404,
+      111405,
+      111406,
+      111407,
+      111408,
+      111409,
+      111410,
+      111414,
+      111415,
+      111416,
+      111426,
+      111427,
+      111428,
+      111429,
+      111430,
+      111431,
+      111537,
+      111538,
+      111539,
+      111540,
+      111541,
+      111547,
+      111548,
+      111549,
+      111550,
+      111551,
+      111553,
+      111554,
+      111555,
+      111556,
+      111557,
+      111558,
+      111560,
+      111561,
+      111562,
+      111563,
+      111564,
+      111566,
+      111568,
+      111569,
+      111570,
+      111571,
+      111572,
+      111573,
+      111574,
+      111575,
+      111576,
+      111577,
+      111578,
+      111579,
+      111580,
+      111584,
+      111585,
+      111586,
+      111587,
+      111594,
+      111601,
+      111602,
+      111604,
+      111605,
+      111606,
+      111616,
+      111617,
+      111619,
+      111620,
+      111621,
+      111622,
+      111624,
+      111625,
+      111626,
+      111627,
+      111628,
+      111629,
+      111630,
+      111649,
+      111650,
+      111651,
+      111655,
+      111660,
+      111665,
+      111666,
+      111670,
+      111671,
+      111678,
+      111679,
+      111680,
+      111681,
+      111682,
+      111683,
+      111684,
+      111685,
+      111689,
+      111690,
+      111691,
+      111692,
+      111693,
+      111694,
+      111698,
+      111700,
+      111701,
+      111702,
+      111703,
+      111704,
+      111705,
+      111706,
+      111707,
+      111708,
+      111709,
+      111710,
+      111711,
+      111712,
+      111713,
+      111714,
+      111715,
+      111716,
+      111717,
+      111718,
+      111719,
+      111720,
+      111721,
+      111722,
+      111723,
+      111724,
+      111725,
+      111726,
+      111727,
+      111729,
+      111730,
+      111731,
+      111732,
+      111733,
+      111734,
+      111735,
+      111736,
+      111737,
+      111738,
+      111739,
+      111740,
+      111741,
+      111742,
+      111743,
+      111744,
+      111745,
+      111746,
+      111747,
+      111748,
+      111749,
+      111750,
+      111751,
+      111752,
+      111753,
+      111754,
+      111755,
+      111756,
+      111757,
+      111758,
+      111759,
+      111760,
+      111761,
+      111762,
+      111763,
+      111764,
+      111765,
+      111766,
+      111767,
+      111768,
+      111769,
+      111770,
+      111771,
+      111772,
+      111773,
+      111774,
+      111775,
+      111776,
+      111777,
+      111778,
+      111779,
+      111780,
+      111785,
+      111786,
+      111787,
+      111788,
+      111789,
+      111790,
+      111791,
+      111792,
+      111793,
+      111794,
+      111795,
+      111796,
+      111797,
+      111798,
+      111799,
+      111800,
+      111801,
+      111802,
+      111803,
+      111804,
+      111805,
+      111806,
+      111807,
+      111808,
+      111809,
+      111810,
+      111811,
+      111812,
+      111813,
+      111814,
+      111815,
+      111816,
+      111817,
+      111818,
+      111819,
+      111820,
+      111821,
+      111822,
+      111823,
+      111824,
+      111825,
+      111826,
+      111827,
+      111828,
+      111829,
+      111830,
+      111831,
+      111832,
+      111833,
+      111834,
+      111835,
+      111836,
+      111837,
+      111838,
+      111839,
+      111840,
+      111841,
+      111842,
+      111843,
+      111844,
+      111845,
+      111846,
+      111847,
+      111848,
+      111849,
+      111850,
+      111851,
+      111852,
+      111853,
+      111854,
+      111855,
+      111856,
+      111857,
+      111858,
+      111859,
+      111860,
+      111861,
+      111862,
+      111863,
+      111864,
+      111865,
+      111866,
+      111867,
+      111868,
+      111869,
+      111870,
+      111871,
+      111872,
+      111873,
+      111874,
+      111875,
+      111876,
+      111877,
+      111878,
+      111879,
+      111880,
+      111881,
+      111882,
+      111883,
+      111884,
+      111885,
+      111886,
+      111887,
+      111888,
+      111889,
+      111890,
+      111891,
+      111892,
+      112356,
+      112377,
+      112590,
+      113137,
+      113145,
+      113153,
+      113161,
+      113169,
+      113177,
+      113185,
+      113193,
+      113201,
+      113209,
+      113217,
+      113225,
+      113233,
+      113241,
+      113266,
+      113275,
+      113289,
+      113384,
+      113414,
+      115182
+    ],
+    "template_field_presence": {
+      "DepictionAlternatives": 390,
+      "Selector": 390,
+      "Actions": 384,
+      "Operators": 9
+    },
+    "template_field_combos": [
+      {
+        "fields": [
+          "DepictionAlternatives",
+          "Selector",
+          "Actions"
+        ],
+        "templates": 381
+      },
+      {
+        "fields": [
+          "DepictionAlternatives",
+          "Selector",
+          "Operators"
+        ],
+        "templates": 6
+      },
+      {
+        "fields": [
+          "DepictionAlternatives",
+          "Selector",
+          "Actions",
+          "Operators"
+        ],
+        "templates": 3
+      }
+    ],
+    "templates_without_actions": [
+      59025,
+      59215,
+      74525,
+      77148,
+      81098,
+      81340
+    ],
+    "depiction_alternatives_count": {
+      "1": 390
+    },
+    "selector_ids": {
+      "high": 390
+    },
+    "descriptors": {
+      "distinct": 365,
+      "sharing": {
+        "81200": 26
+      },
+      "only_fields": {
+        "SelectorId": 390,
+        "MeshDescriptor": 390,
+        "AdditionalMaterialTags": 390
+      },
+      "disabled_operators": 0,
+      "require_others_skeleton": 0,
+      "note": "390 个 TDepictionDescriptor 都是 TDepictionDescriptor 类；365 个不同 = 364 个各 1 次 + #81200 26 次。没有 DisabledOperators / RequireOthersSkeleton 字段。"
+    },
+    "meshes": {
+      "distinct": 365,
+      "sharing": {
+        "94137": 26
+      },
+      "distinct_filenames": 88,
+      "top_filenames": [
+        [
+          "GameData:/Assets/3D/Units/Ammo/Missiles/Strela.Ase2NdfBin",
+          28
+        ],
+        [
+          "CommonData:/Assets/3D/Misc/Rien.Ase2NdfBin",
+          26
+        ],
+        [
+          "GameData:/Assets/3D/Units/Ammo/Missiles/TOW.Ase2NdfBin",
+          21
+        ],
+        [
+          "GameData:/Assets/3D/Units/Ammo/Missiles/AIM_9_Sidewinder.Ase2NdfBin",
+          21
+        ],
+        [
+          "GameData:/Assets/3D/Units/Ammo/Missiles/Malyutka.Ase2NdfBin",
+          17
+        ],
+        [
+          "GameData:/Assets/3D/Units/Ammo/Missiles/Konkurs.Ase2NdfBin",
+          12
+        ],
+        [
+          "GameData:/Assets/3D/Units/Ammo/Missiles/QW_2.Ase2NdfBin",
+          12
+        ],
+        [
+          "GameData:/Assets/3D/Units/Ammo/Missiles/Bastion.Ase2NdfBin",
+          11
+        ],
+        [
+          "GameData:/Assets/3D/Units/Ammo/Missiles/Stinger.Ase2NdfBin",
+          11
+        ],
+        [
+          "GameData:/Assets/3D/Units/Ammo/Missiles/AGM_65_Maverick.Ase2NdfBin",
+          9
+        ]
+      ]
+    },
+    "tags": {
+      "18565": 388,
+      "89821": 2,
+      "89821_value": [
+        "HasReflection"
+      ],
+      "89821_templates": [
+        55675,
+        56177
+      ],
+      "note": "#18565 是空的 TAdditionalMaterialTags；#89821 的 Tags=['HasReflection']，只被 AH1/MI24 的 high descriptor 用。"
+    },
+    "actions": {
+      "templates": 384,
+      "pairs": 1151,
+      "by_key": {
+        "fx_fire": 369,
+        "fx_propulsion_on": 360,
+        "fx_propulsion_off": 360,
+        "fx_smoke": 11,
+        "fx_smoke_sound": 11,
+        "Fx_Cadavre_OnCrash": 3,
+        "Fx_Cadavre_Fire": 3,
+        "Fx_Cadavre_Sticker": 3,
+        "Stress_1|fumee_bateau": 3,
+        "Stress_1|fumee_noire": 3,
+        "Stress_2|fumee_bateau": 3,
+        "Stress_2|fumee_noire": 3,
+        "weapon_effet_tag1|tir_c|1": 2,
+        "weapon_effet_tag3|tir|1": 2,
+        "weapon_effet_tag3|tir|2": 2,
+        "FX_Helice_1": 2,
+        "FX_Helice_2": 2,
+        "fumigene": 1,
+        "fx_deplacement": 1,
+        "weapon_effet_tag2|tir_c|1": 1,
+        "weapon_effet_tag2|tir|1": 1,
+        "weapon_effet_tag2|tir|2": 1,
+        "weapon_effet_tag2|tir|3": 1,
+        "weapon_effet_tag2|tir|4": 1,
+        "weapon_effet_tag3|tir|3": 1,
+        "weapon_effet_tag3|tir|4": 1
+      },
+      "note": "1,151 对 = 360 missile 模板×3 + 11 smoke 模板×2 + 9 fire 模板×1 + 3 AuSol（AH1 13 + MI24 18 + HEMTT 8）+ GfxFumigene 1。"
+    },
+    "operators": {
+      "templates": 9,
+      "entries": 30,
+      "distinct_objects": 25,
+      "class_counts": {
+        "TCosmeticHaloDesc": 14,
+        "TCosmeticMovementSoundOperatorDesc": 4,
+        "TCosmeticHingeOperatorDesc": 3,
+        "TCosmeticRotorPortingDesc": 2,
+        "TCosmeticSetToPoseOperatorDesc": 2,
+        "TCosmeticTurretOperatorDesc": 1,
+        "TCosmeticStateDBWriterOperatorDesc": 1,
+        "TCosmeticChassisPortingDesc": 1,
+        "TCosmeticWheelsOperatorDesc": 1,
+        "TCosmeticMovementFXOperatorDesc": 1
+      },
+      "by_template": {
+        "55675": [
+          74641,
+          74642,
+          74643,
+          74517,
+          74534
+        ],
+        "56177": [
+          58991,
+          74559,
+          74517,
+          74534
+        ],
+        "59025": [
+          81201,
+          81202,
+          81203
+        ],
+        "59215": [
+          81335,
+          81336
+        ],
+        "74525": [
+          89829,
+          89830,
+          89831
+        ],
+        "77148": [
+          91320,
+          91321,
+          89831
+        ],
+        "81098": [
+          94083,
+          94084,
+          81203
+        ],
+        "81340": [
+          94264
+        ],
+        "113414": [
+          58991,
+          59316,
+          59060,
+          58996,
+          58997,
+          59726
+        ]
+      }
+    }
+  },
+  "host_breakdown": [
+    {
+      "path": "TApparenceModelModuleDescriptor.Depiction",
+      "owner_class": "TApparenceModelModuleDescriptor",
+      "field": "Depiction",
+      "templates": 383,
+      "owner_objects": 387,
+      "carriers": 387,
+      "units": 387,
+      "unit_classes": {
+        "TUniteDescriptor": 384,
+        "TUniteAuSolDescriptor": 3
+      },
+      "unit_names_ausol": [
+        "Unit_AH1_Cobra_Sidewinder",
+        "Unit_MI24_Hind",
+        "Unit_HEMTT_E3"
+      ],
+      "shared_templates": {
+        "111212": [
+          "Smoke_Fumi152mm",
+          "Smoke_Fumi155mm"
+        ],
+        "111225": [
+          "Smoke_Fumi120mm",
+          "Smoke_Fumi122mm"
+        ],
+        "111269": [
+          "Smoke_Fumi105mm",
+          "Smoke_Fumi107mm"
+        ],
+        "111366": [
+          "Smoke_Fumi81mm",
+          "WargameSmokeForTestIA"
+        ]
+      },
+      "note": "387 个模块/载体 → 383 个不同模板（4 个模板各被 2 个 app 模块共享，全是烟雾对）→ 387 个单位。384 个 TUniteDescriptor = 360 Missile_* + 14 Smoke_* + 8 Fire_* + 2 个 Wargame*ForTestIA；3 个 AuSol 见 unit_names_ausol。"
+    },
+    {
+      "path": "THaloModuleDescriptor.Depiction",
+      "owner_class": "THaloModuleDescriptor",
+      "field": "Depiction",
+      "templates": 5,
+      "owner_objects": 5,
+      "selectors": 5,
+      "units": 2227,
+      "unit_classes": {
+        "TUniteAuSolDescriptor": 2204,
+        "TUniteDescriptor": 23
+      },
+      "per_template": [
+        {
+          "template": 59025,
+          "desc": 34422,
+          "selector": 20871,
+          "carrier": 47332,
+          "units": 1291,
+          "unit_classes": {
+            "TUniteAuSolDescriptor": 1291
+          },
+          "operators": [
+            81201,
+            81202,
+            81203
+          ]
+        },
+        {
+          "template": 59215,
+          "desc": 34544,
+          "selector": 20998,
+          "carrier": 47435,
+          "units": 372,
+          "unit_classes": {
+            "TUniteAuSolDescriptor": 372
+          },
+          "operators": [
+            81335,
+            81336
+          ]
+        },
+        {
+          "template": 74525,
+          "desc": 43701,
+          "selector": 30800,
+          "carrier": 55622,
+          "units": 262,
+          "unit_classes": {
+            "TUniteAuSolDescriptor": 262
+          },
+          "operators": [
+            89829,
+            89830,
+            89831
+          ]
+        },
+        {
+          "template": 77148,
+          "desc": 45199,
+          "selector": 32302,
+          "carrier": 56842,
+          "units": 279,
+          "unit_classes": {
+            "TUniteAuSolDescriptor": 279
+          },
+          "operators": [
+            91320,
+            91321,
+            89831
+          ]
+        },
+        {
+          "template": 81098,
+          "desc": 47210,
+          "selector": 34314,
+          "carrier": 58910,
+          "units": 23,
+          "unit_classes": {
+            "TUniteDescriptor": 23
+          },
+          "operators": [
+            94083,
+            94084,
+            81203
+          ]
+        }
+      ],
+      "note": "5 个模板的单位集合两两不交，合计 2,227；81098 的 23 个是 Building_FOB_*。每个 desc 被 1 个 TModuleSelector.Default 引用，selector 再被对应单位 Modules['Halo'] 引用。"
+    },
+    {
+      "path": "TWeaponModelHolder.GroupDepiction",
+      "owner_class": "TWeaponModelHolder",
+      "field": "GroupDepiction",
+      "templates": 1,
+      "template": 81340,
+      "carrier": 59219,
+      "owner_objects": 372,
+      "group_modules": 372,
+      "selectors": 372,
+      "units": 372,
+      "unit_classes": {
+        "TUniteAuSolDescriptor": 372
+      },
+      "note": "372 个 holder 全指同一 carrier #59219 → #81340；每个 holder 由 372 个 TGroupeCombatModuleDescriptor.GfxWeaponModels 包住，再经 372 个 TModuleSelector → 372 个 TUniteAuSolDescriptor；这 372 个单位与 Halo #59215 的 372 个完全相同（步兵班）。"
+    },
+    {
+      "path": "TBaseUniteConstantes.GfxFumigene",
+      "owner_class": "TBaseUniteConstantes",
+      "field": "GfxFumigene",
+      "templates": 1,
+      "template": 18557,
+      "carrier": 18544,
+      "owner_objects": 1,
+      "owner": 18529,
+      "units": 0,
+      "note": "全局常量单例 TBaseUniteConstantes #18529（0 入边）的 GfxFumigene → #18544 → #18557；不是某个单位的直属链，是无单位的全局烟雾云模板。#18557 的 DA #18561→mesh #18564（FxBatiment.Ase2NdfBin），Actions=['fumigene']→#18563。"
+    }
+  ],
+  "units_union": {
+    "total": 2611,
+    "TUniteAuSolDescriptor": 2204,
+    "TUniteDescriptor": 407,
+    "TUniteDescriptor_breakdown": {
+      "Missile": 360,
+      "Smoke": 14,
+      "Fire": 8,
+      "Building_FOB": 23,
+      "WargameSmokeForTestIA": 1,
+      "WargameFireForTestIA": 1
+    },
+    "app_units": 387,
+    "halo_units": 2227,
+    "group_units": 372,
+    "overlap_app_halo": 3,
+    "overlap_app_halo_ids": [
+      20305,
+      20417,
+      113400
+    ],
+    "group_equals_halo_59215": true,
+    "note": "App 387 ∪ Halo 2,227，交集恰为 3 个 AuSol（AH1/MI24/HEMTT）；Group 372 ⊂ Halo（= #59215 的 372 个）。并集与 TAdditionalMaterialTags 深档的 2,611 直接命名对象吻合；旧浅档 units_using=2612 = 2,611 + GfxFumigene。"
+  },
+  "samples": [
+    {
+      "name": "Missile_9M113_Konkurs",
+      "unit": 96976,
+      "unit_class": "TUniteDescriptor",
+      "module": 104597,
+      "controller": "MainApparenceController",
+      "carrier": 109084,
+      "template": 111555,
+      "da": 112062,
+      "selector_id": "high",
+      "mesh": 112440,
+      "file": "GameData:/Assets/3D/Units/Ammo/Missiles/Konkurs.Ase2NdfBin",
+      "actions": [
+        "fx_propulsion_on",
+        "fx_propulsion_off",
+        "fx_fire"
+      ],
+      "operators": [],
+      "note": "最大宗（360 个 Missile_* 模板之一）"
+    },
+    {
+      "name": "Smoke_Fumi152mm",
+      "unit": 94132,
+      "unit_class": "TUniteDescriptor",
+      "module": 102853,
+      "controller": "SmokeApparenceController",
+      "default_visibility": true,
+      "carrier": 108468,
+      "template": 111212,
+      "da": 81200,
+      "selector_id": "high",
+      "mesh": 94137,
+      "file": "CommonData:/Assets/3D/Misc/Rien.Ase2NdfBin",
+      "actions": [
+        "fx_smoke",
+        "fx_smoke_sound"
+      ],
+      "operators": [],
+      "note": "模板 111212 与 Smoke_Fumi155mm 共享；DA #81200 被 26 个模板共享；空网格"
+    },
+    {
+      "name": "Fire_Napalm",
+      "unit": 95915,
+      "unit_class": "TUniteDescriptor",
+      "module": 103998,
+      "controller": "FireApparenceController",
+      "default_visibility": true,
+      "carrier": 108920,
+      "template": 111409,
+      "da": 81200,
+      "selector_id": "high",
+      "mesh": 94137,
+      "file": "CommonData:/Assets/3D/Misc/Rien.Ase2NdfBin",
+      "actions": [
+        "fx_fire"
+      ],
+      "operators": []
+    },
+    {
+      "name": "Unit_AH1_Cobra_Sidewinder",
+      "unit": 20305,
+      "unit_class": "TUniteAuSolDescriptor",
+      "app_module": 30889,
+      "carrier": 43788,
+      "template": 55675,
+      "da": 74640,
+      "selector_id": "high",
+      "mesh": 89902,
+      "file": "GameData:/Assets/3D/Units/US/Helicos/AH-1E_Cobra/AH-1S_Cobra.Ase2NdfBin",
+      "tag": 89821,
+      "tag_value": [
+        "HasReflection"
+      ],
+      "operators": [
+        74641,
+        74642,
+        74643,
+        74517,
+        74534
+      ],
+      "actions_count": 13,
+      "note": "2 架直升机异常之一；5 个 operator（3 Hinge、MovementSound #74517、RotorPorting #74534）"
+    },
+    {
+      "name": "Unit_MI24_Hind",
+      "unit": 20417,
+      "unit_class": "TUniteAuSolDescriptor",
+      "app_module": 31542,
+      "carrier": 44439,
+      "template": 56177,
+      "da": 75738,
+      "selector_id": "high",
+      "mesh": 90543,
+      "file": "GameData:/Assets/3D/Units/URSS/Helicos/Mi-24_Hind/Mi-24_Hind.Ase2NdfBin",
+      "tag": 89821,
+      "tag_value": [
+        "HasReflection"
+      ],
+      "operators": [
+        58991,
+        74559,
+        74517,
+        74534
+      ],
+      "actions_count": 18,
+      "note": "2 架直升机异常之一；SetToPose #58991 + Turret #74559 + MovementSound #74517 + RotorPorting #74534"
+    },
+    {
+      "name": "Unit_HEMTT_E3",
+      "unit": 113400,
+      "unit_class": "TUniteAuSolDescriptor",
+      "app_module": 113403,
+      "carrier": 113410,
+      "template": 113414,
+      "da": 113415,
+      "selector_id": "high",
+      "mesh": 113416,
+      "file": "GameData:/Assets/3D/Units/US/M978_HEMTT/M978_HEMTT.Ase2NdfBin",
+      "tag": 18565,
+      "operators": [
+        58991,
+        59316,
+        59060,
+        58996,
+        58997,
+        59726
+      ],
+      "actions_count": 8,
+      "note": "HEMTT 例外：1 条 high、无 DisabledOperators、6 个 operator；#113400 不在 TAllUnits.PlayableUnits、ShowInMenu 全 False、缺 ProductionYear/UnitTypeTokens/MaxPacks/CoutEtoile/IsPrototype（TUniteAuSolDescriptor 深档）"
+    },
+    {
+      "name": "T-34_85M Halo",
+      "unit": 19914,
+      "unit_class": "TUniteAuSolDescriptor",
+      "path": "Modules['Halo'] → TModuleSelector #20871 → Default #34422 THaloModuleDescriptor → Depiction #47332 → TDepictionTemplate #59025 → Selector #18562",
+      "template": 59025,
+      "da": 81200,
+      "mesh": 94137,
+      "operators": [
+        81201,
+        81202,
+        81203
+      ],
+      "units_sharing_template": 1291,
+      "note": "T-34 主外观 #53658 用 TWreckageAndLodSelector #58999，不经本类；仅 Halo 分支用 TDebug。"
+    },
+    {
+      "name": "GroupDepiction placeholder",
+      "template": 81340,
+      "carrier": 59219,
+      "da": 81200,
+      "mesh": 94137,
+      "operators": [
+        94264
+      ],
+      "holders": 372,
+      "units": 372,
+      "note": "372 个 TWeaponModelHolder.GroupDepiction 共享；单位集合与 Halo #59215 相同；无 Actions"
+    },
+    {
+      "name": "GfxFumigene global",
+      "template": 18557,
+      "owner": "TBaseUniteConstantes #18529.GfxFumigene",
+      "carrier": 18544,
+      "da": 18561,
+      "mesh": 18564,
+      "file": "CommonData:/Assets/3D/Editor/FxBatiment.Ase2NdfBin",
+      "actions": [
+        "fumigene"
+      ],
+      "operators": [],
+      "note": "全局常量；无直接单位；动作 → #18563 TSequencingActionHappening"
+    }
+  ],
+  "relations": {
+    "references": [
+      "0 条 ObjectReference 出边：声明 0 属性，#18562 props=[]，是纯叶子（前向闭包仅自身）。",
+      "RTTI：TDebugDepictionSelector@Eugen（re_rtti.txt:15552）；相邻有 TAbstractDepictionSelector / TDepictionDistanceToCameraBasedSelector / TDepictionTemplate 等同族名（re_rtti.txt:6167–6169 附近另有抽象基类与 missile/pylon selector）。"
+    ],
+    "referenced_by": [
+      "直接只有 TDepictionTemplate.Selector（prop 326，ObjectReference）：390 条 → #18562；owner 全是 TDepictionTemplate（class 53）。递归扫描所有 ObjectReference（List/MapList/Map 展开）无其它入边。",
+      "间接（模板→carrier→模块/字段）：TApparenceModelModuleDescriptor.Depiction 387；TWeaponModelHolder.GroupDepiction 372 条边（同一 carrier #59219）；THaloModuleDescriptor.Depiction 5；TBaseUniteConstantes.GfxFumigene 1。"
+    ],
+    "in_t34": "T-34_85M #19914 的主外观链是 #19914.Modules[10]{ApparenceModel} → TApparenceModelModuleDescriptor #28611 → Depiction #41578 → TDepictionTemplate #53658 → Selector #58999 (TWreckageAndLodSelector，6 档)；不是本类。T-34 只有 Halo 分支用到 #18562：#19914.Modules[13]{Halo} → TModuleSelector #20871 → Default #34422 (THaloModuleDescriptor) → Depiction #47332 → TDepictionTemplate #59025 → Selector #18562。",
+    "out_edges_direct": 0,
+    "in_edges_direct": 390
+  },
+  "sharing": {
+    "instance": "everything 中 1 个 #18562，390 个模板共用（入度 390，无独享模板）。",
+    "template_carrier_edges": "394 = 390 个模板 + 4 个模板各被 2 个 AppModel 模块共享（111212/111225/111269/111366，均为 Smoke 对）。",
+    "halo": "#59025 被 1,291 单位（含 T-34_85M）共享；#59215 372；#74525 262；#77148 279；#81098 23（FOB）。",
+    "group": "#59219 被 372 个 TWeaponModelHolder.GroupDepiction 共享 → #81340 → 372 个 TGroupeCombatModuleDescriptor → 372 个 TModuleSelector → 372 个单位。",
+    "shared_objects": [
+      {
+        "object": 18562,
+        "class": "TDebugDepictionSelector",
+        "used_by": "390 个 TDepictionTemplate.Selector"
+      },
+      {
+        "object": 81200,
+        "class": "TDepictionDescriptor",
+        "used_by": "26 个模板：5 Halo + #81340 + 20 个 smoke/fire/test 模板"
+      },
+      {
+        "object": 94137,
+        "class": "TResourceMultiMaterialMesh",
+        "used_by": "26 个模板（经 #81200）"
+      },
+      {
+        "object": 18565,
+        "class": "TAdditionalMaterialTags",
+        "used_by": "388 个模板（空）"
+      },
+      {
+        "object": 89821,
+        "class": "TAdditionalMaterialTags",
+        "used_by": "2 个模板（#55675、#56177；Tags=['HasReflection']）"
+      },
+      {
+        "object": 59025,
+        "class": "TDepictionTemplate",
+        "used_by": "1,291 个单位（Halo；T-34 在内）"
+      },
+      {
+        "object": 59215,
+        "class": "TDepictionTemplate",
+        "used_by": "372 个单位（Halo）"
+      },
+      {
+        "object": 74525,
+        "class": "TDepictionTemplate",
+        "used_by": "262 个单位（Halo）"
+      },
+      {
+        "object": 77148,
+        "class": "TDepictionTemplate",
+        "used_by": "279 个单位（Halo）"
+      },
+      {
+        "object": 81098,
+        "class": "TDepictionTemplate",
+        "used_by": "23 个 FOB 单位（Halo）"
+      },
+      {
+        "object": 81340,
+        "class": "TDepictionTemplate",
+        "used_by": "372 个 TWeaponModelHolder.GroupDepiction"
+      },
+      {
+        "object": 59219,
+        "class": "TTimelyReceiverFactoryCarrier",
+        "used_by": "372 个 GroupDepiction holder"
+      },
+      {
+        "object": 18557,
+        "class": "TDepictionTemplate",
+        "used_by": "TBaseUniteConstantes.GfxFumigene（全局）"
+      },
+      {
+        "object": 58991,
+        "class": "TCosmeticSetToPoseOperatorDesc",
+        "used_by": "子集内模板 56177、113414"
+      },
+      {
+        "object": 74517,
+        "class": "TCosmeticMovementSoundOperatorDesc",
+        "used_by": "子集内模板 55675、56177"
+      },
+      {
+        "object": 74534,
+        "class": "TCosmeticRotorPortingDesc",
+        "used_by": "子集内模板 55675、56177"
+      },
+      {
+        "object": 89831,
+        "class": "TCosmeticHaloDesc",
+        "used_by": "子集内模板 74525、77148"
+      },
+      {
+        "object": 81203,
+        "class": "TCosmeticHaloDesc",
+        "used_by": "子集内模板 59025、81098"
+      }
+    ],
+    "shared_objects_note": "本表的 used_by 只统计本类 390 个模板内的引用；这些对象在全库还有别的用户，数量以各深档为准。",
+    "scenario_layers": "全包 543 个同名对象 = 1 个 #18562 + 542 个场景层局部副本（536 无入边；6 个 campdyn 层各被本地 TDepictionTemplate.Selector 引用 1 次）。这些不是 #18562 的引用，不计入 #18562 入度。"
+  },
+  "runtime_evidence": {
+    "rtti": "archive/shelved/reverse_engineering/re_rtti.txt:15552 有 .?AVTDebugDepictionSelector@Eugen@@；同块有 TAbstractDepictionSelector、TDepictionDistanceToCameraBasedSelector、TDepictionTemplate 等（TDepictionMissileSelector 深档同引）。",
+    "exe_strings": "data/orig/WarGame3.exe.orig 的 ASCII 'TDebugDepictionSelector' 2 处：0x1631c7c（类名/字段名块：TDepictionDistanceToCameraBasedSelector、TAbstractDepictionSelector、TDebugDepictionSelector、TDepictionTemplate；TDepictionTemplate 前没有 TDebug 的字段名）与 0x1bd9568（.?AVTDebugDepictionSelector@Eugen@@ RTTI 名）。",
+    "exe_reflection": "EXE 中 'TDebugDepictionSelector.' 0 次、'DebugDepictionSelector is' 0 次，没有属性反射串；与 NDF 0 字段一致。",
+    "community": "rd_mod 的 11 个 .unit.wsd 各含 1 次 TDebugDepictionSelector，全在 Halo 模板（如 XJU9_ZTZ_99A_CHI.unit.wsd:1028、ztz99a-toolkit-original.unit.wsd:1031）。Toolkit visuals.md 只讲 Models and LODs 一句，无 selector 字段；rd_mod docs 与 Toolkit 参数文档搜 TDebugDepictionSelector/DepictionSelector 无命中。web_search 2026-12-22 四组查询无直接命中。"
+  },
+  "pitfalls": [
+    "**搜不到 ≠ 不存在**：schema_reference.json（365 键）和 UNIT_SCHEMA.md 都没有本类——因为 0 属性类不入 schema_reference（375−365=10 个缺类之一）。看 schema_classes.json、直接解析 CLAS[56]、或旧 bigmek 档。",
+    "**没有可编辑字段**：不要给 #18562 造 HighMidLimit / HighKey / PhysicalProperty / Camera；它不是 TDepictionMissileSelector / TWreckageAndLodSelector / TLodSelector。ndf_edit.set_scalar 对未声明属性会 KeyError；不要二进制强加属性。",
+    "**不是模块**：不能挂到单位 Modules（没有 ControllerName / Selection / Fields / Default）。唯一落点是 TDepictionTemplate.Selector（prop 326）。",
+    "**别混淆 Debug 家族**：TDebugModuleDescriptor #20881（单位 Debug 槽）、TGfxDescriptorDebugLabel（4 个）、TDebugLabelDescriptor（4 个）都与本类无引用关系；只是名字都带 Debug。",
+    "**Debug 不是仅调试模式**：390 个模板 / 2,611 个直接命名单位在用，包括 360 个 Missile_* 等官方特效实体；把它当“调试残留”会在导弹/烟雾/Halo 上踩坑。",
+    "**390 模板 ≠ 390 单位**：383 AppModel 模板→387 单位（4 模板被 2 个模块共享）；5 Halo 模板→2,227 单位；1 Group 模板→372 holder/372 单位；并集 2,611。394 条 carrier 边也不是 394 个模板。",
+    "**共享层级很多**：#59025 被 1,291 单位共享、#59215 372、#74525 262、#77148 279、#81098 23、#81340 372 个 holder；描述符 #81200 26 模板 + mesh #94137；#18565 388 模板。改外观先 clone 对应层级。",
+    "**别往 TDebug 模板加 LOD**：390 个模板全 1 条 high，且没有 DisabledOperators / RequireOthersSkeleton / SubDepictions / Generators / Constants。要 LOD 就换 selector 类并重建 keys/阈值；不要往 #18562 加字段。",
+    "**“恒 high”只是推断**：390/390 模板只有高，所以所有解释都产生同一结果；没有实验。不要把“TDebug 永远返回 high”写成已测事实。",
+    "**3 个 AuSol 例外别当典型**：AH1_Cobra_Sidewinder #20305、MI24_Hind #20417、HEMTT_E3 #113400 是仅有的 3 个用 TDebug 主外观的 AuSol。前两个缺元数据；HEMTT 不在 TAllUnits.PlayableUnits、ShowInMenu 全 False；别据此推断普通可玩车辆用单档模板。",
+    "**T-34 只在 Halo 上用本类**：主外观 #53658 用 #58999（6 档）；不要看到“T-34 的 TDebug”就以为主模型也是单档。",
+    "**Halo / Group 的网格是空的**：5 个 Halo 模板都是 #81200 → Rien 空网格 + TCosmeticHaloDesc；#81340 是 Rien 空网格 + 移动声音（372 班共享，疑似空占位）。改圈大小去 TCosmeticHaloDesc.DefaultRadius / CircleDrawer，不是改 mesh。",
+    "**旧档 units_using 2612**：2612 = 2,611 直接命名对象 + 1 个 GfxFumigene 模板（不是 2,612 单位）。archive/shelved/docs/UNIT_PROPERTY_SCHEMA.md:285 的 1 / 2612 / 0 / readonly 是旧浅层计数。",
+    "**全包里有 542 个局部副本**：543 个 ndfbin 层各 1 个 TDebugDepictionSelector，其中 542 个是场景层局部对象（局部 class/object id，不是引用 #18562）；536 个 0 入边、6 个 campdyn 层各 1 条 TDepictionTemplate.Selector 入边。不要把这些算到 #18562 入度。",
+    "**top 标志**：#18562 top=True（在 TOPO）；大量 TUniteDescriptor carrier top=False，别把 top 当“是否被引用”。全包场景副本也全 top=True。",
+    "**SelectorId / key 拼写**：本类模板全部 high（小写），无其它状态；若换别的 selector 类，key 名/阈值是它自己的。不要因为 TDebug 无字段就推其它 selector 的字段。"
+  ],
+  "evidence": [
+    "只读重算 data/ndf/everything.ndfbin（SHA-256 6b829a65c485346a03117f9074b1772198acc3fc28195abe923513b8799dc2c8）：classes=375, properties=1,996, objects=126,019；n.classes.index('TDebugDepictionSelector')=56；PROP 表 class_id=56 的声明 0 行；唯一对象 #18562（class_id 56）props=[]，offset=1255947，top=True，原始 OBJE 8 字节 = 38000000abababab（class_id 56 + END_MARK）。",
+    "全量 ObjectReference 递归扫描（List/MapList/Map 展开；385,763 条引用、120,561 个不同目标）：指向 #18562 的入边 390 条，owner 全为 TDepictionTemplate（class 53），prop 326 'Selector'；无其它 owner/字段；#18562 出边 0。",
+    "390 个 TDepictionTemplate（id 18557–115182）DepictionAlternatives 长度=1（390/390），SelectorId='high'（390/390）；字段仅 DepictionAlternatives+Selector（390）、Actions（384）、Operators（9），组合 381/6/3；无 SubDepictions/SubDepictionGenerators/Constants；无 Actions 的 6 个=5 个 Halo 模板 + #81340。",
+    "390 个 DA → 365 个不同 TDepictionDescriptor（364 个各 1 次 + #81200 26 次）；DA 只有 3 个字段（SelectorId 390、MeshDescriptor 390、AdditionalMaterialTags 390）；DisabledOperators 0/390、RequireOthersSkeleton 0/390；Tags #18565（空）388、#89821（['HasReflection']）2（#55675、#56177）；390 个 mesh → 365 个不同（#94137 26 次），88 个不同 FileName。",
+    "Host（模板→carrier→owner 字段）：390 模板→394 条 carrier 边、394 个不同 carrier；owner 类：TApparenceModelModuleDescriptor 387（Depiction）、TWeaponModelHolder 372（GroupDepiction，全指 #59219）、THaloModuleDescriptor 5（Depiction）、TBaseUniteConstantes 1（GfxFumigene）。按模板去重：383 App / 5 Halo / 1 Group / 1 Gfx。",
+    "App 支线：387 个 TApparenceModelModuleDescriptor → 387 carrier → 383 个不同模板 → 387 个单位（TUniteDescriptor 384 + TUniteAuSolDescriptor 3：Unit_AH1_Cobra_Sidewinder #20305、Unit_MI24_Hind #20417、Unit_HEMTT_E3 #113400）。4 个模板各被 2 个 app 模块共享：#111212（Smoke_Fumi152mm↔155mm）、#111225（Fumi120↔122）、#111269（Fumi105↔107）、#111366（Fumi81mm↔WargameSmokeForTestIA）。384 个 TUniteDescriptor = 360 Missile_* + 14 Smoke_* + 8 Fire_* + WargameSmokeForTestIA + WargameFireForTestIA。",
+    "Halo 支线：5 个模板 / 5 个 THaloModuleDescriptor / 5 个 TModuleSelector（Default）→ 2,227 个不重叠单位：59025→1,291 个 AuSol（selector 20871, desc 34422, carrier 47332, ops 81201–81203）、59215→372 个 AuSol（20998,34544,47435, ops 81335/81336）、74525→262 个 AuSol（30800,43701,55622, ops 89829/89830/89831）、77148→279 个 AuSol（32302,45199,56842, ops 91320/91321/89831）、81098→23 个 TUniteDescriptor Building_FOB_*（34314,47210,58910, ops 94083/94084/81203）。",
+    "Group 支线：唯一模板 #81340 ↔ 唯一 carrier #59219 ← 372 个 TWeaponModelHolder.GroupDepiction；372 个 TGroupeCombatModuleDescriptor.GfxWeaponModels → 372 个 TModuleSelector → 372 个 TUniteAuSolDescriptor；单位集合与 Halo #59215 的 372 个完全相同。",
+    "Gfx 支线：TBaseUniteConstantes #18529.GfxFumigene → carrier #18544 → 模板 #18557 → DA #18561(high) → mesh #18564（CommonData:/Assets/3D/Editor/FxBatiment.Ase2NdfBin），Actions=['fumigene']→#18563；无 Operators；不直接属任何单位。",
+    "并集：所有直接命名单位 = 2,611 = 2,204 TUniteAuSolDescriptor + 407 TUniteDescriptor（360 Missile + 14 Smoke + 8 Fire + 23 Building_FOB + 2 Wargame*ForTestIA）；App 387 ∪ Halo 2,227，交集恰 3（AH1/MI24/HEMTT）；Group 372 ⊂ Halo。与 TAdditionalMaterialTags 深档的 2,611 直接命名对象吻合；旧浅档 units_using=2612 = 2611 + 1 个 GfxFumigene。",
+    "Template 字段/动作：384 模板有 Actions，共 1,151 对；键频次见 distribution.actions；Operators：9 模板、30 项、25 个不同对象；类计数 TCosmeticHaloDesc 14、MovementSound 4、Hinge 3、RotorPorting 2、SetToPose 2、Turret 1、StateDBWriter 1、ChassisPorting 1、Wheels 1、MovementFX 1。",
+    "样本链：Missile_9M113_Konkurs #96976→模块 #104597(MainApparenceController)→carrier #109084→模板 #111555→DA #112062(high)→mesh #112440→Konkurs.Ase2NdfBin，Actions 3 [fx_propulsion_on, fx_propulsion_off, fx_fire]；Smoke_Fumi152mm #94132→#102853(SmokeApparenceController,DefaultVisibility=True)→#108468→#111212→#81200→#94137 Rien，Actions [fx_smoke,fx_smoke_sound]。",
+    "样本链（异常/例外）：Unit_AH1_Cobra_Sidewinder #20305→AppModel #30889→carrier #43788→模板 #55675→DA #74640→mesh #89902→AH-1S_Cobra.Ase2NdfBin（tag #89821 HasReflection；5 operators：74641/74642/74643 Hinge、74517 MovementSound、74534 RotorPorting；13 actions）；Unit_MI24_Hind #20417→#31542→#44439→#56177→#75738→#90543 (Mi-24_Hind)；Unit_HEMTT_E3 #113400→#113403→#113410→#113414→#113415→#113416 (M978_HEMTT.Ase2NdfBin)，6 operators（58991/59316/59060/58996/58997/59726），8 actions。",
+    "T-34_85M #19914：主外观 Modules[10]{ApparenceModel}→#28611→#41578→ #53658→Selector #58999 (6 档)；Halo 分支 Modules[13]{Halo}→#20871→#34422→#47332→#59025→Selector #18562；#59025 的 3 个 halo 算子 #81201/#81202/#81203、DA #81200、1,291 单位共享。主外观不是本类。",
+    "全包扫描：data/orig/_ndfL_131544.orig，core/edat.py + ndf.Ndf 解析 2,664/2,664 个 ndfbin（0 失败）；543 层声明/含 TDebugDepictionSelector，共 543 个对象（每层 1 个；全 top=True）。everything 为 #18562（入边 390）；另 542 个场景层局部副本，536 个 0 入边，6 个 campdyn 层（campdyn_2nd_korean_war、campdyn_climbnarodnaia、campdyn_crown_jewel、campdyn_debug、campdyn_proto1、campdyn_pusan_pocket）各有 1 个 TDepictionTemplate.Selector 指向本层对象（该模板均 1 条 high DA + 2 个 TCosmeticHaloDesc）。有 TDepictionTemplate 的层共 7 个（everything + 6 campdyn）。",
+    "EXE/RTTI：re_rtti.txt:15552 .?AVTDebugDepictionSelector@Eugen@@；WarGame3.exe.orig 0x1631c7c（类名字符串块）与 0x1bd9568（RTTI 名）；0 条属性反射串；附近有 TAbstractDepictionSelector、TDepictionDistanceToCameraBasedSelector、TDepictionTemplate。",
+    "社区：11 个 rd_mod .unit.wsd 各含 1 次 TDebugDepictionSelector，全在 Halo 模板（XJU9_ZTZ_99A_CHI.unit.wsd:1028、ztz99a-toolkit-original.unit.wsd:1031 等）；工具包 visuals.md、rd_mod docs 无字段说明；web_search 无直接命中。",
+    "旧浅档 archive/shelved/docs/UNIT_PROPERTY_SCHEMA.md:285 记 TDebugDepictionSelector | 1 | 2612 | 0 | readonly（units_using 2612 的口径 = 2,611 + GfxFumigene）；TBaseClass.md:340 / FxEvent_OnAddToWorld.md 也记录了 10 个零属性类的 schema_reference 缺条现象。",
+    "跨档对照：TDepictionTemplate.md:69,99,211,217,257 记 1 对象/390 模板/1 条 high/0 字段；TDepictionDescriptor.md:71,75,153,242 记 394 carrier 引用、387 Apparence+5 Halo+1 Gfx+372 Group、#81200 26 个模板；TAdditionalMaterialTags.md:94,100 记 #18565 388/#89821 2；各 operator 深档的 #113414/#55675/#56177 例外均与此一致。"
+  ],
+  "sources": [
+    "docs/modules/DEEP_PLAN.md §2（深度档案格式/验收标准）",
+    "docs/modules/00-overview.md；docs/modules/03-visual.md:100,167,169；docs/NDF_DATA_GRAMMAR.md §1.2–1.3（对象=class_id+props+END_MARK、严格 schema、无继承）；docs/UNIT_SCHEMA.md；docs/UNIT_AUTHORING_GUIDE.md（grep 过 TDebugDepictionSelector/Debug，无本类专条）",
+    "data/reports/schema_reference.json（365 键，无 TDebugDepictionSelector）；core/schema_reference.py:526–572（collect 只遍历有属性声明的类 → 10 个 0 属性类缺失）；data/reports/schema_classes.json（375 名单含本类）",
+    "data/ndf/everything.ndfbin（SHA-256 6b829a65c485346a03117f9074b1772198acc3fc28195abe923513b8799dc2c8；375 类 / 1,996 属性 / 126,019 对象）；本次只读复算 %TEMP%\\dbgsel_*.py（probe/refs/hosts/tstats/units/group/t34/sum/layers/camp 等脚本）",
+    "data/orig/_ndfL_131544.orig（core/edat.py 全包 2,664 个 ndfbin 扫描，0 失败；另 data/orig/NDF_Win_131544.orig、data/orig/ZZ_1_131544.orig 在工作区）",
+    "docs/modules/deep/TDepictionTemplate.md / .json（§2.2：TDebug 1 对象/390 模板/0 字段；§5 五类 selector；§7 共享；§321 开放问题）",
+    "docs/modules/deep/TDepictionDescriptor.md / .json（TDebug 390 模板、394 carrier 引用、387 ApparenceModel + 5 Halo + 1 GfxFumigene + 372 GroupDepiction；“名字叫 debug 实际并非纯调试”；#81200 26 个模板）",
+    "docs/modules/deep/TDepictionMissileSelector.md（五类 selector 对照、TAbstractDepictionSelector RTTI、TDepictionSelector 无字段；TDepictionMissileSelector 的 HighLimit/PhysicalProperty 等字段对照）",
+    "docs/modules/deep/TApparenceModelModuleDescriptor.md:75,145–147,240（2,216 carrier / 2,212 模板；4 个共享模板 111212/111225/111269/111366 全为烟雾对；384 个 TUniteDescriptor 的组成）",
+    "docs/modules/deep/TUniteAuSolDescriptor.md:19,23,339–340；docs/modules/deep/TUniteDescriptor.md:487,594（HEMTT_E3 不在 PlayableUnits/Otan/Pact，ShowInMenu 全 False；AH1/MI24 在 PlayableUnits 但缺元数据）",
+    "docs/modules/deep/THaloModuleDescriptor.md:87；docs/modules/deep/TTimelyReceiverFactoryCarrier.md:113,129,134；docs/modules/deep/TWeaponModelHolder.md:82,100,139；docs/modules/deep/TGroupeCombatModuleDescriptor.md:137；docs/modules/deep/TBaseUniteConstantes.md:46–47,94–114,212；docs/modules/deep/TSmokeModuleDescriptor.md:316,320",
+    "docs/modules/deep/TCosmeticChassisPortingDesc.md:49,212,266；docs/modules/deep/TCosmeticMovementFXOperatorDesc.md:110,232；docs/modules/deep/TCosmeticHingeOperatorDesc.md:77,145；docs/modules/deep/TCosmeticStateDBWriterOperatorDesc.md:46,97；docs/modules/deep/TCosmeticMovementSoundOperatorDesc.md:79,133,188,218",
+    "docs/modules/deep/TAdditionalMaterialTags.md:70,94,100,116,142–145；docs/modules/deep/TBaseClass.md:340；docs/modules/deep/FxEvent_OnAddToWorld.md（同为 0 属性类的 schema_reference 缺条先例）",
+    "archive/shelved/reverse_engineering/re_rtti.txt:15552（.?AVTDebugDepictionSelector@Eugen@@）；6167–6169 附近有 TAbstractDepictionSelector / TDepictionMissileSelector / TDepictionPylonSelector",
+    "data/orig/WarGame3.exe.orig：ASCII 'TDebugDepictionSelector' 2 处，0x1631c7c（类名/字段名块）与 0x1bd9568（RTTI 名）；无 'TDebugDepictionSelector.*' 只读属性串",
+    "archive/shelved/docs/UNIT_PROPERTY_SCHEMA.md:285（旧浅层 1 / 2612 / 0 / readonly）；archive/shelved/docs/UNIT_PROPERTY_RESEARCH.md:174（待确认 debug_internal）；archive/shelved/bigmek_data/schema/class_schema.json / class_schema_all.json（0 属性类记录）",
+    "archive/research/rd_mod-src/development/docs/DATA_MODEL.md:253–261（单位外观链）；11 个 .unit.wsd 各 1 次 TDebugDepictionSelector，均在 Halo 模板：.../model_sources/ztz99a_chi/source/units/XJU9_ZTZ_99A_CHI.unit.wsd:1028（模板从 939 起，@object_164 单 high Halo 模板、@object_176 空 TDebug）、ztz99a-toolkit-original.unit.wsd:1031 等（相对 archive/research/rd_mod-src）",
+    "archive/research/WGRD-Mod-Toolkit-src/Mod-SDK-Public/src/content/docs/parameters/visuals.md（通读；仅 Models and LODs 一句，无 selector 说明）；同目录其它 md 与 rd_mod docs 搜 TDebugDepictionSelector/DepictionSelector 无命中",
+    "web_search 2026-12-22 四组查询（\"TDebugDepictionSelector\" Wargame；\"DepictionSelector\" \"Wargame Red Dragon\"；wgrd-cons-tools DebugDepictionSelector；WGRD TDepictionTemplate LOD Selector）无直接命中，只有 wargame-data / wgrd-cons-tools 泛入口与 Steam modding 讨论",
+    "core/ndf.py（T_OBJECTREF 的 (id,class_id) 解码）；core/ndf_explore.py（Model/refs 思路）；core/ndf_edit.py / core/ndf_build.py（0 属性对象的 set/clone 行为；clone_object 会追加 TOPO）"
+  ],
+  "tests": [
+    {
+      "id": "DBG-T1",
+      "status": "not_run",
+      "what": "TDebug 对多档模板的返回值（P0）。在 disposable NDF 副本里：clone T-34_85M 链（#53658 模板 + #41578 carrier；或只 clone #53658 并把 #28611.Depiction 的 carrier 指到新 carrier），保留 6 条 DA（SelectorId high/mid/low/wreckedhigh/wreckedmid/wreckedlow），仅把模板 Selector 从 #58999 换成 #18562。A=原版基线；B=换 TDebug。近/中/远三档 + 击毁后截图对比；记录是否消失/报错。",
+      "result": "未执行（not_run）。预期若 TDebug 恒返回 high：全部距离与残骸状态都只显示 high descriptor（#70657 的网格），mid/low/wrecked 永不出现。若某档消失/报错 → 引擎找不到 Key 或未回退；若仍按距离切档 → 选择器不只按自身字段（可能性低）。"
+    },
+    {
+      "id": "DBG-T2",
+      "status": "not_run",
+      "what": "是否字面量 'high'（P0）。clone Unit_AH1_Cobra_Sidewinder 的 AppModel 链（模板 #55675 → carrier #43788 → 模块 #30889；或克隆整单位），在 clone 模板上把唯一 DA #74640′ 的 SelectorId 从 'high' 改为 'mid'（B 臂）或 'high2'（C 臂），Selector 仍 #18562；A=原 high。用同一单位在军械库/编辑器显示头像/模型观察（若 AH1 缺元数据不能正常显示，改用可挂载到的显示环境）。",
+      "result": "未执行（not_run）。若 A/B/C 都正常渲染 → TDebug 不按 SelectorId 匹配，可能取第 1 条或忽略 key；若只有 A 正常 → TDebug 返回字面量 'high'，缺 key 即无外观。注意 #20305 缺多项元数据，需先补齐或用编辑器加载（THeliApparence 深档）。"
+    },
+    {
+      "id": "DBG-T3",
+      "status": "not_run",
+      "what": "把 TDebug 单档模板升级为可切 LOD（P1）。clone AH1 模板 #55675 → 模板′/carrier′/AppModel′；clone #58999 (TWreckageAndLodSelector) 为 sel′，配 HighMidLimit/MidLowLimit 及 Key（或直接沿用 20000/45000）；add 与 Key 匹配的 high/low DA（low 用另一个可辨识 mesh）；Operators/DisabledOperators 照目标规范填。观察近距离、远距、击毁后是否切换；再试双臂：low key 缺失（仅 high DA）时是否回退 high 或整个消失。",
+      "result": "未执行（not_run）。预期只有换成有阈值/Key 的 selector 才能多档显示；SelectorId 必须与 Key 对上。若仅 high DA 也能在 TWreckage 下正常显示 → 缺 key 回退；若消失 → 必须补齐全部候选 DA。"
+    },
+    {
+      "id": "DBG-T4",
+      "status": "not_run",
+      "what": "克隆 / 共享 / TOPO 身份（P1）。静态：core.ndf_build.clone_object(18562) → X（预期 0 props、8 字节、top=True，因 clone_object 追加 TOPO）。运行时：把克隆的 AH1 模板′ 的 Selector 指向 X，另一个模板′ 仍指原 #18562；对比两模板′ 的模型显示。也测试 X 被两个模板共享。",
+      "result": "未执行（not_run）。预期 X 与 #18562 等价（0 字段）；若只有指向原对象的能显示 → 引擎按对象身份缓存/注册（clone 不可行）；若都正常 → 任意 clone/共享均可。top 标志是否有影响未测。"
+    },
+    {
+      "id": "DBG-T5",
+      "status": "not_run",
+      "what": "严格 schema 负试验（P1，静态，不进游戏）。在副本里对 #18562 调 ndf_edit.set_scalar(18562, 'HighMidLimit', 1) 或 'HighKey'，预期 KeyError；再试二进制加未声明属性/给 #81200 的 DA 加 DisabledOperators，预期解析或加载拒绝。记录报错。",
+      "result": "未执行（not_run）。预期 set_scalar 对未声明属性 KeyError；未声明属性违反 NDF 严格 schema（全库越界 0）。这是设计限制而非 bug。"
+    }
+  ],
+  "open_questions": [
+    "运行时到底怎么选：返回字面量 'high'、取 DepictionAlternatives[0]，还是不参与 LOD 切换（恒 high）？数据只知 390/390 模板只有 1 条 high，三种解释不可区分（DBG-T1/T2）。",
+    "为什么叫 Debug：RTTI 有同名类、与 TAbstractDepictionSelector / TDepictionDistanceToCameraBasedSelector 相邻，但无源码或官方文档说明它是调试专用还是早期默认 selector。",
+    "是否允许非 high 的 SelectorId，或给 TDebug 模板加 low 是否不显示？TDebug 无阈值字段，很可能恒 high；仅推断（DBG-T1/T2）。",
+    "SelectorId 比较是否区分大小写、是否允许空格/其它键？全库本族 SelectorId 只有 high；无对照样本。",
+    "3 个 AuSol 例外为何用 TDebug：AH1_Cobra_Sidewinder/MI24_Hind 缺 ProductionYear/UnitTypeTokens 等、MaxDeployableAmount=0；HEMTT_E3 不在 TAllUnits.PlayableUnits、ShowInMenu 全 False、缺多项元数据——是开发残留还是有意单档？未找到说明。",
+    "为什么这 390 个模板都没有 DisabledOperators / RequireOthersSkeleton / SubDepictions / Generators / Constants：单档 high 下没有要关的算子，还是模板简化产物？若加 LOD 应补哪些字段，未验证。",
+    "AH1/MI24 的 AdditionalMaterialTags #89821 = ['HasReflection'] 的具体渲染效果未知（其余 388 个模板是空 #18565）；是否与单档/反射有关？",
+    "top 标志含义：#18562 top=True；542 个场景层副本也全 top=True；TOPO 是否参与运行时/导出，未做存盘测试。",
+    "场景层 542 个 TDebugDepictionSelector 局部副本的来源/用途：536 个无入边；6 个 campdyn 各被 1 个 2-Halo 模板引用。为什么每层都打包一个空选择器？是否导出器按类引用闭包生成？未查。",
+    "TAbstractDepictionSelector 的类层次/虚函数实现：RTTI 有多个 selector 类（含 TDepictionDistanceToCameraBasedSelector），但没有 TAbstractDepictionSelector 的 NDF 对象；TDebug 的继承与 C++ 消费点未反汇编。",
+    "只检查了本工作区 data/ndf/everything.ndfbin 与 data/orig/_ndfL_131544.orig；其它补丁版本是否仍有同样分布（390 模板、1 对象）？旧浅档 units_using=2612 是否来自别的口径或版本？",
+    "把 #18562 赋给新模板 / clone selector 是否 100% 可行（DBG-T4）？save/load 之后是否仍能用？"
+  ],
+  "dossier_author": "deep-debugdepictionsel",
+  "updated": "2026-12-22"
+}

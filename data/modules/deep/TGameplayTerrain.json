@@ -1,0 +1,1809 @@
+{
+  "class": "TGameplayTerrain",
+  "title_zh": "玩法地形表（战场地形参数）",
+  "status": "needs_user",
+  "confidence": "推测",
+  "confidence_note": "结构、31 个实例、30 个声明属性、填率、值分布、引用/入边/共享、T-34 的 CE 关联、烟幕链、地图 NDF 扫描和 EXE 字符串均为全库重算的确定事实；『速度是乘数』『Bloque*=阻挡』『DamageModifier=伤害倍率』等语义有同引擎同名字段注释/社区旁证，但 SDBMask、WorldLayerActiveMask、ImpactVision1、DissimulationModifier* 的精确含义及多项公式未实测，整体置信度记 推测。",
+  "summary": "全库唯一的 31 个玩法地形参数对象（TGameplayTerrain）：按移动类型给速度倍率，给步兵伤害减免、隐蔽/反隐蔽修正、阻挡、可燃性和地形暴击概率等；除 3 个烟幕地形被 12 个 TSmokeModuleDescriptor.Terrain 直接引用外，其余 28 个在 NDF 内没有任何 ObjectReference，由地图/引擎按地形层读取（未证）。",
+  "what_it_does": "1) 定位：TGameplayTerrain 是全局『玩法地形』定义（375 类之一，类索引 217，31 个对象，id 94138–115241），声明 30 个属性、全部是标量（无 ObjectReference/List/Map，出边 0）。它描述一块地形对站在/驶过它的单位施加的规则：按移动类型的速度倍率、步兵伤害减免、隐蔽/反隐蔽修正、可通行阻挡、可燃性、地形暴击概率、视线相关标记，以及名称/文案/调试字段。2) 数据：13 个属性 31/31 有值（4 个 DamageModifier、DebugColor、DissimulationSliceSizeInGameUnits、LocalizationToken、Name、OneMeterInGameUnits、SDBMask、SpeedModifierInfantry、StealthBonus、WorldLayerActiveMask）；SpeedModifierWheel/AllTerrainWheel/HalfTrack/Track 24/31，Height 18/31，BloqueAtterrissage 17/31，InflammabilityProbability 16/31，BloqueVehicule 13/31，DissimulationModifierGroundGround/GroundAir 13/31，SpeedModifierBoats/BloqueBateau/BloqueInfanterie 11/31，BloqueAmphibie 9/31，ImpactVision1 7/31，BloqueVision 5/31，CriticalEffectProbability 5/31（BocageLourd 0.02、ForetDense 0.02、ForetLegere 0.02、BocageMoyen 0.01、ChampFriche 0.01）。3) 引用：全库 ObjectReference 递归扫描，TGameplayTerrain 入边只有 12 条 = TSmokeModuleDescriptor.Terrain，集中指向 3 个烟幕地形（LightSmoke #94138 4 条、MediumSmoke #108514 3 条、HeavySmoke #108467 5 条）；其余 28 个（Batiment×5、ForetDense、DefaultTerrain、Bocage*、水、边界/路障等）在 everything.ndfbin 里 0 入边。4) 地图层：解析 2,539 个 map/scenario 侧的 ndfbin，没有 TGameplayTerrain 类，也没有 ForetDense/BocageLourd/DefaultTerrain/LightSmoke 等地形名串；地图的 mapterrain.ndfbin 只有 TTerrainLoader/TTerrainManager/TTerrainBorder/TTerrainGeometryLoader 等视觉加载器。因此 28 个地形如何被地图格选用不在 NDF 引用里，推测由引擎（EXE RTTI 有 TGameplayTerrainsManager 单例和 TGameplayTerrain）按地图地形层数据读取，未证。5) 语义：字段名与同引擎 WARNO 的 Terrains.ndf 同名字段中文注释相符（BloqueVehicule=车辆单位阻挡、BloqueVision=视野阻挡、DissimulationModifierGroundGround=对地隐蔽修正、WorldLayerActiveMask=世界层激活掩码）；ResidentMario 手册把 UnitStealthBonus 解释为 visibility 乘数。StealthBonus 的合成公式、SDBMask/WorldLayerActiveMask 两个掩码、ImpactVision1 的准确含义没有直接文档，均留作未知。6) 地形暴击/火：只有 5 种植被/田地形有 CriticalEffectProbability；它触发的是 TCriticalEffectModuleDescriptor（每车型一份）的 EffectsFromTerrain 表（T-34 的 CE #34437：IncreaseFuelConsumption #47359、ReduceSpeed #47360/#47361），CE 侧 TerrainCriticalEffectTimer=5.0s、Bounds {1:10}；精确掷骰节奏未测。InflammabilityProbability 16/31（ForetDense 0.8、BocageLourd 0.7、RocherForet 0.6、BocageMoyen 0.5、ForetLegere 0.4、BocageLeger 0.3、Batiment×5 0.2、ChampCereales/ChampCultures/Rocher/SousLesPonts 0.1、ChampFriche 0.05）。",
+  "how_to_use": "【定位】TGameplayTerrain 不是单位模块：不属于 Modules/TModuleSelector 体系，没有 ControllerName/引用槽，也不是 data/editor/project.json 的对象（project 0 次出现）。它是全局表：改一个对象 = 改所有地图/所有用到它的烟幕，不存在 per-unit 副本。\n【改烟幕（唯一有 NDF 引用的入口）】Light/Medium/HeavySmoke 三个地形被 12 个 TSmokeModuleDescriptor.Terrain 直接引用（4/3/5 个）。要只改某一档烟幕：① 克隆对应 TGameplayTerrain（如 #94138 LightSmoke）为 T′，改 StealthBonus / DissimulationModifierGroundGround/GroundAir / Height 等；② 克隆引用它的 TSmokeModuleDescriptor（如 #103193）为 M′，把 M′.Terrain 指 T′（该描述符字段：ControllerName='SmokeController'、InitStage=1、Altitude、TimeToLive、Radius、Terrain）；③ 把持有 M 的烟幕 TUniteDescriptor（如 Smoke_Fumi60mm #94363）的 Modules['SmokeModule'] 从 M 改成 M′（这里是直挂，不经过 TModuleSelector）；④ 检查还有哪些烟幕单位共享该 TSmokeModuleDescriptor（12 个模块被 15 个 WorldIndex=8 的烟雾 TUniteDescriptor 持有）。不要原地改共享的 3 个烟幕地形，除非你要所有烟幕一起变。\n【改普通地形（ForetDense/Bocage/Batiment/DefaultTerrain 等）】没有 NDF 引用入口；只能直接改该 TGameplayTerrain 实例（全局）或改地图层/引擎数据（未解）。作业方式：在 everything.ndfbin 的改包副本上只改目标字段 → 另开地图、让单位走进去看。当前 /unit、unit_editor.py 都不管理 TGameplayTerrain；需要 NDF 级写回（ndf_container/ndf_edit 等）并走 lead 的统一实验通道。不要以为克隆一个 TGameplayTerrain 就会自动被地图用：没有引用可指。\n【成对/配合字段】① 速度：SpeedModifierInfantry/Wheel/AllTerrainWheel/HalfTrack/Track/Boats 是一组，按 UnitMovingType 取用（1 步兵、2/3 轮式、5 履带、7 两栖轮、8 两栖履带、9 船；HalfTrack 在原版单位里无对应 moving type）；改一个移动类型的惩罚时通常同步考虑同地形其它类型。② 隐蔽：StealthBonus 与两个 DissimulationModifier 是不同字段；要加隐蔽先确认三者如何合成（TV4/本档 TT-04/05 未跑）。③ 阻挡：BloqueVehicule/BloqueInfanterie/BloqueBateau/BloqueAmphibie/BloqueAtterrissage 分别按字面阻挡对应域；改前想清楚会不会让单位开上水/穿楼。④ 地形暴击：CriticalEffectProbability 在 TGameplayTerrain；效果表在 TCriticalEffectModuleDescriptor.EffectsFromTerrain，节奏在 CE.TerrainCriticalEffectTimer（5.0/1.0），不是本类字段；要只停某个效果去改 CE 的 EffectsFromTerrain（并克隆整条链），要整体改概率才改本字段。⑤ 伤害：地形伤害减免只有步兵的 HEInfantry/BulletInfantry 有非 1.0；载具 HEVehicle/APVehicle 全 1.0。\n【典型改法】想让密林更隐蔽：ForetDense.StealthBonus 2.75→3.5，并对称调 DissimulationModifierGroundGround/GroundAir 10/12→12/14（合成公式未证）。想让建筑里的人更耐打：5 个 Batiment 的 DamageModifierHEInfantry/DamageModifierBulletInfantry 0.3→0.15（5 个都要改；另外 Height/SDBMask/BloqueBateau 各不相同，别整体覆盖）。想让车辆进建筑/林：把对应地形的 BloqueVehicule 改 False（原版 Batiment×5/Rocher/RocherForet 才 True；ForetDense 没有）；这改变全图。想增加地形暴击：给目标地形补 CriticalEffectProbability（例如 0.01），或调高现有 5 个；它会让所有经过该地形、CE 有 EffectsFromTerrain 的载具都受影响。想调可燃性：InflammabilityProbability（见 TInflammable 的 D27c）。想调水面舰速：SpeedModifierBoats（只在 11 个地形有值：Eau/HauteMer/Littoral/SousLesPonts/Bloqueur0/1/Passant1/Portail=0.3；TerrainBlocage* 三个=1.0）。\n【必须避免】不要在这里找武器暴击（那是 TModernWarfareHitRollRule.MinimalCritProbability）；不要用它替代 UnitStealthBonus / TScannerConfigurationDescriptor 的观瞄；不要照抄 WARNO 的 TGameplayTerrain 数值（WARNO ForetDense 有 BloqueVehicule/BloqueVision，WGRD 没有）；不要在 project.json 里期待出现地形对象。",
+  "key_fields": [
+    {
+      "name": "Name",
+      "type": "TableString",
+      "meaning": "地形内部名（英文/法文 camelCase），不是 UI 显示名；31 实例 30 个不同值（TerrainBlocageLittoral 两份重名）。地图/引擎是否按 Name 查找未证。",
+      "typical": "LightSmoke / MediumSmoke / HeavySmoke / Batiment..Batiment5 / TerrainBlocageLittoral×2 / TerrainBlocageHauteMer / Bloqueur0 / Bloqueur1 / BocageLeger / BocageMoyen / BocageLourd / Bordure / ChampCereales / ChampCultures / ChampFriche / DefaultTerrain / Eau / ForetDense / ForetLegere / HauteMer / Littoral / Passant1 / Portail / Rocher / RocherForet / SousLesPonts",
+      "edit_tip": "改 Name 不改数值（推测），但可能断掉按名查找（若地图/引擎按 Name 查）；新建副本要给唯一名。显示名看 LocalizationToken，不要把 Name 当 UI 名。"
+    },
+    {
+      "name": "LocalizationToken",
+      "type": "LocalisationHash",
+      "meaning": "UI 显示名的本地化哈希（不是英文 Name）。用游戏 US 本地化字典解出 25 种不同文案（31 实例）。",
+      "typical": "Light Smoke / Medium Smoke / Heavy Smoke；Building / Heavy cover（原文含换行，Batiment×5 共用）；Dense forest / Light forest；Dense hedged farmland / Medium hedged farmland / Light hedged farmland；Cereal field / Cultivation field / Swamp（ChampFriche）；Water / Coast / Open Sea；Rock and Forest / Heavy cover；Under bridges；Border terrain（Bordure）；Border（TerrainBlocageLittoral×2 + TerrainBlocageHauteMer）；Default terrain；Blocking terrain (stage 0) / (stage 1)；Authorized terrain (stage 1)；Portal terrain",
+      "edit_tip": "改文案就换 hash 并补本地化条目；只改显示不影响玩法数值。注意 ChampFriche 的 UI 文案是 'Swamp'，TerrainBlocage* 是 'Border'，Bloqueur0/1 与 Portail 的文案尾部有空格——原版就如此，别当解析错误。"
+    },
+    {
+      "name": "DebugColor",
+      "type": "Color32",
+      "meaning": "调试/地图编辑器着色 Color32（r,g,b,a），不影响玩法。",
+      "typical": "19 种；同色组：Batiment×5=(0,61,192,255)；9 个纯黑=(0,0,0,255)（边界/路障/DefaultTerrain/Passant1/Portail）；森林绿 ForetDense (2,106,2,255)、ForetLegere (70,252,70,255)；烟幕 轻/中/重=(187,187,187)/(156,156,156)/(128,128,128,255)",
+      "edit_tip": "只影响调试着色（推测）；改了可方便区分地形，不产生玩法变化。"
+    },
+    {
+      "name": "OneMeterInGameUnits",
+      "type": "Float32",
+      "meaning": "1 米折合多少游戏距离单位的常量；31/31 全为 215.0。疑用于把 Height/DissimulationSliceSize 换成引擎距离（未证）。注意它不等于武器射程用的 74.2857 raw/米。",
+      "typical": "215.0（31/31 同值）",
+      "edit_tip": "不要为平衡改；全表统一。若改，所有依赖该换算的高度/隐蔽量都会跟着变（推测）。"
+    },
+    {
+      "name": "DissimulationSliceSizeInGameUnits",
+      "type": "Float32",
+      "meaning": "『隐蔽计算切片』的尺寸（游戏单位）；31/31=1.0。与 DissimulationModifier* 同族，可能是隐蔽/视野栅格的步长或权重切片；未证。",
+      "typical": "1.0（31/31 同值）",
+      "edit_tip": "全局常量，几乎肯定不是用来平衡的旋钮；别动。要调隐蔽先改 StealthBonus / DissimulationModifier / UnitStealthBonus。"
+    },
+    {
+      "name": "SpeedModifierInfantry",
+      "type": "Float32",
+      "meaning": "步兵（UnitMovingType=1）在该地形上的速度倍率：1.0=不减速，0.5=半速。Float32 原始倍率，不是百分比；应与移动处理器 Maxspeed 相乘（公式未实测）。",
+      "typical": "31/31：1.0×25；0.8×1（ForetDense）；0.7×1（BocageLourd）；0.5×3（Eau、HauteMer、Littoral）；0.3×1（SousLesPonts）",
+      "edit_tip": "别写成百分比（0.5 就是 ×0.5，不是 0.5%）。它乘的是所有步兵单位的基础速度；全图全局生效。"
+    },
+    {
+      "name": "SpeedModifierWheel",
+      "type": "Float32",
+      "meaning": "轮式车辆（UnitMovingType 2/3，推测）在该地形上的速度倍率；1.0=不减速。",
+      "typical": "24/31 有值：1.0×15；0.3×3（BocageLourd、ForetDense、SousLesPonts）；0.5×3（Eau、HauteMer、Littoral）；0.7×2（ChampCereales、ChampFriche）；0.4×1（BocageMoyen）；缺省 7（Batiment×5、Rocher、RocherForet）",
+      "edit_tip": "缺省的 7 个是阻挡载具（BloqueVehicule=True）或被挡的岩石/建筑，推测缺省=不参与/0；不要照抄 1.0。改前先看该地形 BloqueVehicule。"
+    },
+    {
+      "name": "SpeedModifierAllTerrainWheel",
+      "type": "Float32",
+      "meaning": "全地形/两栖轮式车辆（UnitMovingType=7，推测）的速度倍率；1.0=不减速。",
+      "typical": "24/31：1.0×15；0.5×5（BocageMoyen、Eau、ForetDense、HauteMer、Littoral）；0.8×2（ChampCereales、ChampFriche）；0.4×1（BocageLourd）；0.3×1（SousLesPonts）；缺省 7 同上",
+      "edit_tip": "与 SpeedModifierWheel 不同字段：例如 Eau 的 Wheel/ATWheel 都 0.5，但 ForetDense 是 Wheel 0.3 / ATWheel 0.5。改两栖轮式的林地机动只动这个。"
+    },
+    {
+      "name": "SpeedModifierHalfTrack",
+      "type": "Float32",
+      "meaning": "半履带速度倍率。WGRD 的 UnitMovingType 仅有 1/2/3/5/6/7/8/9（没有 4），原版可能没有单位归到 HalfTrack；数值仍按 0.3–1.0 原样保留。",
+      "typical": "24/31：1.0×15；0.5×4（BocageMoyen、Eau、HauteMer、Littoral）；0.4×2（BocageLourd、ForetDense）；0.8×2（ChampCereales、ChampFriche）；0.3×1（SousLesPonts）；缺省 7 同上",
+      "edit_tip": "WGRD 无半履带单位移动类别，本字段很可能是原版地形模板的遗留/通用项；没有实测途径前不要靠它调平衡。"
+    },
+    {
+      "name": "SpeedModifierTrack",
+      "type": "Float32",
+      "meaning": "履带车辆（UnitMovingType=5）在该地形上的速度倍率；1.0=不减速。",
+      "typical": "24/31：1.0×15；0.5×4（BocageMoyen、Eau、HauteMer、Littoral）；0.3×1（SousLesPonts）；0.36×1（BocageLourd）；0.6×1（ForetDense）；0.9×2（ChampCereales、ChampFriche）；缺省 7 同上",
+      "edit_tip": "T-34（履带）走密林 = ×0.6、重树篱 ×0.36、水 ×0.5、桥下 ×0.3（按乘 Maxspeed 推断）。改这个最直接改变坦克越野机动。"
+    },
+    {
+      "name": "SpeedModifierBoats",
+      "type": "Float32",
+      "meaning": "舰船（UnitMovingType=9）的速度倍率；仅 11/31 地形有值，水域和桥下、路障等。",
+      "typical": "11/31：0.3×8（Eau、HauteMer、Littoral、Bloqueur0、Bloqueur1、Passant1、Portail、SousLesPonts）；1.0×3（TerrainBlocageLittoral 两份、TerrainBlocageHauteMer）；其余 20 缺省",
+      "edit_tip": "水地形 Eau/HauteMer/Littoral 上船速只有 ×0.3（推测基准），是舰船慢的主要原因之一；TerrainBlocage* 的船速=1.0 但 BloqueBateau=True 用来做边界。改水速前先核 TMouvementHandlerLandVehicleDescriptor 的 Maxspeed 与 SpeedBonusOnRoad。"
+    },
+    {
+      "name": "DamageModifierHEInfantry",
+      "type": "Float32",
+      "meaning": "本地形对步兵的 HE（高爆）伤害倍率；1.0=原样，0.3=只吃 30%。数据相关：建筑×5=0.3、BocageLourd/ForetDense=0.6。未实测应用条件（是否仅静止/进入掩体时）。",
+      "typical": "31/31：0.3×5（Batiment..Batiment5）；0.6×2（BocageLourd、ForetDense）；1.0×24",
+      "edit_tip": "与 BulletInfantry 一起改才符合『步兵掩体』整体直觉。载具的 HEVehicle/APVehicle 全 1.0，别对载具期望这里生效。"
+    },
+    {
+      "name": "DamageModifierBulletInfantry",
+      "type": "Float32",
+      "meaning": "本地形对步兵的子弹（小口径/直射）伤害倍率；1.0=原样。",
+      "typical": "31/31：0.3×5（Batiment×5）；0.5×3（BocageLourd、ForetDense、RocherForet）；0.75×1（BocageMoyen）；1.0×22",
+      "edit_tip": "ForetLegere 是 1.0/1.0（轻林不提供伤害减免）；BocageMoyen 只减子弹到 0.75、HE 仍 1.0。别把『森林』一律当同档。"
+    },
+    {
+      "name": "DamageModifierHEVehicle",
+      "type": "Float32",
+      "meaning": "本地形对载具的 HE 伤害倍率；31/31 全=1.0（原版没有任何地形给载具 HE 减伤）。",
+      "typical": "1.0（31/31）",
+      "edit_tip": "要试『工事/掩体给坦克减伤』才改；原版全 1.0，说明 WGRD 的地形 HE 伤害减免只对步兵（数据推断）。"
+    },
+    {
+      "name": "DamageModifierAPVehicle",
+      "type": "Float32",
+      "meaning": "本地形对载具的 AP（穿甲）伤害倍率；31/31 全=1.0。",
+      "typical": "1.0（31/31）",
+      "edit_tip": "同 HEVehicle；原版没有地形给载具 AP 减伤。"
+    },
+    {
+      "name": "StealthBonus",
+      "type": "Float32",
+      "meaning": "地形给单位的光学隐蔽加成（推测为乘到 visibility/发现上的倍率；非百分比、非识别概率）。与单位侧 TVisibilityModuleDescriptor.UnitStealthBonus 是两套字段；合成公式未测。",
+      "typical": "31/31：1.0×18；1.25 ChampFriche；1.75 BocageMoyen；2.75 BocageLourd/ForetDense/RocherForet；3.75 Batiment×5 + LightSmoke；4.0 MediumSmoke；4.25 HeavySmoke",
+      "edit_tip": "『森林/建筑更藏得住』先看这个 + 两个 DissimulationModifier；只改 StealthBonus 的实际效果取决于合成公式（未测）。别与 UnitStealthBonus 混。改原对象全局生效。"
+    },
+    {
+      "name": "DissimulationModifierGroundGround",
+      "type": "Float32",
+      "meaning": "对地面观察者的隐蔽修正（法文 dissimulation=伪装/隐蔽；3DM 的 WARNO 同名字段注释为『对地隐蔽修正』）。13/31 有值；量纲/公式未证（不是已确认的百分比，也不是 StealthBonus 的别名）。",
+      "typical": "13/31：ChampFriche 2.5；BocageMoyen 4.5；BocageLourd 6；Batiment×5 7.5；ForetDense/RocherForet 10；LightSmoke/MediumSmoke/HeavySmoke 20/25/30；其余 18 缺省",
+      "edit_tip": "与 DissimulationModifierGroundAir 成对（有值者 13/13 两个都有、18/18 两个都无）；改一个最好成对考虑。要先定它和 StealthBonus/UnitStealthBonus 的关系（TT-04/05），否则可能白改。"
+    },
+    {
+      "name": "DissimulationModifierGroundAir",
+      "type": "Float32",
+      "meaning": "对空中观察者（飞机/直升机）的隐蔽修正。13/31 有值；与 GroundGround 成对出现。",
+      "typical": "13/31：ChampFriche 3.5；BocageMoyen 6.5；BocageLourd 8；Batiment×5 10.5；ForetDense/RocherForet 12；LightSmoke/MediumSmoke/HeavySmoke 20/25/30",
+      "edit_tip": "森林/建筑对空比对地大（10→12、7.5→10.5），烟幕对空对地相等（20/25/30）。要验证空地差异就只改这个字段（TT-05）。"
+    },
+    {
+      "name": "Height",
+      "type": "Float32",
+      "meaning": "地形/掩体高度（推测与 OneMeterInGameUnits 配套，单位未证）。18/31 有值。可能参与遮挡视线/掩体体积；没有公式证据。",
+      "typical": "18/31：BocageLeger 2.5；BocageMoyen 5；8×5（Batiment、TerrainBlocageLittoral×2、TerrainBlocageHauteMer、ChampFriche）；Batiment2 10；Batiment3 12；Batiment4 14；BocageLourd 15；20×3（ForetDense、ForetLegere、RocherForet）；25×3（Light/Medium/HeavySmoke）；Batiment5 26；13 个缺省",
+      "edit_tip": "不要把它当伤害或速度乘数。改 Height 的可见效果未测（TT-13）；全表里 Batiment×5 高度 8/10/12/14/26，不是同一个值。"
+    },
+    {
+      "name": "BloqueBateau",
+      "type": "Bool",
+      "meaning": "按字面/同引擎 WARNO 注释=阻挡船只单位（推测把该格标为船不可进入/不可用）。11/31 为 True。",
+      "typical": "11 个 True：LightSmoke、MediumSmoke、HeavySmoke、Batiment、Batiment5、TerrainBlocageLittoral×2、TerrainBlocageHauteMer、Bloqueur0、Bordure、SousLesPonts",
+      "edit_tip": "水地形 Eau/HauteMer/Littoral 不写该字段（船要能走）；边界/路障类才 True。Batiment2–4 缺省而 Batiment/Batiment5 True，不一致的原因未证，改建筑时逐个看。"
+    },
+    {
+      "name": "BloqueInfanterie",
+      "type": "Bool",
+      "meaning": "按字面/同引擎注释=阻挡步兵单位（推测）。11/31 为 True。",
+      "typical": "11 个 True：Batiment×5、Bloqueur0、Bloqueur1、Eau、HauteMer、Littoral、SousLesPonts",
+      "edit_tip": "按字面是『不能进入/不能通过』，不是『步兵在此不利』。是否同时阻挡已站在上面的步兵 / 与建筑掩体的关系未证（TT-06）。"
+    },
+    {
+      "name": "BloqueVehicule",
+      "type": "Bool",
+      "meaning": "按字面/同引擎 WARNO 注释=车辆单位阻挡（推测）。13/31 为 True。",
+      "typical": "13 个 True：Batiment×5、Bloqueur0、Bloqueur1、Eau、HauteMer、Littoral、Rocher、RocherForet、SousLesPonts",
+      "edit_tip": "WGRD 的 ForetDense 没有该字段（车能进林，只减速 0.6）；WARNO 的 ForetDense 有 BloqueVehicule=true——别照抄。改 True/False 前看 TT-06。"
+    },
+    {
+      "name": "BloqueAmphibie",
+      "type": "Bool",
+      "meaning": "按字面=阻挡两栖单位（推测）；9/31 为 True。",
+      "typical": "9 个 True：Batiment×5、Bloqueur0、Bloqueur1、Rocher、RocherForet",
+      "edit_tip": "两栖单位能进水（水地形没有 BloqueAmphibie），但进不了建筑/岩石/Blocking；改它验证两栖通过性。"
+    },
+    {
+      "name": "BloqueAtterrissage",
+      "type": "Bool",
+      "meaning": "字面=阻挡『着陆/落地』（atterrissage）；17/31 为 True。具体是阻挡直升机着陆、空降/机降、两栖上岸还是增援入场，未证（TT-10）。",
+      "typical": "17 个 True：Batiment×5、Bloqueur0、Bloqueur1、BocageLourd、BocageMoyen、Eau、ForetDense、ForetLegere、HauteMer、Littoral、Rocher、RocherForet、SousLesPonts",
+      "edit_tip": "不确定前别拿它当『阻挡飞机』的开关。它不出现于烟幕/田野/BocageLeger/ChampFriche/DefaultTerrain/边界类。"
+    },
+    {
+      "name": "BloqueVision",
+      "type": "Bool",
+      "meaning": "按字面/同引擎 WARNO 注释=视野阻挡（LOS）。5/31，只有 Batiment×5=True。",
+      "typical": "5 个 True：Batiment、Batiment2、Batiment3、Batiment4、Batiment5",
+      "edit_tip": "WGRD 的 ForetDense 没有 BloqueVision（林不靠该开关挡视线）；与 ImpactVision1 不是同一个字段。改 True/False 看 TT-07。"
+    },
+    {
+      "name": "ImpactVision1",
+      "type": "Bool",
+      "meaning": "字面『命中/影响视野 1』的标记；7/31=True。准确作用未证：怀疑与烟雾降低视线/遮挡有关（不同于 BloqueVision 的硬 LOS 阻挡）。",
+      "typical": "7 个 True：LightSmoke、MediumSmoke、HeavySmoke、Bloqueur0、Bloqueur1、Bordure、Passant1",
+      "edit_tip": "别把它当 BloqueVision 的别名。三个烟幕有它且 Impact 提示看起来是烟雾标志；要验证就把某烟幕的该字段设 False 看烟是否还挡视线（TT-07）。"
+    },
+    {
+      "name": "InflammabilityProbability",
+      "type": "Float32",
+      "meaning": "地形可燃性/被火焰点燃或蔓延的概率（0..1）。16/31 有值；同引擎 WARNO 注释为『可燃性概率』。与弹药 FireTriggeringProbability、火焰 TFireModule 的传播关系见 TInflammable 深档。",
+      "typical": "16/31：0.8 ForetDense；0.7 BocageLourd；0.6 RocherForet；0.5 BocageMoyen；0.4 ForetLegere；0.3 BocageLeger；0.2×5 Batiment；0.1×4（ChampCereales、ChampCultures、Rocher、SousLesPonts）；0.05 ChampFriche；15 个缺省",
+      "edit_tip": "这是全局地形的火势属性；不想影响全图就别改。要验证用 TInflammable 的 D27c（ForetDense 0.8 vs ChampFriche 0.05 vs DefaultTerrain 缺省）。"
+    },
+    {
+      "name": "CriticalEffectProbability",
+      "type": "Float32",
+      "meaning": "地形暴击（车辆在本地形上触发 TCriticalEffectModuleDescriptor.EffectsFromTerrain 表，如 ReduceSpeed/IncreaseFuelConsumption）的概率；5/31 有值，26 个缺省。不是武器暴击 MinimalCritProbability；不是每 tick 已证。",
+      "typical": "5/31：0.02 BocageLourd、ForetDense、ForetLegere；0.01 BocageMoyen、ChampFriche；其余 26 缺省",
+      "edit_tip": "这是整张 EffectsFromTerrain 表的共同入口（T-34 CE #34437 的 3 条效果全走它），不是某个效果的专属概率。要单独停一个效果去改 CE 的 EffectsFromTerrain；要调触发频率/节奏还涉及 CE.TerrainCriticalEffectTimer=5.0s。"
+    },
+    {
+      "name": "SDBMask",
+      "type": "Int32",
+      "meaning": "未解的位掩码（SDB 未展开）；31 个对象 31 个互异值，范围 2–148，由低 8 位 bit1..bit7 的各种组合组成（bit1 在 28 个非烟幕全置位，bit7 只在 3 个烟幕置位）。疑似引擎地形类别/属性掩码，未证。",
+      "typical": "DefaultTerrain=2；BocageLeger=6；BocageMoyen=10；BocageLourd=14；ChampCultures=18；ChampCereales=26；ChampFriche=30；ForetDense=42；ForetLegere=102；RocherForet=78；Batiment..Batiment5=46/62/66/70/74；Light/Medium/HeavySmoke=132/140/148；Eau=54；HauteMer=34；Littoral=22；SousLesPonts=38（全 31 值见下）",
+      "edit_tip": "别动；语义未解且 31 个全互异。它与船 TMouvementHandlerLandVehicleDescriptor.TerrainsToIgnoreMask（Int8，26/211，值 16/24/26；ResidentMario 解释为所有水域/沿岸/蓝水）可能有关联（TT-11），但未证。"
+    },
+    {
+      "name": "WorldLayerActiveMask",
+      "type": "UInt32",
+      "meaning": "『世界层激活掩码』：地形在哪些世界层生效的位掩码。取值只有 255/3/4。具体 WorldLayer 是什么（地图层/水陆/阶段）未证。",
+      "typical": "255×19（烟幕、Batiment×5、Bocage×3、ChampCereales/ChampCultures/ChampFriche、DefaultTerrain、ForetDense/ForetLegere、Passant1、Portail）；3×11（TerrainBlocageLittoral×2、TerrainBlocageHauteMer、Bloqueur0、Bordure、Eau、HauteMer、Littoral、Rocher、RocherForet、SousLesPonts）；4×1（Bloqueur1）",
+      "edit_tip": "别把 255 当无意义的默认值：水/边界/岩石类是 3，stage1 的 Bloqueur1 是 4；可能是引擎层选择键。不要与单位的 WorldIndex（烟幕=8、火=7）混。"
+    }
+  ],
+  "relations": {
+    "references": [
+      "无出边：30 个声明属性全部是标量（Float32/Bool/Int32/UInt32/TableString/LocalisationHash/Color32），没有任何 ObjectReference/List/Map 属性，TGameplayTerrain 不引用任何对象。"
+    ],
+    "referenced_by": [
+      "TSmokeModuleDescriptor.Terrain → TGameplayTerrain：12/12 个 TSmokeModuleDescriptor 都写 Terrain，全部指向 3 个烟幕地形——LightSmoke #94138（4 条）、MediumSmoke #108514（3 条）、HeavySmoke #108467（5 条）。",
+      "全库 126,019 个对象的 ObjectReference 递归扫描：指向 TGameplayTerrain 的边总共只有上述 12 条；其余 28/31 个地形（全部非烟幕）在 everything.ndfbin 中没有任何 ObjectReference 入边。",
+      "地图层（已查、不构成 NDF 引用）：解析 2,539 个 map/scenario 侧 ndfbin，其中没有 TGameplayTerrain 类、没有 28 个地形的 Name 字符串；mapterrain.ndfbin 里是 TTerrainLoader/TTerrainManager/TTerrainBorder/TTerrainGeometryLoader 等视觉地形加载器。地图格如何选玩法地形对象未证。",
+      "间接（逻辑关系，不是 ObjectReference）：TCriticalEffectModuleDescriptor.EffectsFromTerrain 是地形暴击的下游效果表，但 TGameplayTerrain 不引用 CE，CE 也不引用 TGameplayTerrain——引擎用 TGameplayTerrain.CriticalEffectProbability（+ CE.TerrainCriticalEffectTimer）触发（见 TCriticalEffectModuleDescriptor 深档）。",
+      "无任何 TUniteAuSolDescriptor / TUniteDescriptor / TAmmunition / TScannerConfigurationDescriptor 直接引用 TGameplayTerrain；烟幕 TUniteDescriptor 通过 Modules['SmokeModule'] → TSmokeModuleDescriptor.Terrain 间接到达。"
+    ],
+    "in_t34": "T-34-85M #19914 与 TGameplayTerrain 无直接 ObjectReference 链。功能关联有两条：(a) T-34 的 CriticModule → TModuleSelector #20888 → TCriticalEffectModuleDescriptor #34437（CriticalEffectModule_Chenilles）的 EffectsFromTerrain = [#47359 IncreaseFuelConsumption {1:5}, #47360 ReduceSpeed {8:9}, #47361 ReduceSpeed {10:10}]，TerrainCriticalEffectTimer=5.0；T-34 行驶在 5 个有 CriticalEffectProbability 的地形上时可能触发这张表（精确公式未测）。(b) T-34 的移动受地形 SpeedModifierTrack 影响（UnitMovingType=5，履带）；它没有任何地形对象引用。",
+    "direct_in_edges": "12 条 = 12 个 TSmokeModuleDescriptor.Terrain；目标 3 个：LightSmoke #94138 ×4（模块 81207/103193/103615/113381 → 烟幕实体 59029/94363/95156/113378）、MediumSmoke #108514 ×3（102916/103210/111291 → 94209,94220,94377,96847,108760）、HeavySmoke #108467 ×5（102852/102935/111326/111783/115180 → 94132,94451,94234,108802,109801,115176）。",
+    "smoke_chain": "TUniteDescriptor（WorldIndex=8 的 15 个烟幕实体）→ Modules['SmokeModule']（直挂，无 selector）→ TSmokeModuleDescriptor（12 个，全部写了 Terrain）→ TGameplayTerrain（3 个烟幕地形）；另有 TFireModuleDescriptor.SmokeDescriptor 引用若干烟幕实体（火生烟，非本类直接引用）。",
+    "map_layer": "mapterrain.ndfbin 解析（示例 _2x2_port_wonsan）：24 类 / 89 对象；有 TTerrainManager、TTerrainLoader、TTerrainGeometryLoader、TTerrainBorder、TTerrainMultiScaleBuilder_LevelDescriptor 等，没有 TGameplayTerrain；字符串里 terrain 均为视觉资源（TMS/LightMap/Terrain.png/Water 等）。全部 2,539 个地图/场景 ndfbin 均无 TGameplayTerrain 类。",
+    "siblings": [
+      "TCriticalEffectModuleDescriptor.TerrainCriticalEffectTimer（Float32，9/9：陆地 5.0、船 1.0）与 EffectsFromTerrain（List<ObjectReference>，仅 ToutTerrain/Chenilles/Roues 三份陆地 CE 有 3 条）。",
+      "TSmokeModuleDescriptor.Terrain（ObjectReference → TGameplayTerrain）：本类唯一 NDF 入边来源。",
+      "TMouvementHandlerLandVehicleDescriptor.TerrainsToIgnoreMask（Int8，26/211，仅船；值 16/24/26）：可能与本类 SDBMask 共用位语义（未证）。",
+      "TInflammableModuleDescriptor（单位可燃资格挂点）与 TFireModuleDescriptor（火焰实体）：与 InflammabilityProbability 相关的另一轴；不是本类的一部分。"
+    ],
+    "family": "TGameplayTerrain 是 375 类中唯一的玩法地形类；没有子类/变体类。同名的视觉地形系统是 TTerrainLoader/TTerrainManager 等（map 文件里），不是本类。"
+  },
+  "static_formula": {
+    "note": "以下公式/语义均是字段名+数据相关+同引擎同名字段旁证支持的推断，未实机测试（tests 全部 not_run）。",
+    "speed": "effective_speed ≈ 移动处理器 Maxspeed × SpeedModifier<该单位的 UnitMovingType>（原版值域 0.3–1.0；1.0=基线）；若公路另算 SpeedBonusOnRoad（04-move-sense：road=base×(1+x)）。地形修正与公路加成的先后/叠加未验证。UnitMovingType：1 步兵、2/3 轮式、5 履带、6 飞行（无地形倍率）、7 两栖轮、8 两栖履带、9 船；HalfTrack 无对应原版单位类型。",
+    "terrain_critical": "行驶单位处于有 CriticalEffectProbability 的地形 → 引擎按概率（与 TCriticalEffectModuleDescriptor.TerrainCriticalEffectTimer=5.0s 的可能节拍）触发 → 取该单位 CE 的 EffectsFromTerrain 表 → 按 CE.Bounds {1:10} 掷 1–10 → 命中某条 TCriticalEffect_*.Roll 区间 → 执行该效果（如 T-34 #47359 油耗×2/30s；#47360 减速0.5/15s；#47361 减速缺省Multiplier/60s）。概率如何按 tick/移动加权未测。",
+    "concealment": "未解：TVisibilityModuleDescriptor.UnitStealthBonus × TGameplayTerrain.StealthBonus × DissimulationModifierGroundGround/GroundAir 可能共同决定发现距离/可见性（Toolkit 只说 UnitStealthBonus 越高越难发现、0 当 1；StealthBonus 是地形侧同类项）。DissimulationModifier 的 2.5–30 是何种单位/公式无量纲证据；OneMeterInGameUnits=215.0 与 DissimulationSliceSizeInGameUnits=1.0 是否参与换算未证。",
+    "damage": "地形 DamageModifierHEInfantry / DamageModifierBulletInfantry 乘在对应伤害上（建筑 0.3、密林 0.5–0.6 等）；HEVehicle/APVehicle 全 1.0（原版地形不减载具伤害）。是否仅在静止/掩体状态下应用、是否需地形掩体标志，未测。",
+    "inflammability": "地形 InflammabilityProbability 与弹药 FireTriggeringProbability、TAmmunition.IgnoreInflammabilityConditions、TFireModuleDescriptor 的传播参数共同决定起火/蔓延（见 TInflammable 深档）。"
+  },
+  "pitfalls": [
+    "全局单例式共享：31 个 TGameplayTerrain 没有 per-map / per-unit 副本。原地改一个 = 所有地图、所有引用它的烟幕同时变；实验必须备份 NDF，或只改克隆并通过 NDF 引用接上（本类只有烟幕链有可接的引用：TSmokeModuleDescriptor.Terrain）。",
+    "28/31 地形在 everything.ndfbin 中没有任何 ObjectReference 入边，没有 NDF 引用可查；2,539 个 map/scenario ndfbin 也没有本类。『查不到引用』不等于没用——它们由地图/引擎消费（推测）；不要因为反向引用为空就以为对象是死数据。",
+    "当前 data/editor/project.json 中 0 次 TGameplayTerrain，/unit 与 unit_editor.py 都改不了它；不要承诺在对象页里能改地形。实验要走 NDF 级改包通道。",
+    "不要照抄 WARNO 的 TGameplayTerrain 数值/字段：同名字段有中文注释可作语义旁证，但 WARNO 的 ForetDense 有 BloqueVehicule=true / BloqueVision=true，WGRD 的 ForetDense 没有；WGRD 还有 SDBMask/ImpactVision1 等 WARNO 资料不涉及的字段。Steel Division 2 同理。",
+    "CriticalEffectProbability ≠ 武器暴击概率（TModernWarfareHitRollRule.MinimalCritProbability，T-34 两条规则 0.01）；也不同于 CE.TerrainCriticalEffectTimer（5.0/1.0）与 TCriticalEffect_*.Roll/Bounds。它管整张 EffectsFromTerrain 表（T-34 3 条效果），不是只对某个效果。",
+    "TCriticalEffectModuleDescriptor.TerrainCriticalEffectTimer 不在 TGameplayTerrain 的 30 个属性里——本类没有 timer 字段，别找错。",
+    "缺省字段的默认值未知：26 个没有 CriticalEffectProbability、18 个没有 DissimulationModifier、15 个没有 InflammabilityProbability、7 个没有 SpeedModifierWheel/AllTerrainWheel/HalfTrack/Track。不能从 NDF 直接读出默认是 0；『默认=0/无效果』只是合理推断（TT-03 验证）。",
+    "StealthBonus=1.0 不代表『没掩体』：ForetLegere 的 StealthBonus=1.0 且没有 DissimulationModifier，但它有 CriticalEffectProbability 0.02、Inflammability 0.4、Height 20；BocageLeger 也全是 1.0 速度/隐蔽。判断遮蔽要同时看 StealthBonus、DissimulationModifier*；反之密林 2.75、建筑 3.75、烟 3.75–4.25。",
+    "Batiment 5 个不是完全相同：Height 8/10/12/14/26；SDBMask 46/62/66/70/74；BloqueBateau 只在 Batiment 与 Batiment5 有值（Batiment2–4 缺省）。要改『建筑』就 5 个都检查；不要只改 Batiment—整组 5 个都给 0.3 的只有 DamageModifier 和 Stealth/Dissim 等一部分字段。",
+    "Name 与 UI 文案不一致的坑：ChampFriche 的 LocalizationToken 解出 'Swamp'，不是 'Fallow field'；TerrainBlocageLittoral/TerrainBlocageHauteMer 显示 'Border'；Bloqueur0/1、Portail 等的文案尾部有空格；Batiment 的文案含换行（'Building\\nHeavy cover'）。只改 Name 不会改 UI 显示。",
+    "重名对象：TerrainBlocageLittoral 有两份（#115219 SDBMask=110， #115221 SDBMask=106；其余大部分字段相同）；31 个对象只有 30 个不同 Name。不要假设名字唯一，也不要只改其中一份。",
+    "属性声明顺序 ≠ EXE 注册顺序：EXE 的 TGameplayTerrain 属性注册串里有 NDF 未声明的 BloqueFoW（在 BloqueVision 与 BloqueInfanterie 之间），且 SpeedModifierBoats/CriticalEffectProbability/InflammabilityProbability 的顺序与 NDF 属性 id 不同。以 NDF 的 30 个声明属性为准；BloqueFoW 不要凭空补进对象。",
+    "SDBMask 与 WorldLayerActiveMask 全 31 都有值且 31 个 SDBMask 互异（2–148）；很低概率只是普通整数，改之前先当它们是引擎分类键。TerrainsToIgnoreMask（船 16/24/26）与 SDBMask 的位关系是推测，不能直接当公式用。",
+    "T-34 / 一般载具没有指向 TGameplayTerrain 的引用，也看不到 CriticalEffectProbability 字段；别在单位/CE 的链里找地形数值——它们在全局地形对象上。地形暴击的 EffectsFromTerrain 在 CE #34437 上，T-34 的 CriticalEffect 链与地形概率靠引擎拼接。",
+    "地形是地面/水面规则，不是单位属性：改它不会改 T-34 的 UnitStealthBonus（单位侧隐蔽倍率）或 scanner 的 optics；想加强单兵隐蔽改 TVisibilityModuleDescriptor.UnitStealthBonus，不要改 ForetDense。"
+  ],
+  "evidence": [
+    "全库重算：data/ndf/everything.ndfbin（1,578,004 B；SHA-256 6B829A65C485346A03117F9074B1772198ACC3FC28195ABE923513B8799DC2C8；375 类 / 126,019 对象）。TGameplayTerrain 类索引 217，共 31 个对象（id 94138–115241，不连续）。类声明属性 30 个：id 1308–1329（22 个）+ 1796–1803（8 个）。",
+    "填充（与 schema_reference.json 31/31 口径一致）：31/31 = DamageModifierAPVehicle、DamageModifierBulletInfantry、DamageModifierHEInfantry、DamageModifierHEVehicle、DebugColor、DissimulationSliceSizeInGameUnits、LocalizationToken、Name、OneMeterInGameUnits、SDBMask、SpeedModifierInfantry、StealthBonus、WorldLayerActiveMask（13 个）；24/31 = SpeedModifierWheel、SpeedModifierAllTerrainWheel、SpeedModifierHalfTrack、SpeedModifierTrack；18/31 = Height；17/31 = BloqueAtterrissage；16/31 = InflammabilityProbability；13/31 = BloqueVehicule、DissimulationModifierGroundGround、DissimulationModifierGroundAir；11/31 = SpeedModifierBoats、BloqueBateau、BloqueInfanterie；9/31 = BloqueAmphibie；7/31 = ImpactVision1；5/31 = BloqueVision、CriticalEffectProbability。30 个声明属性全部在至少一个实例出现并全部有值。",
+    "值分布：StealthBonus 1.0×18、1.25×1（ChampFriche）、1.75×1（BocageMoyen）、2.75×3（BocageLourd、ForetDense、RocherForet）、3.75×6（Batiment×5 + LightSmoke）、4.0×1（MediumSmoke）、4.25×1（HeavySmoke）。CriticalEffectProbability 只在 BocageLourd 0.02、ForetDense 0.02、ForetLegere 0.02、BocageMoyen 0.01、ChampFriche 0.01；26 个缺省。InflammabilityProbability 0.05×1、0.1×4、0.2×5、0.3×1、0.4×1、0.5×1、0.6×1、0.7×1、0.8×1、缺省 15。Height 2.5/5/8×5/10/12/14/15/20×3/25×3/26/缺省 13。",
+    "SpeedModifier 值（原值）：Infantry 1.0×25、0.8×1、0.7×1、0.5×3、0.3×1；Wheel 1.0×15、0.3×3、0.4×1、0.5×3、0.7×2、缺省7；AllTerrainWheel 1.0×15、0.3×1、0.4×1、0.5×5、0.8×2、缺省7；HalfTrack 1.0×15、0.3×1、0.4×2、0.5×4、0.8×2、缺省7；Track 1.0×15、0.3×1、0.36×1、0.5×4、0.6×1、0.9×2、缺省7；Boats 0.3×8、1.0×3、缺省20。4 个速度字段缺省的 7 个完全相同：Batiment×5、Rocher、RocherForet。",
+    "伤害：DamageModifierHEInfantry 1.0×24、0.3×5（Batiment×5）、0.6×2（BocageLourd、ForetDense）；BulletInfantry 1.0×22、0.3×5、0.5×3（BocageLourd、ForetDense、RocherForet）、0.75×1（BocageMoyen）；HEVehicle 与 APVehicle 均 31/31 = 1.0。",
+    "阻挡清单：BloqueBateau 11 True（3 烟幕、Batiment、Batiment5、TerrainBlocageLittoral×2、TerrainBlocageHauteMer、Bloqueur0、Bordure、SousLesPonts）；BloqueInfanterie 11（Batiment×5、Bloqueur0/1、Eau、HauteMer、Littoral、SousLesPonts）；BloqueVehicule 13（Batiment×5、Bloqueur0/1、Eau、HauteMer、Littoral、Rocher、RocherForet、SousLesPonts）；BloqueAmphibie 9（Batiment×5、Bloqueur0/1、Rocher、RocherForet）；BloqueAtterrissage 17；BloqueVision 5=True 仅 Batiment×5；ImpactVision1 7=True = 3 烟幕 + Bloqueur0/1 + Bordure + Passant1。",
+    "身份字段：31 实例有 30 个不同 Name（TerrainBlocageLittoral 两份）、25 个不同 LocalizationToken、31 个互不相同 SDBMask、19 个不同 DebugColor。WorldLayerActiveMask：255×19、3×11、4×1。所有 31 个 OneMeterInGameUnits=215.0、DissimulationSliceSizeInGameUnits=1.0。",
+    "入边全库扫描（所有 126,019 对象的 ObjectReference 递归，包括 List/Map/MapList 内部）：目标为任一 TGameplayTerrain 的边共 12 条，全部来自 TSmokeModuleDescriptor.Terrain：→#94138 4 条（81207、103193、103615、113381）、→#108514 3 条（102916、103210、111291）、→#108467 5 条（102852、102935、111326、111783、115180）。其余 28 个地形 0 条。TGameplayTerrain 自身 0 条出边。",
+    "烟幕链：12 个 TSmokeModuleDescriptor 全部有 Terrain，全部被 WorldIndex=8 的烟幕 TUniteDescriptor 的 Modules['SmokeModule'] 直接持有（15 个烟幕单位：Light 4 → 59029/94363/95156/113378；Medium 5 → 94209/94220/94377/96847/108760；Heavy 6 → 94132/94451/94234/108802/109801/115176）。示例：Smoke_Fumi60mm #94363 → Modules['SmokeModule'] → #103193（Radius 3900、TimeToLive 70、Altitude 13312、ControllerName 'SmokeController'） → Terrain #94138 LightSmoke。",
+    "地图侧核对：解析 2,539 个 pc\\ndf\\patchable\\map\\*、pc\\ndf\\patchable\\scenario\\* 的 .ndfbin，没有任何文件包含 TGameplayTerrain 类，也没有 ForetDense/BocageLourd/DefaultTerrain/LightSmoke 等地形 Name 字符串；所有 'Terrain' 命中都是视觉资源/类名。样本 mapterrain.ndfbin：#2x2_port_wonsan，89 对象 / 24 类，含 TTerrainLoader #64/#67/#70/#73/#76/#79、TTerrainManager #86（Terrains=6 个 TTerrainLoader、TerrainBorders=2 个 TTerrainBorder）、TTerrainGeometryLoader #60/#61、TTerrainBorder #82/#84；没有 TGameplayTerrain，且 TTerrainLoader 的 TerrainName 是 'Highdef'/'Lowdef'。",
+    "T-34 链：Unit_T34_85M #19914 → Modules['CriticModule'] → TModuleSelector #20888 → Default → TCriticalEffectModuleDescriptor #34437（_ShortDatabaseName 'CriticalEffectModule_Chenilles'，Bounds {1:10}，TerrainCriticalEffectTimer 5.0）→ EffectsFromTerrain [#47359 TCriticalEffect_IncreaseFuelConsumption Roll {1:5} TimeOut 30 Multiplier 2.0；#47360 TCriticalEffect_ReduceSpeed Roll {8:9} TimeOut 15 Multiplier 0.5；#47361 TCriticalEffect_ReduceSpeed Roll {10:10} TimeOut 60]，无 ObjectReference 回指任何地形。",
+    "EXE（只读字符串扫描，未运行游戏）：WarGame3.exe 30,103,040 B，SHA-256 FE70E785B8961A4F579F49111D3F319863ACE0170395471C984591B50482ECDE；TGameplayTerrain 属性注册块 @0x15a8aec–0x15a8d50 列出 27 个 NDF 声明属性 + 1 个 NDF 未声明的 BloqueFoW @0x15a8cdc（位于 BloqueVision 与 BloqueInfanterie 之间）；Name/Height/DebugColor 不在该块。RTTI .?AVTGameplayTerrain@IA@Eugen@@ @0x1ab1874（re_rtti.txt:7074）、.?AVTGameplayTerrainsManager@IA@Eugen@@ @0x1ab1964（7079）及其 TSingleton 模板（7080）。",
+    "外部语义旁证：3DM WARNO 地形修改帖把同名字段注释为 DissimulationModifierGroundGround『对地隐蔽修正』、BloqueVision『视野阻挡』、BloqueVehicule『车辆单位阻挡』、WorldLayerActiveMask『世界层激活掩码』；ResidentMario 手册 §TerrainsToIgnoreMask 写 16=所有水域、24=coaster、26=bluewater，并解释 UnitStealthBonus 是 visibility 乘数。WGRD 本体数据与 WARNO 不同，仅作语义旁证。",
+    "船掩码旁证：TMouvementHandlerLandVehicleDescriptor 共 211 个，TerrainsToIgnoreMask 仅 26/211（值 16×7、24×9、26×10），全部出现在 UnitMovingType=9 / VehicleSubType=4 的船：16 = Unit_Combat_Boat/Shmel/Zippo/Komar/LCU1610/Muna/Shantou 等小艇；24 = Chamsuri/Donghae/Fremantle/Nanuchka_III/Osa/Paek_Ku_52/Pegasus/Pohang/Tarantul_III 等；26 = Hatsuyuki/Kongo/Lafayette/Najin/Perry/Sovremenny/Luda/Jianghu_III/Type21/Udaloy_II 等。"
+  ],
+  "sources": [
+    "docs/modules/DEEP_PLAN.md §2（深度档案字段标准）",
+    "data/reports/schema_reference.json → TGameplayTerrain（objects 31 / 30 props / fill / samples；samples 的 meaning 为自动直译，只用于核对计数）",
+    "data/reports/schema_classes.json（375 类名单中的 TGameplayTerrain）；data/reports/schema_audit.json",
+    "docs/UNIT_SCHEMA.md:355（TGameplayTerrain | 31 | 30）、393、410（TSmokeModuleDescriptor / TCriticalEffectModuleDescriptor 字段）",
+    "docs/UNIT_AUTHORING_GUIDE.md:210,351（CriticModule → CriticalEffectController → TCriticalEffectModuleDescriptor；EffectsFromTerrain、TerrainCriticalEffectTimer 5.0）",
+    "docs/NDF_DATA_GRAMMAR.md:265（CriticModule → CE 关系图）",
+    "docs/modules/04-move-sense.md:25–44（UnitMovingType 1/2/3/5/7/8/9；TerrainsToIgnoreMask 26/211 值 16/24/26；速度/公路公式）",
+    "docs/modules/02-defense.md:107–110（CE 的 EffectsFromTerrain/TerrainCriticalEffectTimer；D11/D12 实验）",
+    "docs/modules/deep/TCriticalEffectModuleDescriptor.md:151–163（5/31 地形 CriticalEffectProbability 全表、Trigger/ Timer 推测）、§5/§8",
+    "docs/modules/deep/TCriticalEffect_IncreaseFuelConsumption.md:97–118,273（地形概率、5/31 名单、IFC-T11）",
+    "docs/modules/deep/TInflammableModuleDescriptor.md:119–136（16/31 InflammabilityProbability 全表）、§4.4",
+    "docs/modules/deep/TVisibilityModuleDescriptor.md:133,155,162（31/31 StealthBonus 列表；UnitStealthBonus × 地形 StealthBonus 未测；TV4）",
+    "docs/modules/deep/TModernWarfareVisibilityRollRuleDescriptor.md（单位识别/可见性链背景，与本类不是同一层）",
+    "docs/modules/deep/TModernWarfareVisibilityRollRuleDescriptor.json（识别概率链、Stealth 相关字段）",
+    "archive/research/WGRD-Mod-Toolkit-src/Mod-SDK-Public/src/content/docs/parameters/movement-sensors.md:57 与 units.md:37（UnitStealthBonus：正值越高越难被发现，0 当 1）",
+    "archive/research/rd_mod-src/development/docs/DATA_MODEL.md:201,306（UnitStealthBonus 是乘数，不是百分比）",
+    "archive/research/rd_mod-src/development/docs/ILLUMINATION.md（照明/隐蔽背景）",
+    "archive/shelved/reverse_engineering/re_rtti.txt:7074（TGameplayTerrain）、7079–7080（TGameplayTerrainsManager + Singleton）",
+    "WarGame3.exe（D:\\Program Files\\Epic Games\\WargameRedDragon\\WarGame3.exe，30,103,040 B，SHA-256 FE70E785…ECDE）只读字符串：TGameplayTerrain 属性注册块 0x15a8aec–0x15a8d50（27 个 NDF 属性 + BloqueFoW）、RTTI 0x1ab1874/0x1ab1964",
+    "ResidentMario · Wargame: Red Dragon Internal Mechanics Manual（Wargame_Internal_Values_Manual.tex）§TerrainsToIgnoreMask：「16 if it can enter all waters, 24 if it's a coaster, and 26 if it's a bluewater ship」；§UnitStealthBonus「a multiplier applied to the unit's visibility」 — https://github.com/ResidentMario/wargame/blob/master/Wargame_Internal_Values_Manual.tex",
+    "3DM 论坛 ·【warno修改分享】修改warno地形对车辆的速度影响系数（同引擎 TGameplayTerrain/Terrains.ndf 字段中文注释：DissimulationModifierGroundGround 对地隐蔽修正、BloqueVision 视野阻挡、BloqueVehicule 车辆单位阻挡、WorldLayerActiveMask 世界层激活掩码）— https://bbs.3dmgame.com/archiver/tid-6595302.html",
+    "Steam Community · 200-Page Guide to Wargame: Red Dragon（Basics: Concealment, Stealth, and Terrain；地形/隐蔽/速度定性说明）— https://steamcommunity.com/sharedfiles/filedetails/?id=247884292",
+    "Steam Community · Steel Division 2 Q&A（同引擎 Terrains.ndf：ForetDense 的 BloqueVehicule=true 时坦克不能进林，改 false 后能进）— https://steamcommunity.com/app/919640/discussions/0/3338785229798860570/",
+    "TK3600 · Wargame Red Dragon modding wiki · cheat sheets（UnitMovingType 1 步/3 轮/5 履带/6 飞/7 两栖轮/8 两栖履带/9 船；速度 raw×52 等）— https://github-wiki-see.page/m/TK3600/Wargame-Red-Dragon-modding-wiki/wiki/TK3600's-cheat-sheets",
+    "本地 US 本地化字典：schema_audit.load_dic_index(game_data.GameData(),'us')（11,992 条，解出 31 个 LocalizationToken 的 25 种文案）",
+    "查过但没找到：web_search 的 TGameplayTerrain / SDBMask / WorldLayerActiveMask / ImpactVision1 / BloqueAtterrissage / DissimulationModifierGroundGround / TerrainsToIgnoreMask 等关键词没有官方的字段级说明；docs/modules/00-overview.md 及旧浅层文档没有 TGameplayTerrain 的独立条目；archive 全量 grep 只发现计数/参数扫描，没有语义解释。"
+  ],
+  "tests": [
+    {
+      "id": "TT-01-map-binding",
+      "status": "not_run",
+      "what": "证明地图格真的读 this TGameplayTerrain 对象：在改包副本里只把 ForetDense.SpeedModifierTrack 0.6→0.1（或 ForetDense.SpeedModifierInfantry 0.8→0.1），另开一张有密林的图；用 T-34（履带）/步兵在 DefaultTerrain 与密林里测实际 km/h（同路线、同高速移动状态）。",
+      "result": "未运行（not_run）。预期：密林内履带速度从基线×0.6 变为约×0.1，其他地形不变；若完全无变化，说明地图用的是另一套地形数据/缓存或需要重载/重打包。"
+    },
+    {
+      "id": "TT-02-speed-per-movingtype",
+      "status": "not_run",
+      "what": "默认数据实测速度倍率：在同一张图同一段路，分别用 T-34（履带，UnitMovingType=5）、轮式样本 Unit_AMX_10_RC #18669 或 Unit_BOV_1_POLO #18773、步兵（如 Unit_2eme_REP）、两栖样本，在 DefaultTerrain vs ForetDense（Track 0.6/Wheel 0.3/ATWheel 0.5/Infantry 0.8）测 km/h，比较比值。",
+      "result": "未运行（not_run）。预期：各地形实测 ≈ 单位 Maxspeed（或其显示 km/h）× 对应 SpeedModifier，比值符合 0.6/0.3/0.5/0.8；若比值不吻合，需考虑 SpeedBonusOnRoad、加速时间或其它修正。"
+    },
+    {
+      "id": "TT-03-missing-speed-default",
+      "status": "not_run",
+      "what": "缺省字段默认值：从 ForetDense 删掉 SpeedModifierTrack（备份原值），再用 T-34 进密林；另组把它显式设 0.0、另一组设 1.0，作对照。",
+      "result": "未运行（not_run）。预期：删除后若速度变为 0/不能移动 → 默认 0；若仍为 0.6 → 有车型级默认；若为 1.0 → 默认=基线。用来回答 26 个缺 CriticalEffectProbability 是否等价 0。"
+    },
+    {
+      "id": "TT-04-stealth-combine",
+      "status": "not_run",
+      "what": "承接 TVisibility 的 TV4：T-34 UnitStealthBonus 1.0 与克隆 3.0 两组，静止不开火，分别放 DefaultTerrain、ForetDense(2.75)、Batiment(3.75)、Light/Medium/HeavySmoke(3.75/4.0/4.25)，用同一高光学观察者记录首次被发现距离/时间。",
+      "result": "未运行（not_run）。预期：若合成是乘法，3.0×森林 ≈ 8.25×平原 1.0；若加/取大/只影响概率，记录实际方向与量级。该实验区分地形 StealthBonus 的作用。"
+    },
+    {
+      "id": "TT-05-dissimulation-ground-vs-air",
+      "status": "not_run",
+      "what": "DissimulationModifier 的两轴：ForetDense 只改 DissimulationModifierGroundGround 10→0（保留 GroundAir 12、StealthBonus 2.75），用地面观察者测发现距离；另组只改 GroundAir 12→0 用直升机观察者测。又做 LightSmoke 的 20/20→0/0 与 Batiment 7.5/10.5 对照。",
+      "result": "未运行（not_run）。预期：地面观察者的变化只跟 GroundGround、空中观察者只跟 GroundAir 挂钩 → 两者分别是地对地/地对空隐蔽项；若地面观察者仍受 GroundAir 影响或都无变化，说明字段不按名字消费。"
+    },
+    {
+      "id": "TT-06-blocking-flags",
+      "status": "not_run",
+      "what": "阻挡开关：① Batiment.BloqueVehicule True→False 后让轮式/履带单位驶入该格；② 给 ForetDense 加 BloqueVehicule=True 后让坦克驶入；③ Eau.BloqueBateau 加 True 后让船进；④ BloqueInfanterie/BloqueAmphibie 在 DefaultTerrain 上切换，分别让步兵/两栖车进入。用右键寻路是否可达/是否自动绕行判断。",
+      "result": "未运行（not_run）。预期：对应域单位由『可进入』变『不可进入/绕路』；若只是速度变 0 或 UI 不可部署，则字段作用在另一个判定点。"
+    },
+    {
+      "id": "TT-07-vision-vs-impactvision",
+      "status": "not_run",
+      "what": "区分 BloqueVision 与 ImpactVision1：① Batiment.BloqueVision True→False，在楼后放目标看还能否被看见；② 给 ForetDense 加 BloqueVision=True，看森林是否变 LOS 硬阻挡；③ LightSmoke.ImpactVision1 True→False，在烟后放目标看是否仍遮挡/降低视线。",
+      "result": "未运行（not_run）。预期：BloqueVision 控制硬 LOS 遮挡（建筑/林），ImpactVision1 控制烟雾类视线削弱；若三者效果相同，两个字段是同义或参与同一 LOS 合并。"
+    },
+    {
+      "id": "TT-08-critical-probability",
+      "status": "not_run",
+      "what": "承接 CE 的 CM-T9/IFC-T11：用 T-34（CE #34437，EffectsFromTerrain 3 条）在 ForetDense 里 120 s 统计地形暴击；把 ForetDense.CriticalEffectProbability 0.02→0.0、→0.5；再对比 ChampFriche 0.01 vs ForetDense 0.02 的自然频率。另在 CE 侧把 TerrainCriticalEffectTimer 5.0→0.1/50 做交叉（CE 档案 CM-T6）。",
+      "result": "未运行（not_run）。预期：0→无地形暴击；0.5→频率上升；0.02 vs 0.01 约 2:1；Timer 若为检查间隔则 0.1 更频繁、50 更少。可同时确认 F legere 的 0.02 是否真的生效。"
+    },
+    {
+      "id": "TT-09-inflammability",
+      "status": "not_run",
+      "what": "承接 TInflammable D27c：ForetDense.InflammabilityProbability 0.8→0 / →1.0；ChampFriche 0.05 对照；用同一生成火焰（或普通燃烧弹/NAPALM）打地面，记录是否起火/延烧范围/时长。",
+      "result": "未运行（not_run）。预期：概率越高越易点燃/延烧；设 0 后仅 NAPALM 的 IgnoreInflammabilityConditions 仍可点火（待验证）。"
+    },
+    {
+      "id": "TT-10-bloque-atterrissage",
+      "status": "not_run",
+      "what": "搞清 BloqueAtterrissage：给 DefaultTerrain 加 BloqueAtterrissage=True（或从 ForetDense 删掉），分别尝试直升机降落到该格、空降/机降、两栖单位上岸、以及从地图外增援入场，记录哪种操作被挡。",
+      "result": "未运行（not_run）。预期能判定它挡的是直升机降落/机降、空降补给、两栖上岸还是其它『landing』；若完全观察不到，说明该标志另有消费点或默认不生效。"
+    },
+    {
+      "id": "TT-11-mask-tests",
+      "status": "not_run",
+      "what": "掩码关系：① 把 Littoral.SDBMask 22→34（或 54）后让船进浅水，看是否能进/被挡；② 把某船 TMouvementHandlerLandVehicleDescriptor.TerrainsToIgnoreMask 16→26，在 Littoral/Eau/HauteMer 测可达性；③ 把 Bloqueur1.WorldLayerActiveMask 4→255、Bloqueur0 3→4，重跑 stage0/1 场景看行为。",
+      "result": "未运行（not_run）。预期用于判定 SDBMask 是否与船 TerrainsToIgnoreMask 同一套位语义、WorldLayerActiveMask 是否控制地形层/阶段生效；改动可能直接破坏寻路，需备份。"
+    },
+    {
+      "id": "TT-12-smoke-terrain-clone",
+      "status": "not_run",
+      "what": "测唯一 NDF 引用链与克隆路线：克隆 LightSmoke #94138 为 T′（StealthBonus 3.75→4.5、Dissimulation 20→30），克隆其 TSmokeModuleDescriptor #103193 为 M′，M′.Terrain=T′，把 Smoke_Fumi60mm #94363 的 Modules['SmokeModule'] 从 M 换 M′；发 60mm 烟后测烟内单位被发现的距离/时间，并与原版烟对照。",
+      "result": "未运行（not_run）。预期：T′生效→烟更隐蔽，证明 TSmokeModuleDescriptor.Terrain 指针被消费且克隆烟幕地形可用；若完全同原版→Terrain 指针不参与该处计算、或烟幕另有地形替换表。"
+    },
+    {
+      "id": "TT-13-height",
+      "status": "not_run",
+      "what": "Height 的用途：ForetDense.Height 20→2（或 →50）与 Batiment.Height 8→30 后，重复 TT-07 的 LOS/隐蔽测距；观察是否只影响遮挡高度/掩体判定。",
+      "result": "未运行（not_run）。预期：若 Height 参与 LOS 几何，遮挡/发现距离会变；若毫无变化，疑似纯调试可视/未使用。"
+    }
+  ],
+  "open_questions": [
+    "地图绑定未解：28 个非烟幕地形在 everything.ndfbin 内 0 ObjectReference 入边，2,539 个 map/scenario ndfbin 也没有本类或这些 Name 字符串。地图格到底按什么（Name / LocalizationToken / SDBMask / 对象顺序 / 独立二进制层）选中 TGameplayTerrain？TGameplayTerrainsManager 如何装载与索引？TT-01 未跑。",
+    "SDBMask 究竟是什么：31 个对象 31 个互异值（2–148），低 8 位 bit1..7 的 31 种组合；bit1 在 28 个非烟幕都置位、bit7 仅 3 个烟幕置位。猜是引擎地形类别/属性 bitmask，但与船 TerrainsToIgnoreMask（16/24/26 ≈ 所有水域/沿岸/蓝水）是否共用位语义无证据（TT-11）。",
+    "WorldLayerActiveMask 的 255/3/4 三段含义：世界层指地图层、水陆还是 stage（Bloqueur0/1 文案是 stage 0/1，Bloqueur1 的 mask=4、Bloqueur0=3；水/边界/岩石=3；烟/建筑/林/田/Default=255）。没找到 'WorldLayer' 的枚举/文档。",
+    "ImpactVision1 与 BloqueVision 的区别：BloqueVision 只有建筑×5；ImpactVision1 是 3 烟幕+Bloqueur0/1+Bordure+Passant1。是硬 LOS 与烟雾软遮挡？WARNO 的 ForetDense 有 BloqueVision，而 WGRD 没有，不能按 WARNO 推断。TT-07 未跑。",
+    "DissimulationModifierGroundGround/GroundAir 的单位与公式：2.5–30 是距离扣减、光学强度扣减、百分比、可见度倍率还是别的？它们和 StealthBonus、UnitStealthBonus 怎么合成（乘/加/取大）？OneMeterInGameUnits=215.0、DissimulationSliceSizeInGameUnits=1.0 是否参与？TV4/TT-04/05 未跑。",
+    "StealthBonus 的确切数学作用：乘在 visibility（发现距离）上还是发现概率上？经验值 1.0–4.25 的依据；是否与林地的 DissimulationModifier 重复计分。TVisibility 档案也只到『是两套字段』。",
+    "缺省字段的引擎默认值：26 个无 CriticalEffectProbability、18 个无 DissimulationModifier、15 个无 InflammabilityProbability、7 个无 SpeedModifierWheel/ATWheel/HalfTrack/Track。是 0/False（无效果）还是另有类默认/按车型分支？TT-03 只测 SpeedModifierTrack 一个。",
+    "CriticalEffectProbability 的触发模型：每次 TerrainCriticalEffectTimer=5.0 s 判一次？每 tick？只对移动中的地面载具？速度加权？与 CE.Bounds {1:10} 和 EffectsFromTerrain[i].Roll 的结合是否如 CE 深档推断？ForetLegere 无任何 Dissimulation 却 0.02 暴击且 Track 1.0，ChampFriche 0.01 且被本地化叫 Swamp——设计意图不明。",
+    "ChampFriche 的 UI 文案是 'Swamp' 而 Name 是 ChampFriche（休耕地）：是本地化误配/复用已有 'Swamp' 字符串，还是该地形实际就是沼泽？它的 Speeds(0.7/0.8/0.8/0.9) 比田略慢、可燃仅 0.05、Critical 0.01，和沼泽/沼地的常见设定不完全一致。",
+    "BloqueAtterrissage 到底挡什么：直升机降落、空降/机降、两栖上岸、增援入场还是其它？17 个 True 含 Eau/HauteMer/Littoral/森林/建筑/岩石/桥下；烟/田/BocageLeger/ChampFriche/边界类缺省（TT-10 未跑）。",
+    "BloqueBateau 在 Batiment/Batiment5 是 True，Batiment2/3/4 缺省；Bloqueur1 也不写 BloqueBateau（却也有 WorldLayerActiveMask=4）。这是有意区分还是缺数据？另外烟幕为什么 BloqueBateau=True（烟挡船？），与船不可进烟格是否相符？",
+    "TerrainBlocageLittoral 重名两份（#115219 SDBMask=110、#115221 SDBMask=106；其余可见值相同，同为 WorldLayerActiveMask=3、文案 Border）；引擎如何区分、哪张图用哪份？同文案 'Border' 还用于 TerrainBlocageHauteMer。",
+    "特殊地形 Bloqueur0/1（Blocking terrain stage 0/1）、Passant1（Authorized terrain stage 1）、Portail（Portal terrain）、TerrainBlocageLittoral/HauteMer、Bordure 的真实用途是什么？像是地图边界/换层/编辑器机关（stage 0/1、portal），但没有文档或消费点。",
+    "烟雾地形怎么生效：TSmokeModuleDescriptor.Terrain 被引擎消费后，是把烟覆盖区域的地形换成 Light/Medium/HeavySmoke（于是 StealthBonus 3.75–4.25 与 Dissimulation 20–30 生效），还是只用于别的判定？Smoke 的 BloqueBateau/ImpactVision1 和 Height 25 各起什么作用？TT-12 未跑。",
+    "DamageModifier* 的应用条件：建筑 0.3 是只要站在该格就生效，还是要求静止/掩体/有屋顶？HE 与 Bullet 分别作用于哪类武器？HEVehicle/APVehicle 全 1.0 是否说明原版地形从不对载具减伤（还是另在载具装甲/伤害模块里算）？",
+    "Height/OneMeterInGameUnits 的换算：Height 2.5–26（若单位是米）与 OneMeterInGameUnits=215 的乘积作何用？为何与 T-34 射程的 raw/74.2857 每米 不同（两套尺度）？DissimulationSliceSizeInGameUnits=1.0 是空间步长吗？",
+    "EXE 属性注册块里的 BloqueFoW（NDF 的 30 属性没有）是什么？是已废弃的迷雾阻挡标志、运行期字段还是 NDF 导出时被删？是否存储在 TGameplayTerrain 的二进制布局中（会影响偏移推断）？",
+    "TGameplayTerrainsManager（EXE RTTI 存在，TSingleton 模板）如何装载/查找这 31 个对象、是否按 Name/LocalizationToken/顺序建立地图地形索引、是否存在默认地形回退？没有反汇编/函数级证据。",
+    "当前 /unit project 不含 TGameplayTerrain；要实验/落地只能走 NDF 级改包通道。克隆 TGameplayTerrain 是否会被地图系统接受（除了烟幕引用外）未测。"
+  ],
+  "data_profile": {
+    "db": "data/ndf/everything.ndfbin",
+    "db_bytes": 1578004,
+    "db_sha256": "6B829A65C485346A03117F9074B1772198ACC3FC28195ABE923513B8799DC2C8",
+    "total_classes": 375,
+    "total_objects": 126019,
+    "class_index": 217,
+    "instance_count": 31,
+    "declared_property_count": 30,
+    "class_property_ids": "1308–1329 (22 个) + 1796–1803 (8 个)",
+    "fill_counts": {
+      "31": [
+        "DamageModifierAPVehicle",
+        "DamageModifierBulletInfantry",
+        "DamageModifierHEInfantry",
+        "DamageModifierHEVehicle",
+        "DebugColor",
+        "DissimulationSliceSizeInGameUnits",
+        "LocalizationToken",
+        "Name",
+        "OneMeterInGameUnits",
+        "SDBMask",
+        "SpeedModifierInfantry",
+        "StealthBonus",
+        "WorldLayerActiveMask"
+      ],
+      "24": [
+        "SpeedModifierWheel",
+        "SpeedModifierAllTerrainWheel",
+        "SpeedModifierHalfTrack",
+        "SpeedModifierTrack"
+      ],
+      "18": [
+        "Height"
+      ],
+      "17": [
+        "BloqueAtterrissage"
+      ],
+      "16": [
+        "InflammabilityProbability"
+      ],
+      "13": [
+        "BloqueVehicule",
+        "DissimulationModifierGroundGround",
+        "DissimulationModifierGroundAir"
+      ],
+      "11": [
+        "SpeedModifierBoats",
+        "BloqueBateau",
+        "BloqueInfanterie"
+      ],
+      "9": [
+        "BloqueAmphibie"
+      ],
+      "7": [
+        "ImpactVision1"
+      ],
+      "5": [
+        "BloqueVision",
+        "CriticalEffectProbability"
+      ]
+    },
+    "distinct_counts": {
+      "name": 30,
+      "localization_token": 25,
+      "sdbmask": 31,
+      "debugcolor": 19
+    },
+    "world_layer_active_mask": {
+      "255": [
+        "LightSmoke",
+        "HeavySmoke",
+        "MediumSmoke",
+        "Batiment",
+        "Batiment2",
+        "Batiment3",
+        "Batiment4",
+        "Batiment5",
+        "BocageLeger",
+        "BocageLourd",
+        "BocageMoyen",
+        "ChampCereales",
+        "ChampCultures",
+        "ChampFriche",
+        "DefaultTerrain",
+        "ForetDense",
+        "ForetLegere",
+        "Passant1",
+        "Portail"
+      ],
+      "3": [
+        "TerrainBlocageLittoral",
+        "TerrainBlocageHauteMer",
+        "TerrainBlocageLittoral",
+        "Bloqueur0",
+        "Bordure",
+        "Eau",
+        "HauteMer",
+        "Littoral",
+        "Rocher",
+        "RocherForet",
+        "SousLesPonts"
+      ],
+      "4": [
+        "Bloqueur1"
+      ]
+    },
+    "duplicate_names": {
+      "TerrainBlocageLittoral": [
+        115219,
+        115221
+      ]
+    },
+    "sdbmask_values": {
+      "LightSmoke": 132,
+      "HeavySmoke": 148,
+      "MediumSmoke": 140,
+      "Batiment": 46,
+      "Batiment2": 62,
+      "Batiment3": 66,
+      "Batiment4": 70,
+      "Batiment5": 74,
+      "TerrainBlocageLittoral#115219": 110,
+      "TerrainBlocageHauteMer": 50,
+      "TerrainBlocageLittoral#115221": 106,
+      "Bloqueur0": 90,
+      "Bloqueur1": 94,
+      "BocageLeger": 6,
+      "BocageLourd": 14,
+      "BocageMoyen": 10,
+      "Bordure": 98,
+      "ChampCereales": 26,
+      "ChampCultures": 18,
+      "ChampFriche": 30,
+      "DefaultTerrain": 2,
+      "Eau": 54,
+      "ForetDense": 42,
+      "ForetLegere": 102,
+      "HauteMer": 34,
+      "Littoral": 22,
+      "Passant1": 86,
+      "Portail": 82,
+      "Rocher": 58,
+      "RocherForet": 78,
+      "SousLesPonts": 38
+    },
+    "inbound_edges": {
+      "total": 12,
+      "source_class": "TSmokeModuleDescriptor",
+      "source_property": "Terrain",
+      "by_target": {
+        "94138": 4,
+        "108514": 3,
+        "108467": 5
+      },
+      "targets_with_inbound": [
+        "LightSmoke",
+        "MediumSmoke",
+        "HeavySmoke"
+      ],
+      "terrain_objects_without_inbound": 28
+    },
+    "outbound_edges": 0,
+    "map_scan": {
+      "ndfbin_parsed": 2539,
+      "class_hits": "TGameplayTerrain = 0",
+      "name_string_hits": 0,
+      "sample_mapterrain": {
+        "map": "_2x2_port_wonsan",
+        "classes": 24,
+        "objects": 89,
+        "terrain_classes": [
+          "TTerrainManager",
+          "TTerrainLoader",
+          "TTerrainGeometryLoader",
+          "TTerrainBorder",
+          "TTerrainMultiScaleBuilder_LevelDescriptor"
+        ],
+        "tgameplayterrain_objects": 0
+      }
+    },
+    "in_editor_project": false,
+    "instance_table": [
+      {
+        "id": 94138,
+        "name": "LightSmoke",
+        "loc": "Light Smoke",
+        "stealth": 3.75,
+        "dissim_gg": 20.0,
+        "dissim_ga": 20.0,
+        "crit": null,
+        "flam": null,
+        "height": 25.0,
+        "speed": {
+          "infantry": 1.0,
+          "wheel": 1.0,
+          "allterrain_wheel": 1.0,
+          "halftrack": 1.0,
+          "track": 1.0,
+          "boats": null
+        },
+        "blocks": [
+          "BloqueBateau"
+        ],
+        "damage": {
+          "he_infantry": 1.0,
+          "bullet_infantry": 1.0,
+          "he_vehicle": 1.0,
+          "ap_vehicle": 1.0
+        },
+        "sdb": 132,
+        "world_layer": 255,
+        "impact_vision1": true,
+        "color": [
+          187,
+          187,
+          187,
+          255
+        ]
+      },
+      {
+        "id": 108467,
+        "name": "HeavySmoke",
+        "loc": "Heavy Smoke",
+        "stealth": 4.25,
+        "dissim_gg": 30.0,
+        "dissim_ga": 30.0,
+        "crit": null,
+        "flam": null,
+        "height": 25.0,
+        "speed": {
+          "infantry": 1.0,
+          "wheel": 1.0,
+          "allterrain_wheel": 1.0,
+          "halftrack": 1.0,
+          "track": 1.0,
+          "boats": null
+        },
+        "blocks": [
+          "BloqueBateau"
+        ],
+        "damage": {
+          "he_infantry": 1.0,
+          "bullet_infantry": 1.0,
+          "he_vehicle": 1.0,
+          "ap_vehicle": 1.0
+        },
+        "sdb": 148,
+        "world_layer": 255,
+        "impact_vision1": true,
+        "color": [
+          128,
+          128,
+          128,
+          255
+        ]
+      },
+      {
+        "id": 108514,
+        "name": "MediumSmoke",
+        "loc": "Medium Smoke",
+        "stealth": 4.0,
+        "dissim_gg": 25.0,
+        "dissim_ga": 25.0,
+        "crit": null,
+        "flam": null,
+        "height": 25.0,
+        "speed": {
+          "infantry": 1.0,
+          "wheel": 1.0,
+          "allterrain_wheel": 1.0,
+          "halftrack": 1.0,
+          "track": 1.0,
+          "boats": null
+        },
+        "blocks": [
+          "BloqueBateau"
+        ],
+        "damage": {
+          "he_infantry": 1.0,
+          "bullet_infantry": 1.0,
+          "he_vehicle": 1.0,
+          "ap_vehicle": 1.0
+        },
+        "sdb": 140,
+        "world_layer": 255,
+        "impact_vision1": true,
+        "color": [
+          156,
+          156,
+          156,
+          255
+        ]
+      },
+      {
+        "id": 115214,
+        "name": "Batiment",
+        "loc": "Building / Heavy cover",
+        "stealth": 3.75,
+        "dissim_gg": 7.5,
+        "dissim_ga": 10.5,
+        "crit": null,
+        "flam": 0.20000000298023224,
+        "height": 8.0,
+        "speed": {
+          "infantry": 1.0,
+          "wheel": null,
+          "allterrain_wheel": null,
+          "halftrack": null,
+          "track": null,
+          "boats": null
+        },
+        "blocks": [
+          "BloqueBateau",
+          "BloqueAmphibie",
+          "BloqueAtterrissage",
+          "BloqueVision",
+          "BloqueInfanterie",
+          "BloqueVehicule"
+        ],
+        "damage": {
+          "he_infantry": 0.30000001192092896,
+          "bullet_infantry": 0.30000001192092896,
+          "he_vehicle": 1.0,
+          "ap_vehicle": 1.0
+        },
+        "sdb": 46,
+        "world_layer": 255,
+        "impact_vision1": false,
+        "color": [
+          0,
+          61,
+          192,
+          255
+        ]
+      },
+      {
+        "id": 115215,
+        "name": "Batiment2",
+        "loc": "Building / Heavy cover",
+        "stealth": 3.75,
+        "dissim_gg": 7.5,
+        "dissim_ga": 10.5,
+        "crit": null,
+        "flam": 0.20000000298023224,
+        "height": 10.0,
+        "speed": {
+          "infantry": 1.0,
+          "wheel": null,
+          "allterrain_wheel": null,
+          "halftrack": null,
+          "track": null,
+          "boats": null
+        },
+        "blocks": [
+          "BloqueAmphibie",
+          "BloqueAtterrissage",
+          "BloqueVision",
+          "BloqueInfanterie",
+          "BloqueVehicule"
+        ],
+        "damage": {
+          "he_infantry": 0.30000001192092896,
+          "bullet_infantry": 0.30000001192092896,
+          "he_vehicle": 1.0,
+          "ap_vehicle": 1.0
+        },
+        "sdb": 62,
+        "world_layer": 255,
+        "impact_vision1": false,
+        "color": [
+          0,
+          61,
+          192,
+          255
+        ]
+      },
+      {
+        "id": 115216,
+        "name": "Batiment3",
+        "loc": "Building / Heavy cover",
+        "stealth": 3.75,
+        "dissim_gg": 7.5,
+        "dissim_ga": 10.5,
+        "crit": null,
+        "flam": 0.20000000298023224,
+        "height": 12.0,
+        "speed": {
+          "infantry": 1.0,
+          "wheel": null,
+          "allterrain_wheel": null,
+          "halftrack": null,
+          "track": null,
+          "boats": null
+        },
+        "blocks": [
+          "BloqueAmphibie",
+          "BloqueAtterrissage",
+          "BloqueVision",
+          "BloqueInfanterie",
+          "BloqueVehicule"
+        ],
+        "damage": {
+          "he_infantry": 0.30000001192092896,
+          "bullet_infantry": 0.30000001192092896,
+          "he_vehicle": 1.0,
+          "ap_vehicle": 1.0
+        },
+        "sdb": 66,
+        "world_layer": 255,
+        "impact_vision1": false,
+        "color": [
+          0,
+          61,
+          192,
+          255
+        ]
+      },
+      {
+        "id": 115217,
+        "name": "Batiment4",
+        "loc": "Building / Heavy cover",
+        "stealth": 3.75,
+        "dissim_gg": 7.5,
+        "dissim_ga": 10.5,
+        "crit": null,
+        "flam": 0.20000000298023224,
+        "height": 14.0,
+        "speed": {
+          "infantry": 1.0,
+          "wheel": null,
+          "allterrain_wheel": null,
+          "halftrack": null,
+          "track": null,
+          "boats": null
+        },
+        "blocks": [
+          "BloqueAmphibie",
+          "BloqueAtterrissage",
+          "BloqueVision",
+          "BloqueInfanterie",
+          "BloqueVehicule"
+        ],
+        "damage": {
+          "he_infantry": 0.30000001192092896,
+          "bullet_infantry": 0.30000001192092896,
+          "he_vehicle": 1.0,
+          "ap_vehicle": 1.0
+        },
+        "sdb": 70,
+        "world_layer": 255,
+        "impact_vision1": false,
+        "color": [
+          0,
+          61,
+          192,
+          255
+        ]
+      },
+      {
+        "id": 115218,
+        "name": "Batiment5",
+        "loc": "Building / Heavy cover",
+        "stealth": 3.75,
+        "dissim_gg": 7.5,
+        "dissim_ga": 10.5,
+        "crit": null,
+        "flam": 0.20000000298023224,
+        "height": 26.0,
+        "speed": {
+          "infantry": 1.0,
+          "wheel": null,
+          "allterrain_wheel": null,
+          "halftrack": null,
+          "track": null,
+          "boats": null
+        },
+        "blocks": [
+          "BloqueBateau",
+          "BloqueAmphibie",
+          "BloqueAtterrissage",
+          "BloqueVision",
+          "BloqueInfanterie",
+          "BloqueVehicule"
+        ],
+        "damage": {
+          "he_infantry": 0.30000001192092896,
+          "bullet_infantry": 0.30000001192092896,
+          "he_vehicle": 1.0,
+          "ap_vehicle": 1.0
+        },
+        "sdb": 74,
+        "world_layer": 255,
+        "impact_vision1": false,
+        "color": [
+          0,
+          61,
+          192,
+          255
+        ]
+      },
+      {
+        "id": 115219,
+        "name": "TerrainBlocageLittoral",
+        "loc": "Border",
+        "stealth": 1.0,
+        "dissim_gg": null,
+        "dissim_ga": null,
+        "crit": null,
+        "flam": null,
+        "height": 8.0,
+        "speed": {
+          "infantry": 1.0,
+          "wheel": 1.0,
+          "allterrain_wheel": 1.0,
+          "halftrack": 1.0,
+          "track": 1.0,
+          "boats": 1.0
+        },
+        "blocks": [
+          "BloqueBateau"
+        ],
+        "damage": {
+          "he_infantry": 1.0,
+          "bullet_infantry": 1.0,
+          "he_vehicle": 1.0,
+          "ap_vehicle": 1.0
+        },
+        "sdb": 110,
+        "world_layer": 3,
+        "impact_vision1": false,
+        "color": [
+          0,
+          0,
+          0,
+          255
+        ]
+      },
+      {
+        "id": 115220,
+        "name": "TerrainBlocageHauteMer",
+        "loc": "Border",
+        "stealth": 1.0,
+        "dissim_gg": null,
+        "dissim_ga": null,
+        "crit": null,
+        "flam": null,
+        "height": 8.0,
+        "speed": {
+          "infantry": 1.0,
+          "wheel": 1.0,
+          "allterrain_wheel": 1.0,
+          "halftrack": 1.0,
+          "track": 1.0,
+          "boats": 1.0
+        },
+        "blocks": [
+          "BloqueBateau"
+        ],
+        "damage": {
+          "he_infantry": 1.0,
+          "bullet_infantry": 1.0,
+          "he_vehicle": 1.0,
+          "ap_vehicle": 1.0
+        },
+        "sdb": 50,
+        "world_layer": 3,
+        "impact_vision1": false,
+        "color": [
+          0,
+          0,
+          0,
+          255
+        ]
+      },
+      {
+        "id": 115221,
+        "name": "TerrainBlocageLittoral",
+        "loc": "Border",
+        "stealth": 1.0,
+        "dissim_gg": null,
+        "dissim_ga": null,
+        "crit": null,
+        "flam": null,
+        "height": 8.0,
+        "speed": {
+          "infantry": 1.0,
+          "wheel": 1.0,
+          "allterrain_wheel": 1.0,
+          "halftrack": 1.0,
+          "track": 1.0,
+          "boats": 1.0
+        },
+        "blocks": [
+          "BloqueBateau"
+        ],
+        "damage": {
+          "he_infantry": 1.0,
+          "bullet_infantry": 1.0,
+          "he_vehicle": 1.0,
+          "ap_vehicle": 1.0
+        },
+        "sdb": 106,
+        "world_layer": 3,
+        "impact_vision1": false,
+        "color": [
+          0,
+          0,
+          0,
+          255
+        ]
+      },
+      {
+        "id": 115222,
+        "name": "Bloqueur0",
+        "loc": "Blocking terrain (stage 0) ",
+        "stealth": 1.0,
+        "dissim_gg": null,
+        "dissim_ga": null,
+        "crit": null,
+        "flam": null,
+        "height": null,
+        "speed": {
+          "infantry": 1.0,
+          "wheel": 1.0,
+          "allterrain_wheel": 1.0,
+          "halftrack": 1.0,
+          "track": 1.0,
+          "boats": 0.30000001192092896
+        },
+        "blocks": [
+          "BloqueBateau",
+          "BloqueAmphibie",
+          "BloqueAtterrissage",
+          "BloqueInfanterie",
+          "BloqueVehicule"
+        ],
+        "damage": {
+          "he_infantry": 1.0,
+          "bullet_infantry": 1.0,
+          "he_vehicle": 1.0,
+          "ap_vehicle": 1.0
+        },
+        "sdb": 90,
+        "world_layer": 3,
+        "impact_vision1": true,
+        "color": [
+          0,
+          0,
+          0,
+          255
+        ]
+      },
+      {
+        "id": 115223,
+        "name": "Bloqueur1",
+        "loc": "Blocking terrain (stage 1) ",
+        "stealth": 1.0,
+        "dissim_gg": null,
+        "dissim_ga": null,
+        "crit": null,
+        "flam": null,
+        "height": null,
+        "speed": {
+          "infantry": 1.0,
+          "wheel": 1.0,
+          "allterrain_wheel": 1.0,
+          "halftrack": 1.0,
+          "track": 1.0,
+          "boats": 0.30000001192092896
+        },
+        "blocks": [
+          "BloqueAmphibie",
+          "BloqueAtterrissage",
+          "BloqueInfanterie",
+          "BloqueVehicule"
+        ],
+        "damage": {
+          "he_infantry": 1.0,
+          "bullet_infantry": 1.0,
+          "he_vehicle": 1.0,
+          "ap_vehicle": 1.0
+        },
+        "sdb": 94,
+        "world_layer": 4,
+        "impact_vision1": true,
+        "color": [
+          0,
+          0,
+          0,
+          255
+        ]
+      },
+      {
+        "id": 115224,
+        "name": "BocageLeger",
+        "loc": "Light hedged farmland",
+        "stealth": 1.0,
+        "dissim_gg": null,
+        "dissim_ga": null,
+        "crit": null,
+        "flam": 0.30000001192092896,
+        "height": 2.5,
+        "speed": {
+          "infantry": 1.0,
+          "wheel": 1.0,
+          "allterrain_wheel": 1.0,
+          "halftrack": 1.0,
+          "track": 1.0,
+          "boats": null
+        },
+        "blocks": [],
+        "damage": {
+          "he_infantry": 1.0,
+          "bullet_infantry": 1.0,
+          "he_vehicle": 1.0,
+          "ap_vehicle": 1.0
+        },
+        "sdb": 6,
+        "world_layer": 255,
+        "impact_vision1": false,
+        "color": [
+          255,
+          255,
+          0,
+          255
+        ]
+      },
+      {
+        "id": 115225,
+        "name": "BocageLourd",
+        "loc": "Dense hedged farmland",
+        "stealth": 2.75,
+        "dissim_gg": 6.0,
+        "dissim_ga": 8.0,
+        "crit": 0.019999999552965164,
+        "flam": 0.699999988079071,
+        "height": 15.0,
+        "speed": {
+          "infantry": 0.699999988079071,
+          "wheel": 0.30000001192092896,
+          "allterrain_wheel": 0.4000000059604645,
+          "halftrack": 0.4000000059604645,
+          "track": 0.36000001430511475,
+          "boats": null
+        },
+        "blocks": [
+          "BloqueAtterrissage"
+        ],
+        "damage": {
+          "he_infantry": 0.6000000238418579,
+          "bullet_infantry": 0.5,
+          "he_vehicle": 1.0,
+          "ap_vehicle": 1.0
+        },
+        "sdb": 14,
+        "world_layer": 255,
+        "impact_vision1": false,
+        "color": [
+          245,
+          0,
+          0,
+          255
+        ]
+      },
+      {
+        "id": 115226,
+        "name": "BocageMoyen",
+        "loc": "Medium hedged farmland",
+        "stealth": 1.75,
+        "dissim_gg": 4.5,
+        "dissim_ga": 6.5,
+        "crit": 0.009999999776482582,
+        "flam": 0.5,
+        "height": 5.0,
+        "speed": {
+          "infantry": 1.0,
+          "wheel": 0.4000000059604645,
+          "allterrain_wheel": 0.5,
+          "halftrack": 0.5,
+          "track": 0.5,
+          "boats": null
+        },
+        "blocks": [
+          "BloqueAtterrissage"
+        ],
+        "damage": {
+          "he_infantry": 1.0,
+          "bullet_infantry": 0.75,
+          "he_vehicle": 1.0,
+          "ap_vehicle": 1.0
+        },
+        "sdb": 10,
+        "world_layer": 255,
+        "impact_vision1": false,
+        "color": [
+          243,
+          174,
+          1,
+          255
+        ]
+      },
+      {
+        "id": 115227,
+        "name": "Bordure",
+        "loc": "Border terrain",
+        "stealth": 1.0,
+        "dissim_gg": null,
+        "dissim_ga": null,
+        "crit": null,
+        "flam": null,
+        "height": null,
+        "speed": {
+          "infantry": 1.0,
+          "wheel": 1.0,
+          "allterrain_wheel": 1.0,
+          "halftrack": 1.0,
+          "track": 1.0,
+          "boats": null
+        },
+        "blocks": [
+          "BloqueBateau"
+        ],
+        "damage": {
+          "he_infantry": 1.0,
+          "bullet_infantry": 1.0,
+          "he_vehicle": 1.0,
+          "ap_vehicle": 1.0
+        },
+        "sdb": 98,
+        "world_layer": 3,
+        "impact_vision1": true,
+        "color": [
+          0,
+          0,
+          0,
+          255
+        ]
+      },
+      {
+        "id": 115228,
+        "name": "ChampCereales",
+        "loc": "Cereal field",
+        "stealth": 1.0,
+        "dissim_gg": null,
+        "dissim_ga": null,
+        "crit": null,
+        "flam": 0.10000000149011612,
+        "height": null,
+        "speed": {
+          "infantry": 1.0,
+          "wheel": 0.699999988079071,
+          "allterrain_wheel": 0.800000011920929,
+          "halftrack": 0.800000011920929,
+          "track": 0.8999999761581421,
+          "boats": null
+        },
+        "blocks": [],
+        "damage": {
+          "he_infantry": 1.0,
+          "bullet_infantry": 1.0,
+          "he_vehicle": 1.0,
+          "ap_vehicle": 1.0
+        },
+        "sdb": 26,
+        "world_layer": 255,
+        "impact_vision1": false,
+        "color": [
+          25,
+          255,
+          255,
+          255
+        ]
+      },
+      {
+        "id": 115229,
+        "name": "ChampCultures",
+        "loc": "Cultivation field",
+        "stealth": 1.0,
+        "dissim_gg": null,
+        "dissim_ga": null,
+        "crit": null,
+        "flam": 0.10000000149011612,
+        "height": null,
+        "speed": {
+          "infantry": 1.0,
+          "wheel": 1.0,
+          "allterrain_wheel": 1.0,
+          "halftrack": 1.0,
+          "track": 1.0,
+          "boats": null
+        },
+        "blocks": [],
+        "damage": {
+          "he_infantry": 1.0,
+          "bullet_infantry": 1.0,
+          "he_vehicle": 1.0,
+          "ap_vehicle": 1.0
+        },
+        "sdb": 18,
+        "world_layer": 255,
+        "impact_vision1": false,
+        "color": [
+          37,
+          37,
+          118,
+          255
+        ]
+      },
+      {
+        "id": 115230,
+        "name": "ChampFriche",
+        "loc": "Swamp",
+        "stealth": 1.25,
+        "dissim_gg": 2.5,
+        "dissim_ga": 3.5,
+        "crit": 0.009999999776482582,
+        "flam": 0.05000000074505806,
+        "height": 8.0,
+        "speed": {
+          "infantry": 1.0,
+          "wheel": 0.699999988079071,
+          "allterrain_wheel": 0.800000011920929,
+          "halftrack": 0.800000011920929,
+          "track": 0.8999999761581421,
+          "boats": null
+        },
+        "blocks": [],
+        "damage": {
+          "he_infantry": 1.0,
+          "bullet_infantry": 1.0,
+          "he_vehicle": 1.0,
+          "ap_vehicle": 1.0
+        },
+        "sdb": 30,
+        "world_layer": 255,
+        "impact_vision1": false,
+        "color": [
+          118,
+          118,
+          118,
+          255
+        ]
+      },
+      {
+        "id": 115231,
+        "name": "DefaultTerrain",
+        "loc": "Default terrain",
+        "stealth": 1.0,
+        "dissim_gg": null,
+        "dissim_ga": null,
+        "crit": null,
+        "flam": null,
+        "height": null,
+        "speed": {
+          "infantry": 1.0,
+          "wheel": 1.0,
+          "allterrain_wheel": 1.0,
+          "halftrack": 1.0,
+          "track": 1.0,
+          "boats": null
+        },
+        "blocks": [],
+        "damage": {
+          "he_infantry": 1.0,
+          "bullet_infantry": 1.0,
+          "he_vehicle": 1.0,
+          "ap_vehicle": 1.0
+        },
+        "sdb": 2,
+        "world_layer": 255,
+        "impact_vision1": false,
+        "color": [
+          0,
+          0,
+          0,
+          255
+        ]
+      },
+      {
+        "id": 115232,
+        "name": "Eau",
+        "loc": "Water",
+        "stealth": 1.0,
+        "dissim_gg": null,
+        "dissim_ga": null,
+        "crit": null,
+        "flam": null,
+        "height": null,
+        "speed": {
+          "infantry": 0.5,
+          "wheel": 0.5,
+          "allterrain_wheel": 0.5,
+          "halftrack": 0.5,
+          "track": 0.5,
+          "boats": 0.30000001192092896
+        },
+        "blocks": [
+          "BloqueAtterrissage",
+          "BloqueInfanterie",
+          "BloqueVehicule"
+        ],
+        "damage": {
+          "he_infantry": 1.0,
+          "bullet_infantry": 1.0,
+          "he_vehicle": 1.0,
+          "ap_vehicle": 1.0
+        },
+        "sdb": 54,
+        "world_layer": 3,
+        "impact_vision1": false,
+        "color": [
+          228,
+          228,
+          16,
+          255
+        ]
+      },
+      {
+        "id": 115233,
+        "name": "ForetDense",
+        "loc": "Dense forest",
+        "stealth": 2.75,
+        "dissim_gg": 10.0,
+        "dissim_ga": 12.0,
+        "crit": 0.019999999552965164,
+        "flam": 0.800000011920929,
+        "height": 20.0,
+        "speed": {
+          "infantry": 0.800000011920929,
+          "wheel": 0.30000001192092896,
+          "allterrain_wheel": 0.5,
+          "halftrack": 0.4000000059604645,
+          "track": 0.6000000238418579,
+          "boats": null
+        },
+        "blocks": [
+          "BloqueAtterrissage"
+        ],
+        "damage": {
+          "he_infantry": 0.6000000238418579,
+          "bullet_infantry": 0.5,
+          "he_vehicle": 1.0,
+          "ap_vehicle": 1.0
+        },
+        "sdb": 42,
+        "world_layer": 255,
+        "impact_vision1": false,
+        "color": [
+          2,
+          106,
+          2,
+          255
+        ]
+      },
+      {
+        "id": 115234,
+        "name": "ForetLegere",
+        "loc": "Light forest",
+        "stealth": 1.0,
+        "dissim_gg": null,
+        "dissim_ga": null,
+        "crit": 0.019999999552965164,
+        "flam": 0.4000000059604645,
+        "height": 20.0,
+        "speed": {
+          "infantry": 1.0,
+          "wheel": 1.0,
+          "allterrain_wheel": 1.0,
+          "halftrack": 1.0,
+          "track": 1.0,
+          "boats": null
+        },
+        "blocks": [
+          "BloqueAtterrissage"
+        ],
+        "damage": {
+          "he_infantry": 1.0,
+          "bullet_infantry": 1.0,
+          "he_vehicle": 1.0,
+          "ap_vehicle": 1.0
+        },
+        "sdb": 102,
+        "world_layer": 255,
+        "impact_vision1": false,
+        "color": [
+          70,
+          252,
+          70,
+          255
+        ]
+      },
+      {
+        "id": 115235,
+        "name": "HauteMer",
+        "loc": "Open Sea",
+        "stealth": 1.0,
+        "dissim_gg": null,
+        "dissim_ga": null,
+        "crit": null,
+        "flam": null,
+        "height": null,
+        "speed": {
+          "infantry": 0.5,
+          "wheel": 0.5,
+          "allterrain_wheel": 0.5,
+          "halftrack": 0.5,
+          "track": 0.5,
+          "boats": 0.30000001192092896
+        },
+        "blocks": [
+          "BloqueAtterrissage",
+          "BloqueInfanterie",
+          "BloqueVehicule"
+        ],
+        "damage": {
+          "he_infantry": 1.0,
+          "bullet_infantry": 1.0,
+          "he_vehicle": 1.0,
+          "ap_vehicle": 1.0
+        },
+        "sdb": 34,
+        "world_layer": 3,
+        "impact_vision1": false,
+        "color": [
+          255,
+          255,
+          80,
+          255
+        ]
+      },
+      {
+        "id": 115236,
+        "name": "Littoral",
+        "loc": "Coast",
+        "stealth": 1.0,
+        "dissim_gg": null,
+        "dissim_ga": null,
+        "crit": null,
+        "flam": null,
+        "height": null,
+        "speed": {
+          "infantry": 0.5,
+          "wheel": 0.5,
+          "allterrain_wheel": 0.5,
+          "halftrack": 0.5,
+          "track": 0.5,
+          "boats": 0.30000001192092896
+        },
+        "blocks": [
+          "BloqueAtterrissage",
+          "BloqueInfanterie",
+          "BloqueVehicule"
+        ],
+        "damage": {
+          "he_infantry": 1.0,
+          "bullet_infantry": 1.0,
+          "he_vehicle": 1.0,
+          "ap_vehicle": 1.0
+        },
+        "sdb": 22,
+        "world_layer": 3,
+        "impact_vision1": false,
+        "color": [
+          180,
+          180,
+          80,
+          255
+        ]
+      },
+      {
+        "id": 115237,
+        "name": "Passant1",
+        "loc": "Authorized terrain (stage 1)",
+        "stealth": 1.0,
+        "dissim_gg": null,
+        "dissim_ga": null,
+        "crit": null,
+        "flam": null,
+        "height": null,
+        "speed": {
+          "infantry": 1.0,
+          "wheel": 1.0,
+          "allterrain_wheel": 1.0,
+          "halftrack": 1.0,
+          "track": 1.0,
+          "boats": 0.30000001192092896
+        },
+        "blocks": [],
+        "damage": {
+          "he_infantry": 1.0,
+          "bullet_infantry": 1.0,
+          "he_vehicle": 1.0,
+          "ap_vehicle": 1.0
+        },
+        "sdb": 86,
+        "world_layer": 255,
+        "impact_vision1": true,
+        "color": [
+          0,
+          0,
+          0,
+          255
+        ]
+      },
+      {
+        "id": 115238,
+        "name": "Portail",
+        "loc": "Portal terrain ",
+        "stealth": 1.0,
+        "dissim_gg": null,
+        "dissim_ga": null,
+        "crit": null,
+        "flam": null,
+        "height": null,
+        "speed": {
+          "infantry": 1.0,
+          "wheel": 1.0,
+          "allterrain_wheel": 1.0,
+          "halftrack": 1.0,
+          "track": 1.0,
+          "boats": 0.30000001192092896
+        },
+        "blocks": [],
+        "damage": {
+          "he_infantry": 1.0,
+          "bullet_infantry": 1.0,
+          "he_vehicle": 1.0,
+          "ap_vehicle": 1.0
+        },
+        "sdb": 82,
+        "world_layer": 255,
+        "impact_vision1": false,
+        "color": [
+          0,
+          0,
+          0,
+          255
+        ]
+      },
+      {
+        "id": 115239,
+        "name": "Rocher",
+        "loc": "Rock",
+        "stealth": 1.0,
+        "dissim_gg": null,
+        "dissim_ga": null,
+        "crit": null,
+        "flam": 0.10000000149011612,
+        "height": null,
+        "speed": {
+          "infantry": 1.0,
+          "wheel": null,
+          "allterrain_wheel": null,
+          "halftrack": null,
+          "track": null,
+          "boats": null
+        },
+        "blocks": [
+          "BloqueAmphibie",
+          "BloqueAtterrissage",
+          "BloqueVehicule"
+        ],
+        "damage": {
+          "he_infantry": 1.0,
+          "bullet_infantry": 1.0,
+          "he_vehicle": 1.0,
+          "ap_vehicle": 1.0
+        },
+        "sdb": 58,
+        "world_layer": 3,
+        "impact_vision1": false,
+        "color": [
+          200,
+          247,
+          186,
+          255
+        ]
+      },
+      {
+        "id": 115240,
+        "name": "RocherForet",
+        "loc": "Rock and Forest / Heavy cover",
+        "stealth": 2.75,
+        "dissim_gg": 10.0,
+        "dissim_ga": 12.0,
+        "crit": null,
+        "flam": 0.6000000238418579,
+        "height": 20.0,
+        "speed": {
+          "infantry": 1.0,
+          "wheel": null,
+          "allterrain_wheel": null,
+          "halftrack": null,
+          "track": null,
+          "boats": null
+        },
+        "blocks": [
+          "BloqueAmphibie",
+          "BloqueAtterrissage",
+          "BloqueVehicule"
+        ],
+        "damage": {
+          "he_infantry": 1.0,
+          "bullet_infantry": 0.5,
+          "he_vehicle": 1.0,
+          "ap_vehicle": 1.0
+        },
+        "sdb": 78,
+        "world_layer": 3,
+        "impact_vision1": false,
+        "color": [
+          100,
+          120,
+          90,
+          255
+        ]
+      },
+      {
+        "id": 115241,
+        "name": "SousLesPonts",
+        "loc": "Under bridges",
+        "stealth": 1.0,
+        "dissim_gg": null,
+        "dissim_ga": null,
+        "crit": null,
+        "flam": 0.10000000149011612,
+        "height": null,
+        "speed": {
+          "infantry": 0.30000001192092896,
+          "wheel": 0.30000001192092896,
+          "allterrain_wheel": 0.30000001192092896,
+          "halftrack": 0.30000001192092896,
+          "track": 0.30000001192092896,
+          "boats": 0.30000001192092896
+        },
+        "blocks": [
+          "BloqueBateau",
+          "BloqueAtterrissage",
+          "BloqueInfanterie",
+          "BloqueVehicule"
+        ],
+        "damage": {
+          "he_infantry": 1.0,
+          "bullet_infantry": 1.0,
+          "he_vehicle": 1.0,
+          "ap_vehicle": 1.0
+        },
+        "sdb": 38,
+        "world_layer": 3,
+        "impact_vision1": false,
+        "color": [
+          255,
+          255,
+          255,
+          255
+        ]
+      }
+    ]
+  },
+  "exe_evidence": {
+    "exe": "D:\\Program Files\\Epic Games\\WargameRedDragon\\WarGame3.exe",
+    "size": 30103040,
+    "sha256": "FE70E785B8961A4F579F49111D3F319863ACE0170395471C984591B50482ECDE",
+    "method": "只读 ASCII 字符串扫描 + RTTI 表；未运行游戏、未改 EXE。",
+    "strings": [
+      "类名 TGameplayTerrain @0x15a8ad8（前面相邻 TGamePhaseManagerDescriptor/GamePhaseDescriptorList/InitPhaseType/$/MapIA/MapInstance/ScenarioLoader）",
+      "属性注册块 0x15a8aec–0x15a8d50：DissimulationModifierGroundGround @0x15a8aec … SpeedModifierInfantry @0x15a8b9c … CriticalEffectProbability @0x15a8c28、InflammabilityProbability @0x15a8c44、StealthBonus @0x15a8c60、OneMeterInGameUnits @0x15a8c70、DissimulationSliceSizeInGameUnits @0x15a8c84、BloqueAmphibie @0x15a8ca8、BloqueAtterrissage @0x15a8cb8、BloqueVision @0x15a8ccc、BloqueFoW @0x15a8cdc、BloqueInfanterie @0x15a8ce8、LocalizationToken @0x15a8d1c、SDBMask @0x15a8d30、WorldLayerActiveMask @0x15a8d38、ImpactVision1 @0x15a8d50",
+      "该块共 27 个 NDF 声明属性 + 1 个 NDF 未声明的 BloqueFoW（位于 BloqueVision 与 BloqueInfanterie 之间）；NDF 的 Name、Height、DebugColor 不在该块（可能由公共/基类注册或其它字符串表处理，未深挖）。",
+      "NDF 属性 id 顺序与 EXE 注册顺序不同：EXE 里 SpeedModifierBoats、CriticalEffectProbability、InflammabilityProbability 在前段，而 NDF 里三者在 1802/1803/1796；以 NDF 30 属性为准。",
+      "其它：TerrainsToIgnoreMask 在 TMouvementHandlerLandVehicleDescriptor 注册串处（未逐字抄地址）；DebugColor 字符串 @0x1592b90（非本块）"
+    ],
+    "rtti": [
+      ".?AVTGameplayTerrain@IA@Eugen@@ @0x1ab1874（archive/shelved/reverse_engineering/re_rtti.txt:7074）",
+      ".?AVTGameplayTerrainsManager@IA@Eugen@@ @0x1ab1964（re_rtti.txt:7079）",
+      ".?AV$TSingleton@VTGameplayTerrainsManager@IA@Eugen@@$0A@@Meta@Eugen@@ @0x1ab19a2（re_rtti.txt:7080）",
+      "TPropertyTraits<refptr<TGameplayTerrain>> 系列 @0x1af6169–0x1af6351（re_rtti.txt:8866–8869,8909）"
+    ],
+    "interpretation": "TGameplayTerrain 确实是运行期 C++ 类（有 RTTI），且有 TGameplayTerrainsManager 单例；引擎属性注册块里多一个 NDF 没有的 BloqueFoW，说明 EXE 的注册表与 NDF 类声明不完全一致。没找到读地形字段的代码路径/公式（函数未反汇编），也没有 PDB 符号。",
+    "limitations": "只证明类/字段名/管理器的存在；不能证明任何字段的数学语义或默认值。"
+  },
+  "linked_deep_dives": [
+    "docs/modules/deep/TCriticalEffectModuleDescriptor.md（EffectsFromTerrain、TerrainCriticalEffectTimer、Bounds/Roll）",
+    "docs/modules/deep/TCriticalEffect_IncreaseFuelConsumption.md（地形概率入口 5/31；IFC-T11）",
+    "docs/modules/deep/TCriticalEffect_ReduceSpeed.md",
+    "docs/modules/deep/TInflammableModuleDescriptor.md（InflammabilityProbability 16/31）",
+    "docs/modules/deep/TVisibilityModuleDescriptor.md（UnitStealthBonus 与地形 StealthBonus 未测合成）",
+    "docs/modules/deep/TModernWarfareVisibilityRollRuleDescriptor.md（单位发现/识别概率链；与本类不同层）",
+    "docs/modules/deep/TModernWarfareHitRollRule.md（武器暴击概率，勿与本类混）",
+    "docs/modules/deep/TMouvementHandlerLandVehicleDescriptor.md（UnitMovingType、Maxspeed、TerrainsToIgnoreMask）",
+    "docs/modules/deep/TSmokeModuleDescriptor.md（若存在/待做；本类唯一 NDF 入边的上游）"
+  ],
+  "dossier_author": "deep-terrain",
+  "updated": "2026-12-21"
+}

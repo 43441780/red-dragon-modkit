@@ -1,0 +1,265 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>红龙 · 可视化拼装</title>
+<style>
+:root{--bg:#0f1319;--panel:#181d25;--panel2:#202834;--line:#2b3644;--fg:#dbe3ee;--dim:#8794a7;
+      --acc:#5aa9ff;--gold:#e9c46a;--ok:#3ecf8e;--err:#ff6b6b;--mono:ui-monospace,Consolas,monospace;
+      --weapon:#ff9f43;--defense:#4ea1ff;--visual:#3ecf8e;--move:#c084fc;--logic:#e9c46a;--other:#8b98aa}
+*{box-sizing:border-box}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--fg);font:13px/1.45 "Segoe UI",system-ui,sans-serif;display:flex;flex-direction:column}
+a{color:var(--acc);text-decoration:none}
+a:hover{text-decoration:underline}
+header{display:flex;align-items:center;gap:10px;padding:8px 14px;background:var(--panel);border-bottom:1px solid var(--line);flex:none;flex-wrap:wrap}
+header h1{font-size:15px;margin:0;white-space:nowrap}
+header .grow{flex:1}
+select,input{background:var(--panel2);border:1px solid var(--line);color:var(--fg);border-radius:4px;padding:3px 6px;font:inherit;font-size:12px}
+select{max-width:100%}
+button{background:var(--panel2);color:var(--fg);border:1px solid var(--line);border-radius:4px;padding:3px 8px;font:inherit;font-size:12px;cursor:pointer}
+button:hover{border-color:var(--acc)}
+button.primary{background:#1d4e8a;border-color:#2f6db3}
+.stat{color:var(--dim);font-family:var(--mono);font-size:11px}
+#bar{display:flex;gap:6px;align-items:center;flex-wrap:wrap;padding:5px 14px;background:#141a21;border-bottom:1px solid var(--line);flex:none}
+#msg{font-size:11px;color:var(--dim);font-family:var(--mono);flex:1;min-width:200px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#main{flex:1;display:flex;min-height:0}
+#viewport{flex:1;overflow:auto;position:relative;background:radial-gradient(circle at 1px 1px,#1a222d 1px,transparent 0) 0 0/22px 22px}
+#canvas{position:relative;min-width:100%;min-height:100%}
+#edges{position:absolute;left:0;top:0;pointer-events:none}
+#nodes{position:absolute;left:0;top:0}
+.gnode{position:absolute;height:52px;background:#19212c;border:1px solid var(--line);border-left:4px solid var(--rc,#8b98aa);
+       border-radius:6px;padding:3px 8px;cursor:pointer;overflow:hidden;user-select:none;display:flex;flex-direction:column;justify-content:center}
+.gnode:hover{background:#202b3a}
+.gnode.sel{outline:2px solid var(--acc);background:#1e2c3f}
+.gnode.cycle{border-left-color:var(--err);opacity:.72}
+.gnode .grel{font:10px var(--mono);color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.15}
+.gnode .gt{font-size:12px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.25}
+.gnode .gt .gc{font:10px var(--mono);font-weight:400;color:var(--dim);margin-left:6px}
+.gnode .gn{font:10px var(--mono);color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.15}
+.gnode .gcount{position:absolute;right:6px;font:10px var(--mono);color:var(--dim)}
+.gnode .gcount .cv{color:var(--rc)}
+#side{width:380px;flex:none;overflow:auto;background:var(--panel);border-left:1px solid var(--line);padding:8px 12px 30px}
+#side h3{font-size:14px;margin:2px 0 2px;font-family:var(--mono);word-break:break-all}
+.ssub{font-family:var(--mono);font-size:11px;color:var(--dim);word-break:break-all}
+.ssec{border-top:1px solid var(--line);margin-top:8px;padding-top:6px}
+.ssec h4{font-size:12px;margin:0 0 4px;color:var(--acc);font-weight:600}
+.ssec label{display:block;color:var(--dim);font-size:10px;margin:4px 0 1px}
+.ssec select,.ssec input{width:100%;margin-bottom:3px}
+.ssec .frow{display:flex;gap:4px}
+.ssec .frow input{flex:1}
+.ssec button{width:100%;margin-top:2px}
+.ssec button.primary{background:#1d4e8a}
+#side .hint{font-size:11px;color:var(--dim);margin-top:6px;line-height:1.5}
+.linkrow{font-family:var(--mono);font-size:11px;padding:1px 0;color:var(--dim);display:flex;gap:4px}
+.linkrow b{color:var(--fg);font-weight:400}
+#foot{flex:none;border-top:1px solid var(--line);background:var(--panel);padding:4px 14px;color:var(--dim);font-size:11px;font-family:var(--mono);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#loading{position:fixed;left:50%;top:42%;transform:translate(-50%,-50%);background:var(--panel);border:1px solid var(--line);padding:10px 18px;border-radius:6px;display:none;z-index:20;color:var(--dim)}
+</style>
+</head>
+<body>
+<header>
+  <h1>红龙 · 可视化拼装</h1>
+  <a href="/">表编辑器</a><a href="/nesting">调用嵌套图</a>
+  <label style="color:var(--dim);font-size:12px">单位
+    <select id="unitSel" onchange="switchUnit()"></select>
+  </label>
+  <span class="stat" id="stats"></span>
+  <span class="grow"></span>
+  <span class="stat">编辑草稿：data/editor/project.json（未写回 NDF）</span>
+</header>
+<div id="bar">
+  <button onclick="expandDepth(1)">展开 1 层</button>
+  <button onclick="expandDepth(2)">展开 2 层</button>
+  <button onclick="expandDepth(3)">展开 3 层</button>
+  <button onclick="expandAll()">全部展开</button>
+  <button onclick="collapseAll()">全部收起</button>
+  <button onclick="doOp({op:'check',select:SELREF})">校验</button>
+  <span id="msg">点击节点 → 右侧可克隆、加模块、接引用</span>
+</div>
+<div id="main">
+  <div id="viewport"><div id="canvas"><svg id="edges" xmlns="http://www.w3.org/2000/svg"></svg><div id="nodes"></div></div></div>
+  <aside id="side"><div id="sidebody" class="hint">加载中…</div></aside>
+</div>
+<div id="foot">点击卡片：选中 + 折叠/展开 · 右侧面板：克隆单位/模块、给单位添加模块、给模块属性接引用、改属性 · 每次操作后自动校验并保存到 project.json</div>
+<datalist id="allMods"></datalist>
+<datalist id="ctrlList"></datalist>
+<datalist id="propList"></datalist>
+<div id="loading">加载中…</div>
+<script>
+const COLW=318, NODE_W=292, NODE_H=52, ROW=62, PAD=14;
+const ROLE_COLORS={weapon:'#ff9f43',defense:'#4ea1ff',visual:'#3ecf8e',move:'#c084fc',logic:'#e9c46a',other:'#8b98aa'};
+const AUTO_EXPAND=new Set(['TWeaponManagerModuleDescriptor','TTurretTwoAxisDescriptor','TMountedWeaponDescriptor',
+  'TModernWarfareDamageModuleDescriptor','TModernWarfareCommonDamageDescriptor','TBlindageProperties']);
+let STATE=null, TREE=null, EXPANDED=new Set(), SELREF=null, SELK=null, INFO=null, CURUNIT=null;
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+async function api(p,opt){ const r=await fetch(p,opt||{}); const j=await r.json().catch(()=>({error:'bad json'})); if(!r.ok) throw new Error(j.error||('HTTP '+r.status)); return j; }
+function setMsg(t,err){ const m=$('msg'); m.textContent=t; m.style.color=err?'var(--err)':'var(--dim)'; m.title=t; }
+function findNode(n,k){ if(n._k===k) return n; for(const c of (n.kids||[])){ const r=findNode(c,k); if(r) return r; } return null; }
+function indexTree(n,k){ n._k=k; n._kids=n.kids||[]; for(let i=0;i<n._kids.length;i++) indexTree(n._kids[i], k+'.'+i); }
+function findKeyByRef(n,ref){ if(n.ref===ref) return n._k; for(const c of (n.kids||[])){ const r=findKeyByRef(c,ref); if(r!==null) return r; } return null; }
+
+function fillUnits(){
+  const sel=$('unitSel'); const cur=CURUNIT || (STATE.units[0]&&STATE.units[0].id);
+  sel.innerHTML=STATE.units.map(u=>`<option value="${esc(u.id)}">${esc(u.id)} · ${u.count} 模块</option>`).join('');
+  if(cur) sel.value=cur;
+  $('allMods').innerHTML=STATE.module_list.map(m=>`<option value="${esc(m.id)}">${esc(m.title)} · ${esc(m.cls)}</option>`).join('');
+  $('ctrlList').innerHTML=STATE.controllers.map(c=>`<option value="${esc(c)}">`).join('');
+  $('stats').textContent=`${STATE.units.length} 单位 · ${STATE.modules} 模块 · ${STATE.controllers.length} controllers`;
+}
+async function init(){
+  try{
+    STATE=await api('/api/assemble/state'); fillUnits();
+    CURUNIT=STATE.units[0] ? STATE.units[0].id : null;
+    if(CURUNIT) await loadGraph(); else setMsg('project 里没有单位');
+  }catch(e){ setMsg('加载失败: '+e.message, true); }
+}
+async function switchUnit(){ const v=$('unitSel').value; if(!v || v===CURUNIT) return; CURUNIT=v; SELREF=null; SELK=null; INFO=null; renderSide(); await loadGraph(); }
+async function loadGraph(){
+  try{
+    TREE=await api('/api/assemble/graph?unit='+encodeURIComponent(CURUNIT));
+    indexTree(TREE.root,'0'); EXPANDED=new Set([TREE.root._k]); autoExpand(TREE.root);
+    if(SELREF){ SELK=findKeyByRef(TREE.root,SELREF); }
+    render(); scrollToRoot();
+    if(SELREF) await loadInfo(SELREF); else { SELREF=TREE.root.ref; SELK=TREE.root._k; await loadInfo(SELREF); }
+  }catch(e){ setMsg('图加载失败: '+e.message, true); }
+}
+function autoExpand(n){
+  for(const k of (n.kids||[])){
+    if(AUTO_EXPAND.has(k.cls)){ EXPANDED.add(k._k); autoExpand(k); }
+    else if(k.cls==='TUniteAuSolDescriptor'){ autoExpand(k); }
+  }
+}
+function scrollToRoot(){
+  const el=document.querySelector('.gnode[data-k="0"]'); if(!el) return;
+  const vp=$('viewport'), r=el.getBoundingClientRect(), v=vp.getBoundingClientRect();
+  vp.scrollTop=Math.max(0, vp.scrollTop + (r.top-v.top) - vp.clientHeight/2 + NODE_H/2);
+}
+function applyDepth(n,d,maxd){ if(!(n.kids||[]).length) return; if(d<maxd){ EXPANDED.add(n._k); for(const k of n.kids) applyDepth(k,d+1,maxd); } }
+function expandDepth(n){ if(!TREE) return; EXPANDED=new Set(); if(n>=1) applyDepth(TREE.root,0,n); render(); scrollToRoot(); }
+function expandAll(){ if(!TREE) return; EXPANDED=new Set(); (function w(n){ if((n.kids||[]).length){ EXPANDED.add(n._k); for(const k of n.kids) w(k); } })(TREE.root); render(); }
+function collapseAll(){ if(!TREE) return; EXPANDED=new Set([TREE.root._k]); render(); scrollToRoot(); }
+
+function render(){
+  if(!TREE) return;
+  let cursor=PAD; const vis=[]; const pos=new Map(); const ed=[];
+  function lay(n,depth){
+    const kids=n.kids||[], exp=kids.length && EXPANDED.has(n._k);
+    if(!exp){ const y=cursor; cursor+=ROW; vis.push({n,depth,y}); pos.set(n._k,{x:PAD+depth*COLW,y}); return y; }
+    const ys=[]; for(const c of kids){ ys.push(lay(c,depth+1)); ed.push([n._k,c._k,c.role]); }
+    const y=(ys[0]+ys[ys.length-1])/2; vis.push({n,depth,y}); pos.set(n._k,{x:PAD+depth*COLW,y}); return y;
+  }
+  lay(TREE.root,0);
+  let maxd=0; for(const v of vis) maxd=Math.max(maxd,v.depth);
+  const W=(maxd+1)*COLW+PAD+10, H=cursor+PAD;
+  const cv=$('canvas'); cv.style.width=W+'px'; cv.style.height=Math.max(H,300)+'px';
+  const svg=$('edges'); svg.setAttribute('width',W); svg.setAttribute('height',Math.max(H,300)); svg.setAttribute('viewBox','0 0 '+W+' '+Math.max(H,300));
+  let eh='';
+  for(const [pk,ck,role] of ed){
+    const a=pos.get(pk), b=pos.get(ck); if(!a||!b) continue;
+    const x1=a.x+NODE_W, y1=a.y+NODE_H/2, x2=b.x, y2=b.y+NODE_H/2, dx=Math.max(34,(x2-x1)*0.5);
+    eh+=`<path d="M ${x1} ${y1} C ${x1+dx} ${y1}, ${x2-dx} ${y2}, ${x2} ${y2}" fill="none" stroke="${ROLE_COLORS[role]||'#8b98aa'}" stroke-opacity=".45" stroke-width="1.3"/>`;
+  }
+  svg.innerHTML=eh;
+  let h='';
+  for(const v of vis){
+    const n=v.n, kids=n.kids||[], rc=ROLE_COLORS[n.role]||ROLE_COLORS.other, exp=kids.length && EXPANDED.has(n._k);
+    const count=kids.length? `<span class="cv">${exp?'▾':'▸'}</span> ${kids.length}` : '';
+    h+=`<div class="gnode${SELK===n._k?' sel':''}${n.cycle?' cycle':''}" data-k="${n._k}" style="left:${PAD+v.depth*COLW}px;top:${v.y}px;width:${NODE_W}px;--rc:${rc}" title="${esc(n.title+'  '+n.cls+'  ['+(n.name||'')+']')}">
+      <div class="grel">${esc(n.rel||'(根对象)')}</div>
+      <div class="gt">${esc(n.title)}<span class="gc">${esc(n.cls)}</span></div>
+      <div class="gn">${esc(n.name||n.ref)}${n.cycle?' · ↺ 环':''}</div>
+      <span class="gcount">${count}</span></div>`;
+  }
+  $('nodes').innerHTML=h;
+  $('nodes').querySelectorAll('.gnode').forEach(el=>el.addEventListener('click',ev=>onNodeClick(el.dataset.k,ev)));
+  const s=STATE?`${STATE.modules} 模块`:''; $('stats').textContent=`${TREE.counts.units} 单位 · ${s} · 可见 ${vis.length}`;
+}
+function onNodeClick(k,ev){
+  if(!TREE) return;
+  const n=findNode(TREE.root,k); if(!n) return;
+  SELK=k; SELREF=n.ref;
+  const before=ev.currentTarget.getBoundingClientRect().top;
+  if((n.kids||[]).length){ if(EXPANDED.has(k)) EXPANDED.delete(k); else EXPANDED.add(k); }
+  render();
+  const el=[...document.querySelectorAll('.gnode')].find(x=>x.dataset.k===k);
+  if(el){ const after=el.getBoundingClientRect().top; $('viewport').scrollTop += after-before; }
+  loadInfo(SELREF);
+}
+async function loadInfo(ref){
+  try{ INFO=await api('/api/assemble/info?ref='+encodeURIComponent(ref)); renderSide(); }
+  catch(e){ setMsg('读节点信息失败: '+e.message, true); }
+}
+function modOptions(){ return STATE.module_list.map(m=>`<option value="${esc(m.id)}">${esc(m.title)} · ${esc(m.id)}</option>`).join(''); }
+function propDatalist(){ const dl=$('propList'); dl.innerHTML=(INFO.props||[]).map(p=>`<option value="${esc(p.prop)}">${esc(p.meaning||'')}</option>`).join(''); }
+function propEditor(){
+  return `<div class="ssec"><h4>改属性</h4>
+    <label>属性名（从下拉选）</label><input id="propName" list="propList" placeholder="属性名">
+    <label>值（语法：@模块id / hash:1 / str:文本 / nums:1,2 / json:{...} / 普通数字或 true）</label>
+    <input id="propValue" placeholder="值">
+    <button onclick="setProp()">保存属性</button></div>`;
+}
+function renderSide(){
+  const b=$('sidebody'); if(!INFO){ b.className='hint'; b.textContent='点击左侧节点'; return; }
+  b.className='';
+  propDatalist();
+  let h='';
+  if(INFO.kind==='unit'){
+    h=`<h3>${esc(INFO.id)}</h3><div class="ssub">${esc(INFO.cls)} · ${esc(INFO.title)} · ${INFO.links.length} 条模块表项</div>
+      <div class="ssec"><h4>克隆此单位</h4>
+        <input id="cuName" placeholder="新单位 id，如 Unit_MyTank">
+        <button onclick="cloneUnit()">克隆（复制全部模块图）</button></div>
+      <div class="ssec"><h4>＋ 给单位添加模块</h4>
+        <label>模板模块（克隆它作为新模块）</label><select id="umTemplate">${modOptions()}</select>
+        <div class="frow"><input id="umNewId" placeholder="新模块 id（留空自动）"><input id="umController" list="ctrlList" placeholder="controller（空=模板 ControllerName）"></div>
+        <button onclick="addUnitModule()">克隆模板并挂到单位</button>
+        <div class="hint">例：模板选一个 TApparenceModelModuleDescriptor → 自动用 MainApparenceController。</div></div>
+      ${propEditor()}
+      <details class="ssec"><summary style="cursor:pointer;color:var(--acc);font-size:12px">模块表项（${INFO.links.length}）</summary>
+        ${INFO.links.map(l=>`<div class="linkrow"><b>${esc(l.controller||'?')}</b> → ${esc(l.module_id||'(Unset)')} ${l.title?'['+esc(l.title)+']':''}</div>`).join('')}
+      </details>`;
+  } else {
+    h=`<h3>${esc(INFO.id)}</h3><div class="ssub">${esc(INFO.cls)} · ${esc(INFO.title)}</div>
+      <div class="ssec"><h4>克隆此模块</h4>
+        <div class="frow"><input id="cmId" placeholder="新模块 id"><button onclick="cloneModule()">克隆</button></div>
+        <div class="hint">克隆出的新模块不会自动接到任何地方——可在下面「接引用」里选它。</div></div>
+      <div class="ssec"><h4>＋ 接引用（在这个模块里调用）</h4>
+        <label>属性（可放引用的）</label>
+        <select id="refProp">${(INFO.refprops||[]).map((p,i)=>`<option value="${i}">${esc(p.prop)} · ${esc(p.type)}${p.count!=null?' · '+p.count+' 项':''}</option>`).join('')}</select>
+        <label>目标模块 id（可搜）</label><input id="refTarget" list="allMods" placeholder="模块 id…">
+        <label>方式</label><select id="refMode"><option value="append">追加到 List（保留原项）</option><option value="set">替换 / 设为该引用</option></select>
+        <button onclick="addRef()">接入</button>
+        <div class="hint">把引用接进上面的属性。List 属性（如 TurretDescriptorList）可 append；ObjectReference 属性（如 Ammunition）会直接设为该引用。</div></div>
+      ${propEditor()}`;
+  }
+  b.innerHTML=h;
+}
+async function doOp(body){
+  setMsg('执行中…');
+  try{
+    const r=await api('/api/assemble/op',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+    let m='✓ '+r.message+' · 校验 '+r.check.error_count+' errors / '+r.check.warning_count+' warnings';
+    if(r.check.error_count) m+='  ⚠ '+r.check.errors[0];
+    setMsg(m, r.check.error_count>0);
+    STATE=await api('/api/assemble/state'); fillUnits();
+    if(r.select){ SELREF=r.select; if(r.select.startsWith('unit:')){ CURUNIT=r.select.slice(5); $('unitSel').value=CURUNIT; } }
+    await loadGraph();
+  }catch(e){ setMsg('✗ '+e.message, true); }
+}
+function cloneUnit(){ const name=$('cuName').value.trim(); if(!name) return setMsg('填新单位 id',true); doOp({op:'clone_unit', src:INFO.id, name}); }
+function cloneModule(){ const id=$('cmId').value.trim(); if(!id) return setMsg('填新模块 id',true); doOp({op:'clone_module', src:INFO.ref, new_id:id}); }
+function addUnitModule(){ doOp({op:'add_unit_module', unit:INFO.id, template:$('umTemplate').value, new_id:$('umNewId').value.trim(), controller:$('umController').value.trim()}); }
+function addRef(){
+  const s=$('refProp'); if(!s||!INFO.refprops||!INFO.refprops.length) return setMsg('这个模块没有可接引用的属性',true);
+  const p=INFO.refprops[+s.value]; const target=$('refTarget').value.trim(); if(!target) return setMsg('填目标模块 id',true);
+  doOp({op:'add_ref', target:INFO.ref, prop:p.prop, module_id:target, mode:$('refMode').value});
+}
+function setProp(){
+  const pn=$('propName').value.trim(), pv=$('propValue').value;
+  if(!pn) return setMsg('填属性名',true);
+  doOp({op:'set_prop', target:INFO.ref, prop:pn, value:pv});
+}
+init();
+</script>
+</body></html>

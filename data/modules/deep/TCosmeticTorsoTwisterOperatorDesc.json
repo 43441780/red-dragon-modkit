@@ -1,0 +1,364 @@
+{
+  "class": "TCosmeticTorsoTwisterOperatorDesc",
+  "title_zh": "外观躯干扭转操作符描述（cosmetic torso twister operator）",
+  "status": "needs_user",
+  "confidence": "确定",
+  "confidence_note": "结构化/数据层确定：126,019 对象全量只读重算，本类只有 1 个对象 #103130、2 个声明属性且都填充、0 条 ObjectReference 出边；全库递归扫描仅 2 条入边（#94255.Torso、#94263.Torso）；经这两个共享算子可达 742 个 TDepictionTemplate（372 主 + 370 副）→ 742 carrier → 372 个 TWeaponModelHolder / TGroupeCombatModuleDescriptor / TModuleSelector / TUniteAuSolDescriptor（372 个单位）。EXE 只读静态（WarGame3.exe，pefile/capstone）复核了 RTTI 继承链、vtable、工厂、Torso 的传递方式、状态键 torso_rotation、±π/2 clamp 与旋转矩阵 helper。未实机：具体视觉表现、谁写 torso_rotation、无效骨名行为、OperatorId 是否有其它引擎用途，见 open_questions；tests 全部 not_run。",
+  "summary": "双足外观骨骼动画算子的可选“躯干扭转”子算子描述：全库唯一实例 #103130 只有 OperatorId='torso' 与 OperatedBone='Bip01 Spine'，被 2 个共享步兵武器动画算子 #94255（主）/ #94263（副）的 Torso 指针引用，经 742 个武器外观模板覆盖 372 个步兵单位。它给骨骼动画算子加一个由引擎状态 torso_rotation 驱动、最多 ±90°、绕脊柱骨施加的扭转（静态 EXE 结论）；NDF 没有角度、轴、速度字段。唯一原版使用路径里 OperatorId='torso' 不被读取，实际生效的是 OperatedBone。",
+  "what_it_does": "它不是 TDepictionTemplate.Operators 的列表元素，而是 TCosmeticSkeletalAnimationOperatorDesc 的可选字段 Torso（ObjectReference）的目标。全库 TCosmeticSkeletalAnimationOperatorDesc 的 Torso 只填了 2/27 次：主武器共享算子 #94255（372 模板/372 单位）和副武器共享算子 #94263（370 模板/370 单位），两次都指向本类唯一对象 #103130。25 个乘员动画算子没有 Torso；没有任何模板的 Operators 直接引用本类。\n唯一实例 #103130 的完整取值：OperatorId='torso'（字符串表下标 27906）、OperatedBone='Bip01 Spine'（下标 27907）；没有别的属性、没有 ObjectReference 出边、没有 ClassNameForDebug。字段来自基类：RTTI 链 TCosmeticTorsoTwisterOperatorDesc → TAbstractCosmeticMvtBoneOperatorDesc（给 OperatedBone）→ TAbstractCosmeticMvtOperatorDesc（给 OperatorId）→ …，与 TCosmeticMvtCarouselOperatorDesc 同一族。\n在数据图里的入口是步兵的 GroupeCombat 链，而不是车辆/坦克的 ApparenceModel 链：单位 → Modules['GroupeCombat'] → TModuleSelector.Default → TGroupeCombatModuleDescriptor.GfxWeaponModels → TWeaponModelHolder.GfxWeaponModel（主）/ .GfxSecondaryWeaponModel（副）→ TTimelyReceiverFactoryCarrier.DepictionTemplate → TDepictionTemplate.Operators[0]（唯一的算子，TCosmeticSkeletalAnimationOperatorDesc）→ .Torso → #103130。742 个模板各只有 1 个 Operators 项且都在 [0]，模板本身各只有 1 条入边（自己的 carrier），但 SA 算子与 #103130 被大量共享。T-34-85M 走 ApparenceModel，没有 GroupeCombat，不在 372 个单位里。\n“扭转”二字的证据：OperatedBone='Bip01 Spine' 是标准 3ds Max Bip01 双足骨架的脊柱骨（.baf 骨骼名表里有 bip01 spine，层次 bip01 → pelvis → spine → spine1 → neck → head）；上半身骨架蒙皮 mask #108520 对 Bip01 Spine 的权重是 1.0，下半身 mask #108522 是 0.0。所以它作用在上身链的脊柱上，语义上就是“上身/躯干扭转”，而不是腿或全身根骨。\nEXE 静态（未实机）补足了 schema 里没有的运行时：TCosmeticSkeletalAnimationOperator 的 runtime 类自身继承 TCosmeticTorsoTwisterOperator；其构造函数 0xE10AE0 在 desc.Torso 非空时取 Torso->OperatedBone 的 16-bit bone token，经基类构造 0xE15480 存入；SA 的 update 0xE11FD0 先经 0xE17610 判 word[this+0xC] != 0，再调用本算子的 update 0xE16230。0xE16230 用全局对象 [0x202E388]+0x90 的 intern token（即字符串 torso_rotation；在 0xF76350 的全局构造函数里 0x4E8A20(\"torso_rotation\") 写入）去查 arg2+0x8C 的 per-instance 状态表（getter 0x1492CD0）；有过渡标志时按 t0/t1 插值，angle==0 直接跳过；随后把 angle clamp 到 ±π/2（±90°），用 0x540FF0（X 轴旋转矩阵 builder，区别于 0x541130 的 Z 轴版）与骨骼矩阵复合，经 0x6A5B50 写回 OperatedBone 对应的骨骼。desc vtable 第 12 号方法 0xE175C0 也返回同一个 torso_rotation token，说明这是算子向引擎声明的状态依赖。\n因此：它是一个“单骨、单角度、由外部状态驱动”的扭转算子，不是带自己参数的可调旋转器——NDF 里没有 Axis、角度上下限、速度、权重等字段。角度输入全部来自运行时状态 torso_rotation（推测由瞄准/朝向逻辑计算）；谁写这个状态、是否就是“上身对准目标”、轴在骨架局部空间里是怎样映射，NDF 不能回答，见 open_questions。",
+  "how_to_use": "【0 先确认适用对象】本类只挂在 TCosmeticSkeletalAnimationOperatorDesc.Torso 上，不在 TDepictionTemplate.Operators 里；只有走 Modules['GroupeCombat'] 的步兵武器外观链能到它。T-34/坦克等车辆走 ApparenceModel→Operators，链上没有 Torso，不要拿 T-34 当模板。带本类的 372 个单位全是 Category=3、都有 GroupeCombat 模块、没有 ApparenceModel 模块的步兵类单位。\n【1 对象页入口】单位 → Modules{GroupeCombat} → TModuleSelector.Default → TGroupeCombatModuleDescriptor.GfxWeaponModels → TWeaponModelHolder.GfxWeaponModel（主）/ GfxSecondaryWeaponModel（副）→ TTimelyReceiverFactoryCarrier.DepictionTemplate → TDepictionTemplate.Operators[0] → TCosmeticSkeletalAnimationOperatorDesc → Torso → TCosmeticTorsoTwisterOperatorDesc #103130。例：Unit_2eme_REP #18648 → selector #20999 → group #34545 → holder #47438 → carrier #59217（主）/ #59218（副）→ template #81338 / #81339 → SA operator #94255 / #94263 → Torso #103130。\n【2 只改一根骨的扭转（最小改法，限定到 1 个单位）】#103130 是全库唯一对象，被两个共享 SA 算子引用；#94255 被 372 个模板 / 372 个单位引用，#94263 被 370 个模板 / 370 个单位引用。先克隆：clone #103130 → T，改 T.OperatedBone（保持是目标骨架里真实存在的骨名，例如 Bip01 Spine1 是脊柱链上的下一根，尚未实测）；clone #94255（主）或 #94263（副）→ A，把 A.Torso 改成 T；再把这一个单位的模板 #81338（主）或 #81339（副）的 Operators[0] 从共享算子改指向 A。模板各自只被一个 carrier 引用（742 个模板全部 in-degree=1），所以换模板这一项只影响该单位；但 SA 算子与 Torso 原对象都是共享的，不能直接改 #94255/#94263 或 #103130 来只影响一个单位。\n【3 只想换 Torso 指针、不改骨名】也必须克隆要被该单位使用的 SA 算子 A，并设 A.Torso=#103130（共享原 Torso 即可，只读属性）；模板 Operators[0] 指向 A。不要改共享算子上的 Torso 指针。\n【4 主/副武器】主武器模板用 #94255，副武器模板用 #94263，二者 Torso 都指向同一个 #103130。要分别处理主副就分别克隆两个 SA 算子。2 个独有主武器、没有副武器算子的单位是 Unit_Soldat_Allemand_Leger_SOLO #19862 和 Unit_Soldat_US_Leger_SOLO #19866（所以 372-370=2）；其余 370 单位主副都有。\n【5 全局改】直接改 #103130.OperatedBone 会同时影响 372 个单位 / 742 个模板（主副都生效）。想在全局范围试验可以这样做，但先备份；改完恢复原位。NDF 没有可调的角度/轴/速度字段——要改 clamp、轴向或扭转速率只能在引擎侧，不属于 NDF 编辑范围。\n【6 不要做的事】不要把 OperatorId 当作绑定键（它='torso'，但 SA 构造只读 OperatedBone；全库没有同名 Tag、没有 DisabledOperators 里的 torso 项）；不要把这个对象直接塞进 TDepictionTemplate.Operators 指望它自动旋转（原版 0 次；是否会被通用运算符管理器独立创建未验证）；不要给 25 个乘员 SA 算子批量加 Torso（原版没有）；不要在未验证的骨名上测试（见 pitfalls 的无效骨名风险）。\n【7 验证方式】改后进入战斗让单位朝不同方向瞄准/开火，观察上身是否扭转（静态只能说明它会写 Bip01 Spine，视觉角度与触发条件要实机确认）。所有 tests 都只是规格（not_run）。",
+  "key_fields": [
+    {
+      "name": "OperatorId",
+      "type": "TableString",
+      "meaning": "算子的字符串标识/名字。声明在基类 TAbstractCosmeticMvtOperatorDesc；唯一实例值 'torso'（字符串表下标 27906）。schema 的直译“操作符 ID”。在本类唯一原版使用路径（TCosmeticSkeletalAnimationOperatorDesc 构造）里没有被读取：SA 构造只取 Torso 描述符的 OperatedBone token（word [torso+0x10]）进基类，OperatorId 槽用的是 SA 自己 desc 的 OperatorId（biped）。全库没有叫 'torso' 的 TTurret…Tag、没有值为 torso 的 DisabledOperators，字符串表里 'torso' 也只出现这一次；因此它在本类里只是名称/编辑标签，不参与任何已知绑定。",
+      "typical": "1/1 = 'torso'（不是字面量在 NDF 里重复，string index 27906）；无第二个值、无缺省样本。",
+      "edit_tip": "改名（如 'torsoX'）按静态分析预期不影响扭转（TT-T4）；但保留 'torso' 便于读档/对照。不要按它去找同名 gameplay Tag：没有。若真的改了它，注意 SA 构造不读它，所以不会“换骨”，要换骨改 OperatedBone。克隆时照抄此字段即可。"
+    },
+    {
+      "name": "OperatedBone",
+      "type": "TableString",
+      "meaning": "要旋转的骨架骨骼名（schema 直译“操作的骨骼”）。唯一实例值 'Bip01 Spine'（字符串表下标 27907）；不是 NDF ObjectReference，骨架在 .Ase2NdfBin/.baf 等模型资源里，NDF 只能给字符串 token。SA 构造把这个 word token 存进 runtime 基类；init slot1 0xE17B80 经 0x146DBE0 把 token 解析成骨骼索引；update 用该索引读/写骨骼矩阵。'Bip01 Spine' 是 Bip01 双足骨架脊柱链 bip01→pelvis→spine→spine1→neck→head 的第一根 spine；上半身 mask #108520 中权重 1.0、下半身 #108522 中 0.0。",
+      "typical": "1/1 = 'Bip01 Spine'（唯一值）；全库没有第二个本类实例、也没有乘员算子填 Torso 的样本。",
+      "edit_tip": "只有换模型骨架或换扭转骨才改。必须是目标骨架真实存在的骨名，并保持大小写/空格写法（'Bip01 Spine'，不是 'Bip01_Spine' 或 'Bip01 spine' 之外的自造名）；可参考同骨架的脊柱链 'Bip01 Spine1'（.baf 名字表与 mask 均存在），但效果未测。静态路径在 token 非 0 后没有明显检查骨骼索引 -1，写错骨名可能不转/异常（甚至崩溃），只应在隔离副本上试。若换骨名，克隆 #103130 + 克隆对应 SA 算子再改 template 的 Operators[0]。"
+    }
+  ],
+  "instance_stats": {
+    "objects": 1,
+    "object_ids": [
+      103130
+    ],
+    "object_id_range": "103130",
+    "declared_properties": 2,
+    "property_fill_objects": {
+      "OperatorId": 1,
+      "OperatedBone": 1
+    },
+    "values": {
+      "OperatorId": "torso",
+      "OperatedBone": "Bip01 Spine"
+    },
+    "string_table_indices": {
+      "OperatorId": 27906,
+      "OperatedBone": 27907
+    },
+    "out_object_references": 0,
+    "direct_in_edges": 2,
+    "direct_in_edges_detail": [
+      {
+        "source": 94255,
+        "class": "TCosmeticSkeletalAnimationOperatorDesc",
+        "path": "Torso",
+        "field_type": "ObjectReference"
+      },
+      {
+        "source": 94263,
+        "class": "TCosmeticSkeletalAnimationOperatorDesc",
+        "path": "Torso",
+        "field_type": "ObjectReference"
+      }
+    ],
+    "operator_list_placements_direct": 0,
+    "torso_field_total_uses": 2,
+    "torso_field_class_count": 1,
+    "sa_operators_with_torso": {
+      "filled": 2,
+      "total": 27
+    },
+    "effective": {
+      "templates": 742,
+      "main_templates": 372,
+      "secondary_templates": 370,
+      "carriers": 742,
+      "weapon_model_holders": 372,
+      "groupe_combat_module_descriptors": 372,
+      "module_selectors": 372,
+      "units": 372,
+      "units_with_main_only": 2
+    },
+    "coverage": {
+      "templates": "742/5175 = 14.34%",
+      "operator_items": "742/14168 = 5.24%",
+      "operator_objects": "1/196 = 0.51%",
+      "units": "372/2204 = 16.88%",
+      "sa_operators_with_torso": "2/27 = 7.41%"
+    },
+    "placement_by_operator": {
+      "94255": 372,
+      "94263": 370
+    },
+    "units_by_operator": {
+      "94255": 372,
+      "94263": 370,
+      "both": 370,
+      "only_94255": 2
+    },
+    "only_main_unit_ids": [
+      19862,
+      19866
+    ],
+    "only_main_unit_names": [
+      "Unit_Soldat_Allemand_Leger_SOLO",
+      "Unit_Soldat_US_Leger_SOLO"
+    ],
+    "templates_per_unit": {
+      "1": 2,
+      "2": 370
+    },
+    "template_indegree": {
+      "1": 742
+    },
+    "template_referrer_classes": {
+      "TTimelyReceiverFactoryCarrier": 742
+    },
+    "operator_index_in_templates": {
+      "Operators[0]": 742
+    },
+    "operator_count_per_template": {
+      "1": 742
+    },
+    "operator_class_in_templates": {
+      "TCosmeticSkeletalAnimationOperatorDesc": 742
+    },
+    "template_depiction_alternatives_per_template": {
+      "4": 742
+    },
+    "templates_selector_class": {
+      "TLodSelector": 742
+    },
+    "templates_distinct_selector_ids": {
+      "94256": 742
+    },
+    "lod_descriptors_reachable": {
+      "total": 2227,
+      "distinct": 2227,
+      "by_selector_id": {
+        "high": 742,
+        "mid": 742,
+        "low": 742,
+        "none": 1
+      },
+      "shared": {
+        "94254": 850,
+        "94254_note": "none 描述符，被本链 742 个模板和链外模板共用"
+      },
+      "disabled_operators_property_present": 0,
+      "torso_or_biped_strings_in_disabled_operators": 0
+    },
+    "unit_category": {
+      "3": 372
+    },
+    "unit_factory": {
+      "6": 294,
+      "10": 55,
+      "3": 23
+    },
+    "unit_countries": {
+      "URSS": 25,
+      "ITA": 23,
+      "SA": 22,
+      "US": 20,
+      "FR": 18,
+      "UK": 18,
+      "TCH": 17,
+      "POL": 17,
+      "RDA": 17,
+      "FIN": 16,
+      "CAN": 15,
+      "ISR": 15,
+      "YUG": 15,
+      "CHI": 15,
+      "RFA": 14,
+      "NOR": 14,
+      "NK": 14,
+      "ROK": 14,
+      "ANZ": 13,
+      "DAN": 13,
+      "HOL": 13,
+      "SWE": 12,
+      "JAP": 12
+    },
+    "unit_country_count": 23,
+    "example_units": [
+      {
+        "id": 18648,
+        "name": "Unit_2eme_REP",
+        "country": "FR"
+      },
+      {
+        "id": 18650,
+        "name": "Unit_75_Highlanders",
+        "country": "CAN"
+      },
+      {
+        "id": 18651,
+        "name": "Unit_90_Motorstrelki",
+        "country": "URSS"
+      },
+      {
+        "id": 18686,
+        "name": "Unit_ANZ_90_Commando",
+        "country": "ANZ"
+      },
+      {
+        "id": 18843,
+        "name": "Unit_Barkan",
+        "country": "ISR"
+      }
+    ],
+    "sample_chain_unit_18648": "Unit_2eme_REP #18648 → Modules[13]{GroupeCombat} → TModuleSelector #20999 → TGroupeCombatModuleDescriptor #34545 → TWeaponModelHolder #47438 → TTimelyReceiverFactoryCarrier #59217 (GfxWeaponModel) / #59218 (GfxSecondaryWeaponModel) → TDepictionTemplate #81338 / #81339 → Operators[0] = TCosmeticSkeletalAnimationOperatorDesc #94255 / #94263 → Torso = #103130",
+    "solo_unit_chains": [
+      "Unit_Soldat_Allemand_Leger_SOLO #19862 → selector #28301 → group #41303 → holder #53386 → carrier #70223 → template #87659 → Operators[0] #94255 → Torso #103130（无副武器 SA 算子）",
+      "Unit_Soldat_US_Leger_SOLO #19866 → selector #28322 → group #41323 → holder #53410 → carrier #70248 → template #87677 → Operators[0] #94255 → Torso #103130（无副武器 SA 算子）"
+    ],
+    "shared_object_count": 1,
+    "single_use_object_count": 0
+  },
+  "relations": {
+    "references": [
+      "0 条 ObjectReference 出边：两个声明属性都是 TableString，本对象是引用图叶子，不引用任何 NDF 对象（全库递归扫描确认）。",
+      "字符串目标（非引用，NDF 外）：OperatedBone='Bip01 Spine' → 模型 .Ase2NdfBin/.baf 的 Bip01 骨架骨名；NDF 不解析该名字，需目标模型骨架里真实存在。",
+      "层级家族（不是引用）：RTTI 基链 TAbstractCosmeticMvtBoneOperatorDesc / TAbstractCosmeticMvtOperatorDesc 只决定字段归属，不在 NDF 中形成对象边。"
+    ],
+    "referenced_by": [
+      "唯一直接引用类：TCosmeticSkeletalAnimationOperatorDesc.Torso（ObjectReference）：2 条 → #94255（Torso）、#94263（Torso）。27 个 SA 算子中只有这 2 个有 Torso；25 个乘员 SA 算子没有。",
+      "TDepictionTemplate.Operators 直接引用本类的次数：0。全类全部入边就是上面 2 条 Torso；没有 gameplay Tag、没有 HUD/模块引用。",
+      "经 2 个共享 SA 算子：372 主模板（#94255）+ 370 副模板（#94263）= 742 个 TDepictionTemplate（每个 1 条 carrier 入边、只含 1 个 operator 且为 Operators[0] 的 SA 算子）；742 个 TTimelyReceiverFactoryCarrier；372 个 TWeaponModelHolder（GfxWeaponModel/GfxSecondaryWeaponModel）；372 个 TGroupeCombatModuleDescriptor（GfxWeaponModels）；372 个 TModuleSelector；372 个 TUniteAuSolDescriptor。",
+      "覆盖：742/5,175 模板=14.34%；742/14,168 个 Operators 项=5.24%；1/196 operator 对象=0.51%；372/2,204 单位=16.88%。",
+      "共享：类唯一对象 #103130 同时服务 2 条 Torso 指针 → 372 个单位的 742 个模板。改 #103130 影响全部 372 单位；改 #94255/#94263 分别影响 372/370 个模板。模板本身 742/742 各只有 1 条入边（carrier），可单独替换。",
+      "两个例外的单位只有主武器 SA 算子：Unit_Soldat_Allemand_Leger_SOLO #19862（#87659→#94255→#103130）、Unit_Soldat_US_Leger_SOLO #19866（#87677→#94255→#103130）；它们没有副模板/副算子。"
+    ],
+    "in_t34": "不适用。Unit_T34_85M #19914 的单位 Modules 中无 GroupeCombat，走 ApparenceModel #28611 → carrier #41578 → TDepictionTemplate #53658；该模板 Operators[0..7] = #58991 TCosmeticSetToPoseOperatorDesc、#59082/#58993 TCosmeticTurretOperatorDesc、#59334 TCosmeticStateDBWriterOperatorDesc、#59083 TCosmeticChassisPortingDesc、#59042 TCosmeticCaterpillarTrackOperatorDesc、#58997 TCosmeticMovementFXOperatorDesc、#59203 TCosmeticMovementSoundOperatorDesc。无 TCosmeticSkeletalAnimationOperatorDesc、无 Torso、无本类；T-34 也不在 #103130 反向可达的 372 个单位里。",
+    "runtime_consumer": [
+      "TCosmeticSkeletalAnimationOperator runtime（TD 0x1F15868/COL 0x1BDF090/vtable 0x19D7BC0，6 方法；update=0xE11FD0）继承 TCosmeticTorsoTwisterOperator（runtime TD 0x1F158A0/COL 0x1BDF7D4/vtable 0x19D7E48，6 方法；update=0xE16230）。",
+      "SA 构造函数 0xE10AE0：若 desc+0x10（Torso 字段）非空，取 word[torso+0x10]（OperatedBone token）和 SA desc 的 OperatorId token 一起传给基类构造 0xE15480；SA update 经 0xE17610 检查 word[this+0xC]（bone token）非 0 后调用 0xE16230。",
+      "本类 desc 自己的工厂是 vtable 方法 10 = 0xE17000（alloc 0x10，设 vptr 0x19D7E4C，rt+4=desc+0xC、rt+8=-1、rt+0xC=word desc+0x10）；原版数据里没有任何模板把 #103130 放进 Operators，所以这条独立工厂路径在 vanilla 没有被 NDF 结构触发（是否另有引擎路径未知）。"
+    ],
+    "state_binding": [
+      "运行时角度输入：per-instance 状态表（arg2+0x8C）里键为 torso_rotation 的 float；键的 intern token 来自全局对象 [0x202E388]+0x90。0xF76350 的全局构造函数用 0x4E8A20 对字符串 0x19EDAE4('torso_rotation') 取 token 并写到 +0x90（相邻 +0x94='world_layer'）。",
+      "desc vtable 第 12 号方法 0xE175C0 直接返回同一个 [0x202E388]+0x90 token（返回结构 {0, token, 0}），可视为本算子向引擎声明的状态键。",
+      "谁写 torso_rotation 未定位：EXE 中还看到 0xD0F730、0xD11980 等函数用同一 token 调 0xF79AA0 写入状态，但不能从调用图命名到具体 gameplay 模块；NDF 没有这个字段。"
+    ]
+  },
+  "pitfalls": [
+    "共享极重，先克隆：#103130 是唯一对象，同时被 #94255（372 模板/372 单位）和 #94263（370 模板/370 单位）的 Torso 引用，合计 742 模板/372 单位；直接改 OperatedBone 会让所有步兵（包括主副武器）一起变。",
+    "本类不在 TDepictionTemplate.Operators：它只由 TCosmeticSkeletalAnimationOperatorDesc.Torso 指向（全库 2 次）。在 Operators 列表里搜不到它，也不要直接把它加进 Operators 列表当作独立可见算子（vanilla 0 例；独立工厂是否会被通用管理器调用未测）。",
+    "Torso 是 ObjectReference；OperatorId='torso' 不是绑定键。SA 构造函数只读 Torso 描述符的 OperatedBone token 并把 SA 自己的 OperatorId（biped）放进基类 OperatorId 槽；全库无同名 Tag、无 DisabledOperators 的 torso 项。改 OperatorId 预期无效果（仍应测试确认）。",
+    "只有 2/27 个 SA 算子有 Torso：两个共享步兵武器算子 #94255/#94263；25 个乘员（crew）SA 算子全部没有。不要批量给乘员加 Torso（无原版先例；乘员骨架/状态是否具备条件未知）。",
+    "想只改一个单位：模板（#81338/#81339 等 742 个，每个 1 条入边）是可单独替换的，但 SA 算子 #94255/#94263 与 Torso #103130 都是共享的。必须 clone Torso → clone SA 算子 → 改 clone.Torso → 把该单位模板 Operators[0] 指向 clone；Cloning 仅 Torso 不够，因为原 SA 仍指向旧 Torso。",
+    "主副要一起想：两个 SA 算子都用同一个 #103130；只克隆主算子不会改变副武器。2 个 SOLO 单位（#19862、#19866）只有主算子/主模板，因此不分主副可少克隆一份。",
+    "NDF 没有可调的角度/轴/速度：没有 MinAngle/MaxAngle、Axis、RPM、Weight 等字段。EXE 静态显示 ±π/2 clamp 与 X 轴旋转矩阵，输入是状态 torso_rotation；改 NDF 不能改变这些（除非改引擎）。不要在本类找“角度限制”字段。",
+    "写错 OperatedBone 有风险：token 非 0 后 update 直接拿解析出的骨骼索引调用 0x6A4D60/0x6A5B50；0xE16230 里没有看到对 boneIndex<0 的保护（对比同族 carousel 有显式 js 跳过）。换骨名只用真实 Bip01 骨架里的名字（如 Bip01 Spine1 也可能）；不要用 Bip01_NoSuch 直接改正式单位。",
+    "不要靠 DisabledOperators 禁用本类：本链 742 模板的 2,227 个 LOD 描述符一个也没有设置 DisabledOperators；字符串表里 'torso' 只有 OperatorId 那一次，'biped' 也不是本类字段。低/残骸 LOD 是否仍执行扭转未测；想用名字禁用需先试验。",
+    "不要照抄 T-34：T-34-85M 没有 GroupeCombat，模板 #53658 的 8 个 Operators 全是 SetToPose/Turret/StateDBWriter/ChassisPorting/CaterpillarTrack/MovementFX/MovementSound，没有 SA/Torso/TorsoTwister。本类的正确入口是步兵武器的 GroupeCombat → GfxWeaponModels → TWeaponModelHolder → carrier → TDepictionTemplate 链。",
+    "OperatorId='torso' 是字符串表里唯一 'torso'；与 Tourelle/turret、Tag、TagIndex、TurretDescriptorList 无任何关系（没有 ZAxis/YAxis/MinY/MaxY 字段）。不要与炮塔或铰链算子混用字段假设。",
+    "模板 4 档 LOD 的 2,227 个描述符里 2,226 个各自 1 入边、none 描述符 #94254 共享 850 次；Selector 全部是同一个 TLodSelector #94256。不要因为这个链带 4 档 LOD 就把共享的 #94256 或 #94254 当成本类对象来改。"
+  ],
+  "evidence": [
+    "data/ndf/everything.ndfbin 只读全量重算（core/ndf.py + core/ndf_explore.Model）：126,019 对象 / 375 类。TCosmeticTorsoTwisterOperatorDesc 仅 1 个对象 #103130；声明属性恰 2 个（OperatorId、OperatedBone），该对象属性集合恰为这两个且都填 1/1：OperatorId='torso'（string index 27906）、OperatedBone='Bip01 Spine'（string index 27907）；0 个 ObjectReference 出边；无 ClassNameForDebug。",
+    "全库递归（List/MapList/Map）ObjectReference 入边扫描：指向 #103130 的只有 #94255.Torso 与 #94263.Torso 两条；两个都是 TCosmeticSkeletalAnimationOperatorDesc。Torso 字段只在 TCosmeticSkeletalAnimationOperatorDesc 声明（属性 id 1348）；27 个 SA 算子中只有 #94255/#94263 有 Torso（2/27），25 个乘员 SA 算子没有；没有其它类/字段引用本类。",
+    "字符串全表（n.strings）里 'torso' 只有 1 个条目（27906，即本对象 OperatorId），'Bip01 Spine' 只有 1 个条目（27907，即本对象 OperatedBone）；整库没有任何值为 torso/biped 的 DisabledOperators 项。",
+    "反向可达 BFS（从 #103130 沿所有 ObjectReference 反边）：距离 0 本类 1 个；距离 1 两个 SA 算子；距离 2 742 个 TDepictionTemplate；距离 3 742 carrier；距离 4 372 个 TWeaponModelHolder；距离 5 372 个 TGroupeCombatModuleDescriptor；距离 6 372 个 TModuleSelector；距离 7 372 个 TUniteAuSolDescriptor。其它反向可达对象（TLimitationPerUnit 1014、TWargameNationDeck 465 等）是 deck 对单位的引用，不属于本类链。",
+    "742 个模板：#94255 引用 372 个模板（各自只来自 GfxWeaponModel）。#94263 引用 370 个模板（来自 GfxSecondaryWeaponModel）；两集合交集 370，仅主 2 个 = #19862/#19866（SOLO）；模板 per unit：2 个的单位 370、1 个的单位 2。",
+    "742 个模板每个只有 1 个 Operators 项且在 Operators[0]，类别全是 TCosmeticSkeletalAnimationOperatorDesc；每个模板 4 个 DepictionAlternatives、Selector 全是 TLodSelector #94256（1 个对象）→ 共 2,227 个不同 TDepictionDescriptor（2,226 个各 1 入边；none #94254 有 850 入边），SelectorId 分布 high 742/mid 742/low 742/none 1；这些描述符没有任何一个设置 DisabledOperators 属性，故无 'torso'/'biped' 禁用项。",
+    "742 个模板的 carrier/Template in-degree 与共享检查：模板 in-degree 全是 1（源对象全是 TTimelyReceiverFactoryCarrier）；742 模板 = 742 carrier，372 holder = 372 group desc = 372 selector = 372 unit（1:1 反推）。",
+    "372 单位分布：Category 全是 3；Factory 6:294、10:55、3:23；23 个国家（URSS 25、ITA 23、SA 22、US 20、FR 18、UK 18、TCH 17、POL 17、RDA 17、FIN 16、CAN/ISR/YUG/CHI 15、RFA/NOR/NK/ROK 14、ANZ/DAN/HOL 13、SWE/JAP 12）；名称都是步兵班（Unit_2eme_REP #18648、Unit_75_Highlanders #18650、Unit_90_Motorstrelki #18651、Unit_ANZ_90_Commando #18686、Unit_Barkan #18843 等）。",
+    "样本链复算 Unit_2eme_REP #18648：Modules[13]{GroupeCombat}→#20999→#34545→#47438；#47438.GfxWeaponModel→#59217→DepictionTemplate #81338→Operators[0] #94255→Torso #103130；#47438.GfxSecondaryWeaponModel→#59218→#81339→Operators[0] #94263→Torso #103130；两者皆有 1 个 Operators 项。",
+    "T-34-85M #19914 不在反向可达集；其模板 #53658 的 Operators 依次是 #58991 SetToPose、#59082/#58993 Turret、#59334 StateDBWriter、#59083 ChassisPorting、#59042 CaterpillarTrack、#58997 MovementFX、#59203 MovementSound（无 SA、无本类）；其 Modules 无 GroupeCombat。",
+    "EXE RTTI（re_rtti.txt L9788–9825 与本次 pefile/capstone 核对）：desc TD 0x1F16598 / COL 0x1BDF838 / vtable 0x19D7E64（13 个方法在 0x19D7E68 起）；基类：TAbstractCosmeticMvtBoneOperatorDesc、TAbstractCosmeticMvtOperatorDesc、TBaseClass…。runtime TD 0x1F158A0 / COL 0x1BDF7D4 / vtable 0x19D7E48（6 方法在 0x19D7E4C 起）；基类：TAbstractCosmeticMvtOperator。SA runtime TD 0x1F15868 / COL 0x1BDF090 / vtable 0x19D7BC0（6 方法）；基类含 TCosmeticTorsoTwisterOperator。Torso 属性 RTTI 类型在 re_rtti L9806：TPropertyFastAndDumbReadWriteField<refptr<const TCosmeticTorsoTwisterOperatorDesc>>。",
+    "EXE desc vtable 方法（0 起始）：0=0xE15D70、1=0x149A260、2=0xE108D0、3=0x557690、4=0x55AB50、5=0x55AC80、6=0x530B30、7=0x5A0F10、8=0x55D5D0、9=0x563B90、10=0xE17000、11=0x543730、12=0xE175C0。方法10 0xE17000 分配 0x10 字节 runtime（vptr=0x19D7E4C；rt+4=desc+0xC、rt+8=-1、rt+0xC=word desc+0x10）；方法12 0xE175C0 返回 {0, [0x202E388]+0x90 token, 0}。",
+    "EXE 全局键来源：0xF76350 构造函数把 this 写入 [0x202E388]，并对 0x19EDAE4 的字符串 'torso_rotation' 调 0x4E8A20 取 intern token，0xF7681C 存到 [edi+0x90]（下一个 'world_layer' 存 +0x94）。update 0xE16230 开头 `mov eax,[0x202E388]; ... mov eax,[eax+0x90]` 后把它作为 key 传给 0x1492CD0。",
+    "EXE SA runtime 构造 0xE10AE0：0xE10B19 取 [desc+0x10]（Torso 指针），非空则 0xE10B20 取 word [ptr+0x10]（OperatedBone token）；连同 factory 0xE13810 推来的 [desc+0xC] 一起传 0xE15480（基类 ctor：ecx+4=OperatorId、ecx+8=-1、ecx+0xC=bone token、vptr=0x19D7E4C）；之后 0xE10B44 把 vptr 改成 SA vtable 的第一个函数 0x19D7BC4。若 Torso 为空 token=0。",
+    "EXE SA update 0xE11FD0 在 0xE12370 调 0xE17610（`cmp word [ecx+0xC],0; setne al`），为 0 则跳过；非 0 时 0xE12389 直接 call 0xE16230（三个参数：arg1 骨架对象、arg2 状态表、arg3 时间结构）。0xE16230 开头从 arg2+0x8C 查 key、读状态 float；若 [entry+0x50]!=0 且 time>=t0([entry+8]) 则按 t0..t1([entry+0x18]) 在 entry[0]..entry[0x10] 间插值，否则用 entry+0x58；angle==0（比较 [0x194B460]=0.0）跳过；否则取 this+8 骨索引，0x6A4D60 取骨矩阵，clamp 到 [−π/2,+π/2]（常量 0x194B504/0x194B4C4），调 0x540FF0（矩阵 builder；对照 0x541130 是 Z 轴版）后 0x6A5B50 写回。",
+    "骨架侧旁证：docs/SKELETON_SKINNING.md §34 的 driver_stand.baf 骨骼名表（37 条）列出 bip01 spine 且层级为 bip01 → pelvis → spine → spine1 → neck → head；docs/MODEL_PATTERNS.md L95–96 说步兵用标准 3ds Max Bip01 41 骨骨架；THierarchicalASEModelSkeletonMask.md L80–110 给出 #108520 TOP 对 Bip01 Spine 权重 1.0、#108522 BOTTOM 对 Bip01 Spine 权重 0.0，说明 spine 属于上身半身动画层。",
+    "对照：TCosmeticSkeletalAnimationOperatorDesc 深档（data/modules/deep/TCosmeticSkeletalAnimationOperatorDesc.json）统计 27 对象/767 Torso 缺失/仅 2 条 Torso→#103130；TWeaponModelHolder.md §4.2 给出 742 顶级模板各有 1 个 Operators 项、只有 #94255/#94263、两对象 Torso→#103130，且模板 1 入边。本次全量重算一致。"
+  ],
+  "sources": [
+    "docs/modules/DEEP_PLAN.md §2（深度档案格式与必填键；key_fields 须覆盖全部声明属性）",
+    "data/reports/schema_reference.json → TCosmeticTorsoTwisterOperatorDesc：objects=1；props OperatorId(TableString,1/1)、OperatedBone(TableString,1/1)，samples 27906/27907（字符串表下标）",
+    "data/schema/unit_schema/class_schema_all.json → TCosmeticTorsoTwisterOperatorDesc：objects=1, property_count=2（OperatorId、OperatedBone）",
+    "docs/UNIT_SCHEMA.md L549（TCosmeticTorsoTwisterOperatorDesc | 1 | 2 | OperatedBone, OperatorId）",
+    "docs/modules/03-visual.md §TDepictionTemplate（L93–110：5,175 模板、Operators 14,168 项；无 Torso/TorsoTwister 词条，grep 0 命中）",
+    "docs/modules/deep/TCosmeticSkeletalAnimationOperatorDesc.md 与 data/modules/deep/TCosmeticSkeletalAnimationOperatorDesc.json（Torso 字段 2/27→#103130；#94255/#94263 372/370 模板；25 乘员无 Torso；Torso RTTI）",
+    "docs/modules/deep/TWeaponModelHolder.md §4.2、L104–115、L149–162（742 个顶级模板各 1 个 Operators、只有 #94255/#94263；步兵 372 units 的 GroupeCombat→GfxWeaponModels 链；模板 1 入边）",
+    "docs/modules/deep/TCosmeticMvtCarouselOperatorDesc.md 与 data/modules/deep/TCosmeticMvtCarouselOperatorDesc.json（同族 TAbstractCosmeticMvtBoneOperatorDesc→TAbstractCosmeticMvtOperatorDesc；OperatorId/OperatedBone 继承与 EXE 静态方法）",
+    "docs/modules/deep/THierarchicalASEModelSkeletonMask.md L80–110（Bip01 Spine 在 TOP 权重 1.0、BOTTOM 权重 0.0；Bip01 骨架层次）",
+    "docs/SKELETON_SKINNING.md §34 L673–699（.baf 骨骼名表含 bip01 spine；bip01→pelvis→spine→spine1→neck→head）",
+    "docs/MODEL_PATTERNS.md L95–96（步兵标准 3ds Max Bip01 41 骨骨架）",
+    "docs/UNIT_AUTHORING_GUIDE.md §3.7 L355–382（ApparenceModel→carrier→TDepictionTemplate→Operators 的车辆外观链，对比本类的 GroupeCombat 链）",
+    "docs/NDF_DATA_GRAMMAR.md §1 L54、L59、L75–79（TableString 是 STRG 下标；ObjectReference 是对象 id；TableString 用于名字）",
+    "archive/research/rd_mod-src/development/docs/DATA_MODEL.md L266–268（Torso 随 TCosmeticSkeletalAnimationOperatorDesc；Hinge 同族 OperatedBone）",
+    "archive/research/WGRD-Mod-Toolkit-src/Mod-SDK-Public/src/content/docs/parameters/mounts-loadouts.md L38–42 §Cosmetic rotation（ZAxisNode/YAxisNode 讲炮塔；未提 TorsoTwister）",
+    "archive/research/WGRD-Mod-Toolkit-src/Mod-SDK-Public/src/content/docs/parameters/visuals.md §Animation L37–41（只讲动画绑定 FileName；没有 TorsoTwister 字段）",
+    "archive/shelved/reverse_engineering/re_rtti.txt L9788–9825（TCosmeticTorsoTwisterOperatorDesc、TCosmeticTorsoTwisterOperator、TPropertyFastAndDumbReadWriteField<refptr<const TCosmeticTorsoTwisterOperatorDesc>>）",
+    "archive/shelved/reverse_engineering/re_rtti.txt L9767–9830（同族 operator 的 RTTI 名称；用于比对 vtable 与层级）",
+    "data/ndf/everything.ndfbin 只读全量重算（core/ndf.py + core/ndf_explore.Model；126,019 对象、375 类、14,168 个 Operators 项、5,175 个 TDepictionTemplate、2,204 个 TUniteAuSolDescriptor）",
+    "D:\\Program Files\\Epic Games\\WargameRedDragon\\WarGame3.exe 只读静态（pefile/capstone，经 archive/shelved/tools_legacy/asm.py；未启动游戏）：RTTI/vtable、0xE17000/0xE175C0、0xE10AE0、0xE11FD0→0xE16230、0x1492CD0、0xF76350 全局键、0x540FF0；地址见 evidence",
+    "web_search 2026-12-22：\"TCosmeticTorsoTwisterOperatorDesc\"、\"Wargame Red Dragon torso twister operator Bip01 Spine\"、\"torso_rotation Wargame Eugen\" —— 无相关公开结果（只返回无关页面/商店内容）；社区依据改用本仓库 archive 的 Toolkit/rd_mod 文档",
+    "docs/modules/deep/TDepictionTemplate.md 与 docs/modules/deep/TDepictionDescriptor.md（Operators 列表/模板与 DisabledOperators 口径；与本次 2,227 描述符 0 禁用一致）"
+  ],
+  "tests": [
+    {
+      "id": "TT-T1",
+      "status": "not_run",
+      "what": "验证 Torso 指针是激活条件：在 Unit_2eme_REP #18648 的独立副本链上克隆主 SA 算子 #94255 → A，去掉/置空 A.Torso（保留 accessor #103129），克隆主模板 #81338 → T'，T'.Operators[0]=A，并把该单位链（或 carrier #59217）指向 T'；副武器保持原样作内部对照。进入战斗，让该班在不同方向瞄准/开火并移动。",
+      "result": "未运行（实验规格）。预期：没有 Torso 的 A 仍正常播 STAND/移动/射击动画，但上身相对下身不再扭转；原版带 Torso 的部队有扭转 → 证明 Torso 字段被消费。若 A 仍扭转，说明另有激活/默认路径，需重审。"
+    },
+    {
+      "id": "TT-T2",
+      "status": "not_run",
+      "what": "验证 OperatedBone 是作用的骨：克隆 #103130 → T，把 T.OperatedBone 改为 'Bip01 Spine1'；克隆 #94255 → A，A.Torso=T；克隆模板 #81338 → T'，Operators[0]=A；单位副本换 T'。对照原版（Bip01 Spine）。",
+      "result": "未运行（实验规格）。预期：扭转支点从 spine 移到更上段 spine1（或上身扭转分布改变）；如果完全一样/完全不转，则说明骨名映射与预期不同（检查大小写/骨架资源/解析）。记录上身外观与脊椎形变。"
+    },
+    {
+      "id": "TT-T3",
+      "status": "not_run",
+      "what": "风险探针（仅隔离副本、先备份）：克隆 #103130 → T 并把 T.OperatedBone 改为一个骨架里不存在的名字（如 'Bip01_NoSuch'）；其余同上，clone #94255 + 模板，进入战斗。",
+      "result": "未运行（实验规格）。静态上 0xE16230 没有看到 boneIndex<0 的守卫；预期结果未知：可能不转、可能异常/崩溃/骨骼错位。此测试优先度低，需先用无风险测试单位与自动崩溃报告通道；不要直接改共享 #103130。"
+    },
+    {
+      "id": "TT-T4",
+      "status": "not_run",
+      "what": "验证 OperatorId 在本路径中不被消费：克隆 #103130 → T，把 T.OperatorId 改为 'torsoX'（OperatedBone 仍 Bip01 Spine）；克隆 #94255 → A，A.Torso=T；克隆模板 #81338 → T'，Operators[0]=A；单位副本换 T'。",
+      "result": "未运行（实验规格）。预期：扭转与原名完全一致 → 支持“OperatorId 只是名字，不参与绑定”。若出现变化/不转，说明某处按 OperatorId 有字符串匹配或依赖，需要修正本档案结论。"
+    },
+    {
+      "id": "TT-T5",
+      "status": "not_run",
+      "what": "验证状态键与 ±90° clamp（需要统一测试通道能注入 per-instance 状态 torso_rotation，或引擎脚本/内存写状态；纯 NDF 改法做不到）：在干净的步兵单位副本中把 torso_rotation 依次设 0、+0.5 rad、−0.5 rad、+2.0 rad，分别截图/量角。",
+      "result": "未运行（实验规格）。静态预期：0=不扭；+0.5≈28.6°、−0.5 反向；+2.0 被 clamp 到 +π/2=90°；只有上身（Bip01 Spine 的子树）变化，腿不受影响。若值看起来是角度而非弧度，或 clamp 数值不同，需要记录。"
+    },
+    {
+      "id": "TT-T6",
+      "status": "not_run",
+      "what": "验证是否可给乘员算子加 Torso：取一个 25 个乘员 SA 算子（如 #94634，无 Torso）克隆 → A，在克隆的 Torso 字段填 #103130（或克隆 T）；对应乘员体表模板的 Operators[0] 换 A；与同单位未改乘员对照。",
+      "result": "未运行（实验规格）。原版 0/25 乘员有 Torso；预期可能有扭也可能无效/异常（乘员骨架与状态是否具备 Bip01 Spine、是否存在 torso_rotation 状态未知）。这决定能否把本类推广到乘员；不成功则保持原版。"
+    },
+    {
+      "id": "TT-T7",
+      "status": "not_run",
+      "what": "验证独立 Operators 入口：在模板 #81338 的副本里，先克隆 #94255→A 并去掉 A.Torso（避免 SA 自身触发），再把克隆的 #103130（OperatedBone='Bip01 Spine'）作为第 2 个元素追加到 T'.Operators；单位副本换 T'。观察是否仍发生扭转。",
+      "result": "未运行（实验规格）。静态可知本类有自己的工厂 0xE17000（vtable 方法10），但原版 0 个模板把它列入 Operators。若追加后可扭→通用 operator 管理器会调用它，本类可独立用；若不可→必须有 SA 作为宿主。注意此实验同时受状态 torso_rotation 是否存在影响。"
+    },
+    {
+      "id": "TT-T8",
+      "status": "not_run",
+      "what": "视觉/触发端到端观测：不改 NDF，用带本类的常见步兵（如 Unit_2eme_REP #18648、Unit_90_Motorstrelki #18651、Unit_75_Highlanders #18650）分别在静止、站立瞄准、移动、射击、转向时从侧面/俯视截图，记录上身与瞄准方向的关系及最大外观扭转角。",
+      "result": "未运行（实验规格）。预期：上身能看到相对骨盆的额外旋转（静态说 spine 会收到状态角度）；记录触发是否只在瞄准/开火、是否随目标方位、是否封顶 ±90°、是否在低 LOD/残骸仍生效。这是确认“像不像瞄准上身扭转”的实机证据。"
+    }
+  ],
+  "open_questions": [
+    "谁写 torso_rotation、由什么驱动：EXE 里 0xD0F730、0xD11980 等函数用同一 key 调 0xF79AA0 写状态，但未能把调用者命名到具体 gameplay/动画模块；NDF 没有这个字段。它是不是瞄准/炮塔/目标方位，以及单位在不同状态（静止、移动、开火、卧倒、死亡）下何时更新，未实机确认。",
+    "旋转轴在骨架局部空间里的确切含义：update 用 0x540FF0（与 Z 轴的 0x541130 不同的 X 轴旋转矩阵 builder）并和骨骼矩阵复合；但 Bip01 Spine 的局部基向量/绑定姿态如何映射到“左右扭转”未验证。视觉上到底是水平扭转、侧弯还是混合，需要 TT-T5/T8。",
+    "无效 OperatedBone 的行为：解析器 0x146DBE0 对不存在骨名返回什么（是否 -1）、0xE16230 未看到 boneIndex<0 防护，因此写错骨名可能崩溃/错位而非静默不转；没有实机或完整调用路径验证。",
+    "OperatorId='torso' 是否有本路径之外的作用：SA 构造只读 Torso->OperatedBone，base OperatorId 槽拿的是 SA 的 'biped'；全库无同名 Tag/DisabledOperators。但编辑器/调试/通用 operator 管理器是否按它做注册或显示未查清。",
+    "本类自己的独立 runtime 路径（desc vtable 方法10 0xE17000 的工厂）在原版从未由 NDF 的 Operators 列表触发（0 次入 Operators）；如果用户手动把 #103130 放进模板 Operators 是否会被通用管理器更新，未知（TT-T7）。",
+    "25 个乘员 SA 算子为什么没有 Torso：是乘员动画不需要上身扭转、骨架/状态不具备条件，还是单纯没配？给乘员克隆加 Torso 的效果未知（TT-T6）。",
+    "状态过渡的精确语义：update 读取的 entry 有 +0x50 标志、+0x8/+0x18 时间、+0x0/+0x10 两值、+0x58 现值，按 t（time-t0）/（t1-t0）线性插值；具体谁设置这些过渡、是否代表平滑转向、时间单位为何，没查到。",
+    "LOD/DisabledOperators 交互：本链 2,227 个 TDepictionDescriptor 均无 DisabledOperators 属性；如果给 low/wrecked LOD 的 DisabledOperators 写 'torso' 或 'biped' 会禁用扭转吗？原版无先例，未测；另外低 LOD 是否还会播骨骼动画/是否仍消费状态，未知。",
+    "Torso 扭转是否依赖上/下半身分离动画 mask（#108520 TOP/#108522 BOTTOM）及 `biped` SA 的状态驱动；改变 accessor、DefaultAnimationKey 或 mask 权重是否影响扭转量，未测。",
+    "这 372 个单位中（例如不同兵种/国家），本类的效果是否完全一致（同一对象、同一骨名、同一状态逻辑）——静态数据完全一致；但由于状态写入者可能因兵种/武器不同，实际观感是否一致未测。"
+  ],
+  "dossier_author": "deep-torsotwister",
+  "updated": "2026-12-22"
+}

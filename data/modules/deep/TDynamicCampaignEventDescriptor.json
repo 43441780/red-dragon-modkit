@@ -1,0 +1,156 @@
+{
+  "class": "TDynamicCampaignEventDescriptor",
+  "title_zh": "动态战役事件描述符",
+  "status": "needs_user",
+  "confidence": "推测",
+  "summary": "5 条顶层枚举元数据行：把动态战役事件客户端类型 ClientType 1–5 映射到调试名 StringForDebug 与调试色 ColorForDebug，并带 (0,0,7,1..5) 的 16 字节 DescriptorId；没有文本/条件/触发/动作字段，不是弹窗表也不是事件实例，NDF 0 入边 0 出边。",
+  "what_it_does": "它是一张只有 5 行的枚举型元数据表（class index 363；#122359–122363；全部 TOPO 顶层），每行只写 4 个属性：16 字节 DescriptorId、Int32 ClientType、TableString StringForDebug、Color32 ColorForDebug。5 行的 ClientType 依次为 1 BattleGroupOrder、2 Capture Pawn、3 StrategicActionEvent、4 TacticalBattle、5 Postponed Card Action；EXE RTTI 表明 ClientType 是枚举 TDynamicCampaignEventClient::Type，且原生侧有 TDynamicCampaignEventSequencer 单例、TDynamicCampaignEventClientParameters 基类及正好 5 个 *ClientParameters 子类（TDynamicCampaignUnitOrderEventClientParameters / TStrategicMapEventCapturePawnClientParameters / TStrategicMapEventStrategicActionClientParameters / TStrategicMapEventTacticalBattleClientParameters / TStrategicCardPostponedActionEventClientParameters），名字与这 5 类一一对应。据此最合理的解释是：它是“动态战役事件客户端类型 → 调试显示名/类别色”的注册表（字段名都带 ForDebug，颜色是 5 个不重复的类别色，没有任何玩法数值）。它不定义事件内容：没有标题/正文、LocalisationHash、条件、触发、动作、时间、坐标或 ObjectReference 字段；全库也没有任何对象引用它。EXE 里有该类的 NDF 注册/反射代码（类名 + 3 个字段名），但未找到直接读取这 5 条实例的消费者 xref，所以运行时究竟用于事件日志、调试覆盖层还是序列器状态展示，属推断、未实测。",
+  "how_to_use": "不是单位模块：全库 0 条 ObjectReference 指向它，不在 T-34 链，/unit 看不到；只能在表编辑器按类（class index 363）或对象 id #122359–#122363 打开。若只改调试显示：5 条彼此独立、无共享引用，备份后可直接改 StringForDebug / ColorForDebug（一次一条，保留 ClientType 与 DescriptorId 的对照）。要写真正的动态战役事件/弹窗文案或触发条件，请不要改这里：去改战役脚本 .xyz（DynamicCampaignPostEventPopup_WithLocalizedContent、DynamicCampaignDialogLine、DescriptorLaunchEffetMap 等）或 ndfscripting 的 NDF 动作图；本类只可能影响事件序列器的调试显示。要新增第 6 种事件客户端，数据侧加一行不够（枚举、*ClientParameters、事件过滤器都是 C++ 编译期）；克隆一条新行需新 object id + 新 16 字节 DescriptorId + 加入 TOPO（本类无 EXPR 路径），当前无证据表明新增行会被加载或使用。",
+  "key_fields": [
+    {
+      "name": "DescriptorId",
+      "type": "DescriptorId（NDF 线型 0x1A，16 字节 = 4×LE u32；schema_reference 写的 DescriptorId(u64) 是误标，不是 u64）",
+      "meaning": "引擎内部唯一键。本类 5 条均为 (u32[0],u32[1],u32[2],u32[3]) = (0,0,7,1)…(0,0,7,5)：第 3 个 u32=7 是本类专属 kind（全库只有这 5 条用 kind 7），第 4 个 u32 的 1–5 恰好等于 ClientType。",
+      "typical": "hex 00000000 00000000 07000000 01000000 … 07000000 05000000（对应 #122359…122363）。全库 6,958 个带 DescriptorId 的对象有 6,958 个互不相同的 16 字节值。",
+      "edit_tip": "只读身份，不要手改或照抄。它不是 u64、不是 object id；别把第 4 个 u32 当成可单独改的开关。真要克隆需新生成 16 字节并按 TOPO 注册（本类没有 EXPR 路径）；只改 DescriptorId 是否会影响查表未测（DCD-T4）。"
+    },
+    {
+      "name": "ClientType",
+      "type": "Int32（线型 0x02）；C++ 侧是枚举 TDynamicCampaignEventClient::Type（RTTI 有 TPropertyTraits<W4Type@TDynamicCampaignEventClient>）",
+      "meaning": "事件客户端/事件家族的类型编号，是这 5 行的事实主键，也是它们 1–5 的排序。RTTI 的 5 个 *ClientParameters 子类证明 1–5 就是五类动态战役事件：1 BattleGroupOrder（unit order 事件）、2 Capture Pawn、3 StrategicActionEvent、4 TacticalBattle、5 Postponed Card Action。",
+      "typical": "1、2、3、4、5 各 1 条（和 = 15），没有 0 或 6；分别对应 #122359…122363；与各自 DescriptorId 的第 4 个 u32 完全一致。",
+      "edit_tip": "封闭枚举的主键，别改成 0/6 或造成重复（RTTI 里正好只有 5 个 *ClientParameters 子类，没有第 6 个）。想验证引擎是否按它查表，可交换 #122362/#122363 的 ClientType 看调试名/色跟谁走（DCD-T3）。不要把它误当网络 client、AI 或玩家数量。"
+    },
+    {
+      "name": "StringForDebug",
+      "type": "TableString（线型 0x07，STRG 字符串下标；不是 LocalisationHash）",
+      "meaning": "开发/调试用的人类可读标签，不是玩家文案。全库属性声明中只有本类有 StringForDebug。",
+      "typical": "5 条：BattleGroupOrder / Capture Pawn / StrategicActionEvent / TacticalBattle / Postponed Card Action（STRG 下标 29887–29891）。每个 TableString 在全库都只被自己那一条的 StringForDebug 引用 1 次；'Capture Pawn'、'Postponed Card Action' 的空格是原样开发者标签。",
+      "edit_tip": "不要拿它去本地化字典找文本：它不是 LocalisationHash，不进 .dic。改它只可能影响 debug 日志/事件调试显示（未证实）；不能改玩家可见的标题或弹窗正文。试改一条的规格见 DCD-T1，先备份。"
+    },
+    {
+      "name": "ColorForDebug",
+      "type": "Color32（线型 0x0D，4 字节；本档按常见 (R,G,B,A) 顺序读，通道序未反编译确认；5 个第 4 字节全为 255）",
+      "meaning": "该事件客户端类型在调试显示里的类别色（推断：字段名带 ForDebug，5 个颜色值互不相同、不是任何玩法数值；第 4 字节全 255，按 RGBA 读即 alpha）。全库属性声明中只有本类有 ColorForDebug。",
+      "typical": "按 RGBA 读：1 #122359 (28,28,192,255) #1C1CC0 蓝；2 #122360 (128,192,128,255) #80C080 浅绿；3 #122361 (28,128,128,255) #1C8080 青；4 #122362 (192,28,28,255) #C01C1C 红；5 #122363 (192,128,128,255) #C08080 粉（若通道序为 BGRA，蓝/红类名称要互换；字节值本身不变）。5 色在全库 65 个不同 Color32 值里都只出现 1 次。",
+      "edit_tip": "推断为纯调试配色，改色不应改变玩法（未实测）。按 RGBA 改色前先做显色实验（DCD-T2）；保持第 4 字节=255；不要把它当阵营色/UI 主题色。"
+    }
+  ],
+  "relations": {
+    "references": [
+      "NDF 引用：0 条（4 个属性都不是 ObjectReference / List / Map；无出边）。值型只有 5 个 TableString 下标、5 个 Color32、5 个 Int32 与 5 个 16 字节 DescriptorId。",
+      "无 LocalisationHash、无 TRAN、无 ObjectReference。",
+      "原生侧概念对应（不是 NDF 引用；来自 EXE RTTI）：TDynamicCampaignEventClient::Type 枚举；TDynamicCampaignEventClientParameters 基类 + 5 个子类（TDynamicCampaignUnitOrderEventClientParameters、TStrategicMapEventCapturePawnClientParameters、TStrategicMapEventStrategicActionClientParameters、TStrategicMapEventTacticalBattleClientParameters、TStrategicCardPostponedActionEventClientParameters）；TDynamicCampaignEventSequencer（TSingleton）+ TDynamicCampaignEventSequencer_MW；12 个 TDynamicCampaignEventFilter* 类（含基类）；TStrategicMapEventFilterStrategicAction、TBattleNotStartedForUnitEventFilter；TProperty<TEugString, TDynamicCampaignEventDescriptor> 与 TProperty<ColorRGBA, TDynamicCampaignEventDescriptor>（字段反射）。"
+    ],
+    "referenced_by": [
+      "NDF：0 条入边。全库 126,019 个对象共 385,812 条 ObjectReference（递归 List / MapList / Map，含 Map key）没有一条指向 #122359–122363。",
+      "TOPO：5/5 顶层（top_objects 共 30,258 个），每个 id 在 TOPO 里恰出现 1 次。EXPR：0 条（自行解析 15,874 条唯一导出路径 / 15,874 个不同 oid，均不含这 5 个 id；本类属于 1,781 个“TOP 但无 EXPR”对象之一）。",
+      "场景/脚本：扫描 game_data overlay 的 17,751 个 .ndfbin/.xyz/.kdt/.scenario/.dic 文件（其中非 .dic 13,521 个），类名、ClientType、字段名、5 个 object id、5 个完整 DescriptorId 全 0 命中；.dic 中 4 字节 122360 有 2 处偶然命中，无上下文，不算引用。",
+      "T-34 链：无。Unit_T34_85M #19914 的 25 个模块及可达对象都没有本类。",
+      "旧资料：archive/shelved 的旧目录只把它列进“任务/区域管理器 11 个对象”清单（把它当管理器是误解）；没有任何实际引用证据。"
+    ],
+    "in_t34": "无。T-34_85M #19914 的模块链/可达对象里没有本类；它全库 0 入边、0 出边、5/5 只在 TOPO。不能在 /unit 里点进去，去表编辑器按 class index 363 或 #122359–#122363 查找。"
+  },
+  "pitfalls": [
+    "名称骗人：它不是事件内容定义，更不是弹窗表。4 个属性里没有标题/正文、条件、触发、动作、时间、坐标、脚本引用；不要拿它配战役事件文本或逻辑。",
+    "不是 TStrategicMapEventPopupDescriptor：后者 365 条（#122364 起）才是“标题/正文/按钮/配图”的弹窗模板；本类只是 id 紧挨在它前面（#122359–122363），两者 0 条相互引用。.xyz 的 2 个 DynamicCampaignPostEventPopup_WithLocalizedContent 又是第三条路线，也不引用本类。",
+    "StringForDebug 是 TableString（STRG 下标），不是 LocalisationHash。它不进 .dic，不要拿它当玩家文案；'Capture Pawn' 含空格是正常的开发者标签。",
+    "ClientType 是 TDynamicCampaignEventClient::Type 枚举值，不是网络 client / AI / 玩家人数。1–5 正好覆盖 RTTI 里 5 个 *ClientParameters 子类；不要以为写 6 就能新增事件类型（枚举是编译期封闭的）。",
+    "DescriptorId 是 16 字节（4×LE u32 = (0,0,7,1..5)），schema 标的 'DescriptorId(u64)' 是误标；第 4 个 u32 恰等于 ClientType，不是随机 hash。不要复制、不要当 u64 数值或 object id，也别手拼。",
+    "0 条 NDF 入边 + 无 EXPR 不等于死数据：5/5 都在 TOPO，EXE 有类注册与字段反射。很多同类的 TOPO-only 数据对象（如 TShowRoomDeckSerializer）也没有 EXPR 路径。",
+    "反过来，有注册也不证明现版一定在用它：没有找到直接消费者 xref，StringForDebug/ColorForDebug 是否只用于 debug build、或当前版本根本没用，未实测。",
+    "5 条全部 4/4 属性填满，没有稀疏缺省；不要补第 5 个属性或 ClassNameForDebug/_ShortDatabaseName（本类没有）。",
+    "对象 id、class index 都依赖当前 build（everything.ndfbin 126,019 对象 / 375 类）；不要把它硬编码进 mod 逻辑。",
+    "在 /unit 里找不到它：不在 T-34 链、0 入边、无 EXPR 路径；只能走表编辑器或按类枚举。",
+    "不要把 5 个对号入座的类别色当玩法数值；它们不与全库其它 Color32 值共享。改色很可能只影响调试显示。",
+    "无共享对象：5 条各用各的字符串/颜色/ID。直接原地改一条不会波及另 4 条；但它本身是“全局唯一的一类一行”，改后影响的是该 ClientType 的全部调试显示。",
+    "旧译名“事件描述符”太宽；建议叫“动态战役事件（客户端类型）描述符”。另注意标签 BattleGroupOrder 对应的 RTTI 参数类叫 TDynamicCampaignUnitOrderEventClientParameters（UnitOrder 过滤器），不要拆成两个类型。",
+    "它在旧资料里被列为“任务/区域管理器”之一是误归类；本类没有 manager 语义的字段或引用。"
+  ],
+  "evidence": [
+    "data/reports/schema_reference.json L29667–29733：objects = 5；props 恰 4 个 = ClientType (Int32, 5/5)、ColorForDebug (Color32, 5/5)、DescriptorId (DescriptorId(u64), 5/5)、StringForDebug (TableString, 5/5)，两处 unknown_tokens（client / string）只影响机器直译。data/reports/schema_classes.json L92 有类名；旧浅层 component_audit 类项：count 5 / prop_count 4 / sample_ids 122359–122362 / zh_class '事件描述符'。",
+    "core/ndf.py 只读重算：class index 363（共 375 类）；声明属性 id 1978–1981，顺序 DescriptorId, ClientType, StringForDebug, ColorForDebug；5 个对象 id 122359–122363（连续）；每个对象恰 4 属性，无第 5 属性，无 ClassNameForDebug / _ShortDatabaseName。",
+    "5 行全表：#122359 ClientType=1 StringForDebug='BattleGroupOrder' ColorForDebug=(28,28,192,255) DescriptorId=0000000000000000 07000000 01000000；#122360 2 'Capture Pawn' (128,192,128,255) …02000000；#122361 3 'StrategicActionEvent' (28,128,128,255) …03000000；#122362 4 'TacticalBattle' (192,28,28,255) …04000000；#122363 5 'Postponed Card Action' (192,128,128,255) …05000000。",
+    "wire type 计数：DescriptorId 5×0x1A（各 16 B）、ClientType 5×0x02、StringForDebug 5×0x07、ColorForDebug 5×0x0D；其它类型 0 次；填充 20/20 = 100%。",
+    "DescriptorId 解成 4×LE u32 = (0,0,7,1)…(0,0,7,5)；全库 6,958 个 DescriptorId 字段 / 6,958 个互不相同的 16 B；kind 直方图 0:2218, 1:23, 2:360, 3:2227, 4:14, 5:8, 6:2092, 7:5, 10:11（kind 7 只属于本类，seq=1..5 恰等于 ClientType）。",
+    "TOPO：5/5 在 top_objects（30,258 个），每个 id 出现 1 次；EXPR 自行解析（token→TRAN，三元组 token/oid/count + 相对偏移）：15,874 条导出路径、15,874 个不同 oid，0 条命中 122359–122363；1,781 个 TOP 对象没有 EXPR 导出（含本类 5 条）。",
+    "全库 ObjectReference（126,019 对象递归，含 Map key）共 385,812 条，指向本类 0 条；本类没有 ObjectReference 属性（出边 0）。解压全文 raw：5 个 object id 各只命中 1 次（TOPO 表内），5 个 16 B DescriptorId 各只在自身字段命中 1 次（object id 是隐式下标，OBJE 不另存）。",
+    "StringForDebug：STRG 29887–29891 → 'BattleGroupOrder' / 'Capture Pawn' / 'StrategicActionEvent' / 'TacticalBattle' / 'Postponed Card Action'；每个字符串在全库所有 TableString 属性中只被自身 StringForDebug 引用 1 次，无其它类/对象使用。",
+    "ColorForDebug：5 个 Color32 值第 4 字节全 255；按 RGBA 读为 (28,28,192,255)、(128,192,128,255)、(28,128,128,255)、(192,28,28,255)、(192,128,128,255)（通道序未反编译验证）；全库 65 个不同 Color32 值中各只出现 1 次（仅本字段）。",
+    "邻域：122357 TShowRoomNdfDeckManager、122358 TShowRoomDeckSerializer、122359–122363 本类×5、122364 起 TStrategicMapEventPopupDescriptor×365；均为 TOPO 顶层连续摆放，无 ObjectReference 关系。",
+    "RTTI（archive/shelved/reverse_engineering/re_rtti.txt）：L6850 TPropertyTraits<W4Type@TDynamicCampaignEventClient>；L6851 对应 TAbstractTypedPropertyTraits；L6852 TDynamicCampaignEventClientParameters；L6853 TDynamicCampaignEventSequencer；L6856 本类；L6857 TDynamicCampaignUnitOrderEventClientParameters；L6858 TStrategicMapEventCapturePawnClientParameters；L6859 TProperty<TEugString, TDynamicCampaignEventDescriptor>；L6860 TProperty<ColorRGBA, TDynamicCampaignEventDescriptor>；L6862–6865 EventFilter、TSingleton<EventSequencer>、EventFilterEventType、EventFilterUnitOrders；L6866 TPropertyFastAndDumbReadWriteField<W4Type@TDynamicCampaignEventClient>。",
+    "RTTI 续：L6894 TDynamicCampaignEventFilterCapturePawn；L8408–8412 UnitOrderSpecific / TacticalBattleWithBattleGroupAndZone / ForOrders / SpecialForOverlappingOrders / TacticalBattle；L8475 TStrategicMapEventStrategicActionClientParameters；L8476 TStrategicMapEventTacticalBattleClientParameters；L8477 TStrategicCardPostponedActionEventClientParameters；L8478 TDynamicCampaignEventSequencer_MW；L8997 EventUid、L8998 TacticalBattleWithBattleGroup、L9004 TStrategicMapEventFilterStrategicAction、L9066 AllBattleGroupEvents。合计 12 个 TDynamicCampaignEventFilter*（含基类）、正好 5 个 *ClientParameters 子类。",
+    "EXE 字符串（data/orig/WarGame3.exe.orig 文件偏移）：22700676 TDynamicCampaignEventDescriptor；22700708 ClientType；22700720 StringForDebug；22700736 ColorForDebug；26813412 TStrategicMapEventCallback；26813392 ExecuteEventAction；26814220 SetStrategicCardPostponedActionEventCallback；26814268 PostStrategicCardPostponedActionEventInSequencer；26814736 SetEventPopupCallback；RTTI 字符串 27962376…27963584（TDynamicCampaignEvent*）、27962780 本类 RTTI、27962984 / 27963160 两个 TProperty。",
+    "EXE 只读反汇编（PE32, ImageBase 0x400000，capstone）：类名串 VA 0x19A6E84 在类注册函数 @0xA899C0 中被 push（len 0x20，factory 0xA8A150）见 0xA89A1F–0xA89A35；getter 0xA8B7A0 返回类对象；字段注册 @0xA8A560：ClientType 0x19A6EA4 @0xA8A591、StringForDebug 0x19A6EB0 @0xA8A5C0、ColorForDebug 0x19A6EC0 @0xA8A65A；构造分配 0x20 字节 @0xA8A150–0xA8A1A0。对类全局指针 0x2036384 的 8 处 xref 都是注册/注销/属性反射/构造/getter 基础设施；未找到直接读这 5 条实例的消费者函数（getter 0xA8B7A0 也无直接 call 调用点）。",
+    "场景扫描：game_data overlay 共 17,751 个候选 .ndfbin/.xyz/.kdt/.scenario/.dic（其中 13,521 个非 .dic）；'TDynamicCampaignEventDescriptor'、'DynamicCampaignEventDescriptor'、'ClientType'、'StringForDebug'、'ColorForDebug'、122359–122363 的 4 字节 id、5 个 16 B DescriptorId 都为 0 命中（仅 122360 的 4 字节形式在 2 个本地化 .dic 中偶然各命中 1 次，无上下文）。",
+    "社区/工具检索（2026-12-21）：web_search 对 'TDynamicCampaignEventDescriptor'、'TDynamicCampaignEventSequencer'、'TDynamicCampaignEventClient'、'BattleGroupOrder' + 'Capture Pawn'、'StrategicActionEvent' + 'Postponed Card Action' 等查询无专门结果；archive/research/WGRD-Mod-Toolkit-src 的 parameters/*.md、rd_mod docs、WRG-Patcher、WGRD-Mod-Manager 对 DynamicCampaignEvent / ClientType / BattleGroupOrder / StrategicActionEvent / Postponed Card Action 均 0 命中；NexusMods 的 Airland Dragon 帖只讲用 Modding Suite 改战役 ndfscripting。",
+    "只读重算脚本（%TEMP%，未改工作区）：dync_analysis1.py（全量属性/TOPO/EXPR/引用/字符串统计）、dync_extra.py（Color32 唯一性、TOPO 计数、DescriptorId 场景扫描）、dync_scan_vfs.py（17,751 文件扫描）、dync_xrefs.py / dync_xrefs2.py / dync_disasm.py（PE 字符串 xref 与 capstone 反汇编）。"
+  ],
+  "sources": [
+    "docs/modules/DEEP_PLAN.md §2（深度档案格式）",
+    "data/reports/schema_reference.json L29667–29733（TDynamicCampaignEventDescriptor 条目：5 objects / 4 props）",
+    "docs/UNIT_SCHEMA.md L436（5 实例 / 4 属性：ClientType, ColorForDebug, DescriptorId, StringForDebug）",
+    "docs/NDF_DATA_GRAMMAR.md §1.2–1.4（类型码 / 0x1A 16 字节 DescriptorId / 顶层对象 30,258 / EXPR 标为未完全解析，本次自行解析）",
+    "docs/modules/deep/TStrategicMapEventPopupDescriptor.json + docs/modules/deep/TStrategicMapEventPopupDescriptor.md L36–42（相邻类：同段 5 个对象、不是弹窗表；.xyz 2 个 DynamicCampaignPostEventPopup_WithLocalizedContent）",
+    "docs/SCRIPT_DSL.md L1–60、L466–481（26 个 .xyz；DynamicCampaignPostEventPopup_WithLocalizedContent 2 实例的参数：Title/MainText/SecondaryText/Button1Text/Button1Hint/…/Action0/Action1）",
+    "docs/SCRIPTING.md L15–114、L201–214（.xyz 战役脚本与 campdyn ndfscripting；事件逻辑在脚本层的另一条路）",
+    "archive/shelved/reverse_engineering/re_rtti.txt L6850–6866, L6894, L8408–8412, L8475–8478, L8997–8998, L9004, L9066（EventClient / EventSequencer / EventDescriptor / 5 个 ClientParameters / 12 个 EventFilter）",
+    "data/orig/WarGame3.exe.orig 只读字符串偏移：22700676（TDynamicCampaignEventDescriptor）、22700708（ClientType）、22700720（StringForDebug）、22700736（ColorForDebug）、26813412（TStrategicMapEventCallback）、26814220（SetStrategicCardPostponedActionEventCallback）、26814268（PostStrategicCardPostponedActionEventInSequencer）",
+    "data/orig/WarGame3.exe.orig 只读 PE/capstone：类注册函数 0xA899C0（push 0x19A6E84 @0xA89A23，len 0x20，factory 0xA8A150）；字段注册 0xA8A560（ClientType @0xA8A591、StringForDebug @0xA8A5C0、ColorForDebug @0xA8A65A）；getter 0xA8B7A0；全局 0x2036384 的 8 处 xref",
+    "archive/shelved/bigmek_data/schema/component_audit.json 的 TDynamicCampaignEventDescriptor 类项（count 5 / prop_count 4 / missing_props ClientType, StringForDebug, ColorForDebug；zh_class 事件描述符）",
+    "archive/shelved/docs/PLAN_MAP_EDITOR.md L279–294、archive/shelved/docs/PROJECT_STATUS_old.md L70–74（旧资料把它列进任务/区域管理器清单，仅历史记录）",
+    "archive/shelved/projects/editor/zh_labels.json L1540（旧译名“事件描述符”）",
+    "archive/research/WGRD-Mod-Toolkit-src/.../parameters/*.md：grep DynamicCampaignEvent / ClientType / BattleGroupOrder / StrategicActionEvent / Postponed Card Action = 0 命中",
+    "archive/research/rd_mod-src/development/docs 与 WRG-Patcher-src、WGRD-Mod-Manager-src：grep 上述关键词及 DynamicCampaign = 0 命中（rd_mod 仅 local-artifacts.csv 出现 descriptorDynamicCampaign.xyz 等 python 模块元数据，与本类无关）",
+    "https://github.com/TK3600/Wargame-Red-Dragon-modding-wiki/wiki/TK3600's-cheat-sheets（社区 Wiki；本次未见本类条目）",
+    "https://www.nexusmods.com/wargamereddragon/mods/1?tab=posts#1（Airland Dragon 帖：只讲用 Modding Suite 改战役 ndfscripting，无本类资料）",
+    "Web search 2026-12-21：\"TDynamicCampaignEventDescriptor\" / \"TDynamicCampaignEventSequencer\" / \"TDynamicCampaignEventClient\" / \"BattleGroupOrder\" \"Capture Pawn\" / \"Postponed Card Action\" Wargame 均无专门结果",
+    "本机只读重算脚本（%TEMP%）：dync_analysis1.py、dync_extra.py、dync_scan_vfs.py、dync_xrefs.py、dync_xrefs2.py、dync_disasm.py"
+  ],
+  "tests": [
+    {
+      "id": "DCD-T1",
+      "status": "not_run",
+      "what": "调试名是否被消费：备份 everything.ndfbin 并在隔离副本中只把 #122360.StringForDebug 从 'Capture Pawn' 改成 'Capture Pawn_X'（需 STRG 新条目；若不方便，用另一条已有 debug string 做对照也可）。启动 Army General 动态战役（如 campdyn_pusan_pocket / 2nd Korean War），触发一次 Capture Pawn 类事件（令 pawn 被俘获/接管），同时检查开发者控制台、日志、任何事件调试面板或覆盖层。",
+      "result": "未执行（不启动游戏）。预期：若 StringForDebug 被调试层消费，会看到 'Capture Pawn_X'；看不到变化不能证明未用（可能只在 debug build、需开关或没有对应 UI）。"
+    },
+    {
+      "id": "DCD-T2",
+      "status": "not_run",
+      "what": "调试色是否被消费、是否跟 ClientType 走：只把 #122362（4 TacticalBattle）的 ColorForDebug (192,28,28,255) → (28,192,28,255)；另做一组把 #122361 与 #122362 的 ColorForDebug 互换（StringForDebug/ClientType 不动）。启动动态战役并进入一次战术战斗（tactical battle），观察事件日志/调试显示的 TacticalBattle 类条目颜色。",
+      "result": "未执行。预期：单改后 TacticalBattle 的调试图例变绿 → ColorForDebug 被消费；互换后若 TacticalBattle 变青、StrategicAction 变红 → 显示按 ClientType 所在行取色；若都不变则未观察到消费（或该显示不在现版）。"
+    },
+    {
+      "id": "DCD-T3",
+      "status": "not_run",
+      "what": "ClientType 是否为主键：隔离副本里分别做 (a) #122363.ClientType 5→4（与 TacticalBattle 重复）；(b) #122362 与 #122363 的 ClientType 互换 4↔5（StringForDebug/ColorForDebug/DescriptorId 不动）；(c) #122359.ClientType 1→0 或 6（越出 1–5）。每次只加载一组，启动动态战役并触发 TacticalBattle / Postponed Card Action，记录加载是否报错、调试名/颜色跟谁走、是否漏事件或崩溃。",
+      "result": "未执行。预期：若 ClientType 是注册/查表键，(a) 加载报错/覆盖/丢一类，(c) 越界报错或静默；若 (b) 的名称/颜色/事件绑定全跟着 ClientType 走而非 DescriptorId → 键是 ClientType。可同时检验 5 类是否被强制枚举（数据侧加第 6 行是否无效）。"
+    },
+    {
+      "id": "DCD-T4",
+      "status": "not_run",
+      "what": "DescriptorId 是否参与查找：只把 #122360.DescriptorId 的最后 u32 2→99（另做一组复制 #122359 的 16 B 值造成重复）。启动动态战役、触发 Capture Pawn，观察是否仍正常、日志是否报 DescriptorId 不匹配/重复或丢描述符。",
+      "result": "未执行。预期：若 DescriptorId 只是注册身份，改动可能无感；若按它查表，会找不到该调试描述符/校验失败/重复冲突。"
+    },
+    {
+      "id": "DCD-T5",
+      "status": "not_run",
+      "what": "能否新增第 6 行（封闭枚举探针）：克隆 #122363 得新 object id，新 16 B DescriptorId（如 (0,0,7,6)）、ClientType=6、StringForDebug='TestSix'、ColorForDebug=(255,255,255,255)；只加入 TOPO（本类无 EXPR 路径），不接任何引用。启动游戏并进入动态战役，查加载报错/日志/事件调试显示是否多出 'TestSix' 或第 6 类。",
+      "result": "未执行。预期：没有第 6 个 *ClientParameters 子类，枚举封闭 → 新行被忽略或被校验拒绝；若出现/崩溃说明有按数据行动态扩展的路径。需要可写 TOPO 的导出器，属于未来工作。"
+    }
+  ],
+  "open_questions": [
+    "运行期到底有没有代码读这 5 条？读 StringForDebug/ColorForDebug 的是事件序列器本身的调试日志、某个调试覆盖层/时间线，还是仅编辑器/工具？没有找到直接消费者 xref，需反编译或运行期调试。",
+    "StringForDebug / ColorForDebug 在 shipping build 里是否可见？出现在哪里（日志、事件调试面板、地图覆盖层、回放 UI）？ColorForDebug 的用途是文字颜色、标记色还是图例色？",
+    "TDynamicCampaignEventClient::Type 的完整枚举定义与数值：我按 5 个 RTTI *ClientParameters 子类 + 数据顺序推断为 1..5；没有看到枚举定义本体。",
+    "标签 BattleGroupOrder 对应的 RTTI 类是 TDynamicCampaignUnitOrderEventClientParameters（过滤器 TDynamicCampaignEventFilterUnitOrders / UnitOrderSpecific，另有 ForOrders），名称不是逐字相同；它是否就是 1 号 ClientType 需要反编译证实。",
+    "TDynamicCampaignEventSequencer 与 12 个 EventFilter 如何消费这些类型描述符：是只做调试着色，还是也用于过滤/排序/事件回调分发？",
+    "为什么这 5 条是 TOPO-only（无 EXPR）？是数据层全局登记的正常形态（与 TShowRoomDeckSerializer 等同类），还是遗留未导出数据？",
+    "DescriptorId 第 3 个 u32=7 的 kind 编号由谁生成、语义是什么？只改第 4 个 u32（不再等于 ClientType）是否会影响身份/查表？",
+    "TDynamicCampaignEventSequencer_MW（RTTI L8478）是否共用本表、还是 MW 另有自己的 descriptor 表？",
+    "场景/脚本层是否有按 ClientType 数值直接触发/注册事件的隐藏入口（.xyz 反编译未见类名；静态字节扫描 0 命中）？",
+    "Color32 的通道顺序（RGBA 还是 BGRA）未反编译/显色验证；本档一律按 RGBA 解读，若反了颜色的叫法要修正（字节值与唯一性不受影响）。"
+  ],
+  "dossier_author": "deep-dyncampaign",
+  "updated": "2026-12-21"
+}

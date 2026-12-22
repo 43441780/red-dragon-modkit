@@ -1,0 +1,418 @@
+{
+  "class": "TCosmeticDegatFXOperatorDesc",
+  "title_zh": "外观损伤特效算子表（舰船受损冒烟）",
+  "status": "needs_user",
+  "confidence": "确定",
+  "confidence_note": "数据/结构层确定：3 个实例、4 个声明属性、全部入边/出边、32 模板 / 32 单位的 1:1 绑定、FXBoxCount 与 Actions 的 Stress_N 键 32/32 对账，均为 data/ndf/everything.ndfbin 只读全量重算。引擎行为（FXBoxCount=烟点槽位数及其数量、Stress→激活数量、Scale 作为传递给单盒效果的 float、同函数内 'parScale' 字面量）来自 WarGame3.exe 的只读静态反汇编（vtable / 构造 / update 函数），未实机验证，tests 全为 not_run。",
+  "summary": "外观「损伤冒烟」算子：只出现在 32 艘可移动水面舰艇（全库 UnitMovingType=9 的 32/32）的 TDepictionTemplate.Operators 末尾，每舰 1 个；3 个共享对象 = FXBoxCount/Scale 三档 {2/1.0, 5/5.0, 10/10.0}。FXKey1Name='Stress_' + i 与 FXKey2Name='fumee_bateau' 在模板 Actions 的 [Stress_i, fumee_bateau] 键上 32/32 对账；FXBoxCount == 该模板 Actions 中出现的最大 Stress 编号（2/5/10，32/32）。无 ObjectReference、无 OperatorId；改前必须克隆（3 个对象分别被 9/9/14 个模板共享）。",
+  "what_it_does": "它是 TDepictionTemplate.Operators 列表里的一种纯外观算子（不是 Modules 模块），负责水面舰艇的「受损冒烟」：32 个模板各挂 1 个，且都在 Operators 的最后一项。它只有 4 个标量属性，没有 ObjectReference、没有 OperatorId——与模板的绑定完全是字符串键：FXKey1Name='Stress_' 作为前缀、FXKey2Name='fumee_bateau' 作为第二段，与 TDepictionTemplate.Actions 的 [Stress_n, fumee_bateau] 键对齐（32/32 模板；n=1..FXBoxCount，32/32）。\n静态读码（WarGame3.exe）：Desc vtable[10]=0xE0F750 用 0xE0D200 构造 0x104 字节 runtime，循环 FXBoxCount 次，按格式串 '%1%2' 把 FXKey1Name + 从 1 起的序号拼成 Stress_1..Stress_N，再配上 FXKey2Name，为每个 box 存一对键；runtime vtable[5]=0xE0EC30 以 clamp 过的 float × FXBoxCount 得出目标激活数，随机把 box 加入/移出激活集合，并以 Scale（runtime+0xC 的 float）为参数调用效果启动（同函数内有 'parScale' 字面量）。\n它不存伤害、血量、阈值、模型、声音，也不改玩法；伤害/压制来自别的模块，本类只是「在舰体上摆 N 个受损烟点、按档位触发 Actions 烟链」的外观终端。覆盖恰好 = 全库 32 艘 UnitMovingType=9 舰（Factory=12 的 65 个里其余 33 个：飞机/直升机、固定导弹艇、驳船都没有）；T-34 等车辆用骨骼挂点 Fx_Stress_01/02 的 Actions 链，不用本类。",
+  "how_to_use": "【定位】单位 → Modules['ApparenceModel']（TApparenceModelModuleDescriptor）→ Depiction（TTimelyReceiverFactoryCarrier）→ DepictionTemplate（TDepictionTemplate）→ Operators[i] → 本类。例：Unit_Donghae #20263 → #30510 → #43415 → #55317 → Operators[8] = #73917；Unit_Chamsuri #20261 → #30487 → #43392 → #55278 → Operators[9] = #73863；Unit_Combat_Boat #20262 → #30498 → #43403 → #55306 → Operators[10] = #73894。\n【先看前提】32/32 模板的 Actions 都有 [Stress_1..N, fumee_bateau] 和 [Stress_1..N, fumee_noire]，N=FXBoxCount：2 箱=Stress 1..2；5 箱=1..5；10 箱=1..10；32/32 的 FXKey1Name+序号与 FXKey2Name 都能在键上对上。改 FXBoxCount 就要让这张键表同档：N 增大要补齐 [Stress_n, fumee_bateau] 与 [Stress_n, fumee_noire] 两键；N 减小则多余键只是没人用（是否报错未测）。\n【只改大小】克隆 operator 对象（3 个都被共享：9/9/14 个模板），改 Scale（Float32），再改模板 Operators 里的指针。原版三档：2→1.0、5→5.0、10→10.0（只 3 个样本，不是可证明的公式）。\n【改烟点数量/等级】克隆 operator 并改 FXBoxCount；若新 N 更大，必须从 10 箱舰（如模板 #55317）复制对应的 Actions 键与链：Stress_3..5 用 #73869–#73874（→ LaunchEffet #89555–#89560），Stress_6..10 用 #73922–#73931（→ #89582–#89591）；它们按层数在 23 / 14 个模板间共享，可直接引用现成对象，但别在原对象上改。\n【改键名】FXKey1Name 只能整体换前缀：必须同时改模板 Actions 里全部 Stress_* 键的第一段（或新建键），FXKey2Name 必须等于已存在的第二段（fumee_bateau / fumee_noire）。没有 ObjectReference 可点，编辑器要按字符串查。\n【新增到别的舰】照一条完整的现成舰链（Unit → ApparenceModel → carrier → template）克隆后替换，保留 Operators 顺序（原版本类 32/32 在末尾；Operators[0] 恒为 SetToPose #58991），给模板 Actions 配齐 Stress_1..N 两色键，再让 Unit.Modules['ApparenceModel'] 指向新链。\n【取消/禁用】本类没有 OperatorId，也不在 TDepictionDescriptor.DisabledOperators 的词表里（全库 0 命中 Stress/fumee 名）；想关掉烟只能把该 Operators 项摘掉/换成别的东西，或改键使查找落空（未测）。\n【校验】FXBoxCount == max n(Stress_n 键)；两种 fumee 各 N 条；FXKey1Name 前缀 == 键第一段；FXKey2Name == 'fumee_bateau'；operator 是新克隆且已接进模板；没有误改共享的 #73863/#73894/#73917 或 Stress 链对象。",
+  "key_fields": [
+    {
+      "name": "FXKey1Name",
+      "type": "TableString",
+      "meaning": "受损烟动作键的第一段/前缀。引擎按 FXKey1Name + i（i=1..FXBoxCount）拼出每个烟盒的键第一段，再与 FXKey2Name 组成 [Stress_i, fumee_bateau] 去对模板 Actions。32/32 模板的 Stress 键第一段正是 Stress_1..Stress_N；静态读码的 runtime 构造函数用格式串 '%1%2' 把本字段与 1 起的序号拼接。",
+      "typical": "3/3 对象 = 'Stress_'；62 个 Stress 键（32 个模板）= Stress_1..Stress_10，前缀全部一致。全库 Actions 的 Stress 键只有这一个前缀。",
+      "edit_tip": "不要单改：必须同时改模板 Actions 里全部 [Stress_n, fumee_bateau/noire] 键的第一段（或新建一组键）。尾下划线不能丢；拼写错则键查找失配→烟效消失（未测）。别与 TModernWarfareCadavreModuleDescriptor 反射块里的 'Stress_%1'（另一条 cadavre 机制）混为一谈。"
+    },
+    {
+      "name": "FXKey2Name",
+      "type": "TableString",
+      "meaning": "受损烟动作键的第二段。与 FXKey1Name+i 一起给出 Actions 的两段键 [Stress_i, fumee_bateau]。3/3 对象都是 'fumee_bateau'。Actions 里同一 Stress_n 还并列有 fumee_noire（黑烟/Medium），但本字段只点名 fumee_bateau；两者关系见 open_questions。",
+      "typical": "3/3 对象 = 'fumee_bateau'；32/32 模板的 Actions 第二段正好有 fumee_bateau 和 fumee_noire 两种（每个 n 各 1 个）。",
+      "edit_tip": "必须是 Actions 里存在的第二段字符串（精确小写+下划线）。改成 'fumee_noire' 会把烟接到 Medium 动作（#94127→#102848）；是否有效未测（DFX-T4）。无 ObjectReference 可点，按字符串查。"
+    },
+    {
+      "name": "FXBoxCount",
+      "type": "UInt32",
+      "meaning": "受损烟盒/烟点槽位数 N。runtime 构造函数循环 1..N 为每盒生成 [Stress_i, FXKey2Name] 键对；runtime vtable[5] 用它作为最大槽位数（目标激活数 = clamp 后的 float × N）。32/32 模板中 N 恰等于 Actions 里最高的 Stress 级别：2→Stress 1..2、5→1..5、10→1..10；0 例外。",
+      "typical": "3 个对象：#73863=5（9 模板）、#73894=2（9 模板）、#73917=10（14 模板）。船体高模 bbox 长度中位：2 箱组 5,432、5 箱组 8,864、10 箱组 25,423（范围有重叠，不是严格阈值）。",
+      "edit_tip": "增减 N 必须同步 Actions 的 Stress 键：N 变大要补 [Stress_n, fumee_bateau] 与 [Stress_n, fumee_noire] 两条键（可从 10 箱模板 #55317 借用共享链）；N 变小会留下未用键。原版只出现 2/5/10，没有 0/1；超出已有键（如 2→5 而只有 Stress_1..2）的引擎行为未测（DFX-T3）。"
+    },
+    {
+      "name": "Scale",
+      "type": "Float32",
+      "meaning": "单个受损烟盒的尺度/缩放。静态读码：Desc vtable[10] 把 desc+0x18 的 float 传给 runtime 构造函数并存入 runtime+0xC；runtime vtable[5] 在激活盒时把它作为 float 参数传给效果启动辅助（同函数引用了字面量 'parScale'）。推测就是 action 链 TActionCall.NamedParams.parScale（#94124 默认 1）的同一尺度概念；只影响外观，不影响伤害。",
+      "typical": "3/3 填：FXBoxCount=2 → 1.0（#73894）；=5 → 5.0（#73863）；=10 → 10.0（#73917）。三个对象一一不同，与 BoxCount 同档但只有 3 组样本。",
+      "edit_tip": "浮点。只改它不动键表，是最安全的视觉对照（DFX-T1）。原版值与 FXBoxCount 同向（1/5/10），但不能反推公式或单位；缩小是否等比、是否就是 parScale 未实机确认。"
+    }
+  ],
+  "relations": {
+    "references": [
+      "无 ObjectReference 出边：4 个声明属性（FXKey1Name/FXKey2Name/FXBoxCount/Scale）全是 TableString / UInt32 / Float32 标量，本类是引用图叶子（逐对象核对 0 条引用）。",
+      "字符串键目标（不是引用）：FXKey1Name + i → TDepictionTemplate.Actions 第一段键 Stress_1..Stress_N；FXKey2Name → 第二段键 fumee_bateau。全库 32/32 模板对账通过。",
+      "间接同层（不指向本类）：TDepictionTemplate.DepictionAlternatives → TDepictionDescriptor → Mesh；Actions → TSequencingActionHappening → TActionDescriptorLaunchEffetOnSousMobile → TSimultaneousAction → TActionCall；Selector → TWreckageAndLodSelector #58999。"
+    ],
+    "referenced_by": [
+      "唯一直接引用类：TDepictionTemplate.Operators（List<ObjectReference>）：32 条 → 3 个对象、32 个不同模板；全库无其它类/字段入边（遍历 126,019 对象的 ObjectReference/List/MapList/T_MAP 全部命中仅此）。",
+      "位置：32/32 模板都在 Operators 的最后一项（0 基下标 4:2、6:2、7:5、8:3、9:7、10:6、11:3、12:2、14:1、18:1）；32/32 的 Operators[0] 都是 TCosmeticSetToPoseOperatorDesc #58991。",
+      "32 个模板 = 32 个单位的主外观模板，1:1（无孤儿模板）：模板 ← TTimelyReceiverFactoryCarrier.DepictionTemplate ← TApparenceModelModuleDescriptor.Depiction ← TUniteAuSolDescriptor.Modules['ApparenceModel']。",
+      "覆盖率：32/5,175 个 TDepictionTemplate（0.62%）；32/14,168 个 Operators 项（0.23%）；3/196 个 operator 对象（1.53%）；2,606 个含 Operators 的模板中 32 个（1.23%）。",
+      "32 个单位 = 全库 UnitMovingType=9 的全部 32 艘（100%）== Factory=12（海军页签）的 65 个单位中的 32 个。其余 33 个无本类：23 飞机/直升机（UnitMovingType=6）、6 固定导弹艇（3）、2 驳船（7）、2 驳船（8）。",
+      "共享：3/3 对象全被共享——#73863 9 模板、#73894 9、#73917 14；无独享对象。"
+    ],
+    "in_t34": "T-34-85M #19914 没有本类（8 个 Operators：SetToPose #58991、Turret #59082/#58993、StateDBWriter #59334、ChassisPorting #59083、CaterpillarTrack #59042、MovementFX #58997、MovementSound #59203）。T-34 的受损烟走 Actions 的 [Stress_1|2, fumee_bateau|noire] → TSequencingActionHappening #59006–#59009 → TActionDescriptorLaunchEffetOnSousMobile #81189–#81192 → SousMobile 'Fx_Stress_01/02' → TSimultaneousAction #94126/#94127 → TActionCall #102847/#102848：即「车辆按骨骼挂点挂烟、不用 FXBox」的对照组。",
+    "sample_chains": [
+      "Unit_Donghae #20263（ROK, 1982, UnitMovingType=9）→ Modules['ApparenceModel'] #30510 → Depiction #43415 → TDepictionTemplate #55317（TWreckageAndLodSelector #58999，6 LOD，9 个 Operators）→ Operators[8] = TCosmeticDegatFXOperatorDesc #73917（FXBoxCount 10, Scale 10.0；14 模板共享）。该模板 Actions 29 键，含 Stress_1..10 × fumee_bateau/noire（20 键）。",
+      "Unit_Chamsuri #20261（ROK, 1975）→ #30487 → #43392 → TDepictionTemplate #55278（10 Operators，Actions 20 键）→ Operators[9] = #73863（FXBoxCount 5, Scale 5.0；9 模板共享）；Stress_1..5 × 2 色。",
+      "Unit_Combat_Boat #20262（SWE, 1991）→ #30498 → #43403 → TDepictionTemplate #55306（11 Operators，Actions 15 键）→ Operators[10] = #73894（FXBoxCount 2, Scale 1.0；9 模板共享）；Stress_1..2 × 2 色。",
+      "最大 Operators 长度样本 Unit_Najin #20273 → 模板 #55407（19 Operators，本类 #73917 在 Operators[18]）；Unit_Sovremenny #20285 → #55506（15 Operators，#73917 在 [14]）。"
+    ],
+    "cross_checks": [
+      "FXBoxCount == Actions 里出现的最大 Stress 编号：32/32（2→9 模板、5→9 模板、10→14 模板）；32/32 每个 n=1..N 的 fumee_bateau 与 fumee_noire 键都有。",
+      "全库模板的 Stress 最高级别分布：0:3,342、2:1,810、5:9、10:14（合计 5,175）；max≥3 的 23 个模板 100% 含本类，max=10 的 14 个 = #73917 的 14 个模板。",
+      "FXKey1Name='Stress_' = 32/32 模板所有 Stress 键第一段前缀；FXKey2Name='fumee_bateau' 是 32/32 模板键表第二段之一（另一段 fumee_noire 也 32/32 存在）。",
+      "Stress 链（32/32 模板相同）：n=1..2 → #59006/#59007/#59008/#59009 → LaunchEffet #81189–#81192（SousMobile 'Fx_Stress_01/02'）；n=3..5 → #73869–#73874 → #89555–#89560；n=6..10 → #73922–#73931 → #89582–#89591（SousMobile 'Fx_Stress_03'..'Fx_Stress_10'）。全部 → TSimultaneousAction #94126（bateau，→#102847 FX_Batiment_Base_Dest_leger_Call）/ #94127（noire，→#102848 FX_Batiment_Base_Dest_Medium_Call）；NamedParams parScale→TPinnableValue #94124（InitialValue=TConstantInteger #102=1）。",
+      "15,000+ 模板级模板里只有 23 个含 Stress≥3 键；它们恰是本类 32 个模板中 5/10 箱的 23 个，0 例外。",
+      "船体高模 bbox X 长度（data/packs/_base_mesh.spk 的路径匹配）：2 箱组中位 5,432（3,454–8,925）；5 箱组 8,864（5,429–12,778）；10 箱组 25,423（11,132–35,027）。三档同向但 5/10 有重叠，不能当严格阈值。",
+      "DisabledOperators：全库 TDepictionDescriptor 的禁用词里 0 条含 Stress/fumee/degat 名；32 个舰模板的 160 个描述符只有 physic_impact_effect、weapon_effet_tag1..4_physic_fire_effect、Chassis、Tracks、Wheels、chaleur1..3、radar、fx_deplacement、fx_deplacement_Amphibious。本类无 OperatorId，不能按名禁用。"
+    ],
+    "exe_static": [
+      "RTTI（archive/shelved/reverse_engineering/re_rtti.txt L9771–9772）：TCosmeticDegatFXOperatorDesc TD=0x1F14CDC，COL=0x1BDE65C，vtable=0x19D75D8（13 slots）；runtime TCosmeticDegatFXOperator TD=0x1F14CAC，COL=0x1BDE610，vtable=0x19D75BC（6 slots）。",
+      "Desc vtable[10]=0xE0F750（0x529070 分配 0x104 字节，调 0xE0D200）传参：desc+0xC 值、&desc+0x10、&desc+0x14、desc+0x1C(int)、desc+0x18(float，movss)。按 runtime ctor 用法对应：+0x10 FXKey1Name、+0x14 FXKey2Name、+0x1C FXBoxCount、+0x18 Scale（属性在内存里不是声明顺序）。",
+      "runtime ctor 0xE0D200：循环 i=1..FXBoxCount；用 0x50C6D0 按格式串 0x19CC048='%1%2' 把 FXKey1Name 与 i 拼成 'Stress_i'，再复制 FXKey2Name；每盒存 0x14 字节的一对字符串并拷入 runtime+0x14 起的数组。runtime 布局：+8=FXBoxCount、+0xC=Scale(float)、+0x10=当前激活数。",
+      "runtime vtable[5]=0xE0EC30（ret 0x10，4 个参数）：把 float 参数做 clamp，再与 FXBoxCount 相乘取整得目标数；当前激活数<目标时随机选未激活 box（调用 0x1498860 时把 runtime+0xC 的 float 推为参数，再 0x1494560），>目标时随机选 box 调 0x149a170 并移出；该函数内有字面量 0x19CB460='parScale'。静态读码解释为「按受损档位比例随机点亮/熄灭 N 个烟盒，Scale 作为单盒尺度」，未经实机确认。",
+      "runtime vtable[1]/[2]=0x4D7EA0（ret 4 空实现），[3]/[4]=0x5C6100（ret 0xC 空实现）；[0]=0xE0DA30 构造/析构。",
+      "EXE 的 TCosmeticDegatFXOperatorDesc 类反射名块（文件偏移 0x15D6A0C=VA 0x19D760C）只列 FXKey1Name/FXKey2Name/FXBoxCount 三个名字（没有 Scale）；但 NDF 的类属性表有 4 项（property id 1111–1114）且 runtime 读 desc+0x18 的 float，判断为旧反射名单未含全部字段（同类现象：TCosmeticHaloDesc 的 IsFlyer 也不在其反射名块），不是 Scale 不存在。"
+    ]
+  },
+  "instance_stats": {
+    "objects": 3,
+    "object_ids": [
+      73863,
+      73894,
+      73917
+    ],
+    "object_id_range": "73863–73917",
+    "declared_properties": 4,
+    "property_table": [
+      {
+        "name": "FXKey1Name",
+        "type": "TableString",
+        "property_id": 1111
+      },
+      {
+        "name": "FXKey2Name",
+        "type": "TableString",
+        "property_id": 1112
+      },
+      {
+        "name": "FXBoxCount",
+        "type": "UInt32",
+        "property_id": 1113
+      },
+      {
+        "name": "Scale",
+        "type": "Float32",
+        "property_id": 1114
+      }
+    ],
+    "property_fill_objects": {
+      "FXKey1Name": 3,
+      "FXKey2Name": 3,
+      "FXBoxCount": 3,
+      "Scale": 3
+    },
+    "placements": 32,
+    "distinct_templates": 32,
+    "distinct_units": 32,
+    "templates_per_unit": "1:1（32 模板 ↔ 32 单位，无孤儿模板）",
+    "objects_by_values": [
+      {
+        "id": 73863,
+        "FXKey1Name": "Stress_",
+        "FXKey2Name": "fumee_bateau",
+        "FXBoxCount": 5,
+        "Scale": 5.0,
+        "templates": 9,
+        "stress_max": 5,
+        "tier": "中档 5 箱/5.0",
+        "units": [
+          "Unit_Chamsuri",
+          "Unit_Fremantle",
+          "Unit_LCU1610",
+          "Unit_Nanuchka_III",
+          "Unit_PC_Chong_ju",
+          "Unit_Paek_Ku_52",
+          "Unit_Shantou",
+          "Unit_Shmel",
+          "Unit_Tarantul_III"
+        ]
+      },
+      {
+        "id": 73894,
+        "FXKey1Name": "Stress_",
+        "FXKey2Name": "fumee_bateau",
+        "FXBoxCount": 2,
+        "Scale": 1.0,
+        "templates": 9,
+        "stress_max": 2,
+        "tier": "小档 2 箱/1.0",
+        "units": [
+          "Unit_Combat_Boat",
+          "Unit_Howitzer",
+          "Unit_Komar",
+          "Unit_LCM_8",
+          "Unit_Osa",
+          "Unit_Pegasus",
+          "Unit_Type_068_Yuqing",
+          "Unit_Type_62_Shangai",
+          "Unit_Zippo"
+        ]
+      },
+      {
+        "id": 73917,
+        "FXKey1Name": "Stress_",
+        "FXKey2Name": "fumee_bateau",
+        "FXBoxCount": 10,
+        "Scale": 10.0,
+        "templates": 14,
+        "stress_max": 10,
+        "tier": "大档 10 箱/10.0",
+        "units": [
+          "Unit_Donghae",
+          "Unit_Hatsuyuki",
+          "Unit_Kongo",
+          "Unit_Lafayette",
+          "Unit_Muna",
+          "Unit_Najin",
+          "Unit_Oliver_Hazard_Perry",
+          "Unit_Pohang",
+          "Unit_Sovremenny",
+          "Unit_Type_037_II",
+          "Unit_Type_051_Luda",
+          "Unit_Type_053HT_Jianghu_III",
+          "Unit_Type_21_Frigate",
+          "Unit_Udaloy_II"
+        ]
+      }
+    ],
+    "operator_position_0based": {
+      "4": 2,
+      "6": 2,
+      "7": 5,
+      "8": 3,
+      "9": 7,
+      "10": 6,
+      "11": 3,
+      "12": 2,
+      "14": 1,
+      "18": 1
+    },
+    "operators_list_lengths": {
+      "5": 2,
+      "7": 2,
+      "8": 5,
+      "9": 3,
+      "10": 7,
+      "11": 6,
+      "12": 3,
+      "13": 2,
+      "15": 1,
+      "19": 1
+    },
+    "template_operator_class_counts": {
+      "TCosmeticTurretOperatorDesc": 162,
+      "TCosmeticSetToPoseOperatorDesc": 32,
+      "TCosmeticMovementSoundOperatorDesc": 32,
+      "TCosmeticMovementFXOperatorDesc": 32,
+      "TPointCloudProviderOperatorDesc": 32,
+      "TCosmeticDegatFXOperatorDesc": 32,
+      "TCosmeticChassisPortingDesc": 1
+    },
+    "stressmax_distribution_all_templates": {
+      "0": 3342,
+      "2": 1810,
+      "5": 9,
+      "10": 14
+    },
+    "templates_with_stress_ge_3": 23,
+    "templates_with_degatfx": 32,
+    "template_universe": 5175,
+    "operator_items_universe": 14168,
+    "operator_objects_universe": 196,
+    "templates_with_operators": 2606,
+    "coverage_pct": {
+      "templates": 0.62,
+      "operator_items": 0.23,
+      "operator_objects": 1.53
+    },
+    "unit_moving_type_coverage": {
+      "UnitMovingType9_total": 32,
+      "with_operator": 32,
+      "without_operator": 0
+    },
+    "factory12_units": 65,
+    "factory12_without_operator": 33,
+    "factory12_without_breakdown": {
+      "air_helicopter_moving6": 23,
+      "static_missile_boat_moving3": 6,
+      "barge_moving7": 2,
+      "barge_moving8": 2
+    },
+    "ship_high_lod_bbox_length": {
+      "2": {
+        "median": 5432,
+        "min": 3454,
+        "max": 8925
+      },
+      "5": {
+        "median": 8864,
+        "min": 5429,
+        "max": 12778
+      },
+      "10": {
+        "median": 25423,
+        "min": 11132,
+        "max": 35027
+      }
+    },
+    "stress_chain_ids": {
+      "1": {
+        "bateau": {
+          "seq": 59006,
+          "launch": 81189,
+          "sousmobile": "Fx_Stress_01",
+          "tsa": 94126
+        },
+        "noire": {
+          "seq": 59007,
+          "launch": 81190,
+          "sousmobile": "Fx_Stress_01",
+          "tsa": 94127
+        }
+      },
+      "2": {
+        "bateau": {
+          "seq": 59008,
+          "launch": 81191,
+          "sousmobile": "Fx_Stress_02",
+          "tsa": 94126
+        },
+        "noire": {
+          "seq": 59009,
+          "launch": 81192,
+          "sousmobile": "Fx_Stress_02",
+          "tsa": 94127
+        }
+      },
+      "3-5": "seq 73869–73874; launch 89555–89560; SousMobile Fx_Stress_03..05; TSA 94126/94127",
+      "6-10": "seq 73922–73931; launch 89582–89591; SousMobile Fx_Stress_06..10; TSA 94126/94127",
+      "terminal": "TSA #94126→TActionCall #102847 Action FX_Batiment_Base_Dest_leger_Call；#94127→#102848 FX_Batiment_Base_Dest_Medium_Call；二者 NamedParams parScale→TPinnableValue #94124 (=1)"
+    }
+  },
+  "pitfalls": [
+    "共享极重，先克隆：3/3 对象都被多个模板共用——#73863 9 个模板、#73894 9 个、#73917 14 个（共 32 个模板）。改任何一个都会改 9–14 艘舰的受损烟（含多国主力舰）；只克隆本对象并改模板 Operators 的对应指针。",
+    "FXBoxCount 必须与 Actions 的 Stress 档数一致：32/32 模板 FXBoxCount == max n in Stress_n。只改 FXBoxCount 不增/删键 → 多出的 box 找不到键（未测）；调小则留下悬空的高级 Stress 键。",
+    "FXKey1Name / FXKey2Name 是字符串，不是对象引用：'Stress_' 的尾下划线、'fumee_bateau' 的小写+下划线必须精确；改前缀要同步全部 Stress_N 键第一段。键是 List [第一段, 第二段]，两段都要对。",
+    "它只出现在 32 艘 UnitMovingType=9 的舰上，不是「全部船」：Factory=12 的另外 33 个（23 飞机/直升机、6 固定导弹艇、4 驳船）没有，T-34 也没有。车辆/飞机/固定艇用骨骼挂点 SousMobile 'Fx_Stress_01/02' 的 Actions（T-34: #59006..#59009），不是本类。",
+    "它不是玩法：无伤害/血量/压制阈值，也没有模型/骨骼/声音。别在这里改玩法属性。",
+    "Scale 与 FXBoxCount 的 1/5/10 只是 3/3 个样本的绑定，不能说公式（#73894 是 2 箱/1.0，而另外两档 Scale==FXBoxCount）。",
+    "操作符位置：32/32 都在 Operators 最后一项（0 基下标 4–18），32/32 Operators[0] 都是 TCosmeticSetToPoseOperatorDesc #58991。不要按 [0] 找它；「最后」只是原版规律，不是字段。",
+    "无 OperatorId、无名字字段：不能照抄 Turret 的 OperatorId==Tag 绑定；本类与 Actions 的绑定靠两个键字符串。TDepictionDescriptor.DisabledOperators 也不能按名禁用本类（全库 0 命中）。",
+    "Actions 的 Stress 链是共享的：Stress_1/2 四条 #59006–#59009 被 1,833 个模板共用；Stress_3..5 共享 23 个模板、6..10 共享 14 个。要改烟效/大小，先改本 operator 的 Scale（克隆）；改链对象要小心这些共享。",
+    "别把所有「受损烟」都当本类：32/32 模板的每个 Stress_n 都同时有 fumee_bateau 与 fumee_noire 键，但本 operator 的 FXKey2Name 只点名 fumee_bateau，构造也只建 [Stress_i, fumee_bateau] 的 box 记录；fumee_noire 由谁触发未知。",
+    "内存布局与声明顺序不同（+0x10 FXKey1Name、+0x14 FXKey2Name、+0x18 Scale(float)、+0x1C FXBoxCount）：改数据请用 NDF 属性名，别按偏移手改二进制。",
+    "旧反射名块（EXE）没有列出 Scale，但 NDF 类属性表确有 4 个属性（1111–1114），runtime 也读 desc+0x18 的 float；别被 missing_props.txt / 旧反射清单误导说 Scale 不存在。",
+    "SousMobile 仍是 'Fx_Stress_NN'：即使有 FXBox 算子，Actions 链仍指向骨骼挂点名；box 与骨骼谁实际冒烟、船模型是否有这些骨，未确认（见 open_questions）。"
+  ],
+  "evidence": [
+    "data/ndf/everything.ndfbin 只读全量重算（core/ndf.py + core/ndf_explore.Model）：TCosmeticDegatFXOperatorDesc 3 个对象 = #73863 / #73894 / #73917（id 73863–73917）。class id=187，4 个声明属性（property id 1111–1114）：FXKey1Name TableString、FXKey2Name TableString、FXBoxCount UInt32、Scale Float32；全部 3/3 填满，无缺省、无额外属性。",
+    "全量值：#73863={Stress_, fumee_bateau, 5, 5.0}；#73894={Stress_, fumee_bateau, 2, 1.0}；#73917={Stress_, fumee_bateau, 10, 10.0}。3 个对象的 FXKey1Name 3/3='Stress_'、FXKey2Name 3/3='fumee_bateau'；FXBoxCount/Scale 三档各不相同。",
+    "全库入边（遍历全部对象的所有 ObjectReference/List/MapList/T_MAP）：3 个对象的全部入边 32 条，100% 来自 TDepictionTemplate.Operators：73863→9 模板、73894→9、73917→14；无其它类/字段。0 个 ObjectReference 出边。",
+    "32 条 = 32 个模板 = 32 个单位（1:1、无孤儿）：模板←TTimelyReceiverFactoryCarrier.DepictionTemplate←TApparenceModelModuleDescriptor.Depiction←TUniteAuSolDescriptor.Modules['ApparenceModel']；32/32 模板是 TWreckageAndLodSelector #58999、6 条 LOD（high/mid/low/wreckedhigh/mid/low）。",
+    "范围：32 个单位 == 全库 UnitMovingType=9（海军）的全部 32 个；== Factory=12 的 65 个单位中的 32 个。其余 33 个无本类：23 飞机/直升机（UnitMovingType=6）、6 固定导弹艇（3）、2 驳船（7）、2 驳船（8）。",
+    "模板内 Operators 长度 5..19（5:2、7:2、8:5、9:3、10:7、11:6、12:3、13:2、15:1、19:1）；本类 32/32 为最后一项（0 基下标 4:2、6:2、7:5、8:3、9:7、10:6、11:3、12:2、14:1、18:1），32/32 Operators[0]=TCosmeticSetToPoseOperatorDesc #58991。同模板其它算子：Turret 162、SetToPose 32、MovementSound 32、MovementFX 32、PointCloudProvider 32、ChassisPorting 1（仅 Unit_Type_62_Shangai #20292）。",
+    "FXBoxCount ↔ Actions：32/32 模板 Actions 中 [Stress_n, fumee_bateau] / [Stress_n, fumee_noire] 出现的最大 n == 本对象 FXBoxCount：2→9 模板（n=1..2）、5→9（1..5）、10→14（1..10）；32/32 每个 n=1..N 两色键都在。全库 Stress 最高级别分布 = 2:1,810、5:9、10:14（其余 3,342 无），max≥3 的 23 个模板 100% 含本类。",
+    "Stress 链：1..2 → #59006–#59009→#81189–#81192；3..5 → #73869–#73874→#89555–#89560；6..10 → #73922–#73931→#89582–#89591（SousMobile Fx_Stress_01..10）；全部 → TSimultaneousAction #94126（bateau）/ #94127（noire）→ TActionCall #102847（FX_Batiment_Base_Dest_leger_Call）/ #102848（FX_Batiment_Base_Dest_Medium_Call）；NamedParams parScale→TPinnableValue #94124（InitialValue=TConstantInteger #102 = 1）。32/32 模板同层键指向同一套共享对象。",
+    "字符串匹配：FXKey1Name 'Stress_' = 32/32 模板 Actions 的全部 Stress 键第一段前缀；FXKey2Name 'fumee_bateau' = 32/32 模板的第二段之一（另一段 fumee_noire 也 32/32 出现）。没有 OperatorId，也没有 ObjectReference 把 operator 与键连起来，耦合是纯字符串。",
+    "DisabledOperators：全库 TDepictionDescriptor 的禁用词 0 条含 Stress/fumee/degat；32 个舰模板的 160 个描述符只有 physic_impact_effect、weapon_effet_tag1..4_physic_fire_effect、Chassis、Tracks、Wheels、chaleur1..3、radar、fx_deplacement、fx_deplacement_Amphibious。本类无 OperatorId，不能按名禁用。",
+    "EXE 静态（WarGame3.exe 只读）：RTTI TD(Desc)=0x1F14CDC/COL=0x1BDE65C/vtable=0x19D75D8（13 slots）；TD(runtime)=0x1F14CAC/COL=0x1BDE610/vtable=0x19D75BC（6 slots）。Desc vtable[10]=0xE0F750 用 0xE0D200 造 0x104 字节 runtime：传 desc+0xC 值、&desc+0x10、&desc+0x14、desc+0x1C(int)、desc+0x18(float)；由用法得 +0x10 FXKey1Name、+0x14 FXKey2Name、+0x1C FXBoxCount、+0x18 Scale。",
+    "runtime ctor 0xE0D200：i=1..FXBoxCount，格式串 0x19CC048='%1%2' 把 FXKey1Name 与 i 拼为 'Stress_i'，再配对 FXKey2Name；每盒 0x14 字节的字符串对存入 runtime+0x14 起数组。runtime：+8=FXBoxCount、+0xC=Scale(float)、+0x10=当前激活数。",
+    "runtime vtable[5]=0xE0EC30：float 参数 clamp 后与 FXBoxCount 相乘取整为目标数；少于目标→随机选未激活 box，调用 0x1498860（压入 runtime+0xC 的 float）与 0x1494560；多于目标→随机选 box 调 0x149a170 并移除。函数内字面量 0x19CB460='parScale'。静态解释：按受损档位随机点亮/熄灭 N 个烟盒、Scale 作单盒尺度；未实机验证。runtime[1]/[2]=0x4D7EA0（ret 4 空）、[3]/[4]=0x5C6100（ret 0xC 空）。",
+    "EXE 的类反射名块 0x19D760C 只列 FXKey1Name/FXKey2Name/FXBoxCount 三个名字（没有 Scale）；NDF 类属性表有 4 项（1111–1114），runtime 读 desc+0x18 float。同类未列现象也见 TCosmeticHaloDesc 的 IsFlyer → 旧反射名单不全，不是 Scale 不存在。",
+    "船体高模 bbox X 长度（data/packs/_base_mesh.spk）：2 箱组中位 5,432（3,454–8,925）；5 箱组 8,864（5,429–12,778）；10 箱组 25,423（11,132–35,027）。三档同向但 5/10 有重叠，不能当阈值规则。",
+    "社区/文档：archive/research/rd_mod-src/development/docs/DATA_MODEL.md L271 写 'TCosmeticDegatFXOperatorDesc（3）：损伤冒烟'；rd_mod wsd 模型源（Type_85_IIA_CHI.unit.wsd L660–717、_effect_bindings.card.wsd）只有骨骼 fx_stress_01/02 + TActionCall FX_Binder_Degats_Bateaux/Degats，没有本类实例；WGRD-Mod-Toolkit effects.md/visuals.md 无 DegatFX/FXBoxCount 条目。",
+    "复核脚本：%TEMP%\\dfx1–dfx64（只读；core/ndf_explore.Model + core/ndf.py；含 schema/入边/键对账/EXE vtable 检查）。核心数字：3 对象 / 4 属性 / 32 模板 / 32 单位 / 32 入边 / 9-9-14 共享 / FXBoxCount==max Stress 32/32。"
+  ],
+  "sources": [
+    "docs/modules/DEEP_PLAN.md §2（深度档案格式；key_fields 覆盖全部 4 个声明属性）",
+    "data/reports/schema_reference.json → TCosmeticDegatFXOperatorDesc（objects=3；FXBoxCount UInt32 / FXKey1Name TableString / FXKey2Name TableString / Scale Float32，各 3/3）",
+    "docs/modules/03-visual.md（Operators / TDepictionTemplate 浅层；16 类 operator 含 DegatFX 32）",
+    "docs/modules/deep/TDepictionTemplate.json / TDepictionTemplate.md（Operators 32 个 DegatFX；Actions 的 Stress_n 键与 1,833 模板；Stress_3–5 23 个 / 6–10 14 个）",
+    "docs/modules/deep/TActionDescriptorLaunchEffetOnSousMobile.json / .md（Stress 链：SousMobile Fx_Stress_NN、parScale #94124、20 个 TSA 描述符）",
+    "docs/modules/deep/TSimultaneousAction.json / .md（#94126/#94127 两条 Stress 烟链、parScale #94124）",
+    "docs/modules/deep/TDepictionDescriptor.json / .md（DisabledOperators 全库词表；无 Stress/fumee）",
+    "docs/modules/deep/TUniteAuSolDescriptor.json / .md（UnitMovingType=9 海军 32 个；Factory=12 海军 65）",
+    "docs/modules/deep/TApparenceModelModuleDescriptor.json / .md（ApparenceModel→Depiction→carrier→template 链）",
+    "docs/modules/deep/TCosmeticTurretOperatorDesc.json / .md、TCosmeticChassisPortingDesc.json / .md（舰船也带 Turret；唯一船 ChassisPorting = Unit_Type_62_Shangai #20292；Operators 位置/共享方法参照）",
+    "docs/modules/deep/TCosmeticMovementSoundOperatorDesc.json / .md、TCosmeticSkeletalAnimationOperatorDesc.json（operator 对象的入边/共享分析范式）",
+    "docs/NDF_DATA_GRAMMAR.md §1/§5（TableString/UInt32/Float32、引用语义）；docs/UNIT_SCHEMA.md L458（TCosmeticDegatFXOperatorDesc 3 实例 / 4 属性）",
+    "archive/research/rd_mod-src/development/docs/DATA_MODEL.md §10 L271（“TCosmeticDegatFXOperatorDesc（3）：损伤冒烟”；骨骼名硬约束含 Stress_1/2）",
+    "archive/research/WGRD-Mod-Toolkit-src/Mod-SDK-Public/src/content/docs/parameters/effects.md、visuals.md（查过：仅粒子/材质文档，未提 DegatFX/FXBoxCount；mounts-loadouts.md 的 Cosmetic rotation 属炮塔）",
+    "archive/research/rd_mod-src/development/mod/model_sources/ztz99a_chi/source/units/Type_85_IIA_CHI.unit.wsd L660–717、_effect_bindings.card.wsd（车辆 Stress 用骨骼 fx_stress_01/02 + TActionCall FX_Binder_Degats_Bateaux/Degats；无 DegatFX operator 实例）",
+    "WarGame3.exe（D:\\Program Files\\Epic Games\\WargameRedDragon，只读）：RTTI / vtable 0x19D75D8(Desc) 0x19D75BC(runtime)；0xE0F750→0xE0D200 ctor→0xE0EC30 runtime[5]；字面量 0x19CC048='%1%2'、0x19CB460='parScale'；反射块 0x19D760C。",
+    "web_search 2026-12-22：关键词 \"TCosmeticDegatFXOperatorDesc\"、\"FXBoxCount\"、\"fumee_bateau\" wargame、Wargame Red Dragon damage smoke operator —— 无有效公开 schema/教程命中。",
+    "data/ndf/everything.ndfbin 只读全量重算（core/ndf.py + core/ndf_explore.Model）；%TEMP% 只读脚本 dfx1–dfx64。"
+  ],
+  "tests": [
+    {
+      "id": "DFX-T1",
+      "status": "not_run",
+      "what": "只改 Scale：在独立克隆的 Unit_Donghae 上，把模板 #55317.Operators[8] 的 #73917 克隆为 #newOp（Scale 10.0→1.0，其余不动），把 Operators[8] 指过去；把该舰打伤触发 Stress 烟。",
+      "result": "未运行（实验规格）。预期：烟团明显变小（若 Scale 就是 parScale 的尺度），烟点数量/位置分布/玩法数值不变。若观感完全不变 → Scale 可能未参与该分支或不是线性大小。"
+    },
+    {
+      "id": "DFX-T2",
+      "status": "not_run",
+      "what": "只改 FXBoxCount（键仍足够）：克隆 #73917 为 #newOp（FXBoxCount 10→2），Operators[8] 改指克隆体；模板 Actions 保留原 Stress_1..10 键不动。把 Donghae 打到最高 Stress。",
+      "result": "未运行（实验规格）。预期：最多只激活 2 个烟点（而不是 10），无崩溃/无缺键报错。若仍 10 个满烟 → FXBoxCount 的用途判断错误；若报错 → 键表必须同档。"
+    },
+    {
+      "id": "DFX-T3",
+      "status": "not_run",
+      "what": "FXBoxCount 超过已有键：克隆 #73894（2 箱）为 #newOp（FXBoxCount 2→5）接到 Unit_Combat_Boat 模板 #55306.Operators[10]；该模板 Actions 只有 Stress_1..2 两色键（缺 3..5）。触发高 Stress。",
+      "result": "未运行（实验规格）。预期：前 2 个 box 有烟，3..5 找不到 [Stress_n, fumee_bateau] 键 → 无烟或仅少量；观察是否报错/崩溃。用于确认键查找失败容错。"
+    },
+    {
+      "id": "DFX-T4",
+      "status": "not_run",
+      "what": "FXKey2Name 换色：克隆 #73917 为 #newOp，FXKey2Name 'fumee_bateau'→'fumee_noire'（该键在 32/32 模板也存在），其余字段不动，Operators[8] 指新对象；触发 Stress。",
+      "result": "未运行（实验规格）。预期：烟从浅色/轻烟变为黑烟（Medium 分支 #102848 / TSA #94127）；若完全无烟或颜色不变 → FXKey2Name 被消费的方式与读码推断不同。"
+    },
+    {
+      "id": "DFX-T5",
+      "status": "not_run",
+      "what": "把本类加到车辆：在 Unit_T34_85M 的模板 #53658.Operators 末尾 append 克隆 #73894 的 #newOp（FXBoxCount 2, Scale 1.0）；T-34 已有 [Stress_1..2, fumee_bateau|noire] 键（#59006–#59009）。其余不动。",
+      "result": "未运行（实验规格）。预期：T-34 除原有骨骼 Fx_Stress_01/02 外还出现 box 烟（重复/随机位置），证明 FXBox 机制不限于船；若完全没有额外效果 → 引擎对船型有门控或 box 需要船模板/资源。记录性能/崩溃。"
+    },
+    {
+      "id": "DFX-T6",
+      "status": "not_run",
+      "what": "前缀失配：克隆 #73917 为 #newOp，只把 FXKey1Name 由 'Stress_' 改 'StressQ_'（不改 Actions），Operators[8] 指新对象；触发 Stress。",
+      "result": "未运行（实验规格）。预期：Stress 烟不再出现（键全失配），其它效果照常、无崩溃 → 证明按 FXKey1Name+i 查 Actions 字符串键。若仍冒烟 → 查找另有路径。"
+    },
+    {
+      "id": "DFX-T7",
+      "status": "not_run",
+      "what": "阈值/数量观察（不改数据）：把 2/5/10 箱代表舰（Unit_Combat_Boat #20262、Unit_Chamsuri #20261、Unit_Donghae #20263）打到不同 Stress 档位，录屏数同时冒烟的烟点数，重复 3 次看位置是否随机，并记录 fumee_bateau 与 fumee_noire 的出现时点。",
+      "result": "未运行（实验规格）。预期：最高 Stress 激活数 == FXBoxCount；激活数随 Stress 上升（读到的公式为 clamp(stress)×N）；位置在 box 池中随机；观察两色烟各自何时出现，以反推 fumee_noire 的消费者。"
+    }
+  ],
+  "open_questions": [
+    "fumee_noire 的消费者：32/32 模板的 Actions 对每个 Stress_n 都同时有 fumee_bateau 与 fumee_noire（→TSA #94127→Medium #102848），但本类 FXKey2Name 只点名 fumee_bateau，runtime ctor 也为每 box 只建一对 [Stress_i, fumee_bateau]。另一色在什么条件下出现（别处触发，还是同一 box 的次级效果）未知。",
+    "runtime slot5 的输入与公式：静态看到 (float × clamp) × FXBoxCount → 目标激活数；该 float 是什么（HP 比例、压制/Stress 值、受伤等级）、调用频率、0–1 阈值与取整细节未验证。",
+    "Scale 的精确语义：runtime+0xC=Scale 被当 float 参数用于效果启动，同函数出现字面量 'parScale'；是否等于 TActionCall.NamedParams 的 parScale（#94124 默认 1）、是线性大小还是别的量纲，未测。",
+    "Scale 与 FXBoxCount 的绑定（2→1.0、5→5.0、10→10.0）是否只是设计者在 3 个样本里手选的三档？只有 3 个原版对象，不能推导公式。",
+    "FXBox 机制是否只对船生效（或是否必须船模板/船模型）。在车辆模板上 append 本类的 DFX-T5 未跑。",
+    "舰模板 Actions 的 SousMobile 仍是 'Fx_Stress_01'..'Fx_Stress_10'（骨骼挂点名）；它们与 FXBox 生成的烟是什么关系（box 只触发、骨骼还要存在？还是完全取代？）未知。尝试读 skeleton 时 mesh 解析给所有条目同一个 52685 (0xCDCD=无骨架)，没拿到可信的船骨骼清单。",
+    "FXBoxCount 超过/少于模板 Stress 键数时引擎的行为（找键失败是静默、部分无烟还是崩溃）未知（DFX-T3）。",
+    "没有原版样本用其他 FXKey1Name/FXKey2Name；自定义前缀或第二段（例如新加 [StressX_n, fumee_bateau] 键）能否工作未测（DFX-T6 只测了失配）。",
+    "为什么本类在 32/32 个模板都排 Operators 最后一位：只是习惯还是初始化顺序要求？未测。",
+    "Scale 不在旧 EXE 的类反射名表（只列 FXKey1Name/FXKey2Name/FXBoxCount），NDF 类属性表有 4 项（1111–1114）、runtime 代码也读 desc+0x18 float；是否有版本/布局差异未验证。",
+    "Factory=12 里没有本类的 4 类（固定导弹艇 6、驳船 4、飞机/直升机 23）是否本应没有受损冒烟，还是缺数据，未追。",
+    "EXE 的 TModernWarfareCadavreModuleDescriptor 反射块里有 'Stress_%1' 字面量（附近还有 StealStressGFXManager、FxDestructionStart 等），看起来是 cadavre 的另一条机制，但它与本类 box 键是否有共享命名约定未追。"
+  ],
+  "dossier_author": "deep-degatfxop",
+  "updated": "2026-12-22"
+}

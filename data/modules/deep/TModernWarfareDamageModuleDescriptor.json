@@ -1,0 +1,195 @@
+{
+  "class": "TModernWarfareDamageModuleDescriptor",
+  "title_zh": "现代战争伤害模块描述符（Damage；耐久·HUD 血量·行为标记）",
+  "status": "needs_user",
+  "confidence": "确定",
+  "summary": "每个战斗实体的 Damage 模块：MaxDamages 是真实 HP，MaxHPForHUD 是 HUD 血条格数，CommonDamageDescriptor 把四向装甲/掉血档位/压制/眩晕/士气打包；AutoOrientation、Transporter、IsTargetableAsBoat 是行为标记。",
+  "what_it_does": "它是 TUniteAuSolDescriptor.Modules[\"Damage\"]（以及少数 TUniteDescriptor 的 Damage 槽）经 TModuleSelector.Default 指向的最终模块：MaxDamages 是受到伤害时扣减的真实耐久(HP)，MaxHPForHUD 是 HUD 血条格数（社区手册说它只在舰船上与 MaxDamages 不同）。CommonDamageDescriptor 指向 TModernWarfareCommonDamageDescriptor，后者才装着前/侧/后/顶四向 TArmorDescriptor、物理与压制档位及效果、眩晕阈值、士气规则和压制容量，Damage 本体只是这些参数的宿主入口。AutoOrientation=True 时单位会朝它正在瞄准/攻击的目标自动转向、让正面装甲迎敌；全部 32 艘舰船都不写这一位。Transporter 与 Experience 两个固定 TableString 分别与同单位 Modules 的 \"Transporter\" / \"Experience\" 槽键完全对应（不是控制器名）；IsTargetableAsBoat 让单位可被反舰导弹当作舰船目标（22 艘舰 + 4 艘登陆艇，不是所有舰船）。全库 209 个对象全部有引用：2,204 个 TUniteAuSolDescriptor 经 205 个 selector 使用 205 个模块，另有 23 个 FOB 与 32 个反舰导弹 TUniteDescriptor 经 4 个 selector 使用余下 4 个模块，共 2,259 条 Modules→Damage 边（与 rd_mod DATA_MODEL 的 2,259 一致）。",
+  "how_to_use": "① 模板：地面/空中单位从当前单位克隆，或克隆 T-34 的 #34656（10 HP）：`clone-module tmodernwarfaredamagemoduledescriptor_34656 --id g_dmg`。先克隆，别直接改共享对象（#34656 服务 28 单位，#45216 服务 270 单位）。② 改 MaxDamages（真实 HP），通常同步 MaxHPForHUD（UInt32 血条格数，T-34 为 10/10；改 HP 10→20 时写 20）。③ 要改护甲/眩晕/压制/士气，克隆 CommonDamageDescriptor 链（#47511 → BlindageProperties #59365 → TArmorDescriptor…；以及 effects/morale），再把 g_dmg.CommonDamageDescriptor 指向新 Common；只改 HP 可以继续共享 Common。④ 回挂：`link <你的单位> DamageController g_dmg`（编辑器按 TModuleSelector.ControllerName=\"DamageController\" 匹配；NDF 的 Modules 槽键是 \"Damage\"）。209 个 Damage selector 全部共用 Selection → TModuleSelectorFilter #34410 → OR(ParamId11==1/2)，只换 Default，不要删 Selection。⑤ 保留 ControllerName=\"DamageController\"、Experience=\"Experience\"；只在单位确有 Transporter 槽时写 Transporter=\"Transporter\"；按需写 IsTargetableAsBoat=True。⑥ 跑 `python core\\unit_editor.py check` 校验。",
+  "key_fields": [
+    {
+      "name": "ControllerName",
+      "type": "TableString",
+      "meaning": "模块控制器名：引擎据此把该 descriptor 绑定到 DamageController 实现；必须与 TModuleSelector.ControllerName 同名。NDF 的 Modules 槽键是 \"Damage\"，并不是 \"DamageController\"。",
+      "typical": "209/209 = \"DamageController\"；209 个 Damage selector 的 ControllerName 也全部 = \"DamageController\"",
+      "edit_tip": "不要改。克隆后保持原值。editor 的 link 命令写 DamageController（unit_model.link 按 selector.ControllerName 匹配）；手改 NDF 时 Modules 的 map 键仍是 Damage。"
+    },
+    {
+      "name": "CommonDamageDescriptor",
+      "type": "ObjectReference",
+      "meaning": "指向 TModernWarfareCommonDamageDescriptor：四向装甲、物理/压制档位与效果、眩晕阈值、士气规则、压制容量的公共容器。它是本类唯一的下级对象引用。",
+      "typical": "209/209 有值 → 152 个 Common；T-34 #34656 → #47511；被最多 Damage 模块引用的是 #55621（8 个模块）；#47511 被 #34656 与 #34677 共 2 个模块、33 个单位引用。",
+      "edit_tip": "要改护甲/压制/士气就先 clone 目标 Common 及下游（BlindageProperties → TArmorDescriptor、effects、TestMoralRollRule）。普通单位不要用 FOB/导弹专用的 #58906/#111318（各缺 MaxSuppressionDamages 与 TestMoralRollRule）。"
+    },
+    {
+      "name": "MaxDamages",
+      "type": "Float32",
+      "meaning": "真实耐久（HP）。伤害、追加伤害等都扣它，归零死亡。社区手册的 'The unit's HP'；WGRD Toolkit 的 'Health'，也是卡面/数据库的 Strength/耐久数值来源。",
+      "typical": "209/209；1.0–300.0，22 个不同值：10.0×165（79%）、5.0×6、8.0×5、60.0×4、100.0×3、50.0×3，15/2/3/4/40/6/80 各 2，其余 1、30、120、150、175、180、200、250、300 各 1。T-34=10.0；AuSol 单位实际范围 2.0–300.0；300 仅 Udaloy II；1.0 仅反舰弹 #108789。非舰唯一 100 HP 是 Unit_Trabant01（#42120）。",
+      "edit_tip": "改血量就改它（浮点，常用 10/5/8/15…）。改完一般同步 MaxHPForHUD。先 clone 共享模块：#45216 服务 270 单位、#34656 服务 28 单位。1 点只用于反舰导弹，不要拿 #108789 当普通单位模板。"
+    },
+    {
+      "name": "MaxHPForHUD",
+      "type": "UInt32",
+      "meaning": "HUD 内画的血条格数（display health），不是第二套 HP，不参与扣血。社区手册：'The number of bars of HP to display in-game; this only differs from MaxDamages for ships'；WGRD Toolkit：'HUD health (MaxHPForHUD) — Display-health setting'。",
+      "typical": "209/209；1–100，17 个不同值：10×164、5×9、4×8、8×6、3×4、1×3、15/2/6/7 各 2，11、12、13、17、20、30、100 各 1。187/209 与 MaxDamages 相等；22 个不等 = 全部 20 个舰船模块（32 船）+ 2 个登陆艇模块（#43376/#43591，4 船）。T-34=10。",
+      "edit_tip": "UInt32；改 MaxDamages 时通常同步写成同值。舰船/登陆艇可按显示需要单独定（如 300→20、175→11、150→10、40→3 或 4）。没有固定换算：40→3 与 40→4、50→3 与 50→4、60→4 与 60→5、80→4 与 80→5 并存。只动它预计只影响血条显示（未实测，D2）。"
+    },
+    {
+      "name": "Experience",
+      "type": "TableString",
+      "meaning": "恒为 \"Experience\"，正好等于单位 Modules 的 Experience 槽键，而不是该槽的控制器名 \"ExperienceController\"。全库只有本类声明这个属性；2,259 个 Damage 宿主全部都有 Experience 槽（100% 重合）。推测它给 Damage 的伤害/击杀经验结算查 Experience 模块用。",
+      "typical": "209/209 = \"Experience\"；T-34 的 Experience 槽 selector #20865 → TModernWarfareExperienceModuleDescriptor #34416（ControllerName=ExperienceController，CanWinExperience=True、ExperienceGainBySecond=0.1、KillExperienceBonus=2.5）。",
+      "edit_tip": "原样保留 \"Experience\"；不要写成 \"ExperienceController\"，也不要删。改坏/去掉的后果没有实机数据（推测伤害 XP / 击杀 XP 找不到 Experience 模块）。"
+    },
+    {
+      "name": "AutoOrientation",
+      "type": "Bool",
+      "meaning": "单位是否自动把车体转向它正在瞄准/攻击的目标（让正面装甲朝向目标；地面单位正面通常装甲最好，所以是防御特性）。社区手册明确；不是单位级 TUniteAuSolDescriptor.ManageUnitOrientation。",
+      "typical": "185/209 = True；24 个未设置（缺省）：全部 20 个舰船模块（服务全部 32 个 UnitMovingType=9 舰）+ 4 个非 AuSol 模块（FOB/反舰弹）。2,172 个非舰 AuSol 单位全部 True；没有任何显式 False 样本。T-34=True。",
+      "edit_tip": "地面/空中单位保留 True，别在克隆后删掉；舰船本来就不写。要关掉可试改成 False（无样本、未实测，D-AO1）。别与单位级 ManageUnitOrientation（T-34 也为 True）混淆。"
+    },
+    {
+      "name": "Transporter",
+      "type": "TableString",
+      "meaning": "运输者标记：有值时恒为 \"Transporter\"，等于 Units.Modules 的槽键，而不是控制器名 \"TransporterController\"。33/209 有；覆盖 287 个单位，与‘该单位 Modules 里有 Transporter 槽’的 287 个单位完全同一集合（差集 0/0）。",
+      "typical": "33/209 = \"Transporter\"；287 单位 = 211 车辆 + 72 直升机 + 4 船；Factory 8/11/12 = 211/72/4；UnitMovingType 8/6/7/5/3/2/9 = 84/72/41/37/27/24/2。T-34 没有。",
+      "edit_tip": "只在单位本来有（或你正准备加）Modules[\"Transporter\"] 时保留/设置，值必须是 \"Transporter\"。普通坦克不要加。对没有 Transporter 模块的单位加这个字符串的后果未测（D-TRANS）。"
+    },
+    {
+      "name": "IsTargetableAsBoat",
+      "type": "Bool",
+      "meaning": "能否被当作‘舰船’类目标（如被反舰导弹 AShM 锁定）；对应 rd_mod 反汇编的 DA5B90 检查的 Damage.IsTargetableAsBoat。不是‘是不是船’的镜像：32 艘舰只有 22 艘为 True，4 艘两栖登陆艇反而为 True。",
+      "typical": "18/209 = True；26 个单位 = 22 艘 move 9 舰 + 4 艘登陆艇（Unit_Barge_OTAN/PACT、Unit_ProtoBatal_OTAN/PACT，move 7/8）。10 艘小艇没有这一位：Combat_Boat、Howitzer、Komar、LCM_8、PC_Chong_ju、Shantou、Shmel、Type_068_Yuqing、Type_62_Shangai、Zippo。T-34 没有。",
+      "edit_tip": "想被反舰弹当船打就设 True（参考那 4 艘登陆艇）；想排除就删/False（参考 10 艘小艇）。不要按 UnitMovingType=9 自动补；反舰资格还受 Flags/Position 等其他条件影响（见 WEAPON_TARGET_SYSTEM.md）。"
+    }
+  ],
+  "relations": {
+    "references": [
+      "TModernWarfareCommonDamageDescriptor（唯一对象引用，CommonDamageDescriptor）"
+    ],
+    "referenced_by": [
+      "TModuleSelector（209 个 selector 的 Default，严格 1:1）",
+      "TUniteAuSolDescriptor（Modules 槽 \"Damage\" → TModuleSelector → Default；2,204 条，205 个 selector/205 个模块）",
+      "TUniteDescriptor（FOB 建筑 23 条 + 反舰导弹 32 条 = 55 条，4 个 selector/4 个模块）"
+    ],
+    "in_t34": "Unit_T34_85M #19914 → Modules[12]{Damage} → TModuleSelector #21116（ControllerName=DamageController；Selection→#34410）→ Default → TModernWarfareDamageModuleDescriptor #34656 → CommonDamageDescriptor → TModernWarfareCommonDamageDescriptor #47511 → BlindageProperties #59365（前 #81262=7、侧 #81198=6、后 #81199=5、顶 #81199=5）。#34656 被 28 个单位共用（T-34 家族、AMX-13/AMX-10、Rooikat 等）；#47511 被 #34656 与 #34677（5 单位）共 2 个模块/33 单位引用。#34656 的取值：ControllerName=DamageController、MaxDamages=10.0、MaxHPForHUD=10、Experience=Experience、AutoOrientation=True、CommonDamageDescriptor=#47511；缺 Transporter、IsTargetableAsBoat。单位本身 ManageUnitOrientation=True、UnitMovingType=5、Factory=9。"
+  },
+  "pitfalls": [
+    "共享对象先克隆：#34656 被 28 单位、#47511 被 33 单位、最热的 #45216 被 270 单位使用；直接改会波及全库。",
+    "MaxDamages 才是真实 HP；MaxHPForHUD 只是 HUD 血条格数。只改 MaxHPForHUD 预计不改变‘要打多少伤害才死’（未实测，D2）。",
+    "MaxHPForHUD 与 MaxDamages 只在 22 个舰船/登陆艇模块上不同，而且不是统一倍率：40→3 与 40→4、50→3 与 50→4、60→4 与 60→5、80→4 与 80→5 并存。不要套 round(MaxDamages/15) 之类的公式。",
+    "AutoOrientation 不是单位级 ManageUnitOrientation：前者在 Damage 模块（185 个 True，舰船不写），后者在 TUniteAuSolDescriptor（步兵为 null）。T-34 两者都是 True 只是巧合。",
+    "wargame-data README 把 AutoOrientation 说成 Ctrl+Drag 可调朝向；同一仓库 notebook 与 Internal Values Manual 的‘自动转向其正在攻击的目标’更可信，且与数据吻合（32 艘舰全缺；Zippo 与 6 艘舰共享模块 #43405）。",
+    "Transporter 不是 Bool，是字符串；值是 \"Transporter\"，不是 \"TransporterController\"。它与单位是否有 Transporter 槽 100% 对应（33 模块/287 单位）。",
+    "Experience 不是 ControllerName：值是 \"Experience\"，不是 \"ExperienceController\"；全库只有本类声明该属性，全部 2,259 个宿主都有 Experience 槽。",
+    "IsTargetableAsBoat 不是‘舰船=是’：32 艘舰中 10 艘小艇没有，4 艘两栖登陆艇反而有。反舰锁定还受 Flags/Position 等条件约束，单改这一个 Bool 不保证必然可被锁定。",
+    "别把 #47204/#108789/#109238/#109370 当遗留物：它们分别服务 23 个 FOB 建筑与 32 个反舰导弹 TUniteDescriptor，是唯一 4 个不在 TUniteAuSolDescriptor 集合里的模块。",
+    "别用 #58906/#111318 给普通单位做模板：它们被 FOB/导弹使用，且缺 MaxSuppressionDamages 与 TestMoralRollRule（9 个属性而非 11 个）。",
+    "209 个 Damage selector 全部共用 Selection → TModuleSelectorFilter #34410 → OR(ParamId11==1, ParamId11==2)；克隆/重接时保留 selector.Selection，只改 Default。",
+    "核心 5 字段（ControllerName/CommonDamageDescriptor/MaxDamages/MaxHPForHUD/Experience）在 209 个对象里 100% 填充；删除它们会怎样没有任何数据样本。Unset 的 fallback 依字段而定，不能假设为 0（values-and-ownership.md）。",
+    "没有显式 False/空串/0 的样本：AutoOrientation、Transporter、IsTargetableAsBoat 的‘没有’都是缺省，不是写 False/\"\"。",
+    "Trabant01（#42120）的 MaxDamages=MaxHPForHUD=100，是非舰唯一的 100 HP 异类；Udaloy II 的 300 全库最高。不是数据错误。",
+    "T-34 selector 的 Selection 不是空的；#21116 的 Selection=[TModuleSelectorFilter #34410]。只看 T-34 的 Modules[\"Damage\"] 还看不到这层筛选，改 selector 时别丢。"
+  ],
+  "evidence": [
+    "数据计数：everything.ndfbin 中 TModernWarfareDamageModuleDescriptor=209（schema_reference.objects=209）。8 个声明属性填充：ControllerName/CommonDamageDescriptor/MaxDamages/MaxHPForHUD/Experience 各 209，AutoOrientation 185，Transporter 33，IsTargetableAsBoat 18；无 T_UNSET，没有其他缺失属性。类型：MaxDamages Float32、MaxHPForHUD UInt32、AutoOrientation/IsTargetableAsBoat Bool、ControllerName/Experience/Transporter TableString、CommonDamageDescriptor ObjectReference。",
+    "入边：全库 126,019 个对象反查，指向本类的引用恰 209 条，全部来自 TModuleSelector.Default，1 模块 1 selector 严格双射。209 个 selector 的 ControllerName 全 = DamageController；209 个模块的 ControllerName 也全 = DamageController。",
+    "使用面：2,204 个 TUniteAuSolDescriptor 的 Modules[\"Damage\"] 经 205 个 selector → 205 个模块（2,204 条）；另 4 个 selector 被 55 个 TUniteDescriptor 引用 → 4 个模块（23 个 FOB + 30/1/1 个反舰导弹）。全库 2,641 个 TUniteDescriptor 中 55 个有 Damage 槽；总 Modules[\"Damage\"] 边 = 2,204+55 = 2,259，与 rd_mod DATA_MODEL.md 记的 2,259 一致。",
+    "209 个 Damage selector 全部共用同一 Selection 过滤器：[TModuleSelectorFilter #34410] → Condition #47305 TModuleSelectorCondition_OR（A=#47302 ParamId11==1，B=#47303 ParamId11==2）。#34410 在全库被 3,741 个 TModuleSelector 共用，不是 Damage 专有。",
+    "MaxDamages 分布（209）：10.0×165、5.0×6、8.0×5、60.0×4、100.0×3、50.0×3、15/2/3/4/40/6/80 各 2，1/30/120/150/175/180/200/250/300 各 1。AuSol 实际用到的范围 2.0–300.0。1.0 仅 #108789（反舰弹）；300 仅 #43683（Udaloy II）；非舰唯一 100.0 是 #42120（Unit_Trabant01）。",
+    "MaxHPForHUD 分布：10×164、5×9、4×8、8×6、3×4、1×3、15/2/6/7 各 2，11/12/13/17/20/30/100 各 1。187/209 与 MaxDamages 相等；不等的 22 个 = 20 个舰船模块（32 个 move 9 单位，即全部舰船）+ 2 个登陆艇模块 #43376/#43591（4 单位：Unit_Barge_OTAN/PACT、Unit_ProtoBatal_OTAN/PACT，move 7/8）。不等例：150→10、175→11、180→12、200→13、250→17、300→20、100→7、80→4/5、60→4/5、50→3/4、40→3/4、10→1。40→3(#43405) 与 40→4(#43479)、50→3(#43545) 与 50→4(#43611)、60→4(#43487) 与 60→5(#43625)、80→4(#43524) 与 80→5(#43427) 并存，排除固定线性换算。",
+    "AutoOrientation：185/209=True；24 个未写 = 20 个舰船模块（服务全部 32 个 move 9 单位）+ 4 个非 AuSol 模块。2,172 个非舰 AuSol 单位全部为 True；无任何显式 False。T-34 #34656=True。",
+    "Transporter：33/209 值为 \"Transporter\"；这 33 个模块覆盖的 287 个单位与‘Modules 中有 Transporter 槽’的 287 个单位完全同一集合（差集 0/0）。Factory 8/11/12 = 211/72/4；MoveType 8/6/7/5/3/2/9 = 84/72/41/37/27/24/2。Transporter 槽 selector 的 ControllerName 是 \"TransporterController\"，而字段值是 \"Transporter\"。",
+    "Experience：209/209=\"Experience\"；所有 2,259 个 Damage 宿主（0 缺失）的 Modules 里都有 Experience 槽。T-34 Experience 槽 selector #20865 → TModernWarfareExperienceModuleDescriptor #34416（ControllerName=ExperienceController、CanWinExperience=True、ExperienceGainBySecond=0.1、KillExperienceBonus=2.5）。",
+    "IsTargetableAsBoat：18/209=True，其余缺省；覆盖 26 单位 = 22 艘 move 9 舰 + 4 艘登陆艇。没设这一位的 10 艘舰：Combat_Boat、Howitzer、Komar、LCM_8、PC_Chong_ju、Shantou、Shmel、Type_068_Yuqing、Type_62_Shangai、Zippo。",
+    "T-34 链：#19914 Unit_T34_85M → Modules[12]{Damage} → TModuleSelector #21116（ControllerName=DamageController；Selection=#34410；Default=#34656）→ #34656（MaxDamages 10.0、MaxHPForHUD 10、AutoOrientation True、Experience \"Experience\"、Common #47511）→ #47511（Blindage #59365；四向 #81262(7)/#81198(6)/#81199(5)/#81199(5)；MaxSuppressionDamages 800；StunDamagesToGetStunned 300；Physical effects #59021–#59023；Suppress effects #59016–#59019；TestMoralRollRule #59024）。",
+    "#34656 的 28 个单位：AMX13_FL12_NL、AMX13_FL15_NL、AMX_10_P_HOT、AMX_10_P_Milan、AMX_10_RC、AMX_13_90、AMX_13_Harpon、AMX_PRAT_NL、AMX_PRVR_NL、Ikv_105、Ikv_91、Jaguar_2、Kanonjagdpanzer、M113A1_MRV_ANZ、M41_DK、M8_Buford、Rooikat_105_SA、Rooikat_76_SA、Rooikat_CMD_SA、Rooikat_ZA_35_SA、Rooikat_ZA_HVM_SA、Sturmi、T34B、T34_85M、T34_85M1、T_34_NK、T_34_URSS、Type_63_II_CHI（均带 Unit_ 前缀）。#47511 还被 #34677（5 单位：AMX13_VTT、AMX_10_P、AMX_PRI_NL、BMP1D、BTR90_URSS）引用 → 2 模块/33 单位。",
+    "共享热点（按 2,204 AuSol 单位）：#45216 270、#34567 172、#34904 159、#34441 155、#34421 90、#34543 85、#34848 79、#43746 76、#35351 68、#35043 64、#43700 60、#34969 59、#34656 28。205 个在用模块中 91 个只服务 1 单位、125 个 ≤2 单位。Common 侧：209 条引用 → 152 个对象，全部都有入边；被最多模块引用的是 #55621（8 个）；按单位 #47434 372、#56854 273、#47463 241、#55621 226。",
+    "4 个非 AuSol 模块：#47204（30.0/30）→ Common #58906 → selector #34309，被 23 个 Building_FOB_* TUniteDescriptor 用；#108789（1.0/1）→ #111318 → selector #103421，被 30 个反舰导弹 TUniteDescriptor 用；#109238（3.0/3）→ #111318 → #105498，被 Missile_S35_Sol 用；#109370（2.0/2）→ #111318 → #106182，被 Missile_P120_Malakhit 用。4 个模块合计 55 个 TUniteDescriptor 宿主。",
+    "两个旧称‘未用’的 Common #58906/#111318 实际被上述 4 个模块引用；它们都比普通 Common 少 MaxSuppressionDamages 与 TestMoralRollRule（各只有 9 个属性而非 11 个）。",
+    "旧浅层 02-defense.md 的‘205 在用 / 4 个未用伤害模块 / 2 个未用 Common’只是从 2,204 个 TUniteAuSolDescriptor 可达的统计口径；把 TUniteDescriptor 算进来后 209/209 个伤害模块与 152/152 个 Common 都在用。本档案保留‘205/209 的可用单位口径’说法，但‘遗留对象’结论应作废。",
+    "社区手册 Wargame Internal Values Manual：MaxDamages='The unit's HP'；MaxHPForHUD='The number of bars of HP to display in-game; this only differs from MaxDamages for ships'；AutoOrientation='automatically rotates itself to face forward against any units that it is targeting. For ground units the unit's best armor is in front, so AutoOrientation is a defensive trait thereof'；Transporter='Whether or not this unit is a transporter unit. Set to null if it is not, and \"Transporter\" if it is'；Experience='Always set to Experience'；IsTargetableAsBoat='Whether or not the unit is targetable as a ship (e.g. by AShMs)'。",
+    "WGRD Toolkit units.md：Health (MaxDamages)=Physical damage capacity；HUD health (MaxHPForHUD)=Display-health setting；Boat target (IsTargetableAsBoat)=Boat-target treatment in damage rules；damageXP=targetXPValue×acceptedDamage/targetHealth，killXP=targetXPValue×KillExperienceBonus；压制容量与掉血/压制档都挂在 CommonDamageDescriptor。",
+    "rd_mod：WEAPON_TARGET_SYSTEM.md 记录 DA5B90 检查 Damage.IsTargetableAsBoat（并强调‘两栖车辆移动能力与反舰弹资格不能画等号’）；同文记 #108789 是反舰弹默认 Damage（1/1）、Common #111318 指向四向 #81311（BaseBlindage=4）。DATA_MODEL.md 记 Damage 槽 2,259 个，伤害流程＝Arme×装甲矩阵后扣 HP。tools/editor/model.py:530 改 HP 时只对 UnitMovingType!=9 同步 MaxHPForHUD——工具作者也在用‘舰船例外’。",
+    "AutoOrientation 口径冲突：wargame-data README 写“Whether or not the unit can be oriented using Ctrl+Drag”；同仓库 notebooks/01 写“Whether or not a unit turns to face the target it is firing at (front armor is best armor). Exceptions are mostly boats, and the Zippo flame tank?”。后者与本数据一致（32 艘船全缺；Zippo 与 6 艘船共享 #43405）。README 的 Ctrl+Drag 更像单位级 ManageUnitOrientation（Internal Manual：null for infantry, True otherwise；可被给朝向命令）。",
+    "Eugen 官方 Damage 页只讲四向装甲和暴击（正面难打穿，绕侧/后；暴击列表），没有 HP/HUD/AutoOrientation 的公式；本档案的字段语义主要来自 Wargame Internal Values Manual + Toolkit + 数据反查。"
+  ],
+  "sources": [
+    "docs/modules/DEEP_PLAN.md §2",
+    "data/reports/schema_reference.json › TModernWarfareDamageModuleDescriptor（第 9917 行起）",
+    "docs/modules/02-defense.md › TModernWarfareDamageModuleDescriptor（55–61、238、247、275）",
+    "docs/UNIT_SCHEMA.md › TModernWarfareDamageModuleDescriptor（205–211）",
+    "docs/UNIT_AUTHORING_GUIDE.md › §3.5 伤害与护甲（316–339）、§4.4 link 示例（452–474）",
+    "docs/NDF_DATA_GRAMMAR.md",
+    "archive/research/WGRD-Mod-Toolkit-src/Mod-SDK-Public/src/content/docs/parameters/units.md（Health and armor / Experience / Suppression / damage awards）",
+    "archive/research/WGRD-Mod-Toolkit-src/Mod-SDK-Public/src/content/docs/parameters/values-and-ownership.md（Unset 与 0/False 不同）",
+    "archive/research/rd_mod-src/development/docs/WEAPON_TARGET_SYSTEM.md（Damage.IsTargetableAsBoat / #108789 / ParamId11）",
+    "archive/research/rd_mod-src/development/docs/DATA_MODEL.md §5 伤害模型（Damage 2,259）",
+    "archive/research/rd_mod-src/development/tools/editor/model.py:530（非舰同步 MaxHPForHUD）",
+    "archive/shelved/docs/FIELD_GLOSSARY.md（343–363；旧标签：经验控制器 / 运输控制器 / 可被当作舰船锁定）",
+    "https://github.com/ResidentMario/wargame/blob/master/Wargame_Internal_Values_Manual.tex（Wargame Internal Values Manual，TModernWarfareDamageModuleDescriptor 节）",
+    "https://github.com/ResidentMario/wargame-data（README + notebooks/01 basic-data-exploration.ipynb；AutoOrientation）",
+    "http://www.wargame-rd.com/en/rd-gameplay-damage.html（Eugen 官方 Damage 页）",
+    "http://c.tieba.baidu.com/p/5304514963（中文修改教程：602 MaxDamages 最大耐久 / 603 MaxHPForHUD 最大耐久显示）",
+    "https://docs.google.com/document/d/1l2vut_I3q-TI-VGy777rl_Fw9RP6Ook9hjOF8qIyZXM/mobilebasic（Modding guide: MaxDamages decides the HP）",
+    "https://sgo48.vn/donghae-1664297873（社区数据库页：Donghae Strength=100，等于 MaxDamages=100 而非 MaxHPForHUD=7）",
+    "web_search / grep 关键词：\"MaxDamages\" \"MaxHPForHUD\" \"AutoOrientation\" \"CommonDamageDescriptor\" \"IsTargetableAsBoat\" \"TModernWarfareDamageModuleDescriptor\" \"MaxDamages\" \"Wargame\"；未找到官方对 AutoOrientation/Experience 的代码级说明"
+  ],
+  "tests": [
+    {
+      "id": "D1",
+      "status": "not_run",
+      "what": "复制 Unit_T34_85M，clone #34656 为 g_dmg，MaxDamages 10→20、MaxHPForHUD 10→20，link 回原 selector。用同一武器/同一距离打同一辆克隆 T-34，比较致死所需命中数/伤害；并看军械库耐久是否显示 20。",
+      "result": "not_run；待 lead 统一测试通道（子 Agent 不启动游戏）。预期：真实耐久约翻倍，卡面 Strength/HP 显示 20。"
+    },
+    {
+      "id": "D2",
+      "status": "not_run",
+      "what": "复制 Unit_T34_85M，clone #34656 后只把 MaxHPForHUD 10→4（MaxDamages 保持 10）；看军械库/战斗 HUD 血条与卡面 Strength/HP 哪个变、受击致死所需伤害是否不变。再在 Udaloy II（300/20）上把 MaxHPForHUD 20→30 做舰船对照。",
+      "result": "not_run。预期：只有 HUD/血条显示改、真实耐久不变；舰船卡面 Strength 仍 = MaxDamages。"
+    },
+    {
+      "id": "D-AO1",
+      "status": "not_run",
+      "what": "clone Unit_T34_85M 的 #34656 为 g_dmg，把 AutoOrientation 改成 False（或删除该属性），接回原 selector；让 T-34 从侧/后遭攻击后反击，观察车体是否仍自动把正面转向其瞄准/攻击的目标。原版 #34656 为 True 作对照。",
+      "result": "not_run。预期：False/缺省 时不再自动面向目标，会暴露侧后装甲。"
+    },
+    {
+      "id": "D-BOAT",
+      "status": "not_run",
+      "what": "clone 一艘没有 IsTargetableAsBoat 的小艇 Damage 模块（如 #43545 Osa 或 #43405 的 Zippo/Combat_Boat 共享模块），设为 True 后看反舰导弹能否锁定/命中它；反向：clone Perry #43534 或 Udaloy II #43683 的模块设 False，看反舰导弹是否不再选它为目标（需保留 Flags/Position 等其他资格）。",
+      "result": "not_run。预期：True 才进入 AShM 的‘船’目标类；但还受其它资格检查。"
+    },
+    {
+      "id": "D-TRANS",
+      "status": "not_run",
+      "what": "正向：clone 一个非运输车的 Damage 模块，加字段 Transporter=\"Transporter\"（不改单位 Modules），看是否报错/出现异常装载行为。反向：clone 一辆真运输车（如 Unit_BMP1）的 Damage 模块并删掉 Transporter，接回后测试上下车与运输车被击毁时对乘员的 WreckUnload* 额外伤害是否变化。",
+      "result": "not_run。预期：它只是 Transport 槽的查找键；缺槽/多字段可能无效果或导致找不到模块（未验证）。"
+    },
+    {
+      "id": "D-XP",
+      "status": "not_run",
+      "what": "clone #34656，把 Experience 改成 \"ExperienceController\"/空串或删掉，接回；用同一武器对敌人造成伤害/击杀，观察伤害 XP 与击杀 XP 是否仍按 Toolkit 公式增长（damageXP=targetXPValue×acceptedDamage/targetHealth；killXP=targetXPValue×KillExperienceBonus），并记录是否报错。",
+      "result": "not_run。预期：错误值会让 Damage 找不到 Experience 槽，伤害/击杀经验结算失效。"
+    },
+    {
+      "id": "D-CORE",
+      "status": "not_run",
+      "what": "（隔离副本，高危）clone #34656，逐项删除 CommonDamageDescriptor、MaxDamages、MaxHPForHUD、ControllerName 各做一次，加载/进入战斗观察崩溃、加载错误、0 血、无甲或默认值。",
+      "result": "not_run。没有任何现存对象缺这些字段，无法从数据推断 fallback；不可在正式存档试。"
+    }
+  ],
+  "open_questions": [
+    "AutoOrientation 未实机验证：转向触发时机（只在开火/瞄准时？）、转速限制、直升机/飞机是否同样生效、显式 False 是否与缺省等价。",
+    "MaxHPForHUD 只是社区手册与工具文档称为 HUD 血条格数；未经本库实机，且它是否在 AI/伤害阈值/其他 UI 中也读取、格数到像素的映射关系未知。",
+    "核心 5 字段缺失、0 值或空引用时引擎会怎样（崩溃 / 默认 0 / 无护甲 / 无敌）没有数据样本；Unset 的 fallback 依字段而定，不能假设 0。",
+    "Experience/Transporter 两个 TableString 与 Modules 槽键 100% 重合，极像槽键；但引擎是否真的用它们查找 Experience/Transporter 模块、具体调用点（伤害经验、被毁时 WreckUnload*）未在代码层证实，只是强推测。",
+    "IsTargetableAsBoat 的完整资格链还受 Flags/Position/Scanner 等影响；为什么 10 艘小艇没这一位而 4 艘登陆艇有，没有官方说明。",
+    "所有 209 个 Damage selector 共用 #34410 的 OR(ParamId11==1/2) 过滤；ParamId11 具体是什么阶段/模式仍未解（WEAPON_TARGET_SYSTEM.md 也未定）。",
+    "FOB/导弹用的 #58906/#111318 缺 MaxSuppressionDamages 与 TestMoralRollRule 时引擎如何容错未验证（它们确实在游戏数据中被使用）。",
+    "为何全库没有一个 AutoOrientation=False 样本；且所有 2,172 个非舰 AuSol 单位（含步兵）都是 True，而 wargame-data README 说‘non-infantry’——以数据为准还是社区文本有误未定。"
+  ],
+  "dossier_author": "deep-damagemodule",
+  "updated": "2026-12-21"
+}

@@ -1,0 +1,174 @@
+{
+  "class": "TActionCall",
+  "title_zh": "动作调用表",
+  "status": "needs_user",
+  "confidence": "确定",
+  "summary": "一次可执行的动作调用：Action（TRAN 动作/效果库项）+ NamedParams（具名实参，常量或 TPinnableValue 局部变量）+ 可选 LocalVariables / MaxDuration。它是 TDepictionTemplate.Actions 动作树里真正干活的那片叶子。",
+  "what_it_does": "TActionCall 是 Eugen::Sequencing 动作描述符里的叶子节点（RTTI: TActionCall@Sequencing@Eugen），外观动作图由 TDepictionTemplate.Actions → TCompositeHappening → TSequencingActionHappening / TFiringHappening / TBombHappening / TSimultaneousAction 一路挂到它：它用 Action 指向一个 TRAN 动作/效果库项，并给这次调用配一份具名实参表 NamedParams。引擎按 Action 调用对应动作，把 NamedParams 的值（TPinnableValue 局部变量、常量或内建表达式）求值后传入。数据上 329 个实例全部有 Action、319 个有 NamedParams（共 2,766 对参数），84 个不同 Action 不只覆盖开火/弹道/烟/火/材质/残骸，还含 21 个主菜单场景调用（Typeface3D、Zoom、LayerArray_Labels 等，经 TMimeticWorldDescriptor #113619 的 TImpactHappening 链），所以它是 GFX 层通用的一次「带参动作调用」，不只是武器特效。它自己不发声，声音在兄弟 TSoundHappening 上。",
+  "how_to_use": "1) 定位：Unit_T34_85M #19914 → Modules['ApparenceModel'] #28611 → Depiction #41578 → TDepictionTemplate #53658 → Actions['weapon_effet_tag1','tir','1'] → TCompositeHappening #59858 → SubHappenings[0] TSequencingActionHappening #81182 → ActionDescriptor #94119 → EffetToLaunch 就是本类 #102835；tag2 是 #59859 → #81760 → #94674 → #103352；tag3 是 #59002 → TFiringHappening #81184 → #94121 → #102842。当前 data/editor/project.json 已导入 T-34 的 9 个 TActionCall（module id: tactioncall_102835/103352/102842/81186/94125/81188/102847/102848/102863），可直接 show。\n2) 只改数值参数：先 `clone-module tactioncall_102835 --id <新id>`；再克隆要改的值对象（比如 parPower 直接指共享 TConstantFloat #103460=2.0），把克隆的 NamedParams 里该键改成 @新常量；最后让克隆的 #94119（也须克隆）的 EffetToLaunch 指新调用。unit_editor 的 set 支持 `tran:...`、`@模块id`、`json:{...}`；MapList 的 NamedParams 不是逐键 set 的，需整表写回（{\"$map\":[[key, value],...]}，值引用写 @id）或改 project.json。\n3) 改变量初值：T-34 主链的 9 个变量在 #94119.LocalVariables（#102817 parShotOnGround(bool)、#102818 parDestination(float3)、#102819 parTravelDuration(float)、#102820 parShotCount(float)、#102833 parWaitBetweenShot(float)、#102822 parInitialShotDelay(float)、#102823 parImpactOnGround(bool)、#102834 parInitialSpeed(float)、#102825 parTerrain(int)），不在 #102835 上；克隆 #94119 连同 9 个 TPinnableValue，改克隆变量的 InitialValue，再把克隆 #102835 的 NamedParams 指向新变量。不要就地改共享变量（#102834 全库 223 条入引用、#102820 290 条）。\n4) 新增/换动作：从参数签名相同的现有调用克隆——13 参数开火用 #102835 或 #104752(FX_Tir_ObusAP)，3 参数爆炸烟用 #102856(FX_Prod_Batiment_Base_Smoke_33_Call，自带 3 变量)，12 参数 TBomb 链用 #94641(MultiRenderTypeMaterialPack_Damage，自带 8 变量)，自带 5 变量的场景调用用 #113662；把 Action 改成真实存在的 TRAN 名（本库 84 个，或 gfx 里其它合法项），键按目标动作的参数签名保留/对齐。挂接只有 4 个口：TActionDescriptorLaunchEffetOnSousMobile.EffetToLaunch（457 条/236 个对象）、TSequencingActionHappening.ActionDescriptor（57）、TBombHappening.ActionDescriptor（34）、TSimultaneousAction.Actions（2）。\n5) 什么时候给它自己的 LocalVariables：只有 TActionCall 直接当 happening 的 ActionDescriptor、外层没有 TActionDescriptorLaunchEffetOnSousMobile 可托管变量时才填（90/329）；例如 #81186 自带 #94124 parScale、#94641 自带 8 个、#113662 自带 5 个。T-34 #102835 没有 LocalVariables，不要重复声明；若把它搬到无 LocalVariables 的父级下，必须补声明。\n6) 防共享：T-34 的模板 Actions 大多数被上百到上千模板共用（#59858 73 个、#59859 70 个、#59002 219 个、#59046 776 个），#102835 可被 3 个描述符、136 个模板到达，#103352 也是 136 个模板。只改克隆副本并逐层接回：unit/Apparence (#28611) → carrier #41578 → template #53658 → composite #59858/#59859 → sequencing #81182/#81760 → descriptor #94119/#94674 → TActionCall；值对象、9 个 TPinnableValue、上级模板全要克隆。只改 TActionCall 指针到另一份而不同步父级，会改到供体单位。",
+  "key_fields": [
+    {
+      "name": "Action",
+      "type": "TransTableReference",
+      "meaning": "要调用的动作/效果库项（TRAN 表项），不是数值枚举；引擎按这个名字解析 GFX 动作/效果定义并执行。.wsd 导出里写作 `$/GFX/Everything/<名字>`（如 `$/GFX/Everything/FX_Tir_ObusAP`），本库二进制 n.trans 里是裸名，如 102835 的 TRAN 下标 166 = FX_Dest01_Batiment_Base_33_100_Call。它是本类的核心：没有 Action 的 TActionCall 不成立。",
+      "typical": "329/329 必填；84 个不同名字、60 个只用 1 次。高频：SFX_Tir_CanonAP_3_Instant_02_LR 57、FX_Prod_Batiment_Base_Smoke_100_Call 40、FX_Dest01_Batiment_Base_33_100_Call 30、FX_Prod_Batiment_Base_Gyro_Call 28、FX_Dest01_Batiment_Base_00_100_Call 23、FX_Dest01_Batiment_Base_66_100_Call 11、FX_Tir_ObusHE 11、SFX_Tir_CanonAP_3_Instant_04_LR 10、FX_Prod_Batiment_Base_Smoke_33_Call 9、FX_Capture_Batiment_Base_Gyro_Call 7。T-34：#102835=FX_Dest01_Batiment_Base_33_100_Call、#103352=FX_Prod_Batiment_Base_Gyro_Call、#102842=FX_Dest01_Batiment_Base_66_100_Call、#81186=MultiRenderTypeMaterialPack_CampWithDistAttenuation、#94125=Value、#81188=LevelBuildStateGeoDatabaseProxy、#102856=FX_Prod_Batiment_Base_Smoke_33_Call、#111217=FX_Tir_ObusHE。",
+      "edit_tip": "改效果库就改它，但必须选已知存在的 TRAN（本库这 84 个是安全池；如 FX_Tir_ObusAP 见 #104752 等 13 个调用）。换 Action 时同步检查 NamedParams 的参数签名是否对得上——不同 Action 的键集合/类型不同（见 NamedParams）。Action 名不等于语义：T-34 主炮 #102835 与并列主炮相似链 #103352 分别叫「建筑摧毁 / 建筑生产 Gyro」，却被 136 个模板共用，是同一批共享开火调用；不要凭名字改回「更像开火」的名字。写不存在的 TRAN 预期该调用静默无效或报错（未实测）。还有 21 个 Action 是 TMimeticWorldDescriptor 场景链的 Typeface3D_*/Zoom*/Scene_3D_Principale/LayerArray_Labels/WorldImpact_*，不是武器特效，别混用。"
+    },
+    {
+      "name": "NamedParams",
+      "type": "MapList",
+      "meaning": "本次调用的具名实参表：键是目标 Action 所需的参数名（TableString），值是值源对象指针。值源共 5 种：TPinnableValue（绑定到局部变量，运行时取值）、TConstantFloat / TConstantBool / TConstantInteger（常量）、TIntrinsicCall_2Param（运行时内建表达式，如 BinopCall\"*\"）。引擎调用 Action 前把值求出来传参。键与绑定变量的 _ShortDatabaseName 不是同一概念，可以不同名。",
+      "typical": "319/329 有（10 个无参数 Action 缺省）；共 2,766 对、31 个不同键。每条长度：13→154、12→34、5→27、3→27、2→63、1→14、0→10。高频键：parPower 230、parTerrain 214、parShotCount 201、parWaitBetweenShot 201、parShotOnGround 193、parInitialSpeed 189、parDestination 188、parTirPhysic 188、parTirTendu 188、parFluidFriction 188、parFlyDuration 188、parImpactOnGround 188、parInitialShotDelay 154、parPaleLength 57、parPaleCount 57、parRadius 41、parPosition/parDirection 各 21、parHeight/parDensity 各 20、parVehicleWidth/parVehicleLength 各 4、parScaleFactor/parScale 各 2，其余 7 个键各 1（含 Par_Fumigene_Color/Alpha/KillSprayParticles）。值源：TPinnableValue 1,875（67.8%）、TConstantFloat 389、TConstantBool 376、TConstantInteger 117、TIntrinsicCall_2Param 9。T-34 #102835 共 13 项：parPower→#103460(2.0)、parShotOnGround→#102817、parDestination→#102818、parTirPhysic→#103335(True)、parTirTendu→#103335、parFluidFriction→#103336(0.01)、parInitialSpeed→#102834、parFlyDuration→#102819、parShotCount→#102820、parWaitBetweenShot→#102833、parInitialShotDelay→#102822、parImpactOnGround→#102823、parTerrain→#102825。",
+      "edit_tip": "键名的对应关系是「NamedParams 的键 = Action 的形参名」；值可以指向任意 TPinnableValue（变量名不要求相同）。数据里 5 组键≠变量名共 309 次：parFlyDuration→parTravelDuration(188)、parHeight→Height(20)、parDensity→Density(20)、parRadius→Radius(11)、parScaleFactor→parScale(2)——不要“顺手改名”，也不要以为改 TPinnableValue 的 _ShortDatabaseName 能改参数绑定。键是 MapList（有序键值对表），全库无重复键；整表复制时保留键与顺序。缺键/多键/键类型不符的后果未实测（预期该参数取默认或调用失败）。改常量前先克隆共享值：#103460(2.0) 全库 74 次引用、#103335(True) 297 次、#103336(0.01) 155 次、#180(1.0) 20 次；T-34 的 parTirPhysic 与 parTirTendu 共用同一个 #103335，parShotCount 的变量与 parWaitBetweenShot 的变量初值共用 #180。"
+    },
+    {
+      "name": "LocalVariables",
+      "type": "List",
+      "meaning": "本 TActionCall 自己声明的局部变量表（元素为 TPinnableValue 对象指针），供自己的 NamedParams 通过 TPinnableValue 绑定取值。典型用于 TActionCall 直接作为 TSequencingActionHappening/TBombHappening/TSimultaneousAction 的 ActionDescriptor 时——外层没有 TActionDescriptorLaunchEffetOnSousMobile 帮它托管变量。",
+      "typical": "90/329 有；共 482 条引用、55 个不同 TPinnableValue；长度分布 8→34、5→26、3→21、2→8、1→1。高度共享的有：#103332 parShotCount 37 个调用用、#102817/#102818/#102819/#102823/#102825 各 34、#102841 parWaitBetweenShot 31、#106673 parInitialSpeed 21、#113703..#113707 各 21。T-34 主链 #102835 没有（9 个变量在 #94119.LocalVariables）；#81186 有 1 个 #94124 parScale，#94641 有 8 个，#113662 有 5 个，#18566 有 3 个。",
+      "edit_tip": "克隆 TActionCall 时若沿用它原来父描述符的变量，就保持本字段缺省，不要另加一份同名变量。若把调用搬出描述符，或新调用需要自有变量，则克隆 TPinnableValue（改 _ShortDatabaseName/ExpectedType/InitialValue）并写入这里，同时 NamedParams 的对应值改指 @新变量。不要把 55 个共享变量就地改（如 #103332 被 37 个调用引用）。注意作用域可跨层：1875 次 TPinnableValue 绑定中 473 次来自自己的 LocalVariables、1396 次来自直接父描述符、6 次来自祖父（TSimultaneousAction 的 LocalVariables 或再上一层描述符），不能只看一层。"
+    },
+    {
+      "name": "MaxDuration",
+      "type": "Float32",
+      "meaning": "该次动作调用的最大持续时间（按字段名/同类字段推测为秒；引擎实际单位与截断语义未实测）。可选，只出现在 8 个 TActionCall 上，且这 8 个全部直接挂在 TSequencingActionHappening.ActionDescriptor 下（没有 TActionDescriptorLaunchEffetOnSousMobile 的 MaxDuration 可用）。",
+      "typical": "8/329，全部 3.0：#94788、#99531、#100176、#101636、#108786、#108943（6 个 Action=FX_Vehicule_Dest02_Fire）；#108995、#113871（2 个 Action=FX_Binder_Deplacement_Chenilles）。对照：外层 TActionDescriptorLaunchEffetOnSousMobile 也有同名 MaxDuration，477 个里 358 个有值、全为 3.0；T-34 #94119 与 #94674 都是 3.0。",
+      "edit_tip": "T-34 的开火链把 MaxDuration 写在描述符 #94119 上（不是 #102835），要改时改描述符克隆体；不要在两处都加。可以克隆 #94788 或 #108995 把 3.0→0.2 做截断实验（见 tests）。该字段在 319 个普通调用上缺省，缺省行为（无穷/默认 3 秒）未知；0 或负值含义未知。"
+    },
+    {
+      "name": "_ShortDatabaseName",
+      "type": "TableString",
+      "meaning": "对象可选的调试/短名（数据库内部名），不是参数名、不参与 TRAN 解析。全类只有 1 个实例有值。",
+      "typical": "1/329：#18566 = FxFumigeneWithParams。该对象 Action=MaterialVisionCircle，NamedParams 3 项（Par_Fumigene_Color→#18567、Par_Fumigene_Alpha→#18568、Par_Fumigene_KillSprayParticles→#18569），LocalVariables 也是这 3 个变量，均无 InitialValue（运行时填）。它的父级是 TSequencingActionHappening #18563 → … → TDepictionTemplate/TTimelyReceiverFactoryCarrier（1 条链），不入 T-34。",
+      "edit_tip": "纯可选标识。克隆 #18566 可保留或改名；本库除 STRG 自身外没有按名字引用 FxFumigeneWithParams 的地方（没有别的对象或字符串以它作引用）。不要用它推断调用语义，也不要改它来代替改 Action/NamedParams。"
+    }
+  ],
+  "relations": {
+    "references": [
+      "→ TRAN 表（字段 Action）：329/329，84 个不同 TRAN 名（索引示例：102835→n.trans[166] FX_Dest01_Batiment_Base_33_100_Call；103352→174；81186→99；113662→206；94125→105；18566→54）",
+      "→ TPinnableValue：NamedParams 1,875 次（涉及 111 个不同 TPinnableValue 对象）+ LocalVariables 482 次（55 个不同对象）；合计 2,357 条对象引用",
+      "→ TConstantFloat 389 次 / TConstantBool 376 次 / TConstantInteger 117 次（均只在 NamedParams，直接值；882 次）",
+      "→ TIntrinsicCall_2Param 9 次（6 个不同对象；都用作 parRadius：T-34 外的 FX_Prod_Batiment_Base_Smoke_33_Call 链，如 #108478=BinopCall\"*\"(TPinnableValue #108475, TConstantFloat #109094)，Intrinsic 值 31）",
+      "→ 不直接引用 TModuleSelector / TDepictionTemplate / 声音类；没有出引用到其它结构体"
+    ],
+    "referenced_by": [
+      "TActionDescriptorLaunchEffetOnSousMobile.EffetToLaunch：457 条引用 → 236 个不同 TActionCall（65 个对象被多条共享，最多 26 条）",
+      "TSequencingActionHappening.ActionDescriptor：57 条 → 57 个不同 TActionCall",
+      "TBombHappening.ActionDescriptor：34 条 → 34 个不同 TActionCall",
+      "TSimultaneousAction.Actions[]：2 条 → 2 个不同 TActionCall（#102847、#102848，T-34 链中 #94126/#94127 的子项）",
+      "合计 550 条入引用，覆盖 329/329；入度分布：1 条 264 个、2 条 30 个、3 条 12 个、4 条 9 个、5/6/7/8/9/10/12/13/15/16/26 各若干 → 有 65 个对象（19.8%）被多处共享；0 个无引用。入度最高：#103423 26 条(FX_Capture_Batiment_Base_Gyro_Call)、#103479 16 条、#103445 15 条、#104752 13 条(FX_Tir_ObusAP)、#105849 12 条、#103449 12 条",
+      "间接上游：TActionDescriptorLaunchEffetOnSousMobile ← TSequencingActionHappening/TFiringHappening/TSimultaneousAction；TSequencingActionHappening/TBombHappening ← TCompositeHappening/TImpactHappening/TSelectHappening/TDepictionTemplate.Actions；最终 ← TDepictionTemplate.Actions / TMimeticWorldDescriptor.Happenings"
+    ],
+    "in_t34": "Unit_T34_85M #19914 → Modules['ApparenceModel'] → TApparenceModelModuleDescriptor #28611 → Depiction #41578 → TDepictionTemplate #53658 → Actions['weapon_effet_tag1','tir','1'] → TCompositeHappening #59858 → SubHappenings[0] TSequencingActionHappening #81182 → ActionDescriptor #94119 (SousMobile Fx_tourelle1_tir_01，MaxDuration 3.0，LocalVariables 9 个 #102817/#102818/#102819/#102820/#102833/#102822/#102823/#102834/#102825) → EffetToLaunch TActionCall #102835（13 NamedParams=常量+T-34 9 变量；Action FX_Dest01_Batiment_Base_33_100_Call）。tag2：#59859 → #81760 → #94674 → #103352（Action FX_Prod_Batiment_Base_Gyro_Call；#94674 的 parInitialSpeed 变量是 #102902 而非 #102834）。tag3：#59002 → TFiringHappening #81184 → #94121 → #102842（Action FX_Dest01_Batiment_Base_66_100_Call，13 参数）。另 T-34 可达共 11 个 TActionCall：#81186 (Fx_Cadavre_OnCrash，MultiRenderTypeMaterialPack_CampWithDistAttenuation，自带 1 变量 #94124)、#81188 (Fx_Cadavre_Sticker，LevelBuildStateGeoDatabaseProxy，无参)、#94125 (Value，1 参 parScaleFactor)、#102835、#103352、#102842、#102847/#102848 (FX_Batiment_Base_Dest_leger/Medium_Call，经 TSimultaneousAction #94126/#94127，parScale 来自祖父描述符 #81189/#81190)、#102863 (FX_Prod_Batiment_Base_Smoke_66_Call，无参)、#102856 (FX_Prod_Batiment_Base_Smoke_33_Call，3 参，经 DeathExplosionAmmo.FireDescriptor)、#111217 (FX_Tir_ObusHE，3 参，经 DeathExplosionAmmo.FireDescriptor.SmokeDescriptor)。"
+  },
+  "pitfalls": [
+    "共享极其普遍：T-34 的 #102835 被 3 个描述符引用（#94119、#97928、#97933，三个的 LocalVariables 都是同一批 9 个变量；后两者 SousMobile=Fx_tourelle2_tir_01/02），按反向 BFS 可从 136 个 TDepictionTemplate（136 个 carrier / 136 个 app 模块）到达；#103352 同样 136 个模板；#81186、#94125 各 1833 个模板；#94193 404 个；#94788 53 个。改原对象会改到上百个单位。必须 clone 后再改，且逐层改指针。",
+    "整棵动作树都共享：T-34 模板的 11 个 Actions 值都被多模板引用——#59003..#59009 各约 1833、#59858 73、#59859 70、#59002 219、#59046 776（见 TDepictionTemplate 档案）；父级 #81182/#81760 等也是全局模板的子树。只克隆 TActionCall 而让父级仍指原对象，并不能保护原版。",
+    "NamedParams 的键不要求等于 TPinnableValue 的 _ShortDatabaseName：5 组错位共 309 次（parFlyDuration→parTravelDuration 188、parHeight→Height 20、parDensity→Density 20、parRadius→Radius 11、parScaleFactor→parScale 2）。不要「修复」成同名——很可能反而破坏绑定；改参数靠键，改变量靠引用。",
+    "变量解析跨层：1,875 次 TPinnableValue 绑定里只有 473 次来自自己的 LocalVariables，1,396 次来自直接父级描述符的 LocalVariables，6 次来自祖父层（#102847/#102848 的 parScale→#94124 经 TSimultaneousAction #94126/#94127 从描述符 #81189/#81190 继承；#106159/#106160 的 parVehicleWidth/Length→#94191/#94192 来自 TSimultaneousAction #89561）。只克隆一层、只带 own LocalVariables 会漏。",
+    "T-34 #102835 自己没有 LocalVariables（这没错，别补）：9 个变量声明在 #94119.LocalVariables。若把 #102835 改挂到没有同名 LocalVariables 的描述符下，NamedParams 里的 8 个 TPinnableValue 绑定会失去来源。",
+    "共享值对象多：#103460(parPower=2.0) 全库 74 条入引用、#103335(True) 297、#103336(0.01) 155、#180(1.0) 20、#108466(180000) 1、#102(int 1) 36；T-34 一个调用内 parTirPhysic 与 parTirTendu 共用 #103335，parShotCount 与 parWaitBetweenShot 的 TPinnableValue 初值共用 #180。改数前 clone 值对象（TConstantFloat/Bool/Integer）并改 NamedParams/InitialValue 的引用。",
+    "Action 名不等同语义：T-34 的 tag1 #102835 是 FX_Dest01_Batiment_Base_33_100_Call（建筑摧毁）、tag2 #103352 是 FX_Prod_Batiment_Base_Gyro_Call（建筑生产），却是 136 个模板共享的开火调用名。若「按名字」换成更合适的 FX 可能换掉整条特效，也可能参数表不匹配而无声（未测）。",
+    "84 个 Action 只有 60 个是单次使用；同一 Action 在不同对象上参数签名可能不同——例如 SFX_Tir_CanonAP_3_Instant_04_LR 有 8 个对象是 (parPower,…13键/12键)，而 SFX_Tir_CanonAP_3_Instant_02_LR 的 57 个只用 parPaleLength/parPaleCount 两键。跨 Action 搬 NamedParams 前必须按目标 Action 的现有调用对照键集合；键名同名但类型不同也存在（parTerrain: int 193 / float 21；parShotCount: float 196 / int 5；parInitialSpeed: float 188 / float3 1；parRadius: float 11 / float3 21）。",
+    "10 个 TActionCall 没有 NamedParams（无参动作，缺省即可）：#81188 LevelBuildStateGeoDatabaseProxy、#100022 SFX_Tir_CanonAP_3_Instant_01_LR、#100750 SFX_Tir_CanonAP_5_Instant_03_LR、#100776 SFX_Tir_CanonAP_4_Instant_01、#100784 SFX_Tir_CanonAP_4_Instant_02、#101277 FX_Tir_Rocket_Snakeye、#102754 FX_Tir_Rocket_FAB1000、#102849 FX_Batiment_Base_Dest_Lourd_Call、#102863 FX_Prod_Batiment_Base_Smoke_66_Call、#106996 FX_Binder_Fire。不要给它们硬塞空表/假参数。",
+    "3 个「空常量」对象没有 Value 属性：#160 TConstantInteger（38 条入引用，含 T-34 的 parInitialShotDelay 变量 #102822 的 InitialValue、parVehicleWidth/Length 初值）、#194 TConstantFloat（19 条，11 个 TActionCall 直接作为 parFluidFriction 等值）、#106674 TConstantBool（82 条，81 个 TActionCall 直接作为 parTirPhysic/TirTendu，13 个调用里 parTirPhysic 指向它）。看起来是「默认 0/0.0/False」的省略写法（#102822 名字是 parInitialShotDelay，与旧浅层文档写的 0 相符），但没实测；不要把它当作缺数据而强行补值。",
+    "NamedParams 是 MapList 不是字典；Ndf 二进制里全库无重复键、未见空键。用 editor 的 set 改它要整表 json 写回（值写 `@id` / `str:` 等），不能只写一个键；顺序是按存储顺序的 List of pairs（是否影响求值未知）。",
+    "21 个 Action（Typeface3D_Default、Zoom34、Zoom3ForWG、Zoom2ForWGandUpper、Zoom1、Typeface3D_Bold、MaterialInterface2D_BlendOverlay_CompensatePostprocess、Scene_3D_Principale、LayerArray_Labels、IngameCameraMoverHelperProxy、Fx_*、WorldImpact_* 等）属于 TMimeticWorldDescriptor #113619 → TImpactHappening #113623 → TCompositeHappening #113622 → TSequencingActionHappening #113630 这条主菜单/展示场景链，共用 5 个变量 #113703..#113707（parPower/parPosition/parDirection/parRadius/parTerrain）；不是武器开火特效，勿与 DepictionTemplate.Actions 混淆。",
+    "不要改 `_ShortDatabaseName` 期望影响：全类仅 #18566 一个有（FxFumigeneWithParams），其 3 个变量全无 InitialValue，靠运行时提供；此对象与 T-34 无关。"
+  ],
+  "evidence": [
+    "解析 data/ndf/everything.ndfbin（126,019 对象 / 375 类）：TActionCall 329 个实例、5 个声明属性（LocalVariables 337、_ShortDatabaseName 338、NamedParams 339、Action 340、MaxDuration 1359）；计数与 data/reports/schema_reference.json 的 TActionCall 条目一致（Action 329、NamedParams 319、LocalVariables 90、MaxDuration 8、_ShortDatabaseName 1）。每对象 props 数分布：1→10、2→229、3→81、4→9。",
+    "Action：329/329；84 个不同名字（60 个仅 1 次、69 个 ≤2 次）。最高频 10 个：SFX_Tir_CanonAP_3_Instant_02_LR 57、FX_Prod_Batiment_Base_Smoke_100_Call 40、FX_Dest01_Batiment_Base_33_100_Call 30、FX_Prod_Batiment_Base_Gyro_Call 28、FX_Dest01_Batiment_Base_00_100_Call 23、FX_Dest01_Batiment_Base_66_100_Call 11、FX_Tir_ObusHE 11、SFX_Tir_CanonAP_3_Instant_04_LR 10、FX_Prod_Batiment_Base_Smoke_33_Call 9、FX_Capture_Batiment_Base_Gyro_Call 7。前缀大类：FX_ 219、SFX_ 78，其余 32 含 21 个 TMimeticWorld 场景调用 + 10 个材质/LevelBuild/Value/PointCloud 调用 + Fx_Flare 1。",
+    "NamedParams：319/329、2,766 对、31 个键；长度分布 {13:154, 12:34, 5:27, 3:27, 2:63, 1:14, 0:10}。值类：TPinnableValue 1,875（111 个 distinct）、TConstantFloat 389、TConstantBool 376、TConstantInteger 117、TIntrinsicCall_2Param 9。键计数见 key_fields；parPower/parTerrain/parShotCount/parWaitBetweenShot 位列前四。TPinnableValue 引用 1,875 次全部可在作用域内解析（473 own + 1,396 direct-parent descriptor + 6 grandparent；0 无法解析）；1,875 个预期类型：float 1,042、bool 382、float3 211、int 198、缺失 42（21 个场景调用 × parPosition/parDirection）。",
+    "LocalVariables：90/329 有；482 条引用、55 个不同 TPinnableValue（全是 TPinnableValue）；长度分布 {8:34, 5:26, 3:21, 2:8, 1:1}。最高共享 #103332(37)、#102817/#102818/#102819/#102823/#102825 各 34、#102841 31、#106673 21、#113703..#113707 各 21。全库 114 个 TPinnableValue 中 111 个被 TActionCall.NamedParams 引用过，3 个未用（#112731 Radius、#99989 parColor、#113278 Radius，均 TActionCall 结构内）。",
+    "MaxDuration：8/329 全 3.0；对象与 Action：#94788/#99531/#100176/#101636/#108786/#108943=FX_Vehicule_Dest02_Fire、#108995/#113871=FX_Binder_Deplacement_Chenilles，8 个的父都是 TSequencingActionHappening。对照：TActionDescriptorLaunchEffetOnSousMobile 477 实例里 358 个有 MaxDuration（全 3.0）、383 个有 LocalVariables、477 个有 SousMobile；其 EffetToLaunch 目标 TActionCall 457 次 / TSimultaneousAction 20 次。T-34 #94119 与 #94674 MaxDuration=3.0。",
+    "_ShortDatabaseName：仅 #18566=FxFumigeneWithParams；Action=MaterialVisionCircle、LocalVariables 3 项 #18567/#18568/#18569、NamedParams 3 键（Par_Fumigene_Color/Alpha/KillSprayParticles）指向同一批变量；父 #18563 TSequencingActionHappening；从它反向可到 1 个 TDepictionTemplate、1 个 carrier、1 个 TBaseUniteConstantes。全库 strings 里 FxFumigeneWithParams 只有 STRG index 5911 一处。",
+    "引用边（递归扫描所有对象的 List/MapList 内 ObjectReference）：550 条指向 TActionCall，全部来自 4 个字段——TActionDescriptorLaunchEffetOnSousMobile.EffetToLaunch 457（distinct 236）、TSequencingActionHappening.ActionDescriptor 57（distinct 57）、TBombHappening.ActionDescriptor 34（distinct 34）、TSimultaneousAction.Actions 2（distinct 2）。distinct 236+57+34+2=329；入度 1 的 264 个、>1 的 65 个（最大 26=#103423 FX_Capture_Batiment_Base_Gyro_Call）；无孤儿。",
+    "共享传播（反向 BFS，12 层）：#102835 → 3 个描述符（#94119、#97928、#97933）；→ #94119 只被 #81182 引用；→ 上游共 136 个 TDepictionTemplate、136 个 TTimelyReceiverFactoryCarrier、136 个 TApparenceModelModuleDescriptor（#102835 还另有 2 条经 #97928/#97933 的路径）。#103352 同样 136 个模板；#103352 的直接父 #94674 经 #81760；#81186 1833 个模板；#94125 1833；#94193 404；#94788 53；#100022 82；#94641 9。",
+    "T-34 实测链（全部从 everything.ndfbin 现读）：#19914 的 Modules List[10] Map{ApparenceModel→#28611}；#28611.Depiction #41578；#41578.DepictionTemplate #53658；#53658.Actions['weapon_effet_tag1','tir','1']=#59858；#59858.SubHappenings=[#81182,#81412]；#81182.ActionDescriptor=#94119；#94119={SousMobile 'Fx_tourelle1_tir_01', MaxDuration 3.0, LocalVariables[9], EffetToLaunch #102835}；#102835={Action TRAN[166] FX_Dest01_Batiment_Base_33_100_Call, NamedParams 13 项}。tag2 #59859.SubHappenings[0]=#81760→#94674→#103352 (TRAN[174] FX_Prod_Batiment_Base_Gyro_Call)；tag3 #59002.SubHappenings[0]=#81184 TFiringHappening→#94121→#102842 (TRAN[167] FX_Dest01_Batiment_Base_66_100_Call)。",
+    "T-34 #102835 的 13 个 NamedParams 值逐项：#103460 TConstantFloat=2.0（parPower，74 条入引用）、#102817 TPinnableValue(parShotOnGround,bool,init #103335 True)、#102818 TPinnableValue(parDestination,float3,无初值)、#103335 TConstantBool=True（同时给 parTirPhysic 与 parTirTendu）、#103336 TConstantFloat=0.009999999776482582（parFluidFriction；155 条入引用）、#102834 TPinnableValue(parInitialSpeed,float,init #108466=180000.0)、#102819 TPinnableValue(_ShortDatabaseName=parTravelDuration,float,无初值)→键 parFlyDuration、#102820 TPinnableValue(parShotCount,float,init #180 TConstantFloat=1.0)、#102833 TPinnableValue(parWaitBetweenShot,float,init #180)、#102822 TPinnableValue(parInitialShotDelay,float,init #160 TConstantInteger 空对象)、#102823 TPinnableValue(parImpactOnGround,bool,init #103335)、#102825 TPinnableValue(parTerrain,int,init #102 TConstantInteger=1)。",
+    "T-34 #94119.LocalVariables 顺序：[102817,102818,102819,102820,102833,102822,102823,102834,102825]；#94674.LocalVariables 前 8 个相同、第 9 个换成 #102902(parInitialSpeed, init #108506 TConstantFloat=140000.0)（不是 #102834）。#102834 全库 223 条入引用、#102820 290、#102817/102818/102819/102823/102825 各 580、#102822 512；#103332 74、#102841 116。",
+    "T-34 可达对象共 295 个，其中 TActionCall 11 个（见 relations.in_t34）：#81186、#81188、#94125、#102835、#103352、#102842、#102847、#102848、#102863、#102856、#111217；#102856 与 #111217 分别经 DeathExplosionAmmo.FireDescriptor… 的 ApparenceModel 到达，不经过 #53658；当前 data/editor/project.json（206 模块）只导入了前 9 个（tactioncall_* 模块 id 可在 unit_editor show）。",
+    "键≠变量名全量统计（NamedParams key 对比 TPinnableValue._ShortDatabaseName）：parFlyDuration→parTravelDuration 188、parHeight→Height 20、parDensity→Density 20、parRadius→Radius 11、parScaleFactor→parScale 2，其余 1,864 个一致；此外有 5 个键名类型异常（parTerrain float 21、parShotCount int 5、parInitialSpeed float3 1、parPosition/parDirection 无 ExpectedType 各 21）说明同名键在不同 Action 下类型不同。",
+    "TIntrinsicCall_2Param 9 次全部用于 parRadius：#108478（被 #102856/#112357/#113268 用）、#112727（#112378）、#112729（#112417）、#112733（#112591）、#113280（#113277）、#113292（#113291/#115185）；全部 _ShortDatabaseName='BinopCall\"*\"'、Intrinsic=31、Param1=#109094（TConstantFloat）等，是计算式不是常量；其中 #112733 的 Param0 #112731 是一个未被任何 NamedParams 直接引用的局部变量。",
+    "3 个空常量：#160 TConstantInteger 38 条入引用（6 个 TPinnableValue、5 个 TIntrinsicCall_2Param、23 个 TIntrinsicCall_3Param、3 个 NParam、1 个 TFunctionDeclaration）、#194 TConstantFloat 19 条（11 个 TActionCall、6 个 2Param、1 个 3Param、1 个 TPinnableValue #113305 parWaitBetweenShot）、#106674 TConstantBool 82 条（81 个 TActionCall、1 个 TPinnableValue）。它们自身没有任何属性（空 TConstant* 对象）。",
+    "RTTI 旁证：archive/shelved/reverse_engineering/re_rtti.txt 2300 行附近有 TActionDescriptor@Sequencing@Eugen；3698–3771 行有 TActionCall@Sequencing@Eugen、TProperty<evector<refptr<TEvaluable>>, TActionCall>、TActionCallStackFrame@Evaluable、TActionLocalStackFrame、TDataForActionParameters、TActionSignature@Sequencing 等；TActionDescriptor 的 TProperty 含 evector<refptr<TPinnableValue>> 与 ActionAlias（对应 LocalVariables / 绑定）。另 3877 行有 TSimultaneousActionForActionCallTemplate@Sequencing。",
+    "社区/仓库文档：WGRD-Mod-Toolkit effects.md 给出 parPower/parShotCount/parWaitBetweenShot/parInitialShotDelay/parFluidFriction/parTirPhysic/parTirTendu 的编辑器语义；weapon-editor.md 说明 Happening Composite/Firing effect 是在武器编辑器中改；rd_mod 的 .wsd 源码把 TActionCall 写成 `Action : t09 = $/GFX/Everything/FX_Tir_ObusAP` + `NamedParams : t12 = map[...]`（archive/.../ztz99a_chi/.../XJU9_ZTZ_99A_CHI.unit.wsd §390-414 等）；docs/SCRIPTING.md §2.3 的 campdyn_debug 样例有场景层 TActionCall #73 Action TRAN VFX_Bank。"
+  ],
+  "sources": [
+    "docs/modules/DEEP_PLAN.md §2（深度档案字段与验收）",
+    "docs/modules/03-visual.md §TActionCall（198–214 行，浅层底稿；本次逐项复算并修正 parInitialShotDelay 等初值口径）及 T-34 实测链（22–46 行）",
+    "docs/UNIT_AUTHORING_GUIDE.md §3.7（355–391 行：Actions 是武器开火的语句，EffectTag→Actions 键，TActionCall/NamedParams/TPinnableValue 链）",
+    "docs/SCRIPTING.md §2.1–2.3（178–246 行：NDF 动作图；TActionCall 实例 Action TRAN VFX_Bank），docs/SCRIPT_DSL.md（grep 查过：无 TActionCall 字段级条目）",
+    "docs/NDF_DATA_GRAMMAR.md §1.4（TransTableReference=TRAN 下标/名字）、§5.1（T-34 外观链）",
+    "docs/UNIT_SCHEMA.md 第 308 行（TActionCall 329 实例 5 属性）",
+    "docs/GENERALS_TO_RD.md 第 93 行（动作图由 TSequencingActionHappening→ActionDescriptor→TActionCall 等组成）、docs/modules/00-overview.md §2–§3",
+    "archive/research/WGRD-Mod-Toolkit-src/Mod-SDK-Public/src/content/docs/parameters/effects.md §Weapon firing-effect overrides（53–61 行：parPower/parShotCount/parWaitBetweenShot/parInitialShotDelay/parFluidFriction/parTirPhysic/parTirTendu 语义）",
+    "archive/research/WGRD-Mod-Toolkit-src/Mod-SDK-Public/src/content/docs/tutorials/weapons/weapon-editor.md §3、§5（Happening Composite / Firing effect；GWRD 社区工具文档）",
+    "archive/research/WGRD-Mod-Toolkit-src/Mod-SDK-Public/src/content/docs/parameters/visuals.md（查过：无 TActionCall/NamedParams 字段说明）",
+    "archive/research/rd_mod-src/development/mod/model_sources/ztz99a_chi/source/units/XJU9_ZTZ_99A_CHI.unit.wsd 390–414 行（TActionCall 源码序列化；Action : t09 = $/GFX/Everything/FX_Tir_ObusAP；NamedParams 用 &object_xx 绑定 TPinnableValue）",
+    "archive/research/rd_mod-src/development/docs/*.md（全部 grep 过：无 TActionCall/NamedParams/TPinnableValue 条目，仅 DATA_MODEL.md 等讲 NDF 外壳）",
+    "archive/shelved/reverse_engineering/re_rtti.txt 2279/3698–3771 行（TActionDescriptor/TActionCall@Sequencing@Eugen、TProperty<evector<refptr<TEvaluable>>,TActionCall>、TActionCallStackFrame、TActionSignature 等 RTTI）",
+    "archive/shelved/bigmek_data/schema/component_registry.json / component_audit.json（含 TActionCall 计数与 FX 名字，供交叉核对）",
+    "records（只读）：data/ndf/everything.ndfbin；data/reports/schema_reference.json；data/editor/project.json（206 模块，TActionCall 9 个模块）",
+    "web_search 关键词：\"Wargame Red Dragon TActionCall NamedParams NDF\"、\"Eugen NDF TransTableReference TActionCall\"、\"site:github.com TActionCall wargame\" —— 未找到 TActionCall 字段级的社区文档/代码；仅检出 wgrd-cons-tools、TK3600 wiki 等一般 modding 资源，不足引用。"
+  ],
+  "tests": [
+    {
+      "id": "T-AC-01",
+      "status": "not_run",
+      "what": "克隆 #102835→call2、克隆 TConstantFloat #103460(2.0)→pow2 改 20.0，把 call2.NamedParams.parPower 指 pow2；再克隆 #94119→desc2（连 9 变量），desc2.EffetToLaunch→call2，克隆 #81182→seq2.ActionDescriptor→desc2，克隆 #59858→comp2.SubHappenings[0]→seq2，最终让 T-34 克隆模板的 Actions[weapon_effet_tag1,tir,1]→comp2（整条克隆，不动原链）。",
+      "result": "未执行（不启动游戏）。预期按 effects.md「parPower = effect-specific visual power」炮口特效强度/尺寸改变；若不改则怀疑 parPower 只是 13 参签名里的占位。"
+    },
+    {
+      "id": "T-AC-02",
+      "status": "not_run",
+      "what": "克隆 T-34 tag1 的整链到独立模板，只把克隆 TActionCall 的 Action 从 FX_Dest01_Batiment_Base_33_100_Call 换成 FX_Tir_ObusAP（本库 TRAN 178，已有 13 参调用 #104752）。保留原 13 键。",
+      "result": "未执行。预期开火视觉切换为 FX_Tir_ObusAP；若无声/无特效，说明 Action 与参数签名/上下文不匹配或换错调用方式。同时验证用建筑命名的 TRAN 在 T-34 上确实是开火表现（现数据如此）。"
+    },
+    {
+      "id": "T-AC-03",
+      "status": "not_run",
+      "what": "克隆 #94119+9 变量与 #102835。组 A：把 9 变量中 #102819 的 _ShortDatabaseName 由 parTravelDuration 改 parTravelDuration_X（NamedParams 键仍为 parFlyDuration）。组 B：把 NamedParams 的键 parFlyDuration 改成 parTravelDuration（变量名不动）。一次只做一组。",
+      "result": "未执行。预期 A 无变化（键绑定，变量名可任意）；B 变差/报错（键不再匹配目标动作签名）。用反例确认键≠变量名的 309 次错位不是 bug。"
+    },
+    {
+      "id": "T-AC-04",
+      "status": "not_run",
+      "what": "克隆 #81186（自带 LocalVariables [#94124 parScale]）→call2，删掉 call2.LocalVariables，把克隆父级 #59003/#59005 等对应键指向 call2（保留其余）；另做反向：把 #94124 从描述符 #81187 的 LocalVariables 删除（或拆出）但仍被 #81186 引用。",
+      "result": "未执行。预期前者仍能解析（#94124 也在父级 #81187.LocalVariables 里），后者可能丢失 parScale。用来验证 LocalVariables 的继承/最近作用域规则与 own 列表是否必需。"
+    },
+    {
+      "id": "T-AC-05",
+      "status": "not_run",
+      "what": "克隆一个带 MaxDuration 的 TActionCall（#94788 FX_Vehicule_Dest02_Fire 或 #108995 FX_Binder_Deplacement_Chenilles 的链），把克隆的 MaxDuration 3.0 改为 0.2；再接回其父 TSequencingActionHappening。对照原 3.0。",
+      "result": "未执行。预期爆炸燃烧/履带扬尘的粒子被提前 0.2 秒截断；若完全不变，说明该字段不生效或单位不是秒。顺带测试删字段/改 0 的默认行为。"
+    },
+    {
+      "id": "T-AC-06",
+      "status": "not_run",
+      "what": "克隆 #102835 的独立 T-34 整链，从 NamedParams 删掉 parFlyDuration（或 parInitialSpeed）一项；另一克隆只把其中一个键改成新名 parPowerX。",
+      "result": "未执行。预期缺键的参数取默认/0 或导致该特效异常；未知键被忽略或整个调用失败 —— 用来确定 Action 形参是否按名严格校验。"
+    },
+    {
+      "id": "T-AC-07",
+      "status": "not_run",
+      "what": "克隆 #18566 FxFumigeneWithParams 与它的父 #18563/TTimelyReceiverFactoryCarrier 链（不碰原对象），把 _ShortDatabaseName 改 FxFumigeneWithParams_v2；触发该烟雾（找 1 个使用者对应单位）看是否照旧。",
+      "result": "未执行。预期无视觉变化（纯调试名）；若相关调用丢失，则 _ShortDatabaseName 参与按名解析（此字段成为线索）。"
+    }
+  ],
+  "open_questions": [
+    "引擎侧 TActionCall 的完整执行语义没有源码：从类名/RTTI/TProperty<evector<refptr<TEvaluable>>,TActionCall> 与字段推断它求值 NamedParams 后以 Action 调 GFX 动作；未见 Action 的签名表（TActionSignature@Sequencing 只有 RTTI），无法直接证明每个键的类型/是否必填。",
+    "T-34 主炮/并列机枪为什么选 FX_Dest01_Batiment_Base_33_100_Call / FX_Prod_Batiment_Base_Gyro_Call（建筑摧毁/建筑生产）而 136 个模板共用？是原始数据复用/历史命名还是这些 TRAN 的真实效果就是炮口烟？需在 gfx 的 TRAN 定义或游戏里验证。",
+    "MaxDuration 的单位、语义（是整个动作生命周期上限、还是粒子寿命上限）与缺省值未知；#102822(parInitialShotDelay) 的初值 TConstantInteger #160 是空对象，是否等于 0 未证实。同理 #194/#106674 空常量是否 0.0/False 未证实。",
+    "NamedParams 的键与目标 Action 的形参如何校验：缺键、多键、类型不符（如 parTerrain float vs int）时是静默取默认、忽略还是报错，未知；MapList 顺序是否影响求值未知。",
+    "LocalVariables 的解析/继承规则：目前 1,875 次绑定都能在 own/父描述符/祖父层找到；是否按最近作用域、同名遮蔽，还是全局扁平查找，未知。TActionCall 自己的 LocalVariables 与父描述符的都存在时谁优先（#81186/#94124 同时出现在两者）未测。",
+    "3 个空常量对象（#160/#194/#106674）为何被引用 38/19/82 次（例如 81 个 TActionCall 直接把 #106674 当 parTirPhysic/TirTendu 的布尔值）？可能为默认值省略写法或数据遗留，未测。",
+    "9 个 TIntrinsicCall_2Param 用于 parRadius 的表达式（BinopCall\"*\"、Intrinsic 31、*1.0 之类）真实计算结果与 `ifte` 枚举语义未知；只确认它不是常量。",
+    "TMimeticWorld #113619 的 21 个 TActionCall（Typeface3D/Zoom/Scene/LayerArray/WorldImpact/Fx_*）究竟在主菜单/展示场景的哪一步触发、与武器动作的 Action 是否同一求值器未测；本类在 scenario ndfscripting.ndfbin 里也有（SCRIPTING.md 的 VFX_Bank #73），那些文件不在本 everything.ndfbin 的 84 个 Action 中。",
+    "TActionCall 与 TActionDescriptorLaunchEffetOnSousMobile 的继承/组合关系在 NDF schema 里没有 parent 字段可证；`EffetToLaunch` 可同时接 TActionCall 与 TSimultaneousAction（457+20），而 TSequencingActionHappening.ActionDescriptor 可接 TActionCall 57、TActionDescriptorLaunchEffetOnSousMobile 300、TSimultaneousAction 8：动作描述符是同一多态槽位，但具体接口约束未知。",
+    "所有 84 个 Action 是否都只是 GFX everything 表的名字、能否换成其它 NDF 文件（如 scenario 的 VFX_Bank）的 TRAN 而不崩，未知；是否必须保持 13 参数等签名也不清楚。"
+  ],
+  "dossier_author": "deep-actioncall",
+  "updated": "2026-12-21"
+}

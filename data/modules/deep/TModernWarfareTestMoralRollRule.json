@@ -1,0 +1,419 @@
+{
+  "class": "TModernWarfareTestMoralRollRule",
+  "title_zh": "现代战争·士气判定规则",
+  "status": "needs_user",
+  "confidence": "确定",
+  "confidence_note": "8 个实例的 id、全部已写字段值、缺失字段、150 条入边、205 个 Damage 模块、2,204 个 AuSol 单位、55 个无规则单位、T-34 的 #59024、6 个经验等级数值均为本次从 data/ndf/everything.ndfbin 回库重算（与深度 Common 档案一致）。字段语义/公式来自 WGRD Mod Toolkit units.md L77–91（社区整理，非 Eugen 官方）；运行时触发时机、damageTaken/previousAttempts 的重置与口径、nearbyQualifyingUnits 的资格与半径、未写 FrequenceTestMoral 的精确语义均未游戏内验证（见 open_questions / tests，全部 not_run）。",
+  "summary": "每个战斗单位伤害表里的士气测试参数表：按老兵等级给基础成功率，再用物理伤害、此前测试次数、未就绪武器和附近（指挥）单位修正，最后用 ChanceReussite_Min 封底；8 个实例里 4 个同值默认规则覆盖 2,204 个地面/空中/步兵单位，3 个舰用规则是永不失败型，1 个未用。",
+  "what_it_does": "它是 TModernWarfareCommonDamageDescriptor.TestMoralRollRule 指向的叶对象（6 个 Float32，无 ObjectReference 出边），给单位的“士气测试”提供参数。按 WGRD Mod Toolkit 的公开公式（units.md L77–91）：score = ChanceReussite_TestMoral（当前老兵等级，0.6–1.4） − floor(damageTaken)×MalusPhysicalDamage − previousAttempts×MalusTestsSuccessifs − unreadyWeapons×MalusArmeVide + nearbyQualifyingUnits×BonusUniteCommandement；chance = max(ChanceReussite_Min, score)；success = chance >= randomDraw；且无上限钳制。测试周期由 FrequenceTestMoral 给出：非负值时延迟 = floor(value×5) game ticks；旧 FIELD_GLOSSARY 把该值标为秒，15.0 对应 15 秒。8 个实例中 7 个在用：4 个六字段完全相同的默认规则按兵种覆盖 1,259 个地面车辆、372 个步兵、262 个直升机、279 个固定翼（合计 2,204 个 TUniteAuSolDescriptor）；3 个舰用规则只写 ChanceReussite_Min=1.0 和 BonusUniteCommandement=1.0、不写 FrequenceTestMoral，覆盖 32 艘船；#115168 全库 0 入边。唯一直接入边是 TModernWarfareCommonDamageDescriptor.TestMoralRollRule（150 条 / 150 个 Common）；TCriticalEffectModuleDescriptor 等其它类均不引用它。失败后士气状态如何下降（社区的五档 Calm→Worried→Shaken→Panicked→Rout）不在 NDF 里，属于引擎运行时。",
+  "how_to_use": "① 先定位：Unit.Modules['Damage'] → TModuleSelector（ControllerName='DamageController'）→ Default → TModernWarfareDamageModuleDescriptor → CommonDamageDescriptor → TModernWarfareCommonDamageDescriptor → TestMoralRollRule → 本对象。原版 2,259 个有 Damage 槽的单位里 2,204 个最终能到 7 条在用规则之一；55 个 TUniteDescriptor（23 FOB + 32 反舰弹）的 Common 没写本字段。\n② 选模板：本类没有 Name / _ShortDatabaseName / 调试名，按单位类别选：#59024 地面车辆（默认）、#59214 步兵、#74524 直升机、#77147 固定翼——这 4 个六字段值完全相同；舰用 #73883（2000 档 Common）、#73905（1000 档）、#73974（4000 档）只写两字段，是“永不失败”配置；#115168 是 0 入边的同值备用件。\n③ 只改一个单位：整条链一起 clone（不要改共享原件）——例如以 T-34 为模板 clone tmodernwarfaretestmoralrollrule_59024 → tmodernwarfarecommondamagedescriptor_47511 → tmodernwarfaredamagemoduledescriptor_34656（在 /unit 对象页用“克隆此模块”再逐级“接引用”；CLI 是 python core/unit_editor.py clone-module <id> --id g_... 与 set/link）。顺序是：克隆 rule → 新 Common 的 TestMoralRollRule 指向新 rule；克隆 Common → 新 Damage 的 CommonDamageDescriptor 指向新 Common；把 unit 的 Damage 槽（T-34 是 selector #21116）Default 指到新 Damage。若只改值、暂不克隆而直接改 #47511/#34656，会波及 33/28 个单位（#59024 更波及 1,259 个）。\n④ 常用改法（都在克隆副本上）：要更易溃散 → 提高 MalusPhysicalDamage（0.10→0.3~1.0）；要永不失败 → ChanceReussite_Min 0.10→1.0；要减少伤害后的士气惩罚 → MalusPhysicalDamage→0.0；取消“越试越易” → MalusTestsSuccessifs→0.0；让空武器更伤 → MalusArmeVide 0.10→0.3；弱化/取消指挥光环 → BonusUniteCommandement 1.0→0.2/0.0；改测试间隔 → FrequenceTestMoral 15→3 或 60。\n⑤ 当前项目是 data/editor/project.json 的设计层（只有克隆草稿），未改 NDF、未进游戏；改完用 tree/show/check 检查，实测由 lead 的统一测试通道做（本档案 tests 全是 not_run）。",
+  "key_fields": [
+    {
+      "name": "FrequenceTestMoral",
+      "type": "Float32",
+      "meaning": "士气测试的频率/间隔。WGRD Mod Toolkit：对非负值，延迟 = floor(value×5) game ticks；旧 FIELD_GLOSSARY 标为“秒”。字段缺省（3 条舰用规则）大概意味着不做周期士气测试（旧口径，未实测）。",
+      "typical": "5/8 写 15.0（#59024/#59214/#74524/#77147/#115168 五条非舰规则）；3/8（舰用 #73883/#73905/#73974）完全不写——是 Unset，不是 0。",
+      "edit_tip": "15.0 → 75 game ticks。想更频繁测试→调小（如 3–5）；想更少→调大（30–60）。要“彻底不测”应参照舰用规则省略该属性（或换舰用规则），不要直接写 0（延迟变成 0 tick，语义未知）。负数语义也未知。改前 clone 规则对象。"
+    },
+    {
+      "name": "ChanceReussite_Min",
+      "type": "Float32",
+      "meaning": "成功率下限（floor）。chance = max(该值, score)；不是初始/基础成功率（基础值由 Current veterancy 的 ChanceReussite_TestMoral 提供）。Toolkit 明说没有上限 clamp。",
+      "typical": "5/8 非舰默认 = 0.10；3/8 舰用 = 1.0（#73883/#73905/#73974）。全库只有这两个取值。",
+      "edit_tip": "0.10 是普通单位的“保底 10%”；要“永不失败”设为 1.0（按 success = chance >= randomDraw，≥1.0 恒定成功）。设 1.0 会同时把 all Malus 的地板抬高成 1.0，测伤害/空武器惩罚时必须先把下限放回 0.1。建议 0–1；>1 按公式也是恒成功但没有额外意义。"
+    },
+    {
+      "name": "MalusPhysicalDamage",
+      "type": "Float32",
+      "meaning": "每点所受物理伤害从成功概率里扣掉的量。公式：− floor(damageTaken) × 该值。0.10 → 每损失 1 HP 扣 0.10（概率百分点 10 个点）。",
+      "typical": "5/8 = 0.10（非舰规则）；3/8 舰用未写（不是 0）。全库无其它值。",
+      "edit_tip": "默认 0.10：Regular 基础 0.8，损失 7 HP 就跌到 ChanceReussite_Min=0.1（T-34 只有 10 HP）。想更脆→0.3~1.0；想迟钝→0.0。Toolkit 用 floor(damageTaken)，不足 1 的零头不计（公式如此；口径见 open_questions）。不要和压制值/StunDamagesToGetStunned 混：这是物理伤害项。"
+    },
+    {
+      "name": "MalusTestsSuccessifs",
+      "type": "Float32",
+      "meaning": "“此前测试次数”对成功率的修正。公式：− previousAttempts × 该值。原版 −0.20，所以 − previousAttempts × (−0.20) = +0.20 × previousAttempts：越往后（每多一次此前测试）越容易通过。",
+      "typical": "5/8 = −0.20（非舰规则）；3/8 舰用未写。全库无其它值。",
+      "edit_tip": "负值不是笔误：它使连续测试逐渐“保底”（很可能为防无限失败）。要取消补偿写 0.0；要反过来“越试越难”才写正数（如 +0.20）。previousAttempts 是此前失败次数还是此前总测试次数、何时清零，Toolkit 未写明（见 open_questions）。"
+    },
+    {
+      "name": "MalusArmeVide",
+      "type": "Float32",
+      "meaning": "未就绪武器数（Toolkit 变量 unreadyWeapons）的惩罚：− unreadyWeapons × 该值。法语 arme vide 字面为“空武器”；0.10 = 每件未就绪武器扣 0.10。",
+      "typical": "5/8 = 0.10（非舰规则）；3/8 舰用未写。全库无其它值。",
+      "edit_tip": "要忽略空武器→0.0；加重→0.3~0.5。计数到底只算“没弹药”，还是装填中/被压制/损坏的未就绪挂载都算，未验证；T-34 有主炮+同轴机枪两件，可打空一门来测（MOR-05）。"
+    },
+    {
+      "name": "BonusUniteCommandement",
+      "type": "Float32",
+      "meaning": "每个附近“合格”单位（Toolkit 变量 nearbyQualifyingUnits）给成功率的**加法**加成：+ nearbyQualifyingUnits × 该值。字段名指“指挥单位加成”；应为附近指挥单位（IsCommandementUnit）光环的数值，但“合格”的定义与半径未验证。",
+      "typical": "8/8 全部 = 1.0（包括 3 条舰用规则）；全库无其它值。",
+      "edit_tip": "1.0 是 +100 个百分点，不是 ×1.0 倍（旧 FIELD_GLOSSARY 写“倍率”是误标）。一个附近合格单位就把 Regular 的 0.8 顶到 1.8 → 按公式必过。想弱化→0.1~0.3；取消→0.0；是否可叠加/是否封顶未证。不要和 StrategicMapMoralModifier、TCommandManagerModuleDescriptor 的 DeploymentDuration 等混。"
+    }
+  ],
+  "relations": {
+    "references": [
+      "无 ObjectReference 出边（6 个声明字段全是 Float32）",
+      "运行时读取（无静态引用）：TModernWarfareExperienceLevelDescriptor.ChanceReussite_TestMoral（#115161–#115166：0.6/0.6/0.8/1.0/1.2/1.4）作为公式第一项",
+      "运行时读取（推测）：指挥单位（IsCommandementUnit=True 的 163 个 Company_* Label 对应单位）、武器就绪状态、此前测试次数、所受物理伤害"
+    ],
+    "referenced_by": [
+      "TModernWarfareCommonDamageDescriptor.TestMoralRollRule —— 唯一直接入边：150 条 / 150 个不同 Common；7 条在用规则 + #115168 0 条",
+      "TModernWarfareDamageModuleDescriptor.CommonDamageDescriptor —— 150 个 Common 被 205 个 Damage 模块引用（全库共 209 个 Damage 模块；另 4 个属 2 个无本字段的 Common）",
+      "TModuleSelector.Default（DamageController 槽）→ TModernWarfareDamageModuleDescriptor → CommonDamageDescriptor → TestMoralRollRule —— 最终 2,204 个 TUniteAuSolDescriptor",
+      "全库 385,763 条 ObjectReference 中命中本类的 150 条全部来自 Common；TCriticalEffectModuleDescriptor 的 4 个 Effects* 只指 TCriticalEffect_*，0 条"
+    ],
+    "in_t34": "Unit_T34_85M #19914 (TUniteAuSolDescriptor；UnitMovingType=5 履带) → Modules['Damage'] → TModuleSelector #21116 (ControllerName='DamageController'，Default=#34656；Selection=[#34410]，条件 OR(P11=1,2) 但 Descriptor 未写) → TModernWarfareDamageModuleDescriptor #34656 → CommonDamageDescriptor → TModernWarfareCommonDamageDescriptor #47511 → TestMoralRollRule → #59024。 #59024 全值：FrequenceTestMoral=15.0、ChanceReussite_Min=0.10、MalusPhysicalDamage=0.10、MalusTestsSuccessifs=−0.20、MalusArmeVide=0.10、BonusUniteCommandement=1.0。 #47511 被 #34656（28 单位）与 #34677（5 单位）共用，共 33 单位；#59024 被 138 个 Common、162 个 Damage 模块、1,259 个单位共用。"
+  },
+  "pitfalls": [
+    "共享极大：只改 #59024 会改 138 个 Common → 162 个 Damage 模块 → 1,259 单位；#59214 另有 372 步兵、#74524 有 262 直升机、#77147 有 279 飞机用的是各自同值副本。不要原地改任何规则、Common（如 #47511 33 单位）或 Damage 模块（#34656 28 单位）。",
+    "4 个默认规则（+未用 #115168）的数值完全一样，但不是同一对象；仅改 #59024 不会改变步兵/直升机/固定翼。要全兵种统一改，得处理 4 条规则（或各自的 Common）；要单个单位改，克隆整条链。",
+    "3 个舰用规则只有 ChanceReussite_Min=1.0 与 BonusUniteCommandement=1.0，其余 4 字段没有写；不能把这当成“其它字段为 0 的默认规则”。它们也不是给陆地单位用的模板（给了会变成近乎永不失败，且可能不测）。",
+    "ChanceReussite_Min 是下限不是初始概率；且 Toolkit 说没有上限 clamp。设为 1.0 = 永远通过（会架空 Malus* 的意义）。测伤害/空武器惩罚时要先把下限放回 0.1 或降低基础。",
+    "MalusTestsSuccessifs = −0.20 是负值；在公式的减号下等于每次此前测试 +0.20 成功率（越试越容易过）。不要因为字段名叫 Malus 就改成正 0.20。",
+    "BonusUniteCommandement=1.0 是加法（+100 个百分点），不是 ×1.0 倍；一个附近合格单位即可把 Regular 的 0.8 顶到 1.8。旧 FIELD_GLOSSARY 的“倍率”是误标。",
+    "MalusArmeVide 在 Toolkit 公式里的乘数是 unreadyWeapons（未就绪武器数），字面法语是“空武器”；是否只算没弹、是否连装填/被压制都算，未验证。",
+    "缺 FrequenceTestMoral 的语义：Unset≠0（values-and-ownership.md）。有旧口径说“没写频率=不测”，但没有游戏内证据。别为了“不测”直接给标准规则写 0（延迟公式 floor(0×5)=0）。",
+    "TCriticalEffectModuleDescriptor 不是引用方；不要为了改士气去动 CriticModule / TCriticalEffect_*。唯一入口是 CommonDamageDescriptor.TestMoralRollRule。",
+    "FOB（23）/反舰弹（32）的 Damage 链没有 TestMoralRollRule，但它们是活对象（#58906/#111318），引擎能容忍缺失；不要断言“缺字段=默认规则”或替它们补上后宣称无影响。",
+    "T-34 的 Damage selector.Selection 里 #34410 有 Condition 无 Descriptor（全库 Damage 槽 2,259/2,259 如此）；只看 Selection/条件会以为有第二个 Damage 表。实际 Default 是唯一入口。",
+    "基础概率来自 TModernWarfareExperienceLevelDescriptor.ChanceReussite_TestMoral（老兵等级表）；想改基础概率不是改本类，而会牵动全等级/全单位。",
+    "该对象无 Name/_ShortDatabaseName，只能按 id 认；别用对象 id 排序推测用途，按使用单位类别（instances）判定。"
+  ],
+  "evidence": [
+    "全库重算 data/ndf/everything.ndfbin：375 类 / 126,019 对象 / 385,763 条 ObjectReference；TModernWarfareTestMoralRollRule 恰 8 个对象：#59024、#59214、#73883、#73905、#73974、#74524、#77147、#115168。",
+    "类声明 6 属性（prop id 1045–1050，全 Float32）：FrequenceTestMoral、ChanceReussite_Min、MalusPhysicalDamage、MalusTestsSuccessifs、MalusArmeVide、BonusUniteCommandement。填充率：ChanceReussite_Min 与 BonusUniteCommandement 8/8，其余各 5/8（3 个舰用未写）。",
+    "全值分布：FrequenceTestMoral=15.0×5；ChanceReussite_Min=0.10×5、1.0×3；MalusPhysicalDamage=0.10×5；MalusTestsSuccessifs=−0.20×5；MalusArmeVide=0.10×5；BonusUniteCommandement=1.0×8。无其它数值；#59024/#59214/#74524/#77147/#115168 六字段同值，舰用 #73883/#73905/#73974 两字段同值。",
+    "入边：全库只有 150 条 ObjectReference 指向本类，150 条全部来自 TModernWarfareCommonDamageDescriptor 的 TestMoralRollRule 字段（150 个不同 Common）；按目标 #59024=138、#59214=1、#74524=3、#77147=3、#73883=2、#73905=2、#73974=1、#115168=0。没有任何其它类/字段的入边；TCriticalEffectModuleDescriptor 的 4 个 Effects* 只指 TCriticalEffect_*。",
+    "下游链：150 个 Common ← 205 个 TModernWarfareDamageModuleDescriptor ← 2,204 个 TUniteAuSolDescriptor 的 Modules['Damage']（selector Default）。按规则：1259/372/262/279/10/12/10（#59024/#59214/#74524/#77147/#73883/#73905/#73974），合计 2204。",
+    "全库 152 个 Common、209 个 Damage 模块、2,259 个有 Damage 槽的单位（2,204 AuSol + 55 TUniteDescriptor）。无 TestMoralRollRule 的 2 个 Common 是 #58906、#111318（4 个 Damage 模块 #47204/#108789/#109238/#109370），对应 55 个 TUniteDescriptor：23 个 Building_FOB_* + 32 个 Missile_*（反舰弹）。",
+    "单位类别核对（UnitMovingType）：#59024 的 1259 全是 2/3/5/7/8（5=516、3=293、8=258、7=143、2=49，轮式/履带/两栖陆地载具）；#59214 的 372 全是 1（步兵）；#74524 的 262 与 #77147 的 279 全是 6（空中，分别对应直升机与固定翼）；三舰用规则 10/12/10 全是 9（海军，Factory=12）。",
+    "163 个公司 Label 带 IsCommandementUnit=True；按规则分布：59024=113、59214=23、74524=16、73883=1、73974=10、73905=0、77147=0（合计 163）。这支持“nearbyQualifyingUnits 很可能是附近指挥单位”，但资格/半径未证。",
+    "经验表：TModernWarfareExperienceLevelDescriptor 6 个 top-level 对象 #115161–#115166 的 ChanceReussite_TestMoral = Fatigue_1(Level −1)=0.6、Bleu(Level 未写)=0.6、Regular(1)=0.8、Veteran(2)=1.0、Crack(3)=1.2、Elite(4)=1.4；本类无任何 ObjectReference 指过去。",
+    "T-34 链：Unit_T34_85M #19914 → Modules['Damage'] → TModuleSelector #21116（ControllerName='DamageController'，Default #34656）→ TModernWarfareDamageModuleDescriptor #34656（MaxDamages 10.0、MaxHPForHUD 10、AutoOrientation True）→ CommonDamageDescriptor #47511 → TestMoralRollRule #59024。",
+    "#47511 被 2 个 Damage 模块共用（#34656 28 单位、#34677 5 单位，共 33 单位）；#59024 被 138 个 Common、162 个 Damage 模块、1,259 个单位共用。",
+    "全部 2,259 个有 Damage 槽单位的 selector.Selection 各含 1 个 TModuleSelectorFilter（含条件，如 #21116→#34410 条件 OR(P11=1,2)），但这 2,259 个 filter 全都没有 Descriptor → Damage 槽实际只走 selector.Default；条件覆盖在数据里不存在。",
+    "深度 Common 档案 §4.6 / 附录 C 与旧浅层 02-defense.md L224–230 的 8 值表与本轮复算一致（引用数 138/1/3/3/2/2/1 与 0 入边 #115168）。",
+    "RTTI：archive/shelved/reverse_engineering/re_rtti.txt 含 .?AVTModernWarfareTestMoralRollRule@IA@Eugen@@ 与属性 traits 模板；只说明类已注册，无消费者/方法签名证据。"
+  ],
+  "sources": [
+    "docs/modules/DEEP_PLAN.md §2（档案字段约定）",
+    "data/reports/schema_reference.json › TModernWarfareTestMoralRollRule（objects=8；6 props；fill/samples）",
+    "data/ndf/everything.ndfbin（全库只读重算：8 实例全值、150 入边、205 Damage 模块、2,204 单位覆盖、55 无规则单位、163 指挥单位交叉核对；本档案所有计数均可复算）",
+    "docs/modules/02-defense.md L224–230（旧浅层 TModernWarfareTestMoralRollRule 节）；L104–110（TCriticalEffectModuleDescriptor 节，用于排除引用）；L66–68（Common 小节）",
+    "docs/modules/00-overview.md L54（防护链一眼图）",
+    "docs/modules/deep/TModernWarfareCommonDamageDescriptor.md §4.6 与附录 C（8 个值、150 引用、7 在用+1 未用；4 默认同值 + 3 舰用）",
+    "docs/modules/deep/TModernWarfareCommonDamageDescriptor.json（relations、tests CMD-08）",
+    "docs/modules/deep/TModernWarfareExperienceModuleDescriptor.md §5 L118–146（6 个 TModernWarfareExperienceLevelDescriptor 的 ChanceReussite_TestMoral 0.6/0.6/0.8/1.0/1.2/1.4）",
+    "docs/modules/deep/TCriticalEffectModuleDescriptor.json 与 .md（用于排除引用：它的 4 个 Effects* 只指 TCriticalEffect_*）",
+    "docs/UNIT_AUTHORING_GUIDE.md §3.5 L316–339（伤害/护甲链）、§4.4 L455–486（clone-module/set/link 语法）",
+    "docs/NDF_DATA_GRAMMAR.md §1.2–1.3 L39–70（稀疏实例/Unset/无继承）、§4.2 L229–272（单位 Modules 列表）",
+    "docs/UNIT_SCHEMA.md L413（TModernWarfareTestMoralRollRule 8 实例/6 字段）",
+    "archive/research/WGRD-Mod-Toolkit-src/Mod-SDK-Public/src/content/docs/parameters/units.md L77–91（Actual morale calculation：完整公式、成功率、group test、FrequenceTestMoral→ticks）、L93–101（Command unit 字段）",
+    "archive/research/WGRD-Mod-Toolkit-src/Mod-SDK-Public/src/content/docs/parameters/values-and-ownership.md（Unset 与 0/False 不同；fallback 依字段）",
+    "archive/research/rd_mod-src/development/docs/DATA_MODEL.md（CommonDamageDescriptor 树；仅结构，无士气公式）",
+    "archive/shelved/docs/FIELD_GLOSSARY.md（旧字段中文/单位；FrequenceTestMoral 秒、BonusUniteCommandement 指挥单位加成；单位为旧口径）",
+    "archive/shelved/docs/COMPONENT_AUDIT.md（8 objects / 6 props 的旧审计）",
+    "archive/shelved/reverse_engineering/re_rtti.txt（TModernWarfareTestMoralRollRule RTTI：.?AVTModernWarfareTestMoralRollRule@IA@Eugen@@）",
+    "https://steamcommunity.com/sharedfiles/filedetails/?id=247884292（Steam 200-Page Guide：五档士气 Calm/Worried/Shaken/Panicked/Rout；士气随受火、伤害、友军死亡下降，溃散失控）",
+    "https://wargame.fandom.com/wiki/Morale_and_Veterancy（Fandom：Panicked/Rout 行为）",
+    "https://en.wikipedia.org/wiki/Wargame:_Red_Dragon（Wikipedia：morale degrades under heavy attack, can rout, unresponsive to commands）",
+    "https://raw.githubusercontent.com/ResidentMario/wargame/master/Wargame_Values_Manual.tex（旧 WGRD Values Manual：Morale 对命中 −20/−40/−60% 等，旧版本口径，仅作背景）",
+    "检索关键词：TModernWarfareTestMoralRollRule、TestMoralRollRule、FrequenceTestMoral、ChanceReussite_Min、MalusArmeVide、MalusTestsSuccessifs、BonusUniteCommandement、ChanceReussite_TestMoral、Morale；除 units.md 与旧手册外未找到官方逐字段说明/源码注释"
+  ],
+  "tests": [
+    {
+      "id": "MOR-01",
+      "status": "not_run",
+      "what": "地板值验证（旧 D28）：复制 Unit_T34_85M；克隆 #59024 为 g_moral、#47511 为 g_cd、#34656 为 g_dmg；g_cd.TestMoralRollRule→@g_moral、g_dmg.CommonDamageDescriptor→@g_cd、unit Modules['Damage'] 的 selector.Default→@g_dmg。只改 g_moral.ChanceReussite_Min 0.10→1.0。用低伤害、连续的非致命火力（机炮/机枪点射）打 60 秒，另一辆原版 T-34 同样火力作对照；记录士气状态/是否服从命令/是否溃散。",
+      "result": "not_run。预期：克隆车始终通过士气测试（不进入更低士气状态/不溃散），原版对照会下降；若克隆车仍随伤害降低士气，则士气状态变化另有来源（压制/眩晕），不能把本字段单独当“永不溃散”开关。"
+    },
+    {
+      "id": "MOR-02",
+      "status": "not_run",
+      "what": "伤害惩罚（旧 D29）：同链只改 g_moral.MalusPhysicalDamage 0.10→0.50（另留 0.10 对照）。对原版/克隆 T-34 用单发小口径武器造成 1–3 点伤害，记录相同火力下首次士气状态下降/失控时间。",
+      "result": "not_run。预期：0.5 时 1 点伤害就 −0.50，2 点即掉到 0.10 下限；状态更早变差。若 0.5 与 0.1 没区别，则 damageTaken 的 floor/单位或读取另有口径。"
+    },
+    {
+      "id": "MOR-03",
+      "status": "not_run",
+      "what": "测试频率：克隆 g_moral，FrequenceTestMoral 15→3（另 15→60，共两个副本），其他不变。用同一低强度持续火力（保证没有击毁、尽量少压制）分别打 90 秒，记录第一次与后续士气状态变化次数/时点。",
+      "result": "not_run。预期：状态变化次数/时点随 Frequence 改变，15→75 ticks 的间隔被证实。若没有差别，说明周期项被忽略或另有触发条件。"
+    },
+    {
+      "id": "MOR-04",
+      "status": "not_run",
+      "what": "连试补偿：克隆 g_moral 把 MalusTestsSuccessifs −0.20→0.00（另克隆改 +0.20 作反向对照）。把 T-34 打到固定中等伤害后持续用会造成士气失败但不致死的火力，记录在多次测试后状态变化是否变慢/加快。",
+      "result": "not_run。预期：−0.20 时每多一次此前测试 +0.20 成功率（越试越抗压），0 时无补偿，+0.2 时越试越易崩；也可验证 previousAttempts 的口径。若三者无差异，需重估该字段的读取。"
+    },
+    {
+      "id": "MOR-05",
+      "status": "not_run",
+      "what": "空武器惩罚：克隆 g_moral 把 MalusArmeVide 0.10→0.50（另 0.0 对照）。让 T-34 用主炮打完 38 发备弹（或只打空同轴机枪），随后用低伤害武器打它；观测士气状态下降是否比弹药满时更快。",
+      "result": "not_run。预期：空 1 个武器 → 按 0.5 扣 0.5 / 对照 0 不扣；若完全不同，可判断 unreadyWeapons 是否按挂载/武器数计、是否只算“没弹”。也要看装填中的瞬间是否扣。"
+    },
+    {
+      "id": "MOR-06",
+      "status": "not_run",
+      "what": "指挥加成（含资格）：先不动 g_moral（Bonus=1.0），把一张原版 T-34 与一个指挥单位（如 Unit_2eme_REP 或 Unit_BMD1K_URSS）近距离并排；另一次并排一辆普通非指挥坦克作对照；再克隆 g_moral 把 BonusUniteCommandement 1.0→0.2 重复。用低伤害火力打 T-34 若干轮，记录士气状态。",
+      "result": "not_run。预期：有指挥单位在旁时默认 +1.0 使成功率>1（恒过）；普通友军不算；把加成调 0.2 后只是 +0.2；若其他友军也加分，则 nearbyQualifyingUnits 不是只指指挥单位。同时验证半径/是否叠加（多放 1/2 个指挥单位）。"
+    },
+    {
+      "id": "MOR-07",
+      "status": "not_run",
+      "what": "舰用规则与缺失 FrequenceTestMoral：把 T-34 的 TestMoralRollRule 从 #59024 换成 #73883（ChanceReussite_Min=1.0、无 FrequenceTestMoral；其余 4 个 Malus 字段也未写）。持续火力打它 60 秒，看是否还出现士气状态变化。另把 g_moral.FrequenceTestMoral 直接删掉（保留其他默认值）再测。",
+      "result": "not_run。预期：换成舰用规则后 ChanceReussite_Min=1.0 恒过（若 randomDraw≤1）；缺少频率可能使周期测试不发生/为 0。此实验同时检验“未写字段=不测”这一旧口径；与 Common 档案 CMD-08 重叠。"
+    },
+    {
+      "id": "MOR-08",
+      "status": "not_run",
+      "what": "经验档位给的基础概率：同一场景里用两个同型不同经验等级的 T-34（Regular vs Elite，或 Fatigue_1/Rookie 作低档），其他伤害与站位完全一致，记录同一轮低强度火力下的士气状态变化。",
+      "result": "not_run。预期：Elite 的基础 1.4 比 Regular 的 0.8 更难失败；若没差异，ChanceReussite_TestMoral 可能不是士气测试读取的来源或角色状态另有覆盖。"
+    }
+  ],
+  "open_questions": [
+    "士气测试的调用条件与后果：是每 FrequenceTestMoral 周期测、每次受伤时测，还是受压/受火时测？失败降一级士气（Calm→Worried→Shaken→Panicked→Rout）还是另有状态机？成功是否重置 previousAttempts？Toolkit 的 group test“到首个成功成员为止”的 group 范围是什么？",
+    "damageTaken 的口径：自上次测试以来？自上次成功以来？累计损失 HP？previousAttempts 是此前连续失败次数，还是此前测试总次数？unreadyWeapons 指空弹武器数、装填中挂载数，还是全部未就绪武器（包括被压制/故障）？",
+    "nearbyQualifyingUnits 的资格与几何：是否就是 IsCommandementUnit=True 的指挥单位（163 个）？半径多少、是否叠加多个、是否限同公司/同阵营/同类型？Toolkit 只用“qualifying nearby units”，未定义。",
+    "3 个舰用规则不写 FrequenceTestMoral：引擎把 Unset 当“不进行周期测试”、0 还是回退 15？其它 4 个未写 Malus 字段的 fallback 是什么（Unset 不等于 0）？",
+    "随机数分布与上限：Toolkit 说没有上限 clamp、success = chance >= randomDraw；randomDraw 是 [0,1] 浮点、百分比整数还是 d100？>1 是否真的必过？",
+    "为什么 4 个同值默认规则分开（按兵种）以及 3 个同值舰用规则分 3 个档（对应 Common 1000/2000/4000）？是否只是数据作者的复制，还是引擎会按对象 id/类别读别的东西？",
+    "单位当前经验档位如何选（尤其 Bleu 的 Level 未写、Fatigue_1 是 Level −1）由 TModernWarfareExperienceLevelDescriptor 与经验系统决定，本类看不到；另案（EXP 档案）。"
+  ],
+  "dossier_author": "deep-moralroll",
+  "updated": "2026-12-21",
+  "instances_note": "null = 该属性未写（Unset），不是 0；unit_moving_types 为这些单位的 UnitMovingType 分布（1 步兵/2 轮式重/3 轮式轻/5 履带/6 空中/7 两栖轮/8 两栖履带/9 海军）。",
+  "instances": [
+    {
+      "id": 59024,
+      "scope": "地面车辆（履带/轮式/两栖）",
+      "unit_moving_types": {
+        "2": 49,
+        "3": 293,
+        "5": 516,
+        "7": 143,
+        "8": 258
+      },
+      "commons": 138,
+      "damage_modules": 162,
+      "units": 1259,
+      "command_units": 113,
+      "FrequenceTestMoral": 15.0,
+      "ChanceReussite_Min": 0.1,
+      "MalusPhysicalDamage": 0.1,
+      "MalusTestsSuccessifs": -0.2,
+      "MalusArmeVide": 0.1,
+      "BonusUniteCommandement": 1.0
+    },
+    {
+      "id": 59214,
+      "scope": "步兵",
+      "unit_moving_types": {
+        "1": 372
+      },
+      "commons": 1,
+      "damage_modules": 4,
+      "units": 372,
+      "command_units": 23,
+      "FrequenceTestMoral": 15.0,
+      "ChanceReussite_Min": 0.1,
+      "MalusPhysicalDamage": 0.1,
+      "MalusTestsSuccessifs": -0.2,
+      "MalusArmeVide": 0.1,
+      "BonusUniteCommandement": 1.0
+    },
+    {
+      "id": 74524,
+      "scope": "直升机",
+      "unit_moving_types": {
+        "6": 262
+      },
+      "commons": 3,
+      "damage_modules": 15,
+      "units": 262,
+      "command_units": 16,
+      "FrequenceTestMoral": 15.0,
+      "ChanceReussite_Min": 0.1,
+      "MalusPhysicalDamage": 0.1,
+      "MalusTestsSuccessifs": -0.2,
+      "MalusArmeVide": 0.1,
+      "BonusUniteCommandement": 1.0
+    },
+    {
+      "id": 77147,
+      "scope": "固定翼飞机",
+      "unit_moving_types": {
+        "6": 279
+      },
+      "commons": 3,
+      "damage_modules": 4,
+      "units": 279,
+      "command_units": 0,
+      "FrequenceTestMoral": 15.0,
+      "ChanceReussite_Min": 0.1,
+      "MalusPhysicalDamage": 0.1,
+      "MalusTestsSuccessifs": -0.2,
+      "MalusArmeVide": 0.1,
+      "BonusUniteCommandement": 1.0
+    },
+    {
+      "id": 73883,
+      "scope": "舰船·2000 档（Common #55284/#55322；Stun 1200 / MaxSup 2000）",
+      "unit_moving_types": {
+        "9": 10
+      },
+      "commons": 2,
+      "damage_modules": 8,
+      "units": 10,
+      "command_units": 1,
+      "FrequenceTestMoral": null,
+      "ChanceReussite_Min": 1.0,
+      "MalusPhysicalDamage": null,
+      "MalusTestsSuccessifs": null,
+      "MalusArmeVide": null,
+      "BonusUniteCommandement": 1.0
+    },
+    {
+      "id": 73905,
+      "scope": "舰船·1000 档（Common #55313/#55391；Stun 600 / MaxSup 1000）",
+      "unit_moving_types": {
+        "9": 12
+      },
+      "commons": 2,
+      "damage_modules": 6,
+      "units": 12,
+      "command_units": 0,
+      "FrequenceTestMoral": null,
+      "ChanceReussite_Min": 1.0,
+      "MalusPhysicalDamage": null,
+      "MalusTestsSuccessifs": null,
+      "MalusArmeVide": null,
+      "BonusUniteCommandement": 1.0
+    },
+    {
+      "id": 73974,
+      "scope": "舰船·4000 档（Common #55357；Stun 2400 / MaxSup 4000）",
+      "unit_moving_types": {
+        "9": 10
+      },
+      "commons": 1,
+      "damage_modules": 6,
+      "units": 10,
+      "command_units": 10,
+      "FrequenceTestMoral": null,
+      "ChanceReussite_Min": 1.0,
+      "MalusPhysicalDamage": null,
+      "MalusTestsSuccessifs": null,
+      "MalusArmeVide": null,
+      "BonusUniteCommandement": 1.0
+    },
+    {
+      "id": 115168,
+      "scope": "未使用（0 入边）",
+      "commons": 0,
+      "damage_modules": 0,
+      "units": 0,
+      "command_units": 0,
+      "FrequenceTestMoral": 15.0,
+      "ChanceReussite_Min": 0.1,
+      "MalusPhysicalDamage": 0.1,
+      "MalusTestsSuccessifs": -0.2,
+      "MalusArmeVide": 0.1,
+      "BonusUniteCommandement": 1.0
+    }
+  ],
+  "formula": {
+    "source": "WGRD Mod Toolkit units.md L77–91（Actual morale calculation）",
+    "score": "ChanceReussite_TestMoral - floor(damageTaken)*MalusPhysicalDamage - previousAttempts*MalusTestsSuccessifs - unreadyWeapons*MalusArmeVide + nearbyQualifyingUnits*BonusUniteCommandement",
+    "chance": "max(ChanceReussite_Min, score)",
+    "success": "chance >= randomDraw",
+    "upper_clamp": "无（no upper clamp）",
+    "group_test": "The group test stops at the first successful member（group 范围未定义）",
+    "frequency_delay": "非负 FrequenceTestMoral：delay = floor(value * 5) game ticks；15.0 → 75 game ticks（旧口径 15 秒）",
+    "base_chance_by_experience": [
+      {
+        "name": "Fatigue_1",
+        "level": -1,
+        "id": 115161,
+        "ChanceReussite_TestMoral": 0.6
+      },
+      {
+        "name": "Bleu",
+        "level": null,
+        "id": 115162,
+        "ChanceReussite_TestMoral": 0.6
+      },
+      {
+        "name": "Regular",
+        "level": 1,
+        "id": 115163,
+        "ChanceReussite_TestMoral": 0.8
+      },
+      {
+        "name": "Veteran",
+        "level": 2,
+        "id": 115164,
+        "ChanceReussite_TestMoral": 1.0
+      },
+      {
+        "name": "Crack",
+        "level": 3,
+        "id": 115165,
+        "ChanceReussite_TestMoral": 1.2
+      },
+      {
+        "name": "Elite",
+        "level": 4,
+        "id": 115166,
+        "ChanceReussite_TestMoral": 1.4
+      }
+    ],
+    "worked_examples": [
+      {
+        "case": "Regular、满血、武器就绪、无指挥、0 次此前测试",
+        "score": 0.8,
+        "chance": 0.8
+      },
+      {
+        "case": "Regular、损失 1 HP",
+        "score": 0.7,
+        "chance": 0.7
+      },
+      {
+        "case": "Regular、损失 3 HP",
+        "score": 0.5,
+        "chance": 0.5
+      },
+      {
+        "case": "Regular、损失 7 HP",
+        "score": 0.1,
+        "chance": 0.1
+      },
+      {
+        "case": "Regular、损失 8 HP",
+        "score": 0.0,
+        "chance": 0.1
+      },
+      {
+        "case": "Regular、损失 3 HP + 1 件武器未就绪",
+        "score": 0.4,
+        "chance": 0.4
+      },
+      {
+        "case": "Regular、损失 3 HP + 1 次此前测试",
+        "score": 0.7,
+        "chance": 0.7
+      },
+      {
+        "case": "Regular、损失 3 HP + 1 个附近合格单位",
+        "score": 1.5,
+        "chance": 1.5
+      },
+      {
+        "case": "Elite、满血、无惩罚",
+        "score": 1.4,
+        "chance": 1.4
+      }
+    ]
+  }
+}

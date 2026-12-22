@@ -1,0 +1,929 @@
+{
+  "class": "TWreckageAndLodSelector",
+  "title_zh": "残骸与LOD选择器",
+  "status": "needs_user",
+  "confidence": "确定",
+  "confidence_note": "结构/字段/取值/引用/计数/共享/版本已直读 everything.ndfbin、全包与 11 个 _ndfL 版本回读，并跨文件定位了 3 个 IMPR 目标（confidence=确定）。距离阈值的比较对象/单位/边界、wrecked 状态切换、OptionalLimit 与 ModelQuality 的精确算法属推断，未启动游戏（见 tests/open_questions）。",
+  "summary": "TWreckageAndLodSelector 是 TDepictionTemplate.Selector 的 6 档（不是 5 档）残骸/LOD 选择器：全库仅 1 个对象 #58999（top=True），14 个字段 = 4 个距离阈值（存活 20000/45000、残骸 10000/25000）+ 6 个档位键（high/mid/low/wreckedhigh/wreckedmid/wreckedlow）+ 2 个相机 import + OptionalLimit（IMPR → 图形选项 $/GraphicOption/ModelQuality/Value）+ CommandNameWhenOptionChanges（= model_quality 选项的 OnOptionChange 命令名）。被 1,832 个 TDepictionTemplate 共享（1,831 个六档模板 + 1 个只有 high 的孤立模板 #114918），其中 1,829 个可由 TUniteAuSolDescriptor 主外观直达（另有 3 个无主孤立链）；它是载具/飞机/军舰/直升机主外观的通用 LOD 选择器，步兵武器/乘员用 TLodSelector #94256。",
+  "what_it_does": "它不是模块（没有 ControllerName / Selection / Default，不出现在 TUniteAuSolDescriptor.Modules），而是外观模板 TDepictionTemplate.Selector 的普通 ObjectReference 目标；全库 0 条 ObjectReference 出边，不直接引用模板、描述符、mesh、operator 或 action。RTTI/EXE 显示其基类名为 TDepictionDistanceToCameraBasedSelector（有 TNamedCallbackItem<TWreckageAndLodSelector, OnOptionChange>）：按到主相机 $/M3D/Scene/CameraPrincipale 的距离选 LOD。它存两组阈值：存活态用 HighMidLimit=20000 / MidLowLimit=45000 在 high→mid→low 间切换；残骸态用 WreckedHighMidLimit=10000 / WreckedMidLowLimit=25000 在 wreckedhigh→wreckedmid→wreckedlow 间切换。选中档位的 *Key 字符串与 DepictionAlternatives[i].TDepictionDescriptor.SelectorId 匹配（原版 1,831 个六档模板的 10,986 条全部严格一致，0 失配、0 重复），再由 descriptor 的 MeshDescriptor 取网格、DisabledOperators 压掉算子。除 4 个距离阈值和 6 个键外，有 3 个 IMPR import：Camera → scene.ndfbin #1 TCameraWithMover、CameraMoverManagerModernWarfare → basecamera.ndfbin #54 TCameraMoverManagerModernWarfare、OptionalLimit → clustergraphicvalues.ndfbin #153 TEugBMutableInteger（TVariable #152 _ShortDatabaseName=ModelQuality, PropertyName=Value，当前 Value=2）；CommandNameWhenOptionChanges 的值 'DepictionDistanceToCameraBasedSelector::OnOptionChange' 与 gameoptionsinterface.ndfbin #44 TIntegerOptionFlashDescriptor（IdName=model_quality，取值 0=ValLow/1=ValMid/2=ValHigh，CurrentValue 指向同一个 $/GraphicOption/ModelQuality/Value）的 CommandNames 完全同串。结合 RTTI 回调类型，支持「模型画质（model_quality）一改变，本 selector 就被回调重算，OptionalLimit 用该图形选项的 0/1/2 值对 LOD 选择施加可选上限」这一读法；它不是一个距离阈值，具体算法未实测。与 TLodSelector 的关键差别：无 LowNoneLimit / NoneKey（没有显式的「远到消失」档），无 PhysicalProperty / HighLimit；MidLowLimit 45000 与 TLod 的 125000 不是一套值，wrecked 阈值又更小。",
+  "how_to_use": "1) 定位：从单位页走 Appearance 链。T-34-85M #19914 → Modules['ApparenceModel'] → TApparenceModelModuleDescriptor #28611 → Depiction #41578 (TTimelyReceiverFactoryCarrier) → DepictionTemplate #53658 (TDepictionTemplate) → Selector #58999 (本类)。这是全库最标准的样例；1,829 个直接单位同构（步兵 372 个不走本类，走 GroupeCombat→TWeaponModelHolder→TDepictionTemplate.Selector=#94256）。\n2) 只换模型/动画/动作：不必碰本类。clone TDepictionTemplate 与它的 6 个 TDepictionDescriptor（必要时 3 个 TResourceMultiMaterialMesh、Operator、Action）后重接；6 条 SelectorId 保持 high/mid/low/wreckedhigh/wreckedmid/wreckedlow。\n3) 只改距离阈值：clone #58999 → 改 HighMidLimit / MidLowLimit / WreckedHighMidLimit / WreckedMidLowLimit（原版存活 20000<45000、残骸 10000<25000）→ 把目标模板的 Selector 指到克隆。切勿原地改 #58999。只改阈值不改模型时，先确认该模板 high/mid/low FileName 不同（1,805/1,831 三个都不同；24 个三者同文件、2 个 high=mid），否则画面可能看不出变化。\n4) 单单位隔离：必须整链 clone（TApparenceModelModuleDescriptor → carrier → template → 6 descriptor → mesh；还要 clone 该模板引用到的 operator/action/SubDepiction 等）。只 clone selector 再改，所有仍指向 #58999 的 1,832 个模板都会一起变。\n5) 改键名/加档：必须同时改 selector 的 *Key 与相应描述符 SelectorId（原版 10,986/10,986 一致）；只改一边会缺档（回退规则未测）。6 个键是成对契约，不要拿 TLod 的 4 键或 Missile/Pylon 的 2 键直接替换。\n6) 新建模板：以 T-34 #53658 为底最稳：DepictionAlternatives[6] 顺序 high、mid、low、wreckedhigh、wreckedmid、wreckedlow；live/wrecked 对应三档可复用同一组 MeshDescriptor（1,831/1,831 都是同一对象）；high 不写 DisabledOperators，其余 9,139 个非 high 描述符都写（mid 常见 11 个，low/wrecked 常见 14 个）；selector 用 #58999 或克隆。TOPO 照原版：#58999 top=True、1,832 个模板 0 top、10,971 个描述符 0 top。\n7) 利用/验证 ModelQuality：OptionalLimit 指向玩家的 model_quality 图形选项当前值（0/1/2）。切换该选项是全局行为（影响所有共用 #58999 的模板）；不能当单单位开关。要单独试验：clone #58999 并把它接到隔离模板，或改变其 OptionalLimit import（要保留 IMPR 引用树/slot，见 TWR-T04/TWR-T05）。\n8) 核对清单：14 个声明属性全部保留（不要给 TLod 硬加 wrecked 字段，也不要给本类硬加 LowNoneLimit/NoneKey；schema 严格）；6 档齐全且键与 SelectorId 对齐；没动共享 #58999、8 个共享 descriptor（#68078/#68079/#68081/#68082、#71064/#71065/#71067/#71068）、4 个共享 Tag 对象；不要把 `$tran` 旧显示（DefaultWorld / CommonTexture_MotherCountryFlag_*）当值写回；不要改 #153 TEugBMutableInteger 当试验。",
+  "key_fields": [
+    {
+      "name": "Camera",
+      "prop_id": 1005,
+      "type": "TransTableReference（0x09+0xAAAAAAAA；按 E-001 实为 IMPR import 引用，不是 TRAN 下标）",
+      "meaning": "相机上下文 import。IMPR 解析为 $/M3D/Scene/CameraPrincipale → NDF_Win_131544.orig 的 pc/ndf/nonpatchable/system3d/scene.ndfbin 导出 #1 TCameraWithMover（top）→ InitialDataRecord #2 TCameraDataRecordRTTI：Position (-1.01,-1.01,200000)、Direction (0.7071,0.7071,0)、Up (0,0,1)、Fov 0.785398、FrontClipping 1000、BackClipping 5000000。RTTI 基类名 TDepictionDistanceToCameraBasedSelector + 该字段支持「阈值是到主相机的距离」的读法；是否真正参与计算、照到哪台相机（战场/军械库/过场）未实测。",
+      "typical": "1/1；raw slot 3 → $/M3D/Scene/CameraPrincipale。11 个 _ndfL 版本都是这个路径（raw slot 也都=3）。全库 114 个 Camera 字段（24 类）都是 raw 3。",
+      "edit_tip": "照抄 import（保留 raw 4 字节 slot 与 IMPR 引用树）；不要当 TRAN 下标或字符串改。旧显示 TRAN[3] DefaultWorld、schema_reference 的 'TRAN DefaultWorld'、data/editor/project.json 的 $tran: DefaultWorld 都是 E-001 误读，不能用于写回。"
+    },
+    {
+      "name": "CameraMoverManagerModernWarfare",
+      "prop_id": 1006,
+      "type": "TransTableReference（0x09+0xAAAAAAAA；按 E-001 实为 IMPR import 引用）",
+      "meaning": "相机移动管理器 import。IMPR 解析为 $/Camera/CameraMoverManager → _ndfL_131544.orig 的 pc/ndf/patchable/misc/basecamera.ndfbin 导出 #54 TCameraMoverManagerModernWarfare（top，14 字段：ResetCameraMoverManagerCommandName、CameraMoverCoc、CameraPathMover、CameraMoverTarget、CameraMoverTargetShowRoom0/1、CameraMoverEditor、CameraMoverDynamicCampaign、Camera(import)、TransitionDuration/EffectIntensity/Center、SaveMainPrincipal、TransitionEffectTypeKey）。4 个带相机的 selector 类（Missile/Pylon/TLod/TWreckage）全同值；管理相机/相机过渡，是否直接参与 LOD 距离计算未测。",
+      "typical": "1/1；raw slot 93 → $/Camera/CameraMoverManager。旧版本 raw slot 91 或 92（导入表重排），IMPR 路径不变。",
+      "edit_tip": "照抄 import。旧显示 TRAN[93] CommonTexture_MotherCountryFlag_RFA 作废。目标对象已在 basecamera.ndfbin 找到（此前 TLod 深档未定位，本档补上）；即使如此用途仍需实验（TWR-T10）。"
+    },
+    {
+      "name": "OptionalLimit",
+      "prop_id": 1007,
+      "type": "TransTableReference（IMPR import）",
+      "meaning": "唯一指向图形选项变量的字段（不是距离阈值）。IMPR → $/GraphicOption/ModelQuality/Value → clustergraphicvalues.ndfbin 导出 #153 TEugBMutableInteger {Value: Int32 = 2}（top）。它的 owner 是 #152 TVariable {_ShortDatabaseName='ModelQuality', Object→#153, PropertyName='Value', Variability→$/Variability/GraphicsDevice}。同一个 IMPR 路径也是 gameoptionsinterface.ndfbin #44 TIntegerOptionFlashDescriptor（IdName='model_quality'）的 CurrentValue（IMPR slot 43）；该选项 Items→#131 TConstantListProducerInteger 的取值为 0='ValLow'、1='ValMid'、2='ValHigh'。#44 的 CommandNames 里正好是本类 CommandNameWhenOptionChanges 的串。因此读法：OptionalLimit 指向「模型品质」这一图形选项的当前整数值，用于给 LOD 选择加可选限制；名称里的 limit 不是几何距离。具体映射/方向未测。",
+      "typical": "1/1；raw slot 94 → $/GraphicOption/ModelQuality/Value（11 个版本路径不变；raw slot 早期 92/93）。全包 2,664 个 ndfbin 的 IMPR/EXPR 全扫：只有本字段与 gameoptionsinterface #44.CurrentValue 两处引用 ModelQuality/Value。当前默认 TEugBMutableInteger.Value=2（ValHigh）。",
+      "edit_tip": "照抄 import。旧显示 TRAN[94] CommonTexture_MotherCountryFlag_DAN 是误读。不要为了测试去改共享 #153 的 Value（那是全局图形选项值）；要验证就 clone selector 或改玩家的 model_quality 选项。若要把 OptionalLimit 改指别处，需同时保留/新增 IMPR 引用树，不能只改显示字符串。"
+    },
+    {
+      "name": "HighMidLimit",
+      "prop_id": 1008,
+      "type": "Float32",
+      "meaning": "存活态 high↔mid 的距离阈值（字段名+同族推断）。全库只有 TLodSelector 与 TWreckageAndLodSelector 声明该字段，两者都是 20000；Missile/Pylon 的 HighLimit 多数也是 20000，属同族数值旁证。比较对象说是「到 Camera 的距离」（基类名证据）；是否平方、单位（cm/m）、含不含等号、按模型原点还是 BBox 未实测。",
+      "typical": "1/1 = 20000.0；11 个版本不变。",
+      "edit_tip": "先 clone #58999 再改。保持 0 < HighMidLimit < MidLowLimit（原版 20000<45000）；与 Wrecked 组最好也保持顺序。若世界坐标是 cm（scene 相机 z=200000、FrontClipping=1000 提示），20000 约 200 m；不要据此写死。"
+    },
+    {
+      "name": "MidLowLimit",
+      "prop_id": 1009,
+      "type": "Float32",
+      "meaning": "存活态 mid↔low 的距离阈值（推断）。TWreckage 为 45000，TLod 为 125000，两套值不同，不要混用。",
+      "typical": "1/1 = 45000.0；11 个版本不变。",
+      "edit_tip": "先 clone；保持 HighMidLimit < MidLowLimit。要观察切档需让 mid/low 的 mesh 可区分（1,805/1,831 个模板三档 FileName 本来就不同；24 个三档同文件、2 个 high=mid）。"
+    },
+    {
+      "name": "WreckedHighMidLimit",
+      "prop_id": 1010,
+      "type": "Float32",
+      "meaning": "残骸态 high↔mid 的距离阈值（字段名+同族推断）。只有本类声明；仅此 1 个值。10000 是存活 HighMidLimit 20000 的一半，表示残骸更早降到中模（前提：残骸态确实使用这一组阈值）。",
+      "typical": "1/1 = 10000.0；11 个版本不变。",
+      "edit_tip": "clone #58999 后改；保持 0 < WreckedHighMidLimit < WreckedMidLowLimit。要观察它必须让单位被击毁（Cadavre/残骸态）再测（TWR-T02）。不要把它与 HighMidLimit 互换。"
+    },
+    {
+      "name": "WreckedMidLowLimit",
+      "prop_id": 1011,
+      "type": "Float32",
+      "meaning": "残骸态 mid↔low 的距离阈值（推断）。25000 约为存活 MidLowLimit 45000 的 0.56，比存活阈值小 → 残骸更快进低模。",
+      "typical": "1/1 = 25000.0；11 个版本不变。",
+      "edit_tip": "clone #58999 后改；保持 WreckedHighMidLimit < WreckedMidLowLimit。阈值语义未实测，不要当米/秒。"
+    },
+    {
+      "name": "CommandNameWhenOptionChanges",
+      "prop_id": 1012,
+      "type": "TableString",
+      "meaning": "选项变化时触发的命名命令（字符串，不是函数指针）。值 = 'DepictionDistanceToCameraBasedSelector::OnOptionChange'（STRG 19818）。与 gameoptionsinterface.ndfbin #44（IdName='model_quality'）的 CommandNames 完全同串；而 #44.CurrentValue→$/GraphicOption/ModelQuality/Value＝本类 OptionalLimit 的同一路径。RTTI 存在 TNamedCallbackItem<TWreckageAndLodSelector, OnOptionChange>（还有 TLodSelector、TDepictionDistanceToCameraBasedSelector 各一）→ 支持「model_quality 改变时回调本 selector 的 OnOptionChange 重算」的读法；是否靠这个字符串查订阅表未直接从代码证实。",
+      "typical": "1/1 = 'DepictionDistanceToCameraBasedSelector::OnOptionChange'；11 个版本完全相同。",
+      "edit_tip": "照抄，不要改大小写/双冒号；改它可能使选项变化后不再刷新（未测，TWR-T06）。它不是 Options 键也不是本地化键。"
+    },
+    {
+      "name": "HighKey",
+      "prop_id": 1013,
+      "type": "TableString",
+      "meaning": "存活 high 档的 SelectorId 字符串。1,831 个六档模板的第 0 项 + 孤儿 #114918 的唯一项全部为 'high' → 模板槽 1,832 次；对应 1,832 个不同 descriptor（无共享）。",
+      "typical": "1/1 = 'high'（STRG 5909）。",
+      "edit_tip": "若要改键：selector.HighKey 与全部相关模板 high descriptor.SelectorId 必须同步改；只改一边会匹配不到（后果未测）。不要写 STRG 下标 5909。"
+    },
+    {
+      "name": "MidKey",
+      "prop_id": 1014,
+      "type": "TableString",
+      "meaning": "存活 mid 档的 SelectorId 字符串；全部 1,831 个六档模板第 1 项。模板槽 1,831 次 → 1,827 个不同 descriptor（4 个模板共享的那一组占 4 条）。",
+      "typical": "1/1 = 'mid'（STRG 19798）。",
+      "edit_tip": "同 HighKey：与 descriptor.SelectorId 两侧同步；不要下标。"
+    },
+    {
+      "name": "LowKey",
+      "prop_id": 1015,
+      "type": "TableString",
+      "meaning": "存活 low 档的 SelectorId 字符串；全部 1,831 个六档模板第 2 项。模板槽 1,831 次 → 1,827 个不同 descriptor。",
+      "typical": "1/1 = 'low'（STRG 19807）。",
+      "edit_tip": "同 HighKey。"
+    },
+    {
+      "name": "WreckedHighKey",
+      "prop_id": 1016,
+      "type": "TableString",
+      "meaning": "残骸 high 档的 SelectorId 字符串；全部 1,831 个六档模板第 3 项。模板槽 1,831 次 → 1,831 个不同 descriptor（无共享）。",
+      "typical": "1/1 = 'wreckedhigh'（STRG 19809）。",
+      "edit_tip": "同 HighKey；残骸键只有本类/6 档模板有，TLod 无。"
+    },
+    {
+      "name": "WreckedMidKey",
+      "prop_id": 1017,
+      "type": "TableString",
+      "meaning": "残骸 mid 档的 SelectorId 字符串；全部 1,831 个六档模板第 4 项。模板槽 1,831 次 → 1,827 个不同 descriptor。",
+      "typical": "1/1 = 'wreckedmid'（STRG 19810）。",
+      "edit_tip": "同 HighKey。"
+    },
+    {
+      "name": "WreckedLowKey",
+      "prop_id": 1018,
+      "type": "TableString",
+      "meaning": "残骸 low 档的 SelectorId 字符串；全部 1,831 个六档模板第 5 项。模板槽 1,831 次 → 1,827 个不同 descriptor。",
+      "typical": "1/1 = 'wreckedlow'（STRG 19811）。",
+      "edit_tip": "同 HighKey。注意它不是 'wreckedlow'→'none'：本类无 NoneKey/LowNoneLimit，最低档不会自动消失（按 schema 推断，TWR-T11 未跑）。"
+    }
+  ],
+  "relations": {
+    "references": [
+      "0 条 ObjectReference 出边：14 个字段全是标量/字符串/IMPR import（3×IMPR import + 4×Float32 + 7×TableString），不引用 TDepictionTemplate / TDepictionDescriptor / TResourceMultiMaterialMesh / Operator / Happening / 单位。",
+      "IMPR：Camera（raw 3）→ $/M3D/Scene/CameraPrincipale → scene.ndfbin 导出 #1 TCameraWithMover → InitialDataRecord #2 TCameraDataRecordRTTI；CameraMoverManagerModernWarfare（raw 93）→ $/Camera/CameraMoverManager → basecamera.ndfbin 导出 #54 TCameraMoverManagerModernWarfare（top，14 字段）；OptionalLimit（raw 94）→ $/GraphicOption/ModelQuality/Value → clustergraphicvalues.ndfbin 导出 #153 TEugBMutableInteger（Value=2）。",
+      "7 个 TableString 都不是对象引用：6 个 *Key 是字符串（high/mid/low/wreckedhigh/wreckedmid/wreckedlow）；CommandNameWhenOptionChanges 是命令名字符串。"
+    ],
+    "referenced_by": [
+      "唯一直接入边：TDepictionTemplate.Selector —— 1,832 条 → 1,832 个不同 TDepictionTemplate（每个恰 1 条；#58999 被用 1/1，0 未用）。完整递归扫描 126,019 个对象的所有 ObjectReference 后，没有第二个类/字段指向它。",
+      "1,832 个模板 → 1,832 个不同 TTimelyReceiverFactoryCarrier.DepictionTemplate 目标（每模板 1 个 carrier）。其中 1,829 个 carrier 被 1,829 个 TApparenceModelModuleDescriptor.Depiction 引用（每个 app 模块 1 个 carrier），并各被 1 个 TUniteAuSolDescriptor.Modules 直接引用；3 个 carrier（#114917/#114996/#115007）全库 0 入引用 → 3 个孤立模板 #114918/#114997/#115008。",
+      "1,829 个直接宿主全是 TUniteAuSolDescriptor（主外观）。全库 2,204 个 TUniteAuSolDescriptor 里其余 375 个 = 372 个步兵（Modules 用 GroupeCombat，走 TWeaponModelHolder→TLodSelector） + 3 个主外观用 TDebugDepictionSelector #18562（Unit_AH1_Cobra_Sidewinder #20305、Unit_MI24_Hind #20417、Unit_HEMTT_E3 #113400）。",
+      "1,829 个直接宿主中，678 个模板还带 SubDepictions（乘员/挂件，宿主 678 = 399 crew-only + 279 gear+crew），389 个带 SubDepictionGenerators，41 个带 Constants。",
+      "旧 bigmek all_units_property_stats 的 units_using=2192 是全 ObjectReference 反向闭包值（13,173 对象里的 2,192 个 TUniteAuSolDescriptor，含经 TLimitationPerUnit / TWargameNationDeck / Transportable 等间接引用），不是直接宿主数 1,829。",
+      "T-34-85M #19914 在 1,829 个直接宿主中（走 #53658.Selector），不是孤儿。"
+    ],
+    "in_t34": "Unit_T34_85M #19914 → Modules['ApparenceModel'] → TApparenceModelModuleDescriptor #28611 → Depiction #41578 → TDepictionTemplate #53658 → Selector #58999（TWreckageAndLodSelector；#53658 的 Selector 入边只有 #41578 这一条，Selector 自身有 1,832 条入边）。#53658 的 6 条 DepictionAlternatives = #70657 high / #70658 mid / #70659 low / #70660 wreckedhigh / #70661 wreckedmid / #70662 wreckedlow → mesh #87908 / #87909 / #87910（三个 mesh 均被 high 对应与 wrecked 对应两条 descriptor 复用，UsefulnessMask 全 262146）。#58999 的 14 值：HighMidLimit 20000、MidLowLimit 45000、WreckedHighMidLimit 10000、WreckedMidLowLimit 25000；六键 high/mid/low/wreckedhigh/wreckedmid/wreckedlow；Camera→$/M3D/Scene/CameraPrincipale、CMMW→$/Camera/CameraMoverManager、OptionalLimit→$/GraphicOption/ModelQuality/Value、CommandNameWhenOptionChanges='DepictionDistanceToCameraBasedSelector::OnOptionChange'。",
+    "sibling_classes": "TDepictionTemplate.Selector 的 5 类目标（59 个对象 / 5,175 个模板）：TDepictionMissileSelector 55 个 / 2,103 模板（HighLimit/HighLimitFar + PhysicalProperty + Camera×2）；TDepictionPylonSelector 1 个 / 22（HighLimit/HighLimitFar + Camera×2）；TLodSelector 1 个 / 828（HighMidLimit/MidLowLimit/LowNoneLimit + 4 Key + Camera×2）；TWreckageAndLodSelector 1 个 / 1,832（HighMidLimit/MidLowLimit/WreckedHighMidLimit/WreckedMidLowLimit + 6 Key + OptionalLimit + CommandNameWhenOptionChanges + Camera×2）；TDebugDepictionSelector 1 个 / 390（0 字段，仅 high）。只有 TLod 声明 LowNoneLimit/NoneKey；只有 TLod + TWreckage 声明 HighMidLimit/MidLowLimit 和 high/mid/low 三个键；TWreckage 的 MidLowLimit 是 45000 而 TLod 是 125000；wrecked* 三键/两阈值只有 TWreckage 有。"
+  },
+  "data_profile": {
+    "basis": "data/ndf/everything.ndfbin（1,578,004 B；375 类 / 126,019 对象 / 30,258 top）只读全量重算，递归展开 List/MapList/Map 扫描全部 ObjectReference；IMPR/EXPR 用 ndf.section 解析 ReferenceTree（子偏移 = node+12+相对值，token 只用于拼路径）。另扫 data/orig/_ndfL_131544.orig 的 2,664 个 ndfbin（297,026 对象，0 解析失败）及 10 个旧 _ndfL 版本；另读 NDF_Win_131544.orig 的 scene.ndfbin、_ndfL_131544 的 basecamera.ndfbin / clustergraphicvalues.ndfbin / gameoptionsinterface.ndfbin；WarGame3.exe.orig 字符串 + re_rtti.txt。",
+    "class_id": 164,
+    "instances": 1,
+    "instance_ids": [
+      58999
+    ],
+    "instance_top": true,
+    "instance_offset": 10105711,
+    "declared_prop_count": 14,
+    "declared_prop_ids": {
+      "Camera": 1005,
+      "CameraMoverManagerModernWarfare": 1006,
+      "OptionalLimit": 1007,
+      "HighMidLimit": 1008,
+      "MidLowLimit": 1009,
+      "WreckedHighMidLimit": 1010,
+      "WreckedMidLowLimit": 1011,
+      "CommandNameWhenOptionChanges": 1012,
+      "HighKey": 1013,
+      "MidKey": 1014,
+      "LowKey": 1015,
+      "WreckedHighKey": 1016,
+      "WreckedMidKey": 1017,
+      "WreckedLowKey": 1018
+    },
+    "property_order_and_types": [
+      [
+        "Camera",
+        "TransTableReference",
+        "IMPR",
+        3,
+        "$/M3D/Scene/CameraPrincipale"
+      ],
+      [
+        "CameraMoverManagerModernWarfare",
+        "TransTableReference",
+        "IMPR",
+        93,
+        "$/Camera/CameraMoverManager"
+      ],
+      [
+        "OptionalLimit",
+        "TransTableReference",
+        "IMPR",
+        94,
+        "$/GraphicOption/ModelQuality/Value"
+      ],
+      [
+        "HighMidLimit",
+        "Float32",
+        20000.0
+      ],
+      [
+        "MidLowLimit",
+        "Float32",
+        45000.0
+      ],
+      [
+        "WreckedHighMidLimit",
+        "Float32",
+        10000.0
+      ],
+      [
+        "WreckedMidLowLimit",
+        "Float32",
+        25000.0
+      ],
+      [
+        "CommandNameWhenOptionChanges",
+        "TableString",
+        "DepictionDistanceToCameraBasedSelector::OnOptionChange"
+      ],
+      [
+        "HighKey",
+        "TableString",
+        "high"
+      ],
+      [
+        "MidKey",
+        "TableString",
+        "mid"
+      ],
+      [
+        "LowKey",
+        "TableString",
+        "low"
+      ],
+      [
+        "WreckedHighKey",
+        "TableString",
+        "wreckedhigh"
+      ],
+      [
+        "WreckedMidKey",
+        "TableString",
+        "wreckedmid"
+      ],
+      [
+        "WreckedLowKey",
+        "TableString",
+        "wreckedlow"
+      ]
+    ],
+    "object": [
+      {
+        "name": "Camera",
+        "type": "TransTableReference",
+        "raw_slot": 3,
+        "impr": "$/M3D/Scene/CameraPrincipale",
+        "impr_target": "scene.ndfbin #1 TCameraWithMover (top) -> InitialDataRecord #2 TCameraDataRecordRTTI"
+      },
+      {
+        "name": "CameraMoverManagerModernWarfare",
+        "type": "TransTableReference",
+        "raw_slot": 93,
+        "impr": "$/Camera/CameraMoverManager",
+        "impr_target": "basecamera.ndfbin #54 TCameraMoverManagerModernWarfare (top, 14 props)"
+      },
+      {
+        "name": "OptionalLimit",
+        "type": "TransTableReference",
+        "raw_slot": 94,
+        "impr": "$/GraphicOption/ModelQuality/Value",
+        "impr_target": "clustergraphicvalues.ndfbin #153 TEugBMutableInteger {Value=2} (top); owner TVariable #152 ModelQuality"
+      },
+      {
+        "name": "HighMidLimit",
+        "type": "Float32",
+        "value": 20000.0
+      },
+      {
+        "name": "MidLowLimit",
+        "type": "Float32",
+        "value": 45000.0
+      },
+      {
+        "name": "WreckedHighMidLimit",
+        "type": "Float32",
+        "value": 10000.0
+      },
+      {
+        "name": "WreckedMidLowLimit",
+        "type": "Float32",
+        "value": 25000.0
+      },
+      {
+        "name": "CommandNameWhenOptionChanges",
+        "type": "TableString",
+        "value": "DepictionDistanceToCameraBasedSelector::OnOptionChange",
+        "string_index": 19818
+      },
+      {
+        "name": "HighKey",
+        "type": "TableString",
+        "value": "high",
+        "string_index": 5909
+      },
+      {
+        "name": "MidKey",
+        "type": "TableString",
+        "value": "mid",
+        "string_index": 19798
+      },
+      {
+        "name": "LowKey",
+        "type": "TableString",
+        "value": "low",
+        "string_index": 19807
+      },
+      {
+        "name": "WreckedHighKey",
+        "type": "TableString",
+        "value": "wreckedhigh",
+        "string_index": 19809
+      },
+      {
+        "name": "WreckedMidKey",
+        "type": "TableString",
+        "value": "wreckedmid",
+        "string_index": 19810
+      },
+      {
+        "name": "WreckedLowKey",
+        "type": "TableString",
+        "value": "wreckedlow",
+        "string_index": 19811
+      }
+    ],
+    "fields_not_present": [
+      "ClassNameForDebug",
+      "DescriptorId",
+      "PhysicalProperty",
+      "HighLimit",
+      "HighLimitFar",
+      "LowNoneLimit",
+      "NoneKey",
+      "Choices",
+      "SelectorId",
+      "Default",
+      "Pylons"
+    ],
+    "value_distributions": {
+      "HighMidLimit": {
+        "20000.0": 1
+      },
+      "MidLowLimit": {
+        "45000.0": 1
+      },
+      "WreckedHighMidLimit": {
+        "10000.0": 1
+      },
+      "WreckedMidLowLimit": {
+        "25000.0": 1
+      },
+      "HighKey": {
+        "high": 1
+      },
+      "MidKey": {
+        "mid": 1
+      },
+      "LowKey": {
+        "low": 1
+      },
+      "WreckedHighKey": {
+        "wreckedhigh": 1
+      },
+      "WreckedMidKey": {
+        "wreckedmid": 1
+      },
+      "WreckedLowKey": {
+        "wreckedlow": 1
+      },
+      "CommandNameWhenOptionChanges": {
+        "DepictionDistanceToCameraBasedSelector::OnOptionChange": 1
+      },
+      "all_fill": "14/14 = 1.0"
+    },
+    "inbound": {
+      "total": 1832,
+      "distinct_sources": 1832,
+      "by_class_field": {
+        "TDepictionTemplate.Selector": 1832
+      },
+      "other_classes_fields": 0,
+      "used_instances": 1,
+      "unused_instances": 0,
+      "outbound_object_refs": 0
+    },
+    "template_contract": {
+      "count": 1832,
+      "alt_len": {
+        "6": 1831,
+        "1": 1
+      },
+      "selector_id_sequence": "1831 个模板是 [high, mid, low, wreckedhigh, wreckedmid, wreckedlow]；1 个 #114918 是 [high]",
+      "selector_id_slot_counts": {
+        "high": 1832,
+        "mid": 1831,
+        "low": 1831,
+        "wreckedhigh": 1831,
+        "wreckedmid": 1831,
+        "wreckedlow": 1831
+      },
+      "selector_id_distinct_descriptor_counts": {
+        "high": 1832,
+        "mid": 1827,
+        "low": 1827,
+        "wreckedhigh": 1831,
+        "wreckedmid": 1827,
+        "wreckedlow": 1827
+      },
+      "selector_id_vs_keys": "1,831 个六档模板 × 6 = 10,986 条全部与 6 个 *Key 一致，0 失配、0 模板内重复；#114918 唯一一条 high 与 HighKey 一致，但缺 5 档（不计入 10,986 的完整性结论）",
+      "descriptor_refs": 10987,
+      "distinct_descriptors": 10971,
+      "descriptor_refcount_dist": {
+        "1": 10963,
+        "4": 4,
+        "2": 4
+      },
+      "shared_descriptor_ids": {
+        "4-parent": {
+          "ids": [
+            68078,
+            68079,
+            68081,
+            68082
+          ],
+          "selectors": [
+            "mid",
+            "low",
+            "wreckedmid",
+            "wreckedlow"
+          ],
+          "templates": [
+            52161,
+            54467,
+            54475,
+            54479
+          ],
+          "units": [
+            "Unit_P4_Milan_2_FR #19610",
+            "Unit_UAZ_469_Faktoria #20083",
+            "Unit_UAZ_469_Konkurs #20085",
+            "Unit_UAZ_469_Konkurs_M_URSS #20086"
+          ]
+        },
+        "2-parent": {
+          "ids": [
+            71064,
+            71065,
+            71067,
+            71068
+          ],
+          "selectors": [
+            "mid",
+            "low",
+            "wreckedmid",
+            "wreckedlow"
+          ],
+          "templates": [
+            53857,
+            53863
+          ],
+          "units": [
+            "Unit_T72B #19953",
+            "Unit_T72B1 #19954"
+          ]
+        },
+        "note": "8 个模板各共享 4 条 descriptor（mid/low/wreckedmid/wreckedlow）；high 与 wreckedhigh 永远各自独占（1,832 / 1,831 个）。shared 去重后 10,971 个 descriptor；共享造成 16 条额外槽位（10,987-10,971）。"
+      },
+      "descriptor_property_variants": {
+        "SelectorId+MeshDescriptor+AdditionalMaterialTags+DisabledOperators": 9139,
+        "SelectorId+MeshDescriptor+AdditionalMaterialTags": 1832
+      },
+      "descriptors_with_DisabledOperators": 9139,
+      "high_descriptors_with_DisabledOperators": 0,
+      "non_high_descriptors_with_DisabledOperators": 9139,
+      "disabled_operator_lengths_by_selector": {
+        "high": {
+          "none": 1832
+        },
+        "mid": {
+          "11": 1822,
+          "13": 5
+        },
+        "low": {
+          "14": 1697,
+          "16": 119,
+          "18": 11
+        },
+        "wreckedhigh": {
+          "14": 1831
+        },
+        "wreckedmid": {
+          "14": 1822,
+          "16": 5
+        },
+        "wreckedlow": {
+          "14": 1699,
+          "16": 117,
+          "18": 11
+        }
+      },
+      "templates_with_Actions": 1832,
+      "actions_entries": 22261,
+      "actions_per_template_min_max": [
+        3,
+        56
+      ],
+      "templates_with_Operators": 1830,
+      "templates_without_Operators": [
+        114997,
+        115008
+      ],
+      "operator_length_dist": {
+        "0": 2,
+        "3": 98,
+        "4": 94,
+        "5": 39,
+        "6": 137,
+        "7": 602,
+        "8": 431,
+        "9": 307,
+        "10": 102,
+        "11": 13,
+        "12": 3,
+        "13": 2,
+        "15": 1,
+        "19": 1
+      },
+      "templates_with_SubDepictions": 678,
+      "templates_with_SubDepictionGenerators": 389,
+      "templates_with_Constants": 41,
+      "template_top": 0,
+      "descriptor_top": 0,
+      "mesh_reuse_live_vs_wrecked": "1,831/1,831 个六档模板的 (high=wreckedhigh、mid=wreckedmid、low=wreckedlow) 三对 MeshDescriptor 全部是同一对象；FileName 对应相同。",
+      "live_filename_distinctness": "1,805 个模板 high/mid/low 三个 FileName 互不相同；24 个三者相同；2 个 high=mid（low 不同）。因此用原版模型拉远通常可肉眼看出切档（前提是阈值/相机条件对）。"
+    },
+    "template_property_combos": {
+      "Actions+DepictionAlternatives+Operators+Selector": 1089,
+      "Actions+DepictionAlternatives+Operators+Selector+SubDepictions": 344,
+      "Actions+DepictionAlternatives+Operators+Selector+SubDepictionGenerators+SubDepictions": 309,
+      "Actions+DepictionAlternatives+Operators+Selector+SubDepictionGenerators": 47,
+      "Actions+Constants+DepictionAlternatives+Operators+Selector+SubDepictionGenerators+SubDepictions": 20,
+      "Actions+Constants+DepictionAlternatives+Operators+Selector+SubDepictionGenerators": 13,
+      "Actions+Constants+DepictionAlternatives+Operators+Selector+SubDepictions": 5,
+      "Actions+Constants+DepictionAlternatives+Operators+Selector": 3,
+      "Actions+DepictionAlternatives+Selector": 2
+    },
+    "carrier_chain": {
+      "carriers": 1832,
+      "carriers_via_TApparenceModelModuleDescriptor.Depiction": 1829,
+      "direct_units": 1829,
+      "direct_unit_class": "TUniteAuSolDescriptor",
+      "direct_unit_share_of_TUniteAuSolDescriptor": "1829/2204 (83.0%)",
+      "carriers_without_inbound": [
+        114917,
+        114996,
+        115007
+      ],
+      "non_direct_remaining": "375 个 TUniteAuSolDescriptor = 372 步兵（GroupeCombat/TWeaponModelHolder） + 3 TDebug 主外观单位（#20305、#20417、#113400）",
+      "direct_unit_factory_dist": {
+        "8": 398,
+        "13": 323,
+        "7": 264,
+        "9": 231,
+        "3": 195,
+        "10": 188,
+        "11": 165,
+        "12": 65
+      },
+      "direct_unit_moving_type_dist": {
+        "6": 539,
+        "5": 516,
+        "3": 292,
+        "8": 258,
+        "7": 143,
+        "2": 49,
+        "9": 32
+      },
+      "closure": {
+        "units_TUniteAuSolDescriptor": 2192,
+        "objects": 13173,
+        "note": "旧 bigmek units_using=2192 是闭包；不是直接宿主 1829。闭包多出的单位来自共享 TLimitationPerUnit/TWargameNationDeck/Transportable/TUnitSpawnInfos/TShowRoom 等反向边。"
+      }
+    },
+    "orphans": [
+      {
+        "carrier": 114917,
+        "template": 114918,
+        "alts": 1,
+        "alt_selector_ids": [
+          "high"
+        ],
+        "operators": 4,
+        "actions": 16,
+        "mesh": 114916,
+        "file": "GameData:/Assets/3D/Units/URSS/Helicos/Mi-24_Hind/Mi-24_Hind.Ase2NdfBin",
+        "note": "唯一一条 high；carriers 0 入引用；模板带 rotor operator 74534、4 个 operator（58991/74559/74517/74534）"
+      },
+      {
+        "carrier": 114996,
+        "template": 114997,
+        "alts": 6,
+        "alt_selector_ids": [
+          "high",
+          "mid",
+          "low",
+          "wreckedhigh",
+          "wreckedmid",
+          "wreckedlow"
+        ],
+        "operators": 0,
+        "actions": 3,
+        "mesh": "Video_Maverick.Ase2NdfBin",
+        "note": "6 档都指同一个 FileName；无 Operators；Actions 只有 leftVortex/rightVortex/reactor"
+      },
+      {
+        "carrier": 115007,
+        "template": 115008,
+        "alts": 6,
+        "alt_selector_ids": [
+          "high",
+          "mid",
+          "low",
+          "wreckedhigh",
+          "wreckedmid",
+          "wreckedlow"
+        ],
+        "operators": 0,
+        "actions": 3,
+        "mesh": "Video_Sidewinder.Ase2NdfBin",
+        "note": "同上；无 Operators；carriers 0 入引用"
+      }
+    ],
+    "topo": {
+      "selector_58999": true,
+      "templates_top": 0,
+      "descriptors_top": 0,
+      "note": "1,832 模板 / 10,971 描述符都 0 top；TOPO 照原样，clone selector 是否要 top=True 未验证。"
+    }
+  },
+  "model_quality_link": {
+    "claim": "OptionalLimit 与 CommandNameWhenOptionChanges 共同把本 selector 接到游戏图形选项 model_quality（模型品质）上。",
+    "import_target": "$/GraphicOption/ModelQuality/Value → pc/ndf/nonpatchable/system3d/clustergraphicvalues.ndfbin #153 TEugBMutableInteger {Value: Int32 = 2}",
+    "variable": "clustergraphicvalues #152 TVariable {_ShortDatabaseName: 'ModelQuality', Object: OREF→#153, PropertyName: 'Value', Variability: IMPR[0] → $/Variability/GraphicsDevice} (top=True)",
+    "game_option": "pc/ndf/patchable/gameoptionsinterface.ndfbin #44 TIntegerOptionFlashDescriptor {IdName:'model_quality', Items→#131 TConstantListProducerInteger (Values: 0='ValLow', 1='ValMid', 2='ValHigh'), CurrentValue: IMPR[43]→$/GraphicOption/ModelQuality/Value, CommandNames:['DepictionDistanceToCameraBasedSelector::OnOptionChange'], DependenciesChain→#132 (preset→value mapping)}; #44 top=True",
+    "command_match": "TWreckageAndLodSelector #58999.CommandNameWhenOptionChanges == #44.CommandNames[0] == 'DepictionDistanceToCameraBasedSelector::OnOptionChange'",
+    "rtti": "re_rtti.txt L6209 .?AV?$TNamedCallbackItem@VTWreckageAndLodSelector@Eugen@@$H?OnOptionChange@12@QAEXXZA@@Eugen@@; L6202 TLodSelector 同名回调; L15579 TDepictionDistanceToCameraBasedSelector 同名回调",
+    "whole_package_scan": "2,664 个 ndfbin 的 IMPR 全扫（0 解析失败）：只有本字段（everything #58999.OptionalLimit）和 gameoptionsinterface #44.CurrentValue 两处引用 $/GraphicOption/ModelQuality/Value。可选解释：这是该图形选项的专用消费者，而非全库通用的『限制』读取。",
+    "interpretation": "推断：ModelQuality 的当前 Int32（0=低、1=中、2=高）通过 OptionalLimit 读入，限制/映射可选的 LOD 档位；任一 model_quality 变化时，选项系统按 CommandNameWhenOptionChanges 触发 TWreckageAndLodSelector::OnOptionChange 重算。精确规则（是否只限 high、是索引上限还是距离倍率、对 wrecked 组是否同样生效）未反汇编、未实测。",
+    "default_value": 2,
+    "other_versions": "该路径在 11 个 _ndfL 版本均通过 IMPR 解析到同一 ModelQuality/Value（raw slot 92→93→94，因导入表重排）；直接值/语义没有版本差异。"
+  },
+  "cross_version": {
+    "packages_scanned": [
+      "_ndfL_48574.orig",
+      "_ndfL_49125.orig",
+      "_ndfL_49964.orig",
+      "_ndfL_58710.orig",
+      "_ndfL_59095.orig",
+      "_ndfL_59638.orig",
+      "_ndfL_68335.orig",
+      "_ndfL_72352.orig",
+      "_ndfL_116084.orig",
+      "_ndfL_130278.orig",
+      "_ndfL_131544.orig"
+    ],
+    "method": "每个包所有 ndfbin 逐文件 ndf.Ndf 解析（2,664 文件/包，0 失败，除列明总数外）并统计 'TWreckageAndLodSelector' 类对象；everything.ndfbin 的字段值逐个比对。",
+    "per_package": [
+      {
+        "packages": [
+          "_ndfL_48574.orig",
+          "_ndfL_49125.orig",
+          "_ndfL_49964.orig"
+        ],
+        "selector_id": 53380,
+        "templates": 1679,
+        "Camera_raw": 3,
+        "CMMW_raw": 91,
+        "OptionalLimit_raw": 92
+      },
+      {
+        "packages": [
+          "_ndfL_58710.orig"
+        ],
+        "selector_id": 56012,
+        "templates": 1750,
+        "Camera_raw": 3,
+        "CMMW_raw": 92,
+        "OptionalLimit_raw": 93
+      },
+      {
+        "packages": [
+          "_ndfL_59095.orig"
+        ],
+        "selector_id": 56213,
+        "templates": 1750,
+        "Camera_raw": 3,
+        "CMMW_raw": 92,
+        "OptionalLimit_raw": 93
+      },
+      {
+        "packages": [
+          "_ndfL_59638.orig",
+          "_ndfL_68335.orig",
+          "_ndfL_72352.orig",
+          "_ndfL_116084.orig"
+        ],
+        "selector_id": 56215,
+        "templates": 1750,
+        "Camera_raw": 3,
+        "CMMW_raw": 92,
+        "OptionalLimit_raw": 93
+      },
+      {
+        "packages": [
+          "_ndfL_130278.orig",
+          "_ndfL_131544.orig"
+        ],
+        "selector_id": 58999,
+        "templates": 1832,
+        "Camera_raw": 3,
+        "CMMW_raw": 93,
+        "OptionalLimit_raw": 94
+      }
+    ],
+    "values": "全部 14 个字段的值 11 个版本完全一致（只有 Camera/CMMW/OptionalLimit 的 raw import slot 因导入表重排变化）；抽查 48574/58710/59095/131544 的 IMPR 路径均为 $/M3D/Scene/CameraPrincipale、$/Camera/CameraMoverManager、$/GraphicOption/ModelQuality/Value。",
+    "instances_per_package": "每包全 ndfbin 扫描都只有 1 个 TWreckageAndLodSelector，且在 pc/ndf/patchable/gfx/everything.ndfbin（无其它文件副本）；0 解析错误。",
+    "note": "对象 id 会变（53380→56012→56213→56215→58999），不要硬编码 #58999。模板数 1,679→1,750→1,832，是被多少个 TDepictionTemplate.Selector 引用的数量（不是实例数）。"
+  },
+  "exe_evidence": {
+    "field_name_blocks": "WarGame3.exe.orig 文件偏移 0x1594EF0 起：TLodSelector、OptionalLimit、HighMidLimit、MidLowLimit、LowNoneLimit、CommandNameWhenOptionChanges、HighKey、MidKey、LowKey、NoneKey；0x15952A4 起：TWreckageAndLodSelector、WreckedHighMidLimit、WreckedMidLowLimit、WreckedHighKey、WreckedMidKey、WreckedLowKey。说明两类的字段反射名相邻；OptionalLimit/CommandName… 在 TLod 的 EXE 串块也出现，但 NDF 只在 TWreckage 声明（疑似基类共享字段）。",
+    "xrefs": "扫描 .text（capstone, image base 0x400000, .rdata delta +0xC00）到 field-name 字符串（VA 0x1995B00/0x1995B3C 等）的引用：0x9B0E2D（OptionalLimit 注册）、0x9B0E46（HighMidLimit）、0x9B0E91（CommandNameWhenOptionChanges）、0x9B100D/0x9B1026/0x9B1058/0x9B108A（另一套注册块含 WreckedHighMidLimit）、0x1497C54/0x1497C6D/0x1497CB8 等。用 'push offset string' / call 0x5658A0 的形式登记字段（属性注册函数），佐证这些名字是可寻址的字段反射名。",
+    "rtti": "archive/shelved/reverse_engineering/re_rtti.txt L6189 .?AVTWreckageAndLodSelector@Eugen@@；L6209 .?AV?$TNamedCallbackItem@VTWreckageAndLodSelector@Eugen@@$H?OnOptionChange@12@QAEXXZA@@Eugen@@；L6202 TLodSelector 回调；L15558 TDepictionDistanceToCameraBasedSelector；L15579 其回调。EXE 0x1631BB1 附近有 TDepictionDistanceToCameraBasedSelector / TAbstractDepictionSelector / TDebugDepictionSelector / TDepictionTemplate 的字符串。",
+    "meaning": "RTTI 的 TNamedCallbackItem<..., OnOptionChange> + 名字 TDepictionDistanceToCameraBasedSelector 支持『继承基类按相机距离选档、选项变化走 OnOptionChange』；未见源码，不能据 RTTI 断言虚函数顺序/算法。"
+  },
+  "reproduction": [
+    "import sys; sys.path.insert(0,'core'); import ndf; n=ndf.load('data/ndf/everything.ndfbin'); cid=n.classes.index('TWreckageAndLodSelector'); objs=[o for o in n.objects if o.class_id==cid]; print(cid,[o.id for o in objs],objs[0].top,len(objs[0].props))  # 164 [58999] True 14",
+    "pn={p.id:p.name for p in n.properties}; print([(pn[pid],ndf.TYPE_NAMES[v.type],v.value) for pid,v in objs[0].props])  # 14 props in order",
+    "# IMPR: off,size=n.section('IMPR'); walk node(offset): token,slot,count=u32[3]; if token!=FFFFFFFF path=path+[n.trans[token]]; children at off+offset+12+rel; slot->'/'.join(path). 结果: 3->$/M3D/Scene/CameraPrincipale, 93->$/Camera/CameraMoverManager, 94->$/GraphicOption/ModelQuality/Value",
+    "# inbound: walk all objects' OREF/List/MapList/Map -> inbound[58999] == 1832, all TDepictionTemplate.Selector; templates' alt count -> {6:1831,1:1}",
+    "# descriptor stats: 10987 slots -> 10971 distinct; refcount {1:10963,4:4,2:4}; high/no DisabledOperators 1832; non-high all 9139 have it",
+    "# cross-file: _ndfL_131544.orig -> clustergraphicvalues.ndfbin EXPR 153 '$/GraphicOption/ModelQuality/Value' (#153 TEugBMutableInteger Value=2; #152 TVariable ModelQuality); gameoptionsinterface #44 IdName=model_quality CommandNames=[same string]",
+    "# basecamera.ndfbin EXPR 54 '$/Camera/CameraMoverManager' (#54 TCameraMoverManagerModernWarfare top, 14 props); scene.ndfbin EXPR 1 '$/M3D/Scene/CameraPrincipale' (#1 TCameraWithMover -> #2 TCameraDataRecordRTTI)"
+  ],
+  "pitfalls": [
+    "不是 5 档而是 6 档：6 个键（high/mid/low/wreckedhigh/wreckedmid/wreckedlow）+ 6 条 alternatives。1,831 个模板是六档，另有 1 个 #114918 只有 high。",
+    "1,832 不是实例数：TWreckageAndLodSelector 全库只有 1 个对象 #58999。1,832 是 TDepictionTemplate.Selector 的入边/模板数；1,829 个是直接单位；2,192 是旧 bigmek 的反向闭包口径。",
+    "原地改 #58999 = 全库 1,832 模板 / 1,829 直接单位一起改阈值或键。改前必须 clone selector，并把目标模板 Selector 指到克隆。",
+    "只 clone selector 不改模板仍不够：所有使用 #58999 的模板会一起变。要单单位隔离须整链 clone：TApparenceModelModuleDescriptor → carrier → TDepictionTemplate → 6 个 TDepictionDescriptor → mesh，以及相关 Operators/Actions/SubDepiction。",
+    "3 个 import 字段不是 TRAN 下标：Camera=$/M3D/Scene/CameraPrincipale、CMMW=$/Camera/CameraMoverManager、OptionalLimit=$/GraphicOption/ModelQuality/Value。旧 schema_reference 的 'TRAN DefaultWorld / CommonTexture…'、data/editor/project.json 的 $tran 显示 (DefaultWorld / CommonTexture_MotherCountryFlag_RFA / CommonTexture_MotherCountryFlag_DAN)、03-visual 旧文的 TRAN 说法都作废；不要按那些字符串写回（E-001）。",
+    "OptionalLimit 不是距离阈值：它指向图形选项 ModelQuality 的当前值（Int32，0=ValLow/1=ValMid/2=ValHigh，当前值 2）。把 2 当距离/限制秒数会全错；也别把「OptionalLimit」按字面翻译成几何上限。其精确算法（是否只限 high、是否对 wrecked 生效）未测。",
+    "没有 LowNoneLimit / NoneKey：TWreckage 的 6 档没有 none 档；它与 TLodSelector（有 none 档，#94254）不是同一族契约。不要给本类加 LowNoneLimit/NoneKey（严格 schema 会 KeyError），也不要拿 TLod 的 20000/125000/250000 套到本类（本类是 20000/45000 + 残骸 10000/25000）。",
+    "改键名只改一半会失配：selector 的 6 个 *Key 与模板 6 条 descriptor.SelectorId 必须同步；原版 10,986/10,986 一致、0 重复。别写 STRG 下标（5909 等）。",
+    "8 个 descriptor 是跨模板共享的： #68078/#68079/#68081/#68082 各被 4 个模板引用（Unit_P4_Milan_2_FR #19610、UAZ_469_Faktoria #20083、UAZ_469_Konkurs #20085、UAZ_469_Konkurs_M_URSS #20086）；#71064/#71065/#71067/#71068 各被 #53857/#53863（Unit_T72B #19953 / Unit_T72B1 #19954）引用。要改它们的 DisabledOperators/MeshDescriptor 先 clone descriptor。",
+    "3 个孤立链：carrier #114917→template #114918（只有 1 条 high，4 Operators/16 Actions，Mi-24_Hind mesh）、#114996→#114997（Video_Maverick，6 档、0 Operators）、#115007→#115008（Video_Sidewinder，6 档、0 Operators）；carrier 全库 0 入引用。别把它们当正在使用的模板，也别因为 1,832 个模板就以为全部可达。",
+    "1,829 个直接宿主都是 TUniteAuSolDescriptor；全库 2,204 个 TUniteAuSolDescriptor 里其余 375 个 = 372 步兵（走 GroupeCombat/TWeaponModelHolder/TLodSelector）+ 3 个 TDebug 主外观（#20305 AH-1_Cobra_Sidewinder、#20417 MI24_Hind、#113400 HEMTT_E3）。T-34 不在 372 步兵里，它用本类。",
+    "阈值语义未实测：比较对象（到 Camera 的 3D 距离/水平距离/其它）、单位（cm/m）、是否平方、是否含等号、按模型原点还是 BBox 都未知。若世界坐标是 cm，20000/45000 约 200 m/450 m，残骸 10000/25000 约 100 m/250 m，但不要当已验证。",
+    "残骸态何时切到 wrecked* 键、是否真用 Wrecked* 阈值、是否同时换 mesh/禁用算子：只在字段名与 TDepictionTemplate/Cadavre 深档层有间接证据，没有游戏内验证（TWR-T02）。",
+    "不要假设「阈值一改就能看到」：1,805/1,831 个模板三档 FileName 不同（其余 24 个三档同文件、2 个 high=mid）；测试要选有差异的模型或用克隆替换 mesh。",
+    "high 描述符从不写 DisabledOperators（1,832/1,832 缺省）；写了的都在非 high（9,139/9,139）；mid 常见 11 个，low/wrecked 常见 14 个。不要照抄 TLod（TLod 0 个 descriptor 有 DisabledOperators）。",
+    "TOPO 照原样：#58999 top=True；1,832 个模板 0 top；10,971 个 descriptor 0 top。克隆 selector 时是否必须保留 top=True 未验证，别批量补 top。",
+    "对象 id 跨版本会变：11 个 _ndfL 版本中 id=53380/56012/56213/56215/58999，模板数 1,679→1,750→1,832；按类名找对象，不要硬编码 #58999。",
+    "旧 UNIT_SCHEMA 里本类只显示 6 个属性名（截断），实际 14 个；schema_reference 的 objects=1、props=14 是正确的。",
+    "不要改共享 #153 TEugBMutableInteger（ModelQuality 值）当试验；那是全局图形选项，会影响所有使用本 selector 的模板，还可能影响其它系统。"
+  ],
+  "evidence": [
+    "schema_reference.json → TWreckageAndLodSelector：objects=1，props=14，14/14 used/total=1/1 fill=1.0；3 个 TransTableReference 的 samples 是错误 TRAN 名称（DefaultWorld / CommonTexture_MotherCountryFlag_RFA / CommonTexture_MotherCountryFlag_DAN）→ 已按 E-001 以 IMPR 重读。",
+    "只读解析 data/ndf/everything.ndfbin（1,578,004 B；375 类 / 126,019 对象 / 30,258 top）：class_id=164，1 个实例 #58999，top=True，offset=10105711；14 个声明属性 PROP 1005–1018，实际对象恰 14 props，顺序 Camera→CMMW→OptionalLimit→HighMidLimit→MidLowLimit→WreckedHighMidLimit→WreckedMidLowLimit→CommandNameWhenOptionChanges→HighKey→MidKey→LowKey→WreckedHighKey→WreckedMidKey→WreckedLowKey，14/14 填满。",
+    "取值：Camera raw slot 3；CameraMoverManagerModernWarfare raw 93；OptionalLimit raw 94（以上为 IMPR）；HighMidLimit 20000.0；MidLowLimit 45000.0；WreckedHighMidLimit 10000.0；WreckedMidLowLimit 25000.0；CommandNameWhenOptionChanges='DepictionDistanceToCameraBasedSelector::OnOptionChange'（STRG 19818）；HighKey 'high' (5909)；MidKey 'mid' (19798)；LowKey 'low' (19807)；WreckedHighKey 'wreckedhigh' (19809)；WreckedMidKey 'wreckedmid' (19810)；WreckedLowKey 'wreckedlow' (19811)。",
+    "IMPR 解析（328 slots）：3 → $/M3D/Scene/CameraPrincipale → NDF_Win_131544.orig 的 scene.ndfbin EXPR #1 TCameraWithMover（top）→ InitialDataRecord (2,2) 的 #2 TCameraDataRecordRTTI：Position (-1.01,-1.01,200000), Fov 0.785398, FrontClipping 1000, BackClipping 5000000, Up (0,0,1)。",
+    "93 → $/Camera/CameraMoverManager → _ndfL_131544.orig 的 pc/ndf/patchable/misc/basecamera.ndfbin EXPR #54 TCameraMoverManagerModernWarfare（top，14 props：ResetCameraMoverManagerCommandName、CameraMoverCoc、CameraPathMover、CameraMoverTarget、CameraMoverTargetShowRoom0/1、CameraMoverEditor、CameraMoverDynamicCampaign、Camera(import)、TransitionDuration、TransitionEffectIntensity、TransitionEffectCenter、SaveMainPrincipal、TransitionEffectTypeKey 等）。",
+    "94 → $/GraphicOption/ModelQuality/Value → _ndfL_131544.orig 的 pc/ndf/nonpatchable/system3d/clustergraphicvalues.ndfbin EXPR #153 TEugBMutableInteger {Value: Int32=2}（top）；owner 是 #152 TVariable {_ShortDatabaseName=ModelQuality, Object→#153, PropertyName=Value, Variability=IMPR[0]→$/Variability/GraphicsDevice}（top）。",
+    "同路径也是 gameoptionsinterface.ndfbin #44 TIntegerOptionFlashDescriptor（top）的 CurrentValue（IMPR[43]）：IdName='model_quality'，Items→#131 Values [(0,'ValLow'),(1,'ValMid'),(2,'ValHigh')]，CommandNames=['DepictionDistanceToCameraBasedSelector::OnOptionChange']，DependenciesChain→#132。全包 2,664 ndfbin 的 IMPR/EXPR 全扫：只有这两处（#58999.OptionalLimit 与 #44.CurrentValue）引用 ModelQuality/Value。",
+    "全库 126,019 对象所有 ObjectReference 递归扫描：指向 #58999 的入边 1,832 条，全部来自 TDepictionTemplate.Selector，来自 1,832 个不同模板（每个 1 条）；其它类/字段 0 条；本类出边 0 条。",
+    "模板：1,831 个六档（序列 [high,mid,low,wreckedhigh,wreckedmid,wreckedlow]）+ 1 个 #114918 只有 [high]；10,986/10,986 六档 template 的 SelectorId 与 6 个 *Key 一致，0 失配、0 重复；10,987 个 descriptor 槽位 → 10,971 个不同 descriptor；refcount {1:10963,4:4,2:4}；8 个共享 descriptor；10,971 个描述符中 high-only 无 DisabledOperators 1,832 个，其余 9,139 个全部有（mid 11/13、low 14/16/18、wreckedhigh 14、wreckedmid 14/16、wreckedlow 14/16/18）。",
+    "模板画像：9 种属性组合（见 data_profile.template_property_combos）；1,832 有 Actions（22,261 条，每模板 3–56）；1,830 有 Operators（2 个 #114997/#115008 无）；678 有 SubDepictions；389 有 SubDepictionGenerators；41 有 Constants；0 个模板或 descriptor 是 top；6 对 live/wrecked mesh 全部同对象（1,831/1,831）。",
+    "载体与单位：1,832 个不同 TTimelyReceiverFactoryCarrier；其中 1,829 个被 TApparenceModelModuleDescriptor.Depiction 引用且各由一个 TUniteAuSolDescriptor.Modules 引用 → 1,829 个直接单位；3 个无主 carrier 114917/114996/115007 → 3 orphan templates。#58999 的反向闭包 13,173 对象 / 2,192 TUniteAuSolDescriptor（bigmek units_using=2192，是闭包）。",
+    "全库 2,204 个 TUniteAuSolDescriptor 中，1,829 个走本类，372 个步兵走 GroupeCombat（TLodSelector），3 个 TDebug 主外观单位 #20305/#20417/#113400。本类直接单位 Factory 分布 8:398、13:323、7:264、9:231、3:195、10:188、11:165、12:65；UnitMovingType 6:539、5:516、3:292、8:258、7:143、2:49、9:32。",
+    "孤儿：114917→114918（1 条 high，4 Operators #58991/#74559/#74517/#74534，16 Actions，mesh 114916 Mi-24_Hind）；114996→114997（Video_Maverick 6 档，0 Operators，3 Actions leftVortex/rightVortex/reactor）；115007→115008（Video_Sidewinder 同上）；3 个 carrier 0 入引用。",
+    "全包：_ndfL_131544.orig 2,664 ndfbin 全解析（297,026 对象，0 失败）→ 只有 pc/ndf/patchable/gfx/everything.ndfbin 有 1 个 TWreckageAndLodSelector；11 个 _ndfL 包每包都只有 1 个，14 字段值不变，对象 id 53380→56012→56213→56215→58999，模板数 1,679→1,750→1,832（raw slot CMMW 91/92/93、OptionalLimit 92/93/94 随导入表变化；IMPR 路径不变，抽查 4 个版本）。",
+    "EXE/RTTI：WarGame3.exe.orig 0x1594EF0 字段串块（TLodSelector、OptionalLimit、HighMidLimit、MidLowLimit、LowNoneLimit、CommandNameWhenOptionChanges、HighKey、MidKey、LowKey、NoneKey）；0x15952A4 字段串块（TWreckageAndLodSelector、WreckedHighMidLimit、WreckedMidLowLimit、WreckedHighKey、WreckedMidKey、WreckedLowKey）；capstone 扫描 .text 找到对这些字符串的 push 引用（0x9B0E2D 等，共 11 个，来自属性注册函数）；re_rtti.txt L6189 TWreckageAndLodSelector、L6209 TNamedCallbackItem<TWreckageAndLodSelector,OnOptionChange>、L6202 TLod、L15558 TDepictionDistanceToCameraBasedSelector、L15579 基类回调。",
+    "WSD 社区样本：archive/research/rd_mod-src/development/mod/model_sources/ztz99a_chi/source/units/XJU9_ZTZ_99A_CHI.unit.wsd L354–369 完整写出本类 14 字段（Camera $/M3D/Scene/CameraPrincipale、CMMW $/Camera/CameraMoverManager、OptionalLimit $/GraphicOption/ModelQuality/Value、4 个阈值、CommandName、6 个 Key），与 binary 完全一致。",
+    "社区/文档查询：WGRD-Mod-Toolkit visuals.md 只有 'Models and LODs'（L33–35，无字段）；rd_mod docs grep Wreckage/LodSelector/OptionalLimit 无字段级资料；web_search（TWreckageAndLodSelector / DepictionDistanceToCameraBasedSelector / OnOptionChange / OptionalLimit ModelQuality，2026-12-22）无相关公开资料。"
+  ],
+  "sources": [
+    "docs/modules/DEEP_PLAN.md §2（深度档案标准）",
+    "data/reports/schema_reference.json → TWreckageAndLodSelector（objects=1, props=14, fill 1.0）",
+    "data/ndf/everything.ndfbin（只读全量；class_id 164 / #58999）",
+    "data/orig/_ndfL_131544.orig（2,664 ndfbin 全包扫描；clustergraphicvalues.ndfbin #152/#153；gameoptionsinterface.ndfbin #44/#131/#132；basecamera.ndfbin #54）；及其余 10 个 _ndfL_*.orig（版本对照）",
+    "data/orig/NDF_Win_131544.orig → pc/ndf/nonpatchable/system3d/scene.ndfbin（#1 TCameraWithMover / #2 TCameraDataRecordRTTI）",
+    "data/orig/WarGame3.exe.orig（字段串块 0x1594EF0 / 0x15952A4；0x1631BB1 TDepictionDistanceToCameraBasedSelector 串块）",
+    "archive/shelved/reverse_engineering/re_rtti.txt（L6189 / L6202 / L6209 / L15558 / L15579）",
+    "docs/modules/DEEP_ERRATA.md E-001（0x09+0xAAAAAAAA 是 IMPR import）",
+    "docs/modules/03-visual.md L28 / L100 / L108（旧浅层分布）；docs/UNIT_SCHEMA.md L535（1 实例 / 14 属性，仅列前 6 个属性名）",
+    "docs/modules/deep/TLodSelector.md（同族 4 档选择器；#94256 828 模板；diff 对照）",
+    "docs/modules/deep/TDepictionTemplate.md（L66/96/150–171/208/287/300；六档/阈值/单位）",
+    "docs/modules/deep/TDepictionDescriptor.md（L56–58/67/73/155/180–188；SelectorId、DisabledOperators、共享 descriptor）",
+    "docs/modules/deep/TApparenceModelModuleDescriptor.md（L119–125/170；T-34 主外观链）",
+    "docs/modules/deep/TTimelyReceiverFactoryCarrier.md（L91–92/151；carrier 与 3 孤儿）",
+    "docs/modules/deep/TAdditionalMaterialTags.md（L70/79–81/114–124；TWreckage 标签分布）",
+    "docs/modules/deep/TCosmeticChassisPortingDesc.md（L49–50/61–63/167；1,259 底盘模板、共享 descriptor、1,832 总数）",
+    "docs/modules/deep/TCosmeticCaterpillarTrackOperatorDesc.md（L23/99/278；776 模板×6 档、DisabledOperators 含 Tracks）",
+    "docs/modules/deep/TCosmeticWheelsOperatorDesc.md（L33/80–86；486 模板、共享 descriptor）",
+    "docs/modules/deep/TGfxDescriptorChassis.md（L11/203–204；LOD 与 Chassis 禁用）",
+    "docs/modules/deep/THeliApparenceModuleDescriptor.md（L26/121；260/262 直升机用 #58999）",
+    "docs/modules/deep/TSubDepiction.md（L123/127；678 TWreckage 宿主）",
+    "archive/research/WGRD-Mod-Toolkit-src/Mod-SDK-Public/src/content/docs/parameters/visuals.md L33–35（仅 Models and LODs 说明，无字段）",
+    "archive/research/rd_mod-src/development/mod/model_sources/ztz99a_chi/source/units/XJU9_ZTZ_99A_CHI.unit.wsd L354–369（本类完整 WSD 对象）；Type_85_IIA_CHI / XJU9_J20_CHI / XJU9_KJ2000_CHI 等同型块",
+    "archive/shelved/bigmek_data/schema/class_schema_all.json（TWreckageAndLodSelector：1 object / 14 props）；all_units_property_stats.json（units_using=2192，闭包口径）",
+    "data/editor/project.json（twreckageandlodselector_58999 仍带旧 $tran 名称 → 写回坑）",
+    "docs/UNIT_AUTHORING_GUIDE.md 外观链；docs/NDF_DATA_GRAMMAR.md depiction 段",
+    "web_search（2026-12-22，TWreckageAndLodSelector / DepictionDistanceToCameraBasedSelector / OnOptionChange / OptionalLimit ModelQuality）：无相关字段级公开资料",
+    "archive/shelved/projects/editor/zh_labels.json L1824 / archive/shelved/tools_legacy/editor_zh_labels.py L343（旧中文名「残骸与细节层级选择器」）"
+  ],
+  "tests": [
+    {
+      "id": "TWR-T01",
+      "status": "not_run",
+      "what": "存活三档：clone #58999 得 S；clone T-34 主模板链（T：template #53658 + 6 descriptors + 3 meshes，保留三个不同 FileName）；把 S.HighMidLimit / MidLowLimit 改为小值 (1000,2000)，T.Selector=S；用 Unit_T34_85M #19914 克隆或进战斗，从近到远拉镜头。",
+      "result": "未运行。预期 d<1000 时 high，1000≤d<2000 时 mid，d≥2000 时 low；记录切换瞬间相机位置/目标距离，判定顺序、单位（cm?）、边界含不含等号。"
+    },
+    {
+      "id": "TWR-T02",
+      "status": "not_run",
+      "what": "残骸档与状态切换：clone S，把 live 阈值设大（如 1,000,000/2,000,000，存活时始终 high），wrecked 阈值设小 (1000,2000)；T 的 6 档换可区分的 mesh；让 T-34 被击毁，观察残骸在 (1000,2000) 处是否按 wreckedhigh→wreckedmid→wreckedlow 切换。",
+      "result": "未运行。若毁前恒 high、毁后按 (1000,2000) 切 wrecked 三档，则 wrecked 组阈值与残骸态切换成立；若毁后仍用 live 阈值/不变，则 wrecked 字段另有含义或未生效。"
+    },
+    {
+      "id": "TWR-T03",
+      "status": "not_run",
+      "what": "边界/异常：clone S 做 A=(HighMidLimit 0, MidLowLimit 2000)，B=(2000,1000) 反转，C=(1000,1000) 相等，D=负值（wrecked 组另做同样四组）；接三档可区分的 clone T。",
+      "result": "未运行。记录 0/反转/相等/负数时是恒 high、恒 low、不显示还是崩溃；判定是否必须严格递增、是否与 TLod 同规则。"
+    },
+    {
+      "id": "TWR-T04",
+      "status": "not_run",
+      "what": "ModelQuality 不改 NDF：用原版 T-34（或 clone S 接在固定场景）在固定相机距离/固定档位下，把游戏图形选项 model_quality 从 Low/ValLow(0) 改到 Mid/ValMid(1)、High/ValHigh(2)，逐档对比六档模型与切换距离；再换 warp 到别的距离复测。",
+      "result": "未运行。若 3 级 model_quality 改变了可用的 LOD 档/阈值 → OptionalLimit 的『按模型品质限制』读法成立；若完全无变化，需考虑只在特定模式/加载时读取或仅提示性字段。"
+    },
+    {
+      "id": "TWR-T05",
+      "status": "not_run",
+      "what": "OptionalLimit 是否是通用 GraphicsOption 变量指针：clone S，把 OptionalLimit 的 raw IMPR slot 94 改为 $/GraphicOption/TextureQualityPC/Value 的 IMPR slot（保留 IMPR 引用树），接 clone T；切换 texture_quality 图形选项，看 LOD 是否改为随 texture_quality 变化。",
+      "result": "未运行。若随 texture_quality 变 → 它是通用图形选项值指针（并非硬编码 ModelQuality）；若仍不变/只随 model_quality 变 → 引擎按路径/名字特判或该字段仅在初始化读一次。"
+    },
+    {
+      "id": "TWR-T06",
+      "status": "not_run",
+      "what": "CommandNameWhenOptionChanges：clone S 得 S2，把该串改成不存在的 'DepictionDistanceToCameraBasedSelector::OnOptionChangeX'；S 保留原串作对照。运行中切换 model_quality，立即看 LOD 是否刷新（或只在重新进图后生效）。",
+      "result": "未运行。若改名后不再随选项即时刷新 → 该串是选项命令订阅键；若无差 → 可能只是元数据或另有硬编码默认。"
+    },
+    {
+      "id": "TWR-T07",
+      "status": "not_run",
+      "what": "键名数据驱动：clone S 与 T-34 链。A 同时把 S.HighKey 与 high descriptor.SelectorId 改为 'highX'；B 只改 S.HighKey；C 只改 descriptor.SelectorId；分别进战斗看 high 是否命中。",
+      "result": "未运行。A 成功、B/C 缺 high → 按字符串动态匹配；A 也失败 → 键名被其它系统校验或需额外登记。"
+    },
+    {
+      "id": "TWR-T08",
+      "status": "not_run",
+      "what": "缺档/多档容错：clone T，删除 wreckedmid 一档；另把 low 复制成两条同 SelectorId 的 descriptor；另把真实孤儿 #114918 的 carrier #114917 接到 T-34 clone 的主外观模块，进战斗近/中/远与击毁后观察。",
+      "result": "未运行。记录缺 key 时回退到哪个档/是否全部不显示/报错；重复键命中哪条；#114918 是否只有 high 可见或其单档在远处仍显示（或消失）。"
+    },
+    {
+      "id": "TWR-T09",
+      "status": "not_run",
+      "what": "跨族替换：clone T-34 template，Selector 从 #58999 换成 #94256（TLod 4 键），alternatives 仍 6 档；反向 clone TLod 模板 #82688，Selector 换成 #58999，alternatives 仍 4 档；载具与步兵分别进战斗。",
+      "result": "未运行。预期 TLod 4 键不会选 wrecked*，击毁后无残骸或显示错；4 档模板缺 wrecked 键可能无残骸。确认两族不能直接互换。"
+    },
+    {
+      "id": "TWR-T10",
+      "status": "not_run",
+      "what": "Camera / CMMW import 的作用：clone S。A 把 Camera raw slot 3 换成另一个相机 export，保留 IMPR 引用树；B 把 CMMW raw slot 93 换成另一个 import；C 两者都换；接 clone T 后比较切换距离。",
+      "result": "未运行。若改相机后阈值失效/切换距离改 → 字段参与计算；若完全不变 → 只是上下文句柄。CMMW 已在 basecamera.ndfbin #54 定位到 TCameraMoverManagerModernWarfare。"
+    },
+    {
+      "id": "TWR-T11",
+      "status": "not_run",
+      "what": "没有 none 档：clone S 把 live 阈值设 (1000,2000) 并接三档 FileName 可区分的 T-34 clone；拉远到远超 45000/250000 的距离，确认 low 是否一直存在（没有 LowNoneLimit 是否意味着永不隐藏）。",
+      "result": "未运行。若 low 一直显示 → 本类无自动消失档（与 TLod 的 LowNoneLimit→none 不同）；若某个更远距离隐藏 → 另有外部距离上限或强行隐藏机制。"
+    },
+    {
+      "id": "TWR-T12",
+      "status": "not_run",
+      "what": "静态负试验：对 #58999 调 set_scalar 写入未声明属性 LowNoneLimit / NoneKey / PhysicalProperty / HighLimit，看是否 KeyError/写不进；核对 14 个声明属性是唯一可写集合。",
+      "result": "未运行。预期严格 schema 拒绝；若可写入则是 schema 与解析不一致，需回报 lead。"
+    },
+    {
+      "id": "TWR-T13",
+      "status": "not_run",
+      "what": "OptionalLimit / CommandName 缺失容错：clone S 后删掉 OptionalLimit 与 CommandNameWhenOptionChanges（或整个对象只留剩余 12 属性）接回 clone T；在 3 个 model_quality 等级下看 LOD 是否仍按阈值切换、是否加载失败。",
+      "result": "未运行。若缺失仍正常 → 两字段是可选的画质限制；若加载失败/默认禁用 → 它们是必要依赖，克隆/新建模板必须照抄。"
+    },
+    {
+      "id": "TWR-T14",
+      "status": "not_run",
+      "what": "选择器与 DisabledOperators 的联动（主要验证 descriptor）：clone T-34 low descriptor #70659，从 DisabledOperators 去掉 'radar'、'fx_deplacement'、'fx_deplacement_Amphibious'；clone S 把 MidLowLimit 设小，使 low 在近距可见；看低模效果是否恢复。",
+      "result": "未运行。预期恢复 → 被选中的 descriptor 的 DisabledOperators 按名禁用算子；无变化 → 这些 token 另有含义或该档效果由别处决定。"
+    }
+  ],
+  "open_questions": [
+    "距离到底怎么算：到 Camera（场景 #1 TCameraWithMover）的直线 3D 距离、水平距离、高度差，还是屏幕投影尺寸？单位是否 cm（scene 数据 FrontClipping 1000 / z=200000 提示 cm；若 cm 则 20000/45000 ≈ 200 m/450 m，wrecked 10000/25000 ≈ 100 m/250 m）？是否用平方距离（√20000=141.4、√45000=212.1）？边界含不含等号？按模型原点/包围盒/根骨？未反汇编、未实测。",
+    "wrecked 三档何时用：引擎在单位死亡时如何把选择切到 wrecked* 通（由 Cadavre/TModernWarfareCadavre 状态、单位是否还存在、死亡动画帧）？原版同一 TDepictionTemplate 是否继续被残骸实体使用？是否也会改变算子/禁用、是否影响烟雾（Fx_Cadavre_* Actions）？未测（TWR-T02）。",
+    "OptionalLimit 的精确算法：ModelQuality 0/1/2（ValLow/ValMid/ValHigh）分别对应什么效果？是限制最高 LOD 索引、改距离阈值（倍率）、还是在高画质时忽略中低档？默认 2 是『最大细节』还是『无限制』？只对存活组还是对 wrecked 组也生效？是初始化读取还是 OnOptionChange 每次重算？都未反汇编/未实测（TWR-T04/TWR-T06）。",
+    "OptionalLimit 的语义方向：名『可选限制』可能是『画质低则把允许的档位往 low 压』或反之；可能它只是『图形选项是否开启更细 LOD』的布尔式阈值（Int32 当布尔）？需实验。",
+    "CommandNameWhenOptionChanges 是否真的通过字符串匹配到 model_quality 的 CommandNames（目前仅见完全同串 + RTTI NamedCallbackItem 存在），还是只做可视化/调试名字？改串能否解决或触发行为？未测（TWR-T06）。",
+    "为什么残骸阈值更小（10000/25000，约为存活 20000/45000 的一半）？是为了让残骸更早降模省性能，还是残骸模型本身更小/更远可见度不同？为何已毁仍保持 3 档而不直接 none？",
+    "键名是数据驱动还是硬编码？6 个 *Key 与 10,986 条 SelectorId 完全一致只能说明原版对齐，不能证明改名后仍匹配（TWR-T07 未做）。",
+    "缺档/重复键的回退：唯一真实样本 #114918（6 个 key 只有 high 一条）与缺档模板；引擎取 nearest high、沿用上一档、不显示还是报错？重复 SelectorId 命中哪条？未测（TWR-T08）。",
+    "Camera / CameraMoverManagerModernWarfare 的真实作用：已定位到 scene.ndfbin #1 TCameraWithMover 与 basecamera.ndfbin #54 TCameraMoverManagerModernWarfare（14 props，top）。它们是必需上下文句柄、参与距离计算，还是供选项变更回调/展示用？CMMW 的 ShowRoom 目标是否意味着在军械库使用另一相机？未测（TWR-T10）。",
+    "继承/方法：RTTI 有 TDepictionDistanceToCameraBasedSelector、TAbstractDepictionSelector、TDebugDepictionSelector、TDepictionTemplate 与三种 TNamedCallbackItem<…,OnOptionChange>；无源码，不能确认 TWreckageAndLodSelector 的基类布局/虚函数/选择函数实现。EXE 的 TLodSelector 字段串块也含 OptionalLimit/CommandNameWhenOptionChanges，是否来自基类而在 TLod 的 NDF 中缺省？对 TLod 是否有效？",
+    "TOPO 的含义：为什么 #58999 是 top=True 而 1,832 模板与 10,971 描述符全 0 top？克隆 selector 是否必须保留 top=True？未测。",
+    "8 个共享 descriptor（#68078/#68079/#68081/#68082 4 模板；#71064/#71065/#71067/#71068 2 模板）是历史数据遗留还是有意共用（UAZ-469 四型 / T-72B 与 T-72B1）？它们的 4 个 mid/low/wrecked 完全相同，是车辆变体同模省略还是错误？",
+    "3 个孤立模板：#114918（1 条 high，Mi-24_Hind 网格，4 Operators/16 Actions）与 #114997/#115008（6 档、0 Operators、Video_Maverick/Video_Sidewinder、3 Actions）为什么存在？carrier 零入引用，是过场/测试残留还是运行时按别的方式找？#114918 只有一个 high 是否导致运行时切档失败？",
+    "1,829 个直接宿主跨 8 个 Factory（8:398、13:323、7:264、9:231、3:195、10:188、11:165、12:65）却全用同一组 20000/45000、10000/25000 阈值，是刻意统一还是未细调？为什么直升机（260/262）与固定翼/舰船也共用同一 selector，而步兵武器/乘员用 TLodSelector？除残骸需求外是否有性能/历史原因？",
+    "1,805/1,831 模板的 high/mid/low 是三套不同 FileName（24 个三档同文件、2 个 high=mid）；24+2 这些模板是特例（模型无 LOD 资源）还是数据缺省？",
+    "其它补丁层：只扫 11 个 _ndfL_*.orig 与 NDF_Win_131544 的 scene/basecamera/clustergraphicvalues/gameoptionsinterface；_ZZ_*、_DataMap_*、未来补丁是否仍只有 1 个本类未扫。",
+    "运行时副作用：选择 low/wrecked 时是否真的按 DisabledOperators 关算子（DisabledOperators 的实测语义由 TDepictionDescriptor 负责）；high 档没有该字段是否意味着全算子生效；残骸档是否播放/禁用 biped、旋翼、履带等未测。"
+  ],
+  "dossier_author": "deep-wreckagelodselector",
+  "updated": "2026-12-22",
+  "timeline": {
+    "tree": "tree-e9f89db125b1e7f9",
+    "tasks": "deep-375"
+  }
+}

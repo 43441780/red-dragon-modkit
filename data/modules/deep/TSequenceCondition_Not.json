@@ -1,0 +1,675 @@
+{
+  "class": "TSequenceCondition_Not",
+  "title_zh": "序列条件·非（AI 通用策略转移条件树的一元逻辑 NOT）",
+  "status": "needs_user",
+  "confidence": "推测",
+  "confidence_note": "结构/计数/类型/引用/EXPR 名 = 确定（2026-12-22 对 data/ndf/everything.ndfbin 只读全量重算，并与 schema_reference、UNIT_SCHEMA、RTTI、EXE 字符串、TIAGeneralStrategyTransition / TSequenceCondition_And / TSequenceCondition_Compare 深档交叉核对一致）。「Not = 布尔取反」= 强推测（类名 Not + 唯一槽 Condition + RTTI 运行时类 TSequenceConditionInstance_Not + 作者 EXPR 导出名成对相反），无官方文档/反编译/实测。**未启动游戏；tests 全部 not_run；未改动 NDF 或其它仓库文件。**",
+  "summary": "AI 通用策略（TIAGeneralStrategy）状态转移条件树里的一元逻辑 NOT 内部节点：唯一属性 Condition 引用一个 TSequenceConditionDescriptor 子条件并把它取反。全库 2 个对象：#120520 在用（Not(Or(Compare,And(Compare,Compare)))，策略 #119950 的 3 条 transition 的条件树，出现 3 次 = 1 次根 + 2 次 And.Condition1），#121062 只在不可达分支（Not(Compare{5,6,op4,1.2})，#121064.Condition2，0 条树可达）；3 条直接入边（transition.Condition 1 + And.Condition1 1 + And.Condition2 1），2 条出引用（Or 1、Compare 1），0 自环、全条件图无环。不挂任何单位（T-34 BFS 295 对象 0 命中）。",
+  "what_it_does": "TSequenceCondition_Not 是 AI 通用策略（TIAGeneralStrategy）状态转移边（TIAGeneralStrategyTransition）条件树里的一元逻辑 NOT 内部节点：它只有 1 个 Condition 槽，指向另一个 TSequenceConditionDescriptor 子条件，把子条件的真假取反（子条件真 → 本节点假，反之亦然），再由父 transition / And / Or 的条件树做下一步组合。依据是类名 `Not`、单输入槽、EXE RTTI 的运行时类 `TSequenceConditionInstance_Not`（re_rtti L12142），以及作者写的 EXPR 导出名成对相反：#120520 叫 `Condition_Advantage_To_Disavantage__ECO_MODE`，其孩子 #120516 叫 `Condition_Disavantage_To_Advantage_ECO_MODE`；#121062 叫 `Condition_avantage_ennemi`（敌方优势），其孩子 #121061 叫 `Condition_avantage_IA`（AI 优势）。全库 2 个实例都只写 Condition（2/2）：#120520 在用（策略 #119950 `Strategie_IA_Eco` 的 3 条 transition 的树里出现 3 次：1 次作根 #120272、2 次作 And #120519 的 Condition1），#121062 只在不可达的 #121064.Condition2 里（0 条 transition 树可达）。它不挂任何单位，也不在 T-34 链上。",
+  "how_to_use": "① 定位（不在 /unit）：从 TIAGeneralStrategy（41 个）→ TransitionList[i] → TIAGeneralStrategyTransition → Condition → 递归 And.Condition1/2、Or.Condition1/2、Not.Condition；只能在 IAStrat 全局策略层（表编辑器 / 直接 NDF 对象）编辑。Unit_T34_85M #19914 BFS 295 个对象 0 命中；data/editor/project.json 0 次 `TSequenceCondition_Not` / `TSequenceCondition` / `TIAGeneralStrategy`。\n② 选模板：在用样本 #120520 = Not(Or(Compare #120657 {Value1=[13],Value2=[14],Operator=2,Multiplicator=1.0}, And(Compare #120889 {14,13,1}, Compare #120890 {15,16,3})))；最简死样本 #121062 = Not(Compare #121061 {Value1=[5],Value2=[6],Operator=4,Multiplicator=1.2})。只当结构模板；Compare 枚举语义未定（见 Compare 档）。\n③ 克隆顺序（共享很重）：克隆 (#120271 | #120272 | #120273) → 克隆路径上的 And #120519（若经它）与 Not #120520 → 递归克隆孩子 #120516 / #120657 / #120658 / #120889 / #120890（或 #121061）→ 把父指针（And.Condition1、transition.Condition）改到克隆。只想改其中一条 transition 时必须整条路径克隆；只克隆 Not 而不改父指针 = 没改；只克隆父节点而不克隆孩子仍会串到共享孩子。#120520 被 #120519 与 #120272 共用，#120519 被 #120271/#120273 共用；#120516 还被 #120269/#120270 直接作根用（5 条在用 transition）。\n④ 改字段：只有 Condition 这 1 个 ObjectReference（pid 1890）。写入另一个 TSequenceCondition_* 条件对象的引用（建议先克隆目标）。不要写 Condition1/Condition2，不要写标量/字符串/列表。类型上 7 个条件类都派生自 TSequenceConditionDescriptor（RTTI refptr 基类），但原版 Not 的孩子只出现过 Or 与 Compare（各 1），其余未验证；也不能把非条件对象写上。\n⑤ 组合：要「非(A 且 B)」就在 Not 的 Condition 上挂 And 节点；原版示范了 Not(Or(...))。要反转条件方向可直接改孩子（Or→And、比较符），也可以再加一层 Not（双非=原）——未实测，仅从命名推断。\n⑥ 让它生效：在用策略 #119950 由 TIASkirmishList #119925 的 IAStrategyConfiguration（mapType 0 / victory 3 → [119950]）选中；克隆后要让克隆策略被选中，还需改入口列表（见 TIAGeneralStrategy 档）或做独立 mod 覆写原 id。3 条 transition 只属于 #119950（无策略共享），逐个改父引用即可。注意 119950 的 StrategyName 哈希 1817195111376 与另外 8 个策略重名（按 .dic 显示为 \"AI Defense Progressive\"），其 EXPR 名是 Strategie_IA_Eco。",
+  "key_fields": [
+    {
+      "name": "Condition",
+      "type": "ObjectReference（→ TSequenceConditionDescriptor；RTTI refptr<TSequenceConditionDescriptor>；prop_id 1890）",
+      "meaning": "NOT 的唯一子条件（被取反项）。不是两个槽：与 And/Or 的 Condition1/Condition2 不同，Not 只有一个输入。读法：该子条件求值为真 → Not 为假；子条件为假 → Not 为真（布尔取反，强推测）。",
+      "typical": "2/2 填（fill 1.0）：#120520 → TSequenceCondition_Or #120516（孩子子树还有 3 个 Compare 叶：#120657、#120889、#120890）；#121062 → TSequenceCondition_Compare #121061 {Value1=[5], Value2=[6], Operator=4, Multiplicator=1.2}。去重后 2 个目标（Or 1、Compare 1），每个目标只被 1 个 Not 引用。",
+      "edit_tip": "只能把指针换成另一个 TSequenceCondition_* 条件对象（先克隆该目标再改）；不要写 Int / 字符串 / 列表，也不要加 Condition1/2。改前克隆整条路径（父 And / Transition 也克隆），否则直接改会被多个父共用。原版只出现过 Compare 与 Or 两种孩子；And / Wait / Phase / CmdInDeck / Not 作孩子没有原版样本，也未实测。不要让 Condition 指向自己或形成环（原版无环，加载校验未知）。"
+    }
+  ],
+  "relations": {
+    "references": [
+      "出引用 = 2 槽 → 2 个不同对象（每个 1 次）：#120520.Condition → TSequenceCondition_Or #120516；#121062.Condition → TSequenceCondition_Compare #121061。",
+      "这两条目标的下游（#120520 的子树，6 节点 / 深度 4）：#120516.Or → Condition1 Compare #120657 {Value1=[13], Value2=[14], Operator=2, Multiplicator=1.0}；Condition2 And #120658 → Condition1 Compare #120889 {Value1=[14], Value2=[13], Operator=1, Multiplicator=1.0}、Condition2 Compare #120890 {Value1=[15], Value2=[16], Operator=3, Multiplicator=1.0}。",
+      "类型层面：RTTI 说 Condition 是 refptr<TSequenceConditionDescriptor>（re_rtti L12118–12121 / L12131）；7 个 TSequenceCondition_* 具体类都派生自该基类。原版 Not 的孩子只出现过 Compare 与 Or 两种（2/2 个目标）——其它类型未被原版样本验证。",
+      "家族（非引用边）：Compare 103 / Phase 38 / Wait 16 / And 34 / Or 1 / Not 2 / CmdInDeck 1 = 195 个条件对象；TSequenceConditionDescriptor 是 RTTI 基类名，不是 NDF 375 类之一。",
+      "同名混淆：TModuleSelectorCondition_OR（2 个，另一套模块选择器条件）与 TSequenceCondition_Or（1 个 #120516）无关；`TSequenceCondition_OR` 这个拼写不是本库类名。"
+    ],
+    "referenced_by": [
+      "直接入边 = 3 条 / 3 个不同 owner / 2 个目标：#120272 TIAGeneralStrategyTransition.Condition → #120520；#120519 TSequenceCondition_And.Condition1 → #120520；#121064 TSequenceCondition_And.Condition2 → #121062。对全库 126,019 个对象所有 ObjectReference/List/MapList 递归扫描，无其它入边。",
+      "直接入度：#120520 = 2（#120272.Condition、#120519.Condition1）；#121062 = 1（#121064.Condition2）。没有同一 owner 重复引用同一个 Not；0 自环；全 195 个条件对象引用图 DFS 无环。",
+      "树内展开（260 条 transition 的条件树，节点出现可重复）：Not 3 次、全是 #120520；#121062 0 次。3 个不同 transition = #120271、#120272、#120273（全部在用，都属于 #119950）；根位置 1 次（#120272），嵌套位置 2 次（#120271/#120273 经 And #120519.Condition1）。直接入度 ≠ 影响半径：#120520 直接入度 2，经 #120519 覆盖 3 条；其孩子 #120516 直接入度 3、覆盖 5 条（#120269/#120270/#120271/#120272/#120273）。",
+      "上游：TIAGeneralStrategy #119950（EXPR 名 Strategie_IA_Eco；StrategyName hash 1817195111376，与 9 个策略同名）→ TransitionList（10 条）→ #120271/#120272/#120273。119950 由 TIASkirmishList #119925 的 IAStrategyConfiguration（mapType 0, victory 3 → [119950]）选中；3 条 transition 均只属于 119950。",
+      "死端：#121062 的 owner #121064 是 0 入边的 And；#121064 与 #121063 都引用 #121060（#121060 经 #121067 在用 1 次）。#121061 的两个直接 owner（#121062、#121063）都不可达 → #121061 也 0 次出现。"
+    ],
+    "in_t34": "无路径：Unit_T34_85M #19914 沿 ObjectReference/List/MapList 递归 BFS 295 个对象，0 个 TSequenceCondition_*；data/editor/project.json 0 次 TSequenceCondition_Not / TSequenceCondition / TIAGeneralStrategy。它不是单位模块（单位级 AI 是 TIAStratModuleDescriptor），不在 /unit 的模块链上。",
+    "selection_path": "TIAGeneralStrategy.TransitionList[i] → TIAGeneralStrategyTransition.Condition → [And.Condition1/2 | Or.Condition1/2 | Not.Condition]* → TSequenceCondition_* 叶（CmdInDeck 是 0 属性叶）。",
+    "family": {
+      "TSequenceCondition_Compare": 103,
+      "TSequenceCondition_Phase": 38,
+      "TSequenceCondition_Wait": 16,
+      "TSequenceCondition_And": 34,
+      "TSequenceCondition_Or": 1,
+      "TSequenceCondition_Not": 2,
+      "TSequenceCondition_CmdInDeck": 1,
+      "TSequenceConditionDescriptor": "RTTI 基类名（不是 NDF 375 类之一）",
+      "total_condition_objects": 195
+    },
+    "not_children": {
+      "TSequenceCondition_Or": 1,
+      "TSequenceCondition_Compare": 1
+    }
+  },
+  "data_snapshot": {
+    "db": "data/ndf/everything.ndfbin",
+    "db_size_bytes": 1578004,
+    "db_sha256": "6B829A65C485346A03117F9074B1772198ACC3FC28195ABE923513B8799DC2C8",
+    "objects": 2,
+    "class_index": 345,
+    "id_range": [
+      120520,
+      121062
+    ],
+    "declared_property_count": 1,
+    "prop_ids": {
+      "Condition": 1890
+    },
+    "all_top_objects": true,
+    "objects_with_ClassNameForDebug": 0,
+    "objects_with_expr_name": 2,
+    "expr_names": {
+      "120520": "Condition_Advantage_To_Disavantage__ECO_MODE",
+      "121062": "Condition_avantage_ennemi"
+    },
+    "fill": {
+      "Condition": "2/2 = 100%"
+    },
+    "actual_props_per_object": {
+      "Condition": 2
+    },
+    "out_slots_total": 2,
+    "out_distinct_targets_total": 2,
+    "out_target_class_counts": {
+      "TSequenceCondition_Or": 1,
+      "TSequenceCondition_Compare": 1
+    },
+    "in_slots_total": 3,
+    "in_distinct_owners_total": 3,
+    "in_targets_total": 2,
+    "in_owner_prop_counts": {
+      "TIAGeneralStrategyTransition.Condition": 1,
+      "TSequenceCondition_And.Condition1": 1,
+      "TSequenceCondition_And.Condition2": 1
+    },
+    "in_degree_by_object": {
+      "120520": 2,
+      "121062": 1
+    },
+    "direct_in_degree_hist": {
+      "1": 1,
+      "2": 1
+    },
+    "self_refs": 0,
+    "duplicate_refs_from_same_owner": 0,
+    "cycles_in_condition_graph": 0,
+    "tree_occurrences_all_260_transitions": 3,
+    "tree_occurrences_used_210_transitions": 3,
+    "root_occurrences_all": 1,
+    "root_occurrences_used": 1,
+    "nested_occurrences_used": 2,
+    "distinct_objects_seen_in_any_tree": 1,
+    "distinct_transitions_containing_not": [
+      120271,
+      120272,
+      120273
+    ],
+    "distinct_strategies_containing_not": [
+      119950
+    ],
+    "condition_objects_total": 195,
+    "condition_objects_seen_in_any_tree": 185,
+    "condition_objects_seen_in_used_trees": 169,
+    "transitions_total": 260,
+    "transitions_used": 210,
+    "transitions_orphan": 50,
+    "strategies_total": 41,
+    "strategies_with_transition_list": 40,
+    "root_class_counts_all_260": {
+      "TSequenceCondition_Compare": 159,
+      "TSequenceCondition_And": 49,
+      "TSequenceCondition_Phase": 40,
+      "TSequenceCondition_Wait": 9,
+      "TSequenceCondition_Or": 2,
+      "TSequenceCondition_Not": 1
+    },
+    "root_class_counts_used_210": {
+      "TSequenceCondition_Compare": 127,
+      "TSequenceCondition_And": 35,
+      "TSequenceCondition_Phase": 39,
+      "TSequenceCondition_Wait": 6,
+      "TSequenceCondition_Or": 2,
+      "TSequenceCondition_Not": 1
+    },
+    "t34_bfs_objects": 295,
+    "t34_bfs_sequence_conditions": 0,
+    "editor_project_mentions": 0
+  },
+  "family_context": {
+    "base_class": "TSequenceConditionDescriptor（IAStrat::IA::Eugen；EXE RTTI 原名；不是 NDF 375 类之一）",
+    "concrete_classes": {
+      "TSequenceCondition_Compare": 103,
+      "TSequenceCondition_Phase": 38,
+      "TSequenceCondition_Wait": 16,
+      "TSequenceCondition_And": 34,
+      "TSequenceCondition_Or": 1,
+      "TSequenceCondition_Not": 2,
+      "TSequenceCondition_CmdInDeck": 1
+    },
+    "total_condition_objects": 195,
+    "runtime_instance_classes": [
+      "TSequenceConditionInstance",
+      "TSequenceConditionInstance_And",
+      "TSequenceConditionInstance_Not",
+      "TSequenceConditionInstance_Or",
+      "TSequenceConditionInstance_Wait"
+    ],
+    "runtime_instance_leaf_classes_not_found": [
+      "TSequenceConditionInstance_Compare",
+      "TSequenceConditionInstance_Phase",
+      "TSequenceConditionInstance_CmdInDeck"
+    ],
+    "observed_not_children": [
+      "TSequenceCondition_Or",
+      "TSequenceCondition_Compare"
+    ],
+    "not_root_count_all_260": 1,
+    "not_root_count_used_210": 1,
+    "note": "全库所有 Not 直接入边的父槽只有 3 种：transition.Condition 1（#120272）、And.Condition1 1（#120519，覆盖 #120271/#120273 两条 transition）、And.Condition2 1（#121064，死边）。Or/Not 嵌套里没有 Not→Not。"
+  },
+  "instances": [
+    {
+      "id": 120520,
+      "top": true,
+      "expr_name": "Condition_Advantage_To_Disavantage__ECO_MODE",
+      "status": "in-use",
+      "condition": {
+        "target": 120516,
+        "target_class": "TSequenceCondition_Or",
+        "target_expr_name": "Condition_Disavantage_To_Advantage_ECO_MODE"
+      },
+      "shape": "Not(Or(Compare, And(Compare, Compare)))",
+      "subtree_ids": [
+        120520,
+        120516,
+        120657,
+        120658,
+        120889,
+        120890
+      ],
+      "subtree_node_count": 6,
+      "subtree_depth": 4,
+      "direct_parents": [
+        {
+          "owner": 120272,
+          "owner_class": "TIAGeneralStrategyTransition",
+          "slot": "Condition",
+          "owner_used": true
+        },
+        {
+          "owner": 120519,
+          "owner_class": "TSequenceCondition_And",
+          "slot": "Condition1",
+          "owner_occurrences_used": 2
+        }
+      ],
+      "occurrences_all": 3,
+      "occurrences_used": 3,
+      "root_occurrences": 1,
+      "nested_occurrences": 2,
+      "transitions": [
+        120271,
+        120272,
+        120273
+      ],
+      "strategies": [
+        119950
+      ],
+      "note": "唯一在用的 Not。#120272 把它当条件根；And #120519 把它当 Condition1（该 And 被 #120271/#120273 两条 transition 使用）。它同时被 2 个 owner 直接引用，所以改 #120520.Condition 会影响 3 条在用 transition。"
+    },
+    {
+      "id": 121062,
+      "top": true,
+      "expr_name": "Condition_avantage_ennemi",
+      "status": "dead / unreachable",
+      "condition": {
+        "target": 121061,
+        "target_class": "TSequenceCondition_Compare",
+        "target_expr_name": "Condition_avantage_IA"
+      },
+      "shape": "Not(Compare)",
+      "subtree_ids": [
+        121062,
+        121061
+      ],
+      "subtree_node_count": 2,
+      "subtree_depth": 2,
+      "direct_parents": [
+        {
+          "owner": 121064,
+          "owner_class": "TSequenceCondition_And",
+          "slot": "Condition2",
+          "owner_occurrences_used": 0
+        }
+      ],
+      "occurrences_all": 0,
+      "occurrences_used": 0,
+      "root_occurrences": 0,
+      "nested_occurrences": 0,
+      "transitions": [],
+      "strategies": [],
+      "note": "只在 #121064.Condition2；#121064 是 0 入边的 And（#121064 = And(#121060, Not #121062)）。#121063 = And(#121060, Compare #121061) 是它的姐妹对象，也 0 入边。两者都不在任何 transition 树里 ⇒ #121062 与 #121061 出现 0 次。可当 Not(Compare) 的结构模板，不是当前会生效的样本。"
+    }
+  ],
+  "examples": [
+    {
+      "id": 120520,
+      "role": "唯一在用 Not（root + nested）",
+      "expr_name": "Condition_Advantage_To_Disavantage__ECO_MODE",
+      "shape": "Not(Or(Compare #120657, And(Compare #120889, Compare #120890)))",
+      "tree": "Not #120520 {Condition → Or #120516 {Condition1 → Compare #120657 {Value1=[13], Value2=[14], Operator=2, Multiplicator=1.0}; Condition2 → And #120658 {Condition1 → Compare #120889 {Value1=[14], Value2=[13], Operator=1, Multiplicator=1.0}; Condition2 → Compare #120890 {Value1=[15], Value2=[16], Operator=3, Multiplicator=1.0}}}}",
+      "subtree_ids": [
+        120520,
+        120516,
+        120657,
+        120658,
+        120889,
+        120890
+      ],
+      "used_by_transitions": [
+        120271,
+        120272,
+        120273
+      ],
+      "note": "6 节点 / 深度 4（Not → Or → And → Compare）。子树里所有节点都在这 5 条在用 transition 的树里：#120269/#120270 以 Or #120516 为根，#120271/#120272/#120273 经 #120520。"
+    },
+    {
+      "id": 120271,
+      "class": "TIAGeneralStrategyTransition",
+      "expr_name": "Transition_DisavantageRush_ECO_MODE",
+      "origine": {
+        "id": 120517,
+        "expr_name": "Phase_advantage_ECO_MODE"
+      },
+      "destination": {
+        "id": 120518,
+        "expr_name": "Phase_disavantage_Rush_ECO_MODE"
+      },
+      "condition_root": 120519,
+      "condition_shape": "And(Not(Or(Compare,And(Compare,Compare))), Compare #120660 {Value1=[9], Operator=1, Multiplicator=1.0, Value2 缺省})",
+      "note": "Not #120520 是 Condition1；Condition2 #120660 的 EXPR 名是 Condition_No_Point_Left_On_Map_ECO。"
+    },
+    {
+      "id": 120272,
+      "class": "TIAGeneralStrategyTransition",
+      "expr_name": "Transition_Disavantage_ECO_MODE",
+      "origine": {
+        "id": 120517,
+        "expr_name": "Phase_advantage_ECO_MODE"
+      },
+      "destination": {
+        "id": 120515,
+        "expr_name": "Phase_disavantage_ECO_MODE"
+      },
+      "condition_root": 120520,
+      "condition_shape": "Not(Or(Compare #120657, And(Compare #120889, Compare #120890)))",
+      "note": "全库唯一一条以 Not 为条件根的 transition（也是 260 条 transition 中 root=Not 的 1 条）。"
+    },
+    {
+      "id": 120273,
+      "class": "TIAGeneralStrategyTransition",
+      "expr_name": "Transition_DisavantageToRush_ECO_MODE",
+      "origine": {
+        "id": 120515,
+        "expr_name": "Phase_disavantage_ECO_MODE"
+      },
+      "destination": {
+        "id": 120518,
+        "expr_name": "Phase_disavantage_Rush_ECO_MODE"
+      },
+      "condition_root": 120519,
+      "condition_shape": "And(Not(Or(Compare,And(Compare,Compare))), Compare #120660 {Value1=[9], Operator=1, Multiplicator=1.0, Value2 缺省})",
+      "note": "与 #120271 共用同一个 And #120519 与 Not #120520（只 Origine 不同）。"
+    },
+    {
+      "id": 121062,
+      "role": "不可达的 Not(Compare) 死样本",
+      "expr_name": "Condition_avantage_ennemi",
+      "shape": "Not(Compare #121061 {Value1=[5], Value2=[6], Operator=4, Multiplicator=1.2})",
+      "parent": "#121064.Condition2（And；0 入边 → 不在任何 transition 树）",
+      "sibling": "#121063 = And(#121060, #121061)（同形、无 Not；也 0 入边）；#121064 = And(#121060, Not #121062)",
+      "note": "EXPR 名 `Condition_avantage_ennemi`（敌方优势）正是 #121061 `Condition_avantage_IA`（AI 优势）的否定；父 And #121064 的 EXPR 名 `condition_capture_attaque`，#121063 是 `condition_capture_capture`。它们都在 #121068 `Strategie_IA_mode_conquete` 附近，但没有任何 transition 指向它们。"
+    }
+  ],
+  "strategy_context": {
+    "strategy": 119950,
+    "expr_name": "Strategie_IA_Eco",
+    "strategy_name_hash": 1817195111376,
+    "strategy_name_hash_note": "同一 hash 有 9 个策略（119927/119932/119937/119942/119950/119952/119953/119954/119955）；按 .dic 的显示名是「AI Defense Progressive」，但 EXPR 导出名区分出 Strategie_IA_Eco。",
+    "first_generator": 120264,
+    "first_generator_expr_name": "Phase_Deploiement_ECO_MODE",
+    "transition_count": 10,
+    "transition_ids": [
+      120265,
+      120266,
+      120267,
+      120268,
+      120269,
+      120270,
+      120271,
+      120272,
+      120273,
+      120274
+    ],
+    "distinct_nodes": 5,
+    "reachable_nodes_from_first": 5,
+    "selection": "TIASkirmishList #119925.IAStrategyConfiguration → mapType 0 → victory 3 → [119950]（1 个槽）",
+    "transitions_with_not": [
+      120271,
+      120272,
+      120273
+    ],
+    "other_related_transitions": {
+      "120269": "Transition_Advantage_ECO_MODE: 120515 → 120517，根 Or #120516（Not 的孩子）",
+      "120270": "Transition_Advantage_From_Rush_ECO_MODE: 120518 → 120517，根 Or #120516",
+      "120274": "Transition_DisavantageLoop_ECO_MODE: 120515 → 120515，根 And #120512"
+    },
+    "note": "119950 的 10 条 transition 全部只属于它（无策略共享）；5 个生成器都从 FirstGenerator 可达。全策略只有这一处用 Not：119950 的 3 条 transition（#120271/#120272/#120273）与 1 个对象 #120520。"
+  },
+  "sharing": {
+    "summary": "Not 本体几乎不共享（2 个对象，直接入度 2/1）；真正的影响半径来自它的父 And 与孩子 Or：改 #120520.Condition → 影响 3 条在用 transition；改 #120520 子树里的 #120516 或其叶子 → 影响 5 条在用 transition（#120269–#120273，都在 #119950）。",
+    "objects": [
+      {
+        "id": 120520,
+        "class": "TSequenceCondition_Not",
+        "occ_all": 3,
+        "occ_used": 3,
+        "direct_in": 2,
+        "incoming_from": [
+          "120272.Condition",
+          "120519.Condition1"
+        ],
+        "note": "root 1 + nested 2；直接入度 2，覆盖 3 条在用 transition。"
+      },
+      {
+        "id": 120516,
+        "class": "TSequenceCondition_Or",
+        "occ_all": 5,
+        "occ_used": 5,
+        "direct_in": 3,
+        "incoming_from": [
+          "120269.Condition",
+          "120270.Condition",
+          "120520.Condition"
+        ],
+        "note": "全库唯一 Or；直接入度 3 → 5 条在用 transition。是 Not #120520 的孩子，但也直接作 2 条 transition 的根。"
+      },
+      {
+        "id": 120657,
+        "class": "TSequenceCondition_Compare",
+        "occ_all": 5,
+        "occ_used": 5,
+        "direct_in": 1,
+        "incoming_from": [
+          "120516.Condition1"
+        ],
+        "note": "在 #120516 子树里，随 Or 覆盖 5 条。"
+      },
+      {
+        "id": 120658,
+        "class": "TSequenceCondition_And",
+        "occ_all": 5,
+        "occ_used": 5,
+        "direct_in": 1,
+        "incoming_from": [
+          "120516.Condition2"
+        ],
+        "note": "在 #120516 子树里。"
+      },
+      {
+        "id": 120889,
+        "class": "TSequenceCondition_Compare",
+        "occ_all": 5,
+        "occ_used": 5,
+        "direct_in": 1,
+        "incoming_from": [
+          "120658.Condition1"
+        ],
+        "note": "在 #120516 子树里。"
+      },
+      {
+        "id": 120890,
+        "class": "TSequenceCondition_Compare",
+        "occ_all": 5,
+        "occ_used": 5,
+        "direct_in": 1,
+        "incoming_from": [
+          "120658.Condition2"
+        ],
+        "note": "在 #120516 子树里。"
+      },
+      {
+        "id": 120519,
+        "class": "TSequenceCondition_And",
+        "occ_all": 2,
+        "occ_used": 2,
+        "direct_in": 2,
+        "incoming_from": [
+          "120271.Condition",
+          "120273.Condition"
+        ],
+        "note": "Condition1=Not #120520，Condition2=Compare #120660；2 条在用 transition 共用。"
+      },
+      {
+        "id": 120660,
+        "class": "TSequenceCondition_Compare",
+        "occ_all": 2,
+        "occ_used": 2,
+        "direct_in": 1,
+        "incoming_from": [
+          "120519.Condition2"
+        ],
+        "note": "与 Not 同处的 And 的另一半。"
+      },
+      {
+        "id": 121062,
+        "class": "TSequenceCondition_Not",
+        "occ_all": 0,
+        "occ_used": 0,
+        "direct_in": 1,
+        "incoming_from": [
+          "121064.Condition2"
+        ],
+        "note": "死对象；owner 121064 0 入边。"
+      },
+      {
+        "id": 121061,
+        "class": "TSequenceCondition_Compare",
+        "occ_all": 0,
+        "occ_used": 0,
+        "direct_in": 2,
+        "incoming_from": [
+          "121062.Condition",
+          "121063.Condition2"
+        ],
+        "note": "两个 owner 都死 → 0 次出现。"
+      },
+      {
+        "id": 121060,
+        "class": "TSequenceCondition_And",
+        "occ_all": 1,
+        "occ_used": 1,
+        "direct_in": 3,
+        "incoming_from": [
+          "121063.Condition1",
+          "121064.Condition1",
+          "121067.Condition"
+        ],
+        "note": "经在用 transition #121067 出现 1 次（#121068 自身不在任何 TIAS 列表）；另 2 条入边来自死 And。"
+      },
+      {
+        "id": 121063,
+        "class": "TSequenceCondition_And",
+        "occ_all": 0,
+        "occ_used": 0,
+        "direct_in": 0,
+        "incoming_from": [],
+        "note": "0 入边；capture_capture 变体。"
+      },
+      {
+        "id": 121064,
+        "class": "TSequenceCondition_And",
+        "occ_all": 0,
+        "occ_used": 0,
+        "direct_in": 0,
+        "incoming_from": [],
+        "note": "0 入边；capture_attaque 变体，Not #121062 的父。"
+      }
+    ]
+  },
+  "semantic_hypotheses": [
+    {
+      "observation": "类名 TSequenceCondition_Not + 唯一一个 Condition 槽 + EXE RTTI 的 TSequenceConditionInstance_Not（L12142）；同族 Instance 只有 And/Not/Or/Wait（无 Compare/Phase/CmdInDeck）。",
+      "hypothesis": "TSequenceCondition_Not 是 IAStrat 条件树的一元布尔取反节点：对 Condition 子条件的求值结果取 NOT。",
+      "confidence": "推测（强）"
+    },
+    {
+      "observation": "EXPR 导出名成对相反：#120520 = Condition_Advantage_To_Disavantage__ECO_MODE，其孩子 Or #120516 = Condition_Disavantage_To_Advantage_ECO_MODE；#121062 = Condition_avantage_ennemi（敌方优势），其孩子 Compare #121061 = Condition_avantage_IA（AI 优势）。",
+      "hypothesis": "作者把「子条件 X」与「非 X」按相反短语命名：Not 的语义意图是取反；「enemy advantage」就是 NOT「AI advantage」，「advantage→disadvantage」就是 NOT「disadvantage→advantage」。",
+      "confidence": "推测（强）"
+    },
+    {
+      "observation": "在用位置：#120269（120515→120517）根 = Or #120516；#120272（120517→120515）根 = Not #120520(→Or #120516)。两者是一对互逆的转移。另有 And #120519 = And(Not #120520, Compare #120660) 用于 #120271/#120273，#120660 的 EXPR 名是 Condition_No_Point_Left_On_Map_ECO。",
+      "hypothesis": "Not(Or) 是「从优势态(Phase_advantage 120517)回到劣势态(Phase_disavantage 120515)」的否定门；Or 成立时走 120515→120517，Not(Or) 成立时走 120517→120515（形成互补回路）。加入 No_Point_Left_On_Map 的 And 是另一个「劣势→Rush」出口。",
+      "confidence": "推测"
+    },
+    {
+      "observation": "#121063 = And(#121060, #121061) 名 condition_capture_capture；#121064 = And(#121060, Not #121062) 名 condition_capture_attaque；两者 0 入边。它们的共同父亲对象 #121060 = Wait(180) ∧ Compare(2, op4, add2=600) 名 condition_suite_capture，经 #121067 用在 #121068 Strategie_IA_mode_conquete（不在任何 TIAS 列表）。#121061 名 Condition_avantage_IA，#121062 名 Condition_avantage_ennemi。",
+      "hypothesis": "这对被遗弃的 And 是 #121068 的「若仍占优则继续 capture / 若敌方占优则 attack」备选分支；#121062 只是 Not(AI advantage) 的备选件，从未接进任何 transition。是旧数据/未完成设计，不能代表当前生效的 AI 行为。",
+      "confidence": "推测"
+    },
+    {
+      "observation": "同一个 Not #120520 既是 #120272 的条件根，也是 #120519.Condition1（#120271/#120273 内）；同样的 #120520 只在 119950 的 3 条 transition 里出现；#120516 被 2 条 transition 直接作根。",
+      "hypothesis": "同一条件对象可同时作根与嵌套子节点，引擎按树求值、共享同一对象；是否存在实例级缓存/状态未知。",
+      "confidence": "推测"
+    }
+  ],
+  "pitfalls": [
+    "单槽：Not 只有 Condition（1 个 ObjectReference）；不要写 Condition1/Condition2，也不要用 And/Or 的两槽模板套到 Not 上。",
+    "别把 Not 当万能取反：NOT 语义是类名 + 单槽 + Instance_Not + EXPR 名的强推测，没有官方文档/反编译/实测；子条件本身（TSequenceConditionValues / TOperatorType 的枚举语义）也未定，取反后的行为同样取决于它。",
+    "共享，别原地改：#120520 直接入度 2（#120519.Condition1 + #120272.Condition）→ 影响 3 条在用 transition；它的孩子 #120516 直接入度 3（#120269/#120270 的 Condition 根 + #120520.Condition）→ 影响 5 条在用 transition；#120519 被 #120271/#120273 共用。改 Not、改孩子、改父 And 的影响面不同，克隆时整条路径都要克隆并重指。",
+    "死数据：全 260 条 transition 条件树里 #121062 出现 0 次（它的父 #121064 是 0 入边 And）；#121061、#121063、#121064 同为 0 次；#121068 是 11 个 0 入边策略之一（不在任何 TIAS 列表/配置）。别拿 #121062 当活跃样本；也别以为改它会生效。",
+    "#121062 只是结构模板（Not(Compare)），#120520 才是在用样本（Not(Or(...))）；不要把 #121062 的 5→6 op4×1.2 当成「原版 Not 的行为」。",
+    "易混类：`TModuleSelectorCondition_OR`（2 个对象；模块 selector 条件，另一棵条件树）不是 `TSequenceCondition_Or`（1 个 #120516）。TSequenceCondition_Or 的数据不是 2 个 —— 若别处写「OR 2」的是 TModuleSelectorCondition_OR。",
+    "`Not` 的 Condition 只出现过 2 种孩子：Or #120516、Compare #121061。类型上 refptr<TSequenceConditionDescriptor> 允许 7 个条件类，但 And/Wait/Phase/CmdInDeck/Not 作孩子没有原版样本、未测；不要凭类型就断言可行。",
+    "别按直接入度估影响：#120520 直接入度 2 却覆盖 3 条 transition；#120516 直接入度 3 却覆盖 5 条。两个计数口径（直接入边 vs 树内出现）不可混。",
+    "两个 Not 都没有 ClassNameForDebug；定位靠 id（120520、121062）或 EXPR 导出名。top=True 只表示导出/顶层标志，#121062 同样 top=True 却不在任何树里 —— top ≠ 生效。",
+    "不要把这个类挂到单位/模块上：它是 IAStrat 全局策略层对象，T-34 BFS 295 对象 0 命中，data/editor/project.json 0 次。单位级 AI 是 TIAStratModuleDescriptor，别混。",
+    "别把 Not 写进 TIAGeneralStrategy.TransitionList（那里只接受 TIAGeneralStrategyTransition）；Not 只在 transition.Condition 或 And/Or/Not 的 Condition 槽。",
+    "不要在没克隆的情况下改共享叶子：#120516 的 3 个 Compare 叶（#120657/#120889/#120890）也覆盖 5 条 transition。改 Compare 的枚举/值会同时改变 Or 与 Not 两条路径的结果。",
+    "原版无环、无自引用；给 Condition 写自己/祖先/非条件对象后的加载与求值行为未知（NOT-T4）。",
+    "`TSequenceCondition_Not` 的 EXPR 名是导出路径（$/GFX/Everything/…），不是本地化文本，也不是官方语义说明；只能当作者命名线索。"
+  ],
+  "evidence": [
+    "数据基准：data/ndf/everything.ndfbin（1,578,004 B；SHA-256 6B829A65C485346A03117F9074B1772198ACC3FC28195ABE923513B8799DC2C8）；只读全量解析 126,019 对象 / 375 类 / 1,996 属性；本类 class index 345。",
+    "schema_reference.json:28531–28549 › TSequenceCondition_Not：objects=2；唯一属性 Condition（ObjectReference，used 2 / total 2 / fill 1.0，samples → TSequenceCondition_Or、TSequenceCondition_Compare）；与本次重算一致。UNIT_SCHEMA.md:489 行 `TSequenceCondition_Not | 2 | 1 | Condition`。",
+    "NDF 声明属性：该 class_id 只有 1 条 Property（id 1890，name Condition）；2 个对象都只写这 1 个属性，无 ClassNameForDebug、无 _ShortDatabaseName、无第三属性。",
+    "实例：120520、121062；两者 top=True，两者都有 EXPR 导出路径（2/2）——120520=`$/GFX/Everything/Condition_Advantage_To_Disavantage__ECO_MODE`，121062=`$/GFX/Everything/Condition_avantage_ennemi`。",
+    "取值：120520.Condition → 120516 TSequenceCondition_Or；121062.Condition → 121061 TSequenceCondition_Compare。出引用 2 槽 → 2 个不同目标（Or 1、Compare 1）。",
+    "入边（全库全字段 ObjectReference 递归扫描）：3 条 / 3 个不同 owner：120272 TIAGeneralStrategyTransition.Condition → 120520；120519 TSequenceCondition_And.Condition1 → 120520；121064 TSequenceCondition_And.Condition2 → 121062。无同一 owner 重复；0 自环；全条件图无环（DFS）。",
+    "条件对象家族（195）：Compare 103、Phase 38、Wait 16、And 34、Or 1、Not 2、CmdInDeck 1；TSequenceConditionDescriptor 是 RTTI 基类，不在 NDF 375 类里。",
+    "260 条 transition：root 类分布 = Compare 159、And 49、Phase 40、Wait 9、Or 2、Not 1；210 条在用 transition 里 Compare 127、And 35、Phase 39、Wait 6、Or 2、Not 1。Not 作为根只有 1 条：#120272。",
+    "条件树遍历（260 条全展开）：Not 节点出现 3 次、全是 #120520；#121062 0 次。3 条含 Not 的 transition：120271（root 120519，Not 位=Condition1）、120272（root 120520）、120273（root 120519，Not 位=Condition1）——全部 used（119950 的 slots 7/8/9）。",
+    "树的位置：Not→ Or #120516 → Condition1 Compare #120657 {13,14,2,1.0}; Condition2 And #120658 → Compare #120889 {14,13,1,1.0} / Compare #120890 {15,16,3,1.0}。#120520 子树 6 节点、深度 4；经 #120516，在 5 条在用 transition（#120269–#120273）里。#120519 = And(#120520, #120660) 子树 8 节点、深度 4。",
+    "#120519.Condition2 = #120660（Compare {Value1=[9], 无 Value2, Operator=1, Multiplicator=1.0}），EXPR 名 Condition_No_Point_Left_On_Map_ECO。",
+    "共享：120516 直接入度 3（120269.Condition、120270.Condition、120520.Condition）→ 5 次出现；120657/120658/120889/120890 各 5 次；120519 直接入度 2（120271/120273）→ 2 次；120660 2 次。120520 直接入度 2 → 3 次（root 1、nested 2）。",
+    "在用的 #119950：EXPR `Strategie_IA_Eco`；StrategyName hash 1817195111376（与另外 8 个策略共用，按 .dic 为「AI Defense Progressive」）；FirstGenerator 120264（Phase_Deploiement_ECO_MODE）；TransitionList 10 条；5 个生成器都从 FirstGenerator 可达；由 TIASkirmishList #119925.IAStrategyConfiguration mapType 0 / victory 3 → [119950] 选中。",
+    "3 条含 Not 的 transition：#120271 `Transition_DisavantageRush_ECO_MODE`（120517→120518，root And #120519）；#120272 `Transition_Disavantage_ECO_MODE`（120517→120515，root #120520）；#120273 `Transition_DisavantageToRush_ECO_MODE`（120515→120518，root And #120519）。这三条 transition 的 owner 都只有 119950（无策略共享）。",
+    "生成器 EXPR 名：120515 Phase_disavantage_ECO_MODE、120517 Phase_advantage_ECO_MODE、120518 Phase_disavantage_Rush_ECO_MODE、120264 Phase_Deploiement_ECO_MODE、120513 Phase_Deploiement_SpendMoney_ECO_MODE。",
+    "#121062 的死端：121064 = And(#121060, #121062)（EXPR condition_capture_attaque）0 入边；121063 = And(#121060, #121061)（EXPR condition_capture_capture）也 0 入边；121060 = And(121058 Wait 180, 121059 Compare v1=[2] op4 add2=600)（condition_suite_capture）只经 121067 在用 1 次；121061 的 2 条入边（121062、121063）都不可达。",
+    "#121068 = EXPR Strategie_IA_mode_conquete（StrategyName hash 58918822541199，与 119951 共用、21 语言 .dic 均无条目）；0 入边，不在任何 TIAS 列表/配置；TransitionList = [121065 Deploy→Neutre, 121066 Neutre→Capture, 121067 Capture→Capture]。",
+    "T-34 BFS：Unit_T34_85M #19914 沿 ObjectReference/List/MapList → 295 个对象，0 个 TSequenceCondition_*；data/editor/project.json 中 TSequenceCondition_Not/TSequenceCondition/TIAGeneralStrategy 各 0 次。",
+    "RTTI：re_rtti.txt L12140–12154 有 TSequenceConditionInstance、_And、_Not（L12142）、TSequenceCondition_And、TSequenceCondition_Not（L12144）、…、_Or、_Wait、TSequenceCondition_Or、TSequenceCondition_Wait；L12118–12121 与 L12131 有 refptr<TSequenceConditionDescriptor> 属性 traits；L12128–12129 有 TIAGeneralStrategyTransition/TIAGeneralStrategy。",
+    "EXE 字符串：WarGame3.exe.orig 0x15f6020 有字段块 `TSequenceCondition_Not`（其相邻的 And 块内联 Condition1/Condition2，Not 块没有内联字段名——字段名 Condition 由 NDF 属性表确认）；0x1b73cf8 附近有 RTTI 名；0x1b73c80 有 TSequenceConditionInstance_Not 字符串。",
+    "交叉对账：TIAGeneralStrategyTransition 深档的 condition_anatomy root Not=1（all/used 均 1）；TSequenceCondition_Compare 深档 Not.Condition 1（#121062→#121061）；TSequenceCondition_And 深档 Condition1 Not 1、Condition2 Not 1；本档独立重算全部一致。Or 只有 1 个对象 #120516（不是 2）。",
+    "archive/shelved/bigmek_data/schema/class_schema_all.json（TSequenceCondition_Not: 2 objects, Condition ObjectReference×2）与 component_audit.json（count 2, sample_ids [120520,121062]）与本次一致；archive/shelved/projects/editor/zh_labels.json 没有给 TSequenceCondition_Not 中文名（仅 TSequenceCondition_Not 原样）。"
+  ],
+  "sources": [
+    "docs/modules/DEEP_PLAN.md §2（L29–L47 深度档案格式）；docs/modules/DEEP_QA.md（14 个必填键 / key_fields 覆盖全部声明属性 / tests 全 not_run）",
+    "data/reports/schema_reference.json:28531–28549（TSequenceCondition_Not objects 2 / Condition ObjectReference×2）；同文件 28184–28274（TSequenceCondition_Compare 103/6）、28275–28309（TSequenceCondition_And 34/2）、28029–28048（Wait）、27199–27250（TIAGeneralStrategy）、27394–27443（TIAGeneralStrategyTransition）",
+    "docs/UNIT_SCHEMA.md:489（TSequenceCondition_Not 2 / 1 / Condition）、:332（Compare）、:350（Phase）、:354（And）、:383（Wait）、:613（Or）",
+    "docs/NDF_DATA_GRAMMAR.md:59,63–69（ObjectReference 是弱类型指针、严格 schema、无继承）；:79（ObjectReference 的渲染示例）",
+    "data/ndf/everything.ndfbin（1,578,004 B，SHA-256 6B829A65C485346A03117F9074B1772198ACC3FC28195ABE923513B8799DC2C8；126,019 对象 / 375 类 / 1,996 属性）只读全量重算（core/ndf.py、core/ndf_explore.py；%TEMP%\\seqnot\\an1–an5.py、expr_names*.py）",
+    "docs/modules/deep/TIAGeneralStrategyTransition.json / .md（batch14：260 transition、210 used / 50 orphan、root Not 1、条件树遍历）与 docs/modules/deep/TIAGeneralStrategy.json / .md（41 策略、select 入口、StrategyName 同名族）",
+    "docs/modules/deep/TSequenceCondition_Compare.json / .md（batch15：Not.Condition 1→#121061；Value1/2/Operator 语义未定）",
+    "docs/modules/deep/TSequenceCondition_And.json / .md（batch17：Condition1/2 的 Not 各 1；And 形状与共享）",
+    "docs/modules/deep/TSequenceCondition_Phase.json / .md、docs/modules/deep/TSequenceCondition_Wait.json / .md（同族叶与实验设计参照）",
+    "docs/modules/deep/TSequenceGeneratorDescriptor_Wargame.json / .md（生成器与 GeneratorList）；docs/modules/00-overview.md:16,46；docs/modules/05-identity-logic.md（grep SequenceCondition / GeneralStrategy 0 命中，旧浅层只覆盖单位级 IAStrat）",
+    "docs/UNIT_AUTHORING_GUIDE.md（单位/模块作者指南；本类只属 IAStrat 全局策略层；grep SequenceCondition/GeneralStrategy 0 命中）",
+    "archive/shelved/reverse_engineering/re_rtti.txt L12118–12121, L12128–12131, L12140–12154（TSequenceConditionDescriptor traits、TSequenceConditionInstance_Not L12142、TSequenceCondition_Not L12144、Instance_Or/Wait）",
+    "data/orig/WarGame3.exe.orig（30,103,040 B，SHA-256 FE70E785B8961A4F579F49111D3F319863ACE0170395471C984591B50482ECDE）只读字符串：0x15f6020 TSequenceCondition_Not 字段块、0x15f61a0 TSequenceCondition_Or、0x1b73c80 TSequenceConditionInstance_Not、0x1b73cf8 RTTI 名（未反编译）",
+    "archive/shelved/bigmek_data/schema/class_schema_all.json / component_audit.json（TSequenceCondition_Not count 2, sample_ids [120520,121062]）；archive/shelved/docs/COMPONENT_AUDIT.md；archive/shelved/projects/editor/zh_labels.json（无中文译名）",
+    "EXPR 导出名：data/ndf/everything.ndfbin 的 EXPR section 路径解析（$/GFX/Everything/…；%TEMP%\\seqnot\\expr_names*.py）：120520=Condition_Advantage_To_Disavantage__ECO_MODE；121062=Condition_avantage_ennemi；120516=Condition_Disavantage_To_Advantage_ECO_MODE；121061=Condition_avantage_IA；120519=Condition_Advantage_To_Disavantage_Rush_ECO_MODE；120660=Condition_No_Point_Left_On_Map_ECO；119950=Strategie_IA_Eco",
+    "archive/research/WGRD-Mod-Toolkit-src/Mod-SDK-Public/src/content/docs/parameters/*.md（12 个参数文档）：grep SequenceCondition / GeneralStrategy / IAStrat 0 命中；仅 effects.md 的 parWaitBetweenShot 等无关条目",
+    "archive/research/rd_mod-src/development/docs/DATA_MODEL.md:78（单位级 IAStratModule 是 TIAStratModuleDescriptor）、:236（_Compare/_Phase/_Wait 名称混用说明）；全 docs 目录 grep SequenceCondition/GeneralStrategy 无本类内容",
+    "Eugen Systems《Modding Manual — Steel Division: Normandy 44》AI 节（搜索索引摘要，2026-12-22；PDF 直连 https://eugensystems.com/wp-content/uploads/2017/05/Modding_Manual_SteelDivisionNormandy44.pdf 返回 HTTP 404）：『The AI navigates from one TSequenceGeneratorDescriptor to another depending on TIAGeneralStrategyTransition.』——SD44 非 WGRD，只有结构旁证，没有 Not/字段级说明",
+    "TK3600《Wargame-Red-Dragon-modding-wiki · TK3600's cheat sheets》（https://github-wiki-see.page/m/TK3600/Wargame-Red-Dragon-modding-wiki/wiki/TK3600's-cheat-sheets，2026-12-22 抓取 200）：AI 节仅写 fuite_IAstrat / IA comportement 与 “see the deciphered AI code guide”；链接的 Google Doc（https://docs.google.com/document/d/1rRjeQjR8mwfssOEpy56_waRjL2MT1GtsP-Mh1uhnhqI/edit）2026-12-22 web_fetch 连接超时，未取到内容",
+    "2026-12-22 web_search：‘TSequenceCondition_Not’ / ‘TSequenceConditionInstance_Not’ / ‘TIAGeneralStrategyTransition’ / ‘Wargame Red Dragon AI general strategy TSequenceCondition’ 等：无本类专页；只命中上面 SD44 文档片段、Steam 『Modding AI and game speed』(https://steamcommunity.com/app/251060/discussions/0/4379130600473271996/) 的单位级 IAStrat 讨论，以及无关的同名 NOR 术语；grep.app API 再次返回 429（Vercel checkpoint）",
+    "同批深档交叉：docs/modules/deep/TIAGeneralStrategyTransition.md（root Not 1；Not #120520 在 119950 的 3 条 transition）、TSequenceCondition_And.md（Condition1/2 的 Not 各 1、树内出现 3 次、覆盖 5 条）、TSequenceCondition_Compare.md（Not.Condition 1→#121061）、TSequenceCondition_Phase.md / Wait.md（同族字段与树位）；本档所有数字独立只读重算。"
+  ],
+  "tests": [
+    {
+      "id": "NOT-T1-boolean-inversion-loop",
+      "status": "not_run",
+      "what": "NOT 是否真的取反（用 #119950 的互补回路）。基线：AI Defense Progressive #119950（EXPR Strategie_IA_Eco，FirstGenerator 120264）；#120269 是 120515→120517 且 Condition=Or #120516；#120272 是 120517→120515 且 Condition=Not #120520(→Or #120516)。克隆整条 119950（strategy + 10 transitions + 全部条件树节点，避免动原版）。变体 A=克隆原样；B=克隆 #120272 的 Condition 直接指向克隆的 #120516（去掉 Not）；C=克隆 #120272 的 Condition 指向一个新 Not2，Not2.Condition → 新 Not1，Not1.Condition → 克隆的 #120516（双非）；D=把克隆 #120272 的 Condition 改指一个新 Not，它包着克隆的 #120520（=Not(Not(Or))，又一种双非）。同图同难度同种子 AI 对 AI 每档≥3 局；日志记录当前 TSequenceGeneratorDescriptor_Wargame 与每次 transition 触发（#120269⇄#120272）的时刻/持续时长。判读：A 里 120515→120517 后停在 120517 直到 Or 变假才 120517→120515（互补，不会同时成立）→ 支持 Not=取反；B 里 Or 一真时两个方向的转移都成立（可能一 tick 内来回）→ 去掉 Not 改变了方向；C/D 与 A 同（双非=原）→ 支持取反。若 A、B、C、D 全同 → Not 未被求值/克隆未生效；若 C 或 D 与 B 同而 A 相反 → 不符合 NOT。",
+      "result": "not_run（未启动游戏；按 DEEP_PLAN §2 由 lead 统一测试通道执行）。"
+    },
+    {
+      "id": "NOT-T2-phase-truth-table",
+      "status": "not_run",
+      "what": "用已知会翻转的叶（Phase(2)，参照 PHASE-T1）给 Not 做真值表。基线 AI Attack #119926：TransitionList[0] #119957 {119956→120317, Condition=Phase #120316 (PhaseType=2)}。克隆 #119926、#119957、#120316。变体 A=Phase(2) 克隆原样；B=新 Not.Condition → 克隆 Phase(2)；C=新 Not2.Condition → 新 Not1.Condition → 克隆 Phase(2)（双非）；D=Not.Condition → 克隆 PhaseType=1 的 Phase。同图同难度同种子每档≥3 局；记录 #119956（7 项 GeneratorList）何时切到 #120317。判读：A 在部署结束/进入正常战斗阶段时切（对照 PHASE-T1）；B 若在同一时刻之前就切（因为 Not(Phase2) 在 Phase2 前为真）→ Not 取反；C 与 A 同时 → 双非还原；D 的时点与 B 不同 → 说明按 PhaseType 求值。若 B 与 A 同刻 → Not 被忽略或只能作根（不做）；若 B 永不切 → 只否定不触发（记录）。",
+      "result": "not_run（未启动游戏）。"
+    },
+    {
+      "id": "NOT-T3-clone-isolation",
+      "status": "not_run",
+      "what": "克隆隔离与共享半径（NDF 副本静态对照 + 行为可选）。A 原版。#120520 的直接 owner 有 2 个（#120519.Condition1、#120272.Condition）；#120519 又有 2 条 transition（#120271/#120273）；#120516 还有 2 个 transition 根引用（#120269/#120270）。变体：B=在 NDF 副本里只改 #120520.Condition（例如把 #120520.Condition 改指另一个克隆 Or），重算应见 3 条 transition 的树结果变（#120271/#120272/#120273）而 #120269/#120270 不变；C=只改 #120516 的一个 Compare 叶，重算应见 5 条 transition 全变；D=按正确流程克隆 #120271/#120272/#120273 及其路径上的 And/Not/孩子，并重指父指针 → 只有克隆的 3 条变，原版 3 条与 #120269/#120270 保持；E=只克隆 Not、不改父指针（负例）→ 无变化；F=只克隆父 And/Transition、不克隆孩子（负例）→ 孩子共享被改时仍受影响。先只做静态回读（不启动游戏），再按需要做行为。判读：B/C/D 的影响集合与上面一致 → 共享模型与克隆方法正确；不符 → 工具漏改。",
+      "result": "not_run（可按 DEEP_PLAN 由 lead 做 NDF 副本静态/统一测试通道）。"
+    },
+    {
+      "id": "NOT-T4-missing-illegal-and-cycles",
+      "status": "not_run",
+      "what": "边界与类型约束。克隆 #120520 + 其父 #120272（及 #120519）为独立对象，变体：A 原样；B 删掉 #120520.Condition 属性；C 把 Condition 写为 #120520 自己（自环）；D 把 Condition 写为一个最终包含 #120520 的祖先（如 #120519；成环）；E 把 Condition 写为非条件对象（如 TIAGeneralStrategyTransition #120272 或 generator #120516 的 id）；F 把 Condition 写为其它子类克隆：Wait(Time=1)、Phase(PhaseType=2)、CmdInDeck #120665、And #120519、Not #121062；G 原样但删掉父 transition 的 Condition（对照）。只加载/进入对局并记录日志，再能跑则观察 120517→120515 是否触发。判读：B/C/D/E 加载失败或报错 → 加载期校验/必须单子；能加载且永不触发/照常触发 → 记录为假/真/被忽略；F 全部能加载并参与求值 → 类型基类允许任意 TSequenceConditionDescriptor 子类；若仅 Or/Compare 生效 → 有白名单/类型限制。",
+      "result": "not_run（未启动游戏）。"
+    },
+    {
+      "id": "NOT-T5-wire-dead-not-121062",
+      "status": "not_run",
+      "what": "死数据 #121062 是否能接线并验证 NOT(Compare)。基线 #121068（EXPR Strategie_IA_mode_conquete，0 入边，先确认是否可由某个教程/脚本触发；不能的话把这些变体加到 TIASkirmishList #119925 的可用槽/独立 mod 入口）。#121068 的 #121067（121056→121056, Transition_Capture_Capture_conquete）现用 Condition #121060（condition_suite_capture）。变体：A 原版；B=克隆 #121067 的 Condition → 克隆 #121063 = And(#121060, #121061)（condition_capture_capture，AI 优势）；C=克隆 #121067 的 Condition → 克隆 #121064 = And(#121060, Not #121062)（condition_capture_attaque，敌方优势=非 AI 优势）；D=克隆 #121067 的 Condition → 单独 Not #121062 克隆（Not(Compare) 作根）。每档同图同种子 AI 对 AI ≥3 局，记录 Capture 状态（121056）持续时间与切出次数/目标。判读：C 与 B 的触发时点/频率相反且 On/Off 与 #121061 的 Compare 相反 → Not 取反 + #121062 是可用的 Not(Compare)；D 若触发 → Not 可作根；若 C 与 B 完全相同 → Not 没被求值/数据无效；加载失败 → 该 dead 数据不能直接接线。",
+      "result": "not_run（未启动游戏）。"
+    },
+    {
+      "id": "NOT-T6-demorgan-and-eval-frequency",
+      "status": "not_run",
+      "what": "复合取反与求值频率（可选、进阶）。A) De Morgan：以 #120272 的 Not(Or(#120657,#120658)) 为基线，克隆 Or 的两片 Compare 及整条 transition，构造 B=And(Not(克隆 #120657), Not(克隆 #120658))（Not(Or)=And(Not,Not)）和 C=Not(And(...)) 的对照；比较 120517→120515 的触发时点是否一致。B) 求值频率：把 #120272 的 Condition 换成 Not(Wait #121058 {180} 的克隆)，观察进入 120517 后马上切走（说明 Not(Wait) 初真）还是等 180 s 才切/不切；再与直接把 Wait 作 Condition 的对照（把 Wait 置换进 #120272 的克隆）比较。判读：A B 与 A 同 → 布尔取反对 Or 成立（De Morgan）；C 与 A 不同 → 有优先级/短路/求值异常。B 立刻切 → 求值在进入时做且 Not 对计时未定值取反；B 等 180s → Not 在 Wait 变真后才为真（即先假后真），与直觉相反，要记录 Wait 的语义；B 不切 → Not(Wait) 永假或 Once-only。此实验依赖 Wait 语义（WAIT-T1 先做）。",
+      "result": "not_run（未启动游戏）。"
+    }
+  ],
+  "open_questions": [
+    "TSequenceCondition_Not 运行时是否就是纯布尔 NOT：类名/单槽/Instance_Not/EXPR 名都支持，但没有代码/文档/实测；求值频率、缓存、是否每次 tick 重算子条件都未知。",
+    "缺 Condition、Condition 指向非条件对象、指向自己或祖先（环）时的行为：加载报错 / 永远假 / 永远真 / 崩溃？原版 2/2 有值且无环，无法从数据得到默认行为（NOT-T4）。",
+    "类型基类是 refptr<TSequenceConditionDescriptor>，理论上 7 个条件类都可当孩子；原版 Not 的孩子只出现过 Or（1）与 Compare（1），Wait / Phase / CmdInDeck / And / Not 作孩子、以及 Not 包 Not，均无原版样本、未测。",
+    "Not 是否只在 transition.Condition 根上有效？原版有 1 条根（#120272）与 2 条嵌套（#120271/#120273 经 And.Condition1），两种位置都有样本，但求值是否完全等价未知。",
+    "同一条件对象被多父共享（#120520 被 #120519 与 #120272；#120519 被 2 条 transition）时，求值结果/状态是每个 transition 独立算、还是按对象缓存一份？会影响 Wait 之类有状态孩子，未知。",
+    "#121062 与 #121063/#121064 为什么存在：看起来是 #121068（Strategie_IA_mode_conquete）的 capture_capture / capture_attaque 备选分支（#121061=AI 优势，#121062=敌方优势=Not），但没有任何 transition 指向它们；是旧数据、未完成设计还是被删了接线？未知。",
+    "#121068 是 11 个 0 入边策略之一（不在任何 TIAS 列表/配置，21 语言 .dic 也查不到 58918822541199 的名字）；它是否由教程/任务脚本按 EXPR 名引用？未知。",
+    "EXPR 导出名里的 `ECO_MODE` 不是本地化文本。119950 的 StrategyName 显名是「AI Defense Progressive」（与另 8 个策略共用 hash），但 EXPR 是 Strategie_IA_Eco；ECO_MODE 可能对应某个 Skirmish 胜利条件/地图类型（119950 在 mapType 0/victory 3 的槽里），尚无文档证实。",
+    "TSequenceConditionInstance_Not 存在而同族没有 Instance_Compare/Instance_Phase/Instance_CmdInDeck：是否只有 Not/And/Or/Wait 有独立运行时实现？Not 是否某种 composite 实例？RTTI 只有名字，没有函数级证据。",
+    "同一个 Not 节点在 #119950 的 #120269⇄#120272 互补回路里是否按真值触发（Or 真→120515→120517，Not(Or) 真→120517→120515），还是因 TransitionList 顺序/Origine 门控呈现别的行为？NOT-T1/T2 未跑。",
+    "「Not 包 Or」的语义意图是「优势→劣势」；但 Or 的三个 Compare 的 Value1/Value2（13/14、14/13、15/16）与 Operator 2/1/3 到底比较什么（时间、分数、单位数、控制点）尚未知（见 Compare 档 CMP-T5）。",
+    "TSequenceCondition_Or 只有 1 个对象（#120516），不是 2；有 2 个对象的是 TModuleSelectorCondition_OR（另一族）。如果上游笔记把两者混写，需要以本档的 id 为准。",
+    "Not 的 Condition 是否需要与自身不同类型（例如不能 Not(Not)）或不能成环的加载校验？无文档，原版无样本。",
+    "为什么 #120520 的 EXPR 名有双下划线（`...Disavantage__ECO_MODE`）而孩子只有单下划线——只是命名手误还是某个变体约定？（仅影响按名字检索，不影响语义。）",
+    "Not 与 Wait 组合（Not(Wait(t))）的语义：是「在 t 之前为真、之后为假」还是「要等 t 之后才为真」？是否每次进入状态重置计时？未测（NOT-T6 依赖 Wait 的 WAIT-T1）。"
+  ],
+  "dossier_author": "deep-seqnot",
+  "updated": "2026-12-22"
+}

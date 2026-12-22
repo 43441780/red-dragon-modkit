@@ -1,0 +1,171 @@
+{
+  "class": "TGfxBuilder",
+  "title_zh": "图形构建器（3D 浮动信息面板预设的顶层构建入口）",
+  "status": "needs_user",
+  "confidence": "推测",
+  "summary": "TGfxBuilder 是 24 个匿名 3D 浮动信息面板（info_panel）预设的顶层『构建入口/包装』：24 个实例全部 top-level、0 入边、无名字，每个只有 1 个属性 GfxDescriptor，1:1 指向 24 个只含 SousElements['info_panel'] 的 TGfxDescriptor，再各自指向 24 个配色/渲染层不同的 TGfxDescriptorInfoPanelEtiquette3D 样式；不是网格/LOD 描述符、不挂单位，T-34 不可达。EXE 中 Eugen::TGfxBuilder 暴露为 Lua `_gfx.TGfxBuilder`（GfxDescriptor 只读、有 Create 方法），Create 转发到所持 descriptor 的虚 Create；据此推测它是运行时 3D GFx 标签实例的工厂句柄，但静态数据中没有选择键/调用点说明 24 个预设如何被取用。",
+  "what_it_does": "在 NDF 对象图里，TGfxBuilder 是 24 条 3D info-panel 预设链的根。全库 126,019 个对象中没有一条 ObjectReference 指向任何 TGfxBuilder（0 入边），24 个实例都在 TOPO 顶层列表；每个对象只有 1 个属性 GfxDescriptor → 一个 TGfxDescriptor（24 条边、24 个不同目标、目标入度均 1），目标都是 24 个只有 SousElements {'info_panel' → TGfxDescriptorInfoPanelEtiquette3D} 的匿名描述符（#113509,#113513,#113516,…,#113579），所以 24 个 builder 正好覆盖除建筑反馈 #113507 外的 24 个 TGfxDescriptor。往下是 24 个样式不同的 3D 浮动信息面板（8 个棕色 + 13 个四色 + 3 个黑底；13×JustAfterShadingScene / 4×UI3DLayer_Wargame / 2×FX_Tir_LanceFlammes_SFX / 1×FX_Tir_grenade / 4×FX_Binder_Smoke_Screen；全部共用 ObjectiveManager #113511、GFxInstanceDirectRenderHandler #18548 与 Layer TRAN[50]），前向可达闭包共 74 个对象。它在单位/模块图里没有位置：2,204 个 TUniteAuSolDescriptor 的 93,866 个可达对象、2,641 个 TUniteDescriptor 的 9,977 个、T-34 #19914 的 295 个里都是 0 个 TGfxBuilder。运行时旁证：RTTI 有 Eugen::TGfxBuilder；EXE 字符串 `_gfx.TGfxBuilder`、`TGfxBuilder.GfxDescriptor is read-only`；Lua 绑定 TGfxBuilder.Create 的实现是取 [this+0xc] 的 GfxDescriptor 再虚调用其 Create（TGfxDescriptor.Create 同样是虚调用），另有 TGfxInstance 的 kill/set_visible/visible/__getitem__ 与 _gfx_instance.TGfxInstanceInfoPanelEtiquette3D。据此推断 TGfxBuilder 是持有 descriptor、用于创建 3D GFx 标签实例的轻包装/工厂入口；但 NDF 中没有任何名字/索引/调用点说明引擎如何选出这 24 个里的某一个。",
+  "how_to_use": "① 先认类：类索引 249（schema_reference 的 TGfxBuilder），全库只有 24 个，无 ClassNameForDebug/_ShortDatabaseName；不要按名字搜，也不要在单位可达闭包里找——24 个都是 TOPO 顶层根、入边 0，只能按类/id（#113508 起）或『顶层对象』列表打开。② 读一条链：#113508 → GfxDescriptor #113509 → SousElements['info_panel'] → TGfxDescriptorInfoPanelEtiquette3D #113510；其余 23 组见本档 §1.2 的 24 行表或信息面板深档。24 组 = (builder, descriptor, panel) 三连 id：#113508–#113510、#113512–#113514，然后 #113515 起每 +3 到 #113578–#113580；#113511 是共享 TNewObjectiveManager，不属于任何一组。③ 改样式：真正能调的是链末 TGfxDescriptorInfoPanelEtiquette3D 的 Color32/TRAN 字段（见 TGfxDescriptorInfoPanelEtiquette3D 深档）；每个 panel 只有自己那条 TGfxDescriptor 的 1 条入边，24 个互不共享，直接改某个 panel 只影响该预设。不要就地改共享 #113511、#18548 或 TRAN[50]。④ 换预设内容：最稳妥是改 builder 的 GfxDescriptor 指向一份 clone 的 TGfxDescriptor（其 SousElements['info_panel'] 再指向 clone 的 panel，且键保持 'info_panel'），不要新增/删除 builder；这样保持 24 个顶层根不变。⑤ 真要新增第 25 个：clone builder + descriptor + panel，重接 3 层引用，并把 clone builder 登记进 top_objects/TOPO（若编辑器不写 TOPO 可能引擎看不到）；若引擎按类枚举或固定 24 个索引，第 25 个可能不被接受。删除 builder 同理未测。⑥ 不要把它接到单位/TApparenceModel.GfxDescriptor：字段类型虽然也写 TGfxDescriptor，但 unit 外观走 Depiction；TGfxBuilder 是全局顶层预设，不是模块。把 builder.GfxDescriptor 指向 #113507（无 SousElements）或别类描述符是未验证的危险操作。⑦ 克隆：core/deep_clone.py 的 CLONE_CLASSES 不含 TGfxBuilder/TGfxDescriptor/TGfxDescriptorInfoPanelEtiquette3D，深克隆单位不会复制这条链，必须逐层 clone（用 ndf_build/ndf_edit 的通用对象写入或手工建对象）。⑧ 脚本/运行时：`_gfx.TGfxBuilder` 暴露 GfxDescriptor（只读，setter 抛 \"TGfxBuilder.GfxDescriptor is read-only\"）与 Create；`_gfx.TGfxDescriptor` 也有 Create/__getitem__；`_gfx.TGfxInstance` 有 kill/set_visible/visible/__getitem__。若写 Lua，可尝试读 builder.GfxDescriptor 或调 Create 得到运行时实例（API 细节/返回值未验证，见 T-GFXB-05）。⑨ 对象页/校验：改完复核 24 个 builder 仍 top、各 1 属性、24 个不同目标（类 248）、每个目标仍经 'info_panel' 到 24 个不同 panel、前向闭包 74；不要在 TGfxBuilder 上找不存在的资源/网格/文本/坐标字段。",
+  "key_fields": [
+    {
+      "name": "GfxDescriptor",
+      "type": "ObjectReference → TGfxDescriptor（NDF 属性 id 1453；值类型码 0xBBBBBBBB；对象引用存 (object id, class id)）",
+      "meaning": "该类唯一的声明属性：指向此预设的图形描述符根。24/24 填，24 条对象引用，目标全为类索引 248 的 TGfxDescriptor（target class id 248）。目标只有 SousElements 这一类字段：MapList {'info_panel' → TGfxDescriptorInfoPanelEtiquette3D}。本类不存在任何名字字段（无 _ShortDatabaseName / ClassNameForDebug）或其它属性。",
+      "typical": "24/24（fill=1.0）；24 个值互不相同：113509,113513,113516,113519,...,113579（= 24 个 TGfxDescriptor，除 #113507 外的全部）；与 builder id 组成三连：#113508→#113509→#113510、#113512→#113513→#113514、#113515→#113516→#113517 … #113578→#113579→#113580。每个目标是 TGfxDescriptor 类（248），入度 1（只有此 builder 指它）。",
+      "edit_tip": "要把某预设换成另一套样式：先 clone 一个 TGfxDescriptor 与其 SousElements['info_panel'] 的 TGfxDescriptorInfoPanelEtiquette3D（键保持 'info_panel'），再把本字段指到 clone 的 TGfxDescriptor。只改 builder 的这一个指针最轻；若连 builder 一起 clone，要保证它在 top_objects/TOPO 中且知引擎是否接收第 25 个（未测）。不要指到 #113507（只有 _ShortDatabaseName、无 SousElements）、TDepictionDescriptor/网格/动画类，或 panel 本身；也不要改来当成单位外观（单位应走 Depiction）。TGfxBuilder.GfxDescriptor 在 Lua 里只读。"
+    }
+  ],
+  "relations": {
+    "references": [
+      "GfxDescriptor → TGfxDescriptor：24 条 / 24 个不同目标 / 24 个不同 builder；全部是 ObjectReference，target class id=248。目标 = 24 个匿名 TGfxDescriptor (#113509,#113513,#113516,…,#113579)，正好是 25 个 TGfxDescriptor 中除 #113507（建筑主反馈根，被 TApparenceModelModuleDescriptor #114241 引用）外的全部。每目标入度 1，无共享。",
+      "经目标继续：24 个目标各只有 SousElements (MapList, 长度 1, key='info_panel', value=TGfxDescriptorInfoPanelEtiquette3D) → 24 个不同 panel (#113510,#113514,#113517,…,#113580)。所以 TGfxBuilder 的前向闭包 = 24 builder + 24 TGfxDescriptor + 24 InfoPanel + TNewObjectiveManager #113511 + TGFxInstanceDirectRenderHandler #18548 = 74 个对象（沿 ObjectReference，含共享）。",
+      "没有别的属性/出边：本类每个对象只有以上 1 个属性；24 个 builder 的 out-degree 各 1，合计 24 条引用。",
+      "三连排法：24 组 (builder, descriptor, panel) 占 #113508–#113580 共 73 个 id（72 个链对象 + 夹在首组后的 #113511 TNewObjectiveManager）；首组 113508/113509/113510，第二组 113512/113513/113514，其后每 +3 直到 113578/113579/113580。"
+    ],
+    "referenced_by": [
+      "0 条。全库 126,019 个对象、602,046 次属性使用、385,765 个 ObjectReference 值（递归 List/MapList/Map，含 Map 键）中没有任何 ObjectReference 指向 24 个 TGfxBuilder 中的任何一个；入度全 0。",
+      "无名字可被引用：24 个 builder 都没有 ClassNameForDebug，也没有 _ShortDatabaseName（仅有 GfxDescriptor 一个属性）；NDF 字符串表 30,362 条中 'TGfxBuilder' 子串 0 条。",
+      "唯一『入口』是 NDF 的 TOPO/top_objects：24/24 top=True（全库 30,258 个顶层对象之一），TOPO 列表位置 23955、23957–23979（#113511 占 23956，在 #113508 后、#113512 前），相对顺序与 id 升序一致。",
+      "非 NDF 引用：EXE 的注册/反射（class name 块 @file 0x158ef74）与 Lua 绑定 `_gfx.TGfxBuilder`（绑定表 @file 0x19a18cc + Create @file 0x19a1974），无 NDF 字段能看到这些。",
+      "没有 unit/module 引用它；能指向它的只有引擎的顶层/类枚举或脚本（未知）。"
+    ],
+    "in_t34": "0。Unit_T34_85M #19914 为根沿 ObjectReference 的 295 个可达对象里 TGfxBuilder 0（TGfxDescriptor 0、TGfxDescriptorInfoPanelEtiquette3D 0 也一样）。2,204 个 TUniteAuSolDescriptor 为根 → 93,866 个可达对象，0 个 TGfxBuilder；2,641 个 TUniteDescriptor 为根 → 9,977 个，0 个。因为入度 0，任何单位/模块都不可能到达本类；T-34 的 ApparenceModel #28611 只有 Depiction，没有 GfxDescriptor。唯一含 GfxDescriptor 的非 builder 入口是 UnitBarycentre #114238 → TApparenceModelModuleDescriptor #114241 → TGfxDescriptor #113507（不是 builder 链）。",
+    "shared_objects": [
+      "本类无共享：24 个 builder 入度 0、各 1 属性；24 个目标 TGfxDescriptor 入度均 1；24 个 InfoPanel 入度均 1（各只被其 descriptor 的 'info_panel' 指向）。没有两个 builder 指同一个 descriptor。",
+      "下游共享（不要就地改）：TNewObjectiveManager #113511 入度 24，全来自这 24 个 panel 的 ObjectiveManager；TGFxInstanceDirectRenderHandler #18548 入度 47（本组 24 个 InfoPanel + #18545 烟雾 + 13 Path + 4 PathZonePortee + 4 DebugLabel + 1 Texte）；Layer 24/24 = TRAN[50] MaterialBezierLine_Vision（全类共用这个 token）。",
+      "24 个 panel 只有 21 种逐字段配置：3 对完全相同 #113510≡#113514（对应 descriptor #113509≡#113513）、#113517≡#113520（#113516≡#113519）、#113523≡#113529（#113522≡#113528）——builder/descriptor 不同但样式相同；下游 24 个 panel 的分布见 InfoPanel 深档。"
+    ],
+    "similar_classes": [
+      "TGfxDescriptor（25）：本类唯一属性的目标类；24 个被 builder 指（只有 SousElements）+ #113507 建筑反馈根（被 TApparenceModelModuleDescriptor #114241 指，不属 builder 链）。",
+      "TGfxDescriptorInfoPanelEtiquette3D（25）：本类链末的样式；24 个匿名预设 + #18545（烟雾，TBaseUniteConstantes.GfxFumigeneEtiquette）。10 属性颜色/渲染，见其深档。",
+      "TGfxDescriptorPath（13）、TGfxDescriptorPathZonePortee（4）、TGfxDescriptorDebugLabel（4）、TGfxDescriptorTexte（1）、TGfxDescriptorRuseChrono（12）、TGfxDescriptorPorteur（14）、TGfxDescriptorCameraFollower（12）、TGfxDescriptorChassis（4）、TGfxDescriptorRotor（10）、TGfxDescriptorRotorPack（5）、TGfxDescriptorModifyLevelBuild（46）、TGfxDescriptorAnimation（309）等同名族都不是 TGfxBuilder 的目标或来源；无引用关系。",
+      "TDepictionDescriptor（15,909）、TResourceMultiMaterialMesh（10,871）、TTimelyReceiverFactoryCarrier 等网格/LOD 链与 TGfxBuilder 无关；不要把它当 MeshBuilder。",
+      "运行期/脚本类（NDF 无实例）：TGfxInstance、TGfxInstanceWithMobile、TGfxInstancePorteur、TGfxInstanceInfoPanelEtiquette3D、TGfxInstancePath 等 `_gfx_instance`；与 `_gfx.TAreaEffect` / `_gfx.TAreaManagerClient` 同属 `_gfx` 脚本命名区但无数据引用关系。"
+    ],
+    "clone_policy": "本类本身无共享，改 GfxDescriptor 只需谨慎。只改样式：改链末 panel 的字段（无需 clone，因为 24 个 panel 各自独立）。换样式且保留原样：clone descriptor + clone panel（键 'info_panel'）→ builder.GfxDescriptor 指 clone descriptor；不必 clone builder。想保留 24 个根不变就不要新增/删除 builder，只重接已有 builder；若要新增第 25 个 builder：clone #113508 三层并把 clone 设为 top-level（TOPO），引擎是否按类枚举/TOP 取用未知（T-GFXB-02）。core/deep_clone.py 的 CLONE_CLASSES 不含本类与 TGfxDescriptor/TGfxDescriptorInfoPanelEtiquette3D，所以 deep_clone 单位不会复制这条链。共享下游 #113511/#18548/TRAN[50] 不要就地改；要变先 clone 后重接指针。"
+  },
+  "pitfalls": [
+    "名字叫『图形构建器』但不是网格/材质/LOD 构建器：没有 FileName、MeshDescriptor、DepictionTemplate、资源/变换/坐标/文本字段；唯一字段是指针。",
+    "24 个 builder 全无名字（无 _ShortDatabaseName/ClassNameForDebug），且 0 入边、top-only——按名字/单位页/引用图找不到；只能按类索引 249 + id 或顶层对象列表打开。",
+    "不要假设 id/TOPO 顺序 = 游戏内预设顺序或语义；静态数据里没有任何 selector/索引字段能把某 builder 绑定到某 UI 状态（待 T-GFXB-01/04/08）。",
+    "24 条链只是 3D info-panel 样式：终点面板没有文字、字体、字号、坐标、时长；这些在运行时。",
+    "不要改共享 #113511（24 入边）、#18548（47 入边/5 类）与 TRAN[50]；要改先 clone 后重接自己的指针。",
+    "24 个 panel 中有 3 对逐字段完全相同（#113510≡#113514、#113517≡#113520、#113523≡#113529）、四色副本分散在不同 VisibilityRange——别靠配色辨认 builder 序号。",
+    "GfxDescriptor 的类型是 TGfxDescriptor；把目标换成 TGfxDescriptorModifyLevelBuild、TDepictionDescriptor/网格类、InfoPanel 本身，或 #113507（无 SousElements）都会破坏 info_panel 链（未测，可能不显示/报错）。",
+    "新增/删除 TGfxBuilder 对象是否被引擎接受未知：如果引擎预分配 24 个槽或按 id/顺序取，多一个/少一个可能无效或崩。改现存 builder 的指针、改 panel 颜色是更小风险的实验。",
+    "要保留克隆 builder 可用必须写入 top_objects/TOPO（top=True）；只新增对象不加 TOPO 可能完全看不到。NDF 的 top 是 TOPO 列表成员标记，不是继承属性。",
+    "core/deep_clone.py 的 CLONE_CLASSES 不含本类/TGfxDescriptor/InfoPanel；深克隆单位不会复制这条链（本来也不可达）。",
+    "Lua 里 TGfxBuilder.GfxDescriptor 是只读（赋值报 'TGfxBuilder.GfxDescriptor is read-only'）；通过脚本无法改它。24 个 builder 如何在 Lua 中枚举/按名取用没有文档。",
+    "别把它与 TGfxDescriptor #113507 的建筑反馈链（UnitBarycentre #114238 → #114241）混淆；那个不是 builder 目标，也不能当 builder 用。",
+    "本类 schema 只有 GfxDescriptor 一个声明属性。NDF 的 PROP 是 used-only，别给 builder 补 _ShortDatabaseName/其它未声明字段（严格 schema 会拒绝）。",
+    "24 个 builder 自身 0 入边 + top=True；若你的流程用『从单位 BFS』找对象，永远找不到它；/unit 的模块添加/删除对顶层根也不适用。",
+    "把 builder 当『旧式 GfxDescriptor 入口』用之前确认你需要的不是 TApparenceModelModuleDescriptor.GfxDescriptor（有 47 个，46 个是 ModifyLevelBuild）。",
+    "静态数据只证明 24 个是独立顶层根；它们是否全部被引擎使用、或只有部分被用（旧数据/预留）未知。"
+  ],
+  "evidence": [
+    "原始数据只读重算 data/ndf/everything.ndfbin（core/ndf.py；临时脚本在 %TEMP%）：126,019 对象 / 375 类 / 1,996 属性声明 / 30,362 字符串 / 16,219 TRAN / 30,258 顶层对象 / 602,046 次属性使用 / 385,765 个 ObjectReference 值（递归 List/MapList/Map 的 key+value）。",
+    "类索引 249（n.classes）；n.properties 中 class_id=249 只有 1 条：prop id 1453 'GfxDescriptor'（schema_reference 的 type=ObjectReference，used 24,total 24,fill 1.0，samples ['-> TGfxDescriptor']，meaning='图形描述符（直译）'，meaning_source='auto-full'）。schema_reference.objects=24；data/schema/unit_schema/class_schema_all.json 亦为 objects 24 / property_count 1 / GfxDescriptor occurrences 24。",
+    "24 个实例全部只有 1 个属性（共 24 条属性使用），无例外；值类型码 0xBBBBBBBB（ObjectReference），每条值=(target id, 248)。24 个 id：113508,113512,113515,113518,113521,113524,113527,113530,113533,113536,113539,113542,113545,113548,113551,113554,113557,113560,113563,113566,113569,113572,113575,113578。全部无 ClassNameForDebug、无 _ShortDatabaseName（仅 GfxDescriptor 1 属性）；n.strings 中 'TGfxBuilder' 子串 0 条。",
+    "出边：24 条 GfxDescriptor→TGfxDescriptor，24 个不同目标 = 113509,113513,113516,113519,113522,113525,113528,113531,113534,113537,113540,113543,113546,113549,113552,113555,113558,113561,113564,113567,113570,113573,113576,113579；全部 target class id 248；目标入度皆 1。TGfxDescriptor 全库 25 个、25 条入边：24 条来自 TGfxBuilder + 1 条 TApparenceModelModuleDescriptor.GfxDescriptor #114241→#113507。既不是 TGfxBuilder 目标的只有 #113507。",
+    "入边：全库递归扫描（所有属性值，List/MapList/Map 都展开）0 条指向 TGfxBuilder；扫描的 24 个 builder id 全为入度 0（max indeg=0）。这也是为何任何 unit/module 的 BFS 都到不了它。",
+    "链与闭包：24 个目标 TGfxDescriptor 各只有 SousElements（MapList，长度 1，key='info_panel'，值→TGfxDescriptorInfoPanelEtiquette3D）；24 个目标 panel = 113510,113514,113517,113520,113523,113526,113529,113532,113535,113538,113541,113544,113547,113550,113553,113556,113559,113562,113565,113568,113571,113574,113577,113580；24 distinct、各入度 1。从 24 个 builder 出发前向闭包=74 个唯一对象：24 TGfxBuilder + 24 TGfxDescriptor + 24 TGfxDescriptorInfoPanelEtiquette3D + 1 TNewObjectiveManager(#113511) + 1 TGFxInstanceDirectRenderHandler(#18548)。",
+    "下游样式分布（24 个 panel 实测）：VisibilityRange：JustAfterShadingScene(4) 13、UI3DLayer_Wargame(64) 4、FX_Tir_LanceFlammes_SFX(196) 2、FX_Tir_grenade(197) 1、FX_Binder_Smoke_Screen(198) 4；BackgroundColor：棕(88,63,41,179) 8、深蓝(10,10,128,128) 4、浅蓝(51,133,215,192) 3、绿(50,110,50,192) 3、红(128,0,0,128) 3、黑(0,0,0,128) 3；TextColor 白 15 / 奶白(255,255,250,255) 7 / 绿 1 / 蓝 1；TitleColor 白 20 / 黄 2 / 灰(196,196,196) 2；TitleBackgroundColor 灰(96,96,96,255) 20 / 棕 4；LineColor 仅 8 个棕色预设=(255,255,255,179)，其余 16 个未填。24/24 Layer=TRAN[50] MaterialBezierLine_Vision；24/24 ObjectiveManager=#113511；24/24 GFxInstanceDirectRenderHandler=#18548。",
+    "逐字段比较 24 个 panel（颜色/TRAN/指针，不含对象 id）：21 种配置；相同的 3 对为 #113510≡#113514、#113517≡#113520、#113523≡#113529。",
+    "TOPO：24/24 builder 在 n.top_objects（30,258 个）。按 TOPO 表中位置 23955（#113508）、23957–23979（其余 23 个）；23956 是 #113511 TNewObjectiveManager。TOPO 相对顺序 = id 升序。",
+    "可达性：Unit_T34_85M #19914 的 ObjectReference 闭包 295 个对象，TGfxBuilder 0、TGfxDescriptor 0、TGfxDescriptorInfoPanelEtiquette3D 0；2,204 个 TUniteAuSolDescriptor 为根的闭包 93,866 个，0 个 TGfxBuilder；2,641 个 TUniteDescriptor 为根的闭包 9,977 个，0 个。UnitBarycentre #114238 7 个对象里只有 TGfxDescriptor #113507（不是 TGfxBuilder）。",
+    "EXE 反射名块（data/orig/WarGame3.exe.orig @file 0x158ef74）：只出现 'TGfxBuilder' 紧跟 'GfxDescriptor'，类块到 0x158eff4 的 'TGfxDescriptor' 为止；无其它字段名。类/属性注册函数 @VA 0x9580f3 push 0x198fb74 ('TGfxBuilder')，此前 @0x9580f1 push 0x10（疑似对象大小）；@VA 0x9580ef 附近是类元数据结构，@0x1b81304/0x1b81310 含 RTTI 名描述符指针 0x1e8a5f8。schema_reference 与 NDF 均只有 GfxDescriptor 一个字段，一致。",
+    "RTTI（archive/shelved/reverse_engineering/re_rtti.txt L5642）：01E8A600 .?AVTGfxBuilder@Eugen@@；邻域 L5640–5650 为 TGfxVisibleObjectItem 容器 / TFxWrapperManager / TGfxControllerVisibleObject / TGfxControllerManager 等 GFx 表现层类；TGfxDescriptor 在 L5611，TGfxInstance 在 L5754–5755，TGfxDescriptorInfoPanelEtiquette3D 在 L5766–5768。",
+    "EXE 字符串：@file 0x159f3ac 'TGfxBuilder.GfxDescriptor is read-only'；0x159f418 '_gfx.TGfxBuilder'（邻接 0x159f3d4 _gfx.TAreaManagerClient / 0x159f3ec _gfx.TAreaEffect / 0x159f400 _gfx.TAreaManagerProxy / 0x159f42c _gfx.TGfxInstance / 0x159f440 _gfx.TGfxInstanceWithMobile / 0x159f45c _gfx.TGfxInstancePorteur / 0x159f478 _gfx.TGfxDescriptor / 0x159f48c _gfx.TGfxDescriptorPathZonePortee）；Lua 绑定字符串块 @file 0x19a18bc 'GfxDescriptor', 0x19a18cc 'TGfxBuilder', 0x19a1974 'Create', 0x19a197c 'TGfxDescriptor', 0x19a1938 'TGfxInstance', 0x19a1968 '__getitem__'。xref：TGfxBuilder 串 VA 0x1da24cc 被 0xa22249（配 Create）与 0xa22325（类型检查）引用；Create 串 VA 0x1da2574 被 0xa22244（与 TGfxBuilder）与 0xa22bb4（与 TGfxDescriptor）引用。",
+    "EXE 反汇编（只读，archive/shelved/reverse_engineering/re_xrefs.pkl + tools_legacy/re_xref.py / capstone 5.0.7）：0xa22244 绑定 TGfxBuilder.Create；其实现 0x957a50: mov ecx,[ecx+0xc]; mov eax,[ecx]; jmp dword ptr [eax+0x28]。TGfxDescriptor.Create 绑定 @0xa22bb4；实现 0x629440: mov eax,[ecx]; jmp dword ptr [eax+0x28]。0xa2229f 起的 GfxDescriptor setter 在非空赋值时 @0xa222d6 取 0x199ffac 的错误串；getter 路径经 0x56c140 = 'mov eax,[ecx+0xc]; ret'（读 TGfxBuilder+0xc）。动态 cast 辅助 0xa21d50–0xa21d80 在 0xa21d58 push 0x1e8a5f8（TGfxBuilder RTTI 描述符）。",
+    "Lua 绑定方法还可见：TGfxInstance 有 kill（@0xa22770 绑定）、set_visible（@0xa2283c）、visible、__getitem__（@0xa22947）；_gfx_instance.TGfxInstanceInfoPanelEtiquette3D 字符串 @file 0x159f5c0、_gfx_instance.TGfxInstancePath @file 0x159f574 等。0xa22244/0xa22bb4 处的绑定函数 0x1543e60 用 Create 串与类名串成对，判断 Create 分别属于 TGfxBuilder 与 TGfxDescriptor。",
+    "旁证一致性（旧审计/文档）：archive/shelved/bigmek_data/schema/component_audit.json 里 TGfxBuilder count 24、sample_ids [113508,113512,113515,113518]、prop_count 1、documented_props 1；docs/modules/deep/TGfxDescriptor.md L39–42、L46、L76 与 TGfxDescriptorInfoPanelEtiquette3D.md L78/L81/L223/L241 记录同一条 24 三连链；docs/UNIT_SCHEMA.md L368 也列 24/1/GfxDescriptor。",
+    "社区/仓库文档：WGRD-Mod-Toolkit visuals.md 仅 Materials / Texture alpha / Models and LODs / Animation（通读 41 行），grep TGfxBuilder/GfxBuilder/GfxDescriptor/InfoPanel 0 命中；rd_mod DATA_MODEL.md L285 '3D 浮动标签' 只列 TGfxDescriptorInfoPanelEtiquette3D(25)、TFeedbackLabelDescriptor(5)、TRuseChronoLabelDescriptor(4)、TModernWarfareLabelTransformation(4) 与 GfxDescriptorFumigeneText3D，不含 TGfxBuilder 字段级说明；web_search 2026-12-21 查询 TGfxBuilder / TGfxBuilder Wargame / TGfxDescriptor Lua 等无相关命中；grep.app 尝试 HTTP 429。docs/modules/03-visual.md L60 只写 TApparenceModelModuleDescriptor.GfxDescriptor 47=46 ModifyLevelBuild+1 TGfxDescriptor；docs/modules/00-overview.md 无本类；docs/SCRIPTING.md、docs/SCRIPT_DSL.md、data/reports/script_dsl.json 中无 TGfxBuilder/GfxDescriptor。",
+    "只读：未启动游戏、未改 NDF；统计/反汇编脚本在 %TEMP%（如 tgfxb_stats.py）未入库。"
+  ],
+  "sources": [
+    "docs/modules/DEEP_PLAN.md §2（深度档案格式）",
+    "data/reports/schema_reference.json → TGfxBuilder（objects 24；GfxDescriptor used 24/24、fill 1.0、samples ['-> TGfxDescriptor']、meaning '图形描述符（直译）'）",
+    "data/ndf/everything.ndfbin + core/ndf.py / core/ndf_explore.py（本轮只读重算）；core/deep_clone.py（CLONE_CLASSES 不含本类）",
+    "data/reports/schema_classes.json（375 类名单）；data/schema/unit_schema/class_schema_all.json L4392（TGfxBuilder 24/1/GfxDescriptor）",
+    "docs/UNIT_SCHEMA.md L368（TGfxBuilder 24/1/GfxDescriptor）",
+    "docs/NDF_DATA_GRAMMAR.md §1.3（严格 schema、无继承、稀疏实例）、§1.4（ObjectReference 存储）、§6（30,258 顶层对象）",
+    "docs/modules/03-visual.md L60–63（TApparenceModelModuleDescriptor.GfxDescriptor 的 47 条路径；无 TGfxBuilder）",
+    "docs/modules/00-overview.md（grep TGfxBuilder/GfxBuilder 0 命中）",
+    "docs/modules/deep/TGfxDescriptor.json / .md（24 条 builder 链、0 入边、无名字；SousElements 详情）",
+    "docs/modules/deep/TGfxDescriptorInfoPanelEtiquette3D.json / .md（链末 24 个匿名样式、颜色/VisibilityRange/共享件）",
+    "docs/modules/deep/TAreaEffect.md L80（EXE `_gfx.TGfxBuilder` 邻接 `_gfx.TAreaEffect` 等）",
+    "archive/shelved/reverse_engineering/re_rtti.txt L5611、L5642、L5754–5768、L5821（TGfxBuilder / TGfxDescriptor / TGfxInstance 系列）",
+    "data/orig/WarGame3.exe.orig 字符串 @file 0x158ef74、0x158ef80、0x159f3ac、0x159f418、0x19a18cc、0x19a1974、0x19a197c（TGfxBuilder 字段块、只读错误、Lua 绑定）",
+    "archive/shelved/reverse_engineering/re_xrefs.pkl + archive/shelved/tools_legacy/re_xref.py、re_query.py、re_pe.py（只读交叉引用/反汇编：0xa22244、0xa222d6、0x957a50、0xa22bb4、0x629440、0x56c140、0xa21d58）",
+    "archive/shelved/bigmek_data/schema/component_audit.json（TGfxBuilder 24 / 1 属性 / sample ids）",
+    "archive/research/WGRD-Mod-Toolkit-src/Mod-SDK-Public/src/content/docs/parameters/visuals.md（通读；0 命中）",
+    "archive/research/rd_mod-src/development/docs/DATA_MODEL.md L285（3D 浮动标签数据驱动一行）",
+    "web_search 2026-12-21：TGfxBuilder、TGfxBuilder Wargame、TGfxDescriptor Wargame Red Dragon Lua、_gfx TGfxInstance Create、TGfxBuilder.GfxDescriptor、Eugen TGfxInstanceInfoPanelEtiquette3D —— 无相关社区/官方命中；grep.app HTTP 429"
+  ],
+  "tests": [
+    {
+      "id": "T-GFXB-01",
+      "status": "not_run",
+      "what": "检验 builder.GfxDescriptor 是否实时决定该预设所用样式：独立副本中克隆 #113535 的 panel 为 Pnew（BackgroundColor 改 (255,0,255,255)）、克隆 #113534 为 Dnew 并把 SousElements['info_panel'] 指 Pnew；把 #113508（原棕·VR4）的 GfxDescriptor 改指 Dnew，其余 23 个 builder 不动。进入可见 3D 标签的 Army General 战役图与战斗，找洋红面板。",
+      "result": "未执行。若出现洋红色 3D 面板且原 #113508 对应的界面状态变成洋红→builder.GfxDescriptor 是实时使用的；若 24 个界面状态都没变→builder 可能未被使用，或引擎按另外的 handle 取用、不认改字段（对照 T-GFXD-04 的结论）。"
+    },
+    {
+      "id": "T-GFXB-02",
+      "status": "not_run",
+      "what": "检验引擎是否按 TGfxBuilder 类/顶层根枚举：克隆完整 #113508→#113509→#113510 链为 (B25,D25,P25)，P25 的 BackgroundColor 设独有亮洋红；把 B25 作为第 25 个 TGfxBuilder 加入并把 top 标志列入 TOPO（若写入器可写）。对照变体：同样新增对象但不进 TOPO/top=False。进游戏对比是否出现第 25 个洋红标签或异常。",
+      "result": "未执行。A（在 TOPO）出现额外洋红→按 top 根枚举；B（不在 TOPO）也出现→按类枚举；都不出现→固定 24/索引或未读取；报错/崩→数量被硬编码，需恢复。"
+    },
+    {
+      "id": "T-GFXB-03",
+      "status": "not_run",
+      "what": "检验删除 builder 的后果：先备份；在独立副本删除 #113578（最后一组）整个 TGfxBuilder 对象，另一次只删它的 GfxDescriptor 字段；进原场景看对应界面是否出问题。",
+      "result": "未执行。若某一界面状态消失/报错/崩溃→24 个根按固定数量/索引被读；若完全无变化→该 builder 可能未使用或引擎按类枚举且可容忍缺省。"
+    },
+    {
+      "id": "T-GFXB-04",
+      "status": "not_run",
+      "what": "检验 TOPO 顺序是否是语义索引：只交换 TOPO 列表中 #113508 与 #113533 两个 builder 条目的位置（不换它们的 GfxDescriptor；二者 top 均保留；二者样式原本一棕一深蓝），进入 3D 标签界面观察这两个预设对应状态的颜色是否随 TOPO 位置互换（可先做 T-GFXB-01 辨色）。",
+      "result": "未执行。若两组颜色随 TOPO 位置互换→引擎按 TOPO 顺序取预设；若无变化→TOPO 顺序无意义（按 id/类枚举/固定映射）。"
+    },
+    {
+      "id": "T-GFXB-05",
+      "status": "not_run",
+      "what": "Lua 侧：若可加载自定义脚本/调试控制台，尝试通过 `_gfx` 取 `_gfx.TGfxBuilder` 对象（方式未知，可能经某个 manager/全局集合），读 .GfxDescriptor 指到的对象与 NDF id 对照，并对某实例调用 Create；记录返回值类型（是否 _gfx_instance.TGfxInstanceInfoPanelEtiquette3D 之类）及在 3D 场景是否有对应标签出现。",
+      "result": "未执行。若 Create 返回 TGfxInstance/InfoPanel 实例且可见→工厂语义坐实；若 _gfx.TGfxBuilder 仅可按 id 获取或不存在全局枚举→需要另查脚本调用点。"
+    },
+    {
+      "id": "T-GFXB-06",
+      "status": "not_run",
+      "what": "Lua 只读约束验证：在脚本里给某 TGfxBuilder 的 GfxDescriptor 赋任意值（包括 nil/同一对象），看是否收到 'TGfxBuilder.GfxDescriptor is read-only'（与 EXE 字符串一致）；再读回同一对象验证 getter 返回 TGfxDescriptor。",
+      "result": "未执行。预期赋值抛该错误（setter 明确走该路径），读取成功；如果写入成功则说明另有 setter/文档版本不同。"
+    },
+    {
+      "id": "T-GFXB-07",
+      "status": "not_run",
+      "what": "字段缺失/目标不匹配：A) 在克隆 builder 上删除 GfxDescriptor，或指向 #113507（TGfxDescriptor 但无 SousElements）；B) 把 GfxDescriptor 指向一个 SousElements 不含 'info_panel' 的 TGfxDescriptor，或指向别类（如 #113502 TGfxDescriptorPath）。分别进入游戏看该预设是忽略/回退/报错/崩溃。",
+      "result": "未执行。预期 A/B 该预设不显示 info_panel 或报错；若游戏正常忽略，说明引擎容错。务必用克隆 builder 或独立副本，避免破坏原 24 条链。"
+    },
+    {
+      "id": "T-GFXB-08",
+      "status": "not_run",
+      "what": "24 个匿名预设到 UI 的总映射（builder 侧）：在独立副本中把 24 条链的终点 panel 的 BackgroundColor 都改成 24 个唯一色（或每 4 条一组分色），保留其余字段；进入有 3D 浮动标签的 Army General 战役大地图与战斗，逐屏记录颜色→builder id/VR 的对应。与 T-ETIQ3D-01/T-GFXD-09 同向，可合并执行。",
+      "result": "未执行。若 24 色全部出现可为每个 builder 命名；若只出现部分→有些预设只在特定模式/未被使用。"
+    }
+  ],
+  "open_questions": [
+    "引擎如何取得 24 个 TGfxBuilder：按类枚举所有 TGfxBuilder（包括第 25 个）？按 TOPO 顶层列表顺序？按固定 id/硬编码 24 槽？还是只被 Lua 脚本按需 id 取用？静态 NDF 中没有任何 ObjectReference/索引/名字指向它们（0 入边、无名字）；需要 T-GFXB-01/02/03/04/08。",
+    "24 个 builder 分别对应哪些 UI 状态/用途：只有目标 panel 的颜色/VR 分组可数（8 棕、13 四色、3 黑底；VR 4/64/196/197/198），无名字/枚举/调用点；4 色（深蓝/浅蓝/绿/红）很像玩家/队伍色，棕与黑底含义未知；必须靠 T-GFXB-08 逐一显色。",
+    "`_gfx.TGfxBuilder.Create` 的参数、返回值与调用约定：反汇编显示它取 +0xc 的 descriptor 并虚调用 [vtable+0x28]，但无脚本样例；它是否实例化 TGfxInstanceInfoPanelEtiquette3D、`_gfx.TGfxDescriptor.Create` 与它是否等价、__getitem__ 的语义（按 SousElements 名？）都未知。",
+    "24 个 builder 是否在运行时是同一模板的 24 个实例（Lua 通过索引/全局表拿到的对象），以及脚本是否能枚举它们；没有找到 Lua 绑定里的枚举方法或名字（0x1da24cc 附近只有 Create / GfxDescriptor）。",
+    "新增第 25 个/删除一个 TGfxBuilder 是否被接受；clone builder 是否必须同时在 TOPO（top=True）里，写入器是否能修改 TOPO；引擎是否预分配 24 个槽（T-GFXB-02/03）。",
+    "GfxDescriptor 字段能否指到 TGfxDescriptor 的其它运行时子类（比如 TGfxDescriptorDebugLabel/Path）而仍被 builder.Create 正确解释？NDF 类型只声明 TGfxDescriptor；当前 24/24 指向的都是通用 TGfxDescriptor + SousElements info_panel。",
+    "为什么 24 个 builder 无 _ShortDatabaseName/ClassNameForDebug 且 24 个描述符全匿名：是生成器批量造的无名预设，还是故意不允许通过名字引用？（#113507 有名字，是建筑根、不是 builder 目标）。",
+    "TGfxBuilder 在 NDF/EXE 中是否还有本 schema 未发现的字段：NDF PROP 是 used-only，EXE 反射块只列 GfxDescriptor；无法完全排除运行时只读/未被内容使用的属性（目前无证据）。",
+    "24 个 builder 的 id/TOPO 顺序是否恰好等于生成顺序；是否与 UI 展示序或开发时的状态机枚举一致？无数据支持。",
+    "是否存在其它 NDF 包或模式独有的 TGfxBuilder（本档只统计 data/ndf/everything.ndfbin 的 24 个）；未查其它 NDF 包。",
+    "底层 C++ 里 TGfxBuilder 的 +0xc 字段是否就是 GfxDescriptor、+0x0 是否为 vtable（推断）；对象注册 0x10 大小参数的语义仅结构旁证，未反编译构造/析构，未确认是否有其它成员（如缓存）。",
+    "T-34/普通单位为何不用它：是否只有 Army General 动态战役 sector objective 标签/脚本标签用到，而非所有战斗标签？需实测。"
+  ],
+  "dossier_author": "deep-gfxbuilder",
+  "updated": "2026-12-21"
+}

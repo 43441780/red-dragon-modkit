@@ -1,0 +1,285 @@
+{
+  "class": "TInfoAxeRotation",
+  "title_zh": "信息轴旋转（外观铰链的轴向量与角度限位）",
+  "status": "needs_user",
+  "confidence": "确定",
+  "confidence_note": "静态数据层确定：3 个实例、3 个声明属性、值、入边/出边、280 模板/280 单位均由 data/ndf/everything.ndfbin 全量重算；EXE 只读静态（pefile+capstone）确认字段布局/角度换算/归一化/被铰链运行时使用。运行时的角度夹紧语义、AxeRotation 坐标基底、非单位/零向量的行为未实机，见 tests/open_questions。",
+  "summary": "外观铰链的『旋转轴信息』：TInfoAxeRotation 由 AxeRotation（3 个 float 的轴向量）和 AngleMinDegree/AngleMaxDegree（度制角限位）组成，是 TCosmeticHingeOperatorDesc.Axis 指向的对象；全库只有 3 个实例——#89903 (0,0,1) Z 轴偏航、#89904 (0,1,0) Y 轴俯仰/滚转、#115101 (1,0,0) 未使用——全部角度范围 -180..+180；两个在用轴各自通过铰链覆盖 280 个模板/280 个单位（279 固定翼 + AH-1），改任何字段前都必须克隆整条轴→hinge→模板指针。",
+  "what_it_does": "它本身不是单位模块、也不是算子，而是外观铰链描述符（TCosmeticHingeOperatorDesc）的 Axis 字段所指向的『轴向量 + 角度下限/上限』数据子对象。全库唯一入边是 TCosmeticHingeOperatorDesc.Axis（10 条／10 个铰链对象）；向上是 TDepictionTemplate.Operators → TTimelyReceiverFactoryCarrier → TApparenceModelModuleDescriptor → TUniteAuSolDescriptor（280 模板／280 单位 = 279 架固定翼 + 1 架 AH-1）。引擎在运行时把铰链实例化为 TCosmeticHingeOperator：EXE 的描述符方法 0x14902B0 分配 0x14 字节并复制 desc+0x14 的轴指针到 runtime+8；更新函数 0x148C7B0 取该轴对象 +0x14 的 3 个 float（x,y,z）经 0x540EC0→0x540F10 生成旋转矩阵（0x531F80 用 1/(2π) 把角度换算成圈数再算 sin/cos，说明进入该处的角度是弧度）。TInfoAxeRotation 自己的 vtable 方法 0x1491C00 还会把 +0x14/+0x18/+0x1C 的向量按长度归一化。AngleMinDegree / AngleMaxDegree 是同一对象的另外两个属性（NDF 里全部为 ±180.0，单位为度；属性 getter 0x148C630/0x148C620 读 +0xC/+0x10 后乘 180/π 返回，推断内存存弧度），但这两个限制在运行时到底于哪一步夹紧、是否参与动画，本轮没有在 EXE 里定位到对应读点，需要实测。所有已确认用途都是纯外观：固定翼副翼/升降舵/方向舵、AH-1 炮塔座/炮管；没有玩法射界、炮塔转速、挂载或伤害字段。",
+  "how_to_use": "入口：/unit 下钻『单位 → Modules[ApparenceModel] → Depiction → TTimelyReceiverFactoryCarrier → TDepictionTemplate → Operators[i] → TCosmeticHingeOperatorDesc → Axis → TInfoAxeRotation』；或静态找 TDepictionTemplate.Operators 里的 TCosmeticHingeOperatorDesc，再读其 Axis。第 1 步 只读辨认：3 个轴无调试名，只能按 ID/向量认——#89903=(0,0,1)（Z，偏航：方向舵 + AH-1 tourelle1）、#89904=(0,1,0)（Y，俯仰/滚转：升降舵/副翼 + AH-1 tourelle1axe/tourelle3）、#115101=(1,0,0)（X，0 入边）。第 2 步 只改一个单位的一条铰链：先 clone TInfoAxeRotation → 改 AxeRotation（单位向量；3 个 float）和 AngleMinDegree/AngleMaxDegree（度；原版仅 ±180）→ clone 引用它的 TCosmeticHingeOperatorDesc 并把 hinge.Axis 指新轴 → 只把目标模板的 Operators[i] 换成新 hinge。原轴 #89903/#89904 不能动：它们分别被 4/6 个 hinge 共享、各自能到达全部 280 个模板/单位。第 3 步 只改角度上限/下限：也必须 clone axis 再改；写度（如 -10/+10 或 -5/+5），不要抄 TCosmeticTurretOperatorDesc 的弧度值（如 -0.1745）。第 4 步 换旋转平面：clone axis 把 AxeRotation 改成另一个单位向量（X 轴可参考未用的 #115101 或直接新 clone）；注意 OperatedBone/OperatorId 决定转哪根骨/走哪个动画通道，不归本类管，别只改向量就以为换了驱动对象。第 5 步 校验：原轴入度保持 #89903=4、#89904=6、#115101=0；新轴入度等于改指它的 hinge 数；只有目标模板的 Operators[i] 改变；NDF/schema 不校验向量长度、角度范围或 Min≤Max。第 6 步 若改完外观角度无变化，先按 IAR-T1/T2 确认 Angle 字段是否真的夹紧，而不是继续调数字。",
+  "key_fields": [
+    {
+      "name": "AxeRotation",
+      "type": "Vector (NDF Vector3 = 3×Float32; 0x0B)",
+      "meaning": "旋转轴向量 (x,y,z)。唯一消费者是 TCosmeticHingeOperatorDesc.Axis；运行时更新函数把该向量作为旋转矩阵的轴。3 个实例各给一个主轴：(0,0,1)、(0,1,0)、(1,0,0)。同一个 (0,1,0) 同时用于副翼 roll（Roulis_G/D，279 模板）、升降舵 pitch（Tangage_G/D，279 模板）和 AH-1 炮管俯仰（Axe_Canon_01/tourelle1axe），无法用世界/模型坐标轴解释；推定为骨骼局部（或绑定）坐标基底，未实机确认（IAR-T3）。",
+      "typical": "3/3 填充，全为合法单位向量：#89903=(0.0,0.0,1.0)（4 个 hinge，321 个 operator 槽，280 个模板）；#89904=(0.0,1.0,0.0)（6 个 hinge，1,118 槽，280 个模板）；#115101=(1.0,0.0,0.0)（0 入边，未用）。全库没有非单位向量、斜向量或第二个同向实例。",
+      "edit_tip": "改前必须 clone TInfoAxeRotation（并 clone hinge）：#89903→4 个 hinge、#89904→6 个 hinge，且两者各自都到达全部 280 个模板/单位。写单位向量：EXE vtable 方法 0x1491C00 会对 (x,y,z) 做长度归一化（范数 0 或 1 时跳过），但不要依赖它；非单位/零向量未测（IAR-T4/T5）。不要按世界 Y 想让翼面滚转就假定 (0,1,0) 的语义——左副翼/右副翼同用一根 (0,1,0)，反向来自骨骼/通道，不是靠改向量符号（CHT-T4/IAR-T3）。"
+    },
+    {
+      "name": "AngleMinDegree",
+      "type": "Float32",
+      "meaning": "角度下限（度）。与 AngleMaxDegree 成对，字面语义是旋转角范围的下界。NDF 面向作者的字段名带 Degree，全部为 -180.0；EXE 属性 getter 0x148C630 读 [this+0xC] 后乘 57.29578（=180/π）返回，说明编辑/NDF 层用度、内存里是弧度（推断，NDF 加载处的换算点未定位）。运行时何处夹紧这个下限尚未定位。",
+      "typical": "3/3 全为 -180.0；全库只有这一档（与 +180.0 成对，等价全行程）。无 0、无正数、无非对称样本。",
+      "edit_tip": "只改一个单位时先 clone axis；要收窄下摆角就与 AngleMaxDegree 一起写，单位是度（-10 表示 -10°，不是 -0.1745）。不要从 TCosmeticTurretOperatorDesc 复制弧度档位——那是另一类 106 个对象、字段也不是本类。若设 -5/+5 后翼面行程不变，说明此路径不靠这两个字段，或单位/方向另有约定（IAR-T1）。避免 Min>Max、越出 ±180，未验证前会得到未知行为。"
+    },
+    {
+      "name": "AngleMaxDegree",
+      "type": "Float32",
+      "meaning": "角度上限（度）。与 AngleMinDegree 成对；EXE 属性 getter 0x148C620 读 [this+0x10] 后乘 57.29578（=180/π）返回（推断内存存弧度）。运行时夹紧语义未定位。",
+      "typical": "3/3 全为 +180.0；全库只有这一档。与 AngleMinDegree=-180.0 配对成 f=±180° 全行程。",
+      "edit_tip": "同上：clone axis 后改；单位度；与 AngleMinDegree 成对；原版没有第二个档位，所以没有『常见值』可抄。若做非对称范围（如 -10/+20）需单独测两次方向（IAR-T2）。不要以为 ±180 是运行时夹紧结果——这只是原始数据里唯一的值，无法证明夹紧逻辑存在。"
+    }
+  ],
+  "instance_stats": {
+    "objects": 3,
+    "class_index_zero_based": 214,
+    "class_total": 375,
+    "all_objects": 126019,
+    "declared_properties": [
+      "AxeRotation",
+      "AngleMinDegree",
+      "AngleMaxDegree"
+    ],
+    "fill": {
+      "AxeRotation": "3/3",
+      "AngleMinDegree": "3/3",
+      "AngleMaxDegree": "3/3"
+    },
+    "signature_variants": 1,
+    "all_top_level": true,
+    "object_table": [
+      {
+        "id": 89903,
+        "AxeRotation": [
+          0.0,
+          0.0,
+          1.0
+        ],
+        "AngleMinDegree": -180.0,
+        "AngleMaxDegree": 180.0,
+        "in_edges": 4,
+        "hinge_ids": [
+          74641,
+          77134,
+          77135,
+          77158
+        ],
+        "role": "Z / yaw：AH-1 tourelle1 + 方向舵（Lacet_1/Lacet_2/Lacet）",
+        "distinct_templates": 280,
+        "operator_slots": 321,
+        "top": true
+      },
+      {
+        "id": 89904,
+        "AxeRotation": [
+          0.0,
+          1.0,
+          0.0
+        ],
+        "AngleMinDegree": -180.0,
+        "AngleMaxDegree": 180.0,
+        "in_edges": 6,
+        "hinge_ids": [
+          74642,
+          74643,
+          77130,
+          77131,
+          77132,
+          77133
+        ],
+        "role": "Y / pitch + roll：AH-1 tourelle1axe + tourelle3 + 左右副翼 + 左右升降舵",
+        "distinct_templates": 280,
+        "operator_slots": 1118,
+        "top": true
+      },
+      {
+        "id": 115101,
+        "AxeRotation": [
+          1.0,
+          0.0,
+          0.0
+        ],
+        "AngleMinDegree": -180.0,
+        "AngleMaxDegree": 180.0,
+        "in_edges": 0,
+        "hinge_ids": [],
+        "role": "X / 未使用（0 入边）",
+        "distinct_templates": 0,
+        "operator_slots": 0,
+        "top": true
+      }
+    ],
+    "objectref_out_edges": 0,
+    "objectref_in_edges": 10,
+    "in_edge_classes": {
+      "TCosmeticHingeOperatorDesc": 10
+    },
+    "in_edge_property_paths": {
+      "Axis": 10
+    },
+    "hinges": 10,
+    "hinge_template_counts": {
+      "74641": 1,
+      "74642": 1,
+      "74643": 1,
+      "77130": 279,
+      "77131": 279,
+      "77132": 279,
+      "77133": 279,
+      "77134": 41,
+      "77135": 41,
+      "77158": 238
+    },
+    "templates": 280,
+    "carriers": 280,
+    "apparence_modules": 280,
+    "units": 280,
+    "unit_split": "279 固定翼 + 1 AH-1（Unit_AH1_Cobra_Sidewinder #20305）；0 地面/舰船；0 T-34",
+    "operator_slots_total": 1439,
+    "operator_slots_per_axis": {
+      "89903": 321,
+      "89904": 1118,
+      "115101": 0
+    },
+    "distinct_templates_per_axis": {
+      "89903": 280,
+      "89904": 280,
+      "115101": 0
+    },
+    "sharing": "两个在用轴各自都到达全部 280 个模板/280 个单位；直接改 #89903 或 #89904 都会波及全部 279 架固定翼 + AH-1 的铰链外观。仅 #115101 零引用。"
+  },
+  "relations": {
+    "references": [
+      "0 条 ObjectReference 出边：3 个对象都是叶子；3 个属性全部是标量（Vector3 / Float32），没有子对象、List 或 MapList。",
+      "本身没有字符串/枚举/资源字段。对象无 ClassNameForDebug / 调试名；只能按 ID 与向量辨认。"
+    ],
+    "referenced_by": [
+      "唯一直接入边：TCosmeticHingeOperatorDesc.Axis（10 个 hinge 对象的同一个字段、10 条 ObjectReference 引用）。按目标：#89903 ← 4 个 hinge（74641 AH-1 tourelle1、77134 Lacet_1、77135 Lacet_2、77158 Lacet），#89904 ← 6 个 hinge（74642 tourelle1axe、74643 tourelle3、77130–77133 四个翼面），#115101 ← 0。无其它类/字段入边，无嵌套列表/Map 路径。",
+      "往上游（沿用 batch22 铰链深档并经全量重算复核）：10 个 hinge → TDepictionTemplate.Operators（1,439 项；280 个模板）→ TTimelyReceiverFactoryCarrier.DepictionTemplate（280，逐级 1:1）→ TApparenceModelModuleDescriptor.Depiction（280）→ TUniteAuSolDescriptor.Modules[ApparenceModel]（280）→ 280 单位（279 固定翼 + 1 AH-1）。280 模板、280 载体、280 外观模块、280 单位之间都是单链 1:1，无重复引用。",
+      "模板加权：#89903 = 74641×1 + 77134×41 + 77135×41 + 77158×238 = 321 个 operator 槽，覆盖 1+41+238 = 280 个不同模板；#89904 = 74642×1 + 74643×1 + 77130–77133 各×279 = 1,118 槽，覆盖 1+279 = 280 个不同模板。合计 1,439 槽 / 280 模板。",
+      "共享：两个在用轴均为多模板共享；#89903 被 4 个 hinge 引用、#89904 被 6 个 hinge 引用。它们的模板集合都等于全部 280 个 hinge 模板，只是落在不同 Operators 槽上（#89903 在 AH-1 yaw 槽 + 方向舵槽，#89904 在翼面槽 + AH-1 另两槽）。#115101 无入边。",
+      "典型例子：Unit_AH1_Cobra_Sidewinder #20305 / 模板 #55675 同时引用两个在用轴——Operators[0]=74641→#89903，Operators[1]=74642→#89904，Operators[2]=74643→#89904；Unit_A10_Thunderbolt_II #20557 / 模板 #56838 的 Operators[1..4]=77130–77133→#89904、Operators[5..6]=77134/77135→#89903。"
+    ],
+    "in_t34": "Unit_T34_85M #19914 不使用：从 #19914 做的 295 对象全引用 BFS 中 0 个 TInfoAxeRotation、0 个 TCosmeticHingeOperatorDesc；主模板 #53658 的 8 个 Operators 不含 hinge。不要拿 T-34 当样例；看 Unit_A10_Thunderbolt_II #20557（模板 #56838）或 Unit_AH1_Cobra_Sidewinder #20305（模板 #55675）。"
+  },
+  "pitfalls": [
+    "共享最重：每个在用轴都覆盖全部 280 个模板/280 个单位。#89904 被 6 个 hinge 引用（1,118 槽）、#89903 被 4 个 hinge（321 槽）；直接在原对象上改 AxeRotation 或角度，就会影响全部 279 架固定翼 + AH-1。必须 clone 轴 → clone hinge → 改模板 Operators[i] 指针，原轴不能动。",
+    "它不是模块也不是算子：不存在单位 Modules 的 controller 键；它是 TCosmeticHingeOperatorDesc.Axis 指向的叶子数据对象。不要试图把它挂到 Modules 里或当成『轴旋转模块』。",
+    "#115101 是零入边的 X 轴，不是第三个可用轴模板：不接到 hinge 上它什么也不影响；直接改它也没有可见效果。需要 X 轴时要显式接到 clone 的 hinge 再接到模板（IAR-T3）。",
+    "两个在用轴的模板集合都是全部 280 个模板（只是槽不同）：不要以为 #89903 只给 AH-1 或 #89904 只给某个机型；不要用『只有一个模板用』的心态改共享轴。",
+    "单位是度，不是弧度：本类字段叫 AngleMinDegree/AngleMaxDegree，原版 ±180.0。不要抄 TCosmeticTurretOperatorDesc 的 MinYAngle/MaxYAngle 弧度档（-0.1745、0.4363…）到本类；EXE getter 是 ×180/π 后返回（推断内存弧度），但这不改变 NDF 层以度填写。",
+    "同一个 (0,1,0) 同时驱动 roll（副翼）和 pitch（升降舵、AH-1 炮管）：不能用世界/模型轴解释，也不能靠改向量符号来让左右翼面反向。基底（骨骼局部/父骨/绑定基底）尚未实测（IAR-T3）。",
+    "别写非单位或零向量：EXE 的 0x1491C00 有归一化（范数 0 或 1 时跳过），但调用时机、零向量后果未知；NDF/schema 不校验。稳妥只写单位基向量 (1,0,0)/(0,1,0)/(0,0,1)。",
+    "原版三个实例全是 ±180° 一个档位，没有第二个角度样本：因此无法从数据证明 AngleMin/Max 真被运行时夹紧；先测试再依赖它们。Min>Max、±180 以外、Min=Max 都未测。",
+    "3 个对象无调试名、无描述串；ID 不连续：#89903、#89904 在前，#115101 在 115xxx 区间。别按 ID 规律猜用途，按向量与引用关系认。",
+    "只 clone 轴不改 hinge.Axis 没有任何效果；只 clone hinge.Axis 仍指原轴时，改新轴不生效、而改原轴照旧泄漏到全部模板。改的是『轴对象 + hinge.Axis 指针 + 模板 Operators[i] 指针』三处。",
+    "不要把本类与 TCosmeticTurretOperatorDesc / TCosmeticRotorPortingDesc 混：后二者有各自的角度/转子字段（弧度/ RPM），全库对 TInfoAxeRotation 没有任何引用；它们不消费本类。",
+    "TAirplanePhysicsConfiguration 的 Aileron/Elevator/RudderAngularRangeInDeg 是玩法/气动角行程，与本类无 ObjectReference 关系；本类只有 ±180 的外观轴限位。别对账等值。",
+    "T-34 完全不用本类（0 实例、0 hinge）；拿它当底稿会找不到 Axis。用 A-10（#20557/#56838）或 AH-1（#20305/#55675）。",
+    "TInfoAxeRotation 的 3 个声明属性在全库只有本类声明（我们扫了 375 类的属性名）；没有同名属性可借用。不要去找『另一个 AngleMinDegree』。",
+    "改完静态回读：原轴入度保持 #89903=4 / #89904=6 / #115101=0；新轴入度=接到它的 hinge 数；新 hinge 只被目标模板 Operators[i] 引用；其它模板入度不变。NDF 不校验向量长度/角度范围/Min≤Max，check 工具也不会报这类错。"
+  ],
+  "evidence": [
+    "data/reports/schema_reference.json → TInfoAxeRotation：objects=3；props 恰好 3 个——AngleMaxDegree Float32 3/3（samples [180.0]）、AngleMinDegree Float32 3/3（[-180.0]）、AxeRotation Vector 3/3（samples [(0.0,0.0,1.0),(0.0,1.0,0.0),(1.0,0.0,0.0)]）。",
+    "data/ndf/everything.ndfbin 只读全量重算（core/ndf.py；126,019 对象 / 375 类；本类 class_idx=214）：3 个对象 #89903、#89904、#115101，每个对象属性集合恰好 = 声明的 3 个属性（无额外/未用属性，3 个完整签名相同），各 3 属性全填 9/9；3 个对象 top=True。",
+    "值表：#89903 top=True AxeRotation=(0.0,0.0,1.0) AngleMinDegree=-180.0 AngleMaxDegree=180.0；#89904 top=True (0.0,1.0,0.0) -180.0/180.0；#115101 top=True (1.0,0.0,0.0) -180.0/180.0。",
+    "出边 0（3 个对象内无 T_OBJECTREF、无 List/MapList）；入边全库扫描 10 条，来源类全是 TCosmeticHingeOperatorDesc、属性路径全是 Axis、10 个来源对象各不相同（无 list/map 嵌套）。分配：#89903 ← 74641/77134/77135/77158（4 条）；#89904 ← 74642/74643/77130/77131/77132/77133（6 条）；#115101 ← 0。",
+    "按 hinge 的上游引用计数（全量重算）：74641→1 模板、74642→1、74643→1、77130→279、77131→279、77132→279、77133→279、77134→41、77135→41、77158→238；合计 1,439 个 Operators 槽、280 个不同 TDepictionTemplate。",
+    "按轴汇总（全量重算）：#89903 的 4 个 hinge 覆盖 280 个不同模板、321 个 operator 槽；#89904 的 6 个 hinge 覆盖 280 个不同模板、1,118 个槽；#115101 覆盖 0。两轴合计 1,439 槽。",
+    "上游链全量重算：280 模板 → 280 个 TTimelyReceiverFactoryCarrier（每个模板恰好被 1 个 carrier 通过 DepictionTemplate 引用）→ 280 个 TApparenceModelModuleDescriptor（Depiction）→ 280 个 TUniteAuSolDescriptor（Modules[ApparenceModel]）；全部 1:1。280 个单位 = 279 固定翼 + 1 架 Unit_AH1_Cobra_Sidewinder #20305；无 T-34。",
+    "属性名唯一性：扫描全部 375 类的 n.properties，AxeRotation / AngleMinDegree / AngleMaxDegree 这 3 个名字只由 TInfoAxeRotation 声明；无任何其它类带同名属性。",
+    "社区 rd_mod 源：archive/research/rd_mod-src/development/mod/model_sources/ztz99a_chi/source/units/XJU9_J20_CHI.unit.wsd L294–326（KJ2000 同名文件同段）中，TCosmeticHingeOperatorDesc.Axis 内联 TInfoAxeRotation：AxeRotation=(0.0,1.0,0.0)、AngleMinDegree=-180.0、AngleMaxDegree=180.0；方向舵对象用 (0.0,0.0,1.0) 同样 ±180.0。与官方 3 轴/±180 完全一致，说明社区也是按这个格式克隆/内联。",
+    "EXE 属性注册（data/orig/WarGame3.exe.orig，只读静态）：0x1497E10 附近注册 3 个属性名（0x1a32368 AxeRotation、0x1a32374 AngleMinDegree、之后 AngleMaxDegree）；AxeRotation 走 0x544C60 带 offset 参数 0x14；AngleMinDegree 的 getter 是 0x148C630（fld [ecx+0xC]; fmul [0x1a330e0]），AngleMaxDegree 的 getter 是 0x148C620（fld [ecx+0x10]; fmul [0x1a330e0]）；0x1a330e0=57.295776=180/π。→ 对象布局 +0xC/+0x10 是角度（弧度）、+0x14/+0x18/+0x1C 是 AxeRotation 的 x/y/z，getter 以度暴露。",
+    "EXE RTTI：archive/shelved/reverse_engineering/re_rtti.txt L15538–15541 有 .?AVTInfoAxeRotation@Eugen@@（名字 VA 0x1FD9EA4）、TCosmeticHingeOperatorDesc@Eugen@@、TCosmeticHingeOperator@Eugen@@、TProperty<MVTInfoAxeRotation>；L15477–15480 有 TPropertyTraits<refptr<TInfoAxeRotation>> 等；L15573 有 TPropertyFastAndDumbReadWriteField<refptr<TInfoAxeRotation>>。说明本类是有 RTTI/refptr 属性的原生类，不是 NDF 私有名词。",
+    "EXE vtable/COL：TInfoAxeRotation 名字 0x1FD9EA4 → COL 0x1C64768 → vtable 0x1A322F4（10 个方法，含 0x148BE00 析构、0x1491C00 归一化）。0x1491C00 读 [this+0x14]/[+0x18]/[+0x1C] 三 float，sqrt(x²+y²+z²)；若范数 >0 且 ≠1，则除以范数并写回三 float。→ 向量在对象 +0x14，且引擎把它做单位向量处理。",
+    "EXE 铰链侧：TCosmeticHingeOperatorDesc COL 0x1C647C8 → vtable 0x1A32320（13 个方法）；TCosmeticHingeOperator COL 0x1C64830 → vtable 0x1A322D8（6 个方法）。desc vtable 方法 0x14902B0 分配 0x14 字节 runtime：ecx=[desc+0xC]→[rt+4]；esi=[desc+0x14]→[rt+8]；word [desc+0x10]→word [rt+0xC]；vtable=0x1A322D8；0x1495420 再写 [rt+0x10]=骨骼索引。desc 析构 0x148B4B0 把 [esi+0x14] 当 refcounted 指针减引用 → +0x14 就是 Axis 指针。",
+    "EXE 运行时用法：TCosmeticHingeOperator vtable slot3=0x148C7B0 为更新；它读 [edi+8]（=desc+0x14 的轴指针）+0x14 作为 3 float 轴向量传给 0x540EC0→0x540F10（从 3 float 轴构造旋转矩阵）；0x531F80 把传入角乘 0.15915494=1/(2π) 做 sin/cos 范围归约 → 进入该处的角度是弧度。0x148C7B0 内没看到对轴对象 +0xC/+0x10（两角度）的读取；本函数只确认了轴向量与旋转矩阵/骨骼写入路径，AngleMin/Max 的运行时夹紧点未定位。",
+    "旧浅层统计仍对得上：archive/shelved/docs/UNIT_PROPERTY_SCHEMA.md 的 TInfoAxeRotation 行为 `3 | 280 | 3 | share_optional`（3 对象、280 单位、3 属性、可共享），与本次重算 3 / 280 / 3 一致，旧工具也把它标成『共享可选』而非独占对象。",
+    "03-visual.md 旧浅层文档：grep `InfoAxeRotation`、`AxeRotation`、`AngleMinDegree`、`AngleMaxDegree` 0 命中；它只在 `TDepictionTemplate.Operators` 的算子类计数里间接出现 operator 类，没有本类条目。说明这是本轮首次把该叶子类单独拆开。"
+  ],
+  "sources": [
+    "docs/modules/DEEP_PLAN.md §2（深度档案格式、14 个必填键、key_fields 覆盖全部声明属性、tests 为 not_run 的实验规格）",
+    "data/reports/schema_reference.json → TInfoAxeRotation（objects=3；AngleMaxDegree/AngleMinDegree Float32 3/3；AxeRotation Vector 3/3）",
+    "data/ndf/everything.ndfbin 只读全量重算（core/ndf.py；126,019 对象 / 375 类；本类 3 对象 / 10 入边 / 0 出边 / 280 模板 / 280 单位 / 1,439 operator 槽）",
+    "data/modules/deep/TCosmeticHingeOperatorDesc.json 与 docs/modules/deep/TCosmeticHingeOperatorDesc.md（batch22 深档：10 hinge、2 在用轴、±180、T-34 不用、CHT-T1..T6 测试规格；本档直接用它的 hinge/模板上下游并已重算核对）",
+    "data/modules/deep/TCosmeticTurretOperatorDesc.json / docs/modules/deep/TCosmeticTurretOperatorDesc.md（batch15：TCosmeticTurretOperatorDesc 角度是弧度且逐值镜像玩法 AngleRotation*；与本类无引用、不要混用数值/字段）",
+    "data/modules/deep/TCosmeticRotorPortingDesc.json / docs/modules/deep/TCosmeticRotorPortingDesc.md（batch24：同族外观算子运行时的 EXE 静态反汇编方法与证据格式参照；与本类无引用）",
+    "docs/NDF_DATA_GRAMMAR.md §1.2–1.4（NDF 值类型：Vector3 0x0B、Float32 0x05、ObjectReference 0xBB..；严格 schema、无继承、弱类型引用）",
+    "docs/UNIT_SCHEMA.md L460（TInfoAxeRotation | 3 实例 | 3 属性 | AngleMaxDegree, AngleMinDegree, AxeRotation）",
+    "docs/modules/00-overview.md（外观链 TTimelyReceiverFactoryCarrier → TDepictionTemplate → TDepictionDescriptor；无本类单独说明）",
+    "docs/modules/03-visual.md（grep InfoAxeRotation/AxeRotation/AngleMinDegree/AngleMaxDegree：0 命中；只确认 TDepictionTemplate.Operators 是 16 类外观算子列表）",
+    "archive/research/WGRD-Mod-Toolkit-src/Mod-SDK-Public/src/content/docs/parameters/visuals.md（已读全文 41 行：Materials / Texture alpha / Models and LODs / Animation；无 hinge 或 TInfoAxeRotation 条目）",
+    "archive/research/rd_mod-src/development/docs/DATA_MODEL.md（browse：提到 OperatorId/外观算子；无 TInfoAxeRotation 专门条目）",
+    "archive/research/rd_mod-src/development/mod/model_sources/ztz99a_chi/source/units/XJU9_J20_CHI.unit.wsd L294–326 与 XJU9_KJ2000_CHI.unit.wsd 同段（社区自建 J-20/KJ-2000 的 5–6 个铰链，内联 TInfoAxeRotation (0,1,0)/(0,0,1) ±180）",
+    "data/orig/WarGame3.exe.orig 只读静态（pefile + capstone，非启动游戏）：属性注册 0x1497E10、getter 0x148C630/0x148C620、归一化 0x1491C00、vtable/COL 0x1A322F4/0x1C64768、desc→runtime 0x14902B0、update 0x148C7B0、矩阵 helper 0x540EC0/0x540F10、sin/cos 归约 0x531F80、常量 0x1a330e0=180/π",
+    "archive/shelved/reverse_engineering/re_rtti.txt L15477–15480、L15538–15541、L15573（TInfoAxeRotation / TCosmeticHingeOperatorDesc / TCosmeticHingeOperator / TProperty<MVTInfoAxeRotation> / refptr<TInfoAxeRotation> 属性 traits 的 RTTI 名）",
+    "archive/shelved/docs/UNIT_PROPERTY_SCHEMA.md（旧浅层表：TInfoAxeRotation | 3 | 280 | 3 | share_optional）",
+    "本类对象值/入边/模板数由 %TEMP% 只读 Python 脚本重算（core/ndf.py）；核心方法见 docs/NDF_DATA_GRAMMAR.md 与 core/ndf_explore.py"
+  ],
+  "tests": [
+    {
+      "id": "IAR-T1",
+      "status": "not_run",
+      "what": "AngleMin/Max 是否夹紧、单位是不是度：clone #89904→A（保持 AxeRotation=(0,1,0)），设 A.AngleMinDegree=-5、A.AngleMaxDegree=+5；clone #77130（leftWingRoll/Roulis_G）→H，H.Axis→A；只把 Unit_A10_Thunderbolt_II #20557 / 模板 #56838 的 Operators[1] 从原 #77130 改指 H（右副翼 #77131 仍指原 #89904）。滚转机动观察左右副翼。",
+      "result": "未运行（实验规格）。预期若限位生效且按度：左副翼只 ±5°、右副翼照旧全行程；若完全不变→本路径不靠这两个字段夹紧；若幅度像是把 5 当弧度（约 286°）或明显离谱→单位/换算与字段名不符。记录是否崩溃、左右反向是否正常。"
+    },
+    {
+      "id": "IAR-T2",
+      "status": "not_run",
+      "what": "上下限是否可非对称：clone #89904→A，设 AxeRotation=(0,1,0)、AngleMinDegree=-10、AngleMaxDegree=+20；clone #77130→H，A-10 模板 #56838.Operators[1]→H。观察左副翼上下两个方向的最大偏角。",
+      "result": "未运行（实验规格）。预期若 clamp：左副翼一侧约 10°、另一侧约 20°（不对称）；若仍对称/全行程→Min=Max 之外的字段用法另有规则或未参与夹紧。记录方向与对应的上/下偏（度）。"
+    },
+    {
+      "id": "IAR-T3",
+      "status": "not_run",
+      "what": "AxeRotation 是否按字面向量应用、X 轴是否可用：clone #77130→H，把 H.Axis 改指原版未用的 #115101（AxeRotation=(1,0,0)，0 入边，不伤其它模板）；只把 A-10 #56838.Operators[1]→H（也可另用 #89904 的 clone 把向量改成 (0,0,1) 对照）。观察左副翼转动平面。",
+      "result": "未运行（实验规格）。预期：左副翼绕 X（纵轴）扭转/明显换平面 → 向量被原样当轴、非世界 Y；若仍绕 Y 或不动 → 可能限制定向轴或先变换到其它基底，需要再测 (0,0,1)/(1,1,0)。同时确认 #115101 在只读借用下可用。"
+    },
+    {
+      "id": "IAR-T4",
+      "status": "not_run",
+      "what": "非单位向量是否被运行时归一化：clone #89904→A，AxeRotation=(0,2,0)（长度 2 的 Y）；clone #77130→H，A-10 #56838.Operators[1]→H。与 T1 前的原 (0,1,0) 基线对比左副翼行程/幅度。",
+      "result": "未运行（实验规格）。预期：与 (0,1,0) 同样幅度 → 引擎归一化（EXE 0x1491C00 有归一化方法）；若幅度/方向被 ×2 改变或异常 → 该路径不归一化，必须只写单位向量。"
+    },
+    {
+      "id": "IAR-T5",
+      "status": "not_run",
+      "what": "零向量的保护：clone #89904→A，AxeRotation=(0,0,0)；clone #77130→H，A-10 #56838.Operators[1]→H。单独进入战斗/仓库查看左副翼。",
+      "result": "未运行（实验规格）。EXE 归一化在范数≈0 时跳过（0x1491C00 读 [0x194b460]=0.0 比较）；预期左副翼不转/不变形或日志报错，若崩溃/NaN 扩散则零向量是危险输入。记录是否需要避免。"
+    },
+    {
+      "id": "IAR-T6",
+      "status": "not_run",
+      "what": "共享不是写时复制：仅在一次性的 NDF 副本/沙盒里，把原 #89903 的 AxeRotation 从 (0,0,1) 直接改成 (1,0,0)（不 clone、不改任何指针），然后跳两架不同模板飞机（如 A-10 #20557 的方向舵、AH-1 #20305 的 tourelle1）看是否同时变化。",
+      "result": "未运行（实验规格）。预期：A-10 双方向舵与 AH-1 炮座至少两处同时转错平面 → 证实原地修改影响其覆盖的全部 280 模板/单位；若无变化则说明有额外缓存/未走该轴，记录。不要在实际存档上做。"
+    },
+    {
+      "id": "IAR-T7",
+      "status": "not_run",
+      "what": "越界与反向区间：clone #89904→A1/A2；A1 设 AngleMinDegree=-200、AngleMaxDegree=+200；A2 设 Min=+10、Max=-10；各自 clone #77130→H，A-10 #56838.Operators[1]→对应 H（分别测试）。",
+      "result": "未运行（实验规格）。记录越出 ±180 是夹到 ±180、绕回 360°、原样接受还是无动作；Min>Max 是交换、无转动、NaN 还是崩溃。预期没有保证，此测只为摸清边界行为。"
+    },
+    {
+      "id": "IAR-T8",
+      "status": "not_run",
+      "what": "字段缺省/置零时的默认角：clone #89904→A 并删除 AngleMinDegree、AngleMaxDegree 两属性（只留 AxeRotation）；clone #77130→H，A-10 #56838.Operators[1]→H；另做一组把两字段都设 0。观察左副翼是否还能动。",
+      "result": "未运行（实验规格）。预期若缺省走默认全行程则翼面照常动；若默认 0 则被锁死；若崩溃说明两属性运行时必填（NDF 通常允许稀疏，但本类只有 3/3 填满的原版）。记录缺省与 0 的差别，给克隆模板推荐省略/保留哪组值。"
+    }
+  ],
+  "open_questions": [
+    "AngleMinDegree/AngleMaxDegree 的运行时夹紧点没有在 EXE 里定位：0x148C7B0（铰链更新）只见轴向量路径；这两个属性是夹紧（clamp）、wrap、缓动范围，还是仅编辑器/动画元数据，未知。NDF 只有 ±180 一个档位，没有边界样本（IAR-T1/T2/T7）。",
+    "AxeRotation 的坐标基底/方向：同一个 (0,1,0) 同时是副翼 roll、升降舵 pitch 和 AH-1 炮管 pitch。它是骨骼局部／父骨／绑定基底？右手定则还是相反？左右副翼/方向舵的反向来自哪里？全库无斜向量可用，需 IAR-T3。",
+    "归一化调用时机与零向量：EXE 看到 TInfoAxeRotation vtable 方法 0x1491C00 会归一化 +0x14 的向量，但何时调用（NDF 加载/校验/每次旋转前）未知；范数 0 时跳过归一化，之后矩阵如何未知（IAR-T4/T5）。",
+    "NDF 度 ↔ 内存弧度边界：属性 getter 读 [this+0xC]/[this+0x10] 后 ×180/π 返回（推断内存存弧度、NDF 面向度）。加载器在哪个函数把 NDF 的 -180/+180 写进内存、写的是弧度还是度，本轮未定位；只能确定 NDF 侧字段值/名字是度（实测 IAR-T1 才能最终定）。",
+    "Angle 字段越界/反向区间的合法域：#89903/#89904/#115101 全为 -180.0..180.0；Min>Max、±180 之外、Min=0/Max=0 的行为全无样本（IAR-T7/T8）。",
+    "为什么存在未用的 X 轴 #115101：全库第三个 TInfoAxeRotation、top=True、0 入边，在 115xxx 相邻区间（不是 899xx 的 Z/Y 之后）；是历史残留、被删掉的铰链，还是留给未来 X 轴的模板？谁创建、原本指什么，NDF 查不到。",
+    "X 轴/任意向量是否真能用于铰链：原版只观察到 Y/Z 两轴用于 10 个 hinge。引擎是否只接受主轴或会拒绝/夹取未知（IAR-T3 用 #115101 或用 clone 的 axis 测试）。",
+    "轴旋转是否纯视觉、无玩法副作用：本类不含玩法字段，铰链对象也只有 OperatorId/OperatedBone/Axis；但实际改轴/限位后是否影响命中盒、AI 发现、后坐或物理，尚未测试（预期纯外观）。",
+    "运行时更新频率与驱动源：0x148C7B0 读取 runtime+4 的 token 并通过 0x1492B20 从某个动画/状态对象取回 float（0x531F80 以弧度算 sin/cos）。该 float 的语义、是由玩家输入/气动/炮塔瞄准驱动，还是仅状态动画，未实测。",
+    "低 LOD/DisabledOperators：280 个铰链模板的 1,675 个描述符的 DisabledOperators 从未提到 wing/yaw 名字；低模缺骨时是自失效还是报错未知（沿铰链深档的未测项）。",
+    "本类的其它潜在消费者：全量 ObjectReference 扫描只有 TCosmeticHingeOperatorDesc.Axis；是否有代码/脚本按字符串或反射另读本类（如编辑器）未知。",
+    "Angle 限位是否随动画参数受其它字段（TAirplanePhysicsConfiguration 的 AileronAngularRangeInDeg 等）二次限制：二者无引用，但最终可见幅度谁优先未测。"
+  ],
+  "dossier_author": "deep-infoaxerot",
+  "updated": "2026-12-22"
+}

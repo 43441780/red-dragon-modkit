@@ -1,0 +1,674 @@
+{
+  "class": "TSequenceCondition_CmdInDeck",
+  "title_zh": "序列条件·命令在牌组中",
+  "status": "needs_user",
+  "confidence": "推测",
+  "confidence_note": "结构 / 计数 / 引用图 / 名字 = 确定（1 个对象、0 声明属性、1 条直接入边、4 条 transition 树、3 个策略，均可只读重算）；语义 = 推测：类名 CmdInDeck、本对象 EXPR 名 Condition_cmd_left、父 And #120533 的 EXPR 名 Condition_money_and_zone_left_capture_and_cmd_in_deck 三处都指向「牌组里还有指挥单位（CMD/CV）」这一内置布尔，但没有官方字段说明、没定位到求值代码、也没实测；'还剩'与'曾含'的差别未测。",
+  "summary": "TSequenceCondition_CmdInDeck 是 AI 通用策略（TIAGeneralStrategy）转移条件树里的零字段叶条件：全库只有 #120665 一个对象，EXPR 导出名为 $/GFX/Everything/Condition_cmd_left；它只被共享 And #120533 的 Condition2 直接引用，经 4 条在用 transition / 3 个策略（2KW 的 Attack 与 defensecote、mode_conquete2）展开 5 个 (strategy,slot) 位置。按类名与父条件 EXPR 名读作「牌组里还有可用的指挥单位（Command/CMD/CV）」，它只是若干门之一，总是与 money/zone 比较、有时与 Wait(30) 合取；它没有可调字段。",
+  "what_it_does": "它是 TSequenceConditionDescriptor 条件树里的叶子节点，本身没有声明属性，因此只表达一个由引擎内置求值的布尔：不能指定单位、数量、阈值、卡名或比较符。全库唯一对象 #120665 是 top=True、有 EXPR 名 $/GFX/Everything/Condition_cmd_left、0 出引用；直接入边只有 #120533.Condition2，而 #120533 的 EXPR 名为 $/GFX/Everything/Condition_money_and_zone_left_capture_and_cmd_in_deck。把这两级名字与同族名（#120664=Condition_money_and_zone_left_capture、#120894=Condition_money_production_capture、#120662=Condition_zone_left）放在一起，最合理的读法是：「AI 当前牌组里还留有指挥单位（CMD/CV）」——'left' 在兄弟名 Condition_zone_left 里就是「剩余」。在 4 条含它的树里它总是与 #120664（money 与 zone_left 两个 Compare 的 And）合取；其中 #120106（119946/119947，2KW 攻击类策略的 Phase 1→Phase 2）与 #120285（119951 的 capture 自环）还在外层合取 Wait(30)（#120635）。它放行的边名分别是 Phase_1→Phase_2_Attaque_2KW_Terrestre、attaque_to_capture、defense_to_capture、loop_capture。运行时怎么数（≥1？未部署？部署/战损后是否翻转？）未定位代码，也未实测。",
+  "how_to_use": "① 定位（不在 /unit）：T-34_85M #19914 的 ObjectReference 闭包 295 对象 / 107 类里 0 个 TSequenceCondition_*；data/editor/project.json 里 CmdInDeck / TSequenceCondition / GeneralStrategy 均 0 次。只能从表编辑器 / NDF 对象层走 TIAGeneralStrategy.TransitionList → TIAGeneralStrategyTransition.Condition → And：只有三个策略的树含它：#119946 `Strategie_IA_Attaque_2KW`（slot 2 的 #120106）、#119947 `Strategie_IA_defensecote_2KW`（slot 2 的 #120106，与 119946 共享）、#119951 `Strategie_IA_mode_conquete2`（slot 5 #120281、slot 6 #120282、slot 9 #120285）。路径固定为 transition.Condition = #120494 或 #120533 → 其 Condition2（#120494→#120533→#120665；#120533→#120665）。\n② 它没有可填字段。`key_fields=[]` 是完整覆盖（0 声明属性）；不要给它加 CommandId/Count/Type/Operator，也不要以为 RTTI 基类 TSequenceConditionDescriptor 会带来继承字段（NDF 无属性继承）。\n③ 想改「行为」只能改图：在克隆的 #120533 里把 Condition2 换成另一个条件对象（例如克隆一份已知真/假的 Compare 或 Wait）；或把它的父 #120533 从 #120281/#120282/#120494 中改指别的条件；或直接克隆 #120665 这个 0 属性对象作为新条件节点。要反转条件，可试 TSequenceCondition_Not（Condition→#120665），但原版 Not 孩子只有 Compare 与 Or，这属于未测组合；要用 Not 请先做 CMD-T4。\n④ 克隆顺序（必须整条链）：TIAGeneralStrategy → TransitionList 中要改的 transition → Condition root（#120494 或 #120533）→ 所有共享的 And → 孩子 Compare/Wait 及 #120665。只克隆 #120665 无意义（无字段）；只改 #120533 或 #120665 的引用会改到 4 条 transition / 3 个策略（5 个 strategy-slot）。注意 #120106 同时属于 119946 与 119947；#120533 是四条树的公共节点。\n⑤ 若要按「牌组里是否有指挥单位」控制某段 AI 行为：可只复制这条模式——在克隆树里把 And 的一边指向 #120665，另一边放你已有的条件；原版从不把它当根，它只作 And.Condition2（直接 transition.Condition=#120665 的原版样本为 0，未测，见 CMD-T4）。\n⑥ 想改牌组侧（更多/更少 CV）不需要改这个 NDF 对象：它是隐式读当前 AI 牌组的谓词；改牌组配置 / 策略选择才可能改变结果（CMD-T1/T2）。\n⑦ 新克隆件的 EXPR 名：原 #120665 有 $/GFX/Everything/Condition_cmd_left；core 的 clone_object 不会自动生成 EXPR 路径，新节点能否按名查找/是否影响加载未知（CMD-T5）。",
+  "key_fields": [],
+  "key_fields_note": "key_fields=[] 是对 0/0 声明属性的完整覆盖。data/schema/unit_schema/class_schema_all.json:10306–10310 明写 objects=1 / property_count=0 / properties={}；everything 的 PROP 表里 class_id=349 的声明数为 0，唯一对象 #120665 的 props=[]；见 schema_clarification。不可把 Compare 的 Value1/Operator、Wait 的 Time、And 的 Condition1/2 或名字中的 Cmd 当作本类字段；也不存在从 TSequenceConditionDescriptor 继承来的字段。",
+  "schema_clarification": "【纠正派工口径】data/reports/schema_reference.json 里没有 TSequenceCondition_CmdInDeck 条目：该文件是 365 键的 dict，629,317 B，全文 grep CmdInDeck = 0 命中。原因是 core/schema_reference.py:526–536 的 collect() 只遍历 props_by_class（有属性声明的类），375 类中 10 个 0 属性类全被略过：FxEvent_OnAddToWorld、FxEvent_OnRemoveFromWorld、TBaseClass、TCosmeticSetToPoseOperatorDesc、TDebugDepictionSelector、TLabelTransformScaleAsInterface、TMissileCarriageConnoisseurHandler、TSequenceCondition_CmdInDeck、TUnitIdleManagerArtillerieAutoMoteurDescriptor、TWargameResourcesAccesser。类/对象真实存在：data/reports/schema_classes.json:282 的 375 名单含它；CLAS[349]=TSequenceCondition_CmdInDeck；data/schema/unit_schema/class_schema_all.json:10306–10310 记 {objects:1, property_count:0, properties:{}}；旧 bigmek class_schema_all.json:10306 和 component_audit.json:7414,53193 同记 1 对象 0 属性。docs/UNIT_SCHEMA.md 也没有本类行（它只列有属性类），不是漏列定义。NDF 无属性继承（NDF_DATA_GRAMMAR §1.3），所以 0 属性是真实的 schema 事实，不是漏抓。",
+  "declared_properties": [],
+  "class_index": 349,
+  "data_snapshot": {
+    "file": "data/ndf/everything.ndfbin",
+    "size": 1578004,
+    "sha256": "6B829A65C485346A03117F9074B1772198ACC3FC28195ABE923513B8799DC2C8",
+    "objects": 126019,
+    "classes": 375,
+    "properties": 1996,
+    "top_objects": 30258,
+    "expr_unique_paths": 15874,
+    "impr_slots": 328,
+    "objectref_values_scanned": 385812,
+    "class_index": 349,
+    "declared_property_count": 0,
+    "instances": 1,
+    "instance_ids": [
+      120665
+    ],
+    "top_instances": 1,
+    "instances_with_expr_path": 1,
+    "expr_path": "$/GFX/Everything/Condition_cmd_left"
+  },
+  "instance": {
+    "id": 120665,
+    "class_id": 349,
+    "top": true,
+    "offset": 17947579,
+    "raw_object_head_hex": "5d 01 00 00 ab ab ab ab",
+    "props": [],
+    "out_edges": 0,
+    "in_edges_direct": 1,
+    "expr_path": "$/GFX/Everything/Condition_cmd_left",
+    "expr_path_source": "self-parsed EXPR ReferenceTree (15,874 unique paths; node = token, slot, childCount; child offsets relative to node+12)"
+  },
+  "instances": [
+    {
+      "id": 120665,
+      "class": "TSequenceCondition_CmdInDeck",
+      "top": true,
+      "props": [],
+      "expr_path": "$/GFX/Everything/Condition_cmd_left",
+      "direct_in_edges": [
+        {
+          "owner": 120533,
+          "owner_class": "TSequenceCondition_And",
+          "prop": "Condition2"
+        }
+      ]
+    }
+  ],
+  "condition_subgraph": {
+    "note": "只列与本条件有关的直接父子链；expr_path 来自 EXPR ReferenceTree 解析。",
+    "nodes": [
+      {
+        "id": 120665,
+        "class": "TSequenceCondition_CmdInDeck",
+        "expr_path": "$/GFX/Everything/Condition_cmd_left",
+        "direct_in": [
+          "120533.Condition2"
+        ],
+        "children": []
+      },
+      {
+        "id": 120533,
+        "class": "TSequenceCondition_And",
+        "expr_path": "$/GFX/Everything/Condition_money_and_zone_left_capture_and_cmd_in_deck",
+        "direct_in": [
+          "120281.Condition",
+          "120282.Condition",
+          "120494.Condition2",
+          "121189.Condition2"
+        ],
+        "children": [
+          "Condition1=120664",
+          "Condition2=120665"
+        ]
+      },
+      {
+        "id": 120664,
+        "class": "TSequenceCondition_And",
+        "expr_path": "$/GFX/Everything/Condition_money_and_zone_left_capture",
+        "direct_in": [
+          "120533.Condition1"
+        ],
+        "children": [
+          "Condition1=120894",
+          "Condition2=120662"
+        ]
+      },
+      {
+        "id": 120894,
+        "class": "TSequenceCondition_Compare",
+        "expr_path": "$/GFX/Everything/Condition_money_production_capture",
+        "fields": {
+          "Value1": [
+            2
+          ],
+          "Operator": 4,
+          "Multiplicator": 1.0,
+          "AddToValue2": 300.0
+        },
+        "direct_in": [
+          "120664.Condition1"
+        ]
+      },
+      {
+        "id": 120662,
+        "class": "TSequenceCondition_Compare",
+        "expr_path": "$/GFX/Everything/Condition_zone_left",
+        "fields": {
+          "Value1": [
+            10
+          ],
+          "Operator": 4,
+          "Multiplicator": 1.0
+        },
+        "direct_in": [
+          "120530.Condition2",
+          "120664.Condition2"
+        ]
+      },
+      {
+        "id": 120494,
+        "class": "TSequenceCondition_And",
+        "expr_path": "$/GFX/Everything/Condition_loop_capture",
+        "direct_in": [
+          "120106.Condition",
+          "120285.Condition"
+        ],
+        "children": [
+          "Condition1=120635",
+          "Condition2=120533"
+        ]
+      },
+      {
+        "id": 120635,
+        "class": "TSequenceCondition_Wait",
+        "expr_path": "$/GFX/Everything/timer_boucle_capture",
+        "fields": {
+          "Time": 30
+        },
+        "direct_in": [
+          "120494.Condition1"
+        ]
+      },
+      {
+        "id": 121189,
+        "class": "TSequenceCondition_And",
+        "expr_path": "$/GFX/Everything/Condition_loop_capture_2KW",
+        "direct_in": [],
+        "children": [
+          "Condition1=121188",
+          "Condition2=120533"
+        ],
+        "note": "0 入边；它的整棵子树（含 #120533/#120665 的第二个路径）从不进入任何 transition 树。"
+      },
+      {
+        "id": 121188,
+        "class": "TSequenceCondition_Wait",
+        "expr_path": "$/GFX/Everything/timer_120",
+        "fields": {
+          "Time": 120
+        },
+        "direct_in": [
+          "121189.Condition1"
+        ]
+      },
+      {
+        "id": 120530,
+        "class": "TSequenceCondition_And",
+        "expr_path": "$/GFX/Everything/condition_observation_to_capture",
+        "direct_in": [
+          "120279.Condition"
+        ],
+        "children": [
+          "Condition1=120634",
+          "Condition2=120662"
+        ],
+        "note": "共享 #120662 的旁支（不含 CmdInDeck），说明 #120662 不是本类专有。"
+      },
+      {
+        "id": 120634,
+        "class": "TSequenceCondition_Wait",
+        "expr_path": "$/GFX/Everything/observation_tempo",
+        "fields": {
+          "Time": 60
+        },
+        "direct_in": [
+          "120493.Condition1",
+          "120529.Condition1",
+          "120530.Condition1",
+          "120531.Condition1"
+        ],
+        "note": "#120530 的 Condition1；不是 CmdInDeck 分支的一部分。"
+      }
+    ]
+  },
+  "occurrences": [
+    {
+      "transition": 120106,
+      "transition_expr_path": "$/GFX/Everything/Transition_Phase_1_Vers_Phase_2_Attaque_2KW_Terrestre",
+      "strategies": [
+        {
+          "id": 119946,
+          "slot": 2,
+          "strategy_expr_path": "$/GFX/Everything/Strategie_IA_Attaque_2KW"
+        },
+        {
+          "id": 119947,
+          "slot": 2,
+          "strategy_expr_path": "$/GFX/Everything/Strategie_IA_defensecote_2KW"
+        }
+      ],
+      "condition_root": 120494,
+      "condition_root_expr_path": "$/GFX/Everything/Condition_loop_capture",
+      "path_to_cmdindeck": [
+        "120494.Condition2",
+        "120533.Condition2",
+        "120665"
+      ],
+      "tree_text": "And#120494(Wait#120635{Time=30}, And#120533(And#120664(Compare#120894{Value1=[2],Operator=4,Multiplicator=1.0,AddToValue2=300.0}, Compare#120662{Value1=[10],Operator=4,Multiplicator=1.0}), CmdInDeck#120665))",
+      "has_wait_30": true,
+      "origine": {
+        "id": 120492,
+        "expr_path": "$/GFX/Everything/Phase_1_attaque_2KW_terrestre"
+      },
+      "destination": {
+        "id": 120495,
+        "expr_path": "$/GFX/Everything/Phase_2_attaque_2KW_terrestre"
+      },
+      "cmdindeck_object_occurrences_in_tree": 1,
+      "first_generator_reachable": true,
+      "note": "同一 transition 被两个策略的 TransitionList[2] 引用；trees 120106 的 root 是 #120494。"
+    },
+    {
+      "transition": 120281,
+      "transition_expr_path": "$/GFX/Everything/Transition_attaque_to_capture",
+      "strategies": [
+        {
+          "id": 119951,
+          "slot": 5,
+          "strategy_expr_path": "$/GFX/Everything/Strategie_IA_mode_conquete2"
+        }
+      ],
+      "condition_root": 120533,
+      "condition_root_expr_path": "$/GFX/Everything/Condition_money_and_zone_left_capture_and_cmd_in_deck",
+      "path_to_cmdindeck": [
+        "120533.Condition2",
+        "120665"
+      ],
+      "tree_text": "And#120533(And#120664(Compare#120894{Value1=[2],Operator=4,Multiplicator=1.0,AddToValue2=300.0}, Compare#120662{Value1=[10],Operator=4,Multiplicator=1.0}), CmdInDeck#120665)",
+      "has_wait_30": false,
+      "origine": {
+        "id": 120528,
+        "expr_path": "$/GFX/Everything/Phase_attaque_conquete2"
+      },
+      "destination": {
+        "id": 120526,
+        "expr_path": "$/GFX/Everything/Phase_capture_conquete2"
+      },
+      "cmdindeck_object_occurrences_in_tree": 1,
+      "first_generator_reachable": true
+    },
+    {
+      "transition": 120282,
+      "transition_expr_path": "$/GFX/Everything/Transition_defense_to_capture",
+      "strategies": [
+        {
+          "id": 119951,
+          "slot": 6,
+          "strategy_expr_path": "$/GFX/Everything/Strategie_IA_mode_conquete2"
+        }
+      ],
+      "condition_root": 120533,
+      "condition_root_expr_path": "$/GFX/Everything/Condition_money_and_zone_left_capture_and_cmd_in_deck",
+      "path_to_cmdindeck": [
+        "120533.Condition2",
+        "120665"
+      ],
+      "tree_text": "And#120533(And#120664(Compare#120894{Value1=[2],Operator=4,Multiplicator=1.0,AddToValue2=300.0}, Compare#120662{Value1=[10],Operator=4,Multiplicator=1.0}), CmdInDeck#120665)",
+      "has_wait_30": false,
+      "origine": {
+        "id": 120532,
+        "expr_path": "$/GFX/Everything/Phase_defense_conquete2"
+      },
+      "destination": {
+        "id": 120526,
+        "expr_path": "$/GFX/Everything/Phase_capture_conquete2"
+      },
+      "cmdindeck_object_occurrences_in_tree": 1,
+      "first_generator_reachable": true
+    },
+    {
+      "transition": 120285,
+      "transition_expr_path": "$/GFX/Everything/Transition_loop_capture",
+      "strategies": [
+        {
+          "id": 119951,
+          "slot": 9,
+          "strategy_expr_path": "$/GFX/Everything/Strategie_IA_mode_conquete2"
+        }
+      ],
+      "condition_root": 120494,
+      "condition_root_expr_path": "$/GFX/Everything/Condition_loop_capture",
+      "path_to_cmdindeck": [
+        "120494.Condition2",
+        "120533.Condition2",
+        "120665"
+      ],
+      "tree_text": "And#120494(Wait#120635{Time=30}, And#120533(And#120664(Compare#120894{Value1=[2],Operator=4,Multiplicator=1.0,AddToValue2=300.0}, Compare#120662{Value1=[10],Operator=4,Multiplicator=1.0}), CmdInDeck#120665))",
+      "has_wait_30": true,
+      "origine": {
+        "id": 120526,
+        "expr_path": "$/GFX/Everything/Phase_capture_conquete2"
+      },
+      "destination": {
+        "id": 120526,
+        "expr_path": "$/GFX/Everything/Phase_capture_conquete2"
+      },
+      "cmdindeck_object_occurrences_in_tree": 1,
+      "first_generator_reachable": true,
+      "note": "自环（Origine = Destination = #120526）；条件仍可触发该 self-loop。"
+    }
+  ],
+  "strategy_usage": [
+    {
+      "strategy": 119946,
+      "expr_path": "$/GFX/Everything/Strategie_IA_Attaque_2KW",
+      "localized_name": "AI Attack (StrategyName hash 788632811471; prior dossier table)",
+      "first_generator": 120103,
+      "first_generator_expr_path": "$/GFX/Everything/Phase_Deploiement_Attaque_2KW_Terrestre",
+      "transition_list": [
+        120104,
+        120105,
+        120106,
+        120107
+      ],
+      "transition_slots_with_cmd_in_deck": [
+        2
+      ],
+      "cmdindeck_tree_occurrences": 1,
+      "selection_references": [
+        "TIASkirmishList #119925.IAStrategyListForSoloCampaign[20]"
+      ],
+      "first_generator_reachable_nodes": [
+        120103,
+        120492,
+        120495
+      ]
+    },
+    {
+      "strategy": 119947,
+      "expr_path": "$/GFX/Everything/Strategie_IA_defensecote_2KW",
+      "localized_name": "AI Attack (StrategyName hash 788632811471, same hash as 119946; export name means defense-side 2KW)",
+      "first_generator": 120108,
+      "first_generator_expr_path": "$/GFX/Everything/Phase_Deploiement_defensecote_2KW",
+      "transition_list": [
+        120109,
+        120105,
+        120106,
+        120107
+      ],
+      "transition_slots_with_cmd_in_deck": [
+        2
+      ],
+      "cmdindeck_tree_occurrences": 1,
+      "selection_references": [
+        "TIASkirmishList #119925.IAStrategyListForSoloCampaign[21]"
+      ],
+      "first_generator_reachable_nodes": [
+        120108,
+        120492,
+        120495
+      ]
+    },
+    {
+      "strategy": 119951,
+      "expr_path": "$/GFX/Everything/Strategie_IA_mode_conquete2",
+      "localized_name": "StrategyName hash 58918822541199; no dictionary entry found in prior dossier",
+      "first_generator": 120275,
+      "first_generator_expr_path": "$/GFX/Everything/Phase_Deploiement_conquete2",
+      "transition_list": [
+        120276,
+        120277,
+        120278,
+        120279,
+        120280,
+        120281,
+        120282,
+        120283,
+        120284,
+        120285,
+        120286,
+        120287,
+        120288,
+        120289
+      ],
+      "transition_slots_with_cmd_in_deck": [
+        5,
+        6,
+        9
+      ],
+      "cmdindeck_tree_occurrences": 3,
+      "selection_references": [
+        "TIASkirmishList #119925.IAStrategyConfiguration{outer=0}{inner=4}[0]"
+      ],
+      "first_generator_reachable_nodes": [
+        120275,
+        120525,
+        120526,
+        120528,
+        120532
+      ]
+    }
+  ],
+  "relations": {
+    "references": [
+      "0 条出引用：声明 0 属性，实例 props=[]（0 ObjectReference / 0 Import / 0 字符串 / 0 List / 0 Map）；前向闭包 = {#120665}。",
+      "RTTI 类型：TSequenceCondition_CmdInDeck@IAStrat@IA@Eugen（re_rtti.txt:12053）；同族基类 TSequenceConditionDescriptor 在 12054，TSequenceCondition_Compare 在 12055，Phase 在 12057；property traits 的 refptr<TSequenceConditionDescriptor> 在 12118–12121。",
+      "本类 0 字段故没有字段级 '怎么出引用'；它的父级 #120533 用 Condition2 指向它（见 referenced_by）。"
+    ],
+    "referenced_by": [
+      "直接入边 = 1 条 / 1 个 owner：#120533 (TSequenceCondition_And).Condition2 → #120665。全库 385,812 个 ObjectReference 值（含 List/MapList/Map 的 key+value）递归扫描无其它入边；无自环。",
+      "#120533 的 4 条直接入边：#120281.Condition、#120282.Condition（均 TIAGeneralStrategyTransition）、#120494.Condition2、#121189.Condition2（均 TSequenceCondition_And）。前 3 个是活路径；#121189（EXPR Condition_loop_capture_2KW）0 入边，是死祖先。",
+      "树内展开（260 条 transition 全展开）：含 #120665 的 tree 有 4 条——#120106、#120281、#120282、#120285（各 1 次），4 条都为在用 transition（各被 ≥1 个策略的 TransitionList 收录）。#121189 的子树 0 次进入任何 transition 树。",
+      "策略展开 = 3 个策略 / 5 个 (strategy,slot) 位置：#119946[2]、#119947[2]（共享 #120106）；#119951[5]=#120281、[6]=#120282、[9]=#120285。概率：4/260 条 transition（1.5%）、4/210 条在用 transition（1.9%）、3/41 个策略（7.3%）、5/221 个策略槽（2.3%）。",
+      "可达性：三个策略的 FirstGenerator → transition 图闭包均覆盖这 4 条边（119946/119947: 120103/120108→120492→120495；119951: 120275→120525→120526/120528/120532）。这是不代入条件真值的图可达，不等于条件必然为真。",
+      "全库 T-34 BFS（295 对象 / 107 类）0 命中；data/editor/project.json 0 命中。单位级 TIAStratModuleDescriptor 78 个与 TSequenceCondition_* 无引用边。",
+      "其它可能使用 TSequenceConditionDescriptor 的槽（Or.Condition1/2、Not.Condition、And.Condition1、transition.Condition 直挂）在原版数据均未指向 #120665；它们能否接受本类属类型层推测，未实测。"
+    ],
+    "in_t34": "无路径。Unit_T34_85M #19914 沿 ObjectReference（List/MapList 递归）BFS = 295 个对象 / 107 个类，0 个 TSequenceCondition_*、0 个 TIAGeneralStrategy*；data/editor/project.json（88,661 字符）里 CmdInDeck/TSequenceCondition/GeneralStrategy 均 0 次。T-34 的 IAStratModule 是 TIAStratModuleDescriptor #34723（单位级 AI），与 IAStrat 全局策略/条件树无关。",
+    "selection_path": "TIASkirmishList #119925 → IAStrategyListForSoloCampaign[20]→#119946、[21]→#119947；IAStrategyConfiguration{outer=0}{inner=4}[0]→#119951；TIASkirmishDescriptor #119948.GeneralStrategy→#120254（0 transition 的测试策略），都不含本类。",
+    "chain_summary": "TIAGeneralStrategy {119946,119947,119951} → TransitionList[i] → TIAGeneralStrategyTransition {120106,120281,120282,120285} → Condition {120494 或 120533} → Condition2(120494)=120533 → Condition2=#120665。另一条到 #120533 的路径：#120494.Condition2 被 #121189.Condition2 共享（#121189 自身 0 入边）。",
+    "condition_family": {
+      "total_objects": 195,
+      "counts": {
+        "TSequenceCondition_Compare": 103,
+        "TSequenceCondition_Phase": 38,
+        "TSequenceCondition_And": 34,
+        "TSequenceCondition_Wait": 16,
+        "TSequenceCondition_Not": 2,
+        "TSequenceCondition_Or": 1,
+        "TSequenceCondition_CmdInDeck": 1
+      },
+      "note": "TSequenceConditionDescriptor 是 RTTI 基类名，不在 NDF 375 类名单里；本类 1/195 个条件对象。"
+    }
+  },
+  "sharing": {
+    "leaf_object": "唯一对象 #120665 被 #120533 一个 owner 使用；#120533 是共享节点（4 条直接入边、4 条在用 transition、3 个策略、5 个 strategy-slot）。所以改 #120665 的引用 / 删出边与改 #120533.Condition2 的影响半径相同；本身没有字段可原地改。",
+    "hot_parent": "#120533 的 4 条直接入边 = #120281/#120282 的 Condition + #120494.Condition2 + #121189.Condition2（最后一条死）；#120494 的 2 条直接入边 = #120106/#120285 (#120285 是 120526 自环)。",
+    "same_value_objects": "只有 1 个对象，没有同值副本；不能把 Compare/Wait 复制本类对象当作共享变体。",
+    "shared_transition": "#120106 同时出现在 119946 与 119947 的 TransitionList[2]；#120105/#120107 也在这两个策略共享，但它们的条件不含 CmdInDeck。",
+    "clone_rule": "要安全改这棵树，必须同时克隆：目标 strategy（或只改独立槽）→ 涉及的 transition → #120494/#120533 → #120664/#120635/#121188 → 共享 Compare/Wait (#120894,#120662,#120634) → #120665（0 属性占位）。若只克隆 #120665，不改变任何已有树（除非重指）；若原地只改 #120533.Condition2，会波及 4 条 transition、3 个策略。",
+    "dead_parent": "#121189 (Condition_loop_capture_2KW) 指向 #120533 与 #121188(Wait 120)，但自身 0 入边；不要把它当第 5 条在用路径，也不要删它来『清理』（原版保留）。"
+  },
+  "semantic_hypotheses": [
+    {
+      "observation": "类名 TSequenceCondition_CmdInDeck；唯一对象的 EXPR 路径为 $/GFX/Everything/Condition_cmd_left；唯一父 And #120533 的 EXPR 路径为 $/GFX/Everything/Condition_money_and_zone_left_capture_and_cmd_in_deck；同树兄弟 #120662 名为 Condition_zone_left，'left' 在兄弟名中表示『剩余』。",
+      "hypothesis": "本条件是隐式布尔：『AI 当前牌组里还剩有指挥单位（Command/CMD/CV）』。『Cmd』应指指挥单位而非 command points；没有字段就无法指定单位类型/数量/卡名。",
+      "confidence": "推测（名字证据强；无官方字段说明、无运行时求值代码、无实测）"
+    },
+    {
+      "observation": "#120533 = And(#120664, #120665)；#120664 = And(Compare #120894{money_production_capture, v1=2, op4, add2=300}, Compare #120662{zone_left, v1=10, op4})；4 条含它的 transition 全经过 #120533；其中 120106/120285 外层再加 Wait(30)#120635。",
+      "hypothesis": "它是多重门之一，表达式近似为『money/zone 条件 && 牌组里还有指挥单位 && (有时) 等 30 秒』：用于放行 2KW 攻击类策略的 Phase 1→2，以及 conquest2 从 attack/defense 回到 capture 的边（并允许 capture 自环）。不是『只需 CmdInDeck』的单条件。",
+      "confidence": "推测（树结构确定；money/zone 精确阈值与语义仍属 Compare 的 open_questions）"
+    },
+    {
+      "observation": "EXPR 名是 cmd_left 而非 cmd_in_deck；但父条件名里明确是 cmd_in_deck。命令行里的 'left' 更可能是 'remaining'，即尚未部署的牌组余量。",
+      "hypothesis": "谓词可能随部署动态变化：牌组里还有 ≥1 个可部署的指挥单位时为真，全部部署/用完或不再有可用 CV 后为假；并非本局开局时固定『牌组曾含 CV』。",
+      "confidence": "推测（未实测；CMD-T2 专门区分）"
+    },
+    {
+      "observation": "4 条含它的 transition 全部通向 capture 状态或 Phase 2（2KW）；策略 EXPR 名含 2KW 与 conquete2，且选择入口为 solo campaign[20,21] / IAStrategyConfiguration{outer=0}{inner=4}[0]。",
+      "hypothesis": "这是 2KW（推测 Second Korean War）与 conquest2 特定 AI 的牌组消耗/指挥单位余量门，不是所有 AI 通用；也许是为带 CV 的阵营保险。",
+      "confidence": "推测（2KW 全称未证；119951 的 StrategyName 未解）"
+    }
+  ],
+  "runtime_evidence": {
+    "rtti_class": "re_rtti.txt:12053 TSequenceCondition_CmdInDeck@IAStrat@IA@Eugen",
+    "rtti_instance_classes": "re_rtti.txt:12140–12154: TSequenceConditionInstance 与 Instance_And/_Not/_Or/_Wait；无 Instance_CmdInDeck。Compare/Phase 也没有对应 Instance 类，所以不能据此判定 CmdInDeck 无实现；"
+  },
+  "examples": [
+    {
+      "id": 120665,
+      "role": "唯一对象；0 属性叶条件",
+      "expr_path": "$/GFX/Everything/Condition_cmd_left",
+      "fields": {},
+      "direct_parent": "#120533.Condition2",
+      "reach": "4 条 transition / 3 个策略 / 5 个 strategy-slot",
+      "note": "无字段可展示；对象页只能显示 0 属性 + EXPR 名 + 父引用。"
+    },
+    {
+      "id": 120533,
+      "role": "直接父 And；4 条入边（1 条死）",
+      "expr_path": "$/GFX/Everything/Condition_money_and_zone_left_capture_and_cmd_in_deck",
+      "fields": {
+        "Condition1": "120664",
+        "Condition2": "120665"
+      },
+      "note": "既是 #120281/#120282 的 transition.Condition，也是 #120494.Condition2 与死 #121189.Condition2；改它请克隆。"
+    },
+    {
+      "id": 120106,
+      "role": "2KW Attack/defensecote 的 Phase 1→2 门（共享 transition）",
+      "fields": {
+        "Origine": 120492,
+        "Destination": 120495,
+        "Condition": 120494
+      },
+      "strategies": [
+        119946,
+        119947
+      ],
+      "note": "TransitionList[2]；EXPR Transition_Phase_1_Vers_Phase_2_Attaque_2KW_Terrestre。"
+    },
+    {
+      "id": 120281,
+      "role": "conquest2 的 attack→capture 门",
+      "fields": {
+        "Origine": 120528,
+        "Destination": 120526,
+        "Condition": 120533
+      },
+      "strategies": [
+        119951
+      ],
+      "note": "TransitionList[5]；EXPR Transition_attaque_to_capture。"
+    },
+    {
+      "id": 120282,
+      "role": "conquest2 的 defense→capture 门",
+      "fields": {
+        "Origine": 120532,
+        "Destination": 120526,
+        "Condition": 120533
+      },
+      "strategies": [
+        119951
+      ],
+      "note": "TransitionList[6]；EXPR Transition_defense_to_capture。"
+    },
+    {
+      "id": 120285,
+      "role": "conquest2 的 capture 自环门",
+      "fields": {
+        "Origine": 120526,
+        "Destination": 120526,
+        "Condition": 120494
+      },
+      "strategies": [
+        119951
+      ],
+      "note": "TransitionList[9]；EXPR Transition_loop_capture；含 Wait(30)+money/zone+cmd。"
+    }
+  ],
+  "pitfalls": [
+    "【schema_reference 没有本类 ≠ 类不存在】schema_reference.json 是 365 键、只收有属性类（core/schema_reference.py:526–536 只遍历 props_by_class）；本类是 375−365=10 个 0 属性类之一。用 data/reports/schema_classes.json:282、data/schema/unit_schema/class_schema_all.json:10306–10310、CLAS[349]、实例 #120665 四处都可核实。不要因为 prompt 说'有 schema_reference 条目'就编造 Value/属性；也不要把 schema_reference 无键当成缺数据。",
+    "【没有可调字段】key_fields=[]；不要给 #120665 加 CommandId/Type/Count/Operator/Value1/Time 等，也不要相信 RTTI 基类会带字段（NDF 无继承）。对象原始记录 5d 01 00 00 ab ab ab ab 就是 class_id 349 + END_MARK。",
+    "【唯一对象 ≠ 单用】#120665 虽然只有 1 个 owner（#120533），但 #120533 被 4 条在用 transition 共享：#120106 被 119946 与 119947 同时用，#120281/#120282 是 #119951 的 slot5/6；原地改 #120533.Condition2 会同时动 3 个策略。",
+    "【别漏 #121189 是死的】#120533 的 4 条入边里 #121189.Condition2 属 Condition_loop_capture_2KW，但 #121189 0 入边、0 棵 transition 树触及；不是第 5 条活边。不要拿它当自环/loop 样本，也不要顺手删。",
+    "【0 属性不能表达'选哪张命令卡'】类名 CmdInDeck 容易被读成『某张 command 卡在牌组中』；但无字段、无参数，原版只有这一个对象。EXPR 名 Condition_cmd_left 与父名 ...cmd_in_deck 更支持『牌组里还有指挥单位（CV）』，不是指定特定卡牌，也不是 command points 资源（后者有独立常量 Resource_CommandPoints #123121）。",
+    "【语义未实测】所有『还有指挥单位/未部署 CV』的说法只是名字与图结构的强推测；可能实际是『开局牌组里含 CV』（静态）、『有 command 卡/部署上限』、或者始终为真/被忽略。必须先按 CMD-T1/T2 做对照，别把结论当官方。",
+    "【不要从 '/unit' 找】T-34_85M BFS 295 对象 0 命中；project.json 0 命中。入口只有表编辑器里 #119925 → 3 个 TIAGeneralStrategy；不要到单位 Modules / TIAStratModuleDescriptor（单位级 AI）找它。",
+    "【不要用裸 Condition 改写】原版 #120665 只出现在 And.Condition2。直接把它设为 transition.Condition 或 Not.Condition 的原版样本为 0；TSequenceConditionDescriptor 指针类型允许但未测。若要试，先克隆整条树并做 CMD-T4。",
+    "【没有专有 Instance 类不是死亡证据】RTTI 只列 Instance_And/_Not/_Or/_Wait，没有 CmdInDeck；Compare 与 Phase 也没有，但它们是高频在用的。不要据此判定本类未实现；只能记为未知。",
+    "【不要用类型/值名猜 Compare】#120894/#120662 的 2/10/op4/AddToValue2 属 Compare 的未决语义；本档只在 EXPR 名层面引用它们（money_production_capture / zone_left），不要把 '2 是钱、10 是 zone' 当已证。",
+    "【EXPR 名是开发命名，不是官方字段】Condition_cmd_left 得自 EXPR ReferenceTree（token 路径）；EXE 字面串里没有它，.dic 本地化是否另有文本未证。把它当强线索，不要当运行期可查询的调试名。",
+    "【改牌组不一定改这个对象】谓词隐式读取 AI 牌组；想换条件强度请改牌组/策略选择或替换条件节点，不要试图改 #120665 的'字段'（没有）。",
+    "【克隆不代表已接入】新克隆对象没有 EXPR 路径，clone_object 也不会生成；原版被 top 枚举且 EXPR 命名，新对象是否被加载 / 按名找到未测（CMD-T5）。"
+  ],
+  "evidence": [
+    "数据指纹：data/ndf/everything.ndfbin 1,578,004 B，SHA-256 6B829A65C485346A03117F9074B1772198ACC3FC28195ABE923513B8799DC2C8；core/ndf.py 载入 126,019 对象 / 375 类 / 1,996 属性 / 30,258 TOPO 对象 / 15,874 条唯一 EXPR 路径 / 328 IMPR slots / 385,812 个 ObjectReference 值（List/MapList/Map 的 key+value 递归展开）。",
+    "类：CLAS[349] = TSequenceCondition_CmdInDeck。PROP 中 class_id=349 的声明数 = 0；全类仅 1 个对象 #120665（top=True，offset 17,947,579，原始字节 5d 01 00 00 ab ab ab ab = class_id 0x15D + END_MARK，props=[]）。data/schema/unit_schema/class_schema_all.json:10306–10310 记 objects=1 / property_count=0 / properties={}；data/reports/schema_classes.json:282 含本类。",
+    "#120665 出引用 0；全库 385,812 OREF 槽扫描的入边仅 1 条：#120533 (TSequenceCondition_And).Condition2 → #120665。没有第二个 owner，无自环。",
+    "#120533 的入边 = 4 条：#120281.Condition、#120282.Condition（均 TIAGeneralStrategyTransition）、#120494.Condition2、#121189.Condition2（均 TSequenceCondition_And）。#120494 又被 #120106.Condition 与 #120285.Condition 引用；#121189 0 入边（Condition_loop_capture_2KW 是死节点）。",
+    "树内展开（260 条 transition 全展开）：含 #120665 的 transition 4 条（#120106/#120281/#120282/#120285），每条出现 1 次；该 4 条全部被在用策略的 TransitionList 收录。#121189 的树不进任何 transition。",
+    "策略归属：#119946 的 slot 2、#119947 的 slot 2 共享 #120106；#119951 的 slot 5/6/9 用 #120281/#120282/#120285。于是 3 个策略 / 5 个 (strategy,slot) 展开，4 条不同 transition；三者 FirstGenerator 可达性均可到这些边（节点闭包分别 3/3/5；不是只靠条件可达）。",
+    "策略身份/入口（EXPR）：119946=`Strategie_IA_Attaque_2KW`，119947=`Strategie_IA_defensecote_2KW`，119951=`Strategie_IA_mode_conquete2`。119946/119947 在 TIASkirmishList #119925.IAStrategyListForSoloCampaign[20]/[21]；119951 在 IAStrategyConfiguration key 0→key 4→[0]（1 条）。三者仅此一次被选择配置引用。",
+    "EXPR 名（本轮自写 ReferenceTree 解析 15,874 条唯一路径）：#120665=`$/GFX/Everything/Condition_cmd_left`；父 #120533=`$/GFX/Everything/Condition_money_and_zone_left_capture_and_cmd_in_deck`；#120664=`Condition_money_and_zone_left_capture`；#120894=`Condition_money_production_capture`；#120662=`Condition_zone_left`；#120494=`Condition_loop_capture`；#121189=`Condition_loop_capture_2KW`；#120635=`timer_boucle_capture`；#121188=`timer_120`；#120530=`condition_observation_to_capture`；#120634=`observation_tempo`。",
+    "含 #120665 的 transition EXPR 名：120106=`Transition_Phase_1_Vers_Phase_2_Attaque_2KW_Terrestre`；120281=`Transition_attaque_to_capture`；120282=`Transition_defense_to_capture`；120285=`Transition_loop_capture`。生成器 EXPR：120492=`Phase_1_attaque_2KW_terrestre` → 120495=`Phase_2_attaque_2KW_terrestre`；119951 的 120528=`Phase_attaque_conquete2`、120532=`Phase_defense_conquete2` → 120526=`Phase_capture_conquete2`（120285 自环）。",
+    "schema_reference.json：629,317 B、365 个顶层键，无 TSequenceCondition_CmdInDeck 键（全文 grep 0 命中）。原因：core/schema_reference.py:526–536 的 collect() 只遍历 props_by_class（有属性声明的类）；375−365=10 个 0 属性类均不在其中（见 schema_clarification 名单），不是漏抓/类不存在。",
+    "RTTI（archive/shelved/reverse_engineering/re_rtti.txt）：L12053 `TSequenceCondition_CmdInDeck@IAStrat@IA@Eugen`；L12054 基类 `TSequenceConditionDescriptor`；L12118–12121 `refptr<TSequenceConditionDescriptor>` 属性 traits；L12140–12154 有 `TSequenceConditionInstance`、`_And/_Not/_Or/_Wait`，没有 `_CmdInDeck`（Compare/Phase 也没有）。",
+    "EXE（data/orig/WarGame3.exe.orig，30,103,040 B，SHA-256 FE70E785B8961A4F579F49111D3F319863ACE0170395471C984591B50482ECDE）：`TSequenceCondition_CmdInDeck` 只在 0x15f482c 的类名注册串与 0x1b6e58c 的 RTTI 名出现；类名注册点 0x1047683 是唯一直接 xref（re_xrefs.pkl），附近没有本类属性名（下一个类 TSequenceCondition_Compare 的 Value1… 紧跟）；`Condition_cmd_left` 不在 EXE 字面串里（EXPR 名在 NDF 的 TRAN/EXPR 树）。",
+    "无单位链：T-34_85M #19914 的 ObjectReference BFS = 295 对象 / 107 类，0 个 TSequenceCondition_* / 0 个 TIAGeneralStrategy*；data/editor/project.json 88,661 字符中 CmdInDeck/TSequenceCondition/GeneralStrategy 均 0 次。",
+    "条件家族：7 个具体类共 195 对象（Compare 103、Phase 38、And 34、Wait 16、Not 2、Or 1、CmdInDeck 1）；本类 1/195 = 0.51%。",
+    "人工核对：对象 #120533 的 EXPR 名把 'cmd_in_deck' 拼在其孩子名称之后（...money_and_zone_left_capture_and_cmd_in_deck），而 #120665 单独导出为 Condition_cmd_left；#120662 的导出名 Condition_zone_left 说明这里的 left 是『剩余』而非『左翼』。这是本档语义推断的主要静态依据（仍是命名，不是执行证据）。"
+  ],
+  "sources": [
+    "docs/modules/DEEP_PLAN.md §2（L27–L52 深度档案格式与验收）；§3（L54–L63 子 Agent 规则）",
+    "docs/modules/DEEP_ERRATA.md E-001/E-004（0x09+0xAAAAAAAA 是 IMPR；本类无 import/TRAN 字段，不涉及旧 TRAN 名）",
+    "docs/modules/DEEP_QA.md（必填 14 键；key_fields 覆盖声明属性；tests 全 not_run）",
+    "data/reports/schema_reference.json（365 键，无本类；全文 0 命中）与 core/schema_reference.py:526–536（collect() 只遍历有属性类）",
+    "data/schema/unit_schema/class_schema_all.json:10306–10310（objects 1 / property_count 0 / properties {}）；data/reports/schema_classes.json:282（375 类名单）",
+    "docs/UNIT_SCHEMA.md（只列有属性类，故无本类行；:332/:350/:354/:383/:489/:613 是 6 个有属性的条件类）",
+    "docs/NDF_DATA_GRAMMAR.md §1.2–1.3（L39–69：对象/值类型、严格 schema、无继承、弱类型引用）；docs/UNIT_AUTHORING_GUIDE.md §1.3–1.4（L75–91）",
+    "docs/modules/05-identity-logic.md:181–196（单位级 TIAStratModuleDescriptor；与本类 0 引用，不是同一层 AI）",
+    "data/modules/deep/TIAGeneralStrategyTransition.json / .md（batch14：260 transition、策略表、FirstGenerator 可达性、CmdInDeck 4 次）",
+    "data/modules/deep/TSequenceCondition_Compare.json（batch15：103 个 Compare、120894/120662 的签名与共享）；TSequenceCondition_And.json（batch17：#120533/#120494 树与 4 条入边）；TSequenceCondition_Wait.json（batch20：#120635/#121188）；TSequenceCondition_Not.json（batch26：EXPR/Instance 说明）；TSequenceCondition_Phase.json",
+    "archive/shelved/reverse_engineering/re_rtti.txt:12053–12057,12118–12154（类名/基类/Instance 名单）",
+    "archive/shelved/reverse_engineering/re_xrefs.pkl（查询 0x19f542c → 0x1047683 push 类名，唯一 xref）",
+    "Steel Division: Normandy 44 官方 Modding Manual（同引擎 AI 节，搜索索引原文：`The AI navigates from one TSequenceGeneratorDescriptor to another depending on TIAGeneralStrategyTransition.`；URL https://eugensystems.com/wp-content/uploads/2017/05/Modding_Manual_SteelDivisionNormandy44.pdf，2026-12-22 直接抓取 404，仅见搜索索引；用于 AI 状态机框架旁证，不解释 CmdInDeck）",
+    "Steam 社区指南 `[2024 Meta and Beyond] An Updated Guide to Unspec Deckbuilding`（https://steamcommunity.com/sharedfiles/filedetails/?id=2984093849；镜像 https://steamsolo.com/guide/2024-meta-and-beyond-an-updated-guide-to-unspec-deckbuilding-wargame-red-dragon/；SECTION 3 Logistics：`Command units (commonly referred to as CVs)` 在牌组中，占点/增援/指挥点语境；用于 Cmd=指挥单位（CV）的外部旁证）",
+    "Web 搜索：`\"TSequenceCondition_CmdInDeck\"`、`\"CmdInDeck\" Wargame Red Dragon`、`\"TSequenceCondition_Compare\"`、`\"TIAGeneralStrategyTransition\"`、`\"TSequenceConditionValues\"`、`\"TIAStratEngine_Strategic\"` → 0 条直接命中；社区没有本类字段或条件语义文档。"
+  ],
+  "tests": [
+    {
+      "id": "CMD-T1-deck-presence",
+      "status": "not_run",
+      "what": "牌组是否含指挥单位（CV）对触发的影响。基线用 119946 `Strategie_IA_Attaque_2KW`（FirstGenerator 120103；120104 Phase(2)→120492；TransitionList[2] #120106 条件 #120494，Expected 到 120495）与 119951 `Strategie_IA_mode_conquete2`（slot5/6/9）。用相同地图/难度/种子、AI 使用可选的策略（或克隆后挂到 solo campaign 槽）；准备两张除 CV 外尽量相同、合法且同总价的 AI 牌组：A=含 ≥1 张 CMD/CV（如 CMD M60A1 / Command Squad）；B=把所有 CV 换成同价非 CV。记录每次 #120106 是否从 120492 切到 120495，以及 #120281/#120282/#120285 是否触发（含自环时间略）。判读：A 能触发、B 不能 → 条件读牌组 CV 存在；B 也能触发 → 可能恒真/被忽略/看的是 command points 等；A/B 都不触发 → 先做 CMD-T3 去掉 CmdInDeck 验证其它门（money/zone/Wait）是否卡住。",
+      "result": "not_run（未启动游戏；按 DEEP_PLAN §2 留 lead 统一测试通道）。"
+    },
+    {
+      "id": "CMD-T2-remaining-vs-startup",
+      "status": "not_run",
+      "what": "『还剩』vs『开局曾含』。用含 ≥2 张 CV 的牌组，AI 跑 119951（或 119946 的克隆）：记录每个 CV 被部署的时刻和 #120281/#120282/#120285（或 #120106）的触发时刻。分组：(A) 尽量不让 AI 部署 CV（牌组中还剩）；(B) 等 AI 把全部 CV 部署后继续观察；(C) 部署完后再让 CV 被击杀。判读：A 触发、B 起停止 → 谓词看『仍可部署/未用的 CV 余量』（支持 cmd_left 的 remaining 读法）；B/C 仍照常触发 → 更像『本局牌组曾含 CV』或完全无关；若 A 也不触发，先查 money/zone/Wait 是否满足（CMD-T3 的 B 变体）。",
+      "result": "not_run（未启动游戏）。"
+    },
+    {
+      "id": "CMD-T3-remove-gate",
+      "status": "not_run",
+      "what": "去掉 CmdInDeck 后是否在无 CV 牌组也能触发（证明它是唯一差别/是否必要）。克隆 119951 为基线 A。B：克隆 #120533 两次并把三处条件根（#120281/#120282 的 Condition、#120494 的 Condition2）改指克隆的 #120664（或把 #120494′.Condition2 改指克隆 #120664 并保留 Wait30 #120635）——即把 CmdInDeck 从树里拿掉。C：把 #120533′.Condition2 改指一个新 TSequenceCondition_Not（Condition→#120665 克隆），即 CmdInDeck 取反。在 (i) 无 CV 牌组、(ii) 有 CV 牌组各跑并记录。判读：B 在无 CV 时也按预期触发 → 被去掉的 CmdInDeck 是差别所在；C 在无 CV 时触发、有 CV 时不触发 → Not 包裹有效且验证『布尔取反』；若 B 仍不触发 → 其它门（#120664/Wait）未满足或结构改坏，先用已知真/假的叶替换排查。",
+      "result": "not_run（未启动游戏）。"
+    },
+    {
+      "id": "CMD-T4-root-and-not",
+      "status": "not_run",
+      "what": "叶能否单独作根 / 作 Not 孩子。克隆 120285（119951，120526→120526 自环）为 A 原样（root #120494=Wait30 AND #120533）。B：克隆 #120494′ 把 Condition 直接改指 #120665（去掉 Wait30 与 money/zone 门，transition.Condition=#120665）——看 CmdInDeck 能否作为 root 单独求值。C：克隆 #120533′ 把 Condition2 改指 Not#克隆（Condition→#120665），看反向是否成立。在无 CV 与有 CV 牌组各跑。判读：B 能加载并只在『CmdInDeck 为真』的牌组触发 → 叶可根用；B 加载失败/永不触发 → 只允许作 And 子节点或有前置要求；C 在无 CV 时触发、有 CV 时不触发 → Not 可接本类；若 Not 行为不反 → 先做 CMD-T1 确认原条件的真值。",
+      "result": "not_run（未启动游戏）。"
+    },
+    {
+      "id": "CMD-T5-clone-no-expr",
+      "status": "not_run",
+      "what": "克隆/新对象的可用性。只读分析原版 #120665 有 EXPR 名 Condition_cmd_left；克隆 #120665 得 #clone（0 属性、top=True），把 119951 克隆的 #120533′.Condition2 改指 clone。检查加载是否成功、clone 是否自动有 EXPR（预期无）、是否仍按牌组 CV 状态求值。再做一个把 clone 接到一条原来不含 CmdInDeck 的 transition（如 119946 的 #120107）的变体。判读：clone 能被引用且行为一致 → 0 属性克隆对象可独立使用（无需 EXPR 名）；加载失败/恒假 → 新 clone 可能需要 TOPO/EXPR 登记或同型对象必须原版。",
+      "result": "not_run（未启动游戏）。"
+    },
+    {
+      "id": "CMD-T6-command-type-and-points",
+      "status": "not_run",
+      "what": "『指挥单位』的种类/口径。用三类牌组：只有 infantry Command Squad（CMD squad）、只有 vehicle CV（如 CMD M60A1 / Leopard 1 Cmd）、只有 helicopter CV（若合法）；分别先归一化其它门（按 CMD-T3 的 B 去掉 CmdInDeck 做对照，或在 CMD-T1 找到有/无差异的基线后）。另找一种『command points 高但没有 CV 牌』/『有 CV 但 command points 低』的情形，看 #120665 跟随哪一种。判读：所有 CV 类型都使条件真 → 只管『有指挥单位』；只有某类 CV 生效 → 有隐藏类型口径（0 字段无参，属于运行期判定）；跟随 command points → Cmd 不是 CV，而是指挥点资源，需要改读法。记录不用改 NDF 的基准与事件日志。",
+      "result": "not_run（未启动游戏）。"
+    }
+  ],
+  "open_questions": [
+    "【语义核心】#120665 的精确谓词：『AI 当前牌组里至少还有 1 个可用指挥单位』？『只要牌组包含过指挥单位（静态）』？『未部署 CV 的剩余可用量 >0』？还是『有 command points/其它量』？类名 CmdInDeck、EXPR Condition_cmd_left、父名 ...cmd_in_deck 强烈指向 CV 余量，但无字段/文档/代码，未实测。",
+    "『Cmd』指什么：任意 Command 类别单位（infantry Command Squad、jeep/tank/APC Cmd CV，甚至 heli CV）？还是只算某种特定标记（IsCommandementUnit 等）？0 属性意味着无法指定单位；需要 CMD-T6 证实。",
+    "『left』是 remaining（牌组中未部署的剩余量）还是字面 command points？父名里的 cmd_in_deck 消除了『左翼』的读法，但 remaining 与『曾经包含』仍未分；CMD-T2。",
+    "求值时机/动态性：是否每 tick 重算、只在条件树构建时缓存、还是仅开局快照？当最后一个 CV 被部署或死亡后，CmdInDeck 是否会翻转？未测。",
+    "同一个 CV 卡有 availability 多份时，『还有 Cmd』是看卡牌还在（bool）还是剩余可用份数（count>0）？0 字段无法表达数量；可能是硬编码 ≥1。未证。",
+    "为什么只在 3 个策略出现：119946 `Strategie_IA_Attaque_2KW`、119947 `Strategie_IA_defensecote_2KW`、119951 `Strategie_IA_mode_conquete2`。『2KW』是否 Second Korean War？`mode_conquete2` 的 '2' 是什么版本/地图组？这三个策略是 campaign/skirmish 中的哪些关卡/难度？`IAStrategyConfiguration` 外层 key 0、内层 key 4 的枚举名未解；119951 的 StrategyName hash 58918822541199 本地化未找到（前档）。",
+    "为何 119946 与 119947 共享同一个 StrategyName hash 788632811471（前档表记 AI Attack），但 EXPR 名一个是 Attaque_2KW、一个是 defensecote_2KW？是否本地化/排序遗留？本档只记录，不改。",
+    "#120533 的 4 条入边里 #121189 (`Condition_loop_capture_2KW`, 0 入边) 是未接线的 2KW 变体还是遗留？若把它接到某个策略是否会成第 5 条活路径？未测。",
+    "RTTI 只有 TSequenceConditionInstance_And/_Not/_Or/_Wait，没有 CmdInDeck（Compare/Phase 也没有）；CmdInDeck 是否由基类内联求值、专用函数、还是运行时字段？没有定位到任何读它的代码路径（EXE 直接 xref 只有类名注册 0x1047683）。",
+    "能否把 #120665 换到其它槽（transition.Condition 直根、Or.Condition1/2、Not.Condition、And.Condition1）？类型是 refptr<TSequenceConditionDescriptor>，但原版只出现 And.Condition2；未测（CMD-T4）。",
+    "能否给本类新增对象/克隆后使用？新 clone 没有 EXPR 路径，是否仍被加载/参与求值？top/TOPO 是否需要？CMD-T5。",
+    "若去掉 CmdInDeck 门，是否会打破 2KW/ conquest2 的预期行为（AI 在没有 CV 的牌组会更早/更常切到 capture/phase2）？这是设计意图还是保守门？只有运行时 A/B 对照可知。",
+    "本档没有遇到 IMPR/TRAN 字段，不涉及 E-001；若后续在父类 `TSequenceConditionDescriptor` 或 IAStrat 其它对象上看到 0x09/0xAAAAAAAA，须按 DEEP_ERRATA 重解，不得引用 n.trans 名。"
+  ],
+  "dossier_author": "deep-seq-cmdindeck",
+  "updated": "2026-12-22",
+  "method": "只读：core/ndf.py 载入 data/ndf/everything.ndfbin（SHA-256 6B829A65…C2C8）；自写 %TEMP%\\seqcmd\\an1.py 等脚本：全量 OREF 递归（List/MapList/Map key+value）统计 #120665 入/出边；7 个 TSequenceCondition_* 类全表；260 条 transition 的条件树递归、4 条含 #120665 树与 3 个策略/槽展开；FirstGenerator→transition 节点可达性；EXPR/IMPR ReferenceTree（三 u32 节点 token,slot,childCount，子偏移相对 node+12；EXPR slot=oid，IMPR slot=import index）解析出 15,874 / 328 条唯一路径；T-34_85M #19914 OREF BFS；schema_reference/class_schema_all/schema_classes、re_rtti、EXE 字符串与 re_xrefs.pkl 查询；web_search / web_fetch 查社区（TSequenceCondition_CmdInDeck 0 直接命中；仅取同引擎 AI 框架与 CV=指挥单位两条旁证）。未启动游戏；tests 均为 not_run。"
+}

@@ -1,0 +1,131 @@
+{
+  "class": "TAreaEffect",
+  "title_zh": "区域效果（战略层区域材质）",
+  "status": "needs_user",
+  "confidence": "推测",
+  "summary": "战略层（动态战役/战略地图）的区域覆盖材质叶子：唯一声明属性 MeshMaterial 是 TRAN 名称引用，没有半径、持续、伤害或压制。everything.ndfbin 的 26 个实例全部只有这 1 列、26 个值互不相同，被 5 个战略层对象以 27 条入边引用（仅 #113868 是 0 入边孤立项）；同 schema 的类还遍布 scenario/mapia.ndfbin（271 个文件各 1 个，DistrictZoneManagerProxy）和 ui/components.ndfbin（9 个），全 VFS 共 306 个实例 / 273 个 NDF 文件。",
+  "what_it_does": "TAreaEffect 不是战斗层的范围伤害（AoE）描述符，而是战略地图/动态战役里“区域覆盖效果”的渲染材质配置：它只装一个 MeshMaterial（TransTableReference，指向 TRAN 名称表），用来指定某片区域或某次战略行动的区域叠层要用的材质/图案。证据：everything.ndfbin 里 26 个实例的 27 条入边全部来自战略层对象——TStrategicActionConstantsDescriptor #23 的 11 行动 × 2 阵营 *_Effect_Otan/Pacte 字段（22 条），以及 4 个 ZoneManagerDescriptor 的 AreaDefaultEffect / AreaBlockedZoneEffect（5 条）；没有任何 TUnite*/TTurret*/TAmmunition/模块对象引用它。数据中 11 个 Material_DynamicCampaign_Area_Effect__<行动> 材质名逐一对应 11 种战略行动（reco_aerienne、frappe_aerienne、frappe_naval、biohazard、nucleaire、raid_commando、raid_loups、def_aerienne、def_commando、vehicule_camo、raid_mouilleurs），而 shaders.ndfbin 里恰好有带阵营前缀的同名 TMeshMaterial（Material_DynamicCampaign_Area_Effect__Otan__<行动> / __Pacte__<行动>）。同类还用于另外两处：271 个 scenario/mapia.ndfbin（含 scenarioalternative1）各带 1 个 TAreaEffect，MeshMaterial=DistrictZoneManagerProxy，被 TWorldDistrictModernWarfare.DefaultEffect 引用（每张现代战争地图的默认区域效果）；ui/components.ndfbin 的 9 个用于 TUIStrategicZoneColorDescription.AreaEffect（战略区配色）。引擎侧有 VTAreaEffect@Eugen 的 RTTI，以及 WarGame3.exe 里的 _gfx.TAreaEffect Lua 绑定（紧邻 _gfx.TAreaManagerClient / _gfx.TAreaManagerProxy），指向区域效果管理器。",
+  "how_to_use": "常规 /unit 对象页到不了它：单位链没有任何引用，直接拥有者全是战略层对象。要改走表编辑器：打开 everything.ndfbin → TStrategicActionConstantsDescriptor #23 的 *_Effect_Otan/Pacte 字段，或 ZoneManagerDescriptor 的 AreaDefaultEffect / AreaBlockedZoneEffect 字段 → TAreaEffect → MeshMaterial；scenario 的 1 个实例在各自 scenario/mapia.ndfbin 的 TWorldDistrictModernWarfare.DefaultEffect 上；UI 的 9 个在 ui/components.ndfbin 的 TUIStrategicZoneColorDescription.AreaEffect 上。改法：先确定要影响的区域/行动拥有者；只影响一个且该 TAreaEffect 有多个引用时先 clone 这个叶子（没有子对象，clone 就是复制 1 个标量），再把拥有者字段的 ObjectReference 指到克隆；只有 1 条入边的实例（everything 的 #24–#45、#18581、#115090，以及每个 scenario 的实例、UI 的 9 个）可以直接改。MeshMaterial 写入的是当前 NDF 文件自己的 TRAN 下标，不是对象 id、不是字符串；可用名字必须已存在于该文件的 TRAN 表（如 everything 的 7=CameraPrincipale、14=Material_DynamicCampaign_Area_Effect__reco_aerienne、56=Everything、57=FX_Fumigene、227=WorldImpact_ClusterBomb_FarGround、295=GlobalFreeTypeGenerator；scenario 的 DistrictZoneManagerProxy 下标也是文件内局部编号，改前先 n.trans.index 查）。别原地改共享的 #18580（3 个 ZoneManager 共用）。22 个 *_Effect_* 字段的材质按声明顺序机械填充，和字段名的行动语义对不上（见 pitfalls 与 MD §5），按名字改之前先查当前映射。改完只能回到对应战略层界面/动态战役验证。",
+  "key_fields": [
+    {
+      "name": "MeshMaterial",
+      "type": "TransTableReference（4 字节 TRAN 下标；不是 ObjectReference）",
+      "meaning": "唯一声明属性（prop_id 98，class_idx 11）。指向该区域效果要用的“网格材质/渲染材质”名。schema_reference 直译为“网格材质”。26/26 填满且 26 个值互不重复。取值分两类：11 个 Material_DynamicCampaign_Area_Effect__<行动>（与 shaders.ndfbin 的 TMeshMaterial 家族 Material_DynamicCampaign_Area_Effect__{Otan,Pacte}__<行动> 同名但无阵营前缀）；15 个通用 token（CameraPrincipale、GFX、Visibility、AllRanges、Zoom1234、ZoomSelection、Material_FeedbackSelection_Highlight、Otan、Pacte、Variability、Fx、Everything、FX_Fumigene、WorldImpact_ClusterBomb_FarGround、GlobalFreeTypeGenerator）。这些通用 token 未能在任何 TMeshMaterial.MaterialType/MaterialName 中命中，解析机制未知。 everything 口径 26/26 填满；全 VFS 306 个 TAreaEffect 全部恰有 1 个 MeshMaterial（306/306，无空对象）。 306 个值里最众的是 scenario 的 DistrictZoneManagerProxy（271 个）。",
+      "typical": "everything 的 26 个值全不同，TRAN 下标为 7–28 连续 22 个 + 56/57/227/295。样本：CameraPrincipale(TRAN[7] #24)、GFX([8] #25)、Visibility([9] #26)、AllRanges([10] #27)、Zoom1234([11] #28)、ZoomSelection([12] #29)、Material_FeedbackSelection_Highlight([13] #30)、Material_DynamicCampaign_Area_Effect__reco_aerienne([14] #31) … Material_DynamicCampaign_Area_Effect__raid_mouilleurs([25] #42)、Otan([15] #32)、Pacte([26] #43)、Variability([27] #44)、Fx([28] #45)、Everything([56] #18580)、FX_Fumigene([57] #18581)、WorldImpact_ClusterBomb_FarGround([227] #113868)、GlobalFreeTypeGenerator([295] #115090)。11 个行动材质 = reco_aerienne / frappe_aerienne / frappe_naval / biohazard / nucleaire / raid_commando / raid_loups / def_aerienne / def_commando / vehicule_camo / raid_mouilleurs。其它文件：scenario 的 271 个全是 DistrictZoneManagerProxy；components 的 9 个是 DisplayIconsInLabels(7) / IconType(2)。",
+      "edit_tip": "写回的是 TRAN 下标：先 n.trans.index(名字)，再写这个整数；原生编辑器若以字符串显示 TransTableReference，也只会改到该 NDF 文件自己的 TRAN 行。TRAN 编号是文件内局部的：ui/components.ndfbin 的 DisplayIconsInLabels 是 [146]、IconType 是 [147]，不能照抄 everything 的下标。已有名字可直接用；新名字必须先加 TRAN 行。入边核对：#24–#45、#18581、#115090 各 1 条；#18580 入度 3（TCommandementZoneManagerDescriptor、TDeploiementZoneManagerDescriptor、TScriptZoneManagerDescriptor 的 AreaDefaultEffect），只改一处要先 clone。只影响渲染，不改行动时长/凝聚力惩罚（在 TStrategicActionConstantsDescriptor 的其他字段），也不改任何武器伤害。 scenario/mapia.ndfbin 里也有相同的 1 字段类（1 个实例，DistrictZoneManagerProxy），其余 271 个文件各自一个 —— 但它们属于各场景自己的 NDF（各自的 TRAN 表与对象 id），不要在 everything 里找不到就去跨文件改；要改某张地图的默认区域效果就在该 scenario 的 mapia.ndfbin 里改。"
+    }
+  ],
+  "relations": {
+    "references": [
+      "无 ObjectReference 出边：全 VFS 306 个 TAreaEffect 全都只有 MeshMaterial 一个 TransTableReference，对象图里是叶子。",
+      "26 个 TRAN 名在 everything.ndfbin 中只被 TAreaEffect.MeshMaterial 使用（其它类对这些 TRAN 行的引用 = 0）。另有隐性线索：shaders.ndfbin 的 27 个 TMeshMaterial 以 Material_DynamicCampaign_Area_Effect__{Otan,Pacte}__<行动> 命名，与 11 个行动材质同族但不是同一字符串；无 ObjectReference 连接。"
+    ],
+    "referenced_by": [
+      "TStrategicActionConstantsDescriptor #23：22 个字段 = 11 行动 × Otan/Pacte（ReconnaissanceAerienne_Effect_*, BombardementAerien_Effect_*, BombardementNaval_Effect_*, ArmeChimique_Effect_*, NucleaireTactique_Effect_*, RaidDeCommando_Effect_*, Loups_Effect_*, CouvertureAerienne_Effect_*, TroupesDeSecurite_Effect_*, Camouflage_Effect_*, MouilleursDeMine_Effect_*）。*_Otan 顺序指 #24–#34，*_Pacte 顺序指 #35–#45（每字段各 1 条入边）。",
+      "TCommandementZoneManagerDescriptor #18574：AreaDefaultEffect → #18580（Everything）、AreaBlockedZoneEffect → #18581（FX_Fumigene）。",
+      "TDeploiementZoneManagerDescriptor #18575：AreaDefaultEffect → #18580（Everything）。",
+      "TScriptZoneManagerDescriptor #115036：AreaDefaultEffect → #18580（Everything）。",
+      "TStrategicMapZoneManagerDescriptor_MW #115089：AreaDefaultEffect → #115090（GlobalFreeTypeGenerator）。",
+      "合计 27 条入边 / 5 个直接拥有者 / 25 个目标有入边；#18580 入度 3，其余有入边实例入度 1；#113868 入度 0（孤立，top=True）。",
+      "跨文件（不计入 26）：pc/ndf/patchable/ui/components.ndfbin 有 9 个同名 TAreaEffect #2492–#2500，由 TUIStrategicZoneColorDescription.AreaEffect 引用（7×TRAN[146] DisplayIconsInLabels、2×TRAN[147] IconType）；上游是 TUIStrategicZoneColorResources #2442 → TUIWargameStrategicResources #2434.ZoneColorResources。",
+      "跨文件（不计入 everything 26）：271 个 scenario/mapia.ndfbin（265 个 scenario + 6 个 scenarioalternative1 等）各 1 个 TAreaEffect，MeshMaterial=DistrictZoneManagerProxy，被 TWorldDistrictModernWarfare.DefaultEffect 引用（每个文件 1 条入边）；全 VFS 合计 306 个 TAreaEffect，入边 27(主库) + 9(UI) + 271(scenario) = 307 条；各文件的 TRAN 编号互相独立。"
+    ],
+    "in_t34": "不在 T-34-85M 或任何单位链上。26 个实例的 27 条入边全部来自上述 5 个战略层对象；没有一个 TUniteAuSolDescriptor / TTypeUnitModuleDescriptor / TTurret* / TAmmunition / 模块描述符引用它。Unit_T34_85M #19914 的对象图不可达。 另：scenario 的实例挂在 TWorldDistrictModernWarfare.DefaultEffect 上，UI 的实例挂在 TUIStrategicZoneColorDescription.AreaEffect 上，也都与单位链无关。"
+  },
+  "pitfalls": [
+    "名字会骗人：TAreaEffect 不是武器/技能的范围伤害（AoE）。它只有 1 个 MeshMaterial，没有半径、持续、伤害或压制。真正的溅射数值在 TAmmunition（RadiusSplashPhysicalDamages / RadiusSplashSuppressDamages / PhysicalDamages / SuppressDamages），烟雾范围/时长在 TSmokeModuleDescriptor.Radius / TimeToLive；别为了改炮击半径来动本类。",
+    "MeshMaterial 是 TransTableReference（4 字节 TRAN 下标），不是 ObjectReference：既不能把对象 id 填进去，也不能用字符串直接写；TRAN 编号每个 NDF 文件各自独立（everything 的 [14] 与 components 的 [146] 不是一回事）。已有名字才能引用；要新名字得先加 TRAN 行。",
+    "26 个 MeshMaterial 值互不相同，每个 TRAN 行在 everything 里只被本类用；真正被共享的是对象实例——只有 #18580 被 3 个 ZoneManager 共用（TCommandementZoneManagerDescriptor.AreaDefaultEffect、TDeploiementZoneManagerDescriptor.AreaDefaultEffect、TScriptZoneManagerDescriptor.AreaDefaultEffect）。原地改 #18580 会同时影响三处；只改一处要先 clone。",
+    "22 个 *_Effect_* 字段按声明顺序机械填充，和字段名的行动语义对不上：#24–#45 的顺序 = TRAN[7]–[28] 的顺序 = 字段声明顺序。例：ReconnaissanceAerienne_Effect_Otan 现在是 CameraPrincipale；真正名叫 reco_aerienne 的材质在 CouvertureAerienne_Effect_Otan；Camouflage_Effect_Otan 才是 frappe_aerienne，MouilleursDeMine_Effect_Otan 是 frappe_naval。按字段名猜材质会错，改前看 MD §5 的全表。这是数据 bug 还是引擎按位置取，未实测。",
+    "26 个值里只有 11 个是 Material_DynamicCampaign_Area_Effect__<行动>；其余 15 个是通用 token（CameraPrincipale / GFX / Visibility / AllRanges / Zoom1234 / ZoomSelection / Material_FeedbackSelection_Highlight / Otan / Pacte / Variability / Fx / Everything / FX_Fumigene / WorldImpact_ClusterBomb_FarGround / GlobalFreeTypeGenerator）。shaders.ndfbin 的真实 TMeshMaterial.MaterialType 是带阵营前缀的 Material_DynamicCampaign_Area_Effect__{Otan,Pacte}__<行动>（27 个），这 26 个值一个都不等于它们；不要把两套字符串当成同一命名空间。",
+    "#113868（TRAN[227] WorldImpact_ClusterBomb_FarGround）是 top=True 但 0 入边的孤立项，全库没有任何对象或字符串引用它。不要把它当集束炸弹的伤害/特效配置；可能是遗留对象，实测前别依赖。",
+    "TAreaEffect 没有 ClassNameForDebug / _ShortDatabaseName；26/26 都只有 MeshMaterial 一个属性，因此对象图/编辑器里只能看到 类名+id（#24…#115090），很难按名字定位。要找它只能从拥有者字段反查（*_Effect_*、Area*Effect）。",
+    "有两个拥有者是 0 入边的 top 单例：TStrategicActionConstantsDescriptor #23 与 TStrategicMapZoneManagerDescriptor_MW #115089。从单位/模块的对象图走不到它们（引擎可能按类取单例）；改这些字段不能靠 /unit 的页面导航。",
+    "另一个 NDF 文件 ui/components.ndfbin 里还有 9 个同名 TAreaEffect（#2492–#2500，7×DisplayIconsInLabels + 2×IconType，被 TUIStrategicZoneColorDescription.AreaEffect 引用）。它们不属于 everything 的 26 个实例；统计或批量修改时不要混入。",
+    "编辑前先确认目标有唯一入边：#24–#45、#18581、#115090 各 1 条；#18580 是 3 条。若只是 A/B 试验，先 clone TAreaEffect 再改拥有者引用（没有子对象，克隆最轻）；总比改原对象安全。",
+    "跨文件还有 271 个 scenario/mapia.ndfbin 的 TAreaEffect（各 1 个，DistrictZoneManagerProxy，归 TWorldDistrictModernWarfare.DefaultEffect）。因此不能把“26 个实例”当全游戏总数（全 VFS 306 个 / 273 个 NDF 文件）：26 是 schema_reference（everything.ndfbin）的统计口径。每个文件有独立的 TRAN 表和对象 id 空间；改单张地图的默认区域效果去对应 scenario mapia，不要拿 everything 的下标套。",
+    "TRAN 是通用名字池，跨类型复用，别因取值看起来不像材质就否定字段：例如 ScriptZoneManagerProxy 被拿来当 TUICursorDefinition.HardwareMouseCursorAnimation，CommandZoneManagerProxy 被拿来当 TGfxDescriptorPath.VisibilityRange，CampagneDynamiqueZoneManagerProxy 被拿来当经验等级贴图名。所以 MeshMaterial=DistrictZoneManagerProxy / DisplayIconsInLabels / GlobalFreeTypeGenerator 同样可能是某个引擎约定 lookup 的名称；具体解析仍未知。",
+    "TWorldDistrictModernWarfare 同时有 AreaManagerProxy（scenario 里是 TRAN Shader）与 DefaultEffect（TAreaEffect）；TStrategicMapZoneManagerDescriptor_MW 也有 AreaManagerProxy 与 AreaDefaultEffect。别把“Proxy 名”填进 MeshMaterial，也别把“材质名”填进 AreaManagerProxy；两者类型都是 TransTableReference，编辑器不会替你区分语义。"
+  ],
+  "evidence": [
+    "schema_reference.json → TAreaEffect：objects=26；props 只有 [{prop: MeshMaterial, type: TransTableReference, used: 26, total: 26, fill: 1.0, samples: [TRAN CameraPrincipale, TRAN GFX, TRAN Visibility], unknown_tokens: []}]。类表声明属性也只有这 1 个（prop_id 98，class_idx 11，26 个对象）。",
+    "直接解析 data/ndf/everything.ndfbin（core/ndf.py）：26 个 TAreaEffect 实例 = #24–#45（22 个）+ #18580 + #18581 + #113868 + #115090；每个都恰有 1 个 MeshMaterial（26/26 填充），没有 _ShortDatabaseName / ClassNameForDebug，没有任何 ObjectReference 出边，没有空对象。",
+    "top 标记：24/26 为 top，仅 #18581 与 #115090 非 top。",
+    "26 个 TRAN 下标互不相同：7–28（22 个）连续 + 56、57、227、295。全库 TRAN 使用扫描：这 26 个 TRAN 行只被 TAreaEffect.MeshMaterial 引用（别的类 = 0）。",
+    "入边扫描（在全部对象属性上递归 List / MapList / Map，含 ObjectReference）：27 条边 / 25 个目标有入边 / 5 个直接拥有者。 #23 TStrategicActionConstantsDescriptor 22 条（11 *_Effect_Otan → #24–#34、11 *_Effect_Pacte → #35–#45）；#18574 TCommandementZoneManagerDescriptor 2 条（AreaDefaultEffect→#18580、AreaBlockedZoneEffect→#18581）；#18575 TDeploiementZoneManagerDescriptor 1 条（AreaDefaultEffect→#18580）；#115036 TScriptZoneManagerDescriptor 1 条（AreaDefaultEffect→#18580）；#115089 TStrategicMapZoneManagerDescriptor_MW 1 条（AreaDefaultEffect→#115090）。入度：#18580=3；其余 24 个有入边实例=1；#113868=0。 全 VFS 另有 280 条入边：271 条 TWorldDistrictModernWarfare.DefaultEffect（scenario）+ 9 条 TUIStrategicZoneColorDescription.AreaEffect（ui/components.ndfbin）；因此全 VFS 合计 307 条入边 / 306 个目标（每个至少 1 条；唯一 0 入边仍是 #113868）。",
+    "上游：TStrategicActionConstantsDescriptor #23（0 入边，top 单例）；TStrategicMapZoneManagerDescriptor_MW #115089（0 入边，top 单例）；#18574 ← TWargameGamePhaseDescriptor #18572.ZoneManagerDescriptor ← TGamePhaseManagerDescriptor #18571.GamePhaseDescriptorList；#18575 ← TDeploiementGamePhaseDescriptor #18573.ZoneManagerDescriptor ← #18571；#115036 ← TWorldInterface #115030.ScriptZoneManagerDescriptor。",
+    "错位证据：22 个字段按声明顺序依次指向 #24→#45，TRAN 值也按 TRAN[7]→TRAN[28] 顺序填。ReconnaissanceAerienne_Effect_Otan→#24→TRAN[7] CameraPrincipale；BombardementAerien_Effect_Otan→#25→[8] GFX；BombardementNaval_Effect_Otan→#26→[9] Visibility；ArmeChimique_Effect_Otan→#27→[10] AllRanges；NucleaireTactique_Effect_Otan→#28→[11] Zoom1234；RaidDeCommando_Effect_Otan→#29→[12] ZoomSelection；Loups_Effect_Otan→#30→[13] Material_FeedbackSelection_Highlight；CouvertureAerienne_Effect_Otan→#31→[14] …reco_aerienne；TroupesDeSecurite_Effect_Otan→#32→[15] Otan；Camouflage_Effect_Otan→#33→[16] …frappe_aerienne；MouilleursDeMine_Effect_Otan→#34→[17] …frappe_naval；ReconnaissanceAerienne_Effect_Pacte→#35→[18] …biohazard；BombardementAerien_Effect_Pacte→#36→[19] …nucleaire；BombardementNaval_Effect_Pacte→#37→[20] …raid_commando；ArmeChimique_Effect_Pacte→#38→[21] …raid_loups；NucleaireTactique_Effect_Pacte→#39→[22] …def_aerienne；RaidDeCommando_Effect_Pacte→#40→[23] …def_commando；Loups_Effect_Pacte→#41→[24] …vehicule_camo；CouvertureAerienne_Effect_Pacte→#42→[25] …raid_mouilleurs；TroupesDeSecurite_Effect_Pacte→#43→[26] Pacte；Camouflage_Effect_Pacte→#44→[27] Variability；MouilleursDeMine_Effect_Pacte→#45→[28] Fx。",
+    "全 VFS 扫描（所有 12093 个 ndfbin，按类名找 TAreaEffect）：273 个文件含 TAreaEffect，共 306 个实例；306/306 只有 1 个属性 MeshMaterial（无例外）。分布：everything.ndfbin 26 个（本档案 26 口径）；ui/components.ndfbin 9 个（#2492–#2500：7×TRAN[146] DisplayIconsInLabels = #2492–#2497、#2500，2×TRAN[147] IconType = #2498、#2499；9 个全由 TUIStrategicZoneColorDescription.AreaEffect 引用，9 个颜色描述 #2471–#2479 挂在 TUIStrategicZoneColorResources #2442 的 ColorByRoad / ZoneInConflit / ZoneInConflitHighlighted / ZoneHighlighted 上，再到 TUIWargameStrategicResources #2434.ZoneColorResources）；其余 271 个 = 265 个 scenario/.../scenario/mapia.ndfbin + 6 个 scenario/.../scenarioalternative1/mapia.ndfbin，各 1 个 TAreaEffect，MeshMaterial 全为 DistrictZoneManagerProxy，全被同文件的 TWorldDistrictModernWarfare.DefaultEffect 引用。全 VFS 值分布：DistrictZoneManagerProxy 271、其余 26 个主库值各 1、DisplayIconsInLabels 7、IconType 2。没有别的文件名含 TAreaEffect。",
+    "并行的另一套字符串（shaders.ndfbin，pc/ndf/nonpatchable/system3d）：27 个 TMeshMaterial 的 MaterialType = Material_DynamicCampaign_Area_Effect__Otan__<action> / __Pacte__<action>（11 行动×2 阵营 + satelite×2 + reco_commando×2 + conflit）；另有 14 个不带阵营的 TRAN 名（含 satelite、reco_commando、conflit，后 3 个不在 everything 的 26 个值里）。everything 的 26 个值没有任何一个等于这些 TMeshMaterial.MaterialType；15 个通用 token 也未在任何 TMeshMaterial.MaterialType / MaterialName 中命中（全库非地图 NDF 扫过）。",
+    "引擎旁证：archive/shelved/reverse_engineering/re_rtti.txt 有 .?AVTAreaEffect@Eugen@@（01EA2690）、TPropertyTraits<refptr<VTAreaEffect>>（01ED0AE0 等）、TPropertyFastAndDumbReadWriteField<PAVTAreaEffect>（01EFA2A8）、TPropertyTraits<refptr<const VTAreaEffect>>（01F7CFA0）；WarGame3.exe 字符串有 _gfx.TAreaEffect（0x159F3EC，同区还有 _gfx.TAreaManagerClient 0x159F3D4、_gfx.TAreaManagerProxy 0x159F400、_gfx.TGfxBuilder 0x159F418）、AreaDefaultEffect（0x15B9450，邻近 TCommandementZoneManagerDescriptor 字段串）、AreaBlockedZoneEffect（0x15B9D58）。",
+    "反证（它不承担战斗数值）：TAmmunition 有 RadiusSplashSuppressDamages（2055/2092 填）、RadiusSplashPhysicalDamages（2052/2092）、PhysicalDamages（1996/2092）、SuppressDamages（1964/2092）；TSmokeModuleDescriptor 有 Radius（12/12）、TimeToLive（12/12）。TAreaEffect 没有任何与之对应的字段。",
+    "未测试：没有启动游戏；tests 全为 not_run。",
+    "TRAN 跨类型复用的旁证（everything.ndfbin）：TRAN[58] CommandZoneManagerProxy 被 6 个 TGfxDescriptorPath.VisibilityRange 等使用；TRAN[291] ScriptZoneManagerProxy 被 TUICursorDefinition.HardwareMouseCursorAnimation 使用；TRAN[307] CampagneDynamiqueZoneManagerProxy / [308] ...ReinforcementArrowManagerProxy / [309] ...MoveOrderManagerProxy 被 TModernWarfareExperienceLevelDescriptor.Texture/TiredTexture 使用。可见 TRAN 名不等于类型约束，MeshMaterial 的查找表/解析规则仍需实测确认。"
+  ],
+  "sources": [
+    "data/reports/schema_reference.json · TAreaEffect 条目（26 对象，唯一属性 MeshMaterial，TransTableReference，used 26/26，fill 1.0）",
+    "data/ndf/everything.ndfbin 只读解析（core/ndf.py；统计脚本见 MD §12）; 辅助只读：ui/components.ndfbin、nonpatchable/system3d/shaders.ndfbin",
+    "docs/NDF_DATA_GRAMMAR.md §1.2–1.4（TransTableReference = TRAN 下标；无继承；稀疏实例）",
+    "docs/modules/DEEP_PLAN.md §2 深度档案标准；docs/modules/DEEP_QA.md（必需键 / key_fields 全覆盖）",
+    "archive/research/WGRD-Mod-Toolkit-src/Mod-SDK-Public/src/content/docs/parameters/effects.md 与 visuals.md（读过全文；没有 TAreaEffect / AreaEffect / MeshMaterial 条目）",
+    "archive/research/rd_mod-src/development/docs/*（grep AreaEffect / MeshMaterial：无本类资料；只命中无关的 model_probe/runtime 脚本）",
+    "archive/shelved/reverse_engineering/re_rtti.txt：.?AVTAreaEffect@Eugen@@（01EA2690）与 TPropertyTraits/TPropertyFastAndDumbReadWriteField<VTAreaEffect> 修饰名",
+    "WarGame3.exe 只读字符串检索：_gfx.TAreaEffect / _gfx.TAreaManagerClient / _gfx.TAreaManagerProxy / AreaDefaultEffect / AreaBlockedZoneEffect",
+    "跨文件数据：pc/ndf/patchable/ui/components.ndfbin（TUIStrategicZoneColorDescription.AreaEffect，9 个 TAreaEffect）；pc/ndf/patchable/scenario/*/scenario/mapia.ndfbin 等 271 个（TWorldDistrictModernWarfare.DefaultEffect，1 个/文件）；pc/ndf/nonpatchable/system3d/shaders.ndfbin（27 个 Material_DynamicCampaign_Area_Effect__{Otan,Pacte}__* TMeshMaterial）",
+    "Web 搜索：'TAreaEffect Wargame Red Dragon'、'\"AreaDefaultEffect\"'、'\"_gfx.TAreaEffect\"'、'\"TAreaEffect\" \"MeshMaterial\"'（无专门资料；只见到修改工具截图类页面列出 TAreaEffect 类，没有可用语义）",
+    "scenario 跨文件：pc/ndf/patchable/scenario/*/scenario/mapia.ndfbin 与 6 个 scenarioalternative1/mapia.ndfbin —— 271 个文件各 1 个 TAreaEffect，MeshMaterial=DistrictZoneManagerProxy，上游 TWorldDistrictModernWarfare.DefaultEffect；全 VFS 273 个 NDF / 306 个 TAreaEffect"
+  ],
+  "tests": [
+    {
+      "id": "AE-T1",
+      "status": "not_run",
+      "what": "单个行动材质替换：everything.ndfbin 中 #25（BombardementAerien_Effect_Otan→TRAN[8] GFX）只有 #23.BombardementAerien_Effect_Otan 一条入边。备份后：克隆 #25 为 #25c，把 #25c.MeshMaterial 的 TRAN 下标 8→14（Material_DynamicCampaign_Area_Effect__reco_aerienne），把 #23.BombardementAerien_Effect_Otan 指向 #25c（另做一份原地改 #25 的等价变体）。启动动态战役，用 Otan 执行一次空袭（BombardementAerien），观察区域覆盖的图案/颜色，同时记录空袭时长（BombardementAerien=24.0）与凝聚力惩罚（BombardementAerien_PenaltieCohesion=-2）。",
+      "result": "未执行（不启动游戏）。预期只有战略层区域覆盖材质从 GFX 变为 reco_aerienne 的图案，时长/惩罚/伤害数值不变。若无任何画面变化：该字段可能未被这条行动流程消费、或数据错位/被缓存；若黑块/闪退：该 TRAN 名不是此上下文的有效材质或需要与 Otan/Pacte 组合。"
+    },
+    {
+      "id": "AE-T2",
+      "status": "not_run",
+      "what": "共享实例影响面：原地把 #18580 的 MeshMaterial 从 TRAN[56] Everything 改成 TRAN[57] FX_Fumigene，在指挥区（#18574）、部署区（#18575）、脚本区（#115036）三处对应界面/战局观察 AreaDefaultEffect 的默认区域叠层。随后把 #18574.AreaDefaultEffect 改指克隆 #18580c（仍为 Everything），看指挥区是否恢复而另两处仍变。",
+      "result": "未执行。预期三处默认区域同时变为 FX_Fumigene 的观感；克隆隔离后只有被指到克隆的指挥区恢复，验证 #18580 的 3 条共享入边。若全部无变化，可能这些区域效果只在特定阶段/视图出现，需要换触发路径。"
+    },
+    {
+      "id": "AE-T3",
+      "status": "not_run",
+      "what": "核实字段名↔材质错位：动态战役 Otan 触发 ReconnaissanceAerienne（当前 Effect_Otan→#24→CameraPrincipale）并记录区域效果；然后只把克隆后的 ReconnaissanceAerienne_Effect_Otan 改为按名字应配的 #31（Material_DynamicCampaign_Area_Effect__reco_aerienne，TRAN[14]），再触发同一行动对比。再对 CouvertureAerienne（当前 Effect_Otan→#31）做反向对照：改成 #24 看是否反而符合。",
+      "result": "未执行。若原数据是有意的视觉映射，第一次就应显示侦察专用图案、改 #31 反而变化；若按名字对齐才是设计意图，改后才出现 reco 专属材质。据此判定 22 个 *_Effect_* 字段是“按位置使用”还是“数据错位”。"
+    },
+    {
+      "id": "AE-T4",
+      "status": "not_run",
+      "what": "解析命名空间探针：在隔离副本里克隆 #25，分别把 MeshMaterial 设为 (a) TRAN[56] Everything（其他 zone manager 已在用）、(b) 一个未使用的合法 TRAN 下标（如 240 的 Material_DynamicCampaign_Area_Effect__conflit）、(c) 故意越界/不存在的下标（如 999999），逐个进入触发 BombardementAerien 的战局（每次只加载一个变体），观察区域效果是否正常、回退还是崩溃。",
+      "result": "未执行。预期 (a) 若正常渲染说明通用 token 走的是 TMeshMaterial.MaterialType 之外的解析；(b) 可确认新材质名必须已存在于 TRAN 表；(c) 观察缺省/越界行为（只在独立实验中做，不改原档）。"
+    },
+    {
+      "id": "AE-T5",
+      "status": "not_run",
+      "what": "跨文件 UI 侧是否同一解析：在 ui/components.ndfbin 副本里把 #2492（TUIStrategicZoneColorDescription #2471.AreaEffect，MeshMaterial=TRAN[146] DisplayIconsInLabels）改成 TRAN[147] IconType（或 components 该文件已有 TRAN 的 AllRanges；注意 components 的 TRAN 下标是文件内局部编号），进动态战役/战略地图打开该颜色所对应的区域（ColorByRoad 的 0 号道路类）观察填色/边框是否变化。",
+      "result": "未执行。若生效则 UI 侧 AreaEffect 也解析同一 MeshMaterial 语义；若不变可能是该颜色描述未被命中、缓存、或这些 token 只控制特定显示设置。"
+    },
+    {
+      "id": "AE-T6",
+      "status": "not_run",
+      "what": "scenario 级默认区域效果：选一张现代战争地图（如 _2x2_port_wonsan 的 scenario/mapia.ndfbin），它只有 1 个 TAreaEffect #31（MeshMaterial=DistrictZoneManagerProxy），被同文件 TWorldDistrictModernWarfare #30.DefaultEffect 引用。克隆该 TAreaEffect，把副本的 MeshMaterial 从 DistrictZoneManagerProxy（该文件 TRAN 下标 22）改成该文件 TRAN 表里已有另一个名字（先 n.trans.index），把 #30.DefaultEffect 指向副本，进这张地图看 district 区域的默认叠层是否改变。注意：该 TAreaEffect 与 TWorldDistrictModernWarfare 都属于 scenario 文件自己的对象 id/TRAN 空间，不是 everything.ndfbin 的 #31。",
+      "result": "未执行。若画面变化，可证明 scenario 的 DefaultEffect 走同一 TAreaEffect/MeshMaterial 渲染路径，也补充“DistrictZoneManagerProxy 是有效材质/token”的证据；若无变化，需要检查该地图是否加载了 mapia.ndfbin 而不仅是 everything，以及图层/阶段。"
+    }
+  ],
+  "open_questions": [
+    "MeshMaterial 到底指向什么命名空间？schema_reference 的直译是“网格材质”，但 15 个通用值（CameraPrincipale/GFX/Visibility/AllRanges/Zoom1234/ZoomSelection/Material_FeedbackSelection_Highlight/Otan/Pacte/Variability/Fx/Everything/FX_Fumigene/WorldImpact_ClusterBomb_FarGround/GlobalFreeTypeGenerator）既不在 shaders.ndfbin 的 TMeshMaterial.MaterialType，也不在 MaterialName。是引擎内置材质字典、渲染/可见性 profile 名，还是另一套未导出的“mesh material”表？",
+    "为什么 22 个 *_Effect_Otan/Pacte 字段按声明顺序机械对应 #24→#45 与 TRAN[7]→[28]，和行动名语义错位（ReconnaissanceAerienne→CameraPrincipale、CouvertureAerienne→reco_aerienne…）？这是原版数据 bug、按编号索引的刻意安排，还是这些字段本来就不是“按行动名配材质”？未实测。",
+    "everything 的 11 个 Material_DynamicCampaign_Area_Effect__<行动> 与 shaders.ndfbin 的 27 个 TMeshMaterial.MaterialType（Material_DynamicCampaign_Area_Effect__Otan__<行动> / __Pacte__<行动>）之间怎么拼合？是否由 Otan/Pacte 两个 token（#32/#43）+ 行动 token 组合决定具体 TMeshMaterial，还是另有回退？没有直接对象引用可证。",
+    "#113868（WorldImpact_ClusterBomb_FarGround）是 top 但 0 入边的孤立 TAreaEffect；它是遗留占位，还是被字符串/资产名/运行时动态查表使用？全库没有对象引用它。",
+    "TAreaEffect 对象的 Otan #32 与 Pacte #43 是干什么用的（作为两个通用材质 token）？和 22 个 *_Effect_* 字段的 Otan/Pacte 后缀是否有关？",
+    "TStrategicMapZoneManagerDescriptor_MW #115089 的 AreaDefaultEffect→#115090 指向 GlobalFreeTypeGenerator（一个字体/FreeType 名，不是区域材质家族名），是占位、错配还是 MW 战略地图的默认区域使用字体纹理？",
+    "TAreaEffect.MeshMaterial 是否接受任意 TRAN 名字（还是只认特定材质/渲染 profile）？写入不存在的名字/未使用下标时引擎是忽略、回退默认还是崩？见 AE-T4。",
+    "ui/components.ndfbin 的 9 个 TAreaEffect（DisplayIconsInLabels / IconType）与 everything 的 26 个是否共用引擎侧同一个 VTAreaEffect 解析逻辑？这些通用 token 是否只影响 UI 叠加显示选项？",
+    "271 个 scenario 的 TAreaEffect.MeshMaterial 全部是 DistrictZoneManagerProxy —— 与 TAreaManagerProxy 名同族，也像“区域管理代理”名。它是真正的 mesh material 名、某种 proxy/visibility 组名，还是某个运行时注册的默认材质？若是后者，它和 everything 的 26 个值如何共用同一字段？",
+    "TWorldDistrictModernWarfare.DefaultEffect 每张地图 1 个、值全为 DistrictZoneManagerProxy（271 个文件）—— 单张地图的 district 默认区域效果是否故意全部相同？这个文件和 TStrategicMapZoneManagerDescriptor_MW 的 AreaDefaultEffect（GlobalFreeTypeGenerator）之间是什么关系？"
+  ],
+  "dossier_author": "deep-areaeffect",
+  "updated": "2026-12-21",
+  "lead_errata_2026_12_22": "E-001e/f（docs/modules/DEEP_ERRATA.md）：TAreaEffect 旧材质名错位撤销（IMPR→22 Effect 对应）；#115090 MeshMaterial→Material_DynamicCampaign_Area_Fill；SoundServiceVolumes raw39→$/SoundServiceVolumes/soundServicesVolumesDescriptor→#24。"
+}

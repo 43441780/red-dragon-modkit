@@ -1,0 +1,439 @@
+{
+  "class": "TLabelTransformPostTranslateForArea",
+  "title_zh": "标签变换·区域后平移",
+  "status": "needs_user",
+  "confidence": "确定",
+  "confidence_note": "结构、对象 ID、属性、全部字段值、入出边、EXE 类注册/构造/apply、跨文件 IMPR 引用均为只读全量复核（确定）；TAreaManager 是否真正消费该指针、视觉上是否有可测效果未实测（needs_test）。",
+  "summary": "TLabelTransformPostTranslateForArea 是 3D 浮动标签/区域标签管线里的一个具名『区域后平移』叶子节点：NDF 只声明 1 个 _ShortDatabaseName='LabelTranslateForArea'，没有 Translation；native 派生自 TLabelTransformPostTranslate，apply 与父类共用 0xe66950，工厂把继承来的 Translation 清零，所以当前数据下它只做一次零向量平移（no-op）。唯一实例 #18613 被两个 Transformations 列表共用（CommandPoint / 增援陆海空文本），同时被 271 个 scenario/mapia.ndfbin 的 1,084 个 TAreaManager 经 IMPR 指向 $/GFX/Everything/LabelTranslateForArea；它是『ForArea』在区域管理器侧的真实落点，但当前没有可配位移。",
+  "what_it_does": "它是 TLabelTransformation 家族的叶子变换节点（native 继承链：TLabelTransformation → TLabelTransformPostTranslate → 本类），放在 TLabelTransformationComposition.Transformations 的有序列表里；composition.apply（0xe67080）按列表顺序调用每个元素的 vtable+0x28。它自身没有几何数据：NDF class_id 75 的 PROP 全表只有 prop 421 `_ShortDatabaseName`（TableString）；native 工厂 0xe63d90 构造时把 +0xc（短名指针）和 +0x10..+0x18（父类 Translation）清零，vtable=0x19ddc08，apply=0xe66950。0xe66950 与 TLabelTransformPostTranslate 是同一个函数：把 [x,y,z,z] 直接加到 4×4 矩阵平移行（state+0x30）；因 Translation 未在 NDF 中赋值且构造清零，本对象当前只执行恒等平移。唯一实例 #18613 是 top=True / EXPR `$/GFX/Everything/LabelTranslateForArea` 的命名根，被 #18604 RuseChronoLabelReferentiel.Transformations[1] 与 #18609 ReinforcementTextReferentiel.Transformations[0] 共用，覆盖 CommandPoint 标签和陆/海/空增援文本（4 个 TRuseChronoLabelDescriptor、12 个 wrapper、3 个 zone manager）。另外，scenario/mapia.ndfbin 的 TAreaManager（每图 4 个、271 文件共 1,084 个）在字段 `LabelTransformPostTranslateForArea` 中通过 IMPR slot 11 全部指向同一路径 `$/GFX/Everything/LabelTranslateForArea`（即 #18613）；EXE 的 TAreaManager +0x64 字段类型正是 refptr<TLabelTransformPostTranslateForArea>。未发现任何按类身份做特殊分支的代码；所有已知使用路径都是多态 apply 或 TAreaManager 的具名引用。",
+  "how_to_use": "① 不是单位/模块：T-34 #19914 的前向闭包 295 对象里没有它，也没有 TUnite*/Modules/Depiction 链；只能从全局标签或区域管理链进入。everything 侧：EXPR `$/GFX/Everything/LabelTranslateForArea` → #18613；#18613 ← TLabelTransformationComposition #18604[1] / #18609[0] ← TRuseChronoLabelDescriptor #18595（CommandPoint）/ #18601–03（陆/海/空增援）← 12 个 TGfxDescriptorRuseChrono ← #18574 TCommandementZoneManagerDescriptor / #18575 TDeploiementZoneManagerDescriptor / #115036 TScriptZoneManagerDescriptor。场景侧：mapia.ndfbin 的 TScenarioLoader #5.AreaManagers[0..3] → TAreaManager #6–#9 → IMPR `$/GFX/Everything/LabelTranslateForArea`。② 想调 CommandPoint/增援文本位置：不要在 #18613 上找 Translation（NDF 没声明，严格 schema 不可写）；按 T-LTC-05 的思路 clone 目标 composition（#18609 影响 3 个增援 label；#18604 仅 #18595 用），把列表中的 #18613 换成一个 clone 的 TLabelTransformPostTranslate（如 clone #113492/#113593/#113603 后把 Translation 写为 (0,0,5000)），再把目标 label 的 LabelReferentiel 指向新 composition；单标签实验还需 clone label 与其 TGfxDescriptorRuseChrono wrapper。一次只动一处。③ 想验证『当前零位移』：clone composition 并删掉/清空 #18613（保持其余项），不要改 #18613 本身；对照见 T-PTFA-01。④ `_ShortDatabaseName` 只是名字（STRG 5924 → 'LabelTranslateForArea'）；EXPR 路径用的是 TRAN token 9888 的同文本串，二者是两个表，改名不会自动改路径，也不等于位移开关。⑤ #18613 当前被 2 条 ObjectReference + 1,084 条 IMPR 共 1,086 条引用共享，且 271 个 mapia 都需要它；不要原地删改/改名。⑥ 可做但未验证的『把继承字段写回去』：clone #18613→g_fa，尝试追加父类 prop 1450 Translation（Vector）；严格 schema 预期拒绝，见 T-PTFA-02。",
+  "key_fields": [
+    {
+      "name": "_ShortDatabaseName",
+      "type": "TableString",
+      "prop_id": 421,
+      "fill": "1/1（100%）；唯一实例 #18613",
+      "meaning": "内部短名/数据库名，唯一值为 'LabelTranslateForArea'。类型是 TableString（0x07，STRG 下标），不是 TRAN/import，也不是运行时开关；它的同文本串同时被用作 everything 的 EXPR 导出路径 `$/GFX/Everything/LabelTranslateForArea` 与 271 个 mapia 的 IMPR 路径。EXE 里没有 `LabelTranslateForArea` 这个字面串；只把它当名字。",
+      "typical": "STRG[5924] = 'LabelTranslateForArea'。11 个 _ndfL_*.orig 层里本类都只有这一个字段且值都为 'LabelTranslateForArea'（对象 id 随 build 变：16534 / 17473 / 17674 / 18613；当前 131544 为 #18613）。",
+      "edit_tip": "这是本类唯一 NDF 字段，不能借它调位移。schema_reference 的 samples [\"5924\"] 是 STRG 下标，不是对象 id。不要用改名做行为实验：类没有 ClassNameForDebug、也没有运行时字符串字面量；改 STRG 5924 不会自动改 everything.EXPR 的 TRAN token（9888）或 mapia 的 IMPR 路径。若确需改，先备份 everything.ndfbin 并逐项检查 EXPR/IMPR/TOPO。想调位置请克隆 TLabelTransformPostTranslate 节点替换列表项（见 how_to_use / T-PTFA-03）。"
+    }
+  ],
+  "native_inherited_fields": [
+    {
+      "name": "Translation",
+      "owner": "TLabelTransformPostTranslate（native 父类，class desc 0x2053e98；NDF class_id 245，prop 1450，Vector）",
+      "offset": "0x10..0x18（三个 float）",
+      "ndf_declared_on_target": false,
+      "runtime_value": "工厂 0xe63d90 在 +0x10/+0x14/+0x18 写入 0.0 → (0,0,0)；NDF class 75 无此属性，原版对象没有值。",
+      "meaning": "父类『后平移』向量。本类 apply 0xe66950 仍读 this+0x10..+0x18 并加到矩阵平移行；所以在 native 对象里它是一个存在的字段，但当前恒为 0。",
+      "edit_tip": "按 NDF 严格 schema 不可写：class 75 的 PROP 只有 prop 421；Translation 的 prop 1450 属于 class 245，NDF 无属性继承。若给 clone 强加 prop 1450 是否被加载器/反射接受，只能按 T-PTFA-02 实验；不要在原版对象上做。"
+    }
+  ],
+  "relations": {
+    "references": [
+      "ObjectReference 出边 0：126,019 对象 / 385,812 条 ObjectReference 全量递归扫描（含 List/MapList/Map 的 key+value）无目标；没有子对象/List/Map，也没有 TRAN 或 IMPR 字段。唯一字段是 TableString `_ShortDatabaseName`（不是引用）。",
+      "父/容器：TLabelTransformationComposition（class 70，5 实例）。#18604 RuseChronoLabelReferentiel.Transformations[1]（列表长度 2，#18613 是最后一项）；#18609 ReinforcementTextReferentiel.Transformations[0]（列表长度 1，唯一项）。两者都是 top=True。",
+      "native 继承链：TLabelTransformation（native 基类，不在 NDF 375 类）→ TLabelTransformPostTranslate（class desc 0x2053e98，NDF class 245）→ TLabelTransformPostTranslateForArea（class desc 0x2053e9c，NDF class 75）。本类 vtable 0x19ddc08 的 apply 槽 = 0xe66950（与父类同一地址）。",
+      "新发现的区域侧连接：native TAreaManager 的 +0x64 字段类型为 refptr<TLabelTransformPostTranslateForArea>；271 个 scenario/mapia.ndfbin 的 NDF 类 TAreaManager 把字段 `LabelTransformPostTranslateForArea` 写成 0x09+0xAAAAAAAA 的 IMPR slot 11，解析路径都是 `$/GFX/Everything/LabelTranslateForArea` → everything 的 EXPR 唯一指向 #18613。"
+    ],
+    "referenced_by": [
+      "everything 对象图：2 条 ObjectReference 入边，全部来自 TLabelTransformationComposition.Transformations：#18604[1]、#18609[0]。",
+      "跨文件 IMPR：1,084 条，全部是 271 个 scenario/mapia.ndfbin 的 TAreaManager.LabelTransformPostTranslateForArea（每文件 4 个实例，id #6–#9；每文件该字段都是 slot 11 → `$/GFX/Everything/LabelTranslateForArea`）。全 131544 层合计 1,086 条入引用。",
+      "对象图上游：TRuseChronoLabelDescriptor #18595 → #18604（CommandPoint；#18595 被 3 个 wrapper #18582/#18591/#115041 共用）；#18601/#18602/#18603 → #18609（增援文本 Land/Sea/Air）。12 个 wrapper：CommandPoint #18582(Commandement)/#18591(Deploiement)/#115041(Script)；Land #18588/#18592/#115042；Sea #18589/#18593/#115043；Air #18590/#18594/#115044。上游是 TCommandementZoneManagerDescriptor #18574、TDeploiementZoneManagerDescriptor #18575、TScriptZoneManagerDescriptor #115036（经 TWorldInterface #115030）。",
+      "场景侧：mapia.ndfbin 的 TScenarioLoader #5.AreaManagers[0..3] → TAreaManager #6–#9（每图 4 个，共 1,084 个）；同图 TStrategicMapMoveOrderManager #28.Activables1[0..1] 也指向 #6/#7（样例）。"
+    ],
+    "in_t34": "不可达：T-34 #19914 前向闭包（递归展开 List/MapList/Map）295 对象，与本类交集 0，也与全部 TLabelTransform* 子对象、4 个 TModernWarfareLabelTransformation 交集 0。data/editor/project.json 无 18613 / LabelTranslateForArea 命中；core/deep_clone.py 的 CLONE_CLASSES 不含本类。不要把它挂进 Modules。",
+    "ancestor_closure": "everything 对象图反向 BFS（含自身，只算 ObjectReference）合并 26 对象 / 11 类：TLabelTransformPostTranslateForArea 1、TLabelTransformationComposition 2（#18604/#18609）、TRuseChronoLabelDescriptor 4（#18595/#18601–03）、TGfxDescriptorRuseChrono 12、TCommandementZoneManagerDescriptor 1（#18574）、TDeploiementZoneManagerDescriptor 1（#18575）、TScriptZoneManagerDescriptor 1（#115036）、TWargameGamePhaseDescriptor 1、TDeploiementGamePhaseDescriptor 1、TGamePhaseManagerDescriptor 1、TWorldInterface 1。该闭包不包含 mapia 的 1,084 个 TAreaManager（它们走跨文件 IMPR）。",
+    "shared_by": "全层共享：2 个 label composition、3 个 zone manager（其中增援三标签共用 #18609，CommandPoint #18595 也是 3 manager 共用）、271 个 scenario 的 4×TAreaManager。共 1,086 条引用指向同一 #18613；不能当作单标签/单地图私有件。"
+  },
+  "pitfalls": [
+    "不是单位模块：T-34 前向闭包 295 对象中没有它；不在 Modules、Depiction、TGfxDescriptor 链上。只能从全局标签/场景入手。",
+    "严格 schema 只有 1 个属性：`_ShortDatabaseName`（prop 421，TableString）。没有 Translation、Camera、Scene2D、ConstnessFactor、ClassNameForDebug、Transformations 等字段。不要把父类 TLabelTransformPostTranslate 的 Translation 硬抄来。",
+    "『ForArea』不等于『可调位移』：native 父类确有 Translation（+0x10..+0x18），但 NDF class 75 不声明它，工厂把 3 个 float 清零；当前 apply 是零位移。没有找到按类身份分支或运行期写入该字段的代码。要位移请换/克隆 TLabelTransformPostTranslate（T-PTFA-03）。",
+    "⚠️ E-001：本类父类/兄弟节点里旧的 `Camera=TRAN[3] DefaultWorld`、`Scene2D=TRAN[192] Fx_Deplacement_Boat_Front` 是误读——原始字节是 `09 00 00 00 AA AA AA AA`（IMPR import）。在 131544 everything 中正确路径是 IMPR[3]=`$/M3D/Scene/CameraPrincipale`、IMPR[192]=`$/M3D/Scene/Scene_2D_Interface`。本类自身没有带 import 的字段。",
+    "⚠️ E-001 的最重要后果：mapia 的 TAreaManager.LabelTransformPostTranslateForArea 原始值 11 不是 TRAN[11]『ScriptZoneManagerProxy』，而是 IMPR[11] = `$/GFX/Everything/LabelTranslateForArea` → #18613。不要用 n.trans[11] 的名字下结论。",
+    "TAreaManager 不是『不存在的东西』：TAreaColor 旧档说它是纯 C++/gfx 类型，只对 everything.ndfbin 成立；131544 层有 271 个 scenario/mapia.ndfbin 含 NDF 类 TAreaManager（每文件 4 实例、21 个字段），其 `LabelTransformPostTranslateForArea` 通过 IMPR 指向本类。",
+    "`TLabelTransformPostTranslate`（3 实例 #113492/#113593/#113603）不是本类：它们有 Translation（z=1000/18000/100）、top=False、无 _ShortDatabaseName/EXPR；本类只有 1 实例 #18613、top=True、有短名/EXPR。两者 apply 都是 0xe66950，但 NDF 字段不同。",
+    "`LabelTranslateForArea` 在 TRAN 表里还有同名干扰：everything 的 TRAN[9888]='LabelTranslateForArea' 没有被任何字段使用；mapia 的 TRAN[20]='LabelTranslateForArea' 被 TStrategicMapMoveOrderManager.MeshMaterial 使用（271 个文件各 1）。这些是名称池复用，不是对 #18613 的引用；真正引用是 EXPR 路径与 IMPR 路径。",
+    "top=True / 有 EXPR 路径不代表可以直接在单位里用，也不代表它叫得动；这里是 EXPR 路径被 271 个场景的 IMPR 跨文件引用，同时被 2 个 composition 列表引用。",
+    "改动共享风险极大：改/删 #18613 同时影响 CommandPoint 标签、Land/Sea/Air 增援文本（3 个 manager 共享）以及 271 张地图的 TAreaManager 导入；要隔离必须克隆 composition/label/wrapper，或者克隆场景侧导入目标（很重）。",
+    "`_ShortDatabaseName` 是 STRG 5924，不是对象 id，也不是 TRAN 下标。schema_reference 的 sample \"5924\" 指 STRG[5924]='LabelTranslateForArea'。改 STRG 字符串不会自动更新 EXPR 的 TRAN 名字或 mapia 的 IMPR 路径。",
+    "`_ShortDatabaseName` 在 EXE 里没有字符串字面量；没有证据它控制行为。不要以改名作为开关，也不要把 11 层都存在的单个具名实例当作可删除的旧残留（11 个 build 都稳定存在）。",
+    "TAreaManager 是否会在 update/render 时读取 +0x64 并调用本类 apply，本轮未定位到直接读取点（仅 ctor 清零、dtor 释放、字段注册）。因此『区域管理器一定用到它』是链接证据的强推断，而非已证运行时调用。",
+    "克隆注意：`ndf_build.clone_object` 会把新对象追加进 TOPO（top=True），而本类唯一实例本来就 top=True；新 clone 没有 EXPR 路径/不会自动获得名字。若只是替换 composition 列表项通常无需 EXPR；要让 271 个 mapia 的 IMPORT 指向 clone，则需要同步 EXPR 名/路径。未验证。",
+    "本类没有 TLabelTransformation 的 Camera/朝向/缩放字段；同一列表里的兄弟类不能把字段写到这里。"
+  ],
+  "evidence": [
+    "data/ndf/everything.ndfbin：1,578,004 B，SHA-256 6B829A65C485346A03117F9074B1772198ACC3FC28195ABE923513B8799DC2C8；375 类 / 126,019 对象 / 1,996 声明属性 / 30,258 TOPO / 15,874 EXPR 路径。本轮以 core/ndf.py 只读重算。",
+    "TLabelTransformPostTranslateForArea：class_id 75，实例恰 1 个 #18613（offset 1,260,528；记录 20 B：4b000000 a5010000 07000000 24170000 abababab）；top=True；TOPO 0 基 index 11059（邻域 18603→113599/113595→18613→113607→113608…，全是 label 族对象）。",
+    "class 75 的 PROP：只有 prop 421 `_ShortDatabaseName`（TableString）；1 个实例恰 1 个属性，fill=1.0。schema_reference.json 条目 objects=1、props=[{_ShortDatabaseName, TableString, used=1,total=1,fill=1.0,samples=[\"5924\"]}] 与原始一致；没有 0 填充或隐藏声明属性。",
+    "属性值：raw 5924 → n.strings[5924]='LabelTranslateForArea'（不是 n.trans；type 0x07）。_ShortDatabaseName 值在本类唯一、全库同名字符串唯一；无 ClassNameForDebug。",
+    "top / EXPR：11 个 TLabelTransform* 叶子里只有 #18613 top=True 且有 EXPR；路径 `$/GFX/Everything/LabelTranslateForArea` 唯一指向 18613（全库 15,874 条 EXPR 路径）；其余 10 个叶子 top=False、无 EXPR、无短名。",
+    "入边（everything，ObjectReference 递归 385,812 条）：#18613 恰 2 条——#18604.Transformations[1]（len 2）、#18609.Transformations[0]（len 1）；出边 0。前向闭包 {18613}；反向闭包 26 对象 / 11 类；T-34 #19914 闭包 295，交集 0。",
+    "5 个 TLabelTransformationComposition 共 16 条 Transformations 项 / 11 个对象 / 9 类；#18613 占 2 条（#18604[1]、#18609[0]）；同组共用者还有 #113494×3、#113591×2、#113592×2。",
+    "上游标签链：4 个 TRuseChronoLabelDescriptor（#18595 CommandPoint；#18601/#18602/#18603 陆/海/空）；12 个 TGfxDescriptorRuseChrono wrapper；3 个 zone manager（#18574/#18575/#115036）；上游 #18571 TGamePhaseManagerDescriptor → #18572/#18573 → zone managers，#115030 TWorldInterface → #115036。",
+    "全层扫描（data/orig/_ndfL_131544.orig，EdatContainer 2,664 个 ndfbin 全部成功用 core/ndf.Ndf 解析）：含 TLabelTransformPostTranslateForArea 类的文件仍只有 1 个（patchable/gfx/everything.ndfbin），实例 1 个；无第二个实例。",
+    "跨文件 IMPR 全层扫描：271 个 mapia.ndfbin 含 TAreaManager（每文件 4 实例，1,084 个）；1,084/1,084 的 `LabelTransformPostTranslateForArea` 属性原始编码都是 `09 00 00 00 AA AA AA AA` + slot 11，各文件 IMPR[11] 都是 `$/GFX/Everything/LabelTranslateForArea`；没有其它类/字段的 import 指向该路径。",
+    "样例 mapia 文件 `scenario/_2x2_port_wonsan/scenario/mapia.ndfbin`：28 类 / 46 对象；TAreaManager class_id 5，#6–#9 四个实例；#5 TScenarioLoader.AreaManagers=[6,7,8,9]；#28 TStrategicMapMoveOrderManager.Activables1[0..1] 也指 #6/#7。TAreaManager 的 21 个字段全列在 PROP；`LabelTransformPostTranslateForArea` 全为 4 个值 11（IMPR slot）。",
+    "样例 mapia IMPR 其它字段可核对：slot 0→$/MapConstante/MapInstance/WorldFloor，slot 3→$/M3D/Scene/DefaultWorld，slot 4→$/M3D/Scene/CameraPrincipale，slot 5→$/M3D/Scene/ScriptZoneManagerProxy，slot 7→$/M3D/Shader/AreaBorderOpacity，slot 8→/AreaFillOpacity，slot 9→/Material_AreaBorder，slot 10→/AreaFillColorMultiplier，slot 11→$/GFX/Everything/LabelTranslateForArea。可见旧『n.trans[value]』读法为何会显示 ScriptZoneManagerProxy 等误导名。",
+    "11 个 _ndfL_*.orig 层（116084/130278/131544/48574/49125/49964/58710/59095/59638/68335/72352）逐个解析 everything.ndfbin：每层本类恰 1 实例、class_id 75 不变、只有 _ShortDatabaseName='LabelTranslateForArea'、top=True；id 分别为 17674/18613/18613/16534/16534/16534/17473/17674/17674/17674/17674。说明它不是某版残留，且从未有过可序列化的 Translation。",
+    "EXE 数据：data/orig/WarGame3.exe.orig，30,103,040 B，SHA-256 FE70E785B8961A4F579F49111D3F319863ACE0170395471C984591B50482ECDE，imagebase 0x400000，Build 131544，只读 pefile+capstone。",
+    "EXE 类注册：0xe61670 函数（父描述符 [0x2053e98]=PostTranslate；name 0x19de000='TLabelTransformPostTranslateForArea'；factory 0xe63d90；size 0x1c；global [0x2053e9c]）；vtable 0x19ddc08；apply vtable+0x28 = 0xe66950。",
+    "EXE 工厂 0xe63d90：alloc 0x1c、置 vptr 0x19ddc08、清 [esi+0xc]、[+0x10]、[+0x14]、[+0x18] → _ShortDatabaseName 指针=0，Translation=(0,0,0)。",
+    "EXE vtable 对比（0x19ddbd8 PostTranslate vs 0x19ddc08 ForArea）：apply 槽都是 0xe66950；差异槽仅是析构（0 与 12）、类描述符 getter（2、14）、RTTI COL（11）。对 [0x2053e9c] 的全 EXE 引用只在类注册（0xe616a2/eb/01）、工厂（0xe63db6）、类描述符 getter（0xdd2850）、复制/克隆助手（0xe5eff7、0xe5ff0d）；未发现业务分支/按类身份分派。",
+    "EXE RTTI：archive/shelved/reverse_engineering/re_rtti.txt L10250/10251 `.?AVTLabelTransformPostTranslateForArea@Eugen@@` 等；类名字符串 0x19de000；`LabelTranslateForArea` 在 EXE 中 0 次（无字符串开关/分支）。",
+    "EXE TAreaManager 字段：class 注册 0xdd5ea0（name 0x19d11e8='TAreaManager'，factory 0xddb1f0，size 0x138）；字段注册函数 0xddc5d0，0xddc7b8 push 0x64 / push 0 / push 0x19d1404='LabelTransformPostTranslateForArea' / call 0xdd2c20 → helper vtable 0x19d16c8，RTTI 为 `TPropertyFastAndDumbReadWriteField<refptr<TLabelTransformPostTranslateForArea>>`；ctor 0xdd3ab0 在 0xdd3b85 写 [ebx+0x64]=0；析构 0xdd4280 在 0xdd4510 读 [+0x64] 并递减引用计数。",
+    "EXE TAreaManager 的 vtable/子 vtable（0x19d1148/0x19d1174/0x19d1184）方法里未发现读取 +0x64 的方法（除析构释放）；字段可能由反射/外部访问，或运行时未用该指针——需要实测（开放问题）。",
+    "TAreaColor 旧档所引『TAreaManager 后 17 个字段名』本轮以 EXE 字段注册验证确实是 TAreaManager 的真实字段（AlphaBorder…MaxZForCameraHeight 等）；旧档以它只在 EXE/类型名表为由说『不是 NDF 对象』不完整。",
+    "Sibling/上下文（E-001 校正）：#18612 的 Camera 3 = IMPR[3]→$/M3D/Scene/CameraPrincipale；#113491/#113592 的 Camera=IMPR[3]→CameraPrincipale、Scene2D=IMPR[192]→$/M3D/Scene/Scene_2D_Interface。旧档的 TRAN 名不正确；它们不在本类字段上，仅用于说明 ForArea 的父/兄弟类。"
+  ],
+  "sources": [
+    "docs/modules/DEEP_PLAN.md §2（深度档案字段/验收标准）",
+    "docs/modules/DEEP_ERRATA.md E-001（0x09+0xAAAAAAAA = IMPR import，不是 TRAN 下标；本档完全按此口径复核）",
+    "data/reports/schema_reference.json — TLabelTransformPostTranslateForArea 条目（objects=1，仅 _ShortDatabaseName；samples=[\"5924\"]）；data/schema/unit_schema/class_schema_all.json 同名条目；docs/UNIT_SCHEMA.md L521",
+    "docs/modules/deep/TLabelTransformationComposition.json/.md（batch25；5 个 composition、16 条列表项、#18604/#18609 与 T-LTC-05；其对 Camera/Scene2D 的 TRAN 名按 E-001 已过时）",
+    "docs/modules/deep/TLabelTransformPostTranslate.json/.md（batch28；本类 3 实例、Translation/apply 0xe66950、top=False；其 ForArea 段说明 native 派生与 ctor 清零）",
+    "docs/modules/deep/TRuseChronoLabelDescriptor.json/.md、TGfxDescriptorRuseChrono.json/.md（4 label、12 wrapper、3 manager、#18604/#18609/#18613 入边）",
+    "docs/modules/deep/TAreaColor.json/.md（旧档称 TAreaManager 只是 C++/gfx 类型、不是 NDF 对象；本轮发现 mapia 中存在 NDF TAreaManager，需按本档更正）",
+    "docs/NDF_DATA_GRAMMAR.md §1.2–1.4（严格 schema、无继承、ObjectReference/TransTable/TableString 区别）；docs/NDF_FORMAT.md（TRAN/IMPR/EXPR/TOPO 段）",
+    "data/orig/_ndfL_131544.orig（EDAT 层，2,664 个 ndfbin；含 271 个 scenario/mapia.ndfbin）；data/orig/everything 来源 data/ndf/everything.ndfbin",
+    "data/reports/vfs_index.json（12,093 个 ndfbin 文件名索引；本档实际逐文件解析的是 131544 层的 2,664 个，不把索引当内容证据）",
+    "data/orig/WarGame3.exe.orig（30,103,040 B；SHA-256 FE70E785…82ECDE；只读 pefile+capstone 静态分析）",
+    "archive/shelved/reverse_engineering/re_rtti.txt L10250–10251（TLabelTransformPostTranslateForArea RTTI）",
+    "archive/research/rd_mod-src/development/docs/DATA_MODEL.md L285（3D 浮动标签数据驱动；未点名本类）",
+    "archive/research/WGRD-Mod-Toolkit-src/Mod-SDK-Public/src/content/docs/parameters/visuals.md L1–41（grep LabelTransform/PostTranslate/Translation：0 命中）",
+    "web 搜索：\"TLabelTransformPostTranslateForArea\"、\"LabelTranslateForArea\"、\"TLabelTransformPostTranslate\" Wargame Red Dragon、Wargame Red Dragon NDF label transformation composition → 无该类可用社区资料（仅通用工具/ModdingSuite https://github.com/is-consulting/moddingSuite 、IrisZoomDataAPI 等，未给出本类语义）；查过即止。",
+    "docs/modules/03-visual.md、docs/modules/00-overview.md、docs/UNIT_AUTHORING_GUIDE.md（grep LabelTransform/LabelReferentiel/RuseChrono：0 命中；旧浅层未覆盖本类）"
+  ],
+  "tests": [
+    {
+      "id": "T-PTFA-01",
+      "status": "not_run",
+      "what": "验证 #18613 在当前数据下是零位移（no-op）/ 删除它不变。A（增援文本）：备份 everything.ndfbin；clone #18609→g_reinf（Transformations=[]），clone #18601→g_land，g_land.LabelReferentiel=g_reinf；clone #18588→g_w，g_w.RuseChronoLabelDescriptor=g_land，#18574.ReinforcementTextLandFeedbackDescriptor=g_w；#18602/#18603 仍指原 #18609。进部署阶段触发陆/海/空增援文本，固定镜头截图。B（CommandPoint）：clone #18595→g_cp，clone #18604→g_cp_ref，g_cp_ref.Transformations=[#18612]（删 #18613）；g_cp.LabelReferentiel=g_cp_ref；clone #18582→g_w2，g_w2.RuseChronoLabelDescriptor=g_cp；#18574.CommandPointFeedbackDescriptor=g_w2；其余两个 manager 仍用 #18604。比较 CommandPoint 标签。",
+      "result": "not_run（未启动游戏；只写规格）。判读：A/B 删项后标签位置与对照一致 → #18613 当前无可测位移（与静态推断一致）；若删项后只有增援或只有 CommandPoint 改变 → 该列表里 #18613 不是零位移或删项触发别的默认行为，需复查。若标签看不到，先确认对应 manager/阶段/地图能显示原版标签。"
+    },
+    {
+      "id": "T-PTFA-02",
+      "status": "not_run",
+      "what": "验证 native 继承字段 Translation 能否写回（严格 schema 的反例实验，建议只在临时副本/静态校验先做）。clone #18613→g_fa；尝试给 g_fa 增加 prop_id 1450 的 `Translation`（Vector，例如 (0,0,5000)）；用 g_fa 替换 g_reinf.Transformations 中的 #18613（其余同 T-PTFA-01）；触发陆增援文本。若工具拒绝写未声明属性，记录为严格 schema 证据，不再进游戏。",
+      "result": "not_run（未启动游戏）。判读：加载/校验拒绝或读取值=0/不生效 → NDF class 75 严格只认 _ShortDatabaseName，不能靠继承字段给 #18613 配位移；若能加载且增援标签移动 → 加载器/反射按 native 继承接受 Translation，属于 schema 之外的特殊入口（不要用于正式数据，需修订档案）。"
+    },
+    {
+      "id": "T-PTFA-03",
+      "status": "not_run",
+      "what": "验证『换成可配 PostTranslate』能否给区域标签加位移。clone #113492 TLabelTransformPostTranslate→g_post（或 clone #113593；原生有 Translation），写 g_post.Translation=(0,0,5000)；clone #18609→g_reinf，Transformations=[g_post]；clone #18601→g_land，LabelReferentiel=g_reinf；clone #18588→g_w，RuseChronoLabelDescriptor=g_land；#18574.ReinforcementTextLandFeedbackDescriptor=g_w；#18602/#18603 留原 #18609 作对照；触发陆增援文本并固定镜头截图。可另做（0,0,0）对照。",
+      "result": "not_run（未启动游戏）。判读：只有 Land 标签随 g_post.Translation.z 移动 → 该管线接受同族 PostTranslate，可用它替代 #18613 实现可调偏移；完全不动 → 增援文本不使用此 Transformations 列表或位移被别处覆盖/坐标量级不可见（放大 z 或先做 T-PTFA-01 确认标签可见）。"
+    },
+    {
+      "id": "T-PTFA-04",
+      "status": "not_run",
+      "what": "验证 _ShortDatabaseName 是否参与导入/显示（改名与 EXPR/IMPR 是否联动）。备份 everything.ndfbin；仅把 #18613 的 _ShortDatabaseName 从 STRG 5924 'LabelTranslateForArea' 改成新字符串（如追加 STRG 'LabelTranslateForArea_RENAMED' 后把 prop 值改指向它）；不要改 EXPR/TOPO/271 个 mapia。进一张有区域叠层/区域标签的 map（或只加载 mapia 场景），看场景导入是否仍解析到 #18613、CommandPoint/增援文本是否仍正常。若可安全做，再用一个 mapia 副本把 TAreaManager.LabelTransformPostTranslateForArea 的 IMPR slot 11 改指其它路径/破坏路径作为对照。",
+      "result": "not_run（未启动游戏）。判读：改名后场景/标签仍正常 → _ShortDatabaseName 只是工具名，EXPR/IMPR 用独立的 TRAN 名解析；若区域叠层/标签失效或日志报导入失败 → _ShortDatabaseName/STRG 参与了路径解析，不能改名。若只改 mapia 的 IMPR path 而加载失败 → 场景通过 IMPR 解析该指针被实锤。"
+    }
+  ],
+  "open_questions": [
+    "TAreaManager 的运行时用法：+0x64 是 refptr<TLabelTransformPostTranslateForArea>，NDF 通过 IMPR 指向 #18613，但 EXE 里未定位到 TAreaManager 虚方法读 +0x64 并调 apply 的代码（只看到 ctor 清零 0xdd3b85、dtor 释放 0xdd4510、字段注册 0xddc7b8）。是通过反射字段访问器读、在别的非虚函数/别的类里读，还是该指针实际未被消费？需要运行时调试或更细调用图（T-PTFA-04 只能测导入是否解析，不测消费）。",
+    "既然 1,084 个 TAreaManager 都导入它，为什么 Translation 会是 0？是留给设计器但最终 NDF 没导出 Translation、还是本来就是要一个恒等/占位节点、或运行时另有代码给 +0x10..+0x18 赋值（没找到）？11 个历史 build 都没有 Translation 字段，倾向长期有意/遗留的恒等节点，但无运行证据。",
+    "TAreaManager 的具体职责与 4 个实例（每图 #6–#9）各对应哪类区域（command/deployment/district/campaign？）未验证；它们由 TScenarioLoader.AreaManagers[0..3] 列出，字段值不同（BorderRatioIn/TimeAnimation/MaxZForCameraHeight 等）。本类是所有 4 个实例共享的同一个 #18613。",
+    "IMPR 路径 → NDF 对象解析的实现：`0x09+0xAAAAAAAA` import 的 slot 11 在 mapia 的 IMPR 树解析为 `$/GFX/Everything/LabelTranslateForArea`，与 everything 的 EXPR 路径完全一致（1 对 1）。但什么代码在加载时把 this 指针绑定到 #18613、是否检查 target 的类型、若 EXPR 缺失/名字改动会怎样（加载失败/空指针/回退），未追到。",
+    "若把 #18613 从 composition 列表移除，视觉上是否完全无变化（T-PTFA-01）？若把 Translation 继承字段强行写回是否有效（T-PTFA-02）？未实测。",
+    "_ShortDatabaseName 是否在运行时被读取（例如调试标签查找或按名解析）？EXE 中没有 `LabelTranslateForArea` 字面量；但 EXPR/IMPR 的 TRAN token 与它文本相同，工具层可能依赖。改名是否影响导入未测（T-PTFA-04）。",
+    "mapia 中 `LabelTranslateForArea` 这个 TRAN token 还被 TStrategicMapMoveOrderManager.MeshMaterial 使用（271 文件各 1）——是同一名字在材质上的复用，还是和区域标签背景材质有关？两者通过同名池相连但没有对象引用，无法确认有因果关系。",
+    "E-001 复核后，本类父子链的 Camera/Scene2D 实际路径是 CameraPrincipale / Scene_2D_Interface，而不是旧档的 DefaultWorld / Fx_Deplacement_Boat_Front。既有 TLabelTransformationComposition/TLabelTransformPostTranslate 等深档的对应 TRAN 名需要统一按 E-001 更正（不在本轮允许改动的文件范围内）。"
+  ],
+  "dossier_author": "deep-posttranslatearea",
+  "updated": "2026-12-22",
+  "declared_props": [
+    {
+      "prop_id": 421,
+      "name": "_ShortDatabaseName",
+      "type": "TableString",
+      "value_encoding": "u32 STRG index; 类型码 0x07（不是 0x09+0xAAAAAAAA import）",
+      "instances_with_value": "1/1",
+      "value": "STRG[5924] = LabelTranslateForArea",
+      "exe_registration": "native 基类 TLabelTransformation 字段注册（0xe65ba7 起，class desc [0x2053e6c]）在 +0xc 注册 _ShortDatabaseName；本类 NDF class 75 仅声明这一项。"
+    }
+  ],
+  "instances": [
+    {
+      "id": 18613,
+      "class_id": 75,
+      "class": "TLabelTransformPostTranslateForArea",
+      "top": true,
+      "offset": 1260528,
+      "record_bytes": 20,
+      "raw": "4b000000 a5010000 07000000 24170000 abababab",
+      "props": {
+        "_ShortDatabaseName": "LabelTranslateForArea"
+      },
+      "topo_index_zero_based": 11059,
+      "expr_paths": [
+        "$/GFX/Everything/LabelTranslateForArea"
+      ],
+      "used_in_compositions": [
+        {
+          "id": 18604,
+          "short_name": "RuseChronoLabelReferentiel",
+          "index": 1,
+          "list_length": 2
+        },
+        {
+          "id": 18609,
+          "short_name": "ReinforcementTextReferentiel",
+          "index": 0,
+          "list_length": 1
+        }
+      ],
+      "imported_by": "271 个 scenario/mapia.ndfbin × 4 TAreaManager (#6–#9) 的 LabelTransformPostTranslateForArea（IMPR slot 11 → $/GFX/Everything/LabelTranslateForArea）"
+    }
+  ],
+  "distribution": {
+    "class_id": 75,
+    "instances": 1,
+    "instance_ids": [
+      18613
+    ],
+    "top_true": 1,
+    "top_false": 0,
+    "declared_props": 1,
+    "total_field_values": 1,
+    "fill_ratio": 1.0,
+    "field_fill": [
+      {
+        "prop": "_ShortDatabaseName",
+        "type": "TableString",
+        "used": 1,
+        "total": 1,
+        "fill": 1.0,
+        "distinct": 1,
+        "values": {
+          "LabelTranslateForArea": 1
+        }
+      }
+    ],
+    "out_edges_objectref": 0,
+    "in_edges_objectref": 2,
+    "in_edges_import": 1084,
+    "in_edges_total": 1086,
+    "reverse_closure_objects": 26,
+    "reverse_closure_classes": 11,
+    "t34_closure_objects": 295,
+    "t34_intersection": 0,
+    "all_ndf_layers_with_instance": 11,
+    "scenario_files_importing": 271,
+    "tarea_instances_importing": 1084,
+    "expr_paths_total": 15874,
+    "topo_total": 30258
+  },
+  "import_references": {
+    "correct_reading": "E-001：0x09+0xAAAAAAAA 是 IMPR import slot。mapia TAreaManager.LabelTransformPostTranslateForArea raw value=11 必须读 IMPR[11]，不是 TRAN[11]。",
+    "source_class": "TAreaManager（NDF class，存在于 scenario/mapia.ndfbin，不是 everything 的 375 类之一）",
+    "source_class_id_in_sample": 5,
+    "source_instances_per_file": 4,
+    "source_instance_ids_in_sample": [
+      6,
+      7,
+      8,
+      9
+    ],
+    "field": "LabelTransformPostTranslateForArea",
+    "raw_type": "0x09 + 0xAAAAAAAA（TransTableReference wrapper）",
+    "raw_slot": 11,
+    "resolved_path": "$/GFX/Everything/LabelTranslateForArea",
+    "target": 18613,
+    "files": 271,
+    "instances": 1084,
+    "all_slots_are_11": true,
+    "all_paths_are_same": true,
+    "sample_file": "pc\\ndf\\patchable\\scenario\\_2x2_port_wonsan\\scenario\\mapia.ndfbin",
+    "sample_impr_slots": {
+      "0": "$/MapConstante/MapInstance/WorldFloor",
+      "3": "$/M3D/Scene/DefaultWorld",
+      "4": "$/M3D/Scene/CameraPrincipale",
+      "5": "$/M3D/Scene/ScriptZoneManagerProxy",
+      "7": "$/M3D/Shader/AreaBorderOpacity",
+      "8": "$/M3D/Shader/AreaFillOpacity",
+      "9": "$/M3D/Shader/Material_AreaBorder",
+      "10": "$/M3D/Shader/AreaFillColorMultiplier",
+      "11": "$/GFX/Everything/LabelTranslateForArea"
+    },
+    "note": "n.trans[11] 的旧读法会得到 'ScriptZoneManagerProxy'，与字段语义不符；这是 E-001 误读的典型。全 271 文件 IMPR[11] 都是目标路径。"
+  },
+  "name_binding": {
+    "short_name_raw": 5924,
+    "short_name_string": "LabelTranslateForArea",
+    "expr_path": "$/GFX/Everything/LabelTranslateForArea",
+    "expr_count_for_target": 1,
+    "trans_token_in_everything": 9888,
+    "trans_token_uses_in_everything": 0,
+    "trans_token_in_scenario_mapia": 20,
+    "trans_token_uses_in_scenario_mapia": "TStrategicMapMoveOrderManager.MeshMaterial（每文件 1 次，271 文件）",
+    "note": "STRG 5924（_ShortDatabaseName）与 TRAN 9888/20（同名 token）分属两个字符串池。EXPR 用 TRAN token；对象用 STRG；mapia 的 IMPR 路径也由 TRAN 名称拼成。不存在对象引用级连接。"
+  },
+  "exe_evidence": {
+    "image_base": "0x400000",
+    "build": 131544,
+    "class_registration": {
+      "function_range": "0xe61670–0xe61713",
+      "parent_descriptor": "0x2053e98 (TLabelTransformPostTranslate)",
+      "name_address": "0x19de000 → TLabelTransformPostTranslateForArea",
+      "factory": "0xe63d90",
+      "object_size": "0x1c",
+      "global_descriptor": "0x2053e9c"
+    },
+    "vtable": "0x19ddc08",
+    "apply_va": "0xe66950",
+    "apply_same_as_posttranslate": true,
+    "factory_zeroes": "this+0xc、+0x10、+0x14、+0x18",
+    "vtables_diff_only": "slots 0/12=析构, 2/14=class descriptor getter, 11=RTTI COL；slot 10(apply)=0xe66950 same",
+    "class_descriptor_xrefs": "0xdd2850(getter), 0xe5eff7/0xe5ff0d(copy helper), 0xe616a2/0xe616eb/0xe61701(register), 0xe63db6(factory) — 无业务分支",
+    "literal_labeltranslate_for_area_in_exe": "0 occurrences",
+    "tarea_manager_link": {
+      "class_registration": "0xdd5ea0, name 0x19d11e8='TAreaManager', factory 0xddb1f0, size 0x138",
+      "field_registration_function": "0xddc5d0",
+      "field_name_string": "0x19d1404='LabelTransformPostTranslateForArea'",
+      "field_offset": "0x64",
+      "field_helper": "0xdd2c20, vtable 0x19d16c8, RTTI TPropertyFastAndDumbReadWriteField<refptr<TLabelTransformPostTranslateForArea>>",
+      "ctor_zero": "0xdd3b85: mov [ebx+0x64],0",
+      "dtor_release": "0xdd4510: mov edx,[edi+0x64]; … refcount release"
+    }
+  },
+  "builds": [
+    {
+      "layer": "_ndfL_116084.orig",
+      "object_id": 17674,
+      "class_id": 75,
+      "instances": 1,
+      "props": [
+        "_ShortDatabaseName"
+      ],
+      "value": "LabelTranslateForArea",
+      "top": true
+    },
+    {
+      "layer": "_ndfL_130278.orig",
+      "object_id": 18613,
+      "class_id": 75,
+      "instances": 1,
+      "props": [
+        "_ShortDatabaseName"
+      ],
+      "value": "LabelTranslateForArea",
+      "top": true
+    },
+    {
+      "layer": "_ndfL_131544.orig",
+      "object_id": 18613,
+      "class_id": 75,
+      "instances": 1,
+      "props": [
+        "_ShortDatabaseName"
+      ],
+      "value": "LabelTranslateForArea",
+      "top": true
+    },
+    {
+      "layer": "_ndfL_48574.orig",
+      "object_id": 16534,
+      "class_id": 75,
+      "instances": 1,
+      "props": [
+        "_ShortDatabaseName"
+      ],
+      "value": "LabelTranslateForArea",
+      "top": true
+    },
+    {
+      "layer": "_ndfL_49125.orig",
+      "object_id": 16534,
+      "class_id": 75,
+      "instances": 1,
+      "props": [
+        "_ShortDatabaseName"
+      ],
+      "value": "LabelTranslateForArea",
+      "top": true
+    },
+    {
+      "layer": "_ndfL_49964.orig",
+      "object_id": 16534,
+      "class_id": 75,
+      "instances": 1,
+      "props": [
+        "_ShortDatabaseName"
+      ],
+      "value": "LabelTranslateForArea",
+      "top": true
+    },
+    {
+      "layer": "_ndfL_58710.orig",
+      "object_id": 17473,
+      "class_id": 75,
+      "instances": 1,
+      "props": [
+        "_ShortDatabaseName"
+      ],
+      "value": "LabelTranslateForArea",
+      "top": true
+    },
+    {
+      "layer": "_ndfL_59095.orig",
+      "object_id": 17674,
+      "class_id": 75,
+      "instances": 1,
+      "props": [
+        "_ShortDatabaseName"
+      ],
+      "value": "LabelTranslateForArea",
+      "top": true
+    },
+    {
+      "layer": "_ndfL_59638.orig",
+      "object_id": 17674,
+      "class_id": 75,
+      "instances": 1,
+      "props": [
+        "_ShortDatabaseName"
+      ],
+      "value": "LabelTranslateForArea",
+      "top": true
+    },
+    {
+      "layer": "_ndfL_68335.orig",
+      "object_id": 17674,
+      "class_id": 75,
+      "instances": 1,
+      "props": [
+        "_ShortDatabaseName"
+      ],
+      "value": "LabelTranslateForArea",
+      "top": true
+    },
+    {
+      "layer": "_ndfL_72352.orig",
+      "object_id": 17674,
+      "class_id": 75,
+      "instances": 1,
+      "props": [
+        "_ShortDatabaseName"
+      ],
+      "value": "LabelTranslateForArea",
+      "top": true
+    }
+  ],
+  "corrections_to_prior_dossiers": [
+    "TAreaColor 档称 TAreaManager / TAreaManagerProxy 是 C++/gfx 类型、不是 NDF 对象——只对 everything.ndfbin 成立；131544 层 271 个 scenario/mapia.ndfbin 含 NDF class TAreaManager（4 实例/文件，#6–#9，21 字段），TAreaManager.LabelTransformPostTranslateForArea 通过 IMPR 指向 #18613。",
+    "TAreaColor 档把 TAreaManager 的字段名串当作『类型名表邻接推测』；EXE 字段注册函数 0xddc5d0 证实这些是 TAreaManager 的实际字段名与偏移（如 LabelTransformPostTranslateForArea@0x64）。",
+    "E-001 落实：TLabelTransformationComposition / TLabelTransformPostTranslate / TLabelTransformFaceCam 等旧档中的 `Camera=TRAN[3] DefaultWorld`、`Scene2D=TRAN[192] Fx_Deplacement_Boat_Front` 是 0x09+0xAAAAAAAA import 的旧读法；正确为 IMPR[3]=$/M3D/Scene/CameraPrincipale、IMPR[192]=$/M3D/Scene/Scene_2D_Interface。本档不使用这些旧名作为语义证据。",
+    "TLabelTransformationComposition 档对 #18613 的 native 派生、apply 同地址 0xe66950、ctor 清零 Translation 的结论复核通过；补充其 top=True、EXPR 路径、271 场景 IMPR 1,084 引用、TAreaManager +0x64 字段证据。",
+    "TLabelTransformPostTranslate 档『#18613 不计入本类 3 实例』『原生派生自本类』『NDF 只有 _ShortDatabaseName』复核通过；补充它另有 TAreaManager 用途，不只是 composition 里的特殊占位项。"
+  ],
+  "neighbors": [
+    "TLabelTransformPostTranslate（#113492/#113593/#113603）：native 父类、同 apply；有 Translation，top=False，无 EXPR；3 实例在 Debug/City/Mountain 链的 index 2。不是本类。",
+    "TLabelTransformVerticalQuantizedOrientation #18612：与 #18613 同在 #18604 列表 [0]，top=False，5 字段（Camera 是 import）；#18609 无它。",
+    "TLabelTransformationComposition #18604/#18609：2 个包含本类的容器（top=True，各有短名，无 EXPR）。",
+    "TAreaManager（mapia class 5）：每图 4 个，#6–#9；native +0x64 字段 refptr<本类>；NDF 字段 LabelTransformPostTranslateForArea 经 IMPR #18613；由 TScenarioLoader.AreaManagers 枚举。",
+    "TAreaManagerProxy / TAreaManagerClient / TAreaEffect / TAreaColor：名字同族但不直接指向本类；TAreaEffect.MeshMaterial 的 TRAN 值与 LabelTranslateForArea 的复用只是名称池；TAreaColor 色板无对象引用。",
+    "TModernWarfareLabelTransformation #113478/#113484/#113498/#113607：另一族（class 240），有 PostTranslate 字段，不进本类 composition，也不是本类。"
+  ]
+}

@@ -1,0 +1,545 @@
+{
+  "class": "TAcknowManagerDescriptor",
+  "title_zh": "语音管理器描述符（Acknow 应答语音总管）",
+  "status": "needs_user",
+  "confidence": "确定",
+  "confidence_note": "类声明、唯一实例、两个属性的类型/填充/目标类、全库入边/出边、闭包与共享均由 data/ndf/everything.ndfbin 全量只读复算（2026-12-22）；EXE 的 RTTI + 属性注册代码确认字段是强类型指针（+0x10/+0xC）与对象大小 0x14。运行期语义（重定向是否生效、空/缺/错类容器如何表现、top 是否必需、容器内部查找是否顺序敏感）未实测，tests 全部 not_run。",
+  "summary": "TAcknowManagerDescriptor 是《红龙》全局应答语音（acknowledgement）系统的总管描述符：全库唯一 #926，只干一件事——用两个 ObjectReference 把 HQ/Intel 事件播报容器 #206（239 行）和单位语音应答容器 #927（6,580 行）接到声音系统上。它被 TSoundAndMusicSwitchDescriptor #18514.AcknowManagerDescriptor 唯一引用，经 TWorldInterface #115030 挂到全局；它不含任何行、键、默认值或逻辑。要改语音，99% 是进这两个容器的 Content，而不是改它。",
+  "what_it_does": "TAcknowManagerDescriptor 是《红龙》全局应答语音（acknowledgement）系统的总管描述符：everything.ndfbin 里只有 1 个实例 #926（class_id 33，top=true，无 ClassNameForDebug/_ShortDatabaseName），只有两个 ObjectReference 字段（唯一样本上均为 1/1 填充）——AcknowHqIntelContainer → TAcknowHQIntelContainerDescriptor #206（239 条 HQ/Intel 事件播报）与 AcknowUnitContainer → TAcknowUnitContainerDescriptor #927（6,580 条单位语音应答）；没有 Content、没有标量、没有按键、没有任何逻辑或默认值。它自己不查表、不发声：真正的 (MotherCountry × TypeSpecific × Action × Version) → FXName 与 (Faction × PrimaryType × State × TypeSpecific × Version) → FXName 键值都在两个容器的 Content 列表里（#206 / #927 各只有 Content 一个属性）。它在本 NDF 里唯一被 TSoundAndMusicSwitchDescriptor #18514.AcknowManagerDescriptor 引用（后者唯一被 TWorldInterface #115030.SoundAndMusicSwitchDescriptor 引用），所以这是两张语音表唯一的可达入口；从 #926 出发的闭包 = 18,228 个对象 / 7 个类 / 最深 4 跳（1 manager + 2 容器 + 6,819 行 + 5,703 TSoundDescriptor + 5,703 TSoundStream），HQ/Intel 与 Unit 两棵子树交集为 0。EXE 侧 RTTI 同时有 TAcknowManagerDescriptor 与运行时类 TAcknowManager（后者没有 NDF 对象）；属性注册代码确认这两个字段是强类型指针：AcknowHqIntelContainer 在对象偏移 +0x10，AcknowUnitContainer 在 +0xC，注册的对象大小 0x14（vptr + 2 指针），注册的属性 vtable RTTI 分别是 TPropertyFastAndDumbReadWriteField<refptr<TAcknowHQIntelContainerDescriptor>> 与 <refptr<TAcknowUnitContainerDescriptor>>。",
+  "how_to_use": "1) 定位：唯一入口链 TWorldInterface #115030.SoundAndMusicSwitchDescriptor → TSoundAndMusicSwitchDescriptor #18514.AcknowManagerDescriptor → TAcknowManagerDescriptor #926（它 top=true、无名字、全库唯一；也可直接按 id #926 或按类筛找）。它自己不能再往下拆出“行”，只能看到两个容器字段。\n2) 看结构 / 加语音（绝大多数情况）：不要改 #926。HQ/Intel 播报走 AcknowHqIntelContainer → #206.Content（239 行，TAcknowHQIntelDescriptor #207–#445，.ol 三语）；单位语音走 AcknowUnitContainer → #927.Content（6,580 行，TAcknowUnitDescriptor #928–#7507，.ogg→.ess）。单条/单组的具体改法见 TAcknowHQIntelDescriptor / TAcknowUnitDescriptor 深档：克隆行 → 克隆 SD（保留 Settings_Identifier）/stream → 改 FileName → append 回对应 Content。\n3) 整表替换：克隆对应容器（只要 TAcknowHQIntelContainerDescriptor 或 TAcknowUnitContainerDescriptor 一个对象，它的 Content 是 239 / 6,580 个引用的 List；注意拷贝列表本身，克隆的默认行为要以编辑器的克隆实现为准），改它的 Content；再把 #926 的对应字段指到新容器。原容器唯一入边就是 #926 这个字段，改指后旧容器变成 0 入边（孤立）；它仍 top=true，是否还会被引擎按 top 列表枚举/加载未测。两条字段互相独立：可以只换 HQ 表或只换 Unit 表。\n4) 整体换 manager / 并存第二套：克隆 #926（2 个引用）→ 接好两个容器 → 把 #18514.AcknowManagerDescriptor 改指克隆（这是 #926 唯一入边来源；只克隆 #926 不改 #18514 等于没有接上）。改 #18514 这一个字段会同时切换两张表；只想换一张就用第 3 步改 #926 的单个字段。\n5) 停用一张表：把对应字段指向 Content=[] 的克隆容器（空列表能否被加载器接受、是否静音全部未测，见 AM-T2）；或克隆 manager 并让一个字段缺省（未测，见 AM-T3）。在主线 NDF 上删对象/删字段/留悬空引用之前先备份，并先跑实验。\n6) 改完检查：#926 的 AcknowHqIntelContainer 仍指向类号 29 的 TAcknowHQIntelContainerDescriptor、AcknowUnitContainer 仍指向类号 34 的 TAcknowUnitContainerDescriptor；#206.Content 239 个 TAcknowHQIntelDescriptor、#927.Content 6,580 个 TAcknowUnitDescriptor；每行 FXName → TSoundDescriptor → TSoundStream → FileName 完整；#18514.AcknowManagerDescriptor 仍指向 #926（或你克隆的 manager）；不要顺手改到 #18514 的另外 3 个声音/音乐字段。\n7) 不要混淆：#18436 TSoundManager 是另一套 HUD 声音（9 个 THudSoundDescriptor）；TWorldInterface.AcknowHQ 是 UI Map（Scene_2D_TopInterface → CalqueArray_TopUI）；TWargameEventInfoManagerDescriptor #114252 的 SoundAcknowUnitPriority=1 / SoundAcknowUnitDuration=5 是另两个名字带 Acknow 的标量。它们都不是本类的容器或指针来源。",
+  "key_fields": [
+    {
+      "name": "AcknowHqIntelContainer",
+      "type": "ObjectReference",
+      "target": "TAcknowHQIntelContainerDescriptor",
+      "prop_id": 178,
+      "meaning": "指向唯一的 HQ/Intel 事件语音容器 TAcknowHQIntelContainerDescriptor #206（强类型 ObjectReference；prop #178，声明顺序第一）。#206 只有 Content: List，239 个 TAcknowHQIntelDescriptor #207–#445。这 239 行是“总部/情报事件播报”：Faction 缺省(0)=HQ 143 行 + Faction=1 Intel 96 行，74 个事件组，Version 1–8。它是本类两个“表在哪”指针之一：本身不含键、不含开关、不定义行格式。",
+      "typical": "1/1（fill 1.0）→ #206（目标类号 29，top=true）。#206.Content 239 项 → 239 个 TSoundDescriptor #446–#684（1:1；全部 top=true；Settings_Identifier='GENERATED_ACKNOW_HQ'）→ 239 个 TSoundStream #685–#923（1:1）→ 239 个不同 .ol（HQ_* 143 + Intel_* 96），每个 .ol stem 在 fr/ger/us 各一份 .ess（717/717 存在）。全表 0 共享（239 条 SD/stream/文件名全 1:1）。",
+      "edit_tip": "改某条播报 → 改 #206.Content 里的 TAcknowHQIntelDescriptor 行（克隆行 + SD + stream，FileName 用 .ol，备三语 .ess；详见 TAcknowHQIntelDescriptor 深档）。改这个字段本身（#926.AcknowHqIntelContainer）只在“整表换成另一个容器”时需要：克隆 #206、改克隆的 Content，再让本字段指新容器；#206 只有 #926 这一条入边，改指后原表变孤儿。不要把它指到 #927（类号 34≠29）或其它类；不要删除该字段（加载期行为未测，见 AM-T3）。"
+    },
+    {
+      "name": "AcknowUnitContainer",
+      "type": "ObjectReference",
+      "target": "TAcknowUnitContainerDescriptor",
+      "prop_id": 179,
+      "meaning": "指向唯一的单位语音应答容器 TAcknowUnitContainerDescriptor #927（强类型 ObjectReference；prop #179，声明顺序第二）。#927 只有 Content: List，6,580 个 TAcknowUnitDescriptor #928–#7507。每行以 MotherCountry(国家) × TypeSpecific(兵种语音型，= 单位 AcknowUnitType) × Action(1 Move / 5 Attack / 22 Select / 23 Event-Damage) × Version(1–6 变体) 为键，FXName → TSoundDescriptor(Settings_Identifier='GENERATED_ACKNOW_UNIT') → TSoundStream → *.ogg。它只管“表在哪”。",
+      "typical": "1/1（fill 1.0）→ #927（目标类号 34，top=true）。#927.Content 6,580 项 → 5,464 个不同 TSoundDescriptor #7508–#12971 → 5,464 个 TSoundStream #12972–#18435 → 5,464 个不同 .ogg（全部 top=false，GameData:/Assets/Sons/Generated/Acknows/）。788 个 SD 被 2–6 行共享（1,904 行）；5,464 个 basename 均有同名 .ess。T-34：RDA×22 → 17 行 #1828–#1844（Select 6 / Move 5 / Attack 5 / Event 1）。",
+      "edit_tip": "改单位语音 → 改 #927.Content 的行（克隆行 + SD + stream 改 FileName，append 到 Content；详见 TAcknowUnitDescriptor 深档）。只有整表替换才改本字段：克隆 #927（拷贝其 Content 引用或改列表）→ 把 #926.AcknowUnitContainer 指到克隆。它和 AcknowHqIntelContainer 独立：只换一边不动另一边。不要把 #927 指到 HQ 容器；不要把 #206.Content 的行塞进 #927；不要以为改 #926 的指针就能改单个单位（T-34）的语音——单位侧还要 MotherCountry 与 AcknowUnitType 值命中。"
+    }
+  ],
+  "relations": {
+    "references": [
+      "AcknowHqIntelContainer → TAcknowHQIntelContainerDescriptor #206（唯一 1 条出边）：#206 只有 1 个属性 Content: List[239] → TAcknowHQIntelDescriptor #207–#445（每行 1 条入边，恰为 #206.Content）。这些行 FXName → 239 个 TSoundDescriptor #446–#684（1:1，全部 top=true，仅 GENERATED_ACKNOW_HQ 与 TheSoundStream 两个属性）→ 239 个 TSoundStream #685–#923（1:1）→ 239 个 .ol → 每个 stem 的 fr/ger/us 三份 .ess。",
+      "AcknowUnitContainer → TAcknowUnitContainerDescriptor #927（唯一 1 条出边）：#927 只有 1 个属性 Content: List[6580] → TAcknowUnitDescriptor #928–#7507（每行 1 条入边，恰为 #927.Content）。这些行 FXName → 5,464 个 TSoundDescriptor #7508–#12971（去重）→ 5,464 个 TSoundStream #12972–#18435（1:1）→ 5,464 个 .ogg → 每个 basename 一份 .ess（全部在 generated/acknows/）。",
+      "全量可达闭包（BFS，跟着所有 OBJECTREF）：18,228 个对象 / 7 类 / 最大深度 4。按层：depth0=1（本类）；depth1=2（两个容器）；depth2=6,819（239 HQIntel + 6,580 Unit 行）；depth3=5,703 TSoundDescriptor（239+5,464）；depth4=5,703 TSoundStream（239+5,464）。没有环。",
+      "两棵子树完全不相交：HQ/Intel 子树 718 个对象（container 1 + rows 239 + SD 239 + stream 239）；Unit 子树 17,509 个对象（container 1 + rows 6,580 + SD 5,464 + stream 5,464）；交集 0。合计（含 manager）= 18,228。",
+      "本类没有对 TAcknowUnitDescriptor / TAcknowHQIntelDescriptor 的直接引用（须经容器），没有 TSoundSettings / TSoundDescriptorList / TRAN / 标量；没有对 TSoundManager #18436 或任何 unit/module 的引用。",
+      "两字段的 ObjectReference 值自带目标类号：AcknowHqIntelContainer=(206, class 29)、AcknowUnitContainer=(927, class 34)。EXE 属性注册的 vtable RTTI 也表明是强类型：TPropertyFastAndDumbReadWriteField<refptr<TAcknowHQIntelContainerDescriptor>> 与 <refptr<TAcknowUnitContainerDescriptor>>。"
+    ],
+    "referenced_by": [
+      "TSoundAndMusicSwitchDescriptor #18514.AcknowManagerDescriptor：全库唯一入边（1 条；全库只有 1 个 #18514）。#18514 的其余字段：SoundServiceVolumesDescriptor = TRAN[39] 'IntrinsicOperatorEqual'、TriggMusicDynamicEventEnabled=True、TriggMusicDynamicEventDelay=10.0（与本类无关，别动）。",
+      "上游：TSoundAndMusicSwitchDescriptor #18514 ← 1 条 TWorldInterface #115030.SoundAndMusicSwitchDescriptor；#115030 在 NDF 中无入边（top-level）。完整链：TWorldInterface #115030 → #18514 → #926 → { #206 → 239 行 ; #927 → 6,580 行 }。全部节点 top=true。",
+      "全库递归扫描（OBJECTREF/LIST/MAPLIST/MAP）：指向 #926 的边只有 1 条（来自 #18514.AcknowManagerDescriptor）；没有其它类/字段、没有第二个 manager。",
+      "#206 入边 = 1（#926.AcknowHqIntelContainer）；#927 入边 = 1（#926.AcknowUnitContainer）。两者都是 top=true，但 top 不影响“只有这 1 条入边”的事实；改 #926 字段后旧容器变 0 入边。",
+      "不在单位/模块引用图里：TUniteAuSolDescriptor / TModuleSelector / unit.Modules 及整个 T-34 的 295 对象闭包都不含 #926/#927/#206/#18514/#115030（详见 in_t34）。"
+    ],
+    "in_t34": "不可达（引用图 0 条路径）：Unit_T34_85M #19914（TUniteAuSolDescriptor；ClassNameForDebug='Unit_T34_85M'，MotherCountry=RDA，AcknowUnitType=22，TypeForAcknow=108）的 295 对象闭包中没有 #926/#927/#206/#18514/#115030。语音是全局表按值查的：RDA×22 的 17 行在 #927.Content 里为 #1828–#1844 —— Select 6 条 #1828–#1833 → SD #8264–#8269；Move 5 条 #1834–#1838 → SD #8270–#8274；Attack 5 条 #1839–#1843 → SD #8275–#8279；Event/Damage 1 条 #1844 → SD #8280；stream #13728–#13744 → Tank{Select1–6,Move1–5,Attack1–5,Event1}_RDA.ogg。例：#1828（Version 1，Action 22，Nationalite=1）→ TSoundDescriptor #8264（GENERATED_ACKNOW_UNIT）→ TSoundStream #13728 → TankSelect1_RDA.ogg。要改 T-34 的声音改 #927.Content 或单位 AcknowUnitType/MotherCountry，不是改 #926 的指针。"
+  },
+  "distribution": {
+    "objects": 1,
+    "schema_objects": 1,
+    "class_id": 33,
+    "class_neighbors": {
+      "32": "TSoundStream",
+      "33": "TAcknowManagerDescriptor",
+      "34": "TAcknowUnitContainerDescriptor"
+    },
+    "rank_by_object_count": 233,
+    "classes_with_one_object": 144,
+    "object_ids": [
+      926
+    ],
+    "id_range": [
+      926,
+      926
+    ],
+    "top_level": 1,
+    "top_level_objects_total": 30258,
+    "classNameForDebug": 0,
+    "ShortDatabaseName": 0,
+    "declared_prop_count": 2,
+    "actual_prop_count": 2,
+    "unknown_props": 0,
+    "prop_ids": {
+      "AcknowHqIntelContainer": 178,
+      "AcknowUnitContainer": 179
+    },
+    "declaration_order": [
+      "AcknowHqIntelContainer",
+      "AcknowUnitContainer"
+    ],
+    "field_fill": {
+      "AcknowHqIntelContainer": {
+        "prop_id": 178,
+        "type": "ObjectReference",
+        "used": 1,
+        "total": 1,
+        "fill": 1.0,
+        "target_class": "TAcknowHQIntelContainerDescriptor",
+        "target_class_id": 29,
+        "targets": [
+          206
+        ]
+      },
+      "AcknowUnitContainer": {
+        "prop_id": 179,
+        "type": "ObjectReference",
+        "used": 1,
+        "total": 1,
+        "fill": 1.0,
+        "target_class": "TAcknowUnitContainerDescriptor",
+        "target_class_id": 34,
+        "targets": [
+          927
+        ]
+      }
+    },
+    "edges": {
+      "out": 2,
+      "in": 1,
+      "inbound_sources": [
+        {
+          "id": 18514,
+          "class": "TSoundAndMusicSwitchDescriptor",
+          "field": "AcknowManagerDescriptor"
+        }
+      ],
+      "outbound": [
+        {
+          "field": "AcknowHqIntelContainer",
+          "target": 206,
+          "class": "TAcknowHQIntelContainerDescriptor"
+        },
+        {
+          "field": "AcknowUnitContainer",
+          "target": 927,
+          "class": "TAcknowUnitContainerDescriptor"
+        }
+      ]
+    },
+    "entry_chain": [
+      {
+        "class": "TWorldInterface",
+        "id": 115030,
+        "field": "SoundAndMusicSwitchDescriptor",
+        "top": true
+      },
+      {
+        "class": "TSoundAndMusicSwitchDescriptor",
+        "id": 18514,
+        "field": "AcknowManagerDescriptor",
+        "top": true
+      },
+      {
+        "class": "TAcknowManagerDescriptor",
+        "id": 926,
+        "top": true
+      },
+      {
+        "class": "TAcknowHQIntelContainerDescriptor",
+        "id": 206,
+        "field": "Content",
+        "count": 239,
+        "top": true
+      },
+      {
+        "class": "TAcknowUnitContainerDescriptor",
+        "id": 927,
+        "field": "Content",
+        "count": 6580,
+        "top": true
+      }
+    ],
+    "containers": {
+      "AcknowHqIntelContainer": {
+        "id": 206,
+        "class": "TAcknowHQIntelContainerDescriptor",
+        "class_id": 29,
+        "top": true,
+        "props": [
+          "Content"
+        ],
+        "content_len": 239,
+        "rows": [
+          207,
+          445
+        ],
+        "row_class": "TAcknowHQIntelDescriptor",
+        "rows_total": 239,
+        "sd_total": 239,
+        "sd_range": [
+          446,
+          684
+        ],
+        "stream_total": 239,
+        "stream_range": [
+          685,
+          923
+        ],
+        "filename_ext": ".ol",
+        "filename_total": 239,
+        "asset_variants": "每个 stem 3 份 .ess（fr/ger/us）→ 717",
+        "sharing": "SD 入度 1:239（全 1:1，0 共享）",
+        "sd_top_true": 239
+      },
+      "AcknowUnitContainer": {
+        "id": 927,
+        "class": "TAcknowUnitContainerDescriptor",
+        "class_id": 34,
+        "top": true,
+        "props": [
+          "Content"
+        ],
+        "content_len": 6580,
+        "rows": [
+          928,
+          7507
+        ],
+        "row_class": "TAcknowUnitDescriptor",
+        "rows_total": 6580,
+        "sd_total": 5464,
+        "sd_range": [
+          7508,
+          12971
+        ],
+        "stream_total": 5464,
+        "stream_range": [
+          12972,
+          18435
+        ],
+        "filename_ext": ".ogg",
+        "filename_total": 5464,
+        "asset_variants": "每个 basename 1 份 .ess（allplatforms/sound/assets/sons/generated/acknows/）",
+        "sharing": "SD 入度 1:4676 / 2:570 / 3:117 / 4:93 / 5:7 / 6:1 → 788 个 SD 被 1,904 行、2–6 行共享",
+        "sd_top_true": 0
+      }
+    },
+    "reachable_closure": {
+      "objects_including_root": 18228,
+      "objects_excluding_root": 18227,
+      "classes": 7,
+      "class_histogram": {
+        "TAcknowUnitDescriptor": 6580,
+        "TSoundDescriptor": 5703,
+        "TSoundStream": 5703,
+        "TAcknowHQIntelDescriptor": 239,
+        "TAcknowManagerDescriptor": 1,
+        "TAcknowHQIntelContainerDescriptor": 1,
+        "TAcknowUnitContainerDescriptor": 1
+      },
+      "max_depth": 4,
+      "depth_histogram": {
+        "0": 1,
+        "1": 2,
+        "2": 6819,
+        "3": 5703,
+        "4": 5703
+      },
+      "top_true_objects": 242,
+      "top_true_breakdown": {
+        "TAcknowManagerDescriptor": 1,
+        "TAcknowHQIntelContainerDescriptor": 1,
+        "TAcknowUnitContainerDescriptor": 1,
+        "TSoundDescriptor": 239
+      },
+      "subtrees": {
+        "hq_intel": {
+          "root": 206,
+          "objects": 718
+        },
+        "unit": {
+          "root": 927,
+          "objects": 17509
+        },
+        "intersection": 0
+      }
+    },
+    "sharing": {
+      "manager_shared": false,
+      "containers_shared": false,
+      "hq": {
+        "rows": 239,
+        "sd": 239,
+        "streams": 239,
+        "filenames": 239,
+        "sd_indegree": {
+          "1": 239
+        },
+        "shared_sd": 0,
+        "rows_using_shared": 0
+      },
+      "unit": {
+        "rows": 6580,
+        "sd": 5464,
+        "streams": 5464,
+        "filenames": 5464,
+        "sd_indegree": {
+          "1": 4676,
+          "2": 570,
+          "3": 117,
+          "4": 93,
+          "5": 7,
+          "6": 1
+        },
+        "shared_sd": 788,
+        "rows_using_shared": 1904
+      },
+      "union_sd": 5703,
+      "all_tsounddescriptor": 6117,
+      "non_ack_sd": 414,
+      "cross_subtree_sd_intersection": 0
+    },
+    "acknow_related_properties_in_all_ndf": [
+      "AcknowHqIntelContainer (prop 178, TAcknowManagerDescriptor)",
+      "AcknowUnitContainer (prop 179, TAcknowManagerDescriptor)",
+      "AcknowManagerDescriptor (prop 195, TSoundAndMusicSwitchDescriptor)",
+      "AcknowUnitType (prop 450, TUniteAuSolDescriptor)",
+      "TypeForAcknow (prop 451, TUniteAuSolDescriptor; prop 480, TUniteDescriptor)",
+      "SoundAcknowUnitPriority (prop 1604, TWargameEventInfoManagerDescriptor)",
+      "SoundAcknowUnitDuration (prop 1605, TWargameEventInfoManagerDescriptor)",
+      "AcknowHQ (prop 1642, TWorldInterface)"
+    ],
+    "related_objects_not_connected": {
+      "TSoundManager": {
+        "id": 18436,
+        "note": "HUD 声音管理器；SoundDescriptors MapList[9] → THudSoundDescriptor #18437–#18445；被 #115030.HudSoundManager 与 #114252.HudSoundManager 引用；与 #926 无引用边。"
+      },
+      "TWargameEventInfoManagerDescriptor": {
+        "id": 114252,
+        "note": "SoundAcknowUnitPriority=1、SoundAcknowUnitDuration=5；不在本类、与本类无引用边。唯一入边：TModularUnitDescriptor #114244.Modules[5]{EventInfoManager}（#114244 的 _ShortDatabaseName=WargameTeamUnitDescriptor；被 TUniteDescriptorConstantes #114243.TeamUnitDescriptor 引用）。"
+      },
+      "TWorldInterface.AcknowHQ": {
+        "id": 115030,
+        "note": "Map（TRAN 270 Scene_2D_TopInterface → TRAN 271 CalqueArray_TopUI）；UI 图层映射，非容器。"
+      }
+    },
+    "t34": {
+      "id": 19914,
+      "class": "TUniteAuSolDescriptor",
+      "MotherCountry": "RDA",
+      "AcknowUnitType": 22,
+      "TypeForAcknow": 108,
+      "closure_size": 295,
+      "reachable_manager_or_containers": false,
+      "rows": [
+        1828,
+        1844
+      ],
+      "rows_count": 17
+    }
+  },
+  "samples": [
+    {
+      "role": "唯一 manager 实例（全部属性）",
+      "id": 926,
+      "class": "TAcknowManagerDescriptor",
+      "top": true,
+      "properties": {
+        "AcknowHqIntelContainer": "-> TAcknowHQIntelContainerDescriptor #206",
+        "AcknowUnitContainer": "-> TAcknowUnitContainerDescriptor #927"
+      }
+    },
+    {
+      "role": "唯一入口链（每跳入边都恰好 1 条）",
+      "path": [
+        "TWorldInterface #115030 .SoundAndMusicSwitchDescriptor",
+        "TSoundAndMusicSwitchDescriptor #18514 .AcknowManagerDescriptor",
+        "TAcknowManagerDescriptor #926",
+        ".AcknowHqIntelContainer -> TAcknowHQIntelContainerDescriptor #206 .Content[239] (TAcknowHQIntelDescriptor #207..#445)",
+        ".AcknowUnitContainer -> TAcknowUnitContainerDescriptor #927 .Content[6580] (TAcknowUnitDescriptor #928..#7507)"
+      ]
+    },
+    {
+      "role": "HQ/Intel 表首行（#206.Content[0]）",
+      "id": 207,
+      "class": "TAcknowHQIntelDescriptor",
+      "top": false,
+      "key": {
+        "Faction": 0,
+        "PrimaryType": 4,
+        "State": 16,
+        "TypeSpecific": 23,
+        "Version": 1
+      },
+      "fx": "TSoundDescriptor #446 -> TSoundStream #685",
+      "file": "GameData:/Assets/Sons/Generated/Acknows/HQ_Score_VictoryCondition_VictoireMineure_1.ol"
+    },
+    {
+      "role": "单位表首行（#927.Content[0]）：US × Tank × Select × v1",
+      "id": 928,
+      "class": "TAcknowUnitDescriptor",
+      "top": false,
+      "key": {
+        "MotherCountry": "US",
+        "TypeSpecific": 22,
+        "Action": 22,
+        "Version": 1
+      },
+      "fx": "TSoundDescriptor #7508 -> TSoundStream #12972",
+      "file": "GameData:/Assets/Sons/Generated/Acknows/TankSelect1_US.ogg"
+    },
+    {
+      "role": "T-34 的 RDA×22 语音样例 #1828（单位表 .ogg；对照兄弟表是 .ol）",
+      "id": 1828,
+      "class": "TAcknowUnitDescriptor",
+      "top": false,
+      "key": {
+        "MotherCountry": "RDA",
+        "TypeSpecific": 22,
+        "Action": 22,
+        "Version": 1,
+        "Nationalite": 1
+      },
+      "fx": "TSoundDescriptor #8264 -> TSoundStream #13728",
+      "file": "GameData:/Assets/Sons/Generated/Acknows/TankSelect1_RDA.ogg",
+      "t34_rows": "#1828-#1844 (Select 6, Move 5, Attack 5, Event 1)"
+    }
+  ],
+  "exe_evidence": {
+    "rtti": "archive/shelved/reverse_engineering/re_rtti.txt: L5979-5982 TPropertyTraits<refptr<TAcknowManagerDescriptor>>; L6071 TPropertyFastAndDumbReadWriteField<refptr<TAcknowManagerDescriptor>>; L6629-6636 container pointer traits; L6672-6679 TAcknowDescriptor / TAcknowHQIntelDescriptor / TAcknowHQIntelContainerDescriptor / TAcknowUnitDescriptor / TAcknowUnitContainerDescriptor / TAcknowSoundReferenceContainer / TAcknowManagerDescriptor / TAcknowManager; L6694-6695 TPropertyFastAndDumbReadWriteField<refptr<TAcknowHQIntelContainerDescriptor>> / <refptr<TAcknowUnitContainerDescriptor>>.",
+    "class_registration": "WarGame3.exe.orig VA 0xA67B43-0xA67BA9 registers TAcknowManagerDescriptor: immediate object size 0x14 (20 B), class-name literal VA 0x19A3970, class getter 0xA67B20, global 0x2035AA4. (Calls 0x54F140 with name/size.)",
+    "property_registration": "VA 0xA6A590: registers AcknowHqIntelContainer at field offset +0x10 via constructor 0xA63960 (property vtable 0x19A3E00 = TPropertyFastAndDumbReadWriteField<refptr<TAcknowHQIntelContainerDescriptor>>) and AcknowUnitContainer at +0xC via 0xA639E0 (vtable 0x19A3E38 = ...<refptr<TAcknowUnitContainerDescriptor>>); both registered on the class obtained from 0xA67B20 (call site 0xA6A251; registration list pushed at 0xA6A27D).",
+    "layout": "Object size 0x14 = vptr 4 B + two pointer fields (8 B each) at +0xC and +0x10. NDF declaration order is HqIntel (178) then Unit (179), while the EXE property offsets are Unit +0xC then HqIntel +0x10 (reverse); read by property name, not by offset/order.",
+    "schema_string_table": "WarGame3.exe.orig file offset 0x15A2D70: 'TAcknowManagerDescriptor' immediately followed by exactly 'AcknowHqIntelContainer', 'AcknowUnitContainer' (no more property names before the next enum string block). Name xrefs: class 0xA67B83; AcknowHqIntelContainer 0xA6A59B; AcknowUnitContainer 0xA6A5B4.",
+    "neighbor_switch_note": "Same EXE schema string table for TSoundAndMusicSwitchDescriptor lists SIX names: AcknowManagerDescriptor, MusicInGameDescriptor, SoundServiceVolumesDescriptor, TriggMusicDynamicEventEnabled, TriggMusicDynamicEventType, TriggMusicDynamicEventDelay; the NDF object #18514 only has 4 (no MusicInGameDescriptor, no TriggMusicDynamicEventType). Not part of this class - flag for the TSoundAndMusicSwitchDescriptor dossier.",
+    "scope": "Static only. Not decompiled TAcknowManager runtime methods; no execution. All runtime claims are hypotheses for AM-T1..T6."
+  },
+  "pitfalls": [
+    "不是表：本类只有 2 个 ObjectReference（AcknowHqIntelContainer / AcknowUnitContainer），没有 Content、没有 List、没有任何行字段。不要往 #926 直接 append 行；行在 #206/#927 的 Content 里。",
+    "两个字段各指一个容器、不是同义：AcknowHqIntelContainer → TAcknowHQIntelContainerDescriptor #206（239 行 HQ/Intel 事件播报，.ol 三语）；AcknowUnitContainer → TAcknowUnitContainerDescriptor #927（6,580 行单位应答，.ogg）。字段名和类都不同，不能互换。",
+    "唯一实例/唯一入边：#926 全库仅 1 个，入边只有 TSoundAndMusicSwitchDescriptor #18514.AcknowManagerDescriptor 1 条；#18514 入边只有 TWorldInterface #115030.SoundAndMusicSwitchDescriptor 1 条；#115030 无 NDF 入边。",
+    "不是按单位的模块：T-34 #19914 的 295 对象闭包里没有 #926/#927/#206/#18514/#115030；单位语音是按 MotherCountry × AcknowUnitType × Action 的值到全局 #927 查，不是指针挂在单位上。不要把它加进 unit.Modules（没有 ControllerName，也不是 selector 目标）。",
+    "唯一入口是 TSoundAndMusicSwitchDescriptor.AcknowManagerDescriptor：只克隆 #926 而不改 #18514 的字段，克隆没有任何入边、不会生效；要整体换 manager 必须同时把 #18514.AcknowManagerDescriptor 指过去。",
+    "对象引用带类号：两个 ObjectReference 的 NDF 值是 (目标 id, 目标类号)：AcknowHqIntelContainer=(206,29)、AcknowUnitContainer=(927,34)。编辑器/加载器按类校验；不能把 HQ 字段指到 #927 或把 Unit 字段指到 #206。",
+    "两个容器现在各自唯一的入边就是 #926 的字段（#206 ← #926.AcknowHqIntelContainer；#927 ← #926.AcknowUnitContainer）。改指新容器后旧容器 0 入边（孤立）；删容器但不改指针 = 悬空引用，未测。先备份。",
+    "不要混淆 TWorldInterface.AcknowHQ：它是 Map（key/value 都是 TRAN：Scene_2D_TopInterface → CalqueArray_TopUI，UI 图层），不是 #206，也不参与语音表。",
+    "不要混淆 TSoundManager #18436：它只有 SoundDescriptors（MapList，9 对）→ 9 个 THudSoundDescriptor #18437–#18445，是 HUD 警报/提示音（键 akcnow_* / acknow_* / fumigene）；被 #115030.HudSoundManager 和 #114252.HudSoundManager 引用，但与 #926 无入/出边。",
+    "不要混淆 TWargameEventInfoManagerDescriptor #114252：其 SoundAcknowUnitPriority=1 / SoundAcknowUnitDuration=5 只是名字含 Acknow 的标量，不在本类、无引用边；可能只影响单位 ack，未测。",
+    "别把运行时类 TAcknowManager 当成 NDF 对象：NDF 里只有 5 个 Acknow 类（HQ intel、HQ intel container、manager、unit container、unit）；TAcknowManager / TAcknowSoundReferenceContainer / TUnitAcknowSoundReference 只出现在 RTTI，没有 NDF 对象。",
+    "字段大小写：AcknowHqIntelContainer（Hq 不是 HQ）、AcknowUnitContainer；prop #178/#179。类名 TAcknowManagerDescriptor（Manager 单数）。搜索时别用 AcknowHQ 代替。",
+    "声明顺序≠内存偏移：NDF 声明是 HqIntel(178) 再 Unit(179)；EXE 注册是 Unit +0xC、HqIntel +0x10，对象大小 0x14。脚本要按属性名读，别猜偏移。",
+    "AcknowHqIntelContainer 里 239 行不只是 HQ：Faction 缺省 0=HQ 的 143 行 + Faction=1 的 Intel 96 行；名字里的 Intel 指 THQIntelFaction 的 Intel 家族（Bluff/Decoy/EnemyBuilding/EnemyResearch），不是另一个容器。",
+    "单位表 / HQ 表不要混改：HQ 表改 #206.Content → .ol 三语；Unit 表改 #927.Content → .ogg 单 .ess；SD 的 top 标志也不同（HQ 的 239 个 SD 全 top=true；Unit 的 5,464 个 SD 全 top=false）。",
+    "别以为 top=true 的 #206/#927 是可随便改指的“共享表”：它们确为 top-level，但仍各只有 #926 的一条入边；编辑时应按引用处理。",
+    "本类无 ClassNameForDebug/_ShortDatabaseName，也没有可读 key；定位靠唯一 id #926 或按类筛（该类只有 1 个对象，id 在 class 33，rank 233/375）。",
+    "#18514 的另外 3 个字段不是语音表：SoundServiceVolumesDescriptor=TRAN[39] 'IntrinsicOperatorEqual'、TriggMusicDynamicEventEnabled=True、TriggMusicDynamicEventDelay=10.0 属于声音/音乐开关；EXE 字符串表还列了 NDF 没有的 MusicInGameDescriptor 和 TriggMusicDynamicEventType，说明该类的 EXE 属性表比 NDF 宽（留给 TSoundAndMusicSwitchDescriptor 深档）。",
+    "改 #926 的字段是“整表替换”，不会改已有行的内容；单条语音的修改仍须进 #206/#927.Content。改之前先确认第 3 步的克隆容器方案（不要只换指针却留下旧 Content 想改）。",
+    "共享发生在其下两层，不是本类：HQ 表 239 个 SD 全 1:1；单位表 788 个 SD 被 2–6 行用（1,904 行；5,464 个 SD 里）。改 SD/stream 前查入度；manager 与两个容器本身 0 共享。",
+    "空/缺字段未知：没有第二个实例可参照；NDF 允许省略属性，但 ObjectReference 缺省/null 行为未知。不要在生产 NDF 上删字段或留悬空，先做 AM-T2/T3。",
+    "“Acknow” 是 acknowledgement（应答）的缩写；本类不管武器开火声（TSoundHappening）、HUD 声音（THudSoundDescriptor/TSoundManager）或音乐（MusicInGameDescriptor），只管两张语音表容器。",
+    "不要用 TypeForAcknow（T-34=108）当本表键；它在 TUniteAuSolDescriptor 是另一个 Int32，与本类无引用边；单位表的键是 MotherCountry × AcknowUnitType(TypeSpecific) × Action。",
+    "本轮只读：未启动游戏、未改 NDF；tests 全部 not_run。所有“生效/静音/崩溃”表述均为待验证假设。"
+  ],
+  "evidence": [
+    "数据全量复核（2026-12-22，只读）：data/ndf/everything.ndfbin 1,578,004 B，SHA-256 6b829a65c485346a03117f9074b1772198acc3fc28195abe923513b8799dc2c8；126,019 对象 / 375 类 / 1,996 属性。按类筛出 TAcknowManagerDescriptor 1 个对象 #926（class_id 33；top=true；无 ClassNameForDebug / _ShortDatabaseName）；与 schema_reference.objects=1、docs/UNIT_SCHEMA.md L504 一致。",
+    "属性：2 个声明属性，无其它实际 prop：AcknowHqIntelContainer (prop id 178) → #206、AcknowUnitContainer (prop id 179) → #927；均为 ObjectReference，均 1/1 填充（fill 1.0），0 未知 prop。ObjectReference 值为 (目标 id, 目标类号)：(206,29) / (927,34)。声明顺序 [AcknowHqIntelContainer, AcknowUnitContainer]；属性 id 178–179 与 schema_reference、prop 声明一致。",
+    "全库引用扫描（递归 OBJECTREF / LIST / MAPLIST / MAP，覆盖全部 126,019 对象）：#926 的入边仅 1 条 —— TSoundAndMusicSwitchDescriptor #18514.AcknowManagerDescriptor；出边 2 条 —— #206 与 #927。#206 入边仅 1（#926.AcknowHqIntelContainer），#927 入边仅 1（#926.AcknowUnitContainer）；#18514 入边仅 1（TWorldInterface #115030.SoundAndMusicSwitchDescriptor）；#115030 入边 0。",
+    "可达闭包（BFS）：18,228 对象 / 7 类 / 最深 4 跳。层分布 1 / 2 / 6,819 / 5,703 / 5,703；类直方图 TAcknowUnitDescriptor 6,580、TSoundDescriptor 5,703、TSoundStream 5,703、TAcknowHQIntelDescriptor 239、TAcknowManagerDescriptor 1、TAcknowHQIntelContainerDescriptor 1、TAcknowUnitContainerDescriptor 1。闭包内 top=true 共 242 = 926 + 206 + 927 + 239 个 HQ TSoundDescriptor；Unit 的 5,464 个 SD 全部 top=false。两子树交集 0（HQ 718 / Unit 17,509 / manager 1）。",
+    "下两层数据：HQ #206.Content 239 项（#207–#445 连续）→ 239 个 SD #446–#684 → 239 个 stream #685–#923 → 239 个 .ol（HQ_* 143 + Intel_* 96）；SD 入度 {1:239}、0 共享。Unit #927.Content 6,580 项（#928–#7507 连续）→ 5,464 个 SD #7508–#12971 → 5,464 个 stream #12972–#18435 → 5,464 个 .ogg；SD 入度 {1:4676,2:570,3:117,4:93,5:7,6:1}，788 个 SD 被 1,904 行共享。两者并集 5,703 SD = 全库 6,117 个 TSoundDescriptor − 414 个其它 SD；两表 0 交叠。",
+    "T-34：Unit_T34_85M #19914 是 TUniteAuSolDescriptor，MotherCountry='RDA'、AcknowUnitType=22、TypeForAcknow=108；其 295 对象闭包不含 #926/#927/#206/#18514/#115030。其 RDA×22 在 #927.Content 内 17 行 #1828–#1844（Select 6 #1828–#1833 → SD #8264–#8269；Move 5 #1834–#1838 → #8270–#8274；Attack 5 #1839–#1843 → #8275–#8279；Event 1 #1844 → #8280），stream #13728–#13744 → Tank{Select1–6,Move1–5,Attack1–5,Event1}_RDA.ogg。例 #1828 → SD #8264 (Settings_Identifier=GENERATED_ACKNOW_UNIT) → stream #13728 → TankSelect1_RDA.ogg。",
+    "样例（两表首行）：HQ #207 → SD #446 → stream #685 → HQ_Score_VictoryCondition_VictoireMineure_1.ol（Faction 缺省 HQ、PrimaryType 4、State 16、TypeSpecific 23、Version 1）；Unit #928 → SD #7508 → stream #12972 → TankSelect1_US.ogg（US、TypeSpecific 22、Action 22、Version 1）。",
+    "EXE 静态证据（data/orig/WarGame3.exe.orig，30,103,040 B，pefile+capstone 只读）：0xA67B43–0xA67BA9 注册 TAcknowManagerDescriptor（大小立即数 0x14=20 B，类名 VA 0x19A3970，global 0x2035AA4）；0xA6A590 注册两字段（AcknowHqIntelContainer +0x10 经 0xA63960，prop vtable 0x19A3E00；AcknowUnitContainer +0xC 经 0xA639E0，vtable 0x19A3E38），两者 vtable 的 RTTI 完整名分别为 TPropertyFastAndDumbReadWriteField<refptr<TAcknowHQIntelContainerDescriptor>> / <refptr<TAcknowUnitContainerDescriptor>>。属性注册列表在 0xA6A27D 挂接（0xA6A250 → 类 getter 0xA67B20）。",
+    "EXE schema 字符串表（offset 0x15A2D70）：类别名后紧跟且仅跟 AcknowHqIntelContainer、AcknowUnitContainer 两个属性名；xrefs：类名 0xA67B83、AcknowHqIntelContainer 0xA6A59B、AcknowUnitContainer 0xA6A5B4。RTTI：re_rtti.txt L5979–5982 / L6071（refptr<TAcknowManagerDescriptor> traits）、L6629–6636（两容器 traits）、L6672–6679（TAcknow* 类与运行时 TAcknowManager）、L6694–6695（两容器 FastAndDumb 字段模板）。",
+    "旁证（不属于本类）：TSoundAndMusicSwitchDescriptor 的 EXE 字符串表列出 6 个属性名（多 MusicInGameDescriptor、TriggMusicDynamicEventType），NDF #18514 只有 4 个（AcknowManagerDescriptor、SoundServiceVolumesDescriptor=TRAN 39 'IntrinsicOperatorEqual'、TriggMusicDynamicEventEnabled=True、TriggMusicDynamicEventDelay=10.0）；NDF 的 TWorldInterface #115030.AcknowHQ 是 Map：TRAN 270 Scene_2D_TopInterface → TRAN 271 CalqueArray_TopUI（UI，不是容器）。",
+    "全库名称面：含 'Acknow'（不分大小写）的 prop 行共 9 条 / 8 个名字（TypeForAcknow 在 TUniteAuSolDescriptor 与 TUniteDescriptor 各一条）—— AcknowHqIntelContainer (178)、AcknowUnitContainer (179)、AcknowManagerDescriptor (195)、AcknowUnitType (450)、TypeForAcknow (451,480)、SoundAcknowUnitPriority (1604)、SoundAcknowUnitDuration (1605)、AcknowHQ (1642)；含 Acknow 的类 5 个（HQIntel 描述符/容器、Manager 描述符、Unit 容器/描述符）。没有第六个 Acknow 类/对象。",
+    "TSoundManager #18436（另一 manager）只含 SoundDescriptors MapList[9]：akcnow_destroyed_unit, akcnow_damaged_unit, akcnow_zone_secured_by_player, akcnow_zone_lost, akcnow_zone_secured_by_enemy, acknow_supply_captured_by_enemy, fumigene, acknow_aerialcorridor_lost, acknow_maritimecorridor_lost → THudSoundDescriptor #18437–#18445；其入边为 #115030.HudSoundManager 与 #114252.HudSoundManager（2 条到 #18436），与 #926 无引用边。",
+    "旧资料：archive/shelved/bigmek_data/schema/component_audit.json L12069–12125 有 TAcknowManagerDescriptor 的 count 1 / sample_ids [926] / 2 props（type 3149642683=ObjectReference），refs 两类，documented_props 0；class_schema_all.json L99；zh_labels.json L1454 只给“管理器描述符”。WGRD-Mod-Toolkit-src 与 rd_mod docs 无字段级说明；rd_mod DATA_MODEL.md L49 只列 6,580 TAcknowUnitDescriptor 用途“语音确认”。",
+    "只读：本轮未启动游戏、未改 NDF/资源；所有 tests 为 not_run；运行期语义为待验证假设（AM-T1..T6）。"
+  ],
+  "sources": [
+    "docs/modules/DEEP_PLAN.md §2（深度档案字段标准，L27–52）、§3（子 Agent 只读范围，L54–63）",
+    "data/reports/schema_reference.json → TAcknowManagerDescriptor（L2654：objects 1；2 props；两者 ObjectReference，used/total 1/1，fill 1.0，samples -> TAcknowHQIntelContainerDescriptor / -> TAcknowUnitContainerDescriptor），以及 TAcknowHQIntelContainerDescriptor (L2380)、TAcknowUnitContainerDescriptor (L2691)、TSoundManager (L2841)、TSoundAndMusicSwitchDescriptor (L2923)、TWargameEventInfoManagerDescriptor (L24295)、TWorldInterface (L24741)",
+    "data/ndf/everything.ndfbin（1,578,004 B；SHA-256 6b829a65c485346a03117f9074b1772198acc3fc28195abe923513b8799dc2c8；126,019 对象 / 375 类 / 1,996 属性）+ core/ndf.py、core/ndf_explore.py：2026-12-22 只读全量复算（#926 属性、prop id 178/179、目标类号 29/34、全库引用扫描、闭包、两子树、共享、T-34 闭包）",
+    "docs/UNIT_SCHEMA.md L503–507（TAcknowHQIntelContainerDescriptor 1/1、TAcknowManagerDescriptor 1/2、TAcknowUnitContainerDescriptor 1/1、TSoundManager 1/1、TSoundAndMusicSwitchDescriptor 1/4 的计数与字段名）",
+    "docs/NDF_DATA_GRAMMAR.md §3.1–3.3（L140–195：TSoundDescriptor→TSoundStream→.ess、.ol 三语 .ess、TSoundManager 列表）与 §4.5（L340–370：AcknowUnitType / TypeForAcknow 枚举）",
+    "docs/modules/deep/TAcknowUnitDescriptor.json / .md（batch11；6,580 行、9 属性、RDA×22 的 17 行与 788 个共享 SD 的原始复算）",
+    "docs/modules/deep/TAcknowHQIntelDescriptor.json / .md（batch11；239 行、11 属性、74 组、.ol 三语）",
+    "docs/modules/deep/TSoundDescriptor.json / .md、TSoundStream.json / .md、TSoundHappening.json / .md（6117 SD、5938 stream；ack 桶与 .ol 数量）",
+    "docs/modules/deep/THudSoundDescriptor.json / .md（TSoundManager #18436 的 9 个 HUD 声音、两个 owner #115030 / #114252；与本类无引用边）",
+    "docs/modules/00-overview.md、03-visual.md、01-weapons.md、02-defense.md、04-move-sense.md、05-identity-logic.md、06-misc.md、docs/UNIT_AUTHORING_GUIDE.md：grep AcknowManager/AcknowHQIntelContainer/AcknowUnitContainer → 0 命中（旧浅层资料未覆盖本类）",
+    "archive/shelved/reverse_engineering/re_rtti.txt L5979–5982、L6071、L6629–6636、L6658–6663、L6672–6679、L6694–6695（TAcknow* 的 RTTI、强类型属性 traits、运行时 TAcknowManager）",
+    "data/orig/WarGame3.exe.orig（30,103,040 B）PE 只读反汇编（capstone+pefile）：0xA67B43 起 TAcknowManagerDescriptor 类注册（size 0x14）；0xA6A590 的属性注册（+0x10 HQ / +0xC Unit）；属性 vtable RTTI 0x19A3E00 / 0x19A3E38；schema 字符串表 offset 0x15A2D70；0xA6A250 属性列表挂接",
+    "archive/shelved/bigmek_data/schema/component_audit.json L12069–12125（TAcknowManagerDescriptor：count 1，sample_ids [926]，2 props，refs TAcknowHQIntelContainerDescriptor / TAcknowUnitContainerDescriptor，documented_props 0）；archive/shelved/bigmek_data/schema/class_schema_all.json L99；archive/shelved/projects/editor/zh_labels.json L1454（管理器描述符）",
+    "archive/research/WGRD-Mod-Toolkit-src/Mod-SDK-Public/src/content/docs/parameters/*.md 与 tutorials/**：grep Acknow / acknowledg → 0 命中",
+    "archive/research/rd_mod-src/development/docs/DATA_MODEL.md L49（6,580 TAcknowUnitDescriptor，用途记“语音确认”；无字段语义）；rd_mod docs 全目录 grep Acknow → 0 命中",
+    "https://wgrd-cons-tools.readthedocs.io/en/latest/soundmodding/（Soundmodding 文档：.ess / .sformat / mainsound.mpk / edat 的替换式改声流程；只证明音频资源层面，不涉及 AcknowManagerDescriptor）",
+    "https://github.com/ev1313/wgrd-cons-tools（Wargame Red Dragon 的 NDF/EDAT 解析与 sound 工具，未含本类字段文档）",
+    "web_search 查询：'TAcknowManagerDescriptor'、'AcknowHqIntelContainer' / 'AcknowUnitContainer'、'Wargame Red Dragon acknowledgements voice modding AcknowUnitContainer'、'Eugen NDF TAcknowManagerDescriptor'、'Wargame Red Dragon acknows mod .ess'、'wgrd-cons-tools Acknow' → 无本类字段级社区说明；仅通用 NDF 工具（wgrd-cons-tools、moddingSuite）与声音替换资料",
+    "docs/COMMUNITY_TOOLS.md L27–31、L92–94（wgrd-cons-tools / moddingSuite 工具条目，无 Acknow 字段说明）",
+    "archive/shelved/reverse_engineering/re_xrefs.pkl 与本机 PE 只读扫描（本档案的 EXE 证据均为静态，不是运行测试）"
+  ],
+  "tests": [
+    {
+      "id": "AM-T1",
+      "status": "not_run",
+      "what": "整体换 manager：克隆 #926（以及 #206/#927 的克隆容器，Content 浅拷贝即可）→ 把 #18514.AcknowManagerDescriptor 改指新 manager（原 #926 全链保留）。启动游戏，分别听 T-34（RDA，RDA×22 的 TankSelect1_RDA 等）与 HQ_Order_Move 事件；再把克隆 manager 的 AcknowUnitContainer 指向删掉 RDA×22 17 行的克隆 #927，重试。验证 #18514 是唯一入口、克隆 manager 会被使用、改其字段是否即时生效。",
+      "result": "not run（子 Agent 不启动游戏）"
+    },
+    {
+      "id": "AM-T2",
+      "status": "not_run",
+      "what": "两张表独立 + 空容器：克隆 #206 并把克隆的 Content 设为空列表（保留 #926.AcknowHqIntelContainer→克隆），启动后触发 HQ_Order_Move / HQ_Unit_Attacked / Intel_Bluff_Deployed，并同时听 T-34 Select/Move 是否正常。再做反向：把 AcknowUnitContainer 指向 Content=[] 的克隆 #927，看单位应答是否静音而 HQ 播报正常。记录空 List 是否被加载器接受、是否崩溃/日志。",
+      "result": "not run"
+    },
+    {
+      "id": "AM-T3",
+      "status": "not_run",
+      "what": "缺失字段/默认值：克隆 #926，只保留 AcknowUnitContainer（省 AcknowHqIntelContainer）；让 #18514.AcknowManagerDescriptor 指这个克隆，启动观察 NDF 加载器接受与否、HQ/Intel 是否静音/报错/崩溃；再克隆一份只保留 HQ 字段。验证 ObjectReference 缺省到底等价于什么，以及两个字段是否都必填。",
+      "result": "not run"
+    },
+    {
+      "id": "AM-T4",
+      "status": "not_run",
+      "what": "top 标志：克隆 #927（原 top=true）+ 原 Content，但把克隆的 top 设为 false，让 #926.AcknowUnitContainer 指向它；再克隆 #926 并设 top=false、让 #18514 指向它。启动看是否仍加载、T-34 是否发声。验证 TOPO top 标志对“只经引用可达”的对象是否必需（原版 #927/#206 也是 top=true）。",
+      "result": "not run"
+    },
+    {
+      "id": "AM-T5",
+      "status": "not_run",
+      "what": "错误类型引用：在克隆 #926 上把 AcknowHqIntelContainer 指到 #927（TAcknowUnitContainerDescriptor，类号 34）或把 AcknowUnitContainer 指到 #206（类号 29）；先在编辑器 check/加载器验证是否会因 ObjectReference 类号校验（29/34）被拒，再在备份环境试启动看报错还是崩溃。验证强类型字段的边界。",
+      "result": "not run"
+    },
+    {
+      "id": "AM-T6",
+      "status": "not_run",
+      "what": "共享容器/多 manager：克隆 #926 成一个新 manager，两个字段都指向原 #206/#927（与原 manager 共享容器），#18514.AcknowManagerDescriptor 指新 manager；确认语音同原版。然后只改新 manager 的一个字段指向另一克隆表，观察原 #926 是否不受影响、两 manager 能否并存/共享容器。验证 manager 只是指针容器，以及容器能否多主共享（原版无样本）。",
+      "result": "not run"
+    }
+  ],
+  "open_questions": [
+    "运行期 TAcknowManager 如何使用这个 descriptor？RTTI 有 TAcknowManager，但 NDF 里没有它的对象；两个指针是在初始化时拷进运行时 TAcknowManager，还是每次查询都读 descriptor？NDF 热改是否生效（显然不支持）未知。",
+    "top=true 是否对 #926/#206/#927 的运行期加载/枚举是必需的？只经引用可达、但 top=false 的克隆容器或 manager 能否被采用（AM-T4）？",
+    "空 Content 的容器、缺失字段（null ObjectReference）分别会怎样：静音、回退另一张表、加载报错还是崩溃（AM-T2/T3）？原版没有第二个实例和空表样本。",
+    "为什么两个容器对象大小分别是 0x30（HQ container）/0x3C（unit container），明显大于“一个 Content List”：是运行时查找索引/哈希缓存、还是另有未在 NDF 声明的字段/结构？引擎是线性扫描 Content 还是索引查找？这会影响“顺序是否敏感、能否 append、重复行如何处理”。",
+    "TAcknowManagerDescriptor / TAcknowManager 与仅见于 RTTI 的 TAcknowSoundReferenceContainer、TUnitAcknowSoundReference、TAcknowDescriptor 是什么关系？它们没有 NDF 对象，是运行时引用包装/基类吗？",
+    "为什么用两个指针而不是把两种行放进一个 List：HQ/Intel 与 Unit 是否在运行时属于不同的查询/优先级/音量总线？两个字段真的完全独立吗（AM-T2）？",
+    "有没有引擎代码按 id 或按 top-level 单例硬编码 #926？全库数据只能证明唯一引用入口是 #18514；反向引用/硬编码未查。",
+    "TWorldInterface.PlayEventMessageSounds=True 是否是这两张表的总开关？TWargameEventInfoManagerDescriptor #114252（SoundAcknowUnitPriority=1 / SoundAcknowUnitDuration=5；唯一入边是 TModularUnitDescriptor #114244.Modules[5]{EventInfoManager}）怎样参与？",
+    "TWorldInterface.AcknowHQ 这个 UI Map（Scene_2D_TopInterface → CalqueArray_TopUI）是做什么的、是否与本类的 HQ 播报有 UI 配套关系？名字相近但无引用边。",
+    "TSoundAndMusicSwitchDescriptor 的 EXE 属性表比 NDF 多出 MusicInGameDescriptor、TriggMusicDynamicEventType 两个名字；这是移除字段、版本差异还是 NDF 未填？同类的 SoundServiceVolumesDescriptor=TRAN[39] 'IntrinsicOperatorEqual' 与语音音量有什么关系？留给 TSoundAndMusicSwitchDescriptor 深档。",
+    "两个容器现有共享只发生在下一层：unit 表 788 个 SD 被 2–6 行共享；若未来两个 manager 共享同一 container，或某行 SD 跨表复用，引擎接受吗？未测。",
+    "把 AcknowHqIntelContainer 指到另一个“内容结构相同但类不同”的容器（或反过来）会怎样：NDF 读取器会按 ObjectReference 的类号 29/34 拒绝，还是加载器仅按字段类型检查（AM-T5）？",
+    "本类无任何标量/开关/默认值；运行时语音音量/优先级/循环是否真的只来自行内字段与 TSoundSettings，而没有 manager 级默认？",
+    "TAcknowUnitContainerDescriptor 的 Content 是否允许重复对象/零元素/超长（>6580）？追加与原版 id 连续块的新行是否必须？这些是容器类深档的问题，但影响在本类字段所注册的表。",
+    "“唯一实例 #926”是否在所有游戏模式/版本（战役、多人、ShowRoom）通用？本 NDF 只有一个实例，未见按模式切换的 manager 变体。"
+  ],
+  "corrections": [
+    "schema_reference 的自动直译（“语音hqintelcontainer”“语音单位container”）把这两个字段说成类似容器/列表；实际两字段都是 ObjectReference，指向各自独立的容器对象 #206 / #927，列表在容器的 Content 里。",
+    "旧 zh_labels 的 “管理器描述符” 没有区分 TSoundManager（HUD 9 条）与 TAcknowManagerDescriptor（全局应答语音两张表）；本类不叫 TSoundManager，也不引用它。",
+    "“AcknowHqIntelContainer” 不是“HQ 专用”：#206 里 HQ(Faction=0) 143 行 + Intel(Faction=1) 96 行都有；字段名的 HqIntel 是 THQIntelFaction 的 HQ/Intel 两家族合写。",
+    "本类没有任何 Content / List / 标量字段（schema 只有 2 个 ObjectReference）；本类在 NDF 里没有 ClassNameForDebug / _ShortDatabaseName。",
+    "TAcknowManagerDescriptor 的 NDF 声明顺序（HqIntel 178 → Unit 179）与 EXE 注册的内存偏移（Unit +0xC → HqIntel +0x10）相反；这不是数据矛盾，读字段请按名字。"
+  ],
+  "dossier_author": "deep-acknowmanager",
+  "updated": "2026-12-22"
+}

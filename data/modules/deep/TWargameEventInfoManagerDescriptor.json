@@ -1,0 +1,331 @@
+{
+  "class": "TWargameEventInfoManagerDescriptor",
+  "title_zh": "战争游戏事件信息管理器描述符（经典队伍 EventInfoManager 模块）",
+  "status": "needs_user",
+  "confidence": "确定",
+  "confidence_note": "结构/计数/字段值确定：2026-12-22 对 data/ndf/everything.ndfbin（1,578,004 B；SHA-256 6B829A65C485346A03117F9074B1772198ACC3FC28195ABE923513B8799DC2C8；126,019 对象 / 375 类 / 1,996 属性 / 30,362 STRG / 385,812 条 ObjectReference 边）全量只读复算，并与 schema_reference.json、data/schema/unit_schema/class_schema_all.json、docs/UNIT_SCHEMA.md 一致。运行期“谁读这些字段”属静态反汇编结论（未运行游戏）：EXE TEventInfoManagerModuleDescriptor 属性注册把 HudSoundManager/SoundAcknowUnitPriority/SoundAcknowUnitDuration 放在 +0x18/+0x1C/+0x20；TEventInfoManagerModule / TWargameEventInfoManager 的构造/初始化路径把描述符存到 [this+0x20]（0xA96160 / 0xA978F0）；0xA99180 与 0xA99240 / 0xA99370 的读取已核对。",
+  "summary": "经典 Wargame 队伍模板 EventInfoManager 模块的 NDF 配置：唯一实例 #114252（top=false），只含 4 字段——ControllerName='EventInfoManagerController'、HudSoundManager→TSoundManager #18436（与 TWorldInterface 共享的 9 条 HUD 警报音表）、SoundAcknowUnitPriority=1、SoundAcknowUnitDuration=5；静态反汇编显示它同时供电给 HUD 警报闸门（经 #18436）与单位应答闸门（经两个标量）。",
+  "what_it_does": "全库唯一 #114252 是经典 Wargame 队伍模板 TModularUnitDescriptor #114244（_ShortDatabaseName='WargameTeamUnitDescriptor'，WorldIndex=2，8 槽）第 5 槽（0 基）{EventInfoManager} 直挂的模块描述符；它不是可部署单位，也不在 T-34-85M #19914 的 295 对象闭包里。\n它只写 4 个字段：ControllerName='EventInfoManagerController'（world.ndfbin 的 TGameWorldDescriptor #63（WorldIndex=2）Controllers[7]→#71 同名注册；TModuleNamesManager #2.EventInfoManagerModuleName='EventInfoManager' 对应槽键）、HudSoundManager→TSoundManager #18436（与 TWorldInterface #115030.HudSoundManager 共享同一个 9 项 HUD 警报表）、SoundAcknowUnitPriority=1、SoundAcknowUnitDuration=5。\nEXE 静态链显示它是事件信息管理器的“HUD 警报 + 应答闸门”参数：运行时类 TEventInfoManagerModule / TWargameEventInfoManager 的构造/初始化路径在 [this+0x20] 存本描述符指针（0xA96160 / 0xA978F0）；0xA99180 读 [this+0x20]+0x18 的 HudSoundManager，call 0xAD8610 按事件 key 查 THudSoundDescriptor，再用该条目的 Priority(+0x18)/Duration(+0x1C) 做“上次优先级 [this+0x38] / 截止时钟 [this+0x3C]”闸门（8 个调用点传 akcnow_damaged_unit、akcnow_destroyed_unit、akcnow_zone_secured_by_player 等 key）。\n0xA99240（18 个调用点）与 0xA99370（13 个调用点）则读本描述符 +0x1C/+0x20 的 SoundAcknowUnitPriority=1 / SoundAcknowUnitDuration=5，写入同一个 [this+0x38]/[this+0x3C] 闸门（Duration 经 ×5.0、floor 后加当前时钟）。\n因此它既不是纯标签，也不是独立逻辑：它把队伍级事件信息管理器接到 HUD 警报表，并提供单位应答（acknowledgement）默认优先级/时长。上述“使用方式”基于 x86 反汇编与字段偏移吻合，未运行游戏；TWorldInterface.HudSoundManager(+0x70) 的消费点仍未找到。",
+  "how_to_use": "1) 定位：本类只有 1 个对象 #114252，top=false、无调试名；不能按 debug name 找。从常量单例走：#114243 TUniteDescriptorConstantes.TeamUnitDescriptor → #114244 TModularUnitDescriptor（WargameTeamUnitDescriptor）→ Modules[5]{EventInfoManager} → #114252；或按类名 / id 打开。T-34-85M #19914 的引用闭包不含它。\n2) 只调 HUD 警报音：通常不要改 #114252.HudSoundManager 的指向，直接改 TSoundManager #18436 下的 9 个 THudSoundDescriptor（Priority/Duration/Latency）及它们指向的 TSoundDescriptor / TSoundStream（见 THudSoundDescriptor / TSoundManager 深档）。#18436 同时被 TWorldInterface #115030.HudSoundManager 使用，直接改是全局效果。\n3) 只想改经典队伍这个模块的 HUD 行为：克隆 #18436（连同要改的 THudSoundDescriptor 及其下游）→ 只把 #114252.HudSoundManager 改指克隆。#18436 是 top=true 的唯一 TSoundManager；克隆对象未被 top 表直接枚举时是否加载未知。无论是否克隆，SoundDescriptors 的 9 个 key 与目标 THudSoundDescriptor（class 37）必须对应正确。\n4) 调应答优先级/时长：直接改 #114252.SoundAcknowUnitPriority(1) / SoundAcknowUnitDuration(5)。它们是 UInt32，写整数；不要写成 float 5.0。静态上二者只在 0xA99240 / 0xA99370 的闸门更新处被读取：Priority 写入 [this+0x38]，Duration 经 ×5.0 取整后写入 [this+0x3C]。没有证据说明它们会改到 TAcknowUnitDescriptor 的 6,580 行。\n5) 换 ControllerName 只在做实验时：必须填 world 注册表中已有且 WorldIndex=2 世界拥有的字符串；原版 'EventInfoManagerController' 对应世界控制器 #71。未注册名字可能被忽略 / 报错（未测）。不要写 STRG 下标 29594 或字段名 EventInfoManagerControllerName。\n6) 要把整个 EventInfoManager 换掉 / 再挂一份：克隆 #114252（4 字段）→ 改新对象 → 把 #114244.Modules[5] 那个单键 map 的值 OREF 改成 (新 id, class 284)，保留键 'EventInfoManager'（STRG 29579）。不要改键或列表形状；只克隆对象而不改 Modules 等于没接上。\n7) 跨队伍 / 模式：只有经典 WargameTeam #114244 拥有 EventInfoManager 槽；#114245 联盟、#114262 战略队、#114263 战略联盟都没有。world.ndfbin 中只有 WorldIndex=2 的 #63 控制器表包含 EventInfoManagerController #71。在其它宿主里加槽不会自动获得该 controller（未测，预期无效）。\n8) 改后校验：4 个字段仍齐全；HudSoundManager 仍为 (18436,36) 或克隆的 class 36；两个 UInt32 仍为合法值；再做对应的 WEIM 实验（见 tests）。",
+  "key_fields": [
+    {
+      "name": "ControllerName",
+      "prop_id": 1602,
+      "type": "TableString",
+      "required": true,
+      "fill": "1/1（100%）",
+      "raw": "STRG[29594] = 'EventInfoManagerController'",
+      "meaning": "模块控制器名。引擎按这个字符串匹配 world.ndfbin 中注册的 WorldIndex=2 世界控制器；#114252 为 'EventInfoManagerController'，与 TControllerNamesManager #0.EventInfoManagerControllerName 及 TEugGameModuleInstanceWorldControllerDescriptor #71.Name 同字面量。槽键名 'EventInfoManager' 则由 TModuleNamesManager #2.EventInfoManagerModuleName 单独登记。它不是 ObjectReference、不是槽名、不是类名、不是显示文本。",
+      "typical": "唯一值 'EventInfoManagerController'（26 字符）。STRG 29594 在 everything.ndfbin 的 TableString 属性值中只被 #114252 引用 1 次；world.ndfbin 另有独立 STRG 副本。",
+      "edit_tip": "一般不改。若实验：写完整字符串，不要写 29594；只使用 world #63 已注册的 controller（本例原值）；换未注册 / 不同 world 的 controller 的结果未测。改它不会改 HUD 声音本身。"
+    },
+    {
+      "name": "HudSoundManager",
+      "prop_id": 1603,
+      "type": "ObjectReference",
+      "required": true,
+      "fill": "1/1（100%）",
+      "raw": "(18436, 36) → TSoundManager #18436",
+      "meaning": "指向 TSoundManager #18436 的 ObjectReference。运行时对应本模块家族基类 TEventInfoManagerModuleDescriptor 的 HudSoundManager 字段（EXE 属性注册 0xA99C60，偏移 +0x18；类大小 0x24）。0xA99180 读 [this+0x20]+0x18 作为 TSoundManager*，call 0xAD8610 按事件 key 查 SoundDescriptors（9 对 MapList）；所以它是队伍事件信息管理器使用的 HUD 警报表入口。该字段本身没有 key / 触发条件；为空或目标不含 key 的后果未测（0xA991A7 对查表返回值无 null 检查，静态上有崩溃面）。",
+      "typical": "#18436（class_id 36，唯一 TSoundManager，top=true，唯一属性 SoundDescriptors=MapList[9]）。#18436 的全库入边仅 2 条：本字段与 TWorldInterface #115030.HudSoundManager(prop 1653)，同一对象。9 key→THudSoundDescriptor #18437–#18445。",
+      "edit_tip": "要改单条 HUD 警报：优先改 THudSoundDescriptor，不要改这里。要隔离：克隆 #18436（及下游），仅把本字段改指克隆；原版与 TWorldInterface 共享。OREF 是 8 B 负载 (对象id, class_id)，class_id 必须 36。空指针 / 错类未测。"
+    },
+    {
+      "name": "SoundAcknowUnitPriority",
+      "prop_id": 1604,
+      "type": "UInt32",
+      "required": true,
+      "fill": "1/1（100%）",
+      "raw": "1",
+      "meaning": "单位应答（acknowledgement）闸门优先级，UInt32。运行时基类属性偏移 +0x1C。0xA99240 在 0xA9931A 处把 [descriptor+0x1C] 写入 [this+0x38]；0xA99370 在 0xA993A8 处拿它与 [this+0x38] 比较。它是闸门里的“新事件优先级”，与 THudSoundDescriptor.Priority 是两个不同来源；比较后更新闸门状态。",
+      "typical": "全库唯一值 1。数值上与 TAcknowUnitDescriptor.Priority 全部 6,580 行都是 1 相同，但两者无 NDF 引用边，不能据此说前者是后者的来源 / 默认值。",
+      "edit_tip": "UInt32。单实例：直接改会作用于经典 Wargame 队伍的全部相关事件（若运行时确实使用）。可做 1→4 实验观察抢占；不要写成浮点。是否会影响实际 ack 条目的 Priority 未测。"
+    },
+    {
+      "name": "SoundAcknowUnitDuration",
+      "prop_id": 1605,
+      "type": "UInt32",
+      "required": true,
+      "fill": "1/1（100%）",
+      "raw": "5",
+      "meaning": "单位应答闸门占用 / 持续时长，UInt32。运行时基类属性偏移 +0x20。0xA99240 / 0xA99370 在放行并播放后读 [descriptor+0x20]：int→double→float，乘 5.0（常量 0x194BEA0，经 0xA97E40；与 0xA99180 的 THudSoundDescriptor.Duration 相同），再 floor（import floor 0x19219D8）并转 int，加到当前时钟写 [this+0x3C]；同时把优先级写 [this+0x38]。",
+      "typical": "唯一值 5。它不是秒（实际乘 5.0，时钟单位未证），也不是音频长度。与 TAcknowUnitDescriptor.TimeBeforeLooping 全 6,580 行都是 5.0 同值，但无引用边。",
+      "edit_tip": "UInt32；试 5→20 看窗口是否变长。不要写成 5.0 float（字段是 UInt32）；不要拿它改 ack 音频淡入 / 循环。与 HUD 侧 THudSoundDescriptor.Duration 是不同字段。"
+    }
+  ],
+  "relations": {
+    "references": [
+      "直接 ObjectReference 1 条：HudSoundManager → TSoundManager #18436（payload (18436,36)）。全库没有其它从 #114252 出发的 ObjectReference。",
+      "经 #18436 的 BFS（含 MapList 键 / 值）：#114252 闭包 = 21 对象 / 5 类；深度计数 d0..d4 = 1,1,9,5,5（#114252；#18436；THudSoundDescriptor #18437–#18445；TSoundDescriptor #18446–#18450；TSoundStream #18451–#18455）。无环。",
+      "#18436.SoundDescriptors（prop 190，MapList[9]）→ THudSoundDescriptor：akcnow_destroyed_unit→#18437；akcnow_damaged_unit→#18438；akcnow_zone_secured_by_player→#18439；akcnow_zone_lost→#18440；akcnow_zone_secured_by_enemy→#18441；acknow_supply_captured_by_enemy→#18442；fumigene→#18443；acknow_aerialcorridor_lost→#18444；acknow_maritimecorridor_lost→#18445。",
+      "THudSoundDescriptor.SoundDescriptor → TSoundDescriptor：#18437/#18438/#18442→#18446；#18439→#18447；#18440/#18441→#18448；#18443→#18449；#18444/#18445→#18450。TSoundDescriptor.TheSoundStream → TSoundStream #18451–#18455（5 个 .wav 在 GameData:/Assets/Sons/Acknows/Alarms/：Alerte.wav、Objectif_Securise.wav、Objectif_NonSecurise.wav、Fumigene.wav、placeholder_perte_aeroport.wav）。",
+      "无出边到 TAcknowManagerDescriptor #926 / TAcknowUnitDescriptor / TAcknowUnitContainerDescriptor / TSoundAndMusicSwitchDescriptor #18514；这些类也不指向本对象。"
+    ],
+    "referenced_by": [
+      "全库唯一入边：TModularUnitDescriptor #114244.Modules[5]（0 基）的单键 map {TableString 'EventInfoManager'（STRG[29579]）→ ObjectReference(114252, 284)}。全量递归扫描 126,019 对象 / 385,812 条 ObjectReference 边确认只有 1 条指向 #114252、1 条 OREF 的 class_id=284。",
+      "#114244：class_id 278，top=true，_ShortDatabaseName='WargameTeamUnitDescriptor'（STRG 29582），WorldIndex=2，DescriptorId 16 B，Modules 8 槽：[0]TeamAirportModule→#114247；[1]TeamCurrencyManagerModule→#114248；[2]TeamDeckModule→#114249；[3]TeamProductionModule→#114250；[4]ModernWarfareTechnologieManager→#114251；[5]EventInfoManager→#114252；[6]TeamDescription→#114253；[7]LinkAlliance→#114254。",
+      "上游：#114244 的唯一入边是 TUniteDescriptorConstantes #114243.TeamUnitDescriptor（prop 1588，(114244,278)）；#114243 top=true、0 入边、3 字段。完整上游链 #114243→#114244→#114252 共 3 节点。",
+      "另外 3 个 TModularUnitDescriptor 没有 EventInfoManager 槽：#114245（WargameAllianceUnitDescriptor，1 槽）、#114262（WargameStrategicTeamUnitDescriptor，5 槽）、#114263（WargameStrategicAllianceUnitDescriptor，1 槽）。",
+      "无 TModuleSelector 的 Default/Selection 指向 #114252；全库 10,918 个 TModuleSelector，递归扫描命中 0。"
+    ],
+    "in_t34": "不可达：T-34-85M #19914（TUniteAuSolDescriptor）的 BFS 闭包 295 对象 / 107 类，不含 #114252、#114244、#18436。本类没有单位 Modules 入口。",
+    "shared": "#114252 自身只有 1 条入边、不共享。#18436 被 #114252.HudSoundManager 与 TWorldInterface #115030.HudSoundManager 共享（2 条入边）；#18436 下游还有 key 间共享：TSoundDescriptor #18446 被 3 条 key 用（#18437/#18438/#18442），#18448 被 2 条用（#18440/#18441），#18450 被 2 条用（#18444/#18445）。改 #18436 或它的子对象会同时改 2 个 owner 与多个 key。",
+    "family": "同宿主 #114244 的 8 槽：[0]TeamAirportModule→TModernWarfareTeamAirportModuleDescriptor #114247；[1]TeamCurrencyManagerModule→TTeamCurrencyManagerModuleDescriptor #114248；[2]TeamDeckModule→TTeamDeckModuleDescriptor #114249；[3]TeamProductionModule→TWargameTeamProductionModuleDescriptor #114250；[4]ModernWarfareTechnologieManager→TModernWarfareTechnologieManagerDescriptor #114251；[5]EventInfoManager→本类 #114252；[6]TeamDescription→TWargameTacticalBattleTeamDescriptionModuleDescriptor #114253；[7]LinkAlliance→TLinkAllianceModuleDescriptor #114254。"
+  },
+  "instances": [
+    {
+      "id": 114252,
+      "class_index": 284,
+      "top": false,
+      "debug_name": null,
+      "short_database_name": null,
+      "props_count": 4,
+      "incoming_objectref_edges": 1,
+      "outgoing_objectref_edges": 1
+    }
+  ],
+  "distribution": {
+    "declared_instances": 1,
+    "object_ids": [
+      114252
+    ],
+    "class_index": 284,
+    "top_level_instances": 0,
+    "has_debug_name": false,
+    "files_with_class": [
+      "pc/ndf/patchable/gfx/everything.ndfbin"
+    ],
+    "files_with_strings_only": [
+      "pc/ndf/patchable/gameplay/world.ndfbin"
+    ],
+    "vfs_scan": "core/game_data.GameData + core/ndf.Ndf 只读解析 12,093 个 .ndfbin（0 异常，约 11.8 s）：仅 pc/ndf/patchable/gfx/everything.ndfbin 声明本类（1 实例 #114252）；含 'EventInfoManager' 字样的只有该文件与 pc/ndf/patchable/gameplay/world.ndfbin（world 只有 2 个名字串，无本类、无实例）；其余 12,091 个文件无。"
+  },
+  "samples": {
+    "object_dump": "#114252  TWargameEventInfoManagerDescriptor  class_index=284  top=false  (4 properties)\n  ControllerName          [1602] TableString       STRG[29594] = \"EventInfoManagerController\"\n  HudSoundManager         [1603] ObjectReference  -> TSoundManager #18436  payload=(18436,36)\n  SoundAcknowUnitPriority [1604] UInt32           1\n  SoundAcknowUnitDuration [1605] UInt32           5",
+    "host_modules": "#114244 TModularUnitDescriptor (WargameTeamUnitDescriptor, WorldIndex=2) Modules = [\n  {TeamAirportModule -> TModernWarfareTeamAirportModuleDescriptor #114247},\n  {TeamCurrencyManagerModule -> TTeamCurrencyManagerModuleDescriptor #114248},\n  {TeamDeckModule -> TTeamDeckModuleDescriptor #114249},\n  {TeamProductionModule -> TWargameTeamProductionModuleDescriptor #114250},\n  {ModernWarfareTechnologieManager -> TModernWarfareTechnologieManagerDescriptor #114251},\n  {EventInfoManager -> TWargameEventInfoManagerDescriptor #114252},\n  {TeamDescription -> TWargameTacticalBattleTeamDescriptionModuleDescriptor #114253},\n  {LinkAlliance -> TLinkAllianceModuleDescriptor #114254}\n]",
+    "paths": [
+      "TUniteDescriptorConstantes #114243 .TeamUnitDescriptor → TModularUnitDescriptor #114244 .Modules[5]{EventInfoManager} → TWargameEventInfoManagerDescriptor #114252 .HudSoundManager → TSoundManager #18436 .SoundDescriptors[9] → THudSoundDescriptor #18437–#18445 → TSoundDescriptor #18446–#18450 → TSoundStream #18451–#18455",
+      "TWorldInterface #115030 .HudSoundManager → TSoundManager #18436（与上行同一个对象；第 2 个 owner）",
+      "world.ndfbin 名字级：TControllerNamesManager #0.EventInfoManagerControllerName='EventInfoManagerController'；TModuleNamesManager #2.EventInfoManagerModuleName='EventInfoManager'；TGameWorldDescriptor #63 (WorldIndex=2).Controllers[7]→TEugGameModuleInstanceWorldControllerDescriptor #71{Name='EventInfoManagerController', NeedIndexedModules=True}"
+    ]
+  },
+  "serialization": {
+    "declared_props_in_order": [
+      "ControllerName",
+      "HudSoundManager",
+      "SoundAcknowUnitPriority",
+      "SoundAcknowUnitDuration"
+    ],
+    "prop_ids": [
+      1602,
+      1603,
+      1604,
+      1605
+    ],
+    "value_types": [
+      "TableString",
+      "ObjectReference",
+      "UInt32",
+      "UInt32"
+    ],
+    "value_bytes": [
+      "ControllerName: 4 B STRG index (29594)",
+      "HudSoundManager: 8 B (object id 18436, class id 36)",
+      "SoundAcknowUnitPriority: 4 B UInt32 = 1",
+      "SoundAcknowUnitDuration: 4 B UInt32 = 5"
+    ],
+    "note": "NDF 无继承（本类只声明 4 个属性，全部使用 1/1）。EXE 的 TEventInfoManagerModuleDescriptor 是运行时基类（不在 375 NDF 类中），属性注册包含后 3 字段；NDF 的 ControllerName 很可能来自由 TModuleDescriptor 系注册的通用字段。本类没有 IMPR / TRAN 字段（无 0x09+0xAAAAAAAA），E-001 的 TRAN 误读不适用。"
+  },
+  "world_registry": {
+    "file": "pc/ndf/patchable/gameplay/world.ndfbin（VFS：131544\\NDF_Win.dat；4,728 B；SHA-256 22FF6498787C15616B2D59C097BCFACE7515133DE64F8E81921E05CF92EBEC7E；5 类 / 137 对象 / 234 STRG / 13 top）",
+    "rows": [
+      "TControllerNamesManager #0.EventInfoManagerControllerName = 'EventInfoManagerController'（everything 的 ControllerName 同字面量）",
+      "TModuleNamesManager #2.EventInfoManagerModuleName = 'EventInfoManager'（与 #114244.Modules[5] 的 key 同字面量）",
+      "TEugGameModuleInstanceWorldControllerDescriptor #71 = { Name='EventInfoManagerController', NeedIndexedModules=True }（未写 NeedUnitIds）",
+      "TGameWorldDescriptor #63（WorldIndex=2，ModernWarfareTeamWorldDescriptor）= 12 个 controller（#64–#75）；#71 在 0 基 index 7",
+      "9 个 TGameWorldDescriptor（含 #3/#60/#63/#76/#79/#86/#93/#97/#131）中只有 #63 含 #71；其它 world 0 次"
+    ],
+    "note": "world.ndfbin 与 everything 之间没有 ObjectReference 边，是名字级注册（ControllerName 与 world 的 Name / controller 表匹配，槽键与 ModuleName 匹配）。world 数据本轮从 VFS 内存只读解析，未落盘、未改。"
+  },
+  "exe_evidence": {
+    "binary": "data/orig/WarGame3.exe.orig（30,103,040 B；SHA-256 FE70E785B8961A4F579F49111D3F319863ACE0170395471C984591B50482ECDE）；pefile + capstone 只读静态分析，未运行、未改。",
+    "rtti": "archive/shelved/reverse_engineering/re_rtti.txt L6961 TEventInfoManagerModuleDescriptor@IA@Eugen；L6962 TEventInfoManagerModule@IA@Eugen；L8237 TWargameEventInfoManagerDescriptor@IA@Eugen；L8238 TWargameEventInfoManager@IA@Eugen（另有 TMethodCallbackHolder<TEventInfoManagerModule> / <TWargameEventInfoManager>）。",
+    "strings": [
+      "TWargameEventInfoManagerDescriptor VA 0x19BCBEC（file 0x15BBFEC），唯一；push xref 0xC01913（类注册函数 0xC018B0）。",
+      "TEventInfoManagerModuleDescriptor VA 0x19A80D0（file 0x15A74D0），唯一；push xref 0xA97B93（类注册函数 0xA97B30）。",
+      "HudSoundManager VA 0x19A80F4，push xrefs 0xA99C6B（本家族属性注册）与 0xBB9799（TWorldInterface 属性注册）。",
+      "SoundAcknowUnitPriority VA 0x19A8104，push xref 0xA99C84；SoundAcknowUnitDuration VA 0x19A811C，push xref 0xA99C9D。",
+      "EventInfoManagerController VA 0x19A5D8C 是 'EventInfoManagerControllerName' 的开头；push xref 0xA8389D（controller-name 注册块，字段偏移 0x64）。",
+      "EventInfoManagerModuleName VA 0x19ACE90；push xref 0xB1CF3B（module-name 注册块，字段偏移 0x5C）。",
+      "everything / world 的 'EventInfoManagerController' / 'EventInfoManager' 字面量不在 EXE 中重复出现；EXE 只含长字段名（...Name）与类名。"
+    ],
+    "class_registration": [
+      "基类 0xA97B30：确保 [0x20366E8] 类元存在；分配 0xAC 后 call 0x54F140（parent=[0x20494C4]，factory=0x4DE3B0，name='TEventInfoManagerModuleDescriptor'，size=0x24）→ 缓存 [0x20366E8]。",
+      "派生类 0xC018B0：先确保基类已注册（若 [0x20366E8]==0 call 0xA97B30）；分配 0xAC 后 call 0x54F140（parent=[0x20366E8] 即基类类元，factory=0xC02AA0，name='TWargameEventInfoManagerDescriptor'，size=0x24，flags=0）→ 缓存 [0x204C69C]。",
+      "RTTI：TEventInfoManagerModuleDescriptor type descriptor 0x1EAE744 / COL 0x1B9F34C / vtable 0x19A8020；TEventInfoManagerModule 0x1EAE780 / COL 0x1B9F3B0 / vtable 0x19A8070；TWargameEventInfoManagerDescriptor 0x1EDEEDC / COL 0x1BBBB9C / vtable 0x19BCB3C；TWargameEventInfoManager 0x1EDEF18 / COL 0x1BBBC04 / vtable 0x19BCB8C。"
+    ],
+    "property_registration": "0xA99C60（基类 TEventInfoManagerModuleDescriptor）：push 0x18/name HudSoundManager(0x19A80F4) → helper 0xA95020 → 注册到 +0x18；push 0x1C/name SoundAcknowUnitPriority(0x19A8104) → helper 0x5447E0 → +0x1C；push 0x20/name SoundAcknowUnitDuration(0x19A811C) → helper 0x5447E0 → +0x20。类元大小 0x24。",
+    "factory_and_ctor": "派生工厂 0xC02AA0：alloc 0x24（call 0x556F90，用 [0x204C69C]）；call 0xA961F0（基类描述符构造：set vtable 0x19A8020，清零 +0x18/+0x1C/+0x20）→ write [esi]=0x19BCB3C（派生 vtable）→ 返回。",
+    "runtime_layout": [
+      "描述符：0x24 B = vptr 4B +（基类状态）… + HudSoundManager(+0x18, refptr, 4B)、SoundAcknowUnitPriority(+0x1C,4B)、SoundAcknowUnitDuration(+0x20,4B)。0xA961F0 清零三字段；0xA96205–0xA96213 可见。",
+      "运行时模块 TEventInfoManagerModule 的创建/初始化函数 0xA978F0（ecx=描述符参数）：alloc 0x40；call 0xB05F60；vtable=0x19A8070；+0x10/+0x18/+0x1C 清零；[esi+0x20]=edi（描述符参数）；lea ecx,[esi+0x24]; call 0xAEF620；[esi+0x38]=0; [esi+0x3C]=0。",
+      "TWargameEventInfoManager 的创建路径（0xC012A2 起）：分配 0x40，call 0xA96160（与 0xA978F0 同构：+0x20=描述符参数，+0x38/+0x3C=0，vtable 先 0x19A8070），随后写 vtable 0x19BCB8C。"
+    ],
+    "consumers": [
+      "0xA99180（ret 4；8 个调用点）：ecx=this；mov eax,[edi+0x20]; mov ecx,[eax+0x18]; call 0xAD8610（TSoundManager 查表，0xAD8610 全库仅此 1 个调用者）；返回 THudSoundDescriptor 后读 [eax+0x18]=Priority、[eax+0x1C]=Duration。比较 [this+0x38]（上次优先级）与 [this+0x3C]（截止时钟）决定是否放行；放行后 play HUD 警报并把 Duration×5.0、floor 后加到当前时钟写 [this+0x3C]，优先级写 [this+0x38]。",
+      "0xA99180 的 8 个调用点及显式 key：0xA98F0D='akcnow_damaged_unit'；0xA990B9='akcnow_destroyed_unit'；0xC02E43='akcnow_zone_secured_by_player'；0xC03057='acknow_aerialcorridor_lost'；0xC030BE='acknow_maritimecorridor_lost'；0xC030DF='akcnow_zone_lost'；0xC03115='akcnow_zone_secured_by_enemy'；0xC008D4 的动态 key 未直接解出（候选 'acknow_supply_captured_by_enemy'，其字面量在 EXE 0 命中，未证）。'fumigene' 另有 xref，不走这 8 个明文字面量。",
+      "0xA99240（ret 0x18；18 个直接调用点，如 0xA98894 / 0xA9909D / 0xC03920）：读 [this+0x20] 描述符；在 0xA9931A 附近把 [desc+0x1C]→[this+0x38]，读 [desc+0x20] 经 0xA97E40（×5.0）→ floor→int，加当前时钟写 [this+0x3C]。",
+      "0xA99370（ret 0xC；13 个直接调用点）：0xA993A8 比较 [this+0x38] 与 [desc+0x1C]；0xA9966E–0xA996C4 同样把 [desc+0x1C]→[this+0x38]、[desc+0x20]×5.0/floor 后→[this+0x3C]。",
+      "共用闸门状态：0xA99180 用 [edi+0x38]/[edi+0x3C]，0xA99240 用 [esi+0x38]/[esi+0x3C]；同一 handler 0xA990B0 一带先后 call 0xA99240 与 0xA99180 时 ecx 都是同一个 ebx → 两组字段共享同一 this 的上次优先级/截止时钟（静态事实；实际交互未测）。",
+      "0xA97E40 = Duration(float)×5.0→floor(0x1816246 → import floor @0x19219D8)→int(0x1813DC0)；与 0xA99180 的 THudSoundDescriptor.Duration 处理相同；时钟单位未定。"
+    ],
+    "not_found": "未找到读 TWorldInterface.HudSoundManager(+0x70) 的消费点；未找到把 SoundAcknowUnitPriority/Duration 写回 TAcknowUnitDescriptor 行或 THudSoundDescriptor 的代码；未运行游戏。"
+  },
+  "related_classes": [
+    "TSoundManager #18436（HudSoundManager 的目标；被本类与 TWorldInterface 共享）",
+    "THudSoundDescriptor #18437–#18445 / TSoundDescriptor #18446–#18450 / TSoundStream #18451–#18455（HUD 警报表下游）",
+    "TModularUnitDescriptor #114244（唯一宿主）、TUniteDescriptorConstantes #114243（上游单例）",
+    "TAcknowManagerDescriptor #926 / TAcknowUnitDescriptor #928–#7507 / TAcknowHQIntelDescriptor 等（数值近亲，但无引用边；不是同一系统）",
+    "TWorldInterface #115030（另一个 #18436 owner；有 PlayEventMessageSounds=True 的候选总开关）",
+    "TModuleSelector（无 selector 指向本类）"
+  ],
+  "corrections_to_prior_dossiers": [
+    "TAcknowUnitDescriptor / TAcknowHQIntelDescriptor 旧档曾写 '#114252 在 NDF 中无可见入边'：已由 TAcknowUnitContainerDescriptor 深档更正；本档再次全量扫描确认唯一入边 = TModularUnitDescriptor #114244.Modules[5]{EventInfoManager}→#114252，top=false 仍正确。",
+    "TSoundManager / THudSoundDescriptor 深档称 0xA99180 的 this 仅由 +0x18 偏移吻合“猜”是 TEventInfoManagerModuleDescriptor 家族：本档补证 TEventInfoManagerModule/TWargameEventInfoManager 的构造/初始化代码（0xA96160 / 0xA978F0）把描述符参数存到 [this+0x20]，且 0xA99180 正读 [this+0x20]+0x18；故 +0x20 是描述符指针、+0x18 是 HudSoundManager。",
+    "旧 TSoundManager 深档说 '#114252.SoundAcknowUnitPriority/Duration 与 HUD 的 Priority/Duration 无关'：在“字段来源不同、无引用边”的意义上仍对；但静态反汇编显示 0xA99240/0xA99370 写入的 [this+0x38]/[this+0x3C] 与 0xA99180 使用的是同一个运行时对象的同一对字段（0xA990B9 等 handler 先后调用两个函数时 ecx 相同）。因此两者在运行期很可能共享同一个优先级/截止时钟闸门，不能理解为完全无关；实际交互未测。",
+    "旧档把 TAcknowUnitDescriptor.Priority 全=1、TimeBeforeLooping 全=5.0 与 #114252 的 1/5 并列为“同值线索”：数值相同属实（本档复核 6,580/6,580），但 NDF 无任何边；本档的 EXE 读点只把这两个标量用于 0xA99240/0xA99370 的闸门更新，不足以证明它们是 TAcknowUnitDescriptor 行字段的默认值来源。"
+  ],
+  "pitfalls": [
+    "别把它当全局设置：本类只通过经典 WargameTeam 的 #114244.Modules[5] 出现 1 次；另外 3 个 TModularUnitDescriptor（#114245/#114262/#114263）与 T-34 等可部署单位都没有此槽。",
+    "#18436 是共享对象：TWorldInterface #115030.HudSoundManager 也指向它。直接改 #18436 或 THudSoundDescriptor / TSoundDescriptor / TSoundStream 会同时改两条 HUD 路径；要局部改先克隆（连要改的下游），再只改本字段，且注意 clone 的 top 状态是否可被加载（未测）。",
+    "SoundAcknowUnitPriority / Duration 不是 THudSoundDescriptor 的 Priority/Duration：它们 numeric 同名近亲、来源两个字段、无引用边；HUD 单条优先级/时长在 #18437–#18445 上。但静态显示两套闸门共享 [this+0x38]/[this+0x3C] 状态，改其中一个可能间接影响另一类事件（未测）。",
+    "这两个标量也不是 TAcknowUnitDescriptor 的 6,580 行字段：全表 Priority=1、TimeBeforeLooping=5.0 与本对象 1/5 只是同值，无任何 NDF 引用边；不要指望改 #114252 会改 6,580 条语音行。",
+    "别和 TAcknowManagerDescriptor #926 或其容器 #206/#927 混同：名称都含 Acknow，但本类与它们 0 引用边、0 对象重合；HQ/Intel 播报更没有本类专用字段。",
+    "本类无 NDF 继承、4 个属性全填、1/1；没有 IMPR/TRAN 字段（不像 E-001 系列），不要往它身上套 TRAN 名字；ControllerName 是 TableString 索引，不是 TRAN。",
+    "无入边副本 top=false 是事实；但不要因此认为它未使用——唯一的入边足以从 #114243→#114244 到达；克隆这个对象本身而不改宿主 Modules 不会生效。",
+    "ControllerName 在 world.ndfbin 是名字级硬绑定（WorldIndex=2 的 #63 才有 EventInfoManagerController #71）；换成未注册名/在 WorldIndex=4 战略世界加槽未测，预期不生效。",
+    "别 '纠正' 9 个 HUD key 的拼写（5 个 akcnow_*，2 个 acknow_*）；它们是 #18436.SoundDescriptors 的查表字面量。删除/改名 key 后在 0xA991A6–0xA991A7 处查表返回值会直接读 [eax+0x18] 无 null 检查，静态上有崩溃面（未测）。",
+    "顶层/调试名缺失：不要按 ClassNameForDebug 或 _ShortDatabaseName 搜；按类索引 284 或 id #114252。",
+    "字符串 'EventInfoManagerController' 在 everything 只出现 1 次、'EventInfoManager' 只 1 次；world.ndfbin 另有独立副本。NDF 对象里没有 EventInfoManagerControllerName / EventInfoManagerModuleName 字段（那是世界注册表的字段名）。"
+  ],
+  "evidence": [
+    "数据基准：data/ndf/everything.ndfbin 1,578,004 B，SHA-256 6B829A65C485346A03117F9074B1772198ACC3FC28195ABE923513B8799DC2C8；375 类 / 1,996 属性 / 126,019 对象 / 30,362 STRG / 30,258 top-level；递归扫全部值（List/Map/MapList）得 385,812 条 ObjectReference 边。",
+    "类/实例：TWargameEventInfoManagerDescriptor 为 class_index 284（0 基）；实例仅 #114252，top=false，无 debug 名/短名；4 个声明属性 = ControllerName(1602, TableString, STRG[29594]='EventInfoManagerController')、HudSoundManager(1603, ObjectReference, (18436,36))、SoundAcknowUnitPriority(1604, UInt32,1)、SoundAcknowUnitDuration(1605, UInt32,5)；4/4 使用、1/1 填充。",
+    "入边/上游：全库仅 1 条边指向 #114252：TModularUnitDescriptor #114244.Modules[5] 的 map 键 'EventInfoManager'(STRG[29579]) 值 (114252,284)。#114244 top=true、_ShortDatabaseName='WargameTeamUnitDescriptor'(STRG 29582)、WorldIndex=2、Modules=8；唯一入边来自 TUniteDescriptorConstantes #114243.TeamUnitDescriptor(prop 1588)；#114243 top=true、0 入边。上游链 3 对象。",
+    "旁支：另外 3 个 TModularUnitDescriptor #114245/#114262/#114263 的 Modules 无 EventInfoManager；无 TModuleSelector 指向本对象。",
+    "下游：HudSoundManager→#18436（top=true，1 属性 SoundDescriptors MapList[9]）；9 条 key→THudSoundDescriptor #18437–#18445。#18436 全库仅 2 条入边：本字段与 TWorldInterface #115030.HudSoundManager(prop 1653)。#114252 BFS 闭包 21 对象 / 5 类，深度 1/1/9/5/5；从 #18436 起 20 对象 / 4 类。",
+    "T-34 可达性：T-34-85M #19914 的闭包 295 对象 / 107 类，不含 #114252、#18436。",
+    "VFS：core/game_data.GameData + core/ndf.Ndf 只读解析 12,093 个 .ndfbin（0 异常）：含本类/实例的仅 pc/ndf/patchable/gfx/everything.ndfbin；含 'EventInfoManager' 字样的仅该文件与 world.ndfbin（后者只有两个字符串，无本类）。",
+    "world.ndfbin：pc/ndf/patchable/gameplay/world.ndfbin 4,728 B，SHA-256 22FF6498787C15616B2D59C097BCFACE7515133DE64F8E81921E05CF92EBEC7E；TControllerNamesManager #0.EventInfoManagerControllerName='EventInfoManagerController'；TModuleNamesManager #2.EventInfoManagerModuleName='EventInfoManager'；TEugGameModuleInstanceWorldControllerDescriptor #71={Name='EventInfoManagerController', NeedIndexedModules=True}；TGameWorldDescriptor #63 (WorldIndex=2) Controllers[7]→#71；9 个 TGameWorldDescriptor 中仅 #63 含 #71。",
+    "EXE 类注册：基类 0xA97B30（TEventInfoManagerModuleDescriptor，parent [0x20494C4]，factory 0x4DE3B0，size 0x24，meta [0x20366E8]）；派生类 0xC018B0（parent [0x20366E8]，factory 0xC02AA0，size 0x24，name 0x19BCBEC，meta [0x204C69C]）。派生工厂 0xC02AA0 → alloc 0x24 → call 0xA961F0（基类描述符 ctor，0x19A8020）→ vtable 0x19BCB3C。RTTI 四类见 exe_evidence。",
+    "EXE 属性偏移：0xA99C60 注册 HudSoundManager +0x18 / SoundAcknowUnitPriority +0x1C / SoundAcknowUnitDuration +0x20（class size 0x24）；0xA961F0 清零三字段。",
+    "EXE 运行时读点：0xA99180 读 [this+0x20]+0x18（#18436 查表）→ THudSoundDescriptor [+0x18]/[+0x1C]；0xA99240（18 调用点）与 0xA99370（13 调用点）读描述符 +0x1C/+0x20 并写 [this+0x38]/[this+0x3C]；0xA96160/0xA978F0 把描述符参数存到 [this+0x20] 并清零 +0x38/+0x3C。0xA99180 的 8 个调用点 7 个明文 key 已解出。",
+    "社区/文档：archive/research 四仓 grep EventInfoManager / SoundAcknowUnit / TWargameEventInfoManager / TEventInfoManagerModuleDescriptor → 仅 reverse_engineering/re_rtti.txt 的 RTTI 行；WGRD Mod Toolkit 参数文档/教程无本类；web_search 多组查询无 WGRD 权威命中（只有无关项目页面）。旧 docs/modules/05-identity-logic.md 0 提及。"
+  ],
+  "sources": [
+    "docs/modules/DEEP_PLAN.md §2（L27–52 深度档案标准）、§3（子 Agent 只读范围 / 只写本类档案）",
+    "docs/modules/DEEP_ERRATA.md E-001 / E-004（本类 4 字段无 0x09+0xAAAAAAAA import；不受旧 TRAN 误名影响）",
+    "data/reports/schema_reference.json → TWargameEventInfoManagerDescriptor（objects=1；4 props；used/total 1/1；fill 1.0；samples）",
+    "data/schema/unit_schema/class_schema_all.json → TWargameEventInfoManagerDescriptor（4 props）",
+    "docs/UNIT_SCHEMA.md L577（TWargameEventInfoManagerDescriptor | 1 | 4 | ControllerName, HudSoundManager, SoundAcknowUnitDuration, SoundAcknowUnitPriority）",
+    "docs/UNIT_AUTHORING_GUIDE.md、docs/NDF_DATA_GRAMMAR.md（对象=class_id+(prop_id,value)*；NDF 无继承；ObjectReference 8 B=(id,class_id)）",
+    "docs/modules/deep/TSoundManager.json/.md（#18436 唯一、SoundDescriptors 9 对、2 入边、0xA99180 与 +0x18 的初步对应）",
+    "docs/modules/deep/THudSoundDescriptor.json/.md（9 条 Priority/Duration、0xA99180 的 8 调用点与 key）",
+    "docs/modules/deep/TModularUnitDescriptor.json/.md（4 个 TModularUnitDescriptor、#114244 的 8 槽、EventInfoManager 槽）",
+    "docs/modules/deep/TTeamDeckModuleDescriptor.json/.md（world.ndfbin 的 TControllerNamesManager/TModuleNamesManager/TGameWorldDescriptor #63）",
+    "docs/modules/deep/TUniteDescriptorConstantes.json/.md、TModernWarfareTechnologieManagerDescriptor.json/.md、TModernWarfareTeamAirportModuleDescriptor.json/.md（#114243→#114244 链与同宿主邻居）",
+    "docs/modules/deep/TAcknowManagerDescriptor.json/.md、TAcknowUnitDescriptor.json/.md、TAcknowUnitContainerDescriptor.json/.md、TAcknowHQIntelDescriptor.json/.md（近名系统与旧 '无入边' 修正）",
+    "docs/modules/05-identity-logic.md（旧 84 类卷；查 EventInfoManager/SoundAcknowUnit 0 命中）",
+    "archive/shelved/reverse_engineering/re_rtti.txt L6961–6962、L8237–8238",
+    "data/orig/WarGame3.exe.orig（30,103,040 B；SHA-256 FE70E785…B50482ECDE；只读，未执行）",
+    "data/orig/_ndfL_131544.orig → VFS pc/ndf/patchable/gameplay/world.ndfbin（本轮用 core/game_data.py 在内存只读解析，未落盘）",
+    "archive/research（WGRD-Mod-Toolkit-src、rd_mod-src、WRG-Patcher-src、WGRD-Mod-Manager-src）grep EventInfoManager / SoundAcknowUnit / TWargameEventInfoManager / TEventInfoManagerModuleDescriptor → 仅 re_rtti.txt 中 RTTI；WGRD toolkit parameters/guides 无本类说明",
+    "web_search：\"TWargameEventInfoManagerDescriptor\"、\"TEventInfoManagerModuleDescriptor\"、\"EventInfoManagerModuleDescriptor\" Eugen、\"SoundAcknowUnitDuration\" Wargame、\"HudSoundManager\" \"Wargame Red Dragon\"、Wargame Red Dragon modding event info manager → 无 WGRD 权威命中（仅无关项目页面）",
+    "data/orig/WarGame3.exe.orig import table：0x19219D8 = api-ms-win-crt-math-l1-1-0.dll!floor（供 0xA97E40 / 0xA99180 的 floor 调用）"
+  ],
+  "tests": [
+    {
+      "id": "WEIM-T1",
+      "status": "not_run",
+      "what": "HudSoundManager 消费验证（模块路径）：一次性副本克隆 TSoundManager #18436 及闭包（9 个 THudSoundDescriptor、5 个 TSoundDescriptor、5 个 TSoundStream），把克隆内 akcnow_damaged_unit 的 THudSoundDescriptor.SoundDescriptor 改指另一个可听 wav（或改 stream），只把 #114252.HudSoundManager 改指克隆；TWorldInterface #115030.HudSoundManager 保持原 #18436。启动经典 Wargame，损伤一个单位，对比原版提示音。",
+      "result": "未执行（not_run）。预期：若 0xA99180 的 [this+0x20]+0x18 路径真读本字段，则只有本模块下听到新音；若仍为原音，可能实际走 TWorldInterface 的全局 owner。若克隆未被加载/崩溃，记录日志。"
+    },
+    {
+      "id": "WEIM-T2",
+      "status": "not_run",
+      "what": "两条 owner 的分工：一次性副本把 TWorldInterface #115030.HudSoundManager 改指克隆 #18436'（克隆内把 akcnow_destroyed_unit 的 AudioStream 换成明显不同的音），#114252.HudSoundManager 仍指原 #18436。启动经典 Wargame，摧毁一个单位，对照原版。",
+      "result": "未执行（not_run）。预期判读：若听到原音 → 该 HUD 警报由本模块 #114252 的入口驱动；若听到克隆音 → 该事件走 TWorldInterface 全局入口；若两者都变/都不变 → 另有第三路径或音效被缓存，再查 0xA99180 的调用点。"
+    },
+    {
+      "id": "WEIM-T3",
+      "status": "not_run",
+      "what": "SoundAcknowUnitPriority 1→4：一次性副本只改 #114252.SoundAcknowUnitPriority 为 4（SoundAcknowUnitDuration=5 不变），启动经典 Wargame；分别单独触发 Move/Attack 语音（ack）与一个 HUD 警报（如 damaged_unit），对照原版。",
+      "result": "未执行（not_run）。预期：0xA99240 写入 [this+0x38] 的闸门优先级改变，低优先级 ack 更易被挡/更易挡别人；若听感无变化，可能 this 的实际类型或调用路径与静态推断不符。"
+    },
+    {
+      "id": "WEIM-T4",
+      "status": "not_run",
+      "what": "SoundAcknowUnitDuration 5→20：一次性副本只改 #114252.SoundAcknowUnitDuration 为 20，启动经典 Wargame；在 t=0 触发一次 ack / damaged_unit，再在 0.5/2/5/10 s 触发另一条会走同一闸门的事件，测窗口是否变长，并比较原版（5）。",
+      "result": "未执行（not_run）。预期：闸门占用窗口单调变长；结合 ×5.0/floor 的代码，可用实测阻滞时长反推时钟单位。若完全无变化 → 该字段可能未被读或 this 非推断类型。"
+    },
+    {
+      "id": "WEIM-T5",
+      "status": "not_run",
+      "what": "极端值：一次性副本把 SoundAcknowUnitPriority=0、SoundAcknowUnitDuration=0；启动经典 Wargame，触发 ack 与 HUD 警报并快速重触发。再单独恢复 Priority=1 仅 Duration=0。",
+      "result": "未执行（not_run）。预期：Duration=0 时截止时间=当前时钟、闸门立即过期；Priority=0 可能总被更高优先级抢占。若崩溃/无声/卡死，记录日志与最小复现。不要在原版直接做。"
+    },
+    {
+      "id": "WEIM-T6",
+      "status": "not_run",
+      "what": "移除本模块槽：一次性副本克隆 #114244，仅删 Modules[5] 的 {EventInfoManager→#114252}（其余 7 槽不变），把 #114243.TeamUnitDescriptor 指到克隆；启动经典 Wargame，选队/开局，触发 damaged_unit 与 ack 语音。",
+      "result": "未执行（not_run）。预期：若 #114252 是经典队伍事件信息管理器的唯一配置，HUD 警报/ack 会消失、报错或降级；若完全无变化 → 该 controller 可能非必需或由别处兜底。记录能否开局。"
+    },
+    {
+      "id": "WEIM-T7",
+      "status": "not_run",
+      "what": "ControllerName 分派：一次性副本克隆 #114252 为 #114252'，只改其 ControllerName 为未注册串 'EventInfoManagerControllerX'，把 #114244.Modules[5] 指向克隆；另一次改成已注册但异功能的 'TeamDeckController'。分别启动经典 Wargame。",
+      "result": "未执行（not_run）。预期：未注册名被忽略/报错/崩溃可证明按名分派；若 TeamDeck 能跑成 deck 模块，说明 ControllerName 而非类/槽决定实现；若仍按原类工作，说明只看类/槽。高风险实验，只在一次性副本。"
+    },
+    {
+      "id": "WEIM-T8",
+      "status": "not_run",
+      "what": "缺 key 的空指针面：一次性副本克隆 #18436' 并从它的 SoundDescriptors 删除 akcnow_damaged_unit 这一对；只把 #114252.HudSoundManager 指到克隆；启动经典 Wargame 并损伤一个单位。",
+      "result": "未执行（not_run）。静态：0xAD8610 查不到会返回 0，0xA991A7 无保护读 [eax+0x18] → 可能崩溃。若崩溃则同时证明 (a) 本模块字段用于该事件；(b) 缺 key 不安全。若只是无声/回退，说明有额外保护。"
+    },
+    {
+      "id": "WEIM-T9",
+      "status": "not_run",
+      "what": "共享闸门状态验证：一次性副本只把 #114252.SoundAcknowUnitDuration 5→30（Priority 仍 1）。先在 t=0 触发一个走 0xA99240 的单位 ack，再在 1–3 s 内触发会走 0xA99180 的 akcnow_destroyed_unit；反过来也做（先 destroyed_unit 再 ack）。对照原版。",
+      "result": "未执行（not_run）。预期：若两个 handler 使用同一对象 [this+0x38]/[this+0x3C]，则一类的截止窗口会挡住另一类；若无交互，说明静态同偏移但不一定同实例/同状态，或事件类型检查先拦截。"
+    },
+    {
+      "id": "WEIM-T10",
+      "status": "not_run",
+      "what": "TAcknowUnitDescriptor 默认值假设：只改 #114252.SoundAcknowUnitPriority 1→4（或 Duration 5→20），启动经典 Wargame；录制同一单位的 Move/Attack ack 与同一 HUD 警报，和原版比较音量/抢占/循环间隔；再检查是否任何 6,580 行 TAcknowUnitDescriptor 的 Priority/TimeBeforeLooping 行为像被改。",
+      "result": "未执行（not_run）。预期：按本档静态证据，改的是 0xA99240/0xA99370 的闸门而不是 6,580 行数据；若 ack 行自身的响度/循环间隔不变而只有抢占/窗口变化，支持本档。若整表 ack 行为随动，需要重新审查。"
+    },
+    {
+      "id": "WEIM-T11",
+      "status": "not_run",
+      "what": "其它宿主/世界：一次性副本把 #114252 的克隆追加到 TModularUnitDescriptor #114262（WorldIndex=4 战略队）的 Modules（key 'EventInfoManager'）或 #114245（WorldIndex=3），不动 world.ndfbin；启动 Army General 与经典 Wargame 对照。",
+      "result": "未执行（not_run）。预期：world #63 以外没有 EventInfoManagerController #71，槽可能被忽略（不生效）或报错；用于验证 world 控制器表/WorldIndex 的绑定是否硬性。若生效，说明可按槽名跨世界复用。"
+    }
+  ],
+  "open_questions": [
+    "运行期到底由谁读这些字段：静态上 0xA99180/0xA99240/0xA99370 是 TEventInfoManagerModule/TWargameEventInfoManager 的方法，但 this 的精确运行时类型、两台（base/derived）中哪个被经典队伍创建未证。",
+    "Priority/Duration 闸门的精确语义：是否严格“更高优先级可抢占、相等/更低要等截止时钟”、[this+0x38]/[this+0x3C] 的时钟单位与比较边界；未实测。",
+    "SoundAcknowUnitDuration=5 的 ×5.0 得到的时间单位是什么（毫秒 / tick / 帧）；它是否就是“秒 × 5”的编码，需实测反推。",
+    "两组字段共享同一闸门状态（[this+0x38]/[this+0x3C]）的确证：同一 handler 先后调用 0xA99240 与 0xA99180 且 ecx 相同，但事件类型检查可能提前返回；真实交互未测。",
+    "TWorldInterface #115030.HudSoundManager(+0x70) 的消费点没找到：为何同一个 TSoundManager #18436 有两个 owner？PlayEventMessageSounds=True 是否其中一条路径的总开关？",
+    "为什么只有经典 WargameTeam（WorldIndex=2）有 EventInfoManagerController，战略队/联盟没有：Strategic 模式是否完全不播这 9 条 HUD 警报，还是全由 TWorldInterface 全局路径负责？",
+    "SoundAcknowUnitPriority=1 / Duration=5 与 TAcknowUnitDescriptor 全表 Priority=1 / TimeBeforeLooping=5.0 数值相同：是巧合、旧默认值，还是同名不同层？TAcknowUnitDescriptor 行是否还有别的默认来源？",
+    "0xA99240 的 18 个调用点与 0xA99370 的 13 个调用点分别对应哪些事件类型（含代码里的 [arg] 与 1/2/7/8/9/10/11 比较）；SoundAcknowUnit* 命名暗示仅单位 ack，但是否也用于其它事件未证。",
+    "ControllerName 的运行时绑定机制：world.ndfbin 的 TControllerNamesManager / TModuleNamesManager / #63.Controllers[7] 是硬白名单还是仅数据注册？换成未注册名/异 controller 的后果未知。",
+    "0xA991A7 对 0xAD8610 返回值无 null 检查：若 #18436 的 9 个 key 缺失或被改，实际会崩溃还是被上层拦截？未测。",
+    "TWorldInterface / 其它 .ndfbin 是否还有本类的第二实例？本轮全 VFS 12,093 个 .ndfbin 只有 everything 有 1 个；但运行时动态实例或未打包文件不在覆盖内。",
+    "克隆 #18436 或 #114252（非 top-level）能否被加载并生效；top 表是否必须？"
+  ],
+  "dossier_author": "deep-eventinfomanager",
+  "updated": "2026-12-22",
+  "timeline": "tree=tree-e9f89db125b1e7f9 / tasks=deep-375"
+}

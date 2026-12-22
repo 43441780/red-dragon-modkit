@@ -1,0 +1,713 @@
+{
+  "class": "TAmmunition",
+  "title_zh": "弹药表",
+  "status": "needs_user",
+  "confidence": "确定",
+  "summary": "红龙唯一的“武器数值本体”：一个 TAmmunition 装下伤害/穿甲、射程、齐射节奏、散布、命中规则引用、弹道与弹种标记；2092 个实例，被 4986 个挂载引用，改武器数值就是改它（必须先克隆）。",
+  "what_it_does": "TAmmunition 是全链唯一承载武器数值的对象（红龙没有独立的 Weapon 类）：TUniteAuSolDescriptor → Modules[WeaponManager] → TWeaponManagerModuleDescriptor → 炮塔 → TMountedWeaponDescriptor.Ammunition 指向它（4986 条挂载边，只覆盖 1794 个弹药，2092 个实例中有 298 个从不被挂载）。它还被 TUniteAuSolDescriptor.DeathExplosionAmmo（2202 个单位 → 11 个弹药，全部 DEPRECATED）和 TFireModuleDescriptor.AmmunitionForBurn（10 → 6 个）当作“非武器弹药”复用（死亡爆炸/燃烧）。开火时引擎用 Arme 选 65 行伤害矩阵的弹种行，用 PhysicalDamages/SuppressDamages/三个半径算伤害和压制，用 Portee* 按目标类别选射程，用 NbTirParSalves/TempsEntreDeuxTirs/TempsEntreDeuxSalves 与管理器 Salves 池组织齐射；命中率来自共享的 HitRollRule（2092 条边 → 107 个对象，最热门 #34433 被 266 个弹药引用）。",
+  "how_to_use": "从单位页逐层钻：单位 → WeaponManager（TModuleSelector → 管理器）→ 炮塔 → 挂载 → Ammunition → TAmmunition；它的子引用是 HitRollRule、InterfaceWeaponTexture、FireDescriptor、MissileDescriptor、SmokeDescriptor。改数值前先 clone_module 弹药（例：T-34 主炮 AP #87905 / HE #87906 / 机枪 #81197）；若还要改命中，再 clone HitRollRule（例 #94387/#94136），让克隆弹药指向克隆规则；然后改挂载的 Ammunition 指向克隆弹药（add_ref/set_prop 或 unit_editor 的 'set g_gun Ammunition @g_ammo'）。常用改动顺序：① Arme + PhysicalDamages 定弹种和显示穿甲（AP=（Arme−4 或 34）×PhysicalDamages）；② PorteeMaximale 及对应 PorteeMinimale/Bateaux/TBA/HA 定射程（米 × 74.2857）；③ NbTirParSalves / TempsEntreDeuxTirs / TempsEntreDeuxSalves / AffichageMunitionParSalve 定齐射结构与显示射速；④ SuppressDamages、RadiusSplashSuppressDamages、RadiusSplashPhysicalDamages、Puissance、NoiseDissimulationMalus；⑤ 其它按模板保留。新弹还要保证挂载的 SalvoStockIndex（缺省=0）指向管理器 Salves 里 >0 的池，EffectTag 能在外观 Actions 找到。不要直接改共享弹药或共享 HitRollRule；DescriptorId 是 16 字节唯一键，当前 clone_module 会照抄，导出到 NDF 前必须为克隆对象重新生成。",
+  "key_fields": [
+    {
+      "name": "DescriptorId",
+      "type": "DescriptorId(16 bytes)",
+      "group": "身份/显示",
+      "confidence": "确定",
+      "meaning": "对象的 16 字节 DescriptorId（引擎唯一键；不是可读的整数 id）。",
+      "typical": "2092/2092 全唯一，长度 16；#87905=00000000000000000600000017060000",
+      "edit_tip": "不要手改/复制到新的 NDF 对象：新建对象必须重新生成（导出器职责）。当前编辑器的 clone_module 是 JSON 深拷，会把它一起复制——设计期可暂用，导出前必须重生成。"
+    },
+    {
+      "name": "Name",
+      "type": "LocalisationHash",
+      "group": "身份/显示",
+      "confidence": "确定",
+      "meaning": "卡片上的武器名（.dic 本地化文本的 64 位 hash），不是唯一键；同一门炮的 AP/HE 两枚弹常同名。",
+      "typical": "879 个不同值；'DEPRECATED' 167、'2A46M' 46、'L7A3' 42；T-34 AP/HE 都是 'S-53'，机枪 'DShK'",
+      "edit_tip": "只改显示文本：需写 .dic（当前编辑器不写）；可复用已有 hash。AP/HE 同名不代表同一对象。"
+    },
+    {
+      "name": "TypeName",
+      "type": "LocalisationHash",
+      "group": "身份/显示",
+      "confidence": "确定",
+      "meaning": "显示用的副类型文本；当前库只有两个实际值，没有分类信息量。",
+      "typical": "N/A 1925；DEPRECATED 167",
+      "edit_tip": "保持 N/A（或模板原值）；别把它当分类/弹种。"
+    },
+    {
+      "name": "TypeArme",
+      "type": "LocalisationHash",
+      "group": "身份/显示",
+      "confidence": "确定（显示）/推测（玩法）",
+      "meaning": "武器类型显示文本（Main Gun / Assault Rifles / ATGM / Howitzer / SSM…，共 41 种）。旧手册称某些 hash 还参与标签/UI 分组，现版未见逐条实证。",
+      "typical": "Main Gun 440、Assault Rifles 168、DEPRECATED 167、Autocannon 121、ATGM 104、Anti-Aircraft Battlegroup 94、Howitzer 89",
+      "edit_tip": "换类型时跟着模板换（尤其旧手册提到 Anti-Ship Missile hash 与 AP×PhysicalDamages 的旧特例）；当前玩法标签主要看 Arme/各 Bool，需实测。"
+    },
+    {
+      "name": "Caliber",
+      "type": "LocalisationHash",
+      "group": "身份/显示",
+      "confidence": "确定",
+      "meaning": "口径显示文本；对导弹/ATGM 这里放的是制导方式（Infrared/SACLOS/Radar/SALH/MCLOS…），并不总是口径。",
+      "typical": "136 种；7,62mm 221、None 166、105mm 161、Infrared 100、SACLOS 93、120mm 82、Radar 74；T-34 AP='85mm HEAT'、HE='88mm'、MG='12,7mm'",
+      "edit_tip": "纯显示，不影响弹道/伤害。T-34 HE 的 '88mm' 与 AP 的 '85mm HEAT' 不一致是原版文本遗留（别据此改数值）。ATGM 的 Caliber 是寻的器标签。"
+    },
+    {
+      "name": "Level",
+      "type": "UInt32",
+      "group": "身份/显示",
+      "confidence": "推测",
+      "meaning": "显示/表现档位。旧社区手册说是“卡片槽位 1–3、不显示则 null”；现库 2092 全填 1–5。数据上与武器族强相关（1≈导弹、2≈坦克炮/机炮、3≈小口径/HE/火炮），4–5 只在 DEPRECATED 中出现。不是强度/等级。",
+      "typical": "3:1233、1:419、2:391、5:33、4:16（4/5 共 49 个全部 DEPRECATED）；T-34 AP=2、HE=3、MG=3",
+      "edit_tip": "不是平衡参数，保持模板值即可；不要拿它当“武器等级”。真实消费逻辑未验证。"
+    },
+    {
+      "name": "WeaponCursorType",
+      "type": "Int32",
+      "group": "身份/显示",
+      "confidence": "推测",
+      "meaning": "瞄准敌军时显示的光标类型。数据交叉表推断：1=LAW/火箭巢，2=ATGM/SSM/AGM/反辐射弹，3=防空/空空导弹，4=炮，5=机炮，6=轻武器，7=火炮/迫击炮/MLRS/炸弹。",
+      "typical": "6:533、4:498、7:266、2:185、3:175、5:159、1:99；T-34 主炮 4、机枪 6",
+      "edit_tip": "跟着 TypeArme 一起改；只影响 UI 光标（推断），实际效果未逐值实测。旧 schema 的“1 炮/2 导弹/3 防空”已过时。"
+    },
+    {
+      "name": "AffichageMenu",
+      "type": "Bool",
+      "group": "身份/显示",
+      "confidence": "强证据",
+      "meaning": "菜单显示开关；有值的 1924 个全部 True，缺 167 个 DEPRECATED + 唯一新弹药 #115186。",
+      "typical": "1924/2092，全 True",
+      "edit_tip": "原版不存在 False；要隐藏请按原版惯例保持未写（但语义未实测）。"
+    },
+    {
+      "name": "InterfaceWeaponTexture",
+      "type": "ObjectReference→TUIResourceTexture",
+      "group": "身份/显示",
+      "confidence": "确定",
+      "meaning": "卡片武器图标；1925 条边 → 1924 个不同纹理（#95914 被 2 个弹药共用）。",
+      "typical": "T-34 AP #99323（Canon_AP_85mm_S53.png）、HE #99324（Canon_HE_85mm_S53.png）、MG #94135（12_7_mm_DshK_heavy_machine_gun.png）",
+      "edit_tip": "只影响图标；要新图走资源线。如果改的是共享纹理资源本身，先克隆。"
+    },
+    {
+      "name": "SupplyCost",
+      "type": "UInt32",
+      "group": "身份/显示",
+      "confidence": "强证据",
+      "meaning": "补给单价：每补 1 发（1 个弹药实例）消耗的补给点数（升）。",
+      "typical": "1930；2–6500；20:291、15:150、6:109、8:95、25:83、4:78、10:69；T-34 15/15/20",
+      "edit_tip": "直接写整数；补给成本与口径/射速/伤害一起平衡。不是伤害。"
+    },
+    {
+      "name": "Puissance",
+      "type": "Float32",
+      "group": "伤害/压制",
+      "confidence": "强证据（语义）/确定（数值）",
+      "meaning": "开火噪音/暴露度（社区内部手册直译 noise，越大越容易被发现；不是穿甲、也不是伤害）。工具包把 Puissance 与 RayonPinned 并列在 Power / pinning radius 一行，具体消费有分歧。",
+      "typical": "2091；250:425、500:363、10:333、260:224、40:185、200:148、16:144；非 DEPRECATED 10–500（极端 2,000,000 只在 DEPRECATED）；T-34 250/260/16",
+      "edit_tip": "不要当“威力”改；要改噪音再动。原版口径与 AP 无关（AP 只由 Arme×PhysicalDamages 决定）。"
+    },
+    {
+      "name": "NoiseDissimulationMalus",
+      "type": "Float32",
+      "group": "伤害/压制",
+      "confidence": "不确定",
+      "meaning": "开火对隐蔽的惩罚系数（工具包：firing-concealment input）。与 Puissance 不是简单函数（同 Puissance=250 对应 1.4–2.25 多个值）；精确公式未知。",
+      "typical": "1925；1.0–7.04；2.0:400、2.25:169、2.05:153、1.762:152、1.9:95、6.0:79；T-34 1.85/1.85/1.254",
+      "edit_tip": "和 Puissance 成对调但不要指望线性；未实测。不要当伤害。"
+    },
+    {
+      "name": "Arme",
+      "type": "UInt32",
+      "group": "伤害/压制",
+      "confidence": "确定",
+      "meaning": "伤害/穿甲族的编码，不是 AP 数值：0/缺省=小口径；1=重机枪；3=HE；4=仅压制（死亡爆炸）；5–34=KE（档位=Arme−4）；35–64=HEAT（档位=Arme−34）。显示 AP = 档位 × PhysicalDamages。",
+      "typical": "1634；3:969、54:56、6:43、1:37、20:26、7:26；KE 316、HEAT 309、HE 969、HMG 37、code 4=3；458 未写（默认 0）；无 code 2，29–35 与 63 也空；T-34 44/3/1",
+      "edit_tip": "不要把卡面 AP 直接填进来：T-34 的 44 是 HEAT 档位 10，不是 44 穿（×PD 1.0=10）。切换 KE/HEAT/HE 会换伤害矩阵行；HE 没有 AP 行。改档位后要核对 PhysicalDamages。"
+    },
+    {
+      "name": "PhysicalDamages",
+      "type": "Float32",
+      "group": "伤害/压制",
+      "confidence": "确定",
+      "meaning": "基础物理伤害：HE 时就是爆炸威力；KE/HEAT 时同时被乘进显示 AP（AP=档位×PhysicalDamages）。烟雾弹被故意省略，凝固汽油弹也不写。",
+      "typical": "1996；1.0:1036、3.0:182、4.0:136、0.5:111、2.0:90、5.0:76；非 DEPRECATED 0.5–30；T-34 1.0/3.0/0.75",
+      "edit_tip": "改 HE 威力直接改；改 KE/HEAT 会同时改显示 AP。烟雾弹/凝固汽油弹原版不写此字段（92 个非 DEPRECATED 缺它 = 75 烟幕 + 17 凝固汽油炸弹），不代表 0 的简单语义。"
+    },
+    {
+      "name": "SuppressDamages",
+      "type": "Float32",
+      "group": "伤害/压制",
+      "confidence": "强证据",
+      "meaning": "单发直接命中的压制伤害（原始值，不是百分比；单位的压制上限常见 800，阈值另在 Damage 模块）。",
+      "typical": "1964；40:256、150:162、121:154、50:112、55:84、138:72、144:71；非 DEPRECATED 2–1420；T-34 100/98/90；126 个非 DEPRECATED 未写（75 烟幕、32 反舰、7 CIWS 等）",
+      "edit_tip": "与 RadiusSplashSuppressDamages 成对调。缺字段的类别（烟幕/反舰/CIWS 等）通常是设计上不写，不是简单 0；要补就新增字段。"
+    },
+    {
+      "name": "RadiusSplashPhysicalDamages",
+      "type": "Float32",
+      "group": "伤害/压制",
+      "confidence": "确定",
+      "meaning": "物理溅射/爆炸半径，原始距离单位；米 = 原值 × 7/520（≈ ÷74.2857）。",
+      "typical": "2052；130:456→1.75m、156:233→2.1m、260:157→3.5m、2054:73→27.65m、9100:60→122.5m；非 DEPRECATED 最大 33800→455m；T-34 130→1.75m / 1664→22.4m / 260→3.5m",
+      "edit_tip": "米 ×74.2857 写回；不要和压制半径/ RayonPinned 混。HE 的爆炸半径常比 AP 大 10 倍以上。"
+    },
+    {
+      "name": "RadiusSplashSuppressDamages",
+      "type": "Float32",
+      "group": "伤害/压制",
+      "confidence": "确定",
+      "meaning": "压制伤害的溅射半径，原始距离单位；米 = ×7/520。",
+      "typical": "2055；520:355→7m、20800:172→280m、2600:87→35m、1300:84→17.5m；非 DEPRECATED 最大 67600→910m；T-34 11050→148.75m / 5538→74.55m / 832→11.2m",
+      "edit_tip": "与 SuppressDamages 成对调。T-34 AP 的压制半径（148.75m）反而大于 HE（74.55m）——原版如此，不要“想当然”改成 HE 更大。"
+    },
+    {
+      "name": "RayonPinned",
+      "type": "Float32",
+      "group": "伤害/压制",
+      "confidence": "不确定",
+      "meaning": "“pin 住的半径”，原始距离单位 → 米=×7/520。社区手册说用途 unknown；工具包称 Pinning radius。",
+      "typical": "2048；260:471→3.5m、2080:437→28m、7800:408→105m、26000:370→350m、15600:138→210m；T-34 2080→28m / 7800→105m / 260→3.5m",
+      "edit_tip": "不要当物理溅射半径改；用途未验证，建议保留模板值。"
+    },
+    {
+      "name": "EfficaciteSelonPortee",
+      "type": "Bool",
+      "group": "伤害/压制",
+      "confidence": "强证据",
+      "meaning": "“AP 随距离变化”开关：True 时 KE/HEAT 的 AP 在较短射程更高（社区手册：AP scales with distance；旧论坛公式：每近 350m AP+1，未核实）。写出的全是 True。",
+      "typical": "299（297 KE + 2 例外）；非 DEPRECATED KE/HEAT 576 个中约 266 个开启；T-34 AP 未写",
+      "edit_tip": "想让 AP 不随距离衰减就删掉；想开启就加 True。并非所有 KE 都有它（约 46%），也并非只有 KE：例外 #82568（Arme 3）与 #113046（Arme 38）。效果未实测。"
+    },
+    {
+      "name": "AffecteParNombre",
+      "type": "Bool",
+      "group": "伤害/压制",
+      "confidence": "强证据（公式来自工具包、未实测）",
+      "meaning": "“受人数影响”。工具包：开启且单位当前 count>0 时 salvoDelay = baseSalvoDelay × 10 / count（人越少装填越慢）。",
+      "typical": "315；全部没有 Arme 字段（小口径）、ProjectileType 0、非 TirIndirect；无 DEPRECATED；M16 9、L1A1 SLR 8、AG-3 8、FAL 8",
+      "edit_tip": "只给小口径步兵武器模板带；拿掉它=不再随人数变慢。别给坦克炮/导弹加。"
+    },
+    {
+      "name": "IsSubAmmunition",
+      "type": "Bool",
+      "group": "伤害/压制",
+      "confidence": "确定（有 EXE 证据）",
+      "meaning": "集束/子弹药标记（CLUS 标签），同时参与顶甲选择与伤害分发路径，不只是显示开关。",
+      "typical": "31；全 TirIndirect；ProjectileType 4:21、1:10；Arme 40:16、42:4、37:3、41:3、44:2、39:1、38:1、54:1；#91334 Mk 20 Rockeye II、#92012 CBU-87",
+      "edit_tip": "集束弹才设 True。HEAT 行的步兵列倍率常为 0：把 Arme 改 3 才能按 HE 伤步兵，同时失去对甲曲线（rd_mod 静态结论）。"
+    },
+    {
+      "name": "PorteeMaximale",
+      "type": "Float32",
+      "group": "射程",
+      "confidence": "确定",
+      "meaning": "对地最大射程，原始距离单位；米 = 原值 × 7/520（≈ ÷74.285714）。",
+      "typical": "1878；169000:192→2275m、156000:159→2100m、130:154→1.75m、143000:142→1925m、39000:107→525m、260000:102→3500m；T-34 130000→1750m",
+      "edit_tip": "填 米×74.2857。1878 个里 1722 个换算后是整数米；无 min>max 违规。改对地时若弹还有 Bateaux，要同步改。"
+    },
+    {
+      "name": "PorteeMinimale",
+      "type": "Float32",
+      "group": "射程",
+      "confidence": "确定",
+      "meaning": "对地最小射程；同换算。",
+      "typical": "599；130:153→1.75m、13000:107→175m、52000:65→700m、6500:35→87.5m；T-34 没写",
+      "edit_tip": "无最小射程就不写；未写≠写 0。要与 PorteeMaximale 保持 min≤max。"
+    },
+    {
+      "name": "PorteeMaximaleBateaux",
+      "type": "Float32",
+      "group": "射程",
+      "confidence": "确定",
+      "meaning": "对舰最大射程；同换算。",
+      "typical": "1894；169000:188、156000:163、130000:77；32 个 SSM 只有对舰射程（如 #85864 Harpoon 572000→7700m）；T-34 130000→1750m",
+      "edit_tip": "32 个纯反舰弹没有对地 PorteeMaximale；不要硬给它补对地。反过来改对地射程时通常两值同改（T-34 相等）。"
+    },
+    {
+      "name": "PorteeMinimaleBateaux",
+      "type": "Float32",
+      "group": "射程",
+      "confidence": "确定",
+      "meaning": "对舰最小射程；同换算。",
+      "typical": "624（比地面最小射程多 32 个纯反舰弹，少 7 个火箭/榴弹）；T-34 没写",
+      "edit_tip": "与 PorteeMinimale 多数相同但不总相同；别机械同步。"
+    },
+    {
+      "name": "PorteeMaximaleTBA",
+      "type": "Float32",
+      "group": "射程",
+      "confidence": "确定",
+      "meaning": "对直升机最大射程；同换算。运行期由目标 flag98/99 走此通道。",
+      "typical": "608；44200:130→595m、39000:107→525m、117000:89→1575m、156000:63→2100m、208000:44→2800m；T-34 机枪 65000→875m",
+      "edit_tip": "想打直升机必须有正值；改时要与 TBA 最小射程成对。"
+    },
+    {
+      "name": "PorteeMinimaleTBA",
+      "type": "Float32",
+      "group": "射程",
+      "confidence": "确定",
+      "meaning": "对直升机最小射程；同换算。",
+      "typical": "57；全为导弹（AAM 34 + 防空 23）；26000–52000→350–700m；31200:33",
+      "edit_tip": "只对导弹出现；不要给高射速小炮加。"
+    },
+    {
+      "name": "PorteeMaximaleHA",
+      "type": "Float32",
+      "group": "射程",
+      "confidence": "确定",
+      "meaning": "对固定翼最大射程；同换算。运行期由目标 flag101 走此通道。",
+      "typical": "295；195000:26→2625m、260000:24→3500m、156000:24→2100m、130000:24→1750m、312000:18→4200m；全为导弹",
+      "edit_tip": "打飞机必须设此值（与 HA 最小成对）；它不会自动从对地值复制。"
+    },
+    {
+      "name": "PorteeMinimaleHA",
+      "type": "Float32",
+      "group": "射程",
+      "confidence": "确定",
+      "meaning": "对固定翼最小射程；同换算。",
+      "typical": "63；全部 AAM（ProjectileType 5），恒 52000→700m",
+      "edit_tip": "AAM 专用常量；不要随意改。"
+    },
+    {
+      "name": "PorteeMaximaleProjectile",
+      "type": "Float32",
+      "group": "射程",
+      "confidence": "确定",
+      "meaning": "对飞行中弹丸（可拦截反舰导弹）的最大射程，给 DEF 能力；同换算。",
+      "typical": "25；117000–364000→1575–4900m；208000:9、260000:4；#89614 Phalanx 169000→2275m、#89633 SM2 260000→3500m；全 CIWS/反舰防空/舰炮",
+      "edit_tip": "只有正数才给对弹丸的资格。要真能拦截还需目标方 Flags(57/109)、Position.InGeoDb、Damage 等一整套（见 WEAPON_TARGET_SYSTEM.md），单改此字段不够。"
+    },
+    {
+      "name": "PorteeMinimaleProjectile",
+      "type": "Float32",
+      "group": "射程",
+      "confidence": "确定",
+      "meaning": "对飞行中弹丸的最小射程；同换算。",
+      "typical": "1 个：#89807 9M311，234000→3150m",
+      "edit_tip": "只有 1 例，不要拿它当常规字段。"
+    },
+    {
+      "name": "TempsEntreDeuxTirs",
+      "type": "Float32",
+      "group": "射速/齐射/瞄准",
+      "confidence": "确定",
+      "meaning": "一轮齐射内两发之间的间隔（秒）。NbTirParSalves=1 时永不生效；社区手册称它不受士气影响。",
+      "typical": "2085；1.0:749、0.2:248、2.0:153、0.4:117、3.0:114、0.8:102；0.2–60；T-34 1.0",
+      "edit_tip": "多连发武器改它；单发（N=1）只改 TempsEntreDeuxSalves。7 个未写：4 个 DEPRECATED + AS-11 #91600、Rb 05A #93540、9K121 Vikhr #93756。"
+    },
+    {
+      "name": "TempsEntreDeuxSalves",
+      "type": "Float32",
+      "group": "射速/齐射/瞄准",
+      "confidence": "确定",
+      "meaning": "两轮齐射之间的间隔（秒）；从上一轮最后一发到下一轮第一发。社区手册称受士气影响。",
+      "typical": "2034；5.0:246、6.0:241、2.0:187、7.5:145、1.0:145、4.0:135；0.2–240；T-34 10.0",
+      "edit_tip": "N=1 的坦克炮/单发武器实际节奏由它决定（T-34 显示 6 r/m=60/10）。58 个未写的全是 DEPRECATED。"
+    },
+    {
+      "name": "TempsEntreDeuxFx",
+      "type": "Float32",
+      "group": "射速/齐射/瞄准",
+      "confidence": "强证据",
+      "meaning": "两次开火动画/FX 的节拍（秒）；视觉层，不进入显示射速公式。",
+      "typical": "2084；1.0:680、0.2:347、2.0:147、3.0:114、4.0:82；T-34 1.0，机枪 0.2",
+      "edit_tip": "只改演出节奏；别拿它算 ROF（公式用 Tirs/Salves）。"
+    },
+    {
+      "name": "NbTirParSalves",
+      "type": "UInt32",
+      "group": "射速/齐射/瞄准",
+      "confidence": "确定",
+      "meaning": "一轮齐射实际发射的次数（每“发”可再带 NbrProjectilesSimultanes 个弹体）。",
+      "typical": "2034；1:708、6:190、4:187、2:183、10:176、8:152；1–165；T-34 1/1/10",
+      "edit_tip": "改它改变实际发数与射速公式的分母项；应与 AffichageMunitionParSalve 同改，否则卡面/实际脱节。"
+    },
+    {
+      "name": "AffichageMunitionParSalve",
+      "type": "UInt32",
+      "group": "射速/齐射/瞄准",
+      "confidence": "确定",
+      "meaning": "每轮齐射在卡片上显示/扣除的弹药数，也是显示 RPM 的分子（Affichage×60/周期）。",
+      "typical": "2034；1:695、60:108、40:105、2:103、80:97、4:91；1–1200；T-34 1/1/100",
+      "edit_tip": "显示≠实际：全库 Affichage/NbTir=10 的有 424 个（机枪“1000 发”）。只改它会把卡片射速和卡面弹数一起改，不会增加实际射击次数。"
+    },
+    {
+      "name": "NbrProjectilesSimultanes",
+      "type": "UInt32",
+      "group": "射速/齐射/瞄准",
+      "confidence": "强证据",
+      "meaning": "每一个 shot 同时发射的弹体数；乘进总弹数与卡片弹数，不增加“发射次数”。",
+      "typical": "2092（100% 填）；1:2002、2:70、4:4、3:4、8:3、19:3；1–19",
+      "edit_tip": "多管/集束弹才改；总弹数 = Salves池 × Affichage × NbrProjectilesSimultanes。"
+    },
+    {
+      "name": "TempsDeVisee",
+      "type": "Float32",
+      "group": "射速/齐射/瞄准",
+      "confidence": "确定",
+      "meaning": "瞄准时间（秒）：从看到敌人到可开火的延迟；社区手册称受士气影响。",
+      "typical": "1712；1.0:661、0.2:254、1.4:243、2.0:182、0.6:106、0.4:66、4.0:48；0.2–35；T-34 1.0/1.4/1.0",
+      "edit_tip": "直接写秒；T-34 HE 1.4 比 AP 1.0 慢，改炮时别漏改。"
+    },
+    {
+      "name": "TempsAnimation",
+      "type": "Float32",
+      "group": "射速/齐射/瞄准",
+      "confidence": "不确定",
+      "meaning": "动画时长（秒）。只有 17 个：全是 ProjectileType 2 的手榴弹（14 个 Grenade + 3 个 DEPRECATED），全部 1.6s。",
+      "typical": "17；全 1.6",
+      "edit_tip": "手榴弹类专用；用途未解释，保留模板值。"
+    },
+    {
+      "name": "HitRollRule",
+      "type": "ObjectReference→TModernWarfareHitRollRule",
+      "group": "精度/散布",
+      "confidence": "确定",
+      "meaning": "命中规则对象引用：HitProbability（基础）、HitProbabilityWhileMoving、MinimalHitProbability、MinimalCritProbability（0.40=40%）。全填；107 个规则被 2092 个弹药共享。",
+      "typical": "2092→107；#34433:266、#94181:87、#95273:70、#94270:68、#94387:66；T-34 AP/HE #94387（.40/.05/.05/.01），MG #94136（.10/.05/.05/.01）",
+      "edit_tip": "改命中前先克隆规则再让克隆弹药指向它；只改伤害/射程可以继续共享。规则 #34433 缺两个主概率，266 个用户中 242 个 TirIndirect——很可能是间接射击的表达式，未验证。"
+    },
+    {
+      "name": "AngleDispersion",
+      "type": "Float32",
+      "group": "精度/散布",
+      "confidence": "推测（单位）",
+      "meaning": "角度散布（工具包只写 angular spread；NDF_WEAPONS 猜弧度，未证）。直射脱靶时的近失散布 / 对地射击圈；181 个间瞄火炮弹都是 0.001。",
+      "typical": "2045；0.01:985、0.005:440、0.001:182、0.02:109、0.015:82、0.002:66；0.001–0.3；缺 47 全 DEPRECATED；T-34 0.005",
+      "edit_tip": "直射武器改它；间瞄散布优先看 DispersionAtMin/MaxRange（更明确是米）。若按弧度，T-34 在 1750m 对应约 8.75m，合理性待实测。"
+    },
+    {
+      "name": "DispersionAtMinRange",
+      "type": "Float32",
+      "group": "精度/散布",
+      "confidence": "强证据",
+      "meaning": "火炮在最小射程的径向散布，原始距离单位 → 米=×7/520。",
+      "typical": "181（全 TirIndirect、ProjectileType 1、Howitzer/MLRS/Mortar）；13000:72→175m、15600:24→210m、20800:24→280m、10400:22→140m；35–350m",
+      "edit_tip": "间瞄专用，与 Max 成对；保证 min≤max。181 个全部同时有 AngleDispersion=0.001。"
+    },
+    {
+      "name": "DispersionAtMaxRange",
+      "type": "Float32",
+      "group": "精度/散布",
+      "confidence": "强证据",
+      "meaning": "火炮在最大射程的径向散布，同单位。",
+      "typical": "181；52000:36→700m、13000:35→175m、20800:27→280m、15600:24→210m；35–700m",
+      "edit_tip": "同上；这是“打不准”的主要数值。"
+    },
+    {
+      "name": "CorrectedShotDispersionMultiplier",
+      "type": "Float32",
+      "group": "精度/散布",
+      "confidence": "强证据",
+      "meaning": "校射散布倍率（旧手册：对视野点亮目标开炮时的改善）。47 个全部是 MLRS、全部 1.0。",
+      "typical": "47；全 1.0；全 TirIndirect/Proj 1（MLRS）",
+      "edit_tip": "改它未验证；原版无实际差异。不要当通用散布倍率。"
+    },
+    {
+      "name": "RandomDispersion",
+      "type": "Float32",
+      "group": "精度/散布",
+      "confidence": "不确定",
+      "meaning": "随机散布，原始距离单位（×7/520→m）；只有 5 个：4 个 DEPRECATED（39000→525m）+ #86422 ShKH-77（130→1.75m）。",
+      "typical": "5；39000:4、130:1；5 个全 TirIndirect",
+      "edit_tip": "别当 AngleDispersion 的替代；语义未解，保留模板。"
+    },
+    {
+      "name": "ProjectileType",
+      "type": "UInt32",
+      "group": "弹道/导弹",
+      "confidence": "确定",
+      "meaning": "弹道分支：缺省 0=直接射击；1=间瞄弧线；2=手榴弹抛射；3=旧/废弃抛射；4=飞机炸弹；5=导弹。EXE 的跳转表只认 0–5。",
+      "typical": "753；5:360、1:228、4:105、3:43、2:17；其余 1339 缺省=0",
+      "edit_tip": "改它等于换弹道分支；5 必须配 MissileDescriptor。填 6+ 不会得到新弹道，而是掉进默认分支。"
+    },
+    {
+      "name": "TirIndirect",
+      "type": "Bool",
+      "group": "弹道/导弹",
+      "confidence": "确定",
+      "meaning": "间接射击（打地图位置而非直接瞄准单位）；362 个全 True，84 个 DEPRECATED（实际现役 278）。",
+      "typical": "362；Arme 3:300、1:19；ProjectileType 1:205、4:105、3:31、0:13、5:8；全部 Guidance 0",
+      "edit_tip": "设 True 前确认是火炮/迫击炮/MLRS 类；它会影响瞄准/散布/命中规则语义。不要给直射炮乱设。"
+    },
+    {
+      "name": "Guidance",
+      "type": "Int32",
+      "group": "弹道/导弹",
+      "confidence": "确定（rd_mod EXE 调查）",
+      "meaning": "制导通道：缺省 0=普通通道（不等于“没有制导”！）、1=雷达、2=反辐射。115 个填（1:100、2:15），其余 1977 缺省/0。",
+      "typical": "1:100、2:15；全库 360 个导弹中只有 115 个写；T-34 无",
+      "edit_tip": "只对导弹有意义；不是“开启制导”的开关——还要 MissileDescriptor 指向带 GuidedMissile 模块的实体。Guidance=2 的 SEAD 还要求目标有雷达。"
+    },
+    {
+      "name": "IsFireAndForget",
+      "type": "Bool",
+      "group": "弹道/导弹",
+      "confidence": "强证据",
+      "meaning": "射后不管（F&F）标记；176 个，全是 ProjectileType 5 导弹。",
+      "typical": "176；Guidance 0:133、1:28、2:15",
+      "edit_tip": "只对导弹有意义；影响 F&F/SA 标签和制导行为。不要给炮弹加。"
+    },
+    {
+      "name": "MissileDescriptor",
+      "type": "ObjectReference→TUniteDescriptor",
+      "group": "弹道/导弹",
+      "confidence": "强证据",
+      "meaning": "导弹实体描述符（360 条→360 个不同 TUniteDescriptor）；绑定飞行/制导模块、外观与（部分反舰弹的）可拦截属性。",
+      "typical": "360→360 distinct；32 个反舰实体带 flag57/109/InGeoDb/Damage（可被拦截），其余 328 个不可被拦截；T-34 无",
+      "edit_tip": "只有导弹才填；换它要克隆/重接整条导弹实体模块图；不要只改引用。"
+    },
+    {
+      "name": "MissileTimeBetweenCorrections",
+      "type": "Float32",
+      "group": "弹道/导弹",
+      "confidence": "强证据",
+      "meaning": "导弹在途每隔多少秒重掷一次命中（reroll）；慢而远的弹会被重掷多次。",
+      "typical": "360；10.0:260、1.9:16、2.3:13、1.6:11、3.0:10；0.6–10",
+      "edit_tip": "与 MissileDescriptor 成对；10.0 表示不重骰或很慢重骰；速度/射程和它共同决定实命率（未实测）。"
+    },
+    {
+      "name": "FX_vitesse_de_depart",
+      "type": "Float32",
+      "group": "弹道/导弹",
+      "confidence": "强证据",
+      "meaning": "弹丸初速（FX 物理引擎值，不是 m/s 的显示值）。",
+      "typical": "2092（100%）；180000:881、140000:252、55000:136、104000:135、30000:83；150–50,000,000；T-34 180000/140000/180000",
+      "edit_tip": "只影响弹丸飞行/视觉；别当成现实初速。多数保持模板值。"
+    },
+    {
+      "name": "FX_frottement",
+      "type": "Float32",
+      "group": "弹道/导弹",
+      "confidence": "强证据",
+      "meaning": "弹丸空气阻力（FX 物理值）。",
+      "typical": "1732；0.01:1494、0.001:151、0.2:57、0.3:19；T-34 0.01",
+      "edit_tip": "只影响弹道物理/视觉；大多数是 0.01，保留模板。"
+    },
+    {
+      "name": "FX_tir_tendu",
+      "type": "Bool",
+      "group": "弹道/导弹",
+      "confidence": "强证据",
+      "meaning": "直线弹道物理标记（FX）；1431 个全 True，142 个在 DEPRECATED 中。",
+      "typical": "1431 全 True；ProjectileType 0:1325；缺失的是 0/2/5 等",
+      "edit_tip": "FX/视觉层，不应改变命中率；保留模板。"
+    },
+    {
+      "name": "FX_tir_sans_physic",
+      "type": "Bool",
+      "group": "弹道/导弹",
+      "confidence": "强证据",
+      "meaning": "无物理弹道（FX）标记；449 个全 True，全部 360 个导弹都带。",
+      "typical": "449；ProjectileType 5:360、3:43、4:18、2:17、0:7、1:4",
+      "edit_tip": "导弹/特效类保持 True；不是 gameplay 伤害开关。"
+    },
+    {
+      "name": "FireDescriptor",
+      "type": "ObjectReference→TUniteDescriptor",
+      "group": "特效/标志",
+      "confidence": "强证据",
+      "meaning": "命中后火焰效果实体（6 个：Fire_Incendie #34434 523 次、Fire_NapalmLourd #100861 18、Fire_NapalmBuratino #94874 13、Fire_NapalmLeger #94570 11、Fire_Napalm #95915 2、FireWithHighSpreadProba #115188 1）。",
+      "typical": "568→6 distinct；T-34 HE → #34434（Fire_Incendie）",
+      "edit_tip": "要“点燃”就接 FireDescriptor + FireTriggeringProbability；不要乱接；克隆会连带引用的火焰实体/其效果链。"
+    },
+    {
+      "name": "FireTriggeringProbability",
+      "type": "Float32",
+      "group": "特效/标志",
+      "confidence": "强证据",
+      "meaning": "命中后点燃概率（0–1）；社区手册：这就是 napalm 行为的关键。",
+      "typical": "568；0.1:280、0.05:128、0.3:68、1.0:45、0.25:24、0.2:21；1.0 的 45 个以 Napalm Bomb 17、MLRS 11、Flamethrower 10、Rocket Launcher 4、Rocket Pod 2 为主（另有 1 个 HE Bomb）；T-34 HE 0.1",
+      "edit_tip": "与 FireDescriptor 成对设；napalm = 1.0；删 FireDescriptor 后此值无意义。"
+    },
+    {
+      "name": "SmokeDescriptor",
+      "type": "ObjectReference→TUniteDescriptor",
+      "group": "特效/标志",
+      "confidence": "强证据",
+      "meaning": "发烟实体（9 种 Smoke_Fumi*）；带它 → SMK 标签。",
+      "typical": "75→9；#94451:21、#94132:9、#94220:9、#94377:9、#94234:8、#94209:7；T-34 无；与“缺 PhysicalDamages 的 75 个烟幕弹”一致",
+      "edit_tip": "发烟弹通常缺 PD/Suppress；改发烟要先克隆并接新烟雾实体（整条效果）。"
+    },
+    {
+      "name": "IgnoreInflammabilityConditions",
+      "type": "Bool",
+      "group": "特效/标志",
+      "confidence": "强证据",
+      "meaning": "忽略可燃性条件（NAPALM 标签）；44 个全部 Arme 3。",
+      "typical": "44；全 Arme 3；ProjectileType 4:18、0:15、1:11；36 个 TirIndirect；M9、M202 Flash、FIROS-25 等",
+      "edit_tip": "只给凝固汽油类；改它影响“可被点燃”的资格（未实测）。"
+    },
+    {
+      "name": "TirReflexe",
+      "type": "Bool",
+      "group": "特效/标志",
+      "confidence": "强证据",
+      "meaning": "允许反射/自动迎击射击；2001 个全 True，缺 91 个（大多为炸弹：81 个炸弹 + 1 AGM + 1 火焰）。",
+      "typical": "2001 全 True；缺 91 个 = 89 个炸弹类（HE Bomb 40、AT Cluster Bomb 21、Napalm Bomb 17、Laser Guided 8、Retarded 3）+ 1 AGM + 1 Flamethrower",
+      "edit_tip": "不要当“CIWS 专用开关”（2001 个都开了）；未写=按原版惯例关闭。要与 PorteeMaximaleProjectile 区分。"
+    },
+    {
+      "name": "InterdireTirReflexe",
+      "type": "Bool",
+      "group": "特效/标志",
+      "confidence": "不确定",
+      "meaning": "禁止反射射击；32 个全是 Arme 54 / ProjectileType 5 的反舰导弹（SSM），而且 32 个同时 TirReflexe=True。与 TirReflexe 的相互作用未解。",
+      "typical": "32；全 Arme 54、Proj 5、SSM；全部也有 TirReflexe=True",
+      "edit_tip": "别单独打开；与 TirReflexe 同时 True 是原版反舰弹模式。确切语义未验证（rd_mod EXE 调查说两 flag 都被读）。"
+    },
+    {
+      "name": "NeedModelChange",
+      "type": "Bool",
+      "group": "特效/标志",
+      "confidence": "推测",
+      "meaning": "需要切换模型（推测：步兵发射器/便携防空/狙击枪开火时的模型/姿态切换）；141 个。",
+      "typical": "141；LAW 64、Anti-Aircraft Battlegroup 23、ATGM 18、Sniper Rifle 10、Flamethrower 7、Rocket Launcher 5、Grenade Launcher 5、Recoilless Rifle 3；90 个 LAW/ATGM 没有它",
+      "edit_tip": "纯表现推测；步兵发射器模板多半带，别随意增减；不影响伤害的可能性大（未实测）。"
+    }
+  ],
+  "relations": {
+    "references": [
+      "TModernWarfareHitRollRule — HitRollRule，2092 条 / 2092 源 → 107 个目标（全被引用；14 个只用 1 次；最热 #34433 266 次、#94181 87、#95273 70、#94270 68、#94387 66）",
+      "TUIResourceTexture — InterfaceWeaponTexture，1925 条 → 1924 个目标（#95914 被 2 个弹药共用）",
+      "TUniteDescriptor — FireDescriptor 568 条→6 个；MissileDescriptor 360 条→360 个；SmokeDescriptor 75 条→9 个"
+    ],
+    "referenced_by": [
+      "TMountedWeaponDescriptor.Ammunition — 4986 条边 / 4986 个源 → 1794 个不同弹药（挂载序号：每挂载只引 1 个；无共享挂载）",
+      "TUniteAuSolDescriptor.DeathExplosionAmmo — 2202 个单位 → 11 个弹药（全部 DEPRECATED；#20901 被 1220 个单位用；T-34 用 #20901）",
+      "TFireModuleDescriptor.AmmunitionForBurn — 10 条边 / 10 源 → 6 个弹药（5 个 DEPRECATED + #87670 M16）"
+    ],
+    "in_t34": "Unit_T34_85M #19914 → modules[WeaponManager] TModuleSelector #28612（Default）→ TWeaponManagerModuleDescriptor #41579 → TurretDescriptorList [#53659 tourelle1, #53660 tourelle2]。炮塔1 #53659 → mounts #70663（EffectTag weapon_effet_tag1，SalvoStockIndex 未写=0）→ #87905 AP/HEAT；#70664（tag2，未写=0）→ #87906 HE。炮塔2 #53660 → #70665（tag3，SalvoStockIndex=1，SalvoStockIndex_ForInterface=1，TirEnMouvement/TirContinu/AnimateOnlyOneSoldier=True）→ #81197 DShK。管理器 Salves=[38,10,-1×27]、SalvoIsMainSalvo=[F,F,F,F]：池0由 AP+HE 共用 38 发，池1机枪 10 个基数 × Affichage 100 = 卡面 1000 发（实际 NbTir 10×10=100）。三份弹药：AP #87905（Arme 44=HEAT 档位10，PD 1.0→AP10，130000→1750m，N=1/tirs=1/salves=10→6 r/m，HitRoll #94387 .40/.05/.05/.01，Level2，Supply15）；HE #87906（Arme3，PD3.0，130000→1750m，6 r/m，同 #94387，TempsDeVisee 1.4，FireDescriptor #34434 @0.1，Level3，Supply15，Caliber 文本 '88mm'）；MG #81197（Arme1，PD0.75，78000→1050m/TBA65000→875m，N10/Aff100/tirs0.8/salves2→652 r/m，HitRoll #94136 .10/.05/.05/.01，Level3，Supply20）。共享：AP/HE 各 5 个单位、MG 46 个单位。"
+  },
+  "pitfalls": [
+    "共享极重：1794 个被挂载用的弹药中 786 个被 ≥2 个单位共用、804 个被 ≥2 个挂载共用；最多 #81464 M2 Browning 200 个单位/202 个挂载。T-34 的 #87905/#87906 各 5 个单位、#81197 46 个单位。直接改原对象会波及一片；用 clone_module 克隆弹药并重接挂载，改完再看是不是仍有旧引用。",
+    "改命中不等于改弹药：HitRollRule 是全链共享最重的对象（2092→107）。要改 0.40→0.80 必须先 clone #94387 再让克隆弹药指向它；只克隆弹药不会隔离命中率。T-34 AP/HE 共用 #94387。",
+    "Arme 不是穿甲值。AP 显示 =（Arme−4，或 HEAT 的 Arme−34）× PhysicalDamages：T-34 的 44 → 10；#88202 的 20 → 16；Harpoon #85864 的 54 × PD 4.0 → 80。改 PD 会连带改 KE/HEAT 的显示 AP。",
+    "非 DEPRECATED 的 KE/HEAT 中，PD≠1 的 32 个全部是反舰导弹（Arme 54，PD 2–10，AP 40–200）；其余 544 个 PD=1。给普通坦克炮弹把 PD 从 1 改成 2 会同时让 AP 翻倍。",
+    "“缺失”≠0：只有 8 个属性 100% 填充；Arme 缺 458（默认 0=小口径）、PhysicalDamages 缺 96（其中 92 非 DEPRECATED = 75 烟幕 + 17 凝固汽油炸弹）、SuppressDamages 缺 128（烟幕/反舰/CIWS 等类型）、TempsEntreDeuxTirs 缺 3 个现役导弹、AngleDispersion 缺的 47 全是 DEPRECATED。克隆后补字段前先想清楚原版为什么没写。",
+    "DEPRECATED 是陷阱：167 个对象 Name/TypeName/TypeArme 都是 DEPRECATED，没有一个被挂载使用；16 个只被 DeathExplosionAmmo / AmmunitionForBurn 引用。它们有极端值（PhysicalDamages 2,000,000、SuppressDamages 4,000,000、Puissance 2,000,000、AP 1500）与缺失字段；不要拿它们的数值/模板去“参考”。",
+    "DescriptorId 是 16 字节唯一键（2092 个全唯一），不随对象 id 走；当前 clone_module 深拷会复制旧值。导出到 NDF 前必须给克隆对象重新生成 DescriptorId。",
+    "Level 不是强度/等级：1≈导弹、2≈坦克炮/机炮、3≈小口径/HE/火炮，4–5 只出现在 DEPRECATED；旧手册的“卡片槽位/null”说法与现库不符。Puissance 是噪音不是威力。",
+    "TypeArme / Caliber / Name 是 LocalisationHash，只显示；Caliber 对 ATGM 是制导方式（Infrared/SACLOS/Radar/SALH）。T-34 HE 的 Caliber '88mm' 与 AP 的 '85mm HEAT' 是原版文本不一致；改显示要写 12 份 .dic，当前编辑器只复用旧 hash。",
+    "Guidance=0/缺省不是“没有制导”：360 个导弹中只有 115 个写 Guidance（1 雷达 100、2 反辐射 15），其余 245 个走普通通道。要真制导要 MissileDescriptor 指向带 GuidedMissile/TMouvementHandler_GuidedMissile 的实体。",
+    "IsSubAmmunition 不是仅标签：会走顶甲命中面选择（EXE 0xC842C0 起）；KE/HEAT 行对步兵列的倍率可能为 0，仅改 PD 仍为 0。把 Arme 改 3 能按 HE 打步兵，但失去原反甲曲线。",
+    "EfficaciteSelonPortee 不是“KE 自动带”：非 DEPRECATED KE/HEAT 576 个里只有约 266 个开启；例外 #82568（Arme 3）、#113046（Arme 38）也开了。不要假设切换 KE 就自动有距离衰减。",
+    "TempsEntreDeuxTirs 对 N=1 的炮无效（T-34 主炮 N=1）：改它没用，应改 TempsEntreDeuxSalves。AffichageMunitionParSalve 只影响卡面显示与显示 RPM，不增加实际发数；NbTirParSalves 才是实际次数。",
+    "射程按目标分五套（地/舰/直升机/固定翼/飞行中弹丸），运行期按目标类别选，不是取最大值；32 个反舰弹只写 Bateaux，不能拿 PorteeMaximale 给它们补对地。改射程时记得 5 套 + Min/Max 的一致性。",
+    "单位换算混用：所有 Portee*、三个 Radius*、DispersionAt*Range、RandomDispersion 都是 raw×7/520=米；AngleDispersion 另说（大概弧度，未证）；FX_* 是引擎内部值，不是米/秒。米→raw 用 ×74.285714。",
+    "TirReflexe 2001/2092 都 True，不是 CIWS 专用；有 PorteeMaximaleProjectile 才是 DEF 能力。InterdireTirReflexe 的 32 个反舰弹同时 TirReflexe=True，含义未解。",
+    "单改 TAmmunition 不会自动修挂载/管理器：新增弹种要在 TMountedWeaponDescriptor.SalvoStockIndex（缺省 0）选池，且管理器 Salves[pool]>0；只改 Affichage/Arme 会造成卡面与实战脱节。EffectTag 还要与模型 TDepictionTemplate.Actions 的键对应。",
+    "当前编辑器还没有 NDF 导出/写 .dic；克隆出来的只是设计项目内的新模块 id，不是能直接进游戏的对象。"
+  ],
+  "evidence": [
+    "数据（2026-12-21 用 core/ndf_explore.Model 只读重算 data/ndf/everything.ndfbin）：TAmmunition 2092 个实例、62 个声明属性；与 data/reports/schema_reference.json 的 62 行 used/total 逐项一致。",
+    "重算文件与命令：%TEMP%\\ammo_a2.py（逐字段统计）、ammo_a4.py（入边/标志/散布）、ammo_a5.py（HitRollRule/ROF/标志）、ammo_a7.py（Level/离群）、ammo_a8.py（按单位共享/ T-34 换算）、ammo_a9.py（缺字段组成）；均为只读、未改 NDF。",
+    "100% 填充的 8 个字段：DescriptorId、Name、TypeName、TypeArme、NbrProjectilesSimultanes、FX_vitesse_de_depart、HitRollRule、Level。其余关键填充：Arme 1634、PhysicalDamages 1996、SuppressDamages 1964、TempsEntreDeuxTirs 2085、TempsEntreDeuxSalves 2034、NbTirParSalves 2034、AffichageMunitionParSalve 2034、AngleDispersion 2045、TempsDeVisee 1712、ProjectileType 753、TirIndirect 362、HitRollRule 2092。",
+    "Arme（2092 统计）：3=969、54=56、6=43、1=37、20=26、7=26…；KE 316、HEAT 309、HE 969、HMG 37、code4=3、未写 458（默认 0）；无 code 2、无 35；55 个不同码。",
+    "AP 公式实证（读数据 + rd_mod editor 代码 arsenal.py：ap=(arme−(4 if arme≤34 else 34))×damage）：T-34 #87905 44→10×1.0=10；#88202 20→16×1.0=16（卡片 16）；#85864 Harpoon 54→20×4.0=80（rd_mod 参考卡 Harpoon 80）；#87147 Moskit 54→20×10=200。625 个 KE/HEAT 全部算出整数。",
+    "非 DEPRECATED 的 KE/HEAT 576 个，AP 1–200；PD≠1 的 32 个全是 SSM（Arme 54，PD 2–10）；其余 544 个 PD=1。旧内部手册说“仅 TypeArme=AShM 时 Arme×PD”，在本库非 DEPRECATED 记录里与通用公式结果相同（这 32 个正好全是 SSM）。",
+    "射程换算：7/520 = 0.013461538 = 1/74.285714；PorteeMaximale 1878 个中 1722 个换算后为整数米；169000→2275m（192）、156000→2100（159）、130000→1750（T-34）、39000→525（107）。min>max 的组合 0 个（五套射程全查）。",
+    "目标通道（源：WEAPON_TARGET_SYSTEM.md 的 EXE 调查 + 数据）：flag101→PorteeMaximaleHA（295 个填）、flag98/99→TBA（608）、flag109→Projectile（25）、flag110→Bateaux（1894）、其余→PorteeMaximale（1878）。32 个 SSM 只写 Bateaux；16 个有地面无对舰（15 个 DEPRECATED + #115186）。",
+    "射速公式（Toolkit weapons.md + 核对数据）：displayedRPM=truncate(Affichage×60/((NbTir−1)×TempsEntreDeuxTirs+TempsEntreDeuxSalves))。2A46M #82891（N=24,A=24,6.6,6.6）→9.09→9；NSVT #81260（N=10,A=100,0.8,2.0）→652.17→652；T-34 #87905→6.0；MG #81197→652.17→652；共 2027 条可算，最大 6157.9。",
+    "显示弹数≠实际：Affichage/NbTir 比值 1.0=1374、10.0=424、7.5=90、20.0=18、6.67=15；T-34 机枪 100/10=10×，Salves[1]=10 → 卡面 1000 发、实际 10×10=100 发。",
+    "HitRollRule：2092 条→107 个（14 个只被 1 个弹药用）；#34433 266、#94181 87、#95273 70、#94270 68、#94387 66、#94274 65、#94244 60、#94202 55；T-34 AP/HE #94387（66 个弹药）、MG #94136（21 个）。#34433 缺 HitProbability 与 WhileMoving，266 个用户中 242 个 TirIndirect、85 个 DEPRECATED。6 个规则缺 WhileMoving；2 个规则 WhileMoving>Hit（#98702,#98792）；MinimalCrit 只有 #115187 不是 0.01。",
+    "共享：挂载 4986 条→1794 个弹药；被 ≥2 个单位共用 786 个、被 ≥2 个挂载共用 804 个；#81464（M2 Browning，MMG 12,7mm）200 单位/202 挂载；#81260 NSVT 60 单位；#81197 DShK 46；#87905/#87906 各 5。2092 中 282 个完全无人引用（151 DEPRECATED + 131 非 DEPRECATED），16 个只被死亡爆炸/燃烧引用；131 个非 DEPRECATED 孤儿落在 id 112747–115186。",
+    "入边完整列表（全库 ObjectReference 扫描）：TMountedWeaponDescriptor.Ammunition 4986→1794；TUniteAuSolDescriptor.DeathExplosionAmmo 2202→11（全部 DEPRECATED；#20901 用 1220 次，T-34 #19914 的 DeathExplosionAmmo 就是 #20901）；TFireModuleDescriptor.AmmunitionForBurn 10→6（5 DEPRECATED + #87670 M16）。除此之外无其他类引用 TAmmunition。",
+    "出边完整列表：HitRollRule 2092→107；InterfaceWeaponTexture 1925→1924（#95914 被 ATO-200 #83580 与 #115186 共用）；FireDescriptor 568→6（#34434 Fire_Incendie 523、#100861 18、#94874 13、#94570 11、#95915 2、#115188 1）；MissileDescriptor 360→360；SmokeDescriptor 75→9（#94451 21 …）。",
+    "T-34 弹药：AP #87905 33 个属性 / HE #87906 35 个 / MG #81197 34 个。AP 与 HE 共享 33 个属性名，其中 20 个值相同、13 个值不同（Arme、PD、Suppress、两个半径、RayonPinned、Puissance、FX_vitesse、Level、TempsDeVisee、Caliber、InterfaceWeaponTexture、DescriptorId）；HE 多 FireDescriptor(#34434)+FireTriggeringProbability(0.1)；两者 HitRollRule 同为 #94387、Name 同为 'S-53'，三份都 TirReflexe=True/FX_tir_tendu=True/AffichageMenu=True；Caliber 文本 '85mm HEAT' vs '88mm'。",
+    "T-34 AP vs HE vs MG 值：Arme 44/3/1；PD 1.0/3.0/0.75；Suppress 100/98/90；PorteeMaximale 130000/130000/78000（1750/1750/1050m）；TBA 无/无/65000（875m）；RadiusSplashPhysical 130/1664/260（1.75/22.4/3.5m）；RadiusSplashSuppress 11050/5538/832（148.75/74.55/11.2m）；RayonPinned 2080/7800/260（28/105/3.5m）；Puissance 250/260/16；NoiseDissimulationMalus 1.85/1.85/1.254；TempsDeVisee 1.0/1.4/1.0；AngleDispersion 0.005/0.005/0.01；FX_vitesse_de_depart 180000/140000/180000；Level 2/3/3；SupplyCost 15/15/20；NbTir 1/1/10；Affichage 1/1/100；TempsEntreDeuxTirs 1.0/1.0/0.8；TempsEntreDeuxSalves 10/10/2；TempsEntreDeuxFx 1/1/0.2。",
+    "静态边界（rd_mod 2026-12 的 EXE 调查）：Arme 选 TGameplayArmeArmureContainer 的 65 行×30 列矩阵；IsSubAmmunition 为真时直接返回命中面4（顶甲）；Arme 40/42 的步兵列 2 倍率为 0，Arme 3 为 1；ProjectileType 用 0–5 跳转表；Guidance=2 的 SEAD 需目标有开启的雷达；TirReflexe/InterdireTirReflexe 都被同一自动开火路径读取。",
+    "标志统计：EfficaciteSelonPortee 299（297 KE；例外 #82568 Arme3、#113046 Arme38；非 DEPRECATED KE/HEAT 中约 266 带）；AffecteParNombre 315（全部缺 Arme、Proj0、非间接）；IsFireAndForget 176（全 Proj5；Guidance 0:133/1:28/2:15）；IgnoreInflammabilityConditions 44（全 Arme3）；IsSubAmmunition 31；InterdireTirReflexe 32（全 Arme54/Proj5/SSM，且全同时 TirReflexe=True）；TirReflexe 2001（缺 91 = 89 个炸弹类 + 1 AGM + 1 火焰）；NeedModelChange 141；Guidance 115（1:100,2:15）。",
+    "散布：AngleDispersion 2045（0.01:985、0.005:440、0.001:182；缺 47 全 DEPRECATED）；DispersionAtMin/MaxRange 各 181，全 TirIndirect/Proj1/Howitzer·MLRS·Mortar，且这 181 个的 AngleDispersion 全为 0.001；换算后 Min 35–350m（众数 175m）、Max 35–700m（众数 700m）；CorrectedShotDispersionMultiplier 47 个全 1.0 全 MLRS；RandomDispersion 仅 5 个。",
+    "缺 PhysicalDamages 的 92 个非 DEPRECATED 全是 Arme 3：75 个带 SmokeDescriptor（烟幕弹），17 个 Napalm Bomb；缺 SuppressDamages 的 126 个非 DEPRECATED 以 Howitzer 44、SSM 32、Mortar 22、MLRS 17、CIWS 7 为主。",
+    "Level：3:1233、1:419、2:391、5:33、4:16；4/5 共 49 个全 DEPRECATED。按 Arme 族：Level1 HE225/HEAT171/KE14/HMG3/unset6；Level2 KE262/HE70/HEAT48/HMG7/unset4；Level3 HE649/HEAT90/KE27/HMG23/unset444。WeaponCursorType 1–7 的 TypeArme 交叉表见 md 表。",
+    "DescriptorId：2092 全唯 16 字节；首 4 字节全 0、字节 8–11 恒 06 00 00 00；与对象 id 无直接关系（#87905 尾 17060000）。",
+    "旧浅层档案（docs/modules/01-weapons.md）的填充/共享数值本轮逐项复算一致；但旧文“Puissance=内部编码/不是伤害”需更正为“噪音/暴露度（社区手册）”；旧文未覆盖 62 字段的逐字段含义、AP=档位×PD、射速公式、散度/压制/特殊弹种的分类。"
+  ],
+  "sources": [
+    "data/ndf/everything.ndfbin + core/ndf_explore.py（本轮用只读脚本重算全部 62 字段、引用边、T-34 链；结果与 schema_reference 对照）",
+    "data/reports/schema_reference.json → TAmmunition（62 属性 used/total 样例；本轮 used 全一致）",
+    "docs/modules/01-weapons.md §TAmmunition（旧浅层档案，本轮在其上做深挖与纠错）",
+    "docs/NDF_WEAPONS.md §二、§三、§五（Arme 编码表、射程×7/520、ROF 公式与标本）",
+    "docs/UNIT_AUTHORING_GUIDE.md §3.4、§4.4、§5（T-34 链、克隆拼装步骤、换算与坑）",
+    "archive/research/WGRD-Mod-Toolkit-src/Mod-SDK-Public/src/content/docs/parameters/weapons.md（ROF 公式、Damage family、半径/散布/齐射、AffecteParNombre 公式）",
+    "archive/research/WGRD-Mod-Toolkit-src/Mod-SDK-Public/src/content/docs/parameters/values-and-ownership.md（raw/74.2857142857；Unset≠0）",
+    "archive/research/WGRD-Mod-Toolkit-src/Mod-SDK-Public/src/content/docs/parameters/mounts-loadouts.md（SalvoStockIndex、Salves、EffectTag）",
+    "archive/research/WGRD-Mod-Toolkit-src/Mod-SDK-Public/src/content/docs/tutorials/weapons/ammunition.md 与 weapon-editor.md（弹药编辑流程）",
+    "archive/research/rd_mod-src/development/docs/WEAPON_TARGET_SYSTEM.md（目标通道→射程；Guidance/ProjectileType/TirReflexe；EXE 偏移与反汇编结论）",
+    "archive/research/rd_mod-src/development/docs/CLU_DAMAGE_RESEARCH.md（IsSubAmmunition 顶甲路径；Arme40/42 对步兵列倍率0；Arme3 倍率1）",
+    "archive/research/rd_mod-src/development/docs/DATA_MODEL.md（TGameplayArmeArmureContainer 65×30；Arme 行号；伤害矩阵）",
+    "archive/research/rd_mod-src/development/tools/editor/arsenal.py（ap=(arme−base)×damage 的显示计算；ROF=60×count/period；字段单位）",
+    "archive/research/rd_mod-src/development/tools/editor/README.md（“穿甲预览按 Arme 等级乘 PhysicalDamages 显示，对照 Harpoon 80”）",
+    "archive/research/rd_mod-src/development/docs/FPV.md（HE Arme3/PD5、HEAT Arme44/PD1=HEAT10 的选弹实例）",
+    "archive/shelved/docs/archive/handover/HANDOVER.md §12.7–12.9（旧标定记录；其中多数数字已被 01-weapons.md 与本轮修正）",
+    "https://raw.githubusercontent.com/ResidentMario/wargame/master/Wargame_Internal_Values_Manual.tex（2016 版社区内部机制手册：Arme、Puissance=noise、TempsEntreDeuxTirs/Salves/Fx、Level、Dispersion、FireTriggeringProbability、MissileTimeBetweenCorrections 等字段注释；其中 Arme−5 与 Level=null 的说法被本库数据否定）",
+    "https://raw.githubusercontent.com/ResidentMario/wargame-data/master/README.md（FireTriggeringProbability、RayonPinned unknown、Noise、MissileTimeBetweenCorrections 释义）",
+    "https://blacktearemos.github.io/WGRD-Mod-Toolkit/parameters/weapons/（工具包 weapons.md 的发布页）"
+  ],
+  "tests": [
+    {
+      "id": "AMM-T1",
+      "status": "not_run",
+      "what": "AP 公式：复制 T-34，克隆 AP 弹药 #87905，先把 Arme 44→20（PD=1.0）；再克隆一份把 PD 1.0→2.0 保持 Arme 44。观察卡面与对固定装甲靶的伤害。",
+      "result": "预期：第一份 AP 10→16；第二份 AP 10→20（(44−34)×2.0）。用 2A46M #88202（Arme20,PD1）应有卡面 16；Harpoon #85864（Arme54,PD4）应有 80。若 PD 不改变 AP 显示，则公式需改。"
+    },
+    {
+      "id": "AMM-T2",
+      "status": "not_run",
+      "what": "射程换算与通道：克隆 #87905，PorteeMaximale 与 PorteeMaximaleBateaux 130000→260000；另一份只改 PorteeMaximaleTBA（新建 65000→130000）而不动地/舰。",
+      "result": "预期：卡面对地/对舰 1750→3500m；另一份仅对直升机 875→1750m，对地 1750 不变。原版 1878 个最大射程全为 7/520 的整数倍米。"
+    },
+    {
+      "id": "AMM-T3",
+      "status": "not_run",
+      "what": "射速/齐射：复制 T-34，克隆 #87905，① TempsEntreDeuxSalves 10→2，其他不变（N=1）；② 另克隆 #81197，NbTirParSalves 10→6、TempsEntreDeuxTirs 0.8→0.5、TempsEntreDeuxSalves 2→3、AffichageMunitionParSalve 100→6。记录卡面 r/m、实际齐射时长、耗弹。",
+      "result": "预期：① 显示 6→30 r/m、实际两轮间隔 10→2s；② 周期=(6−1)×0.5+3=5.5s → 显示 trunc(6×60/5.5)=65 r/m；实际一轮打 6 次、每次 1 弹；卡面扣弹由 Affichage 决定。"
+    },
+    {
+      "id": "AMM-T4",
+      "status": "not_run",
+      "what": "命中规则隔离：复制 T-34，克隆 #94387 与两枚克隆弹药；把克隆规则 HitProbability 0.40→0.80，只让 AP 克隆弹药指向它，HE 仍指向原 #94387。",
+      "result": "预期：AP 卡面准确度 40→80%，HE 仍 40%，机枪 #94136 仍 10%；原始 #94387 的 66 个弹药不受影响。若没克隆规则，AP/HE 会一起变。"
+    },
+    {
+      "id": "AMM-T5",
+      "status": "not_run",
+      "what": "EfficaciteSelonPortee：克隆一枚带 True 的 KE 弹（如 #81250 2A15 Norov，Arme17），分别 (a) 保留 True 与 (b) 删除 True；在 300m、1000m、最大射程打同一装甲靶，比较伤害/AP。",
+      "result": "预期（社区说法，待实机）：(a) 近距 AP/伤害更高（旧帖称每近 350m AP+1，未核实）；(b) 全距离恒定。也可把 #88202 加 True 反向验证。"
+    },
+    {
+      "id": "AMM-T6",
+      "status": "not_run",
+      "what": "AffecteParNombre：克隆一把带 AffecteParNombre=True 的步枪/机枪弹（如 #81343 FAMAS 族），对比小组满员与减员（e.g. 10→5 人）时的两次齐射间隔；再克隆一份删掉该 Bool 做对照。",
+      "result": "预期：True 时 salvoDelay=base×10/count（5 人时是 10 人的 2 倍）；删除后只按 TempsEntreDeuxSalves 等固定时间。验证工具包公式。"
+    },
+    {
+      "id": "AMM-T7",
+      "status": "not_run",
+      "what": "集束弹的 Arme 切换：复制持有 #91334 Mk 20 Rockeye II（Arme40/PD1/IsSubAmmunition=True）的飞机；克隆该弹并 Arme 40→3，保持 PD=1 与 IsSubAmmunition=True；对步兵与装甲靶各打一次。",
+      "result": "预期：步兵伤害从 0 变非 0（Arme40 步兵列倍率0，Arme3=1），对装甲的伤害曲线改变；CLUS 仍表现集束/顶甲。验证 Arme 行决定矩阵且不能“保留反甲再额外伤步兵”。"
+    },
+    {
+      "id": "AMM-T8",
+      "status": "not_run",
+      "what": "散布单位：复制 T-34，克隆 #87905，将 AngleDispersion 0.005→0.05（10×），在 1750m 打空地/近失；另一份只改 Artillery 的 #81194 的 DispersionAtMaxRange 15600→156000。",
+      "result": "预期：前者落点散布明显变大（若为弧度，约 8.75m→87.5m@1750m）；后者显示/实际散布 210→2100m（若×7/520）。用于验证 AngleDispersion 弧度假说与 DispersionAt* 米换算。"
+    }
+  ],
+  "open_questions": [
+    "Puissance 到底是噪声还是 pinning 相关的“Power”：2016 社区手册说 noise（隐蔽惩罚），工具包把它与 RayonPinned 并列在 Power / pinning radius；数据上 Puissance 与 NoiseDissimulationMalus 不是简单函数。未做运行时观测。",
+    "RayonPinned、NoiseDissimulationMalus、Level、NeedModelChange、TempsAnimation、RandomDispersion、InterdireTirReflexe 的精确消费者与公式都未在 EXE 中逐条定位；本轮只给了数据画像。",
+    "EfficaciteSelonPortee 的 AP 距离曲线具体公式（旧帖“每近 350m AP+1”、伤害=[(AP−AC)/2]+1）未在当前版本验证；非 KE 的 2 个例外（#82568、#113046）疑似脏数据/特殊用途。",
+    "HitRollRule #34433 缺 HitProbability/WhileMoving 时引擎的默认值/回退（是否等价 0、是否间接炮不掷直接命中）未实测；6 个规则缺 WhileMoving、#98702/#98792 的 WhileMoving>Hit 行为也只是旧文档说法。",
+    "AffecteParNombre 的 salvoDelay=base×10/count 来自工具包文档，未实机测试；count 的精确定义（当前 HP？存活人数？）未核。",
+    "AngleDispersion 的单位：工具包只写 angular spread；若为弧度才是 rad；本轮按 0.001–0.3 与 1750m 反推其量纲，未证。",
+    "Level 的语义：旧手册说 1–3 卡片槽/null，但现库 2092 全填 1–5 且 4–5 只出现在 DEPRECATED；是否仍控制卡片槽位/动画/音效未测。",
+    "IsSubAmmunition=True 且 Arme 从 HEAT 改 3 后，顶甲路径、散布、武器目标资格是否全部仍然成立（rd_mod 说只做了静态调查）；未实机。",
+    "DescriptorId 在复制到全新 NDF 对象后重复是否会导致引擎冲突（手册说 unique key/don't touch），以及导出器怎样生成新值，未验证。",
+    "旧社区资料里“AP/HEAT strength rung n has displayed peak 2*n”（工具包 weapons.md）与本库 (Arme−base)×PhysicalDamages 的直接对照结果不一致；本档案采信后者（有 2A46M 16、T-34 10、Harpoon 80 三处对照），但该句含义/版本差异待确认。",
+    "DeathExplosionAmmo 的 11 个与 AmmunitionForBurn 的 6 个均为特殊/遗留弹药（大多 DEPRECATED）；只读结构确认其复用 TAmmunition，没有对死亡爆炸数值/燃烧数值做实地观察。"
+  ],
+  "dossier_author": "deep-ammunition",
+  "updated": "2026-12-21"
+}

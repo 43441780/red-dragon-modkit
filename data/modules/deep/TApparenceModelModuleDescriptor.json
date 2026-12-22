@@ -1,0 +1,210 @@
+{
+  "class": "TApparenceModelModuleDescriptor",
+  "title_zh": "外观模型模块表（ApparenceModel）",
+  "status": "needs_user",
+  "confidence": "确定",
+  "summary": "单位外观总入口：ControllerName 选控制器，Depiction 经 TTimelyReceiverFactoryCarrier→TDepictionTemplate 指到整套 LOD/残骸/算子/动作；另有 PickableObject、GameplayBBoxBoneName、DefaultVisibility 三个 gameplay 小开关，以及 47 条不经 Depiction 的 GfxDescriptor 支路（FOB 建造预览 + UnitBarycentre）。",
+  "what_it_does": "挂在单位 Modules 的 ApparenceModel 槽（T-34 直挂；FOB 先经 TModuleSelector）。引擎按 ControllerName 把模块注册到主外观 / Smoke / Fire 控制器：主路径把渲染交给 Depiction → TTimelyReceiverFactoryCarrier → TDepictionTemplate，由模板的 Selector 在 high/mid/low 与 wrecked* 中选 TDepictionDescriptor，再指向 TResourceMultiMaterialMesh；模板同时持有骨骼 Operators 与 Actions（开火、残骸、烟尘、移动音效等）。本类自己不存 mesh/动画，只做路由 + gameplay 开关（PickableObject / GameplayBBoxBoneName）+ 材质包默认值。2216 个实例走 Depiction 网格链；47 个例外走 GfxDescriptor：46 个是 23 座 FOB 的关卡建造预览（TGfxDescriptorModifyLevelBuild，配合 Selector 条件 ParamId 11==2），1 个是 UnitBarycentre 的建筑反馈占位。另有 24 个烟雾/火焰特效实体（Smoke/FireApparenceController + DefaultVisibility=True）。",
+  "how_to_use": "1) 入口：单位的 Modules 里找 `ApparenceModel` 槽。T-34_85M 是直挂 `tapparencemodelmoduledescriptor_28611`（ControllerName=MainApparenceController）；用 unit_editor 的 `link Unit_X MainApparenceController <module>` 把它接上（不要用 ApparenceModel 当 controller 名）。\n2) 只换模型：以 #28611 为底克隆本模块，再逐层克隆 carrier #41578 → template #53658 → 6 个 TDepictionDescriptor #70657..#70662 → 3 个 mesh #87908/#87909/#87910，然后 set `g_app.Depiction→g_carrier`、`g_carrier.DepictionTemplate→g_template`、`g_template.DepictionAlternatives→6 个 g_desc`、每个 descriptor 的 `MeshDescriptor→g_mesh`。本工作区的 data/editor/project.json 已导入这些对象（含 td... 命名）。\n3) 若还要改动作/算子：Actions（11 条）和 Operators（8 个）指向的对象在 T-34 上大多被几百到 1832 个模板共享，必须连目标对象一起克隆后再改；Selector #58999 被 1832 个模板共享，要改 LOD 阈值就克隆它（Copy + 改 HighMidLimit 等）再设回 g_template.Selector，绝不可就地改。\n4) 只改数值/不动外观时不需要碰本模块；它只管外观与点选/BBox。\n5) 不要用 47 个 GfxDescriptor 模块当普通单位模板；不要用 THeliApparenceModuleDescriptor 代替本类。\n6) 同一个 controller 重复只触发 validator 的 warning（核心 validate()），不阻止。替换时先删/改原 ApparenceModel 槽，别追加成两个。",
+  "key_fields": [
+    {
+      "name": "ControllerName",
+      "type": "TableString",
+      "meaning": "本外观模块向引擎注册/路由的控制器名。MainApparenceController=主外观（战斗单位、导弹/烟雾/火焰实体、FOB selector 都是它）；SmokeApparenceController / FireApparenceController 只给烟雾/火焰特效实体。引擎按这个字符串找模块，和单位 Modules 表的 key（固定 ApparenceModel）不是一回事。",
+      "typical": "2263/2263 必填：MainApparenceController 2239（98.9%）、SmokeApparenceController 15、FireApparenceController 9。另有 23 个 FOB 的 TModuleSelector 也写 MainApparenceController（它们不是本类实例）。无空值。",
+      "edit_tip": "普通单位保持 MainApparenceController。只有本类的 24 个 Smoke/Fire 特效模块才用另外两个名字；HeliApparenceController 属于 THeliApparenceModuleDescriptor。不要把 Modules key『ApparenceModel』和本字段搞混：所有直挂模块（包括 24 个 Smoke/Fire 模块）的 key 都是 ApparenceModel，而 24 个的 ControllerName 并不是 Main。写错名预期模块不注册/不显示（未实测）。"
+    },
+    {
+      "name": "Depiction",
+      "type": "ObjectReference",
+      "meaning": "主外观链的唯一入口 → TTimelyReceiverFactoryCarrier。carrier.DepictionTemplate → TDepictionTemplate，然后由 Selector 在 DepictionAlternatives（TDepictionDescriptor）里选 LOD/残骸，再 → TResourceMultiMaterialMesh。模板同时挂 Operators（骨骼动画）和 Actions（开火/残骸/烟尘 happening）。",
+      "typical": "2216/2263 有值（97.9%），全部 → TTimelyReceiverFactoryCarrier。2216 个目标 carrier 互不相同；走到 2212 个不同 Template，仅 4 个 Template 被两条链共用（全是烟雾特效，见 evidence）。T-34：#28611.Depiction → #41578 → Template #53658。",
+      "edit_tip": "换整套外观必须逐层克隆：module → carrier → template → DepictionAlternatives 的 6 个 TDepictionDescriptor → 3 个 TResourceMultiMaterialMesh（能共享的只读对象不要改）。只改 module 的指针等于换到供体模板，会与供体共享：改 template/operator/action 会连带改供体。只改 high 的 MeshDescriptor 时 mid/low/wrecked* 仍是旧模型，T-34 的 6 条必须全改。"
+    },
+    {
+      "name": "DefaultMultiRenderTypeMaterialPack",
+      "type": "TransTableReference",
+      "meaning": "多渲染类型材质包（TRAN 表项），只出现在有 Depiction 的 2216 个模块上。数据上是一个全库常量：TRAN[90] = CommonTexture_MotherCountryFlag_CHI。",
+      "typical": "2216/2216 全是同一个 TRAN[90]『CommonTexture_MotherCountryFlag_CHI』；全库对 TRAN 90 的引用就只有这 2216 条。同名字段在 TWeaponModelHolder 全 FIN(372)、TGfxLevelBuildGeoDatabaseModification 全 JAP(46) → 与单位/阵营无关的固定值，高度疑似占位/默认值。",
+      "edit_tip": "别把它当真实国旗或可调涂装：RDA 的 T-34 也是 CHI。要验证就在克隆体上换 TRAN 88（RDA）或 FIN 看画面是否变化；预期很可能无变化（未测）。本来就不该就地改——全库 2216 个模块共用这个值。"
+    },
+    {
+      "name": "PickableObject",
+      "type": "Bool",
+      "meaning": "是否允许在 3D 场景中被鼠标拾取/选中（社区整理释义，非官方文档）。现有数据只有 True：所有 1832 个 TUniteAuSolDescriptor 主单位 + 46 个 FOB 的 GfxDescriptor 模块都显式写 True；384 个 TUniteDescriptor 特效实体（导弹/烟/火）和 UnitBarycentre 全部不写。",
+      "typical": "1878/2263 = True（没有 False，也没有别的值）。缺省 385：384 个 TUniteDescriptor 直挂模块 + 1 个 TUniteDescriptorBarycentre。",
+      "edit_tip": "普通战斗单位保留 True。改成 False/删除很可能让 3D 点选失效（是否还能用编队/列表选中未测）。把 FX 实体缺省值照搬到单位是错的；缺省到底等价 False 还是引擎默认 True 没有反例、未证实。"
+    },
+    {
+      "name": "GameplayBBoxBoneName",
+      "type": "TableString",
+      "meaning": "gameplay 包围盒/点选体采用的骨骼名（社区整理：『用于选中/碰撞的骨骼名』）。全库有值者只有一个字面量 Chassis；T-34 的模型骨架根骨文档写作 `chassis`（docs/T34_BONE_HIERARCHY.md #0）。",
+      "typical": "1553/2263 有值，1553/1553 = 『Chassis』。缺省 710：384 个 TUniteDescriptor 特效实体 + 46 个 FOB GfxDescriptor 模块（23 × 2）+ 1 个 UnitBarycentre + 279 架固定翼飞机（264 个 Factory=7 的陆基机 + 15 个 Factory=12 的舰载机）。262 架直升机全部有；全部地面/舰船单位都有。",
+      "edit_tip": "只能写模型骨架里存在的骨骼名。换新模型若没有 Chassis 骨，删字段/换骨名的后果未知（未测）。用 `tourelle_01` 做实验可验证它是否真驱动点选/命中盒。注意数据首字母大写 Chassis、文档骨架小写 chassis，大小写敏感性未知。固定翼本来不写此字段，别乱补。"
+    },
+    {
+      "name": "GfxDescriptor",
+      "type": "ObjectReference",
+      "meaning": "另一条不走网格 LOD 的图形描述符入口；47 个无 Depiction 的模块用它。46 个 → TGfxDescriptorModifyLevelBuild（FOB 的『关卡建造/放置预览』：State+Geo 或仅 Geo 的 GeoDatabase 修改）；1 个 → TGfxDescriptor（_ShortDatabaseName=GfxFeedbackPrincipal_Batiment，给 UnitBarycentre 的建筑反馈占位）。",
+      "typical": "47/2263：46 TGfxDescriptorModifyLevelBuild + 1 TGfxDescriptor；47 个目标对象各不相同。47 个模块 100% 无 Depiction；2216 个有 Depiction 的模块 100% 无 GfxDescriptor —— 严格互斥。FOB 是 23 个 TModuleSelector × (Default + 1 个 filter) = 46。",
+      "edit_tip": "普通单位不要用！它不指向 TResourceMultiMaterialMesh，填了也没有 LOD 外观。FOB 示例：Building_FOB_ANZ #20835 → Modules[ApparenceModel] = TModuleSelector #34313（ControllerName=MainApparenceController）→ Default #47209 → GfxDescriptor #58909（有 LevelBuildStateGeoDatabaseModification + LevelBuildGeoDatabaseModification）；Selection 过滤器 #47208（Condition=TModuleSelectorCondition_ParamEquals_Integer{ParamId:11, ParamValue:2}）→ #58908 → #81095（只有 LevelBuildGeoDatabaseModification）。要改 FOB 的两条分支都要看。"
+    },
+    {
+      "name": "DefaultVisibility",
+      "type": "Bool",
+      "meaning": "模型/特效的『默认可见性』开关（社区整理）。只在 24 个 Smoke/Fire 特效实体上出现，且全为 True；其他 2239 个模块不写。",
+      "typical": "24/2263 = True：15 个 SmokeApparenceController + 9 个 FireApparenceController；无 False。其余 2239 全部缺省。",
+      "edit_tip": "别给普通单位随便加（可能默认隐藏模型，未测）；给烟雾/火焰改 False 预期让效果默认不可见（未测）。数据里没有 False，不能把『缺省』当作『False』的实证。"
+    }
+  ],
+  "relations": {
+    "references": [
+      "TTimelyReceiverFactoryCarrier ← Depiction（2216 次；2216 个不同目标，1:1）",
+      "TGfxDescriptorModifyLevelBuild ← GfxDescriptor（46 次；46 个不同目标；FOB 建造预览）",
+      "TGfxDescriptor ← GfxDescriptor（1 次；#113507，_ShortDatabaseName=GfxFeedbackPrincipal_Batiment）",
+      "TRAN[90] CommonTexture_MotherCountryFlag_CHI ← DefaultMultiRenderTypeMaterialPack（2216 次，同值）",
+      "经 Depiction 间接→ TTimelyReceiverFactoryCarrier → TDepictionTemplate → TDepictionDescriptor → TResourceMultiMaterialMesh；TTemplate.Operators → TCosmetic*Operator；TTemplate.Actions → *Happening/TActionCall；TTemplate.Selector → TWreckageAndLodSelector 等"
+    ],
+    "referenced_by": [
+      "TUniteAuSolDescriptor.Modules['ApparenceModel'] 1832（全部 1832 个带本模块的 TUniteAuSol；另有 372 个 TUniteAuSol 没有本模块、Modules 里是 GroupeCombat 槽，走 TGroupeCombatModuleDescriptor.GfxWeaponModels→TWeaponModelHolder）",
+      "TUniteDescriptor.Modules['ApparenceModel'] 384（360 个 Missile_* 投影物/弹药实体 + 14 个 Smoke_* + 8 个 Fire_* + 2 个 Wargame*TestIA 测试烟雾/火焰；无 Factory）",
+      "TModuleSelector.Default 23（23 座 Building_FOB_* 的 ApparenceModel 槽，全是 GfxDescriptor 分支）",
+      "TModuleSelectorFilter.Descriptor 23（同一批 23 个 FOB 的 Selection 过滤器，Condition 共用 #47303 ParamId 11==2）",
+      "TUniteDescriptorBarycentre.Modules['ApparenceModel'] 1（UnitBarycentre #114238，GfxDescriptor 分支）",
+      "其它引用者：无。2263 个实例每个都恰好 1 条入引用（distinct refcount=1），0 个无引用，0 个被多对象共享引用"
+    ],
+    "in_t34": "Unit_T34_85M #19914 → Modules['ApparenceModel'] → #28611（ControllerName=MainApparenceController, Depiction=#41578, PickableObject=True, GameplayBBoxBoneName=Chassis, DefaultMultiRenderTypeMaterialPack=TRAN[90] CHI）→ #41578（TTimelyReceiverFactoryCarrier）→ #53658（TDepictionTemplate）→ DepictionAlternatives[6] #70657..#70662 = high/mid/low/wreckedhigh/wreckedmid/wreckedlow → mesh #87908（…/RDA/T-34/T-34.Ase2NdfBin）/ #87909（T-34_MID）/ #87910（LODS/T-34_LOW…，三条 mask 262146）；#53658.Selector=#58999（HighMidLimit 20000, MidLowLimit 45000, WreckedHighMidLimit 10000, WreckedMidLowLimit 25000）；#53658.Operators=8、Actions=11。"
+  },
+  "pitfalls": [
+    "clone-module 是浅克隆：它只复制本对象自己的 props，ObjectReference 仍指向原对象。克隆 #28611 后它的 Depiction 还指 #41578；只改这个指针到别的 carrier 等于换用供体的整条链；改 template 会连带改供体。必须按 module→carrier→template→6 descriptor→3 mesh 逐层克隆并改指针。",
+    "单位深克隆也不复制外观链：core/deep_clone.py 的 CLONE_CLASSES 含 TApparenceModelModuleDescriptor，但没有 TTimelyReceiverFactoryCarrier / TDepictionTemplate / TDepictionDescriptor / TResourceMultiMaterialMesh 等；用它 clone 单位后 ApparenceModel.Depiction 仍指向原 carrier → 整条外观链与供体共享。",
+    "T-34 #53658 的 8 个 Operators 全部被其他模板共享（refcount：#58991 1832, #59082 479, #58993 409, #59334 384, #59083 500, #59042 776, #58997 1263, #59203 51）；11 个 Actions 全部被多个模板共享：其中 7 个被约 1833 个模板共用（#59003..#59009 各 1833），另有 #59858 73、#59859 70、#59002 220、#59046 776。就地改任何一个都会波及大量单位。",
+    "T-34 的 high 与 wreckedhigh 共用 mesh #87908，mid/wreckedmid 共用 #87909，low/wreckedlow 共用 #87910（各 refcount=2）。只改 high 的 MeshDescriptor 而不改 wreckedhigh（或只改 mesh 的 FileName）会让残骸/另一档一起变或错位；改之前先克隆 mesh 并同时改到 live 与 wrecked 两条 descriptor。",
+    "T-34 的 6 个 TDepictionDescriptor 各只被 #53658 引用（refcount=1），三条 mesh 也只在这 6 条里（refcount=2）；carrier #41578、template #53658 也各只有 1 条入引用。因此在原版状态改 T-34 的 descriptor/mesh 只影响 T-34；但任何 clone/copy 仍会把它变成共享。",
+    "Selector #58999 是 1832 个模板共用的单例；AdditionalMaterialTags #18565（空标签）也是全库共享（全库仅 4 个标签对象）。不要就地改。要改 LOD 阈值/切距就克隆 selector。",
+    "Depiction 与 GfxDescriptor 严格互斥（2216 vs 47；0 个同时有）。47 个无 Depiction 的模块不是坏数据：46 个是 23 座 FOB 的 TModuleSelector 里的两个 GfxDescriptorModifyLevelBuild（建造预览：Default=State+Geo，ParamId 11==2 的 filter=仅 Geo），1 个是 UnitBarycentre 的 GfxFeedbackPrincipal_Batiment。普通单位外观必须走 Depiction。",
+    "Modules 的 key 与 ControllerName 是两套名字：所有直挂模块（含 24 个 Smoke/Fire 模块）的 Modules key 都是 ApparenceModel，但 ControllerName 分别是 Main/Smoke/Fire；FOB 的槽值则是 TModuleSelector、其 ControllerName=MainApparenceController。编辑器的 module link 用 controller（MainApparenceController），别写 key。",
+    "DefaultMultiRenderTypeMaterialPack 全库 2216 个都是 TRAN 90 CHI；RDA 的 T-34 也是 CHI，而同名字段在 TWeaponModelHolder 全 FIN、TGfxLevelBuildGeoDatabaseModification 全 JAP → 高度疑似占位/默认值（与国籍无关），不要当真实旗/涂装解读，也不要就地改。",
+    "DefaultVisibility 只出现在 24 个 Smoke/Fire 模块上且全 True；其余 2239 个缺省。不要把『缺省』理解成 False 的实证，也不要给普通单位乱加。",
+    "同 controller 重复只会触发 validate() 的 warning（『模块控制器重复』），不阻止；加模块前先替换/删除旧的 ApparenceModel 槽，避免出现两个 MainApparenceController。",
+    "372 个 TUniteAuSolDescriptor 没有本模块（全部有 GroupeCombat 槽，是步兵）：其模型在 TGroupeCombatModuleDescriptor → TGroupeCombatModuleDescriptor.GfxWeaponModels / TWeaponModelHolder → 各自的 carrier/DepictionTemplate 上。别拿本类去套步兵。",
+    "缺省/新模型：GameplayBBoxBoneName 只见过 Chassis；若新模型没有同名骨，删字段/写别的骨是否回退未知；数据写 Chassis 而 T-34 骨架文档写作 chassis，大小写敏感性未知。",
+    "TResourceMultiMaterialMesh.FileName 只是资源路径，网格本体必须另行进 mesh_all.spk；路径写错通常静默无模型（旧浅层文档与 MODEL_DATA/AUDIT 线）。"
+  ],
+  "evidence": [
+    "解析 data/ndf/everything.ndfbin（126,019 对象 / 375 类）：TApparenceModelModuleDescriptor 2,263 个实例、7 个声明属性（ControllerName, Depiction, PickableObject, GameplayBBoxBoneName, DefaultMultiRenderTypeMaterialPack, GfxDescriptor, DefaultVisibility），与 data/reports/schema_reference.json 条目完全一致。",
+    "填充计数：ControllerName 2263；Depiction 2216；DefaultMultiRenderTypeMaterialPack 2216；PickableObject 1878；GameplayBBoxBoneName 1553；GfxDescriptor 47；DefaultVisibility 24。",
+    "入引用：TUniteAuSolDescriptor.Modules['ApparenceModel'] 1832 + TUniteDescriptor.Modules['ApparenceModel'] 384 + TModuleSelector.Default 23 + TModuleSelectorFilter.Descriptor 23 + TUniteDescriptorBarycentre.Modules['ApparenceModel'] 1 = 2263；每个实例恰好 1 条入引用（refcount=1）、0 个无引用、0 个共享入引用；去重父对象 2240 个（1832 TUniteAuSol + 384 TUniteDescriptor + 23 FOB + 1 Barycentre）。",
+    "另有 372 个 TUniteAuSolDescriptor 的 Modules 含 GroupeCombat 但没有 ApparenceModel；TUniteAuSol 总数 2204 = 1832 + 372，说明步兵不走本类（走 TGroupeCombat → TWeaponModelHolder → carrier）。",
+    "ControllerName 分布：MainApparenceController 2239、SmokeApparenceController 15、FireApparenceController 9（合计 2263）。另有 23 个 FOB 的 TModuleSelector 全为 MainApparenceController（非本类）；THeliApparenceModuleDescriptor #30805 的 HeliApparenceController 不在本类。",
+    "Depiction 2216/2216 全指向 TTimelyReceiverFactoryCarrier；2216 个 carrier 全不同；走到 2212 个不同的 TDepictionTemplate，只有 4 个模板各被 2 个 app 模块共享：111366（Smoke_Fumi81mm ↔ WargameSmokeForTestIA）、111212（Smoke_Fumi152mm ↔ Smoke_Fumi155mm）、111225（Smoke_Fumi122mm ↔ Smoke_Fumi120mm）、111269（Smoke_Fumi105mm ↔ Smoke_Fumi107mm）。这 2216 个 carrier 的入引用只有 TApparenceModelModuleDescriptor.Depiction（没有 TWeaponModelHolder/Halo/GfxFumigene 使用它们）；app 模板也不被 carrier 之外直接引用。",
+    "DefaultMultiRenderTypeMaterialPack：2216 个全为 TRAN[90]『CommonTexture_MotherCountryFlag_CHI』；全库引用 TRAN 90 的字段只有这 2216 条。同名字段：TWeaponModelHolder 372/372 全 FIN，TGfxLevelBuildGeoDatabaseModification 46/46 全 JAP → 固定占位值的最强旁证。",
+    "PickableObject：1878 个全 True = 1832 个 TUniteAuSolDescriptor 主单位 + 46 个 FOB 的 GfxDescriptor 模块；缺省 385 = 384 个 TUniteDescriptor 直挂模块（360 Missile_* + 24 Smoke/Fire）+ 1 个 UnitBarycentre。无 False。",
+    "GameplayBBoxBoneName：1553 个全『Chassis』；缺省 710 = 384 个 TUniteDescriptor + 46 个 FOB GfxDescriptor 模块 + 1 个 UnitBarycentre + 279 架固定翼飞机（264 个 Factory=7 陆基机 + 15 个 Factory=12 舰载机）。262 架直升机全部有；全部有本模块的地面/舰船单位也有。T-34 骨架文档列 `chassis` 为 #0 根骨（首字母小写）。",
+    "GfxDescriptor 47 个：46 个 TGfxDescriptorModifyLevelBuild + 1 个 TGfxDescriptor；47 个目标对象互异；46 个无 Depiction 的 ApparenceModel 模块恰是 23 座 FOB × 2（Default + filter）；有 Depiction 的 2216 个全都没有 GfxDescriptor。23 个 FOB selector（Building_FOB_ANZ/CAN/CHINE/CZ/DK/FIN/FR/HOL/ISR/ITA/JAP/NK/NOR/OTAN/POL/RDA/RFA/ROK/SA/SWE/UK/Varsovie/YUG）都只有 1 个 Selection 过滤项，Condition 全为 #47303 TModuleSelectorCondition_ParamEquals_Integer{ParamId:11, ParamValue:2}。",
+    "FOB 两条 Gfx 分支：例如 Building_FOB_ANZ #20835 → selector #34313 → Default #47209 → GfxDescriptor #58909（TGfxDescriptorModifyLevelBuild，含 LevelBuildStateGeoDatabaseModification #81096 + LevelBuildGeoDatabaseModification #81097）；Selection filter #47208 → Descriptor #58908 → Gfx #81095（只有 LevelBuildGeoDatabaseModification #94081）。23 个 Default 的 Gfx 目标都同时含 State+Geo 两个字段，23 个 filter 目标只含 Geo 字段。Geo 目标含 SymbolName『ANZ_BatimentDepot』、Descriptor→TUnitLevelBuildViewDescriptor #94082、DefaultMultiRenderTypeMaterialPack。",
+    "UnitBarycentre #114238（TUniteDescriptorBarycentre，无 ClassNameForDebug）只有 4 个模块（Flags, Position, ApparenceModel #114241, MouvementHandler_BarycentreModuleDescriptor）；ApparenceModel 只有 ControllerName=MainApparenceController 和 GfxDescriptor=#113507，后者 TGfxDescriptor 的 _ShortDatabaseName=GfxFeedbackPrincipal_Batiment；UnitBarycentre.GfxDescriptorPorteur=#18535（GfxPorteurBatiment）。",
+    "384 个 TUniteDescriptor 直挂模块的父单位名：360 个 Missile_*（例 Missile_MILAN #94405 → ApparenceModel #103217 → Depiction #108483）、14 个 Smoke_*、8 个 Fire_*、WargameSmokeForTestIA #115176→#115181、WargameFireForTestIA #115175；24 个 Smoke/Fire 的 ControllerName 分别 15/9，DefaultVisibility 24 个 True 全部是这些，全部无 PickableObject/GameplayBBoxBoneName。例：Smoke_Fumi152mm #94132→#102853（Depiction #108468），Fire_Incendie #34434→#47340（Depiction #59030）。",
+    "T-34 全链：#19914（Unit_T34_85M）→ #28611（TApparenceModelModuleDescriptor，5 个属性写入：MainApparenceController / #41578 / True / Chassis / TRAN90 CHI）→ #41578 → #53658 → DepictionAlternatives 6 条 #70657..#70662 = high/mid/low/wreckedhigh/wreckedmid/wreckedlow，MeshDescriptor #87908/#87909/#87910，全部 UsefulnessMask 262146；#87908 FileName『GameData:/Assets/3D/Units/RDA/T-34/T-34.Ase2NdfBin』、#87909 是 T-34_MID、#87910 是 LODS/T-34_LOW。Selector #58999：HighMidLimit 20000、MidLowLimit 45000、WreckedHighMidLimit 10000、WreckedMidLowLimit 25000（keys high/mid/low/wreckedhigh/wreckedmid/wreckedlow）。Operators 8 个、Actions 11 条（weapon_effet_tag1/tir/1→#59858、tag2→#59859、tag3/tir_c/1→#59002、Fx_Cadavre_OnCrash/Fire/Sticker、Stress_1|2 × fumee_bateau|noire、fx_deplacement）。",
+    "T-34 的共享情况：#41578 入引用仅 #28611、#53658 入引用仅 #41578、6 个 descriptor 入引用各 1（仅 #53658）；3 个 mesh 各 2（high+wreckedhigh 等，同一 template 内 live/wrecked 共用）。但 template 的 Operator/Action 高度共享（见 pitfalls）；Selector #58999 共享 1832 个模板。",
+    "THeliApparenceModuleDescriptor：1 个实例 #30805，仅 ControllerName=HeliApparenceController，无出引用、无其它字段；被 262 个 TUniteAuSolDescriptor.Modules['HeliApparence'] 引用（Factory=11 167 架、10 45 架、3 42 架、12 8 架）。这 262 架全部同时有普通 ApparenceModel（ControllerName=MainApparenceController，有 Depiction；例 Unit_A109_CM_ITOW_ITA #20295 → ApparenceModel #30797 → carrier #43698 → template #55619，Operators 含 TCosmeticRotorPortingDesc），且 262/262 个直升机模板含 TCosmeticRotorPortingDesc（非直升机 AuSol 0/1570）；说明旋翼动画在普通 Depiction 模板里已有，HeliApparence 的独立作用未知。",
+    "结构旁证：schema_reference 的 TApparenceModelModuleDescriptor 7 属性计数与 field_docs（bigmek）的人读字段名相符；其中 PickableObject / GameplayBBoxBoneName / DefaultVisibility 的释义是社区整理、非官方文档。docs/03-visual.md 与 DATA_MODEL.md 也给出相同 T-34 链（旧浅层数据）；本次用只读 Python 重算了所有计数、交叉表和目标类。",
+    "代码旁证（编辑器）：core/unit_model.py 的 clone_module 注释明确『referenced objects stay shared until cloned themselves』；validate() 对同 controller 重复只 warnings。core/deep_clone.py CLONE_CLASSES（第 17–32 行附近）包含 TApparenceModelModuleDescriptor 但不含 carrier/template/descriptor/mesh，故深克隆单位的外观链仍共享。"
+  ],
+  "sources": [
+    "docs/modules/DEEP_PLAN.md §2（深度档案格式）",
+    "docs/modules/03-visual.md（TApparenceModelModuleDescriptor / T-34 实测链浅层底稿）",
+    "docs/UNIT_AUTHORING_GUIDE.md §3.7、§4.4–§4.5",
+    "docs/UNIT_SCHEMA.md（TApparenceModelModuleDescriptor 2263 实例 7 属性）",
+    "docs/NDF_DATA_GRAMMAR.md §5.1（模型链；§0–§1 类型/引用）",
+    "docs/SCRIPTING.md §2（Actions → happening / 语句层背景）",
+    "docs/MODEL_NAMING_GUIDE.md（骨架命名、chassis 部件）；docs/T34_BONE_HIERARCHY.md（T-34 `chassis` 根骨 #0）",
+    "archive/research/rd_mod-src/development/docs/DATA_MODEL.md §10 表现层、§3 模块槽",
+    "archive/research/WGRD-Mod-Toolkit-src/Mod-SDK-Public/src/content/docs/parameters/visuals.md（LOD/材质/动画编辑器语义；未覆盖本类字段）；同目录 effects.md、values-and-ownership.md、units.md（查过，无 ApparenceModel 字段级说明）",
+    "archive/research/rd_mod-src/development/docs/WEAPON_TARGET_SYSTEM.md（ParamId 11 只知有 1/2 两阶段、含义未解，属同条件类旁证）",
+    "archive/shelved/bigmek_data/schema/field_docs.json（PickableObject『是否可被鼠标拾取』、GameplayBBoxBoneName『用于选中/碰撞的骨骼名』、DefaultVisibility『模型默认可见性』等社区整理释义，非官方）",
+    "https://steamcommunity.com/app/251060/discussions/0/558752450924292432 （Steam 社区：改模型走 Modules > ApparenceModel > Depiction > DepictionTemplate → SubDepictionGenerators）",
+    "https://github-wiki-see.page/m/TK3600/Wargame-Red-Dragon-modding-wiki/wiki/TK3600's-cheat-sheets （移动类型表；『missile types don't have TCompositeHappening in the appearancemodel>action section』、『dont attempt to copy the appearance module directly』）",
+    "https://tiebac.baidu.com/p/7205857306 （贴吧改模型：在 Depiction 下把 325 栏目的所有 6 项替换，旁证 6 个 DepictionAlternatives）",
+    "web_search 关键词：\"GameplayBBoxBoneName\"、\"PickableObject\" \"ApparenceModel\"、\"TApparenceModelModuleDescriptor\"、\"HeliApparenceController\"、\"MultiRenderTypeMaterialPack\" —— 未找到游戏字段级权威文档；返回多为无关结果或仅确认 Depiction 路线。"
+  ],
+  "tests": [
+    {
+      "id": "T-APP-01",
+      "status": "not_run",
+      "what": "从 T-34 克隆：只把 high 的 MeshDescriptor 指向 T-34 自己的 mid mesh（#87909），其余 5 条不动；另一组把 6 条 descriptor 的 mesh 全换成克隆的独立 mesh 并只改 high 的 FileName。",
+      "result": "未执行（未启动游戏）。预期前者近景/残骸会互相牵连；后者能证明必须 live+wrecked 一起改、mesh 资源本体需进包。"
+    },
+    {
+      "id": "T-APP-02",
+      "status": "not_run",
+      "what": "克隆 #28611 后只把 Depiction 从 #41578 改成另一辆坦克的 TTimelyReceiverFactoryCarrier（不克隆 chain），接回 T-34 克隆体。",
+      "result": "未执行。预期整套 LOD/动作/残骸随新 carrier 切换 = Depiction 是唯一外观入口；供体 T-34 不受影响。"
+    },
+    {
+      "id": "T-APP-03",
+      "status": "not_run",
+      "what": "T-34 克隆体的 ApparenceModel.PickableObject 由 True 改 False（另一组删字段），进游戏用鼠标点击 3D 模型/单位。",
+      "result": "未执行。预期 3D 点选失效（仍可能从 UI 列表/编队选）；False 与缺字段是否等价待看。"
+    },
+    {
+      "id": "T-APP-04",
+      "status": "not_run",
+      "what": "克隆体把 GameplayBBoxBoneName 从 Chassis 改 tourelle_01（再用不存在的骨名 / 删字段）。",
+      "result": "未执行。预期点选命中盒/包围盒随骨骼变，或不存在骨时静默回退/报错；顺带验证 Chassis 与骨架 chassis 大小写是否敏感。"
+    },
+    {
+      "id": "T-APP-05",
+      "status": "not_run",
+      "what": "克隆体把 DefaultMultiRenderTypeMaterialPack 由 TRAN 90 (CHI) 改为 TRAN 88 (RDA) / FIN。",
+      "result": "未执行。若画面/材质/旗标改变 → 字段有效；若无变化 → 支持“占位默认值”的判断。"
+    },
+    {
+      "id": "T-APP-06",
+      "status": "not_run",
+      "what": "给 T-34 克隆的 ApparenceModel 加 DefaultVisibility=False；另把某个 Smoke/Fire 克隆体的 DefaultVisibility 改 False 后触发。",
+      "result": "未执行。预期普通单位模型默认隐藏 / 烟雾火焰初始不可见（确认字段语义）；目前没有 False 样本。"
+    },
+    {
+      "id": "T-APP-07",
+      "status": "not_run",
+      "what": "克隆体 ControllerName 改成错误字符串（如 MainApparenceControllerX），或把 SmokeApparenceController 模块改成 MainApparenceController；Modules key 保持 ApparenceModel。",
+      "result": "未执行。预期错误 controller 使模块不注册/无外观；验证 ControllerName 是引擎按字面匹配的键。"
+    },
+    {
+      "id": "T-APP-08",
+      "status": "not_run",
+      "what": "Building_FOB_ANZ：把 Selection 过滤器 Condition 的 ParamValue 2 改 1（或 ParamId 11 改别的），对比 Default（State+Geo）与 filter（仅 Geo）两个 GfxDescriptor 分支的建造/放置预览；尝试交换两个模块。",
+      "result": "未执行。预期 ParamId 11==2 是阶段/状态条件，仅 Geo 的分支只在该阶段显示；ParamId 11 精确含义仍未知（rd_mod 也标未解）。"
+    },
+    {
+      "id": "T-APP-09",
+      "status": "not_run",
+      "what": "克隆直升机 Unit_A109_CM_ITOW_ITA #20295：删除/改名 HeliApparence（#30805）但保留 ApparenceModel #30797；反向给 T-34 克隆加 HeliApparence。",
+      "result": "未执行。预期判断 THeliApparence 是否管旋翼/起落架/悬停表现，或纯属标记（262 架直升机的普通模板里已有 rotor operator）。"
+    },
+    {
+      "id": "T-APP-10",
+      "status": "not_run",
+      "what": "共享负面测试：在一次性克隆里只克隆 #28611/#41578/#53658 而不克隆 Operators/Actions，然后改 template.Actions 的 #59858 或任一 Operator；观察其它使用这些共享对象的单位是否一起变。",
+      "result": "未执行。预期 #58991（1832 模板）、#59858（73 模板）等的消费者同变 → 实证必须逐层克隆。"
+    },
+    {
+      "id": "T-APP-11",
+      "status": "not_run",
+      "what": "在 T-34 克隆的单位 Modules 里同时保留原模块并追加第二个 ApparenceModel 主模块（同 controller MainApparenceController）。",
+      "result": "未执行。预期 validate() 只报 warning『模块控制器重复』不拦；游戏实际取哪一个/是否冲突未知。"
+    }
+  ],
+  "open_questions": [
+    "PickableObject / GameplayBBoxBoneName / DefaultVisibility 的引擎语义只有社区字段名与分布旁证（field_docs 为社区整理，非官方），未进游戏。False/缺省是否等价、BBox 缺省如何生成、去骨后是否退化，均未知。",
+    "DefaultMultiRenderTypeMaterialPack：为何全 2216 个都是 CHI？同名字段在 TWeaponModelHolder 全 FIN、TGfxLevelBuildGeoDatabaseModification 全 JAP，强烈提示是固定占位/默认值；实际是否影响任何渲染、换值有无效果未测。",
+    "GfxDescriptor 的 FOB 支路：GfxDescriptorModifyLevelBuild 的 LevelBuildStateGeoDatabaseModification / LevelBuildGeoDatabaseModification 精确用途（是否建造/维修/占位预览）未测；TModuleSelectorCondition_ParamEquals_Integer 的 ParamId 11 含义未知（rd_mod 记录另有 1/2 用于 Damage 选择器，也未定名）。",
+    "THeliApparenceModuleDescriptor 存在理由：262 架直升机的普通 ApparenceModel 模板已含 TCosmeticRotorPortingDesc / MovementSoundOperator，HeliApparence 只有 ControllerName=HeliApparenceController 且无出引用、由 262 家共享；删掉/改坏它会发生什么完全未知（旧文档猜是旋翼外观）。",
+    "缺省字段的默认行为无对照样本：PickableObject 缺省的 385 个是否等于 False、GameplayBBoxBoneName 缺省（尤其 279 架固定翼）引擎据何做点选/碰撞，未测。",
+    "GameplayBBoxBoneName 写 Chassis 但 T-34 骨架文档列 `chassis`（小写）：骨骼查找是否大小写不敏感？写不存在骨名/别的骨（tourelle_01）会不会静默回退？未测。",
+    "47 个 GfxDescriptor 目标分别是 23 座 FOB + UnitBarycentre；FOB 的正式建成分支到底用哪个模型链、是否还依赖 TUnitLevelBuildViewDescriptor / TUnitLevelBuildState... 的 proxy 解析，未追到底（超出本类）。"
+  ],
+  "dossier_author": "deep-apparence",
+  "updated": "2026-12-21"
+}

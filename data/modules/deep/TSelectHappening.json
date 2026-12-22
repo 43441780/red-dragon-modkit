@@ -1,0 +1,155 @@
+{
+  "class": "TSelectHappening",
+  "title_zh": "选择动作事件（Criteria 索引的 happening 分发器）",
+  "status": "needs_user",
+  "confidence": "确定",
+  "confidence_note": "16 个实例、2 个声明属性、Criteria/SubHappenings 分布、101 条入边、30 个直接目标、闭包/祖先、TMimeticWorldDescriptor 根均已对 data/ndf/everything.ndfbin 全库只读重算；结构/计数结论确定。运行期 Criteria 如何取值、数值如何映射到 SubHappenings 下标、越界行为、是否只能嵌在 TImpactHappening 里，没有源码也未进游戏，属推断/未知（见 open_questions 与 tests）。",
+  "summary": "16 个实例的“按运行期参数选一个子 happening”的分发器：Criteria 只取 parPower / parTerrain 两个参数名（并非全是 parPower），SubHappenings 是 3 或 5 个候选的密集索引表——12 个 parPower select（5 槽→TSoundHappening）与 4 个 parTerrain select（3 槽→TSequencingActionHappening）。全部只被 TImpactHappening.Happenings 的命中矩阵引用（14 个被用、2 个 0 入边孤儿），并只挂在唯一 TMimeticWorldDescriptor #113619 的 impact 子树下，不进入任何单位/TDepictionTemplate 链。",
+  "what_it_does": "TSelectHappening 是 happening 图里的“选择器/分发器”：父 happening 触发后，引擎按 Criteria 指名的参数（原版只有 parPower 或 parTerrain）去求值上下文取一个值，再从 SubHappenings 这个按序号排的候选表里选一个子 happening 执行（后一句的“取值→下标”是数据推断，未实测）。它自己只有这两个字段，没有阈值、比较表达式、权重、概率、延迟或启用开关；Criteria 的两个值正好是同一条 TImpactHappening 子树里 21 个直接 TActionCall 的 NamedParams 键（这些调用还共用 TPinnableValue #113703–#113707 作为 5 个实参），这使“按参数名取值、按数值下标选表项”成为最符合数据的解释。16/16 个实例都落在 TImpactHappening.Happenings 的二维矩阵中：12 个 parPower select 全是 TSoundHappening（长度 5，60 条槽引用→23 个不同 TSoundHappening），4 个 parTerrain select 全是 TSequencingActionHappening（长度 3，12 条槽引用→7 个不同 seq），两族 0 交叉。全库只有 2 个 TImpactHappening（#113623、#113629）引用本类（101 条/14 个不同 select）；它们都只属于 TMimeticWorldDescriptor #113619.Happenings['impact'] → TCompositeHappening #113622 = [#113623,#113629]，且 #113623 同时就是同一 map 的 'impactWithoutSound' 的值。全库 0 个 TDepictionTemplate / TUniteAuSolDescriptor 能反向到达本类（T-34 的 295 对象闭包里 0 个），所以它不是普通单位开火/外观链的组件。RTTI 只有 TSelectHappening 描述符类而没有 TSelectHappeningInstance（Composite/Sound/Sequencing/Firing/ContinuousSound 都有 Instance），这与“它只是求值时解析的节点、不需要长驻实例”的读法一致，但不是证明。",
+  "how_to_use": "① 定位（全库唯一入口）：TMimeticWorldDescriptor #113619（top-level 单例，0 条对象入边）→ Happenings['impact'] → TCompositeHappening #113622 → SubHappenings[0] #113623（画面层）/ [1] #113629（声音层）；#113623 同时被同一 map 的 'impactWithoutSound' 直接指向。声音走 #113629.Happenings{外层键}{内层键}（例 {1}{0}→#113654）；画面走 #113623.Happenings{...}{...}（例 {1}{1}→#113634）。两层键是 TImpactProjectile / TImpactSurface 的枚举值（RTTI），不是普通 List 下标：有缺口（#113629 外层缺 4、内层缺 8），空槽写 4294967295。\n② 只改一个格：先 clone 该 TSelectHappening（整体复制它的两个字段），改 clone 的 Criteria/SubHappenings，再把矩阵那个格子的值改指 clone；不要就地改原 select。14 个被引用的 select 共 101 条入边：#113652 30 条、#113654 23 条、#113636 8 条、#113655/#113660 各 7 条、#113634 5 条、#113653/#113641 各 4 条等。\n③ 改音效分档（parPower）：clone select 后替换 5 个槽位上的 TSoundHappening 指针；要换具体声音再 clone TSoundHappening→TSoundDescriptor(含 LR/List)→TSoundStream。例 #113654 的 0..4 槽 = #113684(Ground CanonAP_1 SDL #113716)、#113685(AP3_01)、#113686(AP3_02)、#113687(AP4 SDL #113722)、#113688(AP5 SDL #113724)。不要改共享的 target（#113687/113688 被 #113654 与 #113658 共用；#113695/113696 被 #113656 与 #113661 共用）。\n④ 改画面分支（parTerrain）：clone select 后替换它的 3 个 TSequencingActionHappening 指针；要改动作/参数，再往下一层 clone TSequencingActionHappening→TActionCall（#113708–#113714）以及 5 个共享 TPinnableValue #113703–#113707、TConstantInteger #184/#160、TIntrinsicCall_NParam #106161。不要原地改这 5 个 PV：每个都被 21 个 TActionCall 的 LocalVariables + NamedParams 各引 21 次 = 42 条边。\n⑤ 新增：从同族现成 select 克隆（parPower 用 #113654；parTerrain 用 #113634）。Criteria 只用现有两个名字（是否只支持这两个/大小写敏感未测），列表长度按值域（5 / 3），不排序、不去重（重复槽是原版形态：如 #113653 五槽同一对象、parTerrain 的 idx0==idx1）。最后把 TImpactHappening 对应格子改指新 select。不要试图把它接进 TDepictionTemplate.Actions 或 TCompositeHappening.SubHappenings 给普通兵种用：原版 0 条这样的路径，引擎是否接受未知（SEL-T1）。\n⑥ 验证：unit_editor.py check 只能做离线 schema/引用校验，不能证明运行时选中哪一档；需按 tests 在游戏内验证。不要改 #113619 的 4 个键或整个 #113622 来“局部试一下”：那是全局 impact（含主菜单/命中）表现树，改它会全局生效。",
+  "key_fields": [
+    {
+      "name": "Criteria",
+      "type": "TableString",
+      "meaning": "运行期用来选表项的参数名（属性 id 1516）。不是比较表达式/阈值/布尔开关：NDF 里存 TableString 下标，16 个实例只有 STRG #25357 的 'parPower' 和 #25368 的 'parTerrain'。同名字符串全库只出现在三处：TActionCall.NamedParams 的键（parPower 230 条/parTerrain 214 条）、TPinnableValue._ShortDatabaseName（6/3）和本类 Criteria（12/4）。同一 TImpactHappening 下的 21 个直接 TActionCall 正是以 parPower / parTerrain 为 NamedParams 键，指向共同的 5 个 PV #113703–#113707。",
+      "typical": "16/16 填、2 种值：parPower ×12（#113652–#113661、#113816、#113821）→这 12 个的槽位全部是 TSoundHappening；parTerrain ×4（#113634、#113636、#113641、#113643）→这 4 个的槽位全部是 TSequencingActionHappening。无第三个值，无空值。",
+      "edit_tip": "保持字符串原样（拼写/大小写）。未知 Criteria 会怎样（全不选、取第一项、报错还是沿用旧值）未知；不要把它写成数字、枚举或条件表达式——本类没有那种字段。改前先确认目标上下文里有没有这个参数：parPower 在 230 个 TActionCall.NamedParams 里出现，parTerrain 在 214 个里出现；在 TImpactHappening 的 21 个直接调用里二者同时存在，但具体由引擎如何求值未验证。clone 后再改，不要改共享原件。"
+    },
+    {
+      "name": "SubHappenings",
+      "type": "List<ObjectReference → TAbstractHappening>",
+      "meaning": "候选子 happening 的序号表（属性 id 1517）。元素是对象引用（不是字符串、不是内联对象）；引擎按 Criteria 的参数值选其中一个子 happening 执行（推断）。它不像 TCompositeHappening.SubHappenings 那样表示“全部触发”，也没有权重/概率/延迟/次数/启用字段。",
+      "typical": "16/16 有值，无空表、无 null、无悬空 id、无自引用；长度与 Criteria 严格对应：parPower→5（12 个），parTerrain→3（4 个）。总计 72 条：60 条→TSoundHappening（12 个 select→23 个不同对象；其中 10 个 select 在 #113629、2 个孤儿 #113816/#113821），12 条→TSequencingActionHappening（4 个 select→7 个不同对象，只在 #113623）。每个 select 的不同目标数为 1–5；同一对象可占多个槽：#113653 五槽全→#113683；#113652 五槽全→#77638（空 TSoundHappening）；#113654=[113684,113685,113686,113687,113688]（文件名依次是 CanonAP_1 / _3_01 / _3_02 / _4 / _5）；#113634=[113666,113666,113667]；#113657=[113697,113697,113698,113699,113699]。",
+      "edit_tip": "作为“索引表”整表克隆后改：不要排序、不要去重（重复槽如 idx0==idx1 是原版写法）。parPower 的 5 个槽从低到高（文件档 1/3/3/4/5）对应 power 1..5 是推断；parTerrain 的 3 槽是 0/1 相同、2 不同。长度与值域不一致时（越界、空表、1–2 项）行为未知，见 SEL-T3。parPower 族只放 TSoundHappening、parTerrain 族只放 TSequencingActionHappening；原版 SubHappenings 里没有 TSelectHappening / TCompositeHappening / TFiringHappening / TBombHappening / TImpactHappening 之类的样本。"
+    }
+  ],
+  "relations": {
+    "references": [
+      "→ TSoundHappening：60 条直接槽边 / 12 个 parPower select（均填 5 槽）/ 23 个不同 TSoundHappening（占全库 225 的 10.2%）。例 #113654→[#113684,#113685,#113686,#113687,#113688]；#113652→5×#77638（空 TSoundHappening）；#113653→5×#113683→SoundDescList #113715（4 个 SFX_Impact_Ground_Bullet_1..4_01.wav）。",
+      "→ TSequencingActionHappening：12 条直接槽边 / 4 个 parTerrain select / 7 个不同对象（占全库 365 的 1.9%）；7 个 seq 都只被本类 select 引用（0 条其它入边）。7 个 seq（#113666、#113667、#113669、#113670、#113675、#113676、#113678）与 7 个 TActionCall（#113708–#113714）1:1；7 个 Action 依次为 Fx_BulletOnAirUnit、New_Water_Impact_Binder、WorldImpact_CanonAP_MissUnit_MissCollider_NearGround、Fx_APShellOnAirUnit、WorldImpact_CanonHE_FarGround、WorldImpact_HE_Artillery_NearGround_MissCollider、WorldImpact_ClusterBomb_OnGround。",
+      "直接目标合计 72 条槽边 / 30 个不同对象（23 TSoundHappening + 7 TSequencingActionHappening）。这 30 个目标中只有 #77638 有本类之外的入边：总 42 = 本类 select 5（#113652×5）+ TDepictionTemplate.Actions 16 + TCompositeHappening.SubHappenings 21（TSoundHappening 深档数字）；其余 29 个目标入边全部来自本类 select（#113687、#113688、#113695、#113696、#113670 为 select 间共享）。",
+      "槽位共享：#113687（4 条槽边）/#113688（3）同时被 #113654 和 #113658 使用；#113695（4）/#113696（3）同时被 #113656 和 #113661 使用；#113670 同时被 #113636 和 #113643 使用；#113653、#113652 各用同一对象占满 5 槽。",
+      "间接下游（全部 16 个 select 的 BFS，169 个对象 / 10 类）：TSoundDescriptor 60、TSoundHappening 23、TSoundStream 22、TSoundDescriptorList 19、TSoundSettings 7、TSequencingActionHappening 7、TActionCall 7、TPinnableValue 5、TConstantInteger 2（#184 Value=5、#160 空）、TIntrinsicCall_NParam 1（#106161），外加 16 个 select 自己。parPower 子集 143 个对象；parTerrain 子集 26 个对象（含 4 个 select）。",
+      "parTerrain 下游：7 个 TActionCall 每个的 LocalVariables 与 NamedParams 都指同 5 个 TPinnableValue：#113703 parPower（ExpectedType float，InitialValue #184 TConstantInteger=5）、#113704 parPosition（无 InitialValue）、#113705 parDirection（无 InitialValue）、#113706 parRadius（ExpectedType float3，InitialValue #106161 TIntrinsicCall_NParam，Intrinsic=TRAN[182] FX_Binder_Deplacement_Roues，Params=[#160,#160,#160]）、#113707 parTerrain（ExpectedType float，无 InitialValue）。5 个 PV 各 42 条边 = 21 TActionCall ×（LocalVariables 1 + NamedParams 1）。",
+      "parPower 下游：23 个 TSoundHappening → 60 TSoundDescriptor（56 在 #113629 子树 + 4 在 2 个孤儿子树）/ 19 TSoundDescriptorList（全库 65 个中的 19）/ 22 TSoundStream（全库 5,938 中的 22）/ 7 TSoundSettings（全库 25 中的 7）。代表文件：SFX_Impact_Ground_Bullet_1..4_01.wav、SFX_Impact_Ground_CanonAP_1_01/_02、CanonAP_3_01/_02、CanonAP_4_01/_02、CanonAP_5_01/_02、SFX_Impact_Vehicule_CanonAP_1/3/5_*.wav、SFX_Impact_Water.wav/_2/_3.wav、SFX_Impact_Ground_Smoke.wav、SFX_Impact_Water_Smoke.wav。"
+    ],
+    "referenced_by": [
+      "TImpactHappening.Happenings：101 条 / 2 个 owner（#113623 19 条→4 个 select：#113634 5、#113636 8、#113641 4、#113643 2；#113629 82 条→10 个 select：#113652 30、#113653 4、#113654 23、#113655 7、#113656 3、#113657 1、#113658 3、#113659 3、#113660 7、#113661 1）/ 14 个不同 select。",
+      "无其它入边：全库递归 ObjectReference 扫描中，指向本类的只有 TImpactHappening.Happenings 这一个字段。TDepictionTemplate.Actions 0 条、TCompositeHappening.SubHappenings 直接 0 条、TSelectHappening 自引用 0 条、其它类 0 条。",
+      "入度分布（按格引用条数）：0 条 2 个（#113816、#113821）；1 条 2 个（#113657、#113661）；2 条 1 个（#113643）；3 条 3 个（#113656、#113658、#113659）；4 条 2 个（#113641、#113653）；5 条 1 个（#113634）；7 条 2 个（#113655、#113660）；8 条 1 个（#113636）；23 条 1 个（#113654）；30 条 1 个（#113652）。合计 101。",
+      "2 个 0 入边孤儿：#113816（→5×#113817，SFX_Impact_Ground_Smoke.wav）、#113821（→5×#113822，SFX_Impact_Water_Smoke.wav）。二者自身 top=True、无父、不在 #113623/#113629 的任何格子里。",
+      "祖先闭包（全 16 个 select 反向 BFS）只有 20 个对象：TMimeticWorldDescriptor 1（#113619）、TCompositeHappening 1（#113622）、TImpactHappening 2（#113623、#113629）、TSelectHappening 16（14 个被引用 + 2 个孤儿）。0 个 TUniteAuSolDescriptor、0 个 TDepictionTemplate、0 个 TApparenceModelModuleDescriptor/TTimelyReceiverFactoryCarrier。",
+      "唯一根：TMimeticWorldDescriptor #113619（top=True，0 条对象入边，全库唯一实例；3 个属性 World / Happenings / CameraMoverProxyForDebug）。Happenings 4 键：Bushmaster→#113620、Mitrailleuse→#113621（都是 TContinuousSoundImpactHappening）、impact→#113622、impactWithoutSound→#113623。#113622=[#113623,#113629]。TFiringHappening.WorldImpact 的 84 条 'Bushmaster' + 20 条 'Mitrailleuse' 与同一 map 的另两个键同名（字符串）。",
+      "TImpactHappening 矩阵：#113623 外层 12 键（0–11）×内层 10 键（0–9）=120 格，35 空、85 非空（66 个 TSequencingActionHappening 引用 + 19 个 TSelectHappening 引用→4 个 select）；#113629 外层 10 键（0,1,2,3,5,6,7,8,9,10；缺 4）×内层 9 键（0–7,9；缺 8）=90 格，8 空、82 非空全部是 TSelectHappening 引用→10 个 select。空槽写 4294967295（0xFFFFFFFF，不是有效对象 id）。#113623 的第 8、9 行全空。",
+      "矩阵的 RTTI 类型：`emap<TImpactProjectile, emap<TImpactSurface, refptr<const TAbstractHappening>>>`（re_rtti.txt L6127–6136；L6200 为同型 PropertyFastAndDumbReadWriteField），NDF 序列化为 MapList<MapList<...>>。TImpactProjectile / TImpactSurface 的成员名与数值没找到（只有类型名）；内容只能弱推测（row1 有 Fx_BulletOnAirUnit、New_Water_Impact_Binder；row2/3 有 WorldImpact_CanonAP…；row5 有 CanonHE；row6 有 ClusterBomb；row7 又是 CanonAP），不能当已证事实。",
+      "T-34 不入：Unit_T34_85M #19914 的 295 对象闭包中 0 个 TSelectHappening；全库没有 TUniteAuSolDescriptor / TDepictionTemplate 可达本类。"
+    ],
+    "in_t34": "不进 T-34。Unit_T34_85M #19914 → TApparenceModelModuleDescriptor #28611 → TTimelyReceiverFactoryCarrier #41578 → TDepictionTemplate #53658 的 295 个闭包对象里 0 个 TSelectHappening；它的 16 个动作/声音都走 TDepictionTemplate.Actions→TCompositeHappening（#59858/#59859/#59002 等），不经过 TMimeticWorldDescriptor。反向闭包也确认 0 个 TUniteAuSolDescriptor、0 个 TDepictionTemplate 能到达本类；所以不能用它解释 T-34 的“按威力选声”——那是 T-34 没有的机制。"
+  },
+  "pitfalls": [
+    "别把它当普通单位动作链组件：全库 0 个 TDepictionTemplate / TUniteAuSolDescriptor 可达本类，唯一根是 TMimeticWorldDescriptor #113619；T-34 的 295 对象闭包里 0 个本类。想给单位加“按威力选声”没有原版样本，必须先测引擎是否接受（SEL-T1）。",
+    "不是 TCompositeHappening 的直接子项：TCompositeHappening #113622 只是把两个 TImpactHappening 并列，再往下才在 TImpactHappening.Happenings 的格子里出现本类。旧说法“TSelectHappening 60 条入边 / Criteria 全 parPower”只对 TSoundHappening 的 60 条 parPower 槽边成立；全类共 72 条 SubHappenings 边，另有 12 条 parTerrain→TSequencingActionHappening（4 个 select）。",
+    "Criteria 不是条件表达式/阈值/概率：只存参数名；16/16 只有 parPower（12 个）与 parTerrain（4 个）。parPower↔TSoundHappening、parTerrain↔TSequencingActionHappening 是 100% 对应，两族不要混用；也别按“全 parPower”处理。",
+    "SubHappenings 是带顺序的索引表，不是随机池也不是“全部触发”：parPower 固定 5 槽、parTerrain 固定 3 槽；同一对象可占多个槽（#113653 5×#113683、#113652 5×#77638、#113634=[#113666,#113666,#113667]），不要排序去重，也不要把它当权重表。",
+    "索引公式要实测：只知音效文件随槽位升高（#113654 的 0..4 槽 = Ground CanonAP_1 → _3_01 → _3_02 → _4 → _5）。到底是 idx=value−1、idx=value（截断）、四舍五入还是 clamp，未知；parTerrain 三槽（0/1 相同，2 不同）的数值语义也未知。",
+    "共享重、克隆要连根：14 个被用的 select 有 101 条入边；#113652 被 30 格共用、#113654 23 格、#113636 8 格。改原对象会改同一矩阵多个格/行。targets 也共享：#113687/#113688（#113654+#113658）、#113695/#113696（#113656+#113661）、#113670（#113636+#113643）；#77638 还有 37 条本类之外的入边（16 Actions + 21 composite）。只 clone select 不够，要追到要改的那一层。",
+    "整棵树是全局的：唯一 TMimeticWorldDescriptor #113619 没有对象入边（单例式查找），经 'impact'→#113622→[#113623,#113629]；#113623 同时是 'impactWithoutSound' 的值（直接由 #113619 指）。改 #113622/#113623/#113629 或其下对象 = 改全局命中表现（可能也影响主菜单/展示），做测试要 clone 整套并另接入口，别原地试。",
+    "TImpactHappening.Happenings 按 int 键寻址，不是连续数组：#113629 外层缺 key 4、内层缺 key 8；#113623 的第 8/9 行全空。空槽是 4294967295。改矩阵要按原 MapList 键改，不能 insert/append 后错位；改回 JSON 时也不要丢掉空槽或改变键序。",
+    "两层键在 RTTI 里是 TImpactProjectile / TImpactSurface 枚举，但成员名与数值没找到；不要凭数字给 projectile/surface 命名（内容只能弱推测），更不要据此写逻辑。",
+    "16 个对象全部 top=True、无 ClassNameForDebug/_ShortDatabaseName；只能按 id 或矩阵路径找。top 不是“被引用/有效”的开关——2 个 0 入边孤儿同样 top=True。",
+    "两个孤儿 #113816（Ground smoke）/ #113821（Water smoke）各有完整 5 槽，全指 #113817 / #113822，0 入边；可能是为烟雾命中准备或遗留。别把它们当已经会在游戏里响；能否接入矩阵格子未测（SEL-T5）。",
+    "RTTI 没有 TSelectHappeningInstance（只有 L15565 的 TSelectHappening 描述符名），而 Composite/Sound/Sequencing/Firing/ContinuousSound 都有 *Instance 与对象池；TImpactHappening 也没有 Instance 符号。不要按“长驻实例/每帧 tick”理解它；是否求值时解析、是否一次性，未知。",
+    "本档统计只含 data/ndf/everything.ndfbin（126,019 对象 / 375 类；SHA-256 6b829a65c485346a03117f9074b1772198acc3fc28195abe923513b8799dc2c8）；archive/builds/pre-restore/everything_live.ndfbin 也是同样 16 个、同 id/同值。docs/SCRIPTING.md 提到地图 scenario 的 ndfscripting.ndfbin 也有同名类（本轮未重算），若改地图脚本要另算。",
+    "原版没有负样本：缺 Criteria、缺 SubHappenings、空表、悬空 id、未知 Criteria 的失败形态全未知；TSelectHappening 没有 enabled/概率/延迟 字段，想做“随机二选一”或“按固定时间切换”在现有两字段里做不到。",
+    "parTerrain 的 #113706 parRadius 的 InitialValue 是 TIntrinsicCall_NParam #106161（Intrinsic=TRAN[182] FX_Binder_Deplacement_Roues，Params 3×#160 空整数）——名字像“履带位移绑定”却被当半径初值，很奇怪但这是原版；别顺手改成常数。",
+    "parPower 在这棵树里未必与武器开火 TActionCall 的 parPower 同一量纲：21 个直接 TActionCall 的 parPower 是 TPinnableValue #113703（ExpectedType float，初值 #184 TConstantInteger=5），仅是同名。不要假设“把武器 parPower 改大”就一定会改变这里的分档（未测）。"
+  ],
+  "evidence": [
+    "数据重算（2026-12-21，data/ndf/everything.ndfbin，1,578,004 B，SHA-256 6b829a65c485346a03117f9074b1772198acc3fc28195abe923513b8799dc2c8，126,019 对象 / 375 类）：TSelectHappening=16，class_id=265；声明属性仅 2 个：PROP 1516 Criteria（TableString）、1517 SubHappenings（List）；16/16 都有这两项、无其它 prop、无 ClassNameForDebug/_ShortDatabaseName；top=True 16/16。",
+    "schema_reference.json 的 TSelectHappening 条目：objects=16；Criteria TableString used/total=16/16 fill=1.0 samples ['25368','25357']；SubHappenings List used/total=16/16 fill=1.0 samples ['List[3]','List[5]']；无第三个声明属性。docs/UNIT_SCHEMA.md L382 同计数（16 / 2 属性 / Criteria, SubHappenings）。component_audit.json L44247–44303 也记 16、sample_ids [113634,113636,113641,113643]、samples parTerrain/parPower。",
+    "Criteria 全量：parPower 12（#113652–#113661 连续 10 个 + #113816、#113821；STRG 25357），parTerrain 4（#113634、#113636、#113641、#113643；STRG 25368）；无第三值。同名字符串全库出现处只有 TActionCall.NamedParams（parPower 230 / parTerrain 214）、TPinnableValue._ShortDatabaseName（6 / 3）和 TSelectHappening.Criteria（12 / 4）。",
+    "SubHappenings 全量：长度 5×12、3×4；72 条引用全部指向存在对象，无 null、无自引用。parPower 的 12 个 select 共 60 条，全部→TSoundHappening，去重 23 个；parTerrain 的 4 个 select 共 12 条，全部→TSequencingActionHappening，去重 7 个；两族 0 交叉；直接目标去重共 30 个（23+7）。",
+    "入边（全库 ObjectReference 递归扫描）：101 条，owner 只有 TImpactHappening.Happenings、2 个 owner：#113623 19 条→4 个 select（#113634 5、#113636 8、#113641 4、#113643 2）；#113629 82 条→10 个 select（#113652 30、#113653 4、#113654 23、#113655 7、#113656 3、#113657 1、#113658 3、#113659 3、#113660 7、#113661 1）。14 个 select 被引用，2 个 0 入边（#113816、#113821）；无其它类/字段入边。",
+    "反向闭包（全 16 个 select）：20 个对象 = TMimeticWorldDescriptor 1（#113619）+ TCompositeHappening 1（#113622）+ TImpactHappening 2（#113623、#113629）+ TSelectHappening 16。0 个 TUniteAuSolDescriptor、0 个 TDepictionTemplate。14 个被引用 select 的唯一根是 #113619（top=True、0 入边）；2 个孤儿各自是根。",
+    "MimeticWorld：#113619.Happenings 4 键 = Bushmaster→#113620 TContinuousSoundImpactHappening、Mitrailleuse→#113621 TContinuousSoundImpactHappening、impact→#113622 TCompositeHappening、impactWithoutSound→#113623 TImpactHappening；#113622.SubHappenings=[#113623,#113629]。#113623 同时是 impact 的 [0] 与 impactWithoutSound 的直接值。TFiringHappening.WorldImpact 的 84 条 'Bushmaster' + 20 条 'Mitrailleuse' 与 map 另外两个键同名。",
+    "TImpactHappening 矩阵重算：#113623 = 12 外层键（0–11）×10 内层键（0–9）=120 格：35 空、85 非空（66 个 TSequencingActionHappening 引用 + 19 个 select 引用→4 个 select）。#113629 = 10 外层键（0,1,2,3,5,6,7,8,9,10，缺 4）×9 内层键（0–7,9，缺 8）=90 格：8 空、82 非空全部为 select 引用→10 个 select。空槽值 4294967295。选中格位置：#113634 {1}{1,2,3,4,8}；#113636 {2}{0,1,2}+{3}{0,1,2}+{7}{1,2}；#113641 {5}{0,1,2,3}；#113643 {6}{1,2}；#113652 {0}{0,1,2,5,9}+{1}{5,9}+{2}{5}+{3}{5,9}+{5}{5,9}+{6}{9}+{7}{9}+{8}{0..7,9}+{9}{0..5,7}；#113653 {0}{3,4,6,7}；#113654 {1}{0}+{2}{0..4}+{3}{0..4,6,7}+{5}{0..4,6,7}+{10}{4,5,7}；#113655 {1}{1,2,3,4,7}+{6}{1,2}；#113656 {1}{6}+{2}{6,7}；#113657 {2}{9}；#113658 {6}{0,6}+{7}{0}；#113659 {6}{3,4,7}；#113660 {6}{5}+{7}{1,2,3,4,5,7}；#113661 {7}{6}。",
+    "TImpactHappening.Happenings 的 RTTI 类型链：L6127–6136 `TTypedPropertyTraitsDico<TImpactProjectile, emap<TImpactSurface, refptr<const TAbstractHappening>>>`，L6200 同型 TPropertyFastAndDumbReadWriteField；说明两维键是 TImpactProjectile / TImpactSurface 枚举（仅类型名可见，成员名/数值没找到）。行内容与弹种的对应只能弱推测。",
+    "parTerrain 4 个 select 的槽位：113634→[113666,113666,113667]（113708 Fx_BulletOnAirUnit / 113709 New_Water_Impact_Binder）；113636→[113669,113669,113670]（113710 WorldImpact_CanonAP_MissUnit_MissCollider_NearGround / 113711 Fx_APShellOnAirUnit）；113641→[113675,113675,113676]（113712 WorldImpact_CanonHE_FarGround / 113713 WorldImpact_HE_Artillery_NearGround_MissCollider）；113643→[113678,113678,113670]（113714 WorldImpact_ClusterBomb_OnGround / 113711 Fx_APShellOnAirUnit）。7 个 seq 与 7 个 TActionCall 1:1，每个 TAC 的 LocalVariables 与 NamedParams 都是同样 5 个 PV #113703–#113707。",
+    "parPower 5 槽实例：#113654=[113684,113685,113686,113687,113688]（0 SoundDescList #113716 = Ground CanonAP_1_01/02；1 SD #113718 = Ground CanonAP_3_01；2 SD #113720 = Ground CanonAP_3_02；3 SDL #113722 = Ground CanonAP_4_01/02；4 SDL #113724 = Ground CanonAP_5_01/02）；#113655=[113689,113689,113690,113690,113691]（Vehicule CanonAP_1/1/3/3/5）；#113657=[113697,113697,113698,113699,113699]（Water / Water_2 / Water_3）；#113652=5×#77638（空 TSoundHappening）；#113653=5×#113683（SDL #113715 四条 Ground Bullet）。",
+    "槽共享：#113687（4 条槽边）/ #113688（3）同时服务 #113654 与 #113658；#113695（4）/ #113696（3）同时服务 #113656 与 #113661；#113670 同时服务 #113636 与 #113643。#77638 总入边 42 = 本类 5（#113652）+ TDepictionTemplate.Actions 16 + TCompositeHappening.SubHappenings 21。其余 29 个直接目标入边全部只来自本类 select。",
+    "下游闭包：全部 16 个 select BFS = 169 个对象（含自己）/10 类：TSoundDescriptor 60、TSoundHappening 23、TSoundStream 22、TSoundDescriptorList 19、TSoundSettings 7、TSequencingActionHappening 7、TActionCall 7、TPinnableValue 5、TConstantInteger 2（#184=5、#160 空）、TIntrinsicCall_NParam 1（#106161）。parPower 子集 143 对象；parTerrain 子集 26 对象（含 4 个 select）。#113623 闭包 55、#113629 闭包 134、#113622 闭包 190、#113619 闭包 201——与 TCompositeHappening/TSoundHappening 深档数字一致。",
+    "PV 细节：#113703 _ShortDatabaseName parPower、ExpectedType float、InitialValue #184 TConstantInteger=5；#113704 parPosition（无 InitialValue）；#113705 parDirection（无 InitialValue）；#113706 parRadius（ExpectedType float3，InitialValue #106161 TIntrinsicCall_NParam，Intrinsic=TRAN[182] FX_Binder_Deplacement_Roues，Params=[#160,#160,#160]）；#113707 parTerrain（ExpectedType float，无 InitialValue）。#113703–#113707 各被 21 个 TActionCall 的 LocalVariables + NamedParams 引用 42 次。",
+    "T-34 对照：Unit_T34_85M #19914 单位闭包 295 个对象，TSelectHappening 0 个；本类全部位于 #113623/#113629 → #113622 → #113619 下。16 个 select 全部 top=True、无名字，不参与 TDepictionTemplate.Actions。",
+    "RTTI：re_rtti.txt L15565 `.?AVTSelectHappening@Eugen@@`（只有描述符名，没有 TSelectHappeningInstance）；L15568 TSoundHappening→L15569 TSoundHappeningInstance→L15570–15574 对象池；L15534–15537 TCompositeHappening+Instance+池；L6146/L6173 TSequencingActionHappening+Instance；L6171–6175 TFiringHappening+Instance+池；L6157–6162 TContinuousSoundImpactHappening+Instance+池；L6158 TImpactHappening（同样无 Instance 符号）；L6145 TAbstractHappening。",
+    "旧档/邻类交叉核对：docs/modules/deep/TSoundHappening.json（L277、L313）说 'TSelectHappening.SubHappenings 60 条 / 12 个 select / 23 个 TSoundHappening / Criteria 全 parPower'——只对 TSoundHappening 的边成立；TSequencingActionHappening 深档 L31 已记另 4 个 parTerrain select / 12 条 / 7 个目标。TCompositeHappening 深档 L27/L68 的 '14 个 TSelectHappening 只在 TImpactHappening 矩阵里'、'#113623 可达 55 / #113629 可达 134' 复算一致；TActionCall 深档 L42/L76/L257 的 '21 个主菜单/展示场景调用' 与 #113623 下 21 个 TActionCall 的 Action 清单逐项一致。",
+    "备份交叉核对：archive/builds/pre-restore/everything_live.ndfbin（126,019 对象 / 375 类）同样有 16 个 TSelectHappening，id、Criteria、SubHappenings 子项逐项相同。",
+    "外部检索：web_search 关键词 TSelectHappening / SelectHappening / 'SubHappenings parPower' / 'parTerrain' Wargame 等无相关结果；archive/research 全 grep 无 TSelectHappening；WGRD-Mod-Toolkit 与 rd_mod 文档均无本类。",
+    "参数名旁证（不是本类直接文档）：rd_mod 反编译 WSD XJU9_ZTZ_99A_CHI.unit.wsd L393–420 的 TActionCall.NamedParams 里，parPower 指 TConstantFloat 3.0、parTerrain 指 @object_70 TPinnableValue（int 1，源码生成器写 parTerrain: int）；WGRD-Mod-Toolkit effects.md L57 写 `parPower` = Effect-specific visual power。"
+  ],
+  "sources": [
+    "docs/modules/DEEP_PLAN.md §2（深度档案字段标准）、§3（子 Agent 只读范围与实验规格要求）",
+    "data/reports/schema_reference.json 的 TSelectHappening 条目（objects=16；Criteria/SubHappenings 均 used/total=16/16、fill=1.0）与 TImpactHappening 条目（objects=2，Happenings fill=1.0）",
+    "data/ndf/everything.ndfbin（SHA-256 6b829a65c485346a03117f9074b1772198acc3fc28195abe923513b8799dc2c8；126,019 对象 / 375 类）— 2026-12-21 用 core/ndf.py、core/ndf_explore.py 和 %TEMP% 只读脚本重算属性、入边、矩阵、槽位、共享、闭包；archive/builds/pre-restore/everything_live.ndfbin 交叉核对",
+    "docs/UNIT_SCHEMA.md L382（`TSelectHappening` 16 / 2 属性 / Criteria, SubHappenings）",
+    "docs/modules/03-visual.md L172–193、L259–270（旧浅层 TCompositeHappening / TSoundHappening 节里的调用关系；只写 60/12，未单列本类）",
+    "data/modules/deep/TSoundHappening.json（L277/L313）与 docs/modules/deep/TSoundHappening.md（L37/L63/L176）：60 条→12 select→23 TSoundHappening，Criteria 全 parPower；另 4 个 parTerrain select 只引 TSequencingActionHappening",
+    "data/modules/deep/TSequencingActionHappening.json（L31：12 条 / 4 个 select / 7 个目标）、data/modules/deep/TCompositeHappening.json（L27、L68：14 个 select、#113623 55 对象、#113629 134 对象）、data/modules/deep/TActionCall.json（L42/L76/L257：21 个 MimeticWorld 场景调用）",
+    "docs/UNIT_AUTHORING_GUIDE.md §3.7（L355–392：T-34 开火 Actions / EffectTag；本类不参与）",
+    "docs/NDF_DATA_GRAMMAR.md §1.2–1.4 / §3（NDF 值类型、ObjectReference、happening 链）；docs/SCRIPTING.md §2（ndfscripting 动作图语境；本轮未统计地图文件）",
+    "archive/research/WGRD-Mod-Toolkit-src/Mod-SDK-Public/src/content/docs/parameters/effects.md L53–61（`parPower` = Effect-specific visual power）",
+    "archive/research/WGRD-Mod-Toolkit-src/Mod-SDK-Public/src/content/docs/tutorials/weapons/weapon-editor.md L8、L28–59（Happening Composite = 开火时触发的 sounds + visual effects；Firing sound / Firing effect 卡片；未提 TSelectHappening）",
+    "archive/research/rd_mod-src/development/mod/model_sources/ztz99a_chi/source/units/XJU9_ZTZ_99A_CHI.unit.wsd L370–420 等（TActionCall.NamedParams 里的 parPower / parTerrain；parTerrain: int=1）",
+    "archive/shelved/reverse_engineering/re_rtti.txt L6127–6136、L6145–6162、L6171–6175、L6200、L15534–15537、L15563–15575（TAbstractHappening、TImpactProjectile/TImpactSurface map、TSelectHappening、各 *Instance 与对象池）",
+    "archive/shelved/bigmek_data/schema/component_audit.json L44247–44303（TSelectHappening 16、sample_ids、Criteria samples parTerrain/parPower）",
+    "已查无果：archive/research 全 grep 无 TSelectHappening；rd_mod docs/*.md 无 Happening；web_search 'TSelectHappening' / 'SelectHappening' / 'SubHappenings parPower' / 'parTerrain' Wargame 无相关命中（外部返回无关内容）"
+  ],
+  "tests": [
+    {
+      "id": "SEL-T1",
+      "status": "not_run",
+      "what": "把 TSelectHappening 挂进 T-34 开火链，检验“是否只限 TImpactHappening”+ parPower=2.0 的索引公式：克隆 Unit_T34_85M 的外观链与 [weapon_effet_tag1,tir,1] 的 #59858；克隆 #113654→sel2，把 sel2.SubHappenings 设为 5 个可分辨的 TSoundHappening（建议依次 #113683 bullet、#113685 ground AP3_01、#113686 AP3_02、#113691 vehicle AP5、#113697 water），再把克隆 composite 的 SubHappenings[1] 从 #81412 换成 sel2，挂回克隆模板/单位的该键；留原版对照。用 T-34 主炮开一炮（#102835 的 parPower=2.0）。",
+      "result": "未执行（不启动游戏）。四态记录：① 听到 5 个声之一：本类可在 TCompositeHappening 子项位置解析。若为 idx1 → 支持 idx=value−1；idx2 → 支持 idx=int(value)（2.0→2）；idx0 或 idx4 → 其它取整/夹取规则。② 完全无声或加载报错 → 不能作为 composite 子项，或 Criteria 只在 TImpactHappening 的求值上下文里有值。③ 仍是原声 #81412 → 接线未生效/引擎忽略。该试验同时检查 Criteria 是否按名读取 T-34 上下文里的 parPower。"
+    },
+    {
+      "id": "SEL-T2",
+      "status": "not_run",
+      "what": "Criteria 名不匹配/大小写：在 SEL-T1 的整链克隆上做三组（逐组改，每次只改一个）：A sel2.Criteria 从 'parPower' 改 'parTerrain'（列表仍 5 个可分辨 sound）；B 改 'parPowerX'（不存在）；C 改 'ParPower'（大小写）。其余同 SEL-T1，用原版与 A/B/C 分别开主炮。",
+      "result": "未执行。T-34 的 #94119 里 parPower（#103460=2.0）与 parTerrain（#102825=int 1）都存在，所以 A 可顺便读出 parTerrain=1 落到哪个下标（0 或 1）；B 若无声 → 按名查找且无回退；C 区分是否大小写敏感。若 A/B/C 与对照全相同 → Criteria 未参与选择（或按位置取第 0 项），本类语义需重判。"
+    },
+    {
+      "id": "SEL-T3",
+      "status": "not_run",
+      "what": "越界 / 短表 / 空表：在 SEL-T1 的克隆链上，分别令 sel2.Criteria='parPower'，SubHappenings 为 (a) 1 项 [#113683]、(b) 2 项 [#113683,#113685]、(c) 空表 []；(d) 正常 5 项对照。用 T-34 主炮 parPower=2.0 开炮。",
+      "result": "未执行。若 idx=value−1，则 1 项越界；若 idx=value 截断，则 1 项与 2 项都越界（2.0→2）。观察：仍响（取最后/第一项）→ 有 clamp/wrap；无声 → 越界 no-op；加载报错/崩溃 → 无越界保护。空表与缺字段的失败形态一并记（原版 16/16 非空、2–5 项、0 个 null）。"
+    },
+    {
+      "id": "SEL-T4",
+      "status": "not_run",
+      "what": "原生命中上下文里的 parPower 分档 + 单格隔离（不依赖 T-34 挂接）：clone TMimeticWorldDescriptor #113619 的整条 impact 链（至少 clone 需要动的 #113622→#113623/#113629→select→target 及其上游指针），把 #113629 的 {1}{0} 格子（原→#113654）改指 clone sel4；sel4 保持 Criteria='parPower'/5 槽，只把 idx0 的 TSoundHappening 换成可辨识的另一条（如 clone #113683 的 bullet 声），其它槽、原版对照不动。用能走到 {1}{0} 的弹种打地面，并换多个口径/弹种（低到高）比较。",
+      "result": "未执行。预期只有原本会选 idx0 的“最低 parPower”弹种声变，其它档不变；并据此读出原生上下文里 parPower 的取值与槽位关系。若该格所有事件都变/都不变 → clone 接线或索引解释有误；若全无变化 → 该矩阵格在实战中不被触发，需要回查触发场景（主菜单/展示 vs 实战）。"
+    },
+    {
+      "id": "SEL-T5",
+      "status": "not_run",
+      "what": "parTerrain 三槽语义 + 孤儿复用：clone #113619 下整条 impact 树。A 组：把 #113623 的 {1}{1} 格（原→#113634）改指 clone selT（保留 Criteria='parTerrain'，3 槽），只把 selT.SubHappenings[2] 的 #113667 换成一个可辨识的不同画面（如克隆 #113669→#113710 WorldImpact_CanonAP…），其余槽不变；原版对照。B 组：把 #113629 的 {1}{0} 格（原→#113654，parPower）改指孤儿 #113816（Criteria parPower，5×#113817 SFX_Impact_Ground_Smoke.wav）。分别用命中触发。",
+      "result": "未执行。A：若仅当运行期 parTerrain 的值取第 3 分支时出现替换画面，则支持三槽是按值索引且 idx2 是第三个分支；若都不变/都变 → 索引或条件不成立；并记下哪种命中/地形值会走 idx2。B：若选到孤儿能响 Ground Smoke，说明 #113816 本身是可用的孤儿，只是没接线；若无声/报错 → 孤儿不完整或 parPower 上下文不放行。"
+    }
+  ],
+  "open_questions": [
+    "运行期语义（最大未知）：Criteria 到底是按名从哪一层求值上下文取值的？是 impact 事件自带的参数、TActionCall 的 NamedParams 作用域，还是全局/场景变量？本档只证明名字与 21 个兄弟 TActionCall 的 NamedParams 键（及 5 个 PV）完全相同，未证明引擎如何查表、何时求值。",
+    "下标规则：值→SubHappenings 下标的转换是 int(value)−1、int(value)、floor、四舍五入还是别的？越界/负值/空表/短表怎么处理（clamp 到末项还是 no-op 或报错）？parPower 的 float（1.0–5.0）对 5 槽的对应只是推断（SEL-T3）；parTerrain 的取值域是 0..2 还是其它，也未知。",
+    "parTerrain 的三个分支中 0 与 1 的 TActionCall 完全相同（如 #113634 的 0/1 都是 Fx_BulletOnAirUnit），2 才不同；0/1 是两个不同地形都落到同一动作，还是 1 是 fallback/越界槽？没有注释或枚举名可证。",
+    "TImpactHappening.Happenings 的两维键（TImpactProjectile / TImpactSurface）的枚举成员名、数值语义没找到；本档只能从内容弱推测（row1 bullet、row2/3 CanonAP、row5 HE、row6 ClusterBomb、row7 CanonAP），row0/4/10 的行含 Typeface3D/Zoom/Scene_3D_Principale/LayerArray_Labels 等界面/镜头动作，像展示场景特殊键。它们的准确含义未知。",
+    "触发场景：TMimeticWorldDescriptor #113619 是 top-level 单例，0 条对象入边；它的 impact 子树 21 个 TActionCall 里同时混有 13 个 Typeface3D/Zoom/Scene/LayerArray/MaterialText 等界面/镜头/材质动作与 8 个 Fx_/WorldImpact_ 命中动作（TActionCall 深档把这一组 21 个整体称为主菜单/展示调用），而 TFiringHappening.WorldImpact 的 'Bushmaster'/'Mitrailleuse' 又用了同一 map 的另外两键。'impact'/'impactWithoutSound' 到底在实战命中、主菜单/展示，还是两者都用？未实测。",
+    "2 个 0 入边孤儿 #113816（Ground smoke 声）/#113821（Water smoke 声）是什么：为烟雾/榴弹命中预留却没接线，还是旧版本遗留？能否直接把某个格指到它们（SEL-T5）？为什么它们与已接线的 #113817/#113822 结构完整却无人引用？",
+    "是否只允许嵌在 TImpactHappening 下：全库 0 个 TDepictionTemplate/TCompositeHappening/TFiringHappening/TBombHappening 直接引用本类；引擎的抽象 happening 槽位是否接受 TSelectHappening（及其 Criteria 在任何地方都有效）没有样本、未测（SEL-T1）。",
+    "共享实例的运行期状态：同一个 select 对象被 30 个格（#113652）或 23 个格（#113654）引用，触发时是否有每实例状态/计时/随机数？是否无状态、每次触发重新解析？RTTI 没有 TSelectHappeningInstance（TImpactHappening 也没有）是线索但非证明。",
+    "parPower 同名是否同义：#113703 的 ExpectedType 是 float（初值却是 TConstantInteger #184=5），而 230 个 TActionCall 里 parPower 多为武器开火的视觉强度常量（1.0–5.0）。这两者是否同一个量？若在 T-34 开火上下文挂本类，能读到的是武器 parPower 还是缺省/0？未测（SEL-T1/T2）。",
+    "失败形态：未知/大小写不同的 Criteria、缺字段、空表、悬空 id、把 TSoundHappening 放进 parTerrain 列表（或反过来）会报错、静默、还是取默认？原版没有负样本；测试前不要进正式单位/全局树。",
+    "TSelectHappening 的 16 个只来自 data/ndf/everything.ndfbin；docs/SCRIPTING.md 记录的地图 scenario ndfscripting.ndfbin 也有同名类，但本轮未重算；其它 NDF/更新补丁是否另有本类实例未知。",
+    "RTTI 只给 TSelectHappening 描述符名没有 Instance；TImpactHappening 也无 Instance、TBombHappening 也无（已查）。这是否说明它们与 Composite/Sound/Firing/Sequencing 的实例化机制不同？无法从 RTTI 看出实现。",
+    "父 TImpactHappening 的空槽 4294967295 是显式 null 占位；若把这些对象 id 删掉或改成别的值，加载器/编辑器行为未知（编辑/回写 MapList 时要原样保留）。"
+  ],
+  "dossier_author": "deep-selecthappening",
+  "updated": "2026-12-21"
+}

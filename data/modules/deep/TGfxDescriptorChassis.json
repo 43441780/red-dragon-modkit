@@ -1,0 +1,819 @@
+{
+  "class": "TGfxDescriptorChassis",
+  "title_zh": "图形描述符·车体悬挂（弹簧/阻尼 / 地形-加速-转向耦合 / 噪声网格 / 三路姿态算子）",
+  "status": "needs_user",
+  "confidence": "确定",
+  "confidence_note": "结构、计数、引用、共享、模板→单位链、取值分布、EXE 字段注册与偏移 = 本轮全量只读重算/静态反汇编，确定。字段的运行时语义、量纲与公式 = 由法文字面 + 字段分组 + EXE 注册/基类 + 数据分布推断，未在游戏内实测（全部 tests 为 not_run）；凡标“推测/可能/未验”的均见 open_questions。",
+  "summary": "TGfxDescriptorChassis 是地面载具的“程序化车体悬挂/姿态”参数表（4 个匿名预设），不是网格、也不是逐轮/履带定义：它给出弹簧/阻尼、地形-加速-转向耦合系数、噪声网格和三路姿态算子；经 TCosmeticChassisPortingDesc（OperatorId='Chassis'）挂进 1,260 个 TDepictionTemplate.Operators，覆盖 1,260/2,204 个 TUniteAuSolDescriptor（有主外观模块的 1,832 个里 68.8%），并且原版只在 high LOD 生效。",
+  "what_it_does": "它描述“车体骨骼怎么随行驶状态弹动”。链：TApparenceModelModuleDescriptor.Depiction → TTimelyReceiverFactoryCarrier.DepictionTemplate → TDepictionTemplate.Operators[i] → TCosmeticChassisPortingDesc（OperatorId='Chassis'）→ ChassisDescriptor → TGfxDescriptorChassis。本类自身没有任何网格、模型、轮/履带或模板引用，只有 3 条 ObjectReference 出边到 TGfxDescriptorChassis_Operator（Operator_Translate_Vertical、Operator_Rotate_Pente、Operator_Rotate_Roulis）。从字段与法文命名（pente=纵倾、roulis=侧倾、bruit=噪声、ressort=弹簧、debattement=行程）可高度确信：SousMobileName 指定被驱动的车体骨（4/4 = 'Chassis'）；SpringX/Y/Z、DamperX/Y/Z、SpringDamperMultiplier、SpringDamperMaxX/Y/Z、Force 组成三轴弹簧-阻尼；Coef_Sur_Pente_Relation_Acceleration（加速度→纵倾）、Coef_Sur_Pente_Relation_Terrain（地形→纵倾）、Coef_Sur_Roulis_Relation_Rotation（转向→侧倾）、Coef_Sur_Roulis_Relation_Terrain（地形→侧倾）把行驶状态耦合到姿态；Coef_Bruit_Sur_Ressort/Pente/Roulis 与 NoiseGridSize/NoiseGridHeight 生成叠加噪声；三个算子对象给出每路输出的 Debattement_Min/Max（行程）、Attraction（回中趋势）与 Amortissement（阻尼）。NewMethod 4/4=True（新方法开关，语义未验）。这是一组纯外观（GFx）姿态参数：它不是逐轮悬挂（T-34 逐轮父子/权重由骨架决定），也不定义履带/车轮的转动。",
+  "how_to_use": "定位：Unit_*（TUniteAuSolDescriptor）→ Modules 中的 ApparenceModel（TApparenceModelModuleDescriptor）→ Depiction（TTimelyReceiverFactoryCarrier）→ DepictionTemplate → Operators 列表里找 TCosmeticChassisPortingDesc（OperatorId='Chassis'）→ ChassisDescriptor → TGfxDescriptorChassis → 3 个 TGfxDescriptorChassis_Operator。只改一辆车：模板/载体/外观模块在本类覆盖的 1260 个单位上是 1:1（每个模板只被 1 个 carrier 引用，可原地改 Operators[i]），但共享从 TCosmeticChassisPortingDesc 开始：#58995/#59041/#59060/#59083 分别被 303/222/235/500 个模板共用，4 个 chassis 又共用算子 #94114，#94115 被 3 个 chassis 同时用于纵倾与侧倾。因此典型做法是：clone 该组的 TCosmeticChassisPortingDesc → 让模板 Operators[i] 指 clone → clone chassis descriptor（如 T-34 的 #81244）→ 让 clone cport 的 ChassisDescriptor 指它 → 要改哪个 operator 就 clone 它（#94114 必 clone；#94185/#94186 只有 #81244 用，但仍服务 500 单位）。改数值：先动 SpringDamperMultiplier / SpringX/Y/Z 等单个字段，±10–20% 步进，进高 LOD 观察；勿把 Debattement_Min 改成大于 Max。OperatorId 保持 'Chassis'，否则 DisabledOperators 里同名的按 LOD 关闭会失配（推测：按字符串匹配）。若要让 mid/low LOD 也有悬挂，要从对应 TDepictionDescriptor.DisabledOperators 删除 'Chassis'（实验项 GFC-T8）。若换模型：新骨架必须有 SousMobileName 指的同名骨骼（T-34 文档里根骨写作小写 chassis，大小写敏感性未测），并同步 TApparenceModelModuleDescriptor.GameplayBBoxBoneName='Chassis'。不要往本类加新属性：NDF 严格 schema 只认声明的 25 个名字；EXE 另有 Debattement_Center/Offset 但不是 NDF 属性。",
+  "key_fields": [
+    {
+      "name": "SousMobileName",
+      "type": "TableString",
+      "meaning": "受这组车体程序化动画驱动的子节点/骨骼名；4/4 都是 'Chassis'，与 TApparenceModelModuleDescriptor.GameplayBBoxBoneName 的默认 'Chassis' 同名。EXE 侧它是基类 TGfxDescriptorBoneOperatorBase 的字段（偏移 0x0c），由 TGfxDescriptorChassis 继承。",
+      "typical": "4/4 = 'Chassis'（字符串表索引 10429；schema_reference 的 samples 里显示的 10429 是索引，不是字面值）。",
+      "edit_tip": "必须与模型骨架的真实节点名一致。T-34 的 rig 文档里根骨写作小写 'chassis'，而 NDF 写 'Chassis'，大小写敏感性未测；先照抄，别改大小写。改成不存在的骨名，预期整个悬挂不生效。改前 clone。"
+    },
+    {
+      "name": "Coef_Sur_Pente_Relation_Acceleration",
+      "type": "Float32",
+      "meaning": "纵倾(pente) ← 加速度 的耦合系数：起步/刹车/转向加速时车体前后俯仰的强度（法文直译“坡度-关系-加速度”）。",
+      "typical": "#81179=30.0 / #81215=20.0 / #81229=20.0 / #81244=15.0（3 个不同值）",
+      "edit_tip": "改大 → 加减速时点头/抬头更夸张（推测）。无已知单位；先 ±10–20% 试。与 Relation_Terrain 分开改，否则无法归因。"
+    },
+    {
+      "name": "Coef_Sur_Pente_Relation_Terrain",
+      "type": "Float32",
+      "meaning": "纵倾(pente) ← 地形 的耦合系数：车体随地面坡度/颠簸产生俯仰的强度（推测）。",
+      "typical": "#81179=50.0 / #81215=25.0 / #81229=25.0 / #81244=20.0（3 个不同值）",
+      "edit_tip": "想减少地形造成的俯仰摇晃就调小它；#81179 最高 50、#81244 最低 20 只是数据分布（与分组相关），不是已验证规则。与 Acceleration 项成对观察。"
+    },
+    {
+      "name": "Coef_Sur_Roulis_Relation_Rotation",
+      "type": "Float32",
+      "meaning": "侧倾(roulis) ← 转向/旋转 的耦合系数：转向时车体左右倾斜的强度（推测）。",
+      "typical": "#81179=40.0 / #81215=40.0 / #81229=40.0 / #81244=30.0（2 个不同值）",
+      "edit_tip": "调大→转弯时车体歪得更明显（推测）。本组 3 个变体共用 40，只有 #81244 是 30；可把 #81244 改成 40 做对照。"
+    },
+    {
+      "name": "Coef_Sur_Roulis_Relation_Terrain",
+      "type": "Float32",
+      "meaning": "侧倾(roulis) ← 地形 的耦合系数：车体随地面横坡/颠簸左右倾斜的强度（推测）。",
+      "typical": "#81179=50.0 / #81215=25.0 / #81229=25.0 / #81244=20.0（3 个不同值）",
+      "edit_tip": "与 Coef_Sur_Pente_Relation_Terrain 完全同分布（50/25/25/20）；两者很可能成对设计，不要只改一个还以为“地形耦合”整体改了。"
+    },
+    {
+      "name": "Coef_Bruit_Sur_Ressort",
+      "type": "Float32",
+      "meaning": "“弹簧上的噪声”系数：叠到弹簧/垂向运动上的随机扰动强度（推测）。",
+      "typical": "#81179=60.0 / #81215=50.0 / #81229=50.0 / #81244=25.0（3 个不同值）",
+      "edit_tip": "想消除怠速抖动可先试把它与另两个 Coef_Bruit_* 一起归零（并观察 NoiseGridHeight）；注意它们不等于 NoiseGridSize/Height（推测前者按通道加权，后者是网格本身）。"
+    },
+    {
+      "name": "Coef_Bruit_Sur_Pente",
+      "type": "Float32",
+      "meaning": "“纵倾噪声”系数：叠加到俯仰的随机扰动强度（推测）。",
+      "typical": "#81179=40.0 / #81215=40.0 / #81229=40.0 / #81244=20.0（2 个不同值）",
+      "edit_tip": "与 Coef_Bruit_Sur_Roulis 同分布（40/40/40/20），疑似成对；若只归零一个，仍会从另一个通道看到抖动。"
+    },
+    {
+      "name": "Coef_Bruit_Sur_Roulis",
+      "type": "Float32",
+      "meaning": "“侧倾噪声”系数：叠加到侧倾的随机扰动强度（推测）。",
+      "typical": "#81179=40.0 / #81215=40.0 / #81229=40.0 / #81244=20.0（2 个不同值）",
+      "edit_tip": "与 Coef_Bruit_Sur_Pente 成对；要比较噪声效果就一起改。"
+    },
+    {
+      "name": "Operator_Translate_Vertical",
+      "type": "ObjectReference",
+      "meaning": "垂向位移算子（TGfxDescriptorChassis_Operator）：定义上下起伏的行程范围与回中/阻尼。4/4 全部指向同一个 #94114。",
+      "typical": "4/4 → #94114（Debattement_Min −10.0、Debattement_Max +10.0、Attraction 10.0、Amortissement 5.0）",
+      "edit_tip": "共享对象：#94114 被 4 个 chassis 全部引用（覆盖全部 1,260 单位），不要原地改。单改一辆：clone #94114→改 clone，再 clone 该组的 chassis 并把 Operator_Translate_Vertical 指向 clone；cport 也须指 clone chassis。"
+    },
+    {
+      "name": "Operator_Rotate_Pente",
+      "type": "ObjectReference",
+      "meaning": "纵倾（俯仰）旋转算子：定义俯仰摆动的行程范围与回中/阻尼。",
+      "typical": "#81179/#81215/#81229 → #94115（三组共用）；#81244 → #94185（仅本组，Amortissement 6.0）。两组都是 Debattement −5..+5、Attraction 10。",
+      "edit_tip": "改纵倾前先 clone operator；#94115 同时还是 3 个变体的 Operator_Rotate_Roulis（总入边 6），改它会同时改变纵倾与侧倾（#81179/#81215/#81229 的 760 个模板/单位）。"
+    },
+    {
+      "name": "Operator_Rotate_Roulis",
+      "type": "ObjectReference",
+      "meaning": "侧倾（左右）旋转算子：定义侧倾摆动的行程范围与回中/阻尼。",
+      "typical": "#81179/#81215/#81229 → #94115（与纵倾共用）；#81244 → #94186（仅本组，Amortissement 8.0）。行程均为 −5..+5。",
+      "edit_tip": "#81244 的横倾/纵倾用两个独立 operator（#94185=6、#94186=8），说明 T-34 类可以分别设定俯仰与侧倾的阻尼；clone 后分别改。"
+    },
+    {
+      "name": "NewMethod",
+      "type": "Bool",
+      "meaning": "布尔开关，4/4=True。按名字推测是启用“新”的弹簧/噪声计算或新行为分支的开关；全库没有 False 样本，无法比较。",
+      "typical": "4/4 = True（无 False）",
+      "edit_tip": "保持 True。没有 False 样本作参照，改 False 可能完全无影响、也可能改变整套逻辑；只应作为实验项（GFC-T6）。"
+    },
+    {
+      "name": "SpringX",
+      "type": "Float32",
+      "meaning": "三轴弹簧模型的 X 向刚度/弹性系数（引擎内部单位，不是模型几何）。",
+      "typical": "#81179=127.0 / #81215=137.5 / #81229=125.0 / #81244=127.0（3 个不同值）",
+      "edit_tip": "与 DamperX 成对调；X 轴对应车体哪一运动（横/纵/垂）未实测。先 clone；±10–20% 试，并在高 LOD 录屏对照。"
+    },
+    {
+      "name": "SpringY",
+      "type": "Float32",
+      "meaning": "三轴弹簧模型的 Y 向刚度/弹性系数。",
+      "typical": "#81179=33.4 / #81215=122.9 / #81229=108.4 / #81244=33.4（3 个不同值）",
+      "edit_tip": "#81215/#81229 的 Y 值比 #81179/#81244 大 3–3.7 倍；想复刻 #81215 的手感不能只改这一项（DamperY、Force、各系数都不同）。"
+    },
+    {
+      "name": "SpringZ",
+      "type": "Float32",
+      "meaning": "三轴弹簧模型的 Z 向刚度/弹性系数；4/4 恒 63.0。很可能是垂向主弹簧（未验）。",
+      "typical": "4/4 = 63.0",
+      "edit_tip": "四个预设的恒量，单独改它可能主要影响上下起伏；没有原生第二个值可对照，先记录基线。"
+    },
+    {
+      "name": "DamperX",
+      "type": "Float32",
+      "meaning": "X 向阻尼系数（抑制该轴弹簧振荡、决定回稳速度）。",
+      "typical": "#81179=8.7 / #81215=6.7 / #81229=6.2 / #81244=8.7（3 个不同值）",
+      "edit_tip": "调大→回稳更快但可能变僵；调小→抖更久（推测）。与 SpringX 配套；先只改一个。"
+    },
+    {
+      "name": "DamperY",
+      "type": "Float32",
+      "meaning": "Y 向阻尼系数。",
+      "typical": "#81179=6.2 / #81215=6.2 / #81229=6.7 / #81244=10.15（3 个不同值）",
+      "edit_tip": "#81244=10.15 是四组最大值（其 SpringY 只有 33.4，属于“软弹簧+强阻尼”）；改它会影响 T-34 类（500 单位）。"
+    },
+    {
+      "name": "DamperZ",
+      "type": "Float32",
+      "meaning": "Z 向阻尼系数；4/4 恒 10.0。",
+      "typical": "4/4 = 10.0",
+      "edit_tip": "四组的恒量；如想整体改变回弹持续时间，可把它与 SpringZ 一起试；不要一次改太多。"
+    },
+    {
+      "name": "SpringDamperMultiplier",
+      "type": "Float32",
+      "meaning": "弹簧-阻尼总倍率（推测：同时缩放弹簧/阻尼的强度或输出）。",
+      "typical": "#81179=3.16 / #81215=1.86 / #81229=2.56 / #81244=3.16（3 个不同值）",
+      "edit_tip": "最省事的“整体软硬”旋钮候选：先 ×1.5 / ×0.5 看有无全局手感变化；若无效再分别动 Spring*/Damper*。改后须 clone。"
+    },
+    {
+      "name": "NoiseGridSize",
+      "type": "Float32",
+      "meaning": "程序化噪声网格的尺寸/格距（空间频率尺度，推测）。",
+      "typical": "#81179=16.1 / #81215=12.1 / #81229=11.1 / #81244=16.1（3 个不同值）",
+      "edit_tip": "与 NoiseGridHeight 成对；改大/改小对应噪声变稀疏/密集尚未验证方向。不要与 Coef_Bruit_* 混为一谈（后者如通道加权）。"
+    },
+    {
+      "name": "NoiseGridHeight",
+      "type": "Float32",
+      "meaning": "噪声网格的高度/幅度（推测）。",
+      "typical": "#81179=1.2 / #81215=0.8 / #81229=1.2 / #81244=1.2（2 个不同值）",
+      "edit_tip": "先试 1.2→0（或 0.8→0）看怠速/慢驶抖动是否消失；若没有，还要查 Coef_Bruit_* 与 Force。"
+    },
+    {
+      "name": "SpringDamperMaxX",
+      "type": "Float32",
+      "meaning": "X 向弹簧-阻尼的最大行程/位移限幅（按名推测）。",
+      "typical": "#81179=0.3 / #81215=0.2 / #81229=0.2 / #81244=0.2（2 个不同值）",
+      "edit_tip": "值域很小（0.1–0.3）；可能是归一化位移限幅而非米。改大可能允许更夸张的摆动，也可能只是钳制不同通道。"
+    },
+    {
+      "name": "SpringDamperMaxY",
+      "type": "Float32",
+      "meaning": "Y 向弹簧-阻尼的最大行程/位移限幅（按名推测）。",
+      "typical": "#81179=0.3 / #81215=0.1 / #81229=0.1 / #81244=0.1（2 个不同值）",
+      "edit_tip": "三组为 0.1、仅 #81179 为 0.3；与同组的 SpringY/DamperY 差异叠加，可能是 #81179 摇摆更松的原因之一（未验）。"
+    },
+    {
+      "name": "SpringDamperMaxZ",
+      "type": "Float32",
+      "meaning": "Z 向弹簧-阻尼的最大行程/位移限幅（按名推测）。",
+      "typical": "4/4 = 0.3",
+      "edit_tip": "四组恒量。如把 SpringZ/Force 改大，可同时观察这个限幅是否在钳制；不要把它当模型长度。"
+    },
+    {
+      "name": "Force",
+      "type": "Float32",
+      "meaning": "“力”——推测是弹簧/噪声系统的最大作用力或总体增益；法文无更多修饰。",
+      "typical": "#81179=0.4 / #81215=5.0 / #81229=5.0 / #81244=5.0（2 个不同值，相差 12.5 倍）",
+      "edit_tip": "四组中最大的单字段差异：要解释/改造 #81179 那种更“轻飘”的手感，Force 是首要候选。改大可能过冲；先克隆对照 #81179 vs #81215。"
+    }
+  ],
+  "instance_stats": {
+    "objects": 4,
+    "ids": [
+      81179,
+      81215,
+      81229,
+      81244
+    ],
+    "all_top": true,
+    "all_anonymous": true,
+    "declared_props": 25,
+    "used_props": 25,
+    "fill": "25/25 on each of 4; 0 missing, 0 unset; all 4 instances have exactly the same 25-prop set",
+    "type_counts": {
+      "Float32": 20,
+      "Bool": 1,
+      "TableString": 1,
+      "ObjectReference": 3
+    },
+    "outgoing_object_references": 12,
+    "incoming_object_references": 4,
+    "incoming_sources": {
+      "TCosmeticChassisPortingDesc.ChassisDescriptor": 4
+    },
+    "templates": 1260,
+    "units": 1260,
+    "units_total_TUniteAuSolDescriptor": 2204,
+    "units_with_apparence_module": 1832
+  },
+  "value_matrix": {
+    "_order": [
+      "#81179",
+      "#81215",
+      "#81229",
+      "#81244"
+    ],
+    "SousMobileName": [
+      "Chassis",
+      "Chassis",
+      "Chassis",
+      "Chassis"
+    ],
+    "Coef_Sur_Pente_Relation_Acceleration": [
+      30.0,
+      20.0,
+      20.0,
+      15.0
+    ],
+    "Coef_Sur_Roulis_Relation_Rotation": [
+      40.0,
+      40.0,
+      40.0,
+      30.0
+    ],
+    "Coef_Sur_Pente_Relation_Terrain": [
+      50.0,
+      25.0,
+      25.0,
+      20.0
+    ],
+    "Coef_Sur_Roulis_Relation_Terrain": [
+      50.0,
+      25.0,
+      25.0,
+      20.0
+    ],
+    "Coef_Bruit_Sur_Ressort": [
+      60.0,
+      50.0,
+      50.0,
+      25.0
+    ],
+    "Coef_Bruit_Sur_Pente": [
+      40.0,
+      40.0,
+      40.0,
+      20.0
+    ],
+    "Coef_Bruit_Sur_Roulis": [
+      40.0,
+      40.0,
+      40.0,
+      20.0
+    ],
+    "Operator_Translate_Vertical": [
+      94114,
+      94114,
+      94114,
+      94114
+    ],
+    "Operator_Rotate_Pente": [
+      94115,
+      94115,
+      94115,
+      94185
+    ],
+    "Operator_Rotate_Roulis": [
+      94115,
+      94115,
+      94115,
+      94186
+    ],
+    "NewMethod": [
+      true,
+      true,
+      true,
+      true
+    ],
+    "SpringX": [
+      127.0,
+      137.5,
+      125.0,
+      127.0
+    ],
+    "SpringY": [
+      33.4,
+      122.9,
+      108.4,
+      33.4
+    ],
+    "SpringZ": [
+      63.0,
+      63.0,
+      63.0,
+      63.0
+    ],
+    "DamperX": [
+      8.7,
+      6.7,
+      6.2,
+      8.7
+    ],
+    "DamperY": [
+      6.2,
+      6.2,
+      6.7,
+      10.15
+    ],
+    "DamperZ": [
+      10.0,
+      10.0,
+      10.0,
+      10.0
+    ],
+    "SpringDamperMultiplier": [
+      3.16,
+      1.86,
+      2.56,
+      3.16
+    ],
+    "NoiseGridSize": [
+      16.1,
+      12.1,
+      11.1,
+      16.1
+    ],
+    "NoiseGridHeight": [
+      1.2,
+      0.8,
+      1.2,
+      1.2
+    ],
+    "SpringDamperMaxX": [
+      0.3,
+      0.2,
+      0.2,
+      0.2
+    ],
+    "SpringDamperMaxY": [
+      0.3,
+      0.1,
+      0.1,
+      0.1
+    ],
+    "SpringDamperMaxZ": [
+      0.3,
+      0.3,
+      0.3,
+      0.3
+    ],
+    "Force": [
+      0.4,
+      5.0,
+      5.0,
+      5.0
+    ]
+  },
+  "instances": [
+    {
+      "id": 81179,
+      "porting_desc": 58995,
+      "templates": 303,
+      "units": 303,
+      "examples": [
+        "Unit_M998_Humvee",
+        "Unit_UAZ_469",
+        "Unit_BRDM2",
+        "Unit_M270_MLRS",
+        "Unit_9K33_OSA"
+      ],
+      "operators": {
+        "translate": 94114,
+        "pitch": 94115,
+        "roll": 94115
+      },
+      "note": "303 个模板/单位；模板中 290 个带 TCosmeticWheelsOperatorDesc、13 个带 TCosmeticCaterpillarTrackOperatorDesc。代表单位以轮式轻装甲/侦察/卡车炮/轮式防空为主。"
+    },
+    {
+      "id": 81215,
+      "porting_desc": 59041,
+      "templates": 222,
+      "units": 222,
+      "examples": [
+        "Unit_BMP1",
+        "Unit_BMP2",
+        "Unit_M113A3",
+        "Unit_M727_Hawk",
+        "Unit_M901_TOW",
+        "Unit_2K12_Kub"
+      ],
+      "operators": {
+        "translate": 94114,
+        "pitch": 94115,
+        "roll": 94115
+      },
+      "note": "222 个模板/单位；220 个带 Tracks、3 个带 Wheels（2 个同时有）、1 个两者都无（Unit_Type_62_Shangai #55579）。代表单位以履带轻装甲/IFV/履带防空为主。"
+    },
+    {
+      "id": 81229,
+      "porting_desc": 59060,
+      "templates": 235,
+      "units": 235,
+      "examples": [
+        "Unit_Marder_1",
+        "Unit_BTR60PB",
+        "Unit_BTR80",
+        "Unit_Ural_375D",
+        "Unit_M2_Bradley"
+      ],
+      "operators": {
+        "translate": 94114,
+        "pitch": 94115,
+        "roll": 94115
+      },
+      "note": "235 个模板/单位；157 个带 Wheels、80 个带 Tracks（2 个同时有）。代表单位为中型轮/履混编（BTR、Marder、卡车、Bradley）。唯一使用 TDebugDepictionSelector 的例外：Unit_HEMTT_E3 的 template #113414（只有 high 备选，Chassis 未被禁用）。"
+    },
+    {
+      "id": 81244,
+      "porting_desc": 59083,
+      "templates": 500,
+      "units": 500,
+      "examples": [
+        "Unit_T34_85M",
+        "Unit_T55A",
+        "Unit_T80U",
+        "Unit_Leopard_1_A4",
+        "Unit_Leopard_2A5",
+        "Unit_2S19_MstaS"
+      ],
+      "operators": {
+        "translate": 94114,
+        "pitch": 94185,
+        "roll": 94186
+      },
+      "note": "500 个模板/单位；463 个带 Tracks、37 个带 Wheels。代表单位为主战坦克/自行火炮/重装甲；T-34/85M 在此组。只有本组把纵倾与侧倾拆成两个独立 operator（#94185 Amortissement 6、#94186 Amortissement 8）。"
+    }
+  ],
+  "operator_class": {
+    "class": "TGfxDescriptorChassis_Operator",
+    "objects": 4,
+    "ids": [
+      94114,
+      94115,
+      94185,
+      94186
+    ],
+    "props_used": [
+      "Debattement_Min",
+      "Debattement_Max",
+      "Attraction",
+      "Amortissement"
+    ],
+    "exe_registered_but_ndf_unused": [
+      "Debattement_Center",
+      "Offset"
+    ],
+    "note": "独立类，不在 TGfxDescriptorChassis 的 25 个声明属性里；本类只通过 3 个 Operator_* 字段引用它。EXE 注册 6 个字段：Debattement_Min(+0xc)、Debattement_Center(+0x10)、Debattement_Max(+0x14)、Offset(+0x18)、Attraction(+0x1c)、Amortissement(+0x20)。NDF 只用 4 个（Debattement_Center、Offset 在 everything.ndfbin 的 1,996 个属性名里根本不存在）。基类 TBaseClass。",
+    "instances": [
+      {
+        "id": 94114,
+        "in_degree": 4,
+        "used_by": "全部 4 个 chassis 的 Operator_Translate_Vertical（含 #94115 的 3 个组 + #81244）",
+        "values": {
+          "Debattement_Min": -10.0,
+          "Debattement_Max": 10.0,
+          "Attraction": 10.0,
+          "Amortissement": 5.0
+        }
+      },
+      {
+        "id": 94115,
+        "in_degree": 6,
+        "used_by": "#81179/#81215/#81229 的 Operator_Rotate_Pente 与 Operator_Rotate_Roulis（每 chassis 2 条，共 6）",
+        "values": {
+          "Debattement_Min": -5.0,
+          "Debattement_Max": 5.0,
+          "Attraction": 10.0,
+          "Amortissement": 5.0
+        }
+      },
+      {
+        "id": 94185,
+        "in_degree": 1,
+        "used_by": "#81244 的 Operator_Rotate_Pente（仅 #81244）",
+        "values": {
+          "Debattement_Min": -5.0,
+          "Debattement_Max": 5.0,
+          "Attraction": 10.0,
+          "Amortissement": 6.0
+        }
+      },
+      {
+        "id": 94186,
+        "in_degree": 1,
+        "used_by": "#81244 的 Operator_Rotate_Roulis（仅 #81244）",
+        "values": {
+          "Debattement_Min": -5.0,
+          "Debattement_Max": 5.0,
+          "Attraction": 10.0,
+          "Amortissement": 8.0
+        }
+      }
+    ]
+  },
+  "relations": {
+    "references": [
+      "3 个 ObjectReference 字段 → TGfxDescriptorChassis_Operator，共 12 条出边：Operator_Translate_Vertical → #94114 ×4；Operator_Rotate_Pente → #94115 ×3（#81179/#81215/#81229）+ #94185 ×1（#81244）；Operator_Rotate_Roulis → #94115 ×3 + #94186 ×1。",
+      "本类没有其它 ObjectReference 出边：不引用 TDepictionTemplate、网格、TResourceMultiMaterialMesh、TCosmeticChassisPortingDesc、Wheels/Tracks operator、Happening 或任何模块。",
+      "同族但无引用边：TCosmeticCaterpillarTrackOperatorDesc / TCosmeticWheelsOperatorDesc 只与它同处一个模板的 Operators 列表（相邻条目），并不是本类字段；1,260 个 ChassisPorting 模板中 487 个带 Wheels、776 个带 Tracks（恰是全库这两类 operator 的总数），说明所有轮/履模板都另有 ChassisPorting，但二者是独立算子。",
+      "引擎继承关系（非 NDF 引用）：TGfxDescriptorChassis 的 EXE 基类是 TGfxDescriptorBoneOperatorBase（只有 SousMobileName）；TGfxDescriptorChassis_Operator 的基类是 TBaseClass。TGfxDescriptorBoneOperator 是另一个类（字段 Elastic/Operation/Axe/Debattement_Min/Center/Max/Offset/Bruit/Attraction/Amortissement，RTTI 与注册函数在 NE），不是本类在 NDF 里的父/子，也无引用。"
+    ],
+    "referenced_by": [
+      "TCosmeticChassisPortingDesc.ChassisDescriptor：4 条入边，1:1 → #58995→#81179、#59041→#81215、#59060→#81229、#59083→#81244。4 个 TCosmeticChassisPortingDesc 的 OperatorId 全 = 'Chassis'。",
+      "TCosmeticChassisPortingDesc 被 TDepictionTemplate.Operators 引用：1,260 条 / 1,260 个不同模板：经 #58995 303、#59041 222、#59060 235、#59083 500。每个模板最多含 1 个 ChassisPorting，四个模板集合互不相交。模板的 Operators 中本类只以这个中间层出现，绝不能直接放 TGfxDescriptorChassis。",
+      "向上 1:1 链（全在本类 4 组内验证）：1,260 个 TDepictionTemplate → 1,260 个 TTimelyReceiverFactoryCarrier（DepictionTemplate）→ 1,260 个 TApparenceModelModuleDescriptor（Depiction）→ 1,260 个 TUniteAuSolDescriptor（Modules 里的直接 ApparenceModel 模块）。全库 2,204 个 TUniteAuSolDescriptor 中 1,260 个（57.2%）通过本类；1,832 个有主外观模块的 TUniteAuSolDescriptor 中 1,260 个（68.8%）。四个组两两交集为 0。",
+      "全库扫描所有 ObjectReference（含 List/MapList/Map 的键与值）后，本类入边只有上述 4 条（每个 TGfxDescriptorChassis 入度=1）；没有任何其它类/字段直接引用它。",
+      "T-34（Unit_T34_85M #19914）：TApparenceModelModuleDescriptor #28611 → TTimelyReceiverFactoryCarrier #41578 → TDepictionTemplate #53658 → Operators[4] → TCosmeticChassisPortingDesc #59083（OperatorId='Chassis'）→ TGfxDescriptorChassis #81244 → 算子 #94114（translate）、#94185（pitch）、#94186（roll）。#53658 的 mid/low/wreckedhigh/mid/low 描述符的 DisabledOperators 都含 'Chassis'，只有 high #70657 不含，所以原版 T-34 的这套悬挂只在 high LOD 运行。"
+    ],
+    "in_t34": "Unit_T34_85M #19914 → Modules['ApparenceModel'] #28611（TApparenceModelModuleDescriptor）→ Depiction #41578（TTimelyReceiverFactoryCarrier）→ DepictionTemplate #53658 → Operators[4] #59083（TCosmeticChassisPortingDesc，OperatorId 'Chassis'）→ ChassisDescriptor #81244（TGfxDescriptorChassis）。#81244：SousMobileName='Chassis'；Coef_Sur_Pente_Relation_Acceleration=15.0、Relation_Terrain=20.0、Coef_Sur_Roulis_Relation_Rotation=30.0、Relation_Terrain=20.0、Coef_Bruit_Sur_Ressort=25.0、Sur_Pente=20.0、Sur_Roulis=20.0；SpringX=127.0、SpringY=33.4、SpringZ=63.0、DamperX=8.7、DamperY=10.15、DamperZ=10.0、SpringDamperMultiplier=3.16；NoiseGridSize=16.1、NoiseGridHeight=1.2；SpringDamperMaxX=0.2、MaxY=0.1、MaxZ=0.3；Force=5.0；NewMethod=True；Operator_Translate_Vertical → #94114（−10..+10/Attraction 10/Amortissement 5），Operator_Rotate_Pente → #94185（−5..+5/10/6），Operator_Rotate_Roulis → #94186（−5..+5/10/8）。#94114 是与另外 3 个 chassis 共用的；#94185/#94186 只属于 #81244。"
+  },
+  "pitfalls": [
+    "不是“轮子/履带配置”：本类 25 个字段里没有任何轮、履带、网格、LOD、FX 名称；轮/履带分别由 TCosmeticWheelsOperatorDesc / TCosmeticCaterpillarTrackOperatorDesc（同模板中另一个 operator）管。它管的是车体骨的弹簧-阻尼姿态与噪声。",
+    "4 个实例全部 top=True 但无名（无 ClassNameForDebug，也无 _ShortDatabaseName），只能按 id 认：#81179(303)、#81215(222)、#81229(235)、#81244(500)。不要用 schema_reference 里缺失的文字名去查。",
+    "不能把它直接放进 TDepictionTemplate.Operators：Operators 的该位置必须放 TCosmeticChassisPortingDesc（OperatorId='Chassis'），由后者的 ChassisDescriptor 字段指向本类。直接放会被当成未知 operator 类型。",
+    "共享算子：#94114 被 4 个 chassis（覆盖 1,260 单位）共用，#94115 被 3 个 chassis 且同时用于 pitch+roll（6 条入边，覆盖 303+222+235=760 单位）；原地改它们会波及成百上千个单位。先 clone。",
+    "共享 cport / chassis：#58995→303、#59041→222、#59060→235、#59083→500 个模板；4 个 chassis 分别被 303/222/235/500 个模板间接使用。单改一个单位需从 TCosmeticChassisPortingDesc 这层 clone（模板/载体/外观模块/单位在 1260 组内是 1:1 的，可只改模板的 Operators[i] 指针）。",
+    "OperatorId 一律是 'Chassis'；TDepictionTemplate 对应的 1,260 个 high 描述符都在 DisabledOperators 中不含它，而非 high 的 LOD 基本都含 'Chassis'。若改 OperatorId，按字符串匹配的 LOD 开关会失配（推测）；原版 mid/low 不动这个字段就没有程序化悬挂。",
+    "SousMobileName 必须与模型骨骼一致：T-34 的 rig 文档里根骨写小写 `chassis`，NDF 值是大写 `Chassis`；大小写敏感性未测，先照抄。改模型/新骨架时若找不到此骨，预期整段动画静默不生效。",
+    "EXE 还给 TGfxDescriptorChassis_Operator 注册了 Debattement_Center (+0x10) 和 Offset (+0x18)，但 NDF 属性表 1,996 个名字里没有它们（0 个对象使用）。NDF 严格 schema 不能写这两个字段；不要把它们加进 JSON/编辑器。",
+    "NDF 里的 4 个本类实例只有 25 个声明属性，且 25/25 全部填满；例如 NewMethod 4/4=True（无 False 样本）。除这 25 个名字之外的属性会被 schema 拒绝，别凭空造。",
+    "schema_reference.json 中 SousMobileName 的 samples 显示 '10429'：那是字符串表索引，真实文本是 'Chassis'。不要拿 10429 当字符串写回。",
+    "四个预设的 Float32 值在存储中是 float32 精度（如 DamperY 显示 10.149999618530273）；用 10.15 的近似值写入即可，不要因为尾差“修正”成其它值。",
+    "不要让 Debattement_Min > Debattement_Max；原版全部是 min<0<max（translate ±10、rotate ±5）。Attraction/Amortissement 归零或极大值的行为未测，可能引起过冲/发散/静止不稳。",
+    "不要改 NewMethod 来“省性能”：无 False 样本、含义未验；保持 True。Force 与 SpringDamperMultiplier 都可能是全局增益，先只改一个。",
+    "T-34 的 Chassis 是 #81244（与 #81179 共享 SpringX/Y/Z 的部分数值，但 DamperY、Max、Force、全部系数、3 个 operator 都不同）；不要以为所有坦克/所有 T-34 都有各自专属的 chassis。",
+    "T-34 的逐轮悬挂不是本类做的：docs/T34_SUSPENSION_ANALYSIS.md 证实单位 NDF 没有逐轮定义，轮组按引擎硬编码骨骼名（roue_elev_dN / roue_dN）+ 骨架父子关系决定；本类只做车体整体姿态。",
+    "同名前缀的 TGfxDescriptorBoneOperator / TGfxDescriptorBoneOperatorBase 是 EXE 里的类层级，不是 NDF 可引用的对象；本类继承 BoneOperatorBase（SousMobileName），但与 BoneOperator 无关。不要把 TGfxDescriptor（GFx 反馈标签）或 TGfxDescriptorPorteur 与本类混为一谈。",
+    "WSD 源里只出现过 `ChassisDescriptor : t09 = &\"GfxDescriptorChassis_HeavyTank\"` 这个外部名字（rd_mod 模型的 8 个 .wsd 文件），但真实 NDF 和 EXE 里都没有这个字符串，4 个实例也没有 _ShortDatabaseName。不要用这个名字去查/建对象。",
+    "本类是否影响实际的 GameplayBBox/命中判定未验：T-34 的 TApparenceModelModuleDescriptor.GameplayBBoxBoneName='Chassis'，且它正是本类 SousMobileName；但这不证明本类会改碰撞。"
+  ],
+  "exe_evidence": {
+    "binary": "data/orig/WarGame3.exe.orig（30,103,040 B，PE32 i386，imagebase 0x400000）；本轮只读反汇编（pefile + capstone），未启动游戏",
+    "class_strings": {
+      "TGfxDescriptorChassis": "VA 0x1990114（file 0x158f514），唯一 xref 0x958723（class factory push；RTTI 名字在 .?AV...）",
+      "TGfxDescriptorChassis_Operator": "VA 0x19900f4（file 0x158f4f4），唯一 xref 0x9587d3"
+    },
+    "class_registration": {
+      "TGfxDescriptorChassis": "getter 0x9586c0（alloc 0x70 B，类描述符/typeinfo 0x95e010）→ ctor thunk 0x95f360 调用属性注册函数 0x960150；0x960150–0x9603ae 逐项 push 字段名；基类 TGfxDescriptorBoneOperatorBase（getter 0x958610，alloc 0x10 B，注册 0x960120 只有 SousMobileName @0x0c）",
+      "TGfxDescriptorChassis_Operator": "getter 0x958770（alloc 0x24 B，vtable/typeinfo 0x95e0d0）→ ctor thunk 0x95f3a0 调用注册函数 0x9603c0；0x9603c0–0x96045e 注册 6 个字段；基类 TBaseClass（getter 0x557e30）",
+      "TGfxDescriptorBoneOperator（无关类）": "getter 0x958560 注册 0x960010；与 Chassis 同基类（BoneOperatorBase），但 NDF 里没有任何引用边"
+    },
+    "field_offsets": {
+      "SousMobileName": "0x0c (base TGfxDescriptorBoneOperatorBase)",
+      "Coef_Sur_Pente_Relation_Acceleration": "0x10",
+      "Coef_Sur_Roulis_Relation_Rotation": "0x14",
+      "Coef_Sur_Pente_Relation_Terrain": "0x18",
+      "Coef_Sur_Roulis_Relation_Terrain": "0x1c",
+      "Coef_Bruit_Sur_Ressort": "0x20",
+      "Coef_Bruit_Sur_Pente": "0x24",
+      "Coef_Bruit_Sur_Roulis": "0x28",
+      "NewMethod": "0x2c",
+      "SpringX": "0x30",
+      "SpringY": "0x34",
+      "SpringZ": "0x38",
+      "DamperX": "0x3c",
+      "DamperY": "0x40",
+      "DamperZ": "0x44",
+      "SpringDamperMultiplier": "0x48",
+      "SpringDamperMaxX": "0x4c",
+      "SpringDamperMaxY": "0x50",
+      "SpringDamperMaxZ": "0x54",
+      "NoiseGridSize": "0x58",
+      "NoiseGridHeight": "0x5c",
+      "Force": "0x60",
+      "Operator_Translate_Vertical": "0x64",
+      "Operator_Rotate_Pente": "0x68",
+      "Operator_Rotate_Roulis": "0x6c"
+    },
+    "operator_field_offsets": {
+      "Debattement_Min": "0x0c",
+      "Debattement_Center": "0x10 (EXE-only; NDF 0 use)",
+      "Debattement_Max": "0x14",
+      "Offset": "0x18 (EXE-only; NDF 0 use)",
+      "Attraction": "0x1c",
+      "Amortissement": "0x20"
+    },
+    "registration_helpers": {
+      "0x544860": "float 属性注册 helper（本类所有 Float32 用它）",
+      "0x545460": "bool 属性注册 helper（NewMethod 用它）",
+      "0x94eb80": "object-reference 属性注册 helper（3 个 Operator_* 用它）",
+      "0x94e600": "TableString 属性注册 helper（SousMobileName 用它）"
+    },
+    "note": "上述 helper 的类型归属按调用处字段名/NDF 实际类型对应得到；注册函数各字段 push 顺序即上表偏移。EXE 注册名与 NDF 本类 25 个使用属性完全一致（25=24 自有 + 1 基类）；Debattement_Center / Offset 是 EXE 注册但 NDF 全库未用的算子字段；Elastic/Operation/Axe/Bruit 属于无关的 TGfxDescriptorBoneOperator 注册，不是本类。"
+  },
+  "evidence": [
+    "全量只读重算（data/ndf/everything.ndfbin；126,019 对象 / 375 类 / 1,996 属性 / 30,362 字符串）：TGfxDescriptorChassis 4 个 #81179、#81215、#81229、#81244；全部 top=True、无 ClassNameForDebug、无 _ShortDatabaseName 属性；25 个声明属性 4/4 全部填充；类型 = 20 Float32 + 1 Bool + 1 TableString + 3 ObjectReference。与 data/reports/schema_reference.json 的 objects=4、25 props 一致。",
+    "取值分布：SousMobileName 4/4='Chassis'（字符串索引 10429；解码后为 Chassis）；NewMethod 4/4=True；Operator_Translate_Vertical 4/4→#94114；Operator_Rotate_Pente 4/4→#94115(#81179,#81215,#81229)/#94185(#81244)；Operator_Rotate_Roulis 4/4→#94115/#94186；20 个 Float32 的 distinct 数：SpringDamperMaxZ 与 SpringZ、DamperZ 各 1 个值(0.3/63/10)；Force、SpringDamperMaxY、SpringDamperMaxX、NoiseGridHeight、Coef_Bruit_Sur_Pente、Coef_Bruit_Sur_Roulis、Coef_Sur_Roulis_Relation_Rotation 各 2 个值；其余 3 个值；无缺失、无异常浮点。",
+    "SousMobileName 的 schema_reference.samples 显示 '10429' 是字符串表索引而非文本。四个实例的真实值全是 'Chassis'。",
+    "出边全量扫描：本类 12 条 ObjectReference 全部指向 TGfxDescriptorChassis_Operator（4+6+1+1）；入边只有 4 条，全部来自 TCosmeticChassisPortingDesc.ChassisDescriptor（4 个 cport 各 1 条，对 4 个 chassis 1:1）。",
+    "TCosmeticChassisPortingDesc 4 个的 OperatorId 全='Chassis'；cport→chassis 映射 #58995→#81179、#59041→#81215、#59060→#81229、#59083→#81244；它们被 TDepictionTemplate.Operators 引用 303/222/235/500 条，共 1,260 个互不重叠的模板，每模板最多 1 个 ChassisPorting。",
+    "向上 1:1 链实测：1,260 个模板各恰有 1 个 TTimelyReceiverFactoryCarrier；每个 carrier 恰被 1 个 TApparenceModelModuleDescriptor.Depiction 引用；每个外观模块恰被 1 个 TUniteAuSolDescriptor.Modules['ApparenceModel'] 引用；共 1,260 个不同的 TUniteAuSolDescriptor（全库 2,204 的 57.2%；1,832 个有主外观模块的 68.8%）。四个 chassis 组的单位集合两两交集 0。",
+    "每组的模板=载体=外观模块=单位数： #81179 303、#81215 222、#81229 235、#81244 500。示例链：Unit_M998_Humvee #19487→app #26098→carrier #39315→template #51545 Operators[3]→#58995→#81179；Unit_BMP1 #18750→#21706→#35207→#47932 Operators[3]→#59041→#81215；Unit_Marder_1 #19521→#26286→#39494→#51701 Operators[3]→#59060→#81229；Unit_T34_85M #19914→#28611→#41578→#53658 Operators[4]→#59083→#81244。",
+    "LOD：在所有 1,260 个模板的 DepictionAlternatives 中，high 描述符的 DisabledOperators 均不含 'Chassis'（1,260/1,260）；mid、low、wreckedhigh、wreckedmid、wreckedlow 各有 1,259 个模板含 'Chassis'。唯一例外是 Unit_HEMTT_E3（#113400）的 template #113414（TDebugDepictionSelector，只配 high，无 mid/low），所以它不落在这 1,259 的统计里。T-34 的 high=#70657 不含；mid=#70658、low=#70659 与 wrecked* 均含。",
+    "同模板共现：1,260 个 ChassisPorting 模板里，487 个有 TCosmeticWheelsOperatorDesc、776 个有 TCosmeticCaterpillarTrackOperatorDesc（恰等于全库这两类 operator 的总数 487/776）→ 所有带轮/履带算子的模板都另有 ChassisPorting；其中 4 个模板同时有 Wheels 与 Tracks（Unit_OT_M5_Internacional #52108、Unit_Zachlam #55018、Unit_OT_810 #52100、Unit_OT_810_APC #52104），1 个两者都无（Unit_Type_62_Shangai #55579）。",
+    "EXE 静态（未启动）：类名字符串 TGfxDescriptorChassis VA 0x1990114 / _Operator VA 0x19900f4；属性注册函数 0x960150（chassis，20 Float32+1 Bool+3 ObjectRef 共 24 个自有字段）与 0x9603c0（operator，6 个字段）；基类分别 TGfxDescriptorBoneOperatorBase（0x958610，SousMobileName @0x0c）与 TBaseClass（0x557e30）。字段偏移见 exe_evidence.field_offsets。",
+    "EXE-only 字段：TGfxDescriptorChassis_Operator 注册的 Debattement_Center(+0x10)、Offset(+0x18) 以及 BoneOperator 的 Elastic/Operation/Axe/Bruit 都不存在于 everything.ndfbin 的 1,996 个属性名中（0 使用）——它们只能由 EXE 读取/默认值触发，NDF 无法写入。",
+    "共享：4 个 chassis 的入边各 1，不共享自身；共享发生在上一层与 operator：#58995/#59041/#59060/#59083 = 303/222/235/500 模板；#94114 入边 4（4 chassis）；#94115 入边 6（3 chassis × pitch+roll）；#94185/#94186 各入边 1（仅 #81244）。",
+    "T-34 样本：#19914→…→#53658（Operators[4]=#59083→#81244）；#81244 的 25 个字段值全部读取到（见 relations.in_t34）；3 个 operator 为 #94114（translate，共享）、#94185（pitch，独享于 #81244）、#94186（roll，独享于 #81244）。",
+    "既有文档交叉：docs/T34_SUSPENSION_ANALYSIS.md L17–29 已列出同样的 T-34 链（TCosmeticChassisPortingDesc→TGfxDescriptorChassis #81244）并注明单位 NDF 无逐轮定义；docs/UNIT_SCHEMA.md L441 记 4 个实例/25 字段；docs/modules/deep/TDepictionTemplate.json 独立统计 ChassisPorting 1,260、Wheels 487、Tracks 776（与本轮一致）。",
+    "WSD 唯一外部命名线索：rd_mod 的 8 个 .unit.wsd 出现 ChassisDescriptor = &\"GfxDescriptorChassis_HeavyTank\"；但真实 NDF/EXE 里无 'GfxDescriptorChassis_'（除 TGfxDescriptorChassis_Operator 的 RTTI 子串）且 4 个实例无 _ShortDatabaseName。不能确认 HeavyTank 对应 #81244。",
+    "社区文档：archive/research/WGRD-Mod-Toolkit-src/Mod-SDK-Public/src/content/docs/parameters/visuals.md 全文 1,399 B，grep Chassis/Spring/Suspension/Roulis 无命中；rd_mod DATA_MODEL.md L219 只一句“TGfxDescriptorChassis（弹簧/阻尼/噪声网格，纯表现）+ TCosmeticChassisPortingDesc”。web_search 2026-12-22 三组关键词无相关结果（只返回无关的 Wargame 修改器/其他游戏文档）。"
+  ],
+  "sources": [
+    "docs/modules/DEEP_PLAN.md §2（深度档案结构）",
+    "data/reports/schema_reference.json#TGfxDescriptorChassis（objects=4、25 props；SousMobileName samples 10429 是字符串索引）",
+    "data/schema/unit_schema/class_schema_all.json#TGfxDescriptorChassis / TGfxDescriptorChassis_Operator / TCosmeticChassisPortingDesc",
+    "docs/UNIT_SCHEMA.md L441–443（4 实例/25 属性；4/4；4/2 与字段名）",
+    "docs/modules/00-overview.md L14、L55、L69（外观链总览）",
+    "docs/modules/03-visual.md L25–34、L59、L93、L102、L121（T-34 外观链、Operators、DisabledOperators 含 Chassis；无本类字段专节）",
+    "docs/UNIT_AUTHORING_GUIDE.md §3.7 L355–391（T-34 的 ApparenceModel→…→Operators[8]、GameplayBBoxBoneName 'Chassis'）",
+    "docs/NDF_DATA_GRAMMAR.md §1、§4（对象/Modules/ObjectReference 语法；未涉及本类）",
+    "docs/modules/deep/TDepictionTemplate.json 与 docs/modules/deep/TDepictionTemplate.md（Operators 16 类、ChassisPorting 1,260、Tracks 776、Wheels 487、#59083 500；in_t34 链）",
+    "docs/modules/deep/TGfxDescriptor.json 与 TGfxDescriptor.md L231（同 GFx 标签族，无引用关系）",
+    "docs/modules/deep/TGfxDescriptorPorteur.json 与 .md（同前缀族不同用途；无引用关系）",
+    "docs/modules/deep/TGfxDescriptorRotor.json 与 .md（对照方法：EXE 字段注册/偏移、operator 共享分析）",
+    "docs/T34_SUSPENSION_ANALYSIS.md L17–29、L33–76（T-34 的 Chassis 链、硬编码骨骼名、逐轮非 NDF）",
+    "docs/T34_BONE_HIERARCHY.md L8、L58（T-34 rig 的根骨写作小写 chassis）",
+    "docs/TANK_WHEEL_HIERARCHY_COMPARISON.md（固定端轮挂 chassis、root 悬挂轮；逐轮由骨架决定）",
+    "archive/research/rd_mod-src/development/docs/DATA_MODEL.md L219、L270（“TGfxDescriptorChassis（弹簧/阻尼/噪声网格，纯表现）+ TCosmeticChassisPortingDesc”；骨骼命名硬约束 Chassis）",
+    "archive/research/WGRD-Mod-Toolkit-src/Mod-SDK-Public/src/content/docs/parameters/visuals.md（全文 1,399 B；Chassis/Spring/Suspension 无命中）",
+    "archive/research/rd_mod-src/development/mod/model_sources/**/*.unit.wsd 等 8 个 .wsd（只有 GfxDescriptorChassis_HeavyTank，来自 mod 源；NDF 无此名）",
+    "archive/shelved/reverse_engineering/re_rtti.txt L5661–5662、L9759–9778（TGfxDescriptorChassis / _Operator / traits 的 RTTI 名；文件内另有 ?.AV 名 file offset 0x1A89F98/0x1A89FA0 = RVA 0x1A8AB98/0x1A8ABA0）",
+    "archive/shelved/reverse_engineering/re_xrefs.pkl（类名/属性名 push 指令 xref：0x958723、0x9587d3、0x960150 区间等）",
+    "data/orig/WarGame3.exe.orig 只读静态（PE32；属性注册 0x960150 / 0x9603c0；字段偏移见 exe_evidence；未运行游戏）",
+    "data/ndf/everything.ndfbin + core/ndf.py / core/ndf_explore.py Model（本轮全量只读重算：对象/属性/出边/入边/模板→单位链）",
+    "web_search 2026-12-22 关键词：\"TGfxDescriptorChassis\"；\"Coef_Bruit_Sur_Pente\" OR \"SpringDamperMultiplier\" WarGame；WarGame Red Dragon TGfxDescriptorChassis suspension modding —— 无相关结果",
+    "archive/shelved/docs/UNIT_PROPERTY_SCHEMA.md L228–229（旧表：4 实例/1621 使用/25 字段；share_optional）"
+  ],
+  "tests": [
+    {
+      "id": "GFC-T1",
+      "status": "not_run",
+      "what": "整体倍率：克隆 T-34 链（#59083→#81244，及需要的 operator #94114/#94185/#94186）——把 #53658 的 Operators[4] 从 #59083 改指 clone cport，clone cport 的 ChassisDescriptor 指 clone chassis。只改 clone chassis 的 SpringDamperMultiplier 3.16→6.32（2×）。高 LOD 行驶、越草地/过坎、刹车，录屏对比原版。",
+      "result": "未执行（不启动游戏）。判读：若车身弹跳的频率/回弹时长改变 → 该字段生效；无变化 → 可能不是总倍率或该字段只影响特定通道。"
+    },
+    {
+      "id": "GFC-T2",
+      "status": "not_run",
+      "what": "弹簧/阻尼 vs 重量：沿用 GFC-T1 的 clone；分 4 组单独改：SpringY 33.4→122.9；DamperY 10.15→6.2；SpringDamperMaxY 0.1→0.3；Force 5.0→0.4。每次只改一项，进高 LOD 行驶观察起伏。",
+      "result": "未执行。预期逐项改变颠簸的幅度/持续时间/能否被钳制；若某项无可见变化，记录为未消费/被 clamp；与 #81215 的整套值对照可判断“轻车手感”由哪些字段主导。"
+    },
+    {
+      "id": "GFC-T3",
+      "status": "not_run",
+      "what": "算子行程/阻尼：克隆 #94185/#94186（必要时 #94114），在 clone chassis 上把 pitch/roll 指向 clone。A 组：Debattement_Min/Max 从 ±5 → ±1；B 组：只把 Amortissement 6/8 → 30；C 组：Debattement 设 [−1,+2] 非对称；D 组：Attraction 10→0/100。",
+      "result": "未执行。预期 A 俯仰/侧倾摆幅骤减（若单位是度，±5°→±1°）；B 回稳更快；C 静息偏一侧或 clamp 不对称；D 回中强弱变化。若 A 无效说明算子不是简单角度限幅。"
+    },
+    {
+      "id": "GFC-T4",
+      "status": "not_run",
+      "what": "共享范围：在备份环境里把共享 #94114 的 Attraction 10→0（或 →100），同时观察 Unit_T34_85M（#81244）、Unit_M998_Humvee（#81179）、Unit_BMP1（#81215）、Unit_Marder_1（#81229）四辆车的垂向晃动；另把 #94115 的 Amortissement 5→20，观察前 3 组是否同时变（T-34 不应变）。",
+      "result": "未执行。预期 4 车垂向都变 → 证实 #94114 共享于 4 个 chassis；#94115 改动只影响前 3 组（760 模板），#81244 只受 #94185/#94186 影响。"
+    },
+    {
+      "id": "GFC-T5",
+      "status": "not_run",
+      "what": "骨骼绑定/大小写：沿用 T-34 clone chassis，把 SousMobileName 依次改为 'chassis'（小写，与 T-34 rig 文档一致）与 'ChassisX'（不存在的骨），均只看高 LOD 行驶。",
+      "result": "未执行。预期 'ChassisX' 完全不生效 → 证实它是骨骼名；'chassis' 若仍生效=大小写不敏感（或导出时降了大小写），若不生效=大小写敏感。"
+    },
+    {
+      "id": "GFC-T6",
+      "status": "not_run",
+      "what": "NewMethod/极限值：同 GFC-T1 的 clone；A 组只把 NewMethod True→False；B 组把 Force 5.0→0；C 组把 SpringDamperMaxZ 0.3→0；D 组把 SpringZ 63→126。观察与 baseline 的差异或异常（抖动、穿地、卡死）。",
+      "result": "未执行。预期 A 可能走旧算法/没变化；B/C 可能使某些轴失去阻尼或数值异常；D 频率变化。均为探索性，需备份，异常即回退。"
+    },
+    {
+      "id": "GFC-T7",
+      "status": "not_run",
+      "what": "噪声：同 GFC-T1 clone。A 组：NoiseGridHeight 1.2→0 且 Coef_Bruit_Sur_Ressort/Pente/Roulis→0；B 组：NoiseGridSize 16.1→1.0 或 50；C 组：只把 Coef_Bruit_Sur_Ressort→0。高 LOD 静止怠速 + 慢速过草地录屏对比。",
+      "result": "未执行。预期 A 静止随机抖动消失/显著减弱；B 改变抖动的空间尺度；C 只影响 spring 通道。若仍抖，噪声来源在别处（或 Force/其它系统）。"
+    },
+    {
+      "id": "GFC-T8",
+      "status": "not_run",
+      "what": "LOD 开关 + 唯一例外：备份后从 T-34 mid TDepictionDescriptor #70658 的 DisabledOperators 中删掉 'Chassis'（保留其余 10 个），进游戏处在 mid 距离看是否出现悬挂动画；对照原版（mid 应无）。再检查 Unit_HEMTT_E3 的 template #113414（TDebugDepictionSelector，只有 high）是否也总是有悬挂。",
+      "result": "未执行。预期删掉后 mid 恢复悬挂 → 证明 DisabledOperators 是按 OperatorId 字符串关算子、原版仅 high 启用；若仍无，则还有别的 LOD 门控。"
+    },
+    {
+      "id": "GFC-T9",
+      "status": "not_run",
+      "what": "跨组套用：把 #81179（轮式轻组）的 20 个 Float32（或其中一部分）复制到 T-34 的 clone #81244 上（只改 chassis，保留 #94185/#94186）；另把 #81244 的整组值套到 Unit_M998_Humvee 的 clone chassis 上。观察手感是否改变、有没有类型/组别校验。",
+      "result": "未执行。预期无校验（纯数值），两车观感会朝对方预设靠拢，但未必协调；若明显穿地/过冲，说明这些预设不是可随意跨组套用的。"
+    },
+    {
+      "id": "GFC-T10",
+      "status": "not_run",
+      "what": "EXE-only 字段（需 NDF 之外的手段，仅记录）：若日后能改 operator 的 Debattement_Center(+0x10)/Offset(+0x18)（EXE 内存注入或二进制 patch），把 Debattement_Center 0→3、Offset 0→x 各试一次，看是否让静息姿态/偏置发生变化。",
+      "result": "未执行，且普通 NDF 不能写：1,996 个 NDF 属性名中没有 Debattement_Center/Offset。需 lead 判断是否走 EXE patch 通道；不建议本轮做。"
+    }
+  ],
+  "open_questions": [
+    "SpringX/Y/Z、DamperX/Y/Z 的物理量纲与公式（是否标准单自由度弹簧-阻尼、SpringDamperMultiplier/Force 如何参与）；X/Y/Z 三个轴分别对应车体横向/纵向/垂向中的哪一个未实测。",
+    "Coef_Sur_Pente_Relation_Acceleration 的“Acceleration”输入是车速、加速度还是其变化率；正负号、阈值、单位与 clamp 均未知；与 Terrain 项是相加后 clamp 还是独立通道。",
+    "Coef_Sur_Roulis_Relation_Rotation 的 rotation 是转向输入、角速度还是 yaw 速度；系数范围如何归一化。",
+    "Coef_Bruit_Sur_* 与 NoiseGridSize/NoiseGridHeight、Force 的关系（是否同一噪声源按通道加权；噪声是时间域还是空间域）；NoiseGrid 的采样机制与可见尺度。",
+    "NewMethod=True/False 的差异：全库无 False 样本，无法对照；是否影响性能/行为分支。",
+    "Force 的实际作用（最大力、增益、还是滤波系数），以及为什么 #81179=0.4 而其余三组=5.0（12.5×）。",
+    "TGfxDescriptorChassis_Operator 的 Attraction/Amortissement 是否就是回中强度/阻尼；Debattement 的单位（±5 是度？±10 是厘米/引擎单位？）；#94114 translate 的 ±10 与 rotate 的 ±5 是否量纲相同。",
+    "算子的 EXE-only 字段 Debattement_Center (+0x10)、Offset (+0x18) 的默认值与语义；#81244 拆出 #94185/#94186 是否与这些不可见字段的默认值不同有关。",
+    "四个预设是否有官方名字/类型？.wsd 中的 'GfxDescriptorChassis_HeavyTank' 与 4 个 NDF 对象（哪里对应 #81244？）的映射无法确认——真实 NDF 对象无 _ShortDatabaseName，EXE 里也没有该字符串。",
+    "为什么 #81179 与 #81244 的 SpringX/Y/Z、SpringDamperMultiplier、NoiseGridSize/Height 完全相同，但 DamperY、SpringDamperMaxX/Y、Force、7 个系数和 operator 不同；是否是从同一模板手工派生。",
+    "T-34 rig 文档中骨架根是小写 'chassis'，NDF SousMobileName 是 'Chassis'（且 GameplayBBoxBoneName 也 'Chassis'）：引擎比较是否大小写不敏感？rig 导出是否把名字转小写？",
+    "DisabledOperators 的 'Chassis' 是否严格按 OperatorId 字符串匹配；为什么原版 mid/low/wrecked 全部禁用它（纯性能还是低模动画失效）；唯一例外 #113414 是否因为只配 high 而顺带漏掉，还是 Debug 模板本来如此。",
+    "本类是否影响 GameplayBBox/命中判定或仅视觉：GameplayBBoxBoneName='Chassis' 与 SousMobileName 同名，不能证明碰撞随之移动。",
+    "4×operator 共享下的改动影响面：如把 #94115 的 pitch/roll 拆开或换 clone，operator 数量/顺序在模板里的索引是否影响匹配（未验证 Operators 顺序是否有意义）。",
+    "把新骨架/新模型配给已有 chassis 时，除 SousMobileName 之外是否还需要额外重建（例如骨骼命名硬编码表、Wheels/Tracks 算子）；模型/动画线另论。"
+  ],
+  "coverage": {
+    "objects": 4,
+    "declared_props": 25,
+    "used_props": 25,
+    "outgoing_object_references": 12,
+    "incoming_object_references": 4,
+    "templates": 1260,
+    "units": 1260,
+    "units_total": 2204,
+    "units_with_apparence_module": 1832,
+    "in_t34": true
+  },
+  "all_instances": [
+    {
+      "id": 81179,
+      "name": null,
+      "top": true,
+      "porting_desc": 58995,
+      "templates": 303,
+      "units": 303,
+      "op_pitch": 94115,
+      "op_roll": 94115,
+      "group": "A",
+      "examples": [
+        "Unit_M998_Humvee",
+        "Unit_UAZ_469",
+        "Unit_BRDM2",
+        "Unit_M270_MLRS"
+      ]
+    },
+    {
+      "id": 81215,
+      "name": null,
+      "top": true,
+      "porting_desc": 59041,
+      "templates": 222,
+      "units": 222,
+      "op_pitch": 94115,
+      "op_roll": 94115,
+      "group": "B",
+      "examples": [
+        "Unit_BMP1",
+        "Unit_BMP2",
+        "Unit_M113A3",
+        "Unit_M727_Hawk"
+      ]
+    },
+    {
+      "id": 81229,
+      "name": null,
+      "top": true,
+      "porting_desc": 59060,
+      "templates": 235,
+      "units": 235,
+      "op_pitch": 94115,
+      "op_roll": 94115,
+      "group": "C",
+      "examples": [
+        "Unit_Marder_1",
+        "Unit_BTR60PB",
+        "Unit_BTR80",
+        "Unit_Ural_375D"
+      ]
+    },
+    {
+      "id": 81244,
+      "name": null,
+      "top": true,
+      "porting_desc": 59083,
+      "templates": 500,
+      "units": 500,
+      "op_pitch": 94185,
+      "op_roll": 94186,
+      "group": "D",
+      "examples": [
+        "Unit_T34_85M",
+        "Unit_T55A",
+        "Unit_T80U",
+        "Unit_Leopard_1_A4",
+        "Unit_2S19_MstaS"
+      ]
+    }
+  ],
+  "dossier_author": "deep-gfxchassis",
+  "updated": "2026-12-22"
+}

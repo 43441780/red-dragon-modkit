@@ -1,0 +1,670 @@
+{
+  "class": "TSequenceCondition_Compare",
+  "title_zh": "序列条件·比较（AI 通用策略转移条件叶）",
+  "status": "needs_user",
+  "confidence": "推测",
+  "confidence_note": "结构/类型/填充/引用/计数/分布/共享均为 2026-12-21 对 data/ndf/everything.ndfbin 的只读全量重算（确定），与 schema_reference、RTTI（TSequenceConditionValues/TOperatorType）、EXE 字段名一致；TSequenceConditionValues 1..16 的成员含义、TOperatorType 1..5 的映射、Multiplicator 乘在哪一侧、AddToValue* 的加法位置与缺省 Value2 的求值全部无源码/文档/实测，只能从字段名与数据形态推测，故整体记「推测 / needs_test」。",
+  "summary": "AI 通用策略（TIAGeneralStrategy）条件树里的比较叶：读两个 TSequenceConditionValues 枚举下标（Value1/Value2，各 1 个 Int32 的 List），按 TOperatorType 的 Operator（1–5）比较，Multiplicator 是 Float32 系数，AddToValue1/2 是可选 Float32（仅 1/16 个实例）。自身 0 出引用；103 个实例全部是 top 对象，被 159 条 TIAGeneralStrategyTransition.Condition 直接引用，加上 And/Or/Not 共 193 条直接入边、100 个对象有入边。",
+  "what_it_does": "TSequenceCondition_Compare 是 AI 通用策略（TIAGeneralStrategy）状态转移边 TIAGeneralStrategyTransition 的条件树里的比较叶：对象只含 6 个标量/列表字段，没有任何出引用。字段语义（按 schema/RTTI 名）：Value1、Value2 是 List<Int32> 的 TSequenceConditionValues 枚举下标（现网各 1 个元素），Operator 是 TOperatorType 枚举（1–5），Multiplicator 是 Float32 系数，AddToValue1/AddToValue2 是可选 Float32 偏移（分别只有 1/16 个对象）；数据意图是两个量按操作符比较出一个布尔值，再由 And/Or/Not 组合去 gate 一条 transition，但公式、枚举成员、乘/加位置都未实测。它的唯一入边槽位是 TIAGeneralStrategyTransition.Condition（159 条直接边）、TSequenceCondition_And.Condition1/2（14+18）、TSequenceCondition_Or.Condition1（1）、TSequenceCondition_Not.Condition（1），合计 193 条直接入边 / 100 个对象。260 条 transition 的条件树共 248 次 Compare 叶出现（159 根 + 89 嵌套）；210 条在用 transition 的树里 191 次，全部树共 99 个不同对象出现、在用树 91 个，4 个从未出现（121037/121038/121061/121255）、另 8 个只在孤儿 transition 树。103 个实例中 (Value1,Value2)=(5,6) 占 71 个，Operator 2/3 占 92 个，Multiplicator=1.0 占 38 个；唯一带 AddToValue1 的 #120334 是共享王（60 条直接入边、41 条在用 transition、12 个策略，目标 52/4/4 到 #120335/#120548/#120561）。它只属于 IAStrat 全局策略层，不挂任何单位：T-34-85M BFS 295 个对象 0 命中，data/editor/project.json 也无本类；运行时由 TIAStratEngine_Strategic / TSequenceConditionInstance_*（RTTI 仅见 And/Not/Or/Wait）求值的具体路径未知。",
+  "how_to_use": "① 定位（不在 /unit）：本类只出现在 IAStrat 全局策略层。T-34 BFS 295 个对象 0 命中；data/editor/project.json 0 个 GeneralStrategy/SequenceCondition，所以 /unit 看不到它。在表编辑器/NDF 对象层打开一个 TIAGeneralStrategy（41 个里 40 个有 TransitionList，0 条的 #120254 是测试策略别学）→ TransitionList → TIAGeneralStrategyTransition → Condition；根可能是 Compare（159 条）或 And/Or/Not 复合条件，再顺 Condition1/Condition2/Condition 点下去。\n② 选模板（别从零造枚举）：5/6 对偶 #120374 (v1=5,v2=6,op2,mul0.8)、#120376 (op3,1.2)、#120330 (op2,1.1)、#120328 (op3,1.2)；2 + 阈值样 #120551 (add2=700,op3)、#120496 (500,op3)、#120673 (350,op3)、#120534 (150,op4)、#120655 (200,op4)、#120894 (300,op4)、#121059 (600,op4)、#120550/#120562 (280,op3)；9+2.0 样 #120581/#120910/#120913；唯一 add1 样 #120334（先读共享提醒）。\n③ 必须整条路径克隆后重指：TIAGeneralStrategy → TransitionList 中的 TIAGeneralStrategyTransition → Condition（复合条件的 And/Or/Not 每个孩子递归克隆）→ 目标 TSequenceCondition_Compare。只克隆 Compare 不克隆父 transition 等于原地改；只克隆 transition 不克隆 Compare 仍在改共享 Compare。原对象不动。\n④ 字段约束（数据支持的最大安全范围）：Value1/Value2 必须是单元素 Int32 List（写 [5]，不是裸 5/字符串），只用出现过的号 {1,2,3,5,6,8,9,10,13,14,15,16}（4/7/11/12 未观测）；Operator 只填 1–5；Multiplicator 填 Float32（原版档位 0.5/0.8/0.9/1.0/1.1/1.2/1.5/1.6/2.0/2.2）；Value2 与 AddToValue2 现网 0 例共存，要阈值就按原版省 Value2 只写 AddToValue2；AddToValue1 仅 #120334 与 Value2=[8] 共现；不要给缺省 Value2 补 0。\n⑤ 改共享对象警告：#120334 60 条直接入边/41 条在用 transition/12 个策略；#120551 10/18/4；#120673 3/9/4；#120581 4/8/4；#120910 3/8/2。要改先查 §4.5 top 表，克隆整条路径。\n⑥ 验证：重算新 Compare 的直接入边、叶出现（用/全）、在用 transition 与策略数；确认新条件被至少一条在用 transition 的树可达（不是孤儿），且原 id 未被改。语义全未证，先做 tests（CMP-T1..T7）再定论；子 Agent 不启动游戏。",
+  "key_fields": [
+    {
+      "name": "Value1",
+      "type": "List",
+      "meaning": "左值枚举下标：List<Int32>，当前 103/103 恰好 1 个元素；RTTI 类型为 evector<W4Type@TSequenceConditionValues@IAStrat@IA@Eugen>（re_rtti.txt L11932–11935 / L12108），是被比较的量/量类的枚举下标，不是数字字面量。枚举成员名不在 EXE/RTTI/文档中，1..16 语义未知。对象级频次：5×71、2×10、1×8、9×7、6×3、13/10/14/15 各 1。",
+      "typical": "List[1]；[5]×71（69%）、[2]×10、[1]×8、[9]×7、[6]×3，[13]/[10]/[14]/[15] 各 1。Value1=5 的 71 个全部 Value2=6；Value1 出现过的号 {1,2,5,6,9,10,13,14,15}。",
+      "edit_tip": "必须保留单元素 Int32 List（写 [5]，不要裸整数/字符串/多元素）；只复用现网出现过的号；改 Value1 通常要连同 Value2/Operator/Multiplicator 换成现成的配对模板。不要用数值大小推断语义（5=大、6=小无依据）。"
+    },
+    {
+      "name": "Value2",
+      "type": "List",
+      "meaning": "右值枚举下标（同一 TSequenceConditionValues 枚举）；可选。85/103 有；有值时 85/85 恰好 1 个 Int32。频次：6×71、3×8、5×2、8/13/14/16 各 1；缺省 18。缺省的 18 个中 16 个带 AddToValue2、2 个两者都没有（#120660/#120662）；Value2 与 AddToValue2 共现 0 例。",
+      "typical": "[6]×71（全部与 Value1=5 绑定）、[3]×8、[5]×2、[8]/[13]/[14]/[16] 各 1；缺省 18（17.5%）。",
+      "edit_tip": "不要给缺省对象补 Value2=[0]：缺省≠0 未证。阈值型条件按原版写法是省略 Value2 + AddToValue2（16 例），不要两者同时写（0 例）。要测缺省默认值先克隆（CMP-T4）。"
+    },
+    {
+      "name": "Operator",
+      "type": "Int32",
+      "meaning": "比较操作符枚举：RTTI 为 W4Type@TOperatorType@IAStrat@IA@Eugen（L11936–11937 / L12109），schema 记 Int32。只观测到 1..5：3×47、2×45、4×8、1×2、5×1。成员名与映射未知；唯一弱证据是 (5,6) 对里 op2 多配 mul≤1.1（攻势方向）、op3 多配 mul≥1.0（守势方向），支持 2/3 是一对相反方向，不能推广到 1/4/5。",
+      "typical": "3（47 个，46%）与 2（45 个，44%）占 91/103；4×8、1×2、5×1（#120536 的 5/6,mul0.9）。1 只在 #120660 (Value1=9,无Value2,op1) 与 #120889 (14,13,op1) 两个嵌套叶；4 出现在 (5,6)×2、(2,∅)×5、(10,∅)×1。",
+      "edit_tip": "只能填 1–5（原版仅此五值）；不要写 '>'/'<' 字符串，也不要假设 0 或 >5 合法。做单变量实验（CMP-T1），不要把 2=>、3=< 写成定论。"
+    },
+    {
+      "name": "Multiplicator",
+      "type": "Float32",
+      "meaning": "按名的乘法系数；103/103 有，全正有限，10 个不同 Float32 值（0.5–2.2）。RTTI 无额外信息；乘在 Value1 / Value2 / 整个比较的哪一侧、与 AddToValue* 的先后、是否作用于上下文读值而非枚举号，全部未实测。",
+      "typical": "1.0×38、1.2×21、0.8×13、1.1×10、2.0×6、1.6×6、0.5×3、0.9×3、1.5×2、2.2×1。存储为 binary32：1.2→1.2000000476837158、0.8→0.800000011920929、1.1→1.100000023841858、0.9→0.8999999761581421、1.6→1.600000023841858、2.2→2.200000047683716。",
+      "edit_tip": "Float32，写数字；原版档位可直接用；读回小数误差属正常（不要当数据损坏）。它可能是把一侧的阈值乘掉，不等于百分比/耗时；改时用 CMP-T2 剂量反应确认。"
+    },
+    {
+      "name": "AddToValue1",
+      "type": "Float32",
+      "meaning": "按名是加在 Value1 一侧的偏移/阈值；仅 1/103 有：唯一实例 #120334 = 400.0（同时 Value1=[6]、Value2=[8]、op3、mul1.0）。它也是全库最热条件（60 条直接入边、41 条在用 transition、12 个策略）。含义、加法位置与是否阈值语义未知。",
+      "typical": "400.0（唯一，#120334）；与 Value2=[8] 同时出现，且 #120334 是唯一 Value2=8 的对象。",
+      "edit_tip": "极稀有；若复刻 #120334 的阈值回退模式，先克隆它和整条父链，再依次试 0/400/4000（CMP-T3）。不要把它当成给 Value1 列表追加元素。"
+    },
+    {
+      "name": "AddToValue2",
+      "type": "Float32",
+      "meaning": "按名是加在 Value2 一侧的偏移/阈值；16/103，且 16/16 都同时缺省 Value2，因此可能是「没有枚举右值时的数值常数阈值」。语义与位置未知。值：2.0×6、280×2、150/200/300/350/500/600/700/900 各 1。op3×11（2.0×6、280×2、350、500、700），op4×5（150、200、300、600、900）；Value1=9 的 6 个全是 2.0，Value1=2 的 10 个全是 150–900。",
+      "typical": "2.0（×6，配 Value1=9/op3/mul1.0/无 Value2）或 150–900 的阈值数（配 Value1=2/mul1.0/无 Value2，op3 或 op4）。",
+      "edit_tip": "Float32 数字（如 700.0）；不要同时再写 Value2（现网 0 例）；不要混用 2.0 与 150–900 两套量纲；改前克隆，试 10 倍剂量看时点/门槛是否随之移动（CMP-T3）。"
+    }
+  ],
+  "relations": {
+    "references": [
+      "无出引用：0 个 ObjectReference / TRAN / 字符串 / 脚本属性；6 个声明属性全是 List<Int32> / Int32 / Float32（已逐属性验证）。",
+      "家族（不是引用边）：7 个 TSequenceCondition_* 具体类——Compare 103 / Phase 38 / Wait 16 / CmdInDeck 1 为叶，And 34 / Or 1 / Not 2 为内部节点；RTTI 里的基类名 TSequenceConditionDescriptor（re_rtti L12054）不是 NDF 375 类之一。"
+    ],
+    "referenced_by": [
+      "TIAGeneralStrategyTransition.Condition → 159 条 / 159 个不同 transition（直接作条件根）；其中在用 127 条、孤儿 32 条。",
+      "TSequenceCondition_And.Condition1 → 14 条（14 个 And）：+ Condition2 → 18 条（18 个 And）；合计 32 条 / 30 个不同 And（2 个 And 两边都是 Compare）。",
+      "TSequenceCondition_Or.Condition1 → 1 条（#120516 → #120657）；Or.Condition2 指向 And #120658，不是 Compare。",
+      "TSequenceCondition_Not.Condition → 1 条（#121062 → #121061；#121062 自身不可达；活的 Not #120520 指向 Or #120516）。",
+      "合计 193 条直接入边 / 100 个目标对象有入边 / 191 个直接拥有者（159 transition + 30 And + 1 Or + 1 Not）；3 个对象无直接入边（#121037/#121038/#121255）。直接入度分布：0×3、1×78、2×16、3×3、4×1、10×1、60×1。全库递归扫描无其它 (class, prop) 入边。",
+      "条件树内展开（叶出现，可重复）：260 条 transition 的树共 248 次 Compare 出现 = 159 根 + 89 嵌套；210 条在用 transition 的树共 191 次 = 127 根 + 64 嵌套。全部树触及 99 个不同 Compare（83 个作过根、20 个作过嵌套、4 个两者都作过），在用树 91 个。4 个从未出现（#121037/#121038/#121061/#121255）、8 个只在孤儿树（#121284/#121287/#121288/#121307/#121310/#121311/#121312/#121313）。",
+      "上游：TIAGeneralStrategy.TransitionList → 221 个槽位 / 210 条不同在用 transition（199×1 + 11×2）；41 个 TIAGeneralStrategy 中 40 个有 TransitionList（#120254 为 0 条测试策略）；50/260 条 transition 无入边（孤儿）。41 个策略中 29 个的树含至少一个 Compare；12 个不含（#119926/#119941/#119943/#119944/#120254/#121070/#121101/#121130/#121143/#121155/#121169/#121185）。"
+    ],
+    "in_t34": "无路径：从 Unit_T34_85M #19914 沿 ObjectReference 递归 BFS 295 个对象，0 个 TSequenceCondition_Compare（也 0 个任何 TSequenceCondition_* / TIAGeneralStrategy*）。T-34 的 IAStratModule #21184→#34723 是 TIAStratModuleDescriptor（单位级），与本类无引用边。data/editor/project.json 中 TSequenceCondition_Compare/GeneralStrategy 各 0 次，当前 /unit 工程未导入任何策略对象。",
+    "family": {
+      "TSequenceCondition_Compare": 103,
+      "TSequenceCondition_Phase": 38,
+      "TSequenceCondition_Wait": 16,
+      "TSequenceCondition_CmdInDeck": 1,
+      "TSequenceCondition_And": 34,
+      "TSequenceCondition_Or": 1,
+      "TSequenceCondition_Not": 2
+    }
+  },
+  "data_snapshot": {
+    "objects": 103,
+    "class_index": 340,
+    "id_range": [
+      120326,
+      121313
+    ],
+    "all_top_objects": true,
+    "prop_ids": {
+      "Value1": 1866,
+      "Value2": 1867,
+      "Operator": 1868,
+      "Multiplicator": 1869,
+      "AddToValue1": 1874,
+      "AddToValue2": 1887
+    },
+    "fill": {
+      "Value1": 103,
+      "Value2": 85,
+      "Operator": 103,
+      "Multiplicator": 103,
+      "AddToValue1": 1,
+      "AddToValue2": 16
+    },
+    "value1_counts": {
+      "5": 71,
+      "2": 10,
+      "1": 8,
+      "9": 7,
+      "6": 3,
+      "13": 1,
+      "10": 1,
+      "14": 1,
+      "15": 1
+    },
+    "value2_counts": {
+      "6": 71,
+      "3": 8,
+      "5": 2,
+      "8": 1,
+      "13": 1,
+      "14": 1,
+      "16": 1,
+      "abs_missing": 18
+    },
+    "operator_counts": {
+      "1": 2,
+      "2": 45,
+      "3": 47,
+      "4": 8,
+      "5": 1
+    },
+    "multiplicator_counts": {
+      "1.0": 38,
+      "1.2": 21,
+      "0.8": 13,
+      "1.1": 10,
+      "2.0": 6,
+      "1.6": 6,
+      "0.5": 3,
+      "0.9": 3,
+      "1.5": 2,
+      "2.2": 1
+    },
+    "add_to_value1_counts": {
+      "400.0": 1
+    },
+    "add_to_value2_counts": {
+      "2.0": 6,
+      "280.0": 2,
+      "150.0": 1,
+      "200.0": 1,
+      "300.0": 1,
+      "350.0": 1,
+      "500.0": 1,
+      "600.0": 1,
+      "700.0": 1,
+      "900.0": 1
+    },
+    "distinct_full_signatures": 33,
+    "singleton_signatures": 19,
+    "largest_identical_group": {
+      "count": 16,
+      "signature": "Value1=[5], Value2=[6], Operator=3, Multiplicator=1.2"
+    },
+    "value_lists_always_length_1": true,
+    "value_elements_type": "Int32",
+    "value_codes_seen": [
+      1,
+      2,
+      3,
+      5,
+      6,
+      8,
+      9,
+      10,
+      13,
+      14,
+      15,
+      16
+    ],
+    "value_codes_never_seen": [
+      4,
+      7,
+      11,
+      12
+    ],
+    "value2_and_add_to_value2_cooccur": 0,
+    "add_to_value1_and_add_to_value2_cooccur": 0,
+    "no_value2_and_no_add_to_value2": [
+      120660,
+      120662
+    ],
+    "direct_in_edges": 193,
+    "objects_with_direct_in_edges": 100,
+    "objects_without_direct_in_edges": [
+      121037,
+      121038,
+      121255
+    ],
+    "direct_indegree_histogram": {
+      "0": 3,
+      "1": 78,
+      "2": 16,
+      "3": 3,
+      "4": 1,
+      "10": 1,
+      "60": 1
+    },
+    "direct_distinct_owner_objects": 191,
+    "direct_edges_by_property": {
+      "TIAGeneralStrategyTransition.Condition": 159,
+      "TSequenceCondition_And.Condition1": 14,
+      "TSequenceCondition_And.Condition2": 18,
+      "TSequenceCondition_Or.Condition1": 1,
+      "TSequenceCondition_Not.Condition": 1
+    },
+    "leaf_occurrences_all_trees": 248,
+    "leaf_occurrences_used_trees": 191,
+    "leaf_occurrences_root_all": 159,
+    "leaf_occurrences_root_used": 127,
+    "leaf_occurrences_nested_all": 89,
+    "leaf_occurrences_nested_used": 64,
+    "distinct_compare_objects_all_trees": 99,
+    "distinct_compare_objects_used_trees": 91,
+    "objects_never_in_any_tree": [
+      121037,
+      121038,
+      121061,
+      121255
+    ],
+    "objects_only_in_orphan_trees": [
+      121284,
+      121287,
+      121288,
+      121307,
+      121310,
+      121311,
+      121312,
+      121313
+    ],
+    "role_counts": {
+      "root_only": 79,
+      "nested_only": 16,
+      "both": 4,
+      "never": 4
+    },
+    "both_role_ids": [
+      120496,
+      120535,
+      120536,
+      120551
+    ],
+    "num_transitions": 260,
+    "num_used_transitions": 210,
+    "num_orphan_transitions": 50,
+    "num_strategies": 41,
+    "num_transitionlist_slots": 221,
+    "strategies_using_any_compare": 29,
+    "strategy_count_per_compare_histogram": {
+      "0": 12,
+      "1": 81,
+      "2": 3,
+      "3": 3,
+      "4": 3,
+      "12": 1
+    },
+    "compare_leaves_per_transition_histogram": {
+      "0": 49,
+      "1": 181,
+      "2": 25,
+      "3": 3,
+      "4": 2
+    }
+  },
+  "sharing_top": [
+    {
+      "id": 120334,
+      "signature": "v1=[6] v2=[8] op=3 mul=1.0 add1=400",
+      "direct_indegree": 60,
+      "leaf_used": 41,
+      "leaf_all": 60,
+      "used_transitions": 41,
+      "strategies": 12
+    },
+    {
+      "id": 120551,
+      "signature": "v1=[2] v2=∅ op=3 mul=1.0 add2=700",
+      "direct_indegree": 10,
+      "leaf_used": 6,
+      "leaf_all": 18,
+      "used_transitions": 6,
+      "strategies": 4
+    },
+    {
+      "id": 120673,
+      "signature": "v1=[2] v2=∅ op=3 mul=1.0 add2=350",
+      "direct_indegree": 3,
+      "leaf_used": 6,
+      "leaf_all": 9,
+      "used_transitions": 6,
+      "strategies": 4
+    },
+    {
+      "id": 120581,
+      "signature": "v1=[9] v2=∅ op=3 mul=1.0 add2=2.0",
+      "direct_indegree": 4,
+      "leaf_used": 8,
+      "leaf_all": 8,
+      "used_transitions": 8,
+      "strategies": 4
+    },
+    {
+      "id": 120910,
+      "signature": "v1=[9] v2=∅ op=3 mul=1.0 add2=2.0",
+      "direct_indegree": 3,
+      "leaf_used": 4,
+      "leaf_all": 8,
+      "used_transitions": 4,
+      "strategies": 2
+    },
+    {
+      "id": 120890,
+      "signature": "v1=[15] v2=[16] op=3 mul=1.0",
+      "direct_indegree": 1,
+      "leaf_used": 5,
+      "leaf_all": 5,
+      "used_transitions": 5,
+      "strategies": 1
+    },
+    {
+      "id": 120889,
+      "signature": "v1=[14] v2=[13] op=1 mul=1.0",
+      "direct_indegree": 1,
+      "leaf_used": 5,
+      "leaf_all": 5,
+      "used_transitions": 5,
+      "strategies": 1
+    },
+    {
+      "id": 120662,
+      "signature": "v1=[10] v2=∅ op=4 mul=1.0",
+      "direct_indegree": 2,
+      "leaf_used": 5,
+      "leaf_all": 5,
+      "used_transitions": 5,
+      "strategies": 3
+    },
+    {
+      "id": 120657,
+      "signature": "v1=[13] v2=[14] op=2 mul=1.0",
+      "direct_indegree": 1,
+      "leaf_used": 5,
+      "leaf_all": 5,
+      "used_transitions": 5,
+      "strategies": 1
+    },
+    {
+      "id": 120894,
+      "signature": "v1=[2] v2=∅ op=4 mul=1.0 add2=300",
+      "direct_indegree": 1,
+      "leaf_used": 4,
+      "leaf_all": 4,
+      "used_transitions": 4,
+      "strategies": 3
+    },
+    {
+      "id": 120655,
+      "signature": "v1=[2] v2=∅ op=4 mul=1.0 add2=200",
+      "direct_indegree": 1,
+      "leaf_used": 3,
+      "leaf_all": 4,
+      "used_transitions": 3,
+      "strategies": 1
+    },
+    {
+      "id": 120496,
+      "signature": "v1=[2] v2=∅ op=3 mul=1.0 add2=500",
+      "direct_indegree": 3,
+      "leaf_used": 3,
+      "leaf_all": 3,
+      "used_transitions": 3,
+      "strategies": 3
+    },
+    {
+      "id": 120535,
+      "signature": "v1=[5] v2=[6] op=4 mul=1.2",
+      "direct_indegree": 2,
+      "leaf_used": 3,
+      "leaf_all": 3,
+      "used_transitions": 3,
+      "strategies": 1
+    },
+    {
+      "id": 120536,
+      "signature": "v1=[5] v2=[6] op=5 mul=0.9",
+      "direct_indegree": 2,
+      "leaf_used": 3,
+      "leaf_all": 3,
+      "used_transitions": 3,
+      "strategies": 1
+    }
+  ],
+  "examples": [
+    {
+      "id": 120334,
+      "role": "root; hottest shared; only AddToValue1 and only Value2=8",
+      "fields": {
+        "Value1": [
+          6
+        ],
+        "Value2": [
+          8
+        ],
+        "Operator": 3,
+        "Multiplicator": 1.0,
+        "AddToValue1": 400.0
+      },
+      "direct_parents": 60,
+      "used_transitions": 41,
+      "leaf_used_all": "41/60",
+      "strategies": [
+        119927,
+        119930,
+        119931,
+        119932,
+        119935,
+        119936,
+        119937,
+        119940,
+        119942,
+        119949,
+        119952,
+        121036
+      ],
+      "destinations": {
+        "120335": 52,
+        "120548": 4,
+        "120561": 4
+      },
+      "note": "60 条直接入边全为 TIAGeneralStrategyTransition.Condition；19 条孤儿。目标生成器清单：#120335 = Defense,Capture,Supply,Defense,AirStrike,AirStrike,Wait,AirStrike；#120548/#120561 = Capture,Defense,AirStrike,Defense。改前必须整条路径克隆。"
+    },
+    {
+      "id": 120374,
+      "role": "root; counterpart of 120376",
+      "fields": {
+        "Value1": [
+          5
+        ],
+        "Value2": [
+          6
+        ],
+        "Operator": 2,
+        "Multiplicator": 0.8
+      },
+      "transition": 120003,
+      "strategy": 119932,
+      "origine": 120373,
+      "destination": 120375,
+      "note": "Destination #120375 = Capture×2,Defense,Supply,AirStrike×2,Attack；FrontLineType=1, ForcedFrontlineRatio=0.6。"
+    },
+    {
+      "id": 120376,
+      "role": "root; counterpart of 120374",
+      "fields": {
+        "Value1": [
+          5
+        ],
+        "Value2": [
+          6
+        ],
+        "Operator": 3,
+        "Multiplicator": 1.2
+      },
+      "transition": 120004,
+      "strategy": 119932,
+      "origine": 120373,
+      "destination": 120377,
+      "note": "Destination #120377 = Capture,Defense,Capture,Supply,AirStrike,AirStrike（无 Attack、无 FL）。若 op2≈>、op3≈< 且 mul 乘 Value1，则 5*0.8 vs 6 与 5*1.2 vs 6 分别对应攻/守；纯推测。"
+    },
+    {
+      "id": 120581,
+      "role": "nested leaf; 4 direct parents, 8 leaf occurrences, in use",
+      "fields": {
+        "Value1": [
+          9
+        ],
+        "Value2": null,
+        "Operator": 3,
+        "Multiplicator": 1.0,
+        "AddToValue2": 2.0
+      },
+      "parent": "TSequenceCondition_And #120332.Condition1（Condition2 = Wait #120582 Time=180）",
+      "transitions": [
+        119965,
+        119966
+      ],
+      "strategy": 119927,
+      "note": "同字段对象还有 #120910/#120913 与未使用副本 #121037/#121038/#121255；字段相同但 id 不同，改 id 才改变共享关系。"
+    },
+    {
+      "id": 120516,
+      "role": "the only TSequenceCondition_Or tree",
+      "expression": "Or(CMP#120657 v1=[13] v2=[14] op=2 mul=1.0, And#120658(CMP#120889 v1=[14] v2=[13] op=1 mul=1.0, CMP#120890 v1=[15] v2=[16] op=3 mul=1.0))",
+      "used_by": "strategy #119950 transitions #120269/#120270（根）；#120271/#120272/#120273 经 Not #120520；#120271/#120273 还带 Compare #120660 (v1=9,∅,op1,1.0)；#120274 带 And(Wait#120654(1), #120655(v1=2,∅,op4,1.0,add2=200))",
+      "note": "13/14/15/16 与 op1 只在这棵树（及 #120660）出现；全库唯一 Or。"
+    },
+    {
+      "id": 121037,
+      "role": "never referenced (also 121038, 121255)",
+      "fields": {
+        "Value1": [
+          9
+        ],
+        "Value2": null,
+        "Operator": 3,
+        "Multiplicator": 1.0,
+        "AddToValue2": 2.0
+      },
+      "note": "0 直接入边；与活对象 #120581/#120910/#120913 字段完全相同。"
+    },
+    {
+      "id": 121061,
+      "role": "never reachable from any transition",
+      "fields": {
+        "Value1": [
+          5
+        ],
+        "Value2": [
+          6
+        ],
+        "Operator": 4,
+        "Multiplicator": 1.2
+      },
+      "note": "直接入边 2 条：Not #121062.Condition、And #121063.Condition2；但 #121062/#121063 自身不可达 → 叶出现 0。"
+    }
+  ],
+  "semantic_hypotheses": [
+    {
+      "observation": "Value1=5 与 Value2=6 完全绑定（71 个对象）；op2 多配 mul≤1.1、op3 多配 mul≥1.0；#119932 的 (5,6,op2,mul0.8) 目标是带 Attack/FL 的 #120375，(5,6,op3,mul1.2) 目标是守势 #120377",
+      "hypothesis": "5/6 可能是两方（我/敌或敌/我）的同一种量；op2≈大于、op3≈小于；Multiplicator 乘在 Value1 一侧（Value1*mul vs Value2）",
+      "confidence": "推测（无运行时证据；乘在 Value2 也能拟合部分数据）"
+    },
+    {
+      "observation": "Value1=2 的对象全部无 Value2、带 AddToValue2=150/200/300/350/500/600/700/900，op3/op4 都有；Value1=9 的 6 个全部 op3 mul1.0 add2=2.0",
+      "hypothesis": "2 可能是时间/进度量，150–900 像秒阈值；9 可能是数量量、阈值 2.0；op4≈≥、op3≈<",
+      "confidence": "推测"
+    },
+    {
+      "observation": "1 vs 3（8 个，op2，mul 0.5–2.2）；6 vs 5（2 个，op2，1.2）；6 vs 8+400（唯一 #120334）",
+      "hypothesis": "1/3、6/5 是另外两对可比较量；#120334 的 6 vs 8+400 是专用回退门（52/60 指向偏守 #120335）",
+      "confidence": "推测"
+    },
+    {
+      "observation": "13/14/15/16 只在 #119950 的唯一 Or/Not 树中出现（4 个 Compare），op1 只用于此处与 #120660",
+      "hypothesis": "13–16 可能是四个阵营/阶段/状态量；op1 可能是相等类运算",
+      "confidence": "推测（样本仅一个策略）"
+    },
+    {
+      "observation": "Value2 缺省 18 个：16 个写 AddToValue2、2 个两者都无；Value2 与 AddToValue2 从不共存",
+      "hypothesis": "AddToValue2 是缺省右值的数值常量/阈值；缺省 Value2 不等于 0，且缺失与阈值是两种写法",
+      "confidence": "推测"
+    }
+  ],
+  "pitfalls": [
+    "#120334 是最热对象：60 条直接入边 / 60 个 transition / 41 条在用 transition / 12 个策略 / 41 次在用叶出现；它还是唯一 AddToValue1(=400)、唯一 Value2=8 的对象。原地改会串到 12 个策略（#119927/#119930/#119931/#119932/#119935/#119936/#119937/#119940/#119942/#119949/#119952/#121036）；必须先克隆 strategy→transition→Compare 整条路径再重指。",
+    "字段相同 ≠ 同一个对象：103 个对象只有 33 种六元组签名、19 种只出现 1 次；16 个对象字段逐字相同（v1=[5],v2=[6],op=3,mul=1.2）。共享靠同一 id 的多个入边（#120334 60 条），不是靠值相等；改 #120374 不会影响同字段的 #120326/#120339 等 9 个副本。找模板要看 id / 父引用。",
+    "直接入度低估影响面：叶出现会因 And 树共享而放大——#120551 直接 10 条 → 18 次叶出现；#120673 直接 3 → 9；#120910 直接 3 → 8。用「叶出现/在用 transition/策略数」而不是只数 parent 估影响半径；#120334 的 60 条根边分散在 60 条 transition（41 在用、19 孤儿）和 12 个策略。",
+    "Value2 缺省 18 个不是 0：16 个改用 AddToValue2（阈值 150–900 与 2.0 两套量纲），2 个两者都无（#120660/#120662）。Value2 与 AddToValue2 共现 0 例、AddToValue1 与 AddToValue2 共现 0 例；不要为了完整补 Value2=[0] 或同时写两套。",
+    "Value1/Value2 是 TSequenceConditionValues 枚举下标（List<Int32>，每对象恰好 1 个元素），Operator 是 TOperatorType 枚举（Int32，只出现 1–5）——不是数字字面量/算术数/字符串。RTTI 只有类型名，无成员名；EXE、本地化、社区都搜不到 TSequenceConditionValues 的成员字符串。不能按大小推断关系，不能把未出现的 4/7/11/12 当合法值，也不能假设 Operator 0 或 6 合法。",
+    "语义全是推测：唯一弱证据是 5/6 对偶下 op2 多配进攻方向、op3 多配守势方向；2/3 的映射、Multiplicator 乘哪侧、AddToValue* 加在乘前还是乘后、缺省 Value2 的默认值全部未测。不要写「2=>、3=<、mul 乘左」为定论；先做 tests。",
+    "Float32 误差：1.2 读回 1.2000000476837158、0.8→0.800000011920929、1.1→1.100000023841858、0.9→0.8999999761581421、1.6→1.600000023841858、2.2→2.200000047683716，是 binary32 正常现象。Multiplicator 全正有限、无 0 / 负数样本；不要按十进制精确相等比较。",
+    "本类不在单位链：T-34-85M BFS 295 对象 0 命中；data/editor/project.json 无任何策略对象；/unit 看不到它。改本类对单位火力/装甲/视野等无引用路径。单位级 AI 是 TIAStratModuleDescriptor（经 TModuleSelector→TUnite 的 IAStratModule 槽，78 个），与 Compare 没有引用边。",
+    "容易混淆的兄弟类：TSequenceCondition_Phase（38 个，PhaseType 全 2）、TSequenceCondition_Wait（16 个，Time 1–360）、TSequenceCondition_CmdInDeck（#120665 无属性）、And/Or/Not（内部节点）；RTTI 基类名 TSequenceConditionDescriptor 不在 NDF 375 类里。不要把这些字段混进 Compare。",
+    "4 个从未出现（#121037/#121038/#121061/#121255）+ 8 个只在孤儿树（#121284/#121287/#121288/#121307/#121310/#121311/#121312/#121313）+ 10 个不可达条件对象：它们是仍有字段的合法对象，但没有任何在用策略走到。别按它们的内容推活跃策略行为，也别擅自补引用「修好」；可能是旧数据/未来内容。",
+    "唯一 Or 是 #120516；#120520 Not 指向 Or #120516；直接指向 Compare 的 Not 是 #121062→#121061，而 #121062 自身不可达。不要把 Not→Compare 的死路径当活样本，也别以为 Compare 是 Or.Condition2（它指向 And #120658）。",
+    "只克隆 Compare 不克隆父 transition、或只克隆 transition 不克隆共享 Compare，都会造成「改了预期外对象」；11 条 transition 被两个策略共用（TransitionList 中×2），条件树可被多 transition 共享。目标必须是在用 transition（不是 50 条孤儿）。",
+    "测试先行：本类所有语义判断先进入 tests（CMP-T1..T7），子 Agent 不启动游戏；不要直接把推测设为 deep_done 的语义结论。"
+  ],
+  "evidence": [
+    "只读解析 data/ndf/everything.ndfbin（1,578,004 B，SHA-256 6B829A65C485346A03117F9074B1772198ACC3FC28195ABE923513B8799DC2C8；126,019 对象/375 类/1,996 属性）：classes[340]=='TSequenceCondition_Compare'，103 个对象（id 120326–121313），103/103 top。schema_reference.json:28184–28274 的 objects=103 / 6 props 与之一致：Multiplicator Float32 103、Operator Int32 103、Value1 List 103、Value2 List 85、AddToValue2 Float32 16、AddToValue1 Float32 1。",
+    "属性 id：Value1=1866、Value2=1867、Operator=1868、Multiplicator=1869、AddToValue1=1874、AddToValue2=1887。字段类型实测：Value1/Value2 的元素全是 NDF Int32；Value1 103/103、有值 Value2 85/85 恰好 1 元素；无空 List、无多元素。",
+    "对象级频次：Operator 1:2, 2:45, 3:47, 4:8, 5:1；Multiplicator 1.0:38, 1.2:21, 0.8:13, 1.1:10, 2.0:6, 1.6:6, 0.5:3, 0.9:3, 1.5:2, 2.2:1；Value1 5:71, 2:10, 1:8, 9:7, 6:3, 13/10/14/15:1；Value2 6:71, 3:8, 5:2, 8/13/14/16:1 + 缺省 18；AddToValue1 400.0:1；AddToValue2 2.0:6, 280.0:2, 150/200/300/350/500/600/700/900:1。",
+    "组合规律：33 种六元组签名（19 种单例；最大同字段组 16 个：v1=[5],v2=[6],op=3,mul=1.2，id 见 .md 附录 B）；Value2 与 AddToValue2 共现 0，AddToValue1 与 AddToValue2 共现 0，AddToValue1 与 Value2 共现 1（#120334）；18 个无 Value2 = 16 个有 add2 + 2 个都无（#120660/#120662）。",
+    "出引用：0 条（6 个属性都不是 ObjectReference；List 的元素是 Int32）。入边：全库递归扫描 193 条 / 100 个目标 / 191 个直接拥有者：TIAGeneralStrategyTransition.Condition 159（159 个 transition）、And.Condition1 14、And.Condition2 18（30 个不同 And）、Or.Condition1 1（#120516→#120657）、Not.Condition 1（#121062→#121061，不可达）。直接入度：0×3 (#121037/#121038/#121255)、1×78、2×16、3×3、4×1、10×1 (#120551)、60×1 (#120334)。无其它类/属性入边。",
+    "条件树遍历：260 条 transition 的树 = Compare 248 叶出现（159 根 + 89 嵌套）+ Wait 54 + Phase 40 + CmdInDeck 4 = 346；210 条在用 transition 的树 = Compare 191（127 根 + 64 嵌套）+ Wait 37 + Phase 39 + CmdInDeck 4 = 271。出现过的 Compare 对象 99（在用 91）；从未出现 4（#121037/#121038/#121061/#121255），只在孤儿树 8（#121284/#121287/#121288/#121307/#121310/#121311/#121312/#121313）。每条 transition 的 Compare 叶数：0:49、1:181、2:25、3:3、4:2。",
+    "角色（按是否作根 / 嵌套）：只作根 79、只作嵌套 16、根+嵌套 4（#120496/#120535/#120536/#120551）、从未出现 4。作过根的 83 个、作过嵌套的 20 个。",
+    "策略/上游：41 个 TIAGeneralStrategy，40 个有 TransitionList（#120254 为 0 条测试策略）；221 个槽位→210 条不同在用 transition（199×1+11×2）；50/260 条 transition 为孤儿。不同策略数分布（103 对象）：0×12、1×81、2×3（#120910/#120912/#120913）、3×3（#120496/#120662/#120894）、4×3（#120551/#120581/#120673）、12×1（#120334）。29 个策略的树含至少一个 Compare，12 个不含。",
+    "共享 Top（直接入度 / 叶全 / 叶用 / 在用 transition / 策略）：#120334 60/60/41/41/12；#120551 10/18/6/6/4；#120673 3/9/6/6/4；#120581 4/8/8/8/4；#120910 3/8/4/4/2；#120890 1/5/5/5/1；#120889 1/5/5/5/1；#120662 2/5/5/5/3；#120657 1/5/5/5/1；#120894 1/4/4/4/3；#120655 1/4/3/3/1；#120496 3/3/3/3/3；#120535 2/3/3/3/1；#120536 2/3/3/3/1。",
+    "典型样本全值：#120334 {v1=[6],v2=[8],op3,mul1.0,add1=400}，60 个 transition 目标为 #120335×52、#120548×4、#120561×4；#119932 的 #120003 (#120374 {5,6,op2,0.8})→#120375（Capture×2,Defense,Supply,AirStrike×2,Attack；FL=1,ratio=0.6）与 #120004 (#120376 {5,6,op3,1.2})→#120377（Capture,Defense,Capture,Supply,AirStrike×2，无 Attack/FL）；#119965 Condition=And#120332(Compare#120581{9,∅,3,1.0,add2=2.0}, Wait#120582{180})；#120516=Or(#120657{13,14,2,1.0}, And(#120889{14,13,1,1.0}, #120890{15,16,3,1.0}))；#120520=Not(#120516)；#120271/#120273 带 #120660{9,∅,1,1.0}；#120274=And(Wait#120654{1}, #120655{2,∅,4,1.0,add2=200})。",
+    "RTTI：re_rtti.txt L11932–11939（TSequenceConditionValues / TOperatorType / TFrontLineType traits）、L12053–12059（TSequenceCondition_* / TSequenceGeneratorDescriptor）、L12108–12109（两个 fast/dumb 字段 traits）、L12118–12154（refptr<TSequenceConditionDescriptor>、TIAStratEngine_Strategic、TSequenceConditionInstance_And/Not/Or/Wait）；全文件 grep 不到 TSequenceConditionInstance_Compare。EXE 0x15f4880 TSequenceCondition_Compare；0x15f489c Value1；0x15f48a4 Value2；0x15f48ac Operator；0x15f48b8 Multiplicator；0x15f48c8 AddToValue1；0x15f48d4 AddToValue2；RTTI 0x1b6ae60 起。EXE 字符串里没有 TSequenceConditionValues/TOperatorType 的成员名。",
+    "T-34-85M #19914 BFS 295 个对象：0 个 TSequenceCondition_Compare、0 个 TSequenceCondition_*、0 个 TIAGeneralStrategy*。data/editor/project.json（88,661 B）中 TSequenceCondition_Compare/TSequenceCondition/GeneralStrategy/TSequenceGenerator 各 0 次。",
+    "复算脚本（只在 %TEMP%，未写仓库）：cmp_analysis1..6.py、cmp_rows.py、cmp_usedleaf.py、cmp_app.py、cmp_inject_md.py；数据源仅 data/ndf/everything.ndfbin、data/orig/WarGame3.exe.orig、仓库内文档与 schema_reference。"
+  ],
+  "sources": [
+    "docs/modules/DEEP_PLAN.md §2（L29–L47 深度档案格式）；docs/modules/DEEP_QA.md（必填键 / key_fields 覆盖全属性）",
+    "data/reports/schema_reference.json:28184–28274（TSequenceCondition_Compare，objects 103 / 6 props）；同文件 27343–27393（TSequenceGeneratorDescriptor_Wargame）、27394–27443（TIAGeneralStrategyTransition）、27199–27250（TIAGeneralStrategy）",
+    "data/ndf/everything.ndfbin（1,578,004 B，SHA-256 6B829A65C485346A03117F9074B1772198ACC3FC28195ABE923513B8799DC2C8）只读全量解析（core/ndf.py、core/ndf_explore.py）",
+    "docs/UNIT_SCHEMA.md:332（TSequenceCondition_Compare 103/6 行）、:313（TIAGeneralStrategyTransition）、:348（TIAGeneralStrategy）、:350（Phase）、:354（And）、:489（Not）",
+    "docs/modules/00-overview.md:16/46（IAStratController → TIAStratModuleDescriptor 单位级槽）；docs/modules/05-identity-logic.md:181–196（旧浅层 TIAStratModuleDescriptor 节，无 Compare）；docs/NDF_DATA_GRAMMAR.md；docs/UNIT_AUTHORING_GUIDE.md",
+    "docs/modules/deep/TIAGeneralStrategyTransition.json / .md（batch14 深度档案：Compare 159 根、字段分布、共享 #120334 等，用于交叉核对；本档独立重算）",
+    "archive/shelved/reverse_engineering/re_rtti.txt L11864–11869, L11932–11939, L12053–12059, L12108–12154",
+    "data/orig/WarGame3.exe.orig（30,103,040 B，SHA-256 FE70E785B8961A4F579F49111D3F319863ACE0170395471C984591B50482ECDE）只读字符串：0x15f4880 字段块，0x1b6ae60 RTTI",
+    "archive/shelved/docs/COMPONENT_AUDIT.md:193（旧审计行，103/6）；archive/shelved/bigmek_data/schema（若存在）",
+    "archive/research/WGRD-Mod-Toolkit-src/Mod-SDK-Public/src/content/docs/parameters/*.md（units/index/decks 等）：grep GeneralStrategy / TSequence / TSequenceCondition / IAStrat 0 命中（Toolkit 只讲单位级 IAStrat）",
+    "archive/research/rd_mod-src/development/docs/*.md：grep GeneralStrategy / TSequenceCondition / SequenceCondition 0 命中；DATA_MODEL.md:78 仅单位级 IAStratModule",
+    "官方 Eugen Steel Division: Normandy 44 Modding Manual（https://eugensystems.com/wp-content/uploads/2017/05/Modding_Manual_SteelDivisionNormandy44.pdf，2026-12-21 直接访问 404；搜索索引摘要载 AI 节：\"The AI navigates from one TSequenceGeneratorDescriptor to another depending on TIAGeneralStrategyTransition\" / \"A TSequenceGeneratorDescriptor describes the AI's priorities while it is active\"）——SD44 文档，非 WGRD，且未描述 Compare 字段，仅作结构旁证",
+    "2026-12-21 web_search：TIAGeneralStrategyTransition / TSequenceCondition_Compare / TSequenceConditionValues / TSequenceCondition / Wargame AI strategy generator 等无本类/字段专页；grep.app API 返回 429 / 超时；Steam 讨论 \"Modding AI and game speed\" 只谈单位 IAStrat",
+    "本机只读重算（未启动游戏）：core/ndf_explore.py 的 Model；%TEMP% 脚本 cmp_analysis*.py、cmp_rows.py、cmp_usedleaf.py、cmp_app.py"
+  ],
+  "tests": [
+    {
+      "id": "CMP-T1-operator-enum",
+      "status": "not_run",
+      "what": "Operator 1–5 的语义映射。基线 AI Defense Progressive #119932：#120003.Condition=#120374 {v1=5,v2=6,op2,mul0.8} → #120375；#120004.Condition=#120376 {v1=5,v2=6,op3,mul1.2} → #120377；Origine 都是 #120373。克隆 #119932 与 #120003 的 Compare，依次把 Operator 改成 1 / 3 / 4 / 5（其余字段不变），每个变体独立，原版对照；另做「#120003 op 改 3」与「#120004 op 改 2」互换对照。同图同难度同种子 AI 对 AI 每档≥3 局；记录 #120373 何时切到 #120375（含 Attack/FL）还是 #120377（无 Attack），或不再切。判读：op2↔op3 翻转分支 → 2/3 是相反方向（支持 2=>、3=<）；再由 op1/4/5 给出 ≥/≤/== 候选；全不变 → 字段不生效或值非法。",
+      "result": "not_run（未启动游戏；按 DEEP_PLAN §2 由 lead 统一测试通道执行）。"
+    },
+    {
+      "id": "CMP-T2-multiplicator",
+      "status": "not_run",
+      "what": "Multiplicator 的剂量反应与乘位。克隆 #119932 与 #120374，#120003 的 Multiplicator 依次改 0.5/0.8/0.9/1.0/1.1/1.2/1.5/1.6/2.0/2.2（op2，其余不变）；另对 #120376（op3）做 0.8/1.0/1.2/1.6/2.0。记录从 #120373 切到 #120375 / #120377 的时点与频率；若测试通道能记录 5/6 的上下文字段，同时记录阈值附近读数。判读：翻转点与 Value2/Value1≈1.2 一致 → 支持 mul 乘 Value1；与 Value1/Value2 一致 → 乘 Value2；只缩放幅度不翻转 → 位置不同；无反应 → 只在某些 op 生效。",
+      "result": "not_run（未启动游戏）。"
+    },
+    {
+      "id": "CMP-T3-addthreshold",
+      "status": "not_run",
+      "what": "AddToValueX 的语义。A) 克隆使用 #120334 {v1=6,v2=8,op3,mul1.0,add1=400} 的 #119932 分支（如 #120011 → #120335），把克隆 Compare 的 AddToValue1 依次改 0 / 400 / 4000 / 40000（保留 Value2=[8]）。B) 克隆 #120551 {v1=2,∅,op3,mul1.0,add2=700}，把 AddToValue2 改 70 / 700 / 7000，观察进入/切换时点。C) 克隆 #120334，把 AddToValue1=400 但把 Value2 清空，比较 A。判读：B 阈值×10 时切换时点/门槛按比例移动 → add2 像数值/时间阈值；A 要远大于 400 才变 → 是加法而非替代值；C 若与 A 同 → 加项不依赖右值。",
+      "result": "not_run（未启动游戏）。"
+    },
+    {
+      "id": "CMP-T4-missing-value2",
+      "status": "not_run",
+      "what": "缺省 Value2 的默认行为。克隆 #120551 的 Compare（v1=[2], 无 Value2, op3, mul1.0, add2=700）：A 删 AddToValue2（也不加 Value2）；B 保留 add2=700 并加 Value2=[0]；C 删 add2 加 Value2=[6]；D 原样。接在使用的 #120551 的在用 transition 之一（#120292、#120294、#120301、#120303、#120307、#120309）或克隆父 Condition。观察能否加载、是否永不触发/永真、触发时点是否变。判读：A 永不触发 → 缺省不代表 0；B 加载失败/行为变 → 两字段不能共存；A 与 D 同 → add2 只是别名字段。",
+      "result": "not_run（未启动游戏）。"
+    },
+    {
+      "id": "CMP-T5-value-enum-meaning",
+      "status": "not_run",
+      "what": "Value1/Value2 枚举下标的所指。在能记录 transition 触发与战场状态的测试通道里跑 #119950 的 Or/Not 树（#120269/#120270/#120271/#120272/#120273，含 13/14/15/16 与 #120660 Value1=9）和 #119932 的 5/6 分支；每次触发时快照游戏时间、双方单位数/战力、控制区/分数、指挥点、phase、前线等。相关分析；再人为把候选指标（某方单位数等）改到高低两档做因果实验，看哪组 Compare 先翻。判读：哪个状态在阈值附近与 5/6、2、9→2.0、13–16 的行为一致 → 候选；不一致不写结论。",
+      "result": "not_run（未启动游戏；若测试通道无法记录状态，标 blocked，不把猜测当结论）。"
+    },
+    {
+      "id": "CMP-T6-clone-shared-120334",
+      "status": "not_run",
+      "what": "共享 #120334 的隔离与半径。克隆 #119932；把克隆策略里 4 条直接指向 #120334 的 transition.Condition 替换为除 id 外字段相同的 Compare 克隆，原 #120334 不动。A=原版；B=只换克隆策略的引用；C=独立 mod 直接改原 #120334 的 Operator 3→2，再跑另一个使用它的策略（#119927/#119949）。记录 #120335/#120548/#120561 切换频率与受影响策略数。判读：B 只改一个策略 → 克隆隔离成立；C 波及 12 个策略 → 共享半径确认；B 不变 → 替换失败或 #120334 未生效。",
+      "result": "not_run（未启动游戏）。"
+    },
+    {
+      "id": "CMP-T7-tree-composition",
+      "status": "not_run",
+      "what": "Compare 在 And/Or/Not 树里的布尔合成（可选）。用 #119950 的 Or 树 #120516 与 #119932 的 And #120332，把其中一个 Compare 的 Operator 改到能与另外两个分支制造重叠的值（或换成已知真/假的 Phase/Wait，若测试通道可判），做真值表；观察 Or=至少一真、Not=取反、And=都真是否成立，是否短路。判读：组合如常 → 布尔合成可测；异常 → 记录求值顺序依赖。不解决枚举语义，只确认树的可测性。",
+      "result": "not_run（未启动游戏）。"
+    }
+  ],
+  "open_questions": [
+    "TSequenceConditionValues 的枚举成员名与 1..16 每个数字的含义：Value1 出现 {1,2,5,6,9,10,13,14,15}，Value2 出现 {3,5,6,8,13,14,16}；4/7/11/12 从未出现。不知道枚举总长、成员名、是否同一子集、哪个号是己方/敌方/时间/数量。EXE 与 RTTI 只有类型名，无成员字符串。",
+    "TOperatorType 的 1–5 映射：只有数据形态的弱证据（5/6 对下 op2 攻、op3 守），op1/4/5 无证据。是否正是五个关系运算、数值顺序与语义未知。",
+    "Multiplicator 的乘位与时机：乘 Value1 还是 Value2 / 整个比较？与 AddToValue* 的先后？是否作用在上下文读值而非枚举号？未实测。",
+    "AddToValue1 / AddToValue2 的语义：给上下文值加偏移、给枚举下标加偏移、直接作阈值，还是乘后修正？唯一 add1=400 与 16 个 add2 的数值量纲完全不同（400 vs 2.0 / 150–900）——是两套语义还是同一机制？未测。",
+    "缺省 Value2 的行为：16 个写 add2 的 vs 2 个两者都无的（#120660/#120662）怎么求值？缺省 = 0 / False / 跳过比较 / 加载错误？未测。",
+    "Value1/Value2 为何是 evector<TSequenceConditionValues> 而不是单个枚举：是否支持多元素并按某种方式组合（AND/OR/求和/跨阵营）？现网 100% 长度 1，无法区分。",
+    "运行时上下文与重求值时机：Compare 的量来自全局/阵营/前线/玩家？多久求值一次？树缓存？TransitionList 是否按序短路？只有 RTTI 线索（TIAStratEngine_Strategic、TSequenceConditionInstance_*），无代码/文档。",
+    "Compare / Phase / CmdInDeck 没有 TSequenceConditionInstance_* 的 RTTI 类（只有 Instance_And/Not/Or/Wait）：是基类直接求值、被内联，还是 RTTI 抽取不全？未知。",
+    "#120334 为何唯一带 AddToValue1 且唯一 Value2=8：是设计成 6 vs 8+400 的专用回退门，还是历史遗留？其 60 条边 52 条指向偏守 #120335、19 条孤儿；未测。",
+    "4 个从未出现 + 8 个只在孤儿树 + 10 个不可达条件对象为何存在（旧版本残留/未来内容/复制）？删掉或修好是否影响加载/策略选择？未测。",
+    "为何 103 个对象有 33 种签名、19 种单例、16 个同字段副本：数据制作似乎按策略复制 Compare 而非共享；是否存在规范值对象惯例？无文档。",
+    "可写性与加载校验：改到未出现的 Value 号（4/7/11/12）、Operator 0/6、Value2 与 AddToValue2 共存、给缺省值补 0——加载失败、忽略还是静默生效？未测；先克隆再实验。",
+    "Value1=9 + AddToValue2=2.0、Value1=2 的 150–900、13–16 是否分别像「数量/时间/四个状态」？纯猜测（semantic_hypotheses），需 CMP-T5 运行时观测。"
+  ],
+  "dossier_author": "deep-seqcompare",
+  "updated": "2026-12-21"
+}

@@ -1,0 +1,907 @@
+{
+  "class": "TCriticalEffect_ReduceSpeed",
+  "title_zh": "致命伤·降低速度（减速/停车）",
+  "status": "needs_user",
+  "confidence": "确定",
+  "confidence_note": "37 个实例、4 个声明属性及全部取值、37 条入边、方向/CE 分布、共享、T-34 链、9 个缺 Multiplier 实例均已对 data/ndf/everything.ndfbin（Build 131544）回库重算，确定。Multiplier 是“速度倍率”的语义有社区数值逐项互证（0.5=半速、0.25=四分之一、0.1=10%、0.9=90%），确定。“缺 Multiplier → 0（停车）”只能由官方/社区把对应 Token 描述为 immobilized 加上时长逐项吻合来推定，是强推测；Roll 的掷骰/选取算法、TimeOut 边界、叠加方式亦未实测。11 条实验全部 not_run。",
+  "summary": "致命伤里的“限时减速/停车”：它挂在 TCriticalEffectModuleDescriptor 的四向或地形效果列表里，被 Roll 抽中后在 TimeOut 秒内把单位速度乘以 Multiplier（0.5=半速、0.25=四分之一、0.1=10%、0.9=90%）；37 个实例全部在用，缺 Multiplier 的 9 个（全在 3 个陆上 CE）都对应“断履带/熄火/陷泥”等停车状态——推定缺省=0，即停车，不是“无效果”。",
+  "what_it_does": "1) 位置与规模：TCriticalEffect_ReduceSpeed 是 TCriticalEffect_* 家族里数量最多的一类（37 个对象），只作为 TCriticalEffectModuleDescriptor 的 EffectsOnFront / EffectsOnSides / EffectsOnRear / EffectsFromTerrain 列表项存在。每个实例恰被 1 个 CE 引用 1 次（无孤儿、无跨 CE 共享），分布在 7 份 CE：ToutTerrain #34411 / Chenilles #34437 / Roues #35338 / BoatMedium #43388 / BoatSmall #43401 / BoatHeavy #43434 各 6 条，Helico #43694 1 条；Airplane #45192 与 Infanterie #34537 为 0。按方向：Front 6、Sides 13、Rear 12、FromTerrain 6；37 条全部可达，带它的 CE 覆盖 1,553/2,204 个单位。2) 触发：某次受击暴击或地形事件发生之后，在对应 CE 的方向/地形表里按每个效果的 Roll（Map 单对 {lo:hi}，全在 Bounds {1:10} 内）选中效果；选择本身不是本类做的，本类不带任何概率/触发字段。Roll 的精确掷骰机制未实测，见 open_questions。3) 效果：被选中后在 TimeOut 秒内把单位速度乘以 Multiplier。社区表可逐项对上：Gearbox hit 120s→1/4（#47354）、Track/transaxial hit 60s→1/2（#47348）、Water ingress 15/45s→1/2（#55263/#55269 等）、Captain killed on bridge 60s→10%（#55272 等）、Panic in engine room 20s→90%（#55273 等）。4) 缺 Multiplier 的 9 条全是“动不了”类：Lost track / transaxial broke（60s）、Engine stall（120s）、Stuck in the mud（30/60s）、Detracked（60s）；官方 Damage 页/社区表把它们写成 immobilized / cannot move，且各自 TimeOut 与社区时长吻合，故“缺省按 0（停车）”是很强的推测。5) 本类只声明 Roll、Token、TimeOut、Multiplier 四个属性；没有加速度、转向、炮塔转速、叠加/层数、触发概率等字段（转向减速另有 TCriticalEffect_ReduceRotation；触发概率在武器 HitRollRule / 地形 CriticalEffectProbability）。",
+  "how_to_use": "【选模板】T-34/履带用 CE #34437：半速 60s 用 #47348（侧 {4:6}，0.5，'Track / transaxial hit'）；四分之一速 120s 用 #47354（后 {3:5}，0.25，'Gearbox hit'）；停车类用 #47351（侧 {9:9}，60s，缺 Multiplier）、#47356（后 {8:9}，120s，缺）、#47361（地形 {10:10}，60s，缺）；地形半速用 #47360（地形 {8:9}，15s，0.5，'Track in the mud'）。ToutTerrain #34411 / Roues #35338 同构；船可用 #55272（×0.1/60s）、#55273（×0.9/20s）、#55274（×0.5/45s）等；直升机只有 #55609（侧 {4:6}，×0.5，60s，'Transaxial hit'）。Airplane/Infanterie 没有 ReduceSpeed，不能当模板。\n【NDF 级最小改法（只影响 T-34 一台）】① clone CE #34437 → CE'（保留 ControllerName='CriticalEffectController'、_ShortDatabaseName、Bounds、TerrainCriticalEffectTimer）；② clone 要改的 RS → RS'，改 Roll/Multiplier/TimeOut（Token 沿用作 UI 文案），把 CE' 的对应 Effects* 列表里旧引用换成 RS'；③ clone selector #20888 → S'，S'.Default=CE'，把 Unit_T34_85M.Modules['CriticModule'] 的 selector 换成 S'；④ 另一条入边也要接 CE'：clone TMouvementHandlerLandVehicleDescriptor #36088 → MH'，MH'.CriticalEffectModule=CE'，clone 它的 selector #22640，把 unit.Modules['MouvementHandler'] 换成新 selector——否则 #34437 的 774 个用户会一起变，或 CriticModule 与 MH 两条入边不一致。#34437/#20888 都服务 774 单位，#36088/#22640 各 83 单位。\n【当前 project.json / /unit 页（data/editor/project.json，meta.schema=wargame-rd-131544）】project 里只有 T-34 的 6 个 ReduceSpeed（tcriticaleffect_reducespeed_47348/47351/47354/47356/47360/47361）和 CE tcriticaleffectmoduledescriptor_34437；CE 的 EffectsOnSides 等列表就是这些 `$ref`，MH tmouvementhandlerlandvehicledescriptor_36088.CriticalEffectModule 也 ref 同一个 CE。可用 `python core/unit_editor.py clone-module tcriticaleffect_reducespeed_47348 --id g_rs` → `set g_rs Multiplier 0.2` → `set g_rs TimeOut 30`；clone CE（`clone-module tcriticaleffectmoduledescriptor_34437 --id g_ce`），在 /unit 模块页用『接引用 / 移除引用』把列表里的旧项换成 g_rs（或用 set ... EffectsOnSides json:[...]）；只改自家副本还要 clone MH（`clone-module tmouvementhandlerlandvehicledescriptor_36088 --id g_mh`）、`set g_mh CriticalEffectModule '@g_ce'`，并把 unit 的 CriticalEffectController 与 MouvementHandlerController 链接指向 g_ce / g_mh；最后 `python core/unit_editor.py check`（原项目 0 errors / 2 warnings，warnings 是 GhostManager/Cadavre 缺 Default 的既有现象）。project 只是编辑草稿，尚未写回 NDF；/unit 页右侧 KB 会读本档案。\n【常用改法】“半速更狠”→#47348.Multiplier 0.5→0.05（可同时 TimeOut 60→30）；“更容易中”→改 Roll（如 {4:6}→{1:10}，注意同方向其它条目与空洞，且先 clone CE）；“更久”→TimeOut；“其实只是轻微减速”→必须显式写 Multiplier 0.9 之类，别删 Multiplier（缺省按停车）；Token 可换成对应提示文案，不改变数值。",
+  "key_fields": [
+    {
+      "name": "Roll",
+      "type": "Map<Int32,Int32>（单对 {lo:hi}，闭区间）",
+      "meaning": "该效果在 CE 表中被抽中的区间：推测引擎按 CE 的 Bounds {1:10} 掷一个 1–10 的整数，落在 lo..hi 内就选中这条 ReduceSpeed。不是概率小数、不是权重、不是百分比。",
+      "typical": "37/37 都有。共 13 种区间：3–5×3、4–4×3、4–5×1、4–6×4、5–5×3、6–7×1、6–8×3、6–9×3、8–9×7、8–10×1、9–9×3、9–10×1、10–10×4；最小 lo=3，最大 hi=10，全部在 Bounds 1–10 内。分方向：Front 4–4×3、8–9×3；Sides 4–6×4、9–9×3、6–8×3、10–10×3；Rear 3–5×3、8–9×3、5–5×3、6–9×3；Terrain 4–5、6–7、8–9、8–10、9–10、10–10 各 1–2。T-34 六条：4–6、9–9、3–5、8–9、8–9、10–10。",
+      "edit_tip": "保持 1≤lo≤hi≤10 且在 CE.Bounds {1:10} 内；扩大/缩小 lo..hi 就是改被掷中的概率（roll 语义成立时）。本类实例在同一 CE/同一方向内互不重叠，但同方向的其他类可以同区间：三个陆上 CE 的侧表 4–6 都是 ReduceSpeed 与 ReduceRotation 共用（T-34 的 #47348 与 #47349 都是 0.5/60s）。改区间别只看 ReduceSpeed，还要看同方向其它条目；是否有空洞=无效果、重叠=全部生效/择一，未实测（RS-T3、RS-T8）。"
+    },
+    {
+      "name": "Token",
+      "type": "LocalisationHash",
+      "meaning": "屏幕上暴击提示的本地化文本哈希（UI 文案，不是触发条件/效果类型）。37/37 全填；用游戏 en 字典 11,992 条全部解码成功。",
+      "typical": "15 个文本：Water ingress×5、Engine stall×4、Track / transaxial hit×3、Lost track / transaxial broke×3、Gearbox hit×3、Officers injured on bridge×3、Captain killed on bridge×3、Propeller hit×3、Mud×2、Stuck in the mud×2、Panic in engine room×2、Track in the mud×1、Detracked×1、Small water ingress×1、Transaxial hit×1。T-34：'Track / transaxial hit'、'Lost track / transaxial broke'、'Gearbox hit'、'Engine stall'、'Track in the mud'、'Detracked'。",
+      "edit_tip": "Token 只影响提示文本（推测）：同一 Token 能配不同效果——BoatSmall 的 #55301 Token='Engine stall' 但 Multiplier=0.9/30s（90% 速度，不是停车），而 3 个陆上 CE 的 Engine stall 是缺 Multiplier（停车）。别用 Token 反推效果，读 Multiplier 与缺省。可换文本配对；删掉 Token 是否只是不出字还是加载失败未测（RS-T7）；37/37 都有，没有原版无 Token 样本。"
+    },
+    {
+      "name": "TimeOut",
+      "type": "Float32",
+      "meaning": "效果持续时间（秒）。暴击/地形事件选中它后，从触发时刻起在这么多秒内按 Multiplier 减速，到期恢复（推测）。没有单独“刷新/叠加”字段。",
+      "typical": "37/37 都有；15–120 秒：15×4、20×2、30×6、45×4、60×14（最多）、80×1、120×6。分方向：Front 15/30/60；Sides 45/60；Rear 20/30/45/80/120；Terrain 15/30/60。T-34：60、60、120、120、15、60。",
+      "edit_tip": "单位是秒，直接写数值（如 TimeOut 30）。想更久就加大；改成 0/负数/删掉的行为未知（RS-T6），别拿来当“立即恢复”。实测时要确认重复触发是刷新还是叠加（RS-T4），以及静止是否计时。"
+    },
+    {
+      "name": "Multiplier",
+      "type": "Float32",
+      "meaning": "速度倍率（不是减量、不是百分数）：0.5=半速、0.25=四分之一速、0.1=10% 速度、0.9=90% 速度。缺省（9/37）推定为 0/停车（对应 Token 均为 immobilized 类）。",
+      "typical": "28/37 填：0.5×18、0.25×4、0.1×3、0.9×3；另有 9 个缺省。范围 0.1–0.9，全库没有 1.0。0.1 只在 3 船 Captain killed on bridge（#55272/#55300/#55344）；0.9 只在船 #55273/#55345（Panic in engine room）与 #55301（BoatSmall Engine stall）；0.25=3 陆上 Gearbox hit（#47317/#47354/#48042）+ #55302（BoatSmall Propeller hit）；0.5 分布最广（18 条）。Float32 里 0.1/0.9 存成 0.10000000149011612 / 0.8999999761581421，属正常精度。",
+      "edit_tip": "写乘数别写百分数：半速写 0.5，不是 50；想只轻微减速写 0.9。想彻底停车：保留缺省（推定 0）或显式写 0.0，并用 RS-T2 验证缺省是否真为 0。改前先 clone 效果对象（并 clone CE），别原地改共享表里的对象；改 0.5→0.05 即“几乎不动”，配合 TimeOut。是否与掉血档/压制档速度乘数相乘、是否影响加速度/倒车/转向，未测（RS-T5）。"
+    }
+  ],
+  "distribution": {
+    "by_direction": {
+      "EffectsOnFront": 6,
+      "EffectsOnSides": 13,
+      "EffectsOnRear": 12,
+      "EffectsFromTerrain": 6
+    },
+    "by_ce": {
+      "CriticalEffectModule_ToutTerrain": 6,
+      "CriticalEffectModule_Chenilles": 6,
+      "CriticalEffectModule_Roues": 6,
+      "CriticalEffectModule_BoatMedium": 6,
+      "CriticalEffectModule_BoatSmall": 6,
+      "CriticalEffectModule_BoatHeavy": 6,
+      "CriticalEffectModule_Helico": 1
+    },
+    "multiplier": {
+      "0.5": 18,
+      "0.25": 4,
+      "0.1": 3,
+      "0.9": 3,
+      "missing": 9
+    },
+    "timeout_seconds": {
+      "15": 4,
+      "20": 2,
+      "30": 6,
+      "45": 4,
+      "60": 14,
+      "80": 1,
+      "120": 6
+    },
+    "roll_intervals": [
+      {
+        "lo": 3,
+        "hi": 5,
+        "count": 3
+      },
+      {
+        "lo": 4,
+        "hi": 4,
+        "count": 3
+      },
+      {
+        "lo": 4,
+        "hi": 5,
+        "count": 1
+      },
+      {
+        "lo": 4,
+        "hi": 6,
+        "count": 4
+      },
+      {
+        "lo": 5,
+        "hi": 5,
+        "count": 3
+      },
+      {
+        "lo": 6,
+        "hi": 7,
+        "count": 1
+      },
+      {
+        "lo": 6,
+        "hi": 8,
+        "count": 3
+      },
+      {
+        "lo": 6,
+        "hi": 9,
+        "count": 3
+      },
+      {
+        "lo": 8,
+        "hi": 9,
+        "count": 7
+      },
+      {
+        "lo": 8,
+        "hi": 10,
+        "count": 1
+      },
+      {
+        "lo": 9,
+        "hi": 9,
+        "count": 3
+      },
+      {
+        "lo": 9,
+        "hi": 10,
+        "count": 1
+      },
+      {
+        "lo": 10,
+        "hi": 10,
+        "count": 4
+      }
+    ],
+    "tokens": {
+      "Water ingress": 5,
+      "Engine stall": 4,
+      "Captain killed on bridge": 3,
+      "Gearbox hit": 3,
+      "Lost track / transaxial broke": 3,
+      "Officers injured on bridge": 3,
+      "Propeller hit": 3,
+      "Track / transaxial hit": 3,
+      "Mud": 2,
+      "Panic in engine room": 2,
+      "Stuck in the mud": 2,
+      "Detracked": 1,
+      "Small water ingress": 1,
+      "Track in the mud": 1,
+      "Transaxial hit": 1
+    },
+    "unique_parameter_signatures": 22,
+    "units_total": 2204,
+    "units_with_a_reducespeed_ce": 1553
+  },
+  "instances": [
+    {
+      "id": 47311,
+      "ce": 34411,
+      "ce_short": "CriticalEffectModule_ToutTerrain",
+      "direction": "EffectsOnSides",
+      "index": 0,
+      "roll": [
+        4,
+        6
+      ],
+      "timeout": 60.0,
+      "multiplier": 0.5,
+      "token": "Track / transaxial hit",
+      "token_hash": 923744678726,
+      "units": 436
+    },
+    {
+      "id": 47314,
+      "ce": 34411,
+      "ce_short": "CriticalEffectModule_ToutTerrain",
+      "direction": "EffectsOnSides",
+      "index": 3,
+      "roll": [
+        9,
+        9
+      ],
+      "timeout": 60.0,
+      "multiplier": null,
+      "token": "Lost track / transaxial broke",
+      "token_hash": 923744678728,
+      "units": 436
+    },
+    {
+      "id": 47317,
+      "ce": 34411,
+      "ce_short": "CriticalEffectModule_ToutTerrain",
+      "direction": "EffectsOnRear",
+      "index": 0,
+      "roll": [
+        3,
+        5
+      ],
+      "timeout": 120.0,
+      "multiplier": 0.25,
+      "token": "Gearbox hit",
+      "token_hash": 923744678730,
+      "units": 436
+    },
+    {
+      "id": 47319,
+      "ce": 34411,
+      "ce_short": "CriticalEffectModule_ToutTerrain",
+      "direction": "EffectsOnRear",
+      "index": 2,
+      "roll": [
+        8,
+        9
+      ],
+      "timeout": 120.0,
+      "multiplier": null,
+      "token": "Engine stall",
+      "token_hash": 59119659438210,
+      "units": 436
+    },
+    {
+      "id": 47323,
+      "ce": 34411,
+      "ce_short": "CriticalEffectModule_ToutTerrain",
+      "direction": "EffectsFromTerrain",
+      "index": 1,
+      "roll": [
+        6,
+        7
+      ],
+      "timeout": 30.0,
+      "multiplier": 0.5,
+      "token": "Mud",
+      "token_hash": 59119659438279,
+      "units": 436
+    },
+    {
+      "id": 47324,
+      "ce": 34411,
+      "ce_short": "CriticalEffectModule_ToutTerrain",
+      "direction": "EffectsFromTerrain",
+      "index": 2,
+      "roll": [
+        9,
+        10
+      ],
+      "timeout": 30.0,
+      "multiplier": null,
+      "token": "Stuck in the mud",
+      "token_hash": 59119659438280,
+      "units": 436
+    },
+    {
+      "id": 47348,
+      "ce": 34437,
+      "ce_short": "CriticalEffectModule_Chenilles",
+      "direction": "EffectsOnSides",
+      "index": 0,
+      "roll": [
+        4,
+        6
+      ],
+      "timeout": 60.0,
+      "multiplier": 0.5,
+      "token": "Track / transaxial hit",
+      "token_hash": 923744678726,
+      "units": 774
+    },
+    {
+      "id": 47351,
+      "ce": 34437,
+      "ce_short": "CriticalEffectModule_Chenilles",
+      "direction": "EffectsOnSides",
+      "index": 3,
+      "roll": [
+        9,
+        9
+      ],
+      "timeout": 60.0,
+      "multiplier": null,
+      "token": "Lost track / transaxial broke",
+      "token_hash": 923744678728,
+      "units": 774
+    },
+    {
+      "id": 47354,
+      "ce": 34437,
+      "ce_short": "CriticalEffectModule_Chenilles",
+      "direction": "EffectsOnRear",
+      "index": 0,
+      "roll": [
+        3,
+        5
+      ],
+      "timeout": 120.0,
+      "multiplier": 0.25,
+      "token": "Gearbox hit",
+      "token_hash": 923744678730,
+      "units": 774
+    },
+    {
+      "id": 47356,
+      "ce": 34437,
+      "ce_short": "CriticalEffectModule_Chenilles",
+      "direction": "EffectsOnRear",
+      "index": 2,
+      "roll": [
+        8,
+        9
+      ],
+      "timeout": 120.0,
+      "multiplier": null,
+      "token": "Engine stall",
+      "token_hash": 59119659438210,
+      "units": 774
+    },
+    {
+      "id": 47360,
+      "ce": 34437,
+      "ce_short": "CriticalEffectModule_Chenilles",
+      "direction": "EffectsFromTerrain",
+      "index": 1,
+      "roll": [
+        8,
+        9
+      ],
+      "timeout": 15.0,
+      "multiplier": 0.5,
+      "token": "Track in the mud",
+      "token_hash": 59119659438276,
+      "units": 774
+    },
+    {
+      "id": 47361,
+      "ce": 34437,
+      "ce_short": "CriticalEffectModule_Chenilles",
+      "direction": "EffectsFromTerrain",
+      "index": 2,
+      "roll": [
+        10,
+        10
+      ],
+      "timeout": 60.0,
+      "multiplier": null,
+      "token": "Detracked",
+      "token_hash": 59119659438277,
+      "units": 774
+    },
+    {
+      "id": 48036,
+      "ce": 35338,
+      "ce_short": "CriticalEffectModule_Roues",
+      "direction": "EffectsOnSides",
+      "index": 0,
+      "roll": [
+        4,
+        6
+      ],
+      "timeout": 60.0,
+      "multiplier": 0.5,
+      "token": "Track / transaxial hit",
+      "token_hash": 923744678726,
+      "units": 49
+    },
+    {
+      "id": 48039,
+      "ce": 35338,
+      "ce_short": "CriticalEffectModule_Roues",
+      "direction": "EffectsOnSides",
+      "index": 3,
+      "roll": [
+        9,
+        9
+      ],
+      "timeout": 60.0,
+      "multiplier": null,
+      "token": "Lost track / transaxial broke",
+      "token_hash": 923744678728,
+      "units": 49
+    },
+    {
+      "id": 48042,
+      "ce": 35338,
+      "ce_short": "CriticalEffectModule_Roues",
+      "direction": "EffectsOnRear",
+      "index": 0,
+      "roll": [
+        3,
+        5
+      ],
+      "timeout": 120.0,
+      "multiplier": 0.25,
+      "token": "Gearbox hit",
+      "token_hash": 923744678730,
+      "units": 49
+    },
+    {
+      "id": 48044,
+      "ce": 35338,
+      "ce_short": "CriticalEffectModule_Roues",
+      "direction": "EffectsOnRear",
+      "index": 2,
+      "roll": [
+        8,
+        9
+      ],
+      "timeout": 120.0,
+      "multiplier": null,
+      "token": "Engine stall",
+      "token_hash": 59119659438210,
+      "units": 49
+    },
+    {
+      "id": 48048,
+      "ce": 35338,
+      "ce_short": "CriticalEffectModule_Roues",
+      "direction": "EffectsFromTerrain",
+      "index": 1,
+      "roll": [
+        4,
+        5
+      ],
+      "timeout": 30.0,
+      "multiplier": 0.5,
+      "token": "Mud",
+      "token_hash": 59119659438279,
+      "units": 49
+    },
+    {
+      "id": 48049,
+      "ce": 35338,
+      "ce_short": "CriticalEffectModule_Roues",
+      "direction": "EffectsFromTerrain",
+      "index": 2,
+      "roll": [
+        8,
+        10
+      ],
+      "timeout": 60.0,
+      "multiplier": null,
+      "token": "Stuck in the mud",
+      "token_hash": 59119659438280,
+      "units": 49
+    },
+    {
+      "id": 55259,
+      "ce": 43388,
+      "ce_short": "CriticalEffectModule_BoatMedium",
+      "direction": "EffectsOnFront",
+      "index": 0,
+      "roll": [
+        4,
+        4
+      ],
+      "timeout": 30.0,
+      "multiplier": 0.5,
+      "token": "Officers injured on bridge",
+      "token_hash": 59119659438402,
+      "units": 10
+    },
+    {
+      "id": 55263,
+      "ce": 43388,
+      "ce_short": "CriticalEffectModule_BoatMedium",
+      "direction": "EffectsOnFront",
+      "index": 4,
+      "roll": [
+        8,
+        9
+      ],
+      "timeout": 15.0,
+      "multiplier": 0.5,
+      "token": "Water ingress",
+      "token_hash": 59119659438346,
+      "units": 10
+    },
+    {
+      "id": 55269,
+      "ce": 43388,
+      "ce_short": "CriticalEffectModule_BoatMedium",
+      "direction": "EffectsOnSides",
+      "index": 3,
+      "roll": [
+        6,
+        8
+      ],
+      "timeout": 45.0,
+      "multiplier": 0.5,
+      "token": "Water ingress",
+      "token_hash": 59119659438346,
+      "units": 10
+    },
+    {
+      "id": 55272,
+      "ce": 43388,
+      "ce_short": "CriticalEffectModule_BoatMedium",
+      "direction": "EffectsOnSides",
+      "index": 6,
+      "roll": [
+        10,
+        10
+      ],
+      "timeout": 60.0,
+      "multiplier": 0.1,
+      "token": "Captain killed on bridge",
+      "token_hash": 59119659438409,
+      "units": 10
+    },
+    {
+      "id": 55273,
+      "ce": 43388,
+      "ce_short": "CriticalEffectModule_BoatMedium",
+      "direction": "EffectsOnRear",
+      "index": 0,
+      "roll": [
+        5,
+        5
+      ],
+      "timeout": 20.0,
+      "multiplier": 0.9,
+      "token": "Panic in engine room",
+      "token_hash": 59119659438405,
+      "units": 10
+    },
+    {
+      "id": 55274,
+      "ce": 43388,
+      "ce_short": "CriticalEffectModule_BoatMedium",
+      "direction": "EffectsOnRear",
+      "index": 1,
+      "roll": [
+        6,
+        9
+      ],
+      "timeout": 45.0,
+      "multiplier": 0.5,
+      "token": "Propeller hit",
+      "token_hash": 59119659438403,
+      "units": 10
+    },
+    {
+      "id": 55287,
+      "ce": 43401,
+      "ce_short": "CriticalEffectModule_BoatSmall",
+      "direction": "EffectsOnFront",
+      "index": 0,
+      "roll": [
+        4,
+        4
+      ],
+      "timeout": 60.0,
+      "multiplier": 0.5,
+      "token": "Officers injured on bridge",
+      "token_hash": 59119659438402,
+      "units": 12
+    },
+    {
+      "id": 55291,
+      "ce": 43401,
+      "ce_short": "CriticalEffectModule_BoatSmall",
+      "direction": "EffectsOnFront",
+      "index": 4,
+      "roll": [
+        8,
+        9
+      ],
+      "timeout": 15.0,
+      "multiplier": 0.5,
+      "token": "Small water ingress",
+      "token_hash": 59119659438470,
+      "units": 12
+    },
+    {
+      "id": 55297,
+      "ce": 43401,
+      "ce_short": "CriticalEffectModule_BoatSmall",
+      "direction": "EffectsOnSides",
+      "index": 3,
+      "roll": [
+        6,
+        8
+      ],
+      "timeout": 60.0,
+      "multiplier": 0.5,
+      "token": "Water ingress",
+      "token_hash": 59119659438346,
+      "units": 12
+    },
+    {
+      "id": 55300,
+      "ce": 43401,
+      "ce_short": "CriticalEffectModule_BoatSmall",
+      "direction": "EffectsOnSides",
+      "index": 6,
+      "roll": [
+        10,
+        10
+      ],
+      "timeout": 60.0,
+      "multiplier": 0.1,
+      "token": "Captain killed on bridge",
+      "token_hash": 59119659438409,
+      "units": 12
+    },
+    {
+      "id": 55301,
+      "ce": 43401,
+      "ce_short": "CriticalEffectModule_BoatSmall",
+      "direction": "EffectsOnRear",
+      "index": 0,
+      "roll": [
+        5,
+        5
+      ],
+      "timeout": 30.0,
+      "multiplier": 0.9,
+      "token": "Engine stall",
+      "token_hash": 59119659438210,
+      "units": 12
+    },
+    {
+      "id": 55302,
+      "ce": 43401,
+      "ce_short": "CriticalEffectModule_BoatSmall",
+      "direction": "EffectsOnRear",
+      "index": 1,
+      "roll": [
+        6,
+        9
+      ],
+      "timeout": 80.0,
+      "multiplier": 0.25,
+      "token": "Propeller hit",
+      "token_hash": 59119659438403,
+      "units": 12
+    },
+    {
+      "id": 55331,
+      "ce": 43434,
+      "ce_short": "CriticalEffectModule_BoatHeavy",
+      "direction": "EffectsOnFront",
+      "index": 0,
+      "roll": [
+        4,
+        4
+      ],
+      "timeout": 30.0,
+      "multiplier": 0.5,
+      "token": "Officers injured on bridge",
+      "token_hash": 59119659438402,
+      "units": 10
+    },
+    {
+      "id": 55335,
+      "ce": 43434,
+      "ce_short": "CriticalEffectModule_BoatHeavy",
+      "direction": "EffectsOnFront",
+      "index": 4,
+      "roll": [
+        8,
+        9
+      ],
+      "timeout": 15.0,
+      "multiplier": 0.5,
+      "token": "Water ingress",
+      "token_hash": 59119659438346,
+      "units": 10
+    },
+    {
+      "id": 55341,
+      "ce": 43434,
+      "ce_short": "CriticalEffectModule_BoatHeavy",
+      "direction": "EffectsOnSides",
+      "index": 3,
+      "roll": [
+        6,
+        8
+      ],
+      "timeout": 45.0,
+      "multiplier": 0.5,
+      "token": "Water ingress",
+      "token_hash": 59119659438346,
+      "units": 10
+    },
+    {
+      "id": 55344,
+      "ce": 43434,
+      "ce_short": "CriticalEffectModule_BoatHeavy",
+      "direction": "EffectsOnSides",
+      "index": 6,
+      "roll": [
+        10,
+        10
+      ],
+      "timeout": 60.0,
+      "multiplier": 0.1,
+      "token": "Captain killed on bridge",
+      "token_hash": 59119659438409,
+      "units": 10
+    },
+    {
+      "id": 55345,
+      "ce": 43434,
+      "ce_short": "CriticalEffectModule_BoatHeavy",
+      "direction": "EffectsOnRear",
+      "index": 0,
+      "roll": [
+        5,
+        5
+      ],
+      "timeout": 20.0,
+      "multiplier": 0.9,
+      "token": "Panic in engine room",
+      "token_hash": 59119659438405,
+      "units": 10
+    },
+    {
+      "id": 55346,
+      "ce": 43434,
+      "ce_short": "CriticalEffectModule_BoatHeavy",
+      "direction": "EffectsOnRear",
+      "index": 1,
+      "roll": [
+        6,
+        9
+      ],
+      "timeout": 45.0,
+      "multiplier": 0.5,
+      "token": "Propeller hit",
+      "token_hash": 59119659438403,
+      "units": 10
+    },
+    {
+      "id": 55609,
+      "ce": 43694,
+      "ce_short": "CriticalEffectModule_Helico",
+      "direction": "EffectsOnSides",
+      "index": 0,
+      "roll": [
+        4,
+        6
+      ],
+      "timeout": 60.0,
+      "multiplier": 0.5,
+      "token": "Transaxial hit",
+      "token_hash": 59119659438215,
+      "units": 262
+    }
+  ],
+  "relations": {
+    "references": [
+      "（无出边）四个声明属性 Roll=Map<Int32,Int32>、Token=LocalisationHash、TimeOut=Float32、Multiplier=Float32，均不是 ObjectReference；37 个对象都没有任何指向别的对象的字段，全库递归扫描为 0 条出边。"
+    ],
+    "referenced_by": [
+      "TCriticalEffectModuleDescriptor.EffectsOnSides — 13 条：ToutTerrain/Chenilles/Roues 各 2（{4:6}×0.5/60s + {9:9} 缺省/60s）、BoatMedium/BoatSmall/BoatHeavy 各 2（{6:8} + {10:10}）、Helico 1（{4:6}×0.5/60s）。",
+      "TCriticalEffectModuleDescriptor.EffectsOnRear — 12 条：三陆上 CE 各 2（{3:5}×0.25/120s + {8:9} 缺省/120s）；三船各 2（{5:5} + {6:9}）。",
+      "TCriticalEffectModuleDescriptor.EffectsOnFront — 6 条：仅 BoatMedium/BoatSmall/BoatHeavy 各 2（{4:4} + {8:9}）；陆地/直升机/飞机/步兵为 0。",
+      "TCriticalEffectModuleDescriptor.EffectsFromTerrain — 6 条：仅 ToutTerrain/Chenilles/Roues 各 2（Roues 是 {4:5} 与 {8:10}）。",
+      "全库 ObjectReference 递归扫描：命中这 37 个 id 的边共 37 条，37 个对象各恰 1 条，全部来自上述 4 个字段，无其它类/属性入边，无未用对象，无跨 CE 共享。"
+    ],
+    "in_t34": "Unit_T34_85M #19914 → Modules['CriticModule'] → TModuleSelector #20888（ControllerName='CriticalEffectController'，Selection=[#34410]，Default=#34437）→ TCriticalEffectModuleDescriptor #34437 CriticalEffectModule_Chenilles（774 单位共享）；同单位 Modules['MouvementHandler'] → selector #22640 → TMouvementHandlerLandVehicleDescriptor #36088 → CriticalEffectModule=#34437。它包含全部 6 条 ReduceSpeed（不是全部 37 条）：EffectsOnSides[0] #47348 {4:6}/60s/×0.5/'Track / transaxial hit'、[3] #47351 {9:9}/60s/缺 Multiplier/'Lost track / transaxial broke'；EffectsOnRear[0] #47354 {3:5}/120s/×0.25/'Gearbox hit'、[2] #47356 {8:9}/120s/缺/'Engine stall'；EffectsFromTerrain[1] #47360 {8:9}/15s/×0.5/'Track in the mud'、[2] #47361 {10:10}/60s/缺/'Detracked'。EffectsOnFront 5 条里没有 ReduceSpeed。"
+  },
+  "pitfalls": [
+    "缺 Multiplier ≠ 无效果：9 个缺省对象全是停车类 Token（Lost track / transaxial broke、Engine stall、Stuck in the mud、Detracked），官方+社区都把对应状态写成 immobilized/cannot move，时长也逐项吻合（60/120/30/60s）。所以缺省被当作 0（停车）是强推测；想要“轻微减速”必须显式写 0.9 之类的值。反过来说，若要做一个“占位/不演出效果”的 ReduceSpeed，不要删 Multiplier。",
+    "Multiplier 是乘数不是减量/百分数：0.5=半速、0.25=四分之一、0.1=10%、0.9=90%；写 50 绝不是半速。库中没有 1.0 的 ReduceSpeed。",
+    "共享极重（对象级不共享、表级共享）：37 个效果各只有 1 条入边，但 #34437 Chenilles 服务 774 单位、#34411 ToutTerrain 436、#43694 Helico 262、#35338 Roues 49、BoatSmall 12、BoatMedium/BoatHeavy 各 10；带 ReduceSpeed 的 CE 覆盖 1,553/2,204 单位。原地改任何一个 RS 对象（如 #47348）会波及整张 CE 覆盖的全部单位，必须 clone CE + clone 目标 RS。",
+    "T-34 的 6 条不是 37 条，且 6 条里 3 条缺 Multiplier（侧 #47351、后 #47356、地形 #47361）。不要因为“缺字段/没写全”就补 1.0 或删条目——原版就靠缺省表达停车。",
+    "ReduceSpeed 与其它类共享 Roll 区间确实存在：三个陆上 CE 的侧表 4–6 同时是 ReduceSpeed（0.5/60s）和 ReduceRotation（0.5/60s）——T-34 是 #47348 + #47349；{4:6} 若抽中，两者可能一起生效。除此之外 34 条 RS 在其 CE/方向的区间没有别的效果。旧 02-defense 说的“同方向互不重叠”不准确（RS 彼此不重叠，但跨类重叠）。",
+    "Roll 有空洞：T-34 侧 1–3、后 1–2、地形 6–7 空；原版不要求铺满 1–10（Airplane 的 Front 才铺满）。掷到空洞可能=什么都不发生（推测）。不要为了“好看”去补满，也不要以为 1–10 每段都一定有 ReduceSpeed。",
+    "Roll 不是概率小数：{4:6} 是闭区间 4..6（3/10 机会，若均匀 d10），不是 4/6 或 4–6%；所有 Roll 都须在 Bounds {1:10} 内。Roll 具体是均匀 d10、加权、还是别的机制未验证。",
+    "Token 只是 UI 文本，不能用来判断效果：BoatSmall #55301 Token='Engine stall' 但 Multiplier=0.9、TimeOut=30（剩 90% 速度 30s），而同 Token 的陆上三条缺 Multiplier=停车（60/120s）；BoatSmall Propeller 也用 80s/0.25，不是通用船的 45s/0.5。",
+    "三船不是一套数：BoatMedium 与 BoatHeavy 的 6 条 RS 参数完全相同（但是各自独立对象，id 不同：55259… vs 55331…）；BoatSmall 6 条里 5 条与它们不同（Officers 30→60s、'Small water ingress'、Water ingress 45→60s、尾 0.9 的是 'Engine stall'/30s 而不是 'Panic in engine room'/20s、Propeller 45s×0.5→80s×0.25），只有 Captain killed 60s×0.1 相同。别按“三条船一样”批量改。",
+    "正面没有 ReduceSpeed（坦克/装甲车/直升机都没有）：Front 的 6 条全在三船；T-34 正面 5 条里 0 条 ReduceSpeed。坦克只有侧面、后方和地形能让它减速/停车。想让正面暴击也减速要自己加条目并由 CE 控制。",
+    "Airplane（279 单位）与 Infanterie（372 单位）的 CE 完全没有 ReduceSpeed；全库 37 条都在 7 份 CE。不要把全局 37 当成每份 CE 都有，也不要把船/直升机的 RS 想当然套到固定翼。",
+    "两条入边必须一起接：全库 2,204/2,204 个单位 Modules['CriticModule'].Default 与 MouvementHandler.CriticalEffectModule 指向同一个 CE。只 clone CE 并改 unit 的 CriticalEffectController 默认，而不同步 MH（project 里是 tmouvementhandlerlandvehicledescriptor_36088.CriticalEffectModule→CE）会留下旧表；MH/CriticModule 的 selector 也共享（#36088/#22640 各 83 单位，#20888 774 单位）。",
+    "在 project/ /unit 页改：project 里只有 T-34 的 6 个 RS 与 #34437；用 clone-module 后再 set，或页面『克隆此模块』；改列表引用用『接引用/移除引用』。project 只是 data/editor/project.json 草稿，未写回 NDF；改完 check 应 0 errors（2 条 Unset warnings 是原版 GhostManager/Cadavre，不是你的错）。",
+    "Float32 精度：0.1/0.9 显示成 0.10000000149011612/0.8999999761581421 是 IEEE754 的 normal，不是脏数据；写 0.1/0.9 即可。",
+    "TimeOut 0 / 负数 / 缺省会怎样未知；即便 TimeOut 从 15 秒起原版也没有更短的样本。不要把它当“立即恢复”；要做瞬间减速请显式测试（RS-T6）。"
+  ],
+  "evidence": [
+    "全库回库（data/ndf/everything.ndfbin，schema wargame-rd-131544，375 类 / 126,019 对象 / 2,204 个 TUniteAuSolDescriptor）：TCriticalEffect_ReduceSpeed 类 id 130，37 个对象；类声明 4 个属性（prop id 738–741，按声明顺序）：Roll、Token、TimeOut、Multiplier。填充 Roll 37/37、Token 37/37、TimeOut 37/37、Multiplier 28/37（0.757），与 data/reports/schema_reference.json 的 37 objects / 4 props 完全一致；无其它声明属性、无其它已写属性。",
+    "37 个对象 id（升序）：47311, 47314, 47317, 47319, 47323, 47324, 47348, 47351, 47354, 47356, 47360, 47361, 48036, 48039, 48042, 48044, 48048, 48049, 55259, 55263, 55269, 55272, 55273, 55274, 55287, 55291, 55297, 55300, 55301, 55302, 55331, 55335, 55341, 55344, 55345, 55346, 55609。37 个都没有 ClassNameForDebug；28 个写 4 属性，9 个写 3 属性（只缺 Multiplier）。",
+    "Multiplier（Float32，28/37）：0.5×18、0.25×4、0.1×3（raw 0.10000000149011612）、0.9×3（raw 0.8999999761581421）、缺省×9；已填范围 0.1–0.9，无 1.0。0.1 仅 3 船 Captain killed on bridge（#55272/#55300/#55344）；0.9 仅船 #55273/#55345（Panic in engine room）与 #55301（BoatSmall Engine stall）；0.25 = 三陆上 Gearbox hit（#47317/#47354/#48042）+ #55302（BoatSmall Propeller hit）。",
+    "TimeOut（Float32，37/37）：15×4、20×2、30×6、45×4、60×14、80×1、120×6，范围 15–120 秒。分方向：Front {15,30,60}、Sides {45,60}、Rear {20,30,45,80,120}、Terrain {15,30,60}。",
+    "Roll（Map<Int32,Int32> 单对，37/37，全部 1≤lo≤hi≤10）：3–5×3、4–4×3、4–5×1、4–6×4、5–5×3、6–7×1、6–8×3、6–9×3、8–9×7、8–10×1、9–9×3、9–10×1、10–10×4。同 CE/同方向内 ReduceSpeed 互相不重叠；3 个陆上 CE 的侧表 4–6 与 TCriticalEffect_ReduceRotation 同区间（ToutTerrain #47312、Chenilles #47349、Roues #48037，均为 0.5/60s），其余 34 条在该表该方向没有别的类同区间。",
+    "Token（LocalisationHash，37/37，游戏 en 字典 11,992 条解码）：15 个文本——Water ingress×5、Engine stall×4、Track / transaxial hit×3、Lost track / transaxial broke×3、Gearbox hit×3、Officers injured on bridge×3、Captain killed on bridge×3、Propeller hit×3、Mud×2、Stuck in the mud×2、Panic in engine room×2、Track in the mud×1、Detracked×1、Small water ingress×1、Transaxial hit×1。",
+    "引用扫描：递归遍历全库所有对象的所有 ObjectReference，命中这 37 个 id 的共 37 条边，37 个对象各恰 1 条；全部是 TCriticalEffectModuleDescriptor 的效果列表项（EffectsOnSides 13、EffectsOnRear 12、EffectsOnFront 6、EffectsFromTerrain 6），无其它类/属性、无未用、无跨 CE 共享。",
+    "CE 分布：7 份 CE 带 ReduceSpeed — #34411 ToutTerrain 6（436 单位）、#34437 Chenilles 6（774）、#35338 Roues 6（49）、#43388 BoatMedium 6（10）、#43401 BoatSmall 6（12）、#43434 BoatHeavy 6（10）、#43694 Helico 1（262）；#45192 Airplane（279）与 #34537 Infanterie（372）为 0。CriticModule→selector→Default 路径与 MouvementHandler.CriticalEffectModule 路径逐单位比较 0 mismatch；带 ReduceSpeed 的 CE 合计覆盖 436+774+49+10+12+10+262 = 1,553 / 2,204 单位。",
+    "缺 Multiplier 的 9 个：ToutTerrain #47314（侧 9:9，60s，Lost track / transaxial broke）、#47319（后 8:9，120s，Engine stall）、#47324（地形 9:10，30s，Stuck in the mud）；Chenilles #47351（侧 9:9，60s）、#47356（后 8:9，120s）、#47361（地形 10:10，60s，Detracked）；Roues #48039（侧 9:9，60s）、#48044（后 8:9，120s）、#48049（地形 8:10，60s，Stuck in the mud）。9 个全在 3 个陆上 CE，按“侧/后/地形”每表各 1；三船与直升机没有缺省。对应社区时长：Lost track 60s、Engine stall 120s、Stuck in the mud 30/60s、Detracked 60s，全部吻合。",
+    "T-34：Unit_T34_85M #19914 → Modules['CriticModule'] → TModuleSelector #20888（Default）→ #34437 CriticalEffectModule_Chenilles（774 单位）；同单位 Modules['MouvementHandler'] → #22640 → #36088 → CriticalEffectModule=#34437（一致性 0 mismatch）。#34437 的 ReduceSpeed 共 6 条：侧 [0] #47348、[3] #47351；后 [0] #47354、[2] #47356；地形 [1] #47360、[2] #47361；正面 0。六条整值见 instances 中 ce=34437 的记录。",
+    "参数签名：37 条只有 22 个不同的 (Roll, Multiplier, TimeOut, Token) 组合：5 组×3（Track / transaxial hit 4–6 0.5 60；Lost track 9–9 缺 60；Gearbox 3–5 0.25 120；Engine stall 8–9 缺 120；Captain killed 10–10 0.1 60）、5 组×2（Officers 4–4 0.5 30；Panic 5–5 0.9 20；Water ingress 6–8 0.5 45；Propeller 6–9 0.5 45；Water ingress 8–9 0.5 15）、12 个单例。同值不同对象的例子：#47311/#47348/#48036 完全同值但 id 不同。",
+    "data/editor/project.json：1 单位 / 206 模块；含 T-34 的全部 6 个 ReduceSpeed（tcriticaleffect_reducespeed_47348/47351/47354/47356/47360/47361）与 CE tcriticaleffectmoduledescriptor_34437；unit 模块表 CriticalEffectController→CE、MouvementHandlerController→tmouvementhandlerlandvehicledescriptor_36088，MH.props.CriticalEffectModule→同 CE 的 ref。",
+    "RTTI：archive/shelved/reverse_engineering/re_rtti.txt:8453 有基类 .?AVTCriticalEffect@IA@Eugen@@，:8454 有 .?AVTCriticalEffect_ReduceSpeed@IA@Eugen@@，证明该类在可执行文件 RTTI 中真实存在（运行时子类）。",
+    "社区数值逐项对上：Gearbox hit 120s→速度 1/4（0.25）；Track/Transaxial hit 60s→1/2（0.5）；Lost track 60s→cannot move（缺省）；Engine stall 120s→cannot move（缺省）；Detracked 60s→cannot move（缺省）；Water ingress 15/45s→1/2（0.5）；Captain killed on bridge 60s→10%（0.1）；Panic in engine room 20s→90%（0.9）；Mud 30s→1/2（0.5）；Track in the mud 15s→1/2（0.5）。官方 Damage 页只有文字无数字。",
+    "旧 02-defense.md 的数字复核通过：37 实例 / 37 在用、Front 6 / Sides 13 / Rear 12 / Terrain 6、T-34 6 条、缺省 9 个。该旧文“同方向互不重叠”一句不准确（RS 彼此不重叠，但 3 个陆上侧表 4–6 与 ReduceRotation 同区间），本档案按重算结果更正。"
+  ],
+  "sources": [
+    "docs/modules/DEEP_PLAN.md §2（深度档案字段标准）",
+    "docs/modules/02-defense.md §TCriticalEffect_ReduceSpeed（L112–118）、§TCriticalEffectModuleDescriptor（L104–110）、§口径与不确定项（L269–270）——旧浅层参考，本轮逐项复核并更正“同方向互不重叠”一句",
+    "docs/modules/deep/TCriticalEffectModuleDescriptor.md / .json（同族深层档案：CE 8 属性、T-34 四向全明细、Roll/Bounds 为强推测、两条入边 0 mismatch、地形概率）",
+    "docs/modules/deep/TMouvementHandlerHelicopterDescriptor.md（#43694 的 4 条侧表含 #55609 ReduceSpeed）",
+    "docs/modules/00-overview.md §3（共享是常态、只改克隆）",
+    "docs/UNIT_AUTHORING_GUIDE.md §3.2（T-34 模块表第 3 项 CriticModule → CriticalEffectController）、§3.5、§3.6（CE/ReduceSpeed 概览）、§4 编辑器命令",
+    "docs/NDF_DATA_GRAMMAR.md §4.2（Modules 是 MapList → TModuleSelector → 模块对象；2,204 单位全勤含 CriticModule）",
+    "docs/UNIT_SCHEMA.md L351（TCriticalEffect_ReduceSpeed | 37 | 4 | Roll, TimeOut, Token, Multiplier）",
+    "docs/UNIT_EDITOR.md §2 与 docs/TABLE_EDITOR.md §对象页面式单位拼装（clone-module / set / add_ref / remove_ref / 0 errors·2 warnings）",
+    "archive/research/WGRD-Mod-Toolkit-src/Mod-SDK-Public/src/content/docs/parameters/units.md（查过：本快照只有 health/armor/experience/morale 等，无 Critical Effects / ReduceSpeed 专节）、movement-sensors.md（只讲到燃料的 LossRatio/TimeOut 公式）",
+    "archive/research/rd_mod-src/development/docs/DATA_MODEL.md:93（CriticModule → TCriticalEffectModuleDescriptor，2,204）",
+    "Eugen 官方 Damage 系统页：https://www.wargame-rd.com/en/rd-gameplay-damage.html （critical blows 列表：Gearbox hit / Track-Transaxial stuck / Detracked = immobilized until timer / Engine stall = immobilized / Muddy ground / Arduous ground；无数字）",
+    "읽기전용위키(나무위키 미러)「워게임 시리즈」§4.6 상태이상：https://readonly.wiki/w/%EC%9B%8C%EA%B2%8C%EC%9E%84%20%EC%8B%9C%EB%A6%AC%EC%A6%88 （逐项数字：Gearbox 120s→1/4、Track/Transaxial 60s→1/2、Lost track 60s、Engine stall 120s、Mud 30s→1/2、Stuck 30/60s、Track in mud 15s→1/2、Detracked 60s；船 10%/90%/半速；注明参考 WGRD Critical Hits 文档。其直升机 Transaxial 30s 与本 build #55609 的 60s 不一致，以 NDF 为准）",
+    "Wargame Fandom「Damage」页：https://wargame.fandom.com/wiki/Damage （本次 fetch 超时，仅用搜索结果摘要：Gearbox Hit = considerably reduced speed；Engine Stall = immobilized until timer）",
+    "Wargame: Red Dragon Values Manual（ResidentMario/wargame）：https://github.com/ResidentMario/wargame/blob/master/Wargame_Values_Manual.pdf （搜索摘要：每次命中基础 1% 暴击、步兵除外；未取全文逐页核）",
+    "Reddit r/wargamebootcamp「Boot Camp guide: 2.1 - Basic combat mechanics」：https://www.reddit.com/r/wargamebootcamp/comments/4xiyik/ （搜索摘要：Engine Stall = vehicle cannot move for the duration；镜像 fetch 超时）",
+    "archive/shelved/reverse_engineering/re_rtti.txt:8453–8454（RTTI 基类 TCriticalEffect / 子类 TCriticalEffect_ReduceSpeed）",
+    "data/ndf/everything.ndfbin + core/ndf.py / core/ndf_explore.py / core/schema_reference.py + game_data.GameData / schema_audit.load_dic_index（本轮 %TEMP% 只读脚本全库重算；11,992 条 en 字典解码 Token）",
+    "data/editor/project.json（T-34 的 6 个 ReduceSpeed 模块与 tcriticaleffectmoduledescriptor_34437；meta.schema=wargame-rd-131544）",
+    "搜索关键词（未找到该类专页/源码语义）：TCriticalEffect_ReduceSpeed、ReduceSpeed wargame Multiplier、WGRD critical Roll 1-10、Gearbox hit speed、Track / transaxial hit TimeOut、WGRD Critical Hits（Google Docs 链接无法读取）；rd_mod 文档只提到 CriticModule 表，无 ReduceSpeed 字段说明"
+  ],
+  "tests": [
+    {
+      "id": "RS-T1-multiplier-timeout-basic",
+      "status": "not_run",
+      "what": "基本乘数与时长（对应旧 D13）：复制 Unit_T34_85M；clone CE #34437→CE'、clone #47348→RS'，只把 RS'.Multiplier 0.5→0.05、TimeOut 60→30；CE'.EffectsOnSides 保留原来 6 条（用 RS' 换掉 #47348），CriticModule 与 MouvementHandler 两条入边都接 CE'。对照臂用原版 #34437。机炮打侧面直到出 'Track / transaxial hit'（或明显减速），至少记 3 次：实际速度/未减速速度比、减速开始与恢复时间。",
+      "result": "未运行（not_run）。预期：速度降到约 5%（T-34 基速 Maxspeed 2600≈50 km/h→约 2.5 km/h，公路/越野按当时档位同比例），约 30 s 后恢复；对照原版半速 60 s。若 0.05 也几乎不动/或仍半速，按现象修正对 Multiplier 的读法。"
+    },
+    {
+      "id": "RS-T2-missing-multiplier-default",
+      "status": "not_run",
+      "what": "缺 Multiplier 是否=0（本类最关键未决）：复制 T-34，clone CE #34437→CE'；A=clone #47351（侧 {9:9}/60s/缺 Multiplier）原样；B=clone #47351 并显式写 Multiplier 0.0；C=clone #47351 写 Multiplier 1.0。三组各自把 CE'.EffectsOnSides 清到只剩那一条并设 Roll {1:10}，两条入边接 CE'。侧面机炮各打出 ≥1 次 'Lost track / transaxial broke' 后，记录 60 s 内的实际速度（含静止/再次移动）。A 也可换 #47356/#47361 复核。",
+      "result": "未运行（not_run）。预期：A≈B（停 60s）→缺省按 0（停车）；A≈C（速度不变、只出提示）→缺省按 1.0；A 介于两者则记录等效倍率。若显式 0.0 本身即“完全不动”，同时验证 Multiplier=0 的语义。"
+    },
+    {
+      "id": "RS-T3-roll-interval-semantics",
+      "status": "not_run",
+      "what": "Roll 是否 1–10 闭区间掷骰（对应旧 D14）：复制 T-34，clone CE #34437→CE'、#47348→RS'，CE'.EffectsOnSides 清到只剩 RS'，Roll {4:6}→{1:10}（0.5/60s 不变）；另两臂：只留 RS'' Roll {3:5} 与只留 RS''' Roll {5:5}。每臂侧面用高射速机炮累计 ≥30 次暴击（记录 'Track / transaxial hit' 出现次数并测速是否减半）；空表对照可判断“暴击了但什么都没有”。",
+      "result": "未运行（not_run）。预期：{1:10} 每次都出并每次减速；{3:5}≈30%；{5:5}≈10% 且出现即减速。支持 Roll 是 Bounds 1–10 的闭区间抽签而不是概率小数/权重；若比例不对，改按“权重/其它”解读。"
+    },
+    {
+      "id": "RS-T4-repeat-stack-or-refresh",
+      "status": "not_run",
+      "what": "重复触发是刷新还是叠加：复制 T-34，clone CE #34437→CE'、#47348→RS'，侧表只留 RS'（0.5/60s，Roll {1:10}）。第一次减速尚未结束时再打出第二次 'Track / transaxial hit'；记录速度是一直 0.5 但 60s 计时重置、还是叠成 0.25、还是第二次无效。可改 RS'.Multiplier=0.9 用高射速武器多打几次观察 0.9→0.81→… 或一直 0.9。",
+      "result": "未运行（not_run）。预期：若刷新→仍半速但时间变长；若乘算叠加→二次后 0.25；若取最严不续时→按最早计时。决定高射速武器连打暴击时是否更强、TimeOut 是否值得设很长。"
+    },
+    {
+      "id": "RS-T5-scope-of-speed-multiplier",
+      "status": "not_run",
+      "what": "Multiplier 作用于哪些运动量：复制 T-34，clone CE+ #47348（0.5/60s），为了拆开同时触发的 ReduceRotation，把 CE'.EffectsOnSides 里的 #47349（ReduceRotation {4:6}）先移除；触发半速后分别测同一路线的公路/越野前进最大速度、倒车速度、0→极速耗时、车体转向速度、炮塔水平转速、油耗/里程。再做一组保留 #47349 看两者叠加时的总效果。",
+      "result": "未运行（not_run）。预期：至少前进最大速度减半；若加速度/倒车/车体转向/炮塔转速不变，说明是纯速度上限乘数；若连加速度也变则记录。若保留 #47349 时还多降转速/转向，说明同 Roll 区间两款效果同时生效（与 RS-T8 呼应）。"
+    },
+    {
+      "id": "RS-T6-timeout-edge-and-clock",
+      "status": "not_run",
+      "what": "TimeOut 的边界与计时：复制 T-34，clone CE+ #47348（Roll {1:10}）；分别设 TimeOut=0、−1、0.1、3600，侧击触发后立即观察是立刻恢复、永不恢复、0.1s 恢复、还是长时间保持。另做一臂触发后立刻停车静止 30s 再动，看计时是否照走（与移动无关）；再对比暂停游戏是否暂停计时。",
+      "result": "未运行（not_run）。预期：0/负值可能立即过期/永不过期（未知）；0.1 约即时恢复；3600 远超比赛时长；若静止也计时，TimeOut 是绝对秒数而非行驶时间。"
+    },
+    {
+      "id": "RS-T7-token-is-ui-only",
+      "status": "not_run",
+      "what": "Token 是否纯 UI：复制 T-34，clone CE+ #47348，Multiplier 0.5/TimeOut 60 不变，只把 Token 从 923744678726 改成另一个已知文本 hash（如 59119659438409 'Captain killed on bridge'）；再一臂删掉 Token。侧击触发后观察：是否仍半速 60s、屏幕提示文本是否变成新文本/消失、加载/校验是否报缺属性。",
+      "result": "未运行（not_run）。预期：效果不变，只文案变/消失→Token 仅 UI；若删 Token 后该条不加载/不触发，说明虽然类型上可缺，本类仍需写 Token（原版 37/37 都有，无缺省样本）。"
+    },
+    {
+      "id": "RS-T8-overlap-with-reducerotation",
+      "status": "not_run",
+      "what": "同 Roll 区间多效果是否同时生效：复制 T-34，clone CE #34437→CE'，EffectsOnSides 只保留 clone #47348（{1:10}，0.5/60s）与 clone #47349（ReduceRotation，{1:10}，0.5/60s）两条，两条入边接 CE'。侧击一次后同时测实际速度与车体转向速度/炮塔水平转速；先参考 D19 单独确认 ReduceRotation 影响哪个。",
+      "result": "未运行（not_run）。预期：若两效果都生效→速度与对应转速都约半；若只出现一种→同区间多条随机择一/轮流。也回答原版侧 4–6 的“减速+降转向”是不是组合套餐。"
+    },
+    {
+      "id": "RS-T9-helicopter-duration-mismatch",
+      "status": "not_run",
+      "what": "直升机 Transaxial hit 的时长争议：复制一架使用 CE #43694 的直升机（如 Unit_AH1_Cobra），clone CE→CE'、clone #55609→RS'、clone 该单位的 selector/MH 并接好；侧表清到只剩 RS' 并 Roll {1:10}。用机炮从侧面打出暴击后测实际速度比例与减速持续秒数（至少 3 次）。",
+      "result": "未运行（not_run）。预期：按 NDF #55609 应半速 60 s；readonly wiki 的直升机条目写 30 s（可能旧版/通用化）。以实测确认当前 Build 131544 的 60s 还是 30s，并确认“速度”指最大平飞速度。"
+    },
+    {
+      "id": "RS-T10-boat-small-engine-stall-0.9",
+      "status": "not_run",
+      "what": "Token 与效果解耦的船例：复制任一 BoatSmall 单位（CE #43401），clone CE 与 #55301（后 {5:5}/30s/0.9/'Engine stall'）→RS'；把 CE'.EffectsOnRear 清到只剩 RS' 并 Roll {1:10}，被尾部暴击后记录显示文本、实际速度与恢复时间。对照组用 clone #55273（BoatMedium 的 'Panic in engine room' 0.9/20s）。",
+      "result": "未运行（not_run）。预期：屏幕显示 Engine stall，但实际只剩 90% 速度 30s（NDF Multiplier=0.9），并非官方泛称的 immobilized；证明 Token 只是文本，船版“Engine stall”是特例，不能靠 Token 判断停车。"
+    },
+    {
+      "id": "RS-T11-terrain-reducespeed-duration",
+      "status": "not_run",
+      "what": "地形 ReduceSpeed 的时长与触发：复制 T-34（CE #34437），clone CE→CE'、#47360→RS'，EffectsFromTerrain 只留 RS' 并把 Roll {8:9}→{1:10}（0.5、15s 不变）；两条入边接 CE'。在 ForetDense/ForetLegere（TGameplayTerrain.CriticalEffectProbability=0.02）行驶 2–3 分钟（若触发太少可另克隆地形把概率调高），记录每次 'Track in the mud' 后速度是否半速、是否正好 15s 恢复；加一臂原地不动 60s 是否不触发。",
+      "result": "未运行（not_run）。预期：每次 'Track in the mud' 后半速 15s，移动中才会掷地形暴击；离开 Forest 后若仍按 TimeOut 走还是立即恢复（官方说 Muddy/Arduous ground 持续到离开地形或计时结束）一并记录。"
+    }
+  ],
+  "open_questions": [
+    "缺 Multiplier 的 9 个实例运行时到底是什么值：0.0（停车）还是别的默认（例如 1.0）？官方 Damage 页与两次社区表说这些状态是 immobilized/cannot move，且 TimeOut 逐项吻合，但没有任何字段/文档直接陈述缺省值；必须用 RS-T2 对照（缺省 vs 显式 0.0 vs 1.0）。",
+    "Roll 的精确算法：是否每次暴击从 Bounds{1:10} 均匀抽一个整数、与闭区间 [lo,hi] 比较；空洞是否=无效果；重叠（含本类 3 处与 ReduceRotation 的 {4:6}）是全部生效还是随机择一/按列表顺序取第一个；列表顺序是否影响。需 RS-T3、RS-T8（以及 CE 的 CM-T2/T3）。",
+    "Multiplier 的作用范围：只乘最大前进速度，还是同时作用于加速度、倒车、车体转向、炮塔转速、公路/越野基础速度与油耗？与 TPhysicalDamagesEffects.VehiculeSpeedModifier（掉血档 0.9/0.8）、TSuppressDamagesEffects 的速度修正、地形减速同时存在时怎么组合（相乘/取最严/覆盖）？需 RS-T5。",
+    "重复触发同一 ReduceSpeed：刷新 TimeOut、乘算叠加（0.5→0.25）、还是只取最严？不同 ReduceSpeed 效果（如 0.5 再中 0.25）之间是否叠加？计时从首次还是每次重算？需 RS-T4。",
+    "TimeOut 的边界与计时：TimeOut=0/−1/缺省会怎样（立即恢复？永不过期？）；是否只在实际移动时计时、静止/暂停/维修是否暂停；到期是瞬时恢复还是渐变。需 RS-T6。",
+    "地形 ReduceSpeed 与“离开地形”的关系：官方说 Muddy ground 减速到离开泥泞地（up to the end of the muddy patch）、Arduous ground 到计时或地形结束；NDF 的 #47360/#47361 又有 TimeOut 15/60s。二者如何结合（取先到者？离开立即恢复？）未验证。触发概率在 TGameplayTerrain.CriticalEffectProbability，全库仅 5/31 地形有（0.01–0.02，均为植被型）。",
+    "社区表与本 build 的差异：readonly wiki 写直升机 Transaxial hit 30s，NDF #55609 是 60s；BoatSmall 的 Engine stall 是 0.9×30s（不是停车）、Propeller 是 80s×0.25（不是通用的 45s×0.5）、Officers 是 60s（不是 30s）。是社区旧版/用了通用值，还是引擎另有按船型/机型的缩放？需 RS-T8、RS-T10 实测。",
+    "Token 是否纯 UI：删除 Token 是否只丢提示、仍生效？本类 37/37 都有 Token；ReduceRotation 无 Token 仍工作说明它非引擎必需，但本类没有缺 Token 的原版样本可对照。需 RS-T7。",
+    "Multiplier 的合法范围：能写 >1（加速）或负值吗？全库只有 0.1–0.9，没有 1.0。编辑器只做 Float32 类型校验不做业务范围；引擎是否 clamp 到 [0,1] 未测（RS-T2 顺手试 1.0）。",
+    "Roll 越界 / Bounds 被改后的行为：133 个效果 Roll 全在 1–10，9 个 CE Bounds 全 {1:10}。某条 Roll 超出 Bounds 是不触发、报错、还是照样可被抽中？Bounds 自身参与掷骰还是仅编辑器元数据（CE 的 CM-T4）？",
+    "同方向多条效果是否独立抽签：一次暴击只掷一个数，落入 {4:6} 同时命中 ReduceSpeed 与 ReduceRotation 时是两条都生效，还是一次只中一条（优先级/权重）？需 RS-T8。",
+    "37 个对象都没有 ClassNameForDebug / 独立 debug 名；新克隆的 RS 在 NDF 里要不要写类名/调试名、导出器/引擎对它怎么识别，未知（当前 project 用 tcriticaleffect_reducespeed_<id> 命名仅是项目惯例）。"
+  ],
+  "dossier_author": "deep-reducespeed",
+  "updated": "2026-12-21"
+}

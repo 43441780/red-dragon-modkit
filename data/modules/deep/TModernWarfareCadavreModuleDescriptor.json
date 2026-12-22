@@ -1,0 +1,594 @@
+{
+  "class": "TModernWarfareCadavreModuleDescriptor",
+  "title_zh": "现代战争残骸模块描述符（残骸表）",
+  "status": "needs_user",
+  "confidence": "确定",
+  "confidence_note": "结构、5 个实例的全值、5 个 selector/filter/condition 链、2,227 个单位的覆盖、共享与模板 FX 键的匹配都是对 data/ndf/everything.ndfbin 全库重算的确定结果。CadavreDuration/FadingDuration 的秒单位与字段实际行为（寿命、淡出、到期爆炸、类型位、FX 绑定、模块继承）来自命名、rd_mod 只读逆向笔记与社区旁证，本轮没有实机验证；见 open_questions 与 tests（全部 not_run）。",
+  "summary": "`Modules['Cadavre']` 的残骸/尸体配置表：全库 5 个实例经 5 个无 Default 的条件 selector 覆盖 2,227 个单位（2,204 个地面单位 + 23 个 FOB），按域决定残骸寿命/淡出、到期爆炸、类型位、残骸继承哪些模块、坠毁/燃烧 FX 与 FOB 着色器；T-34 链是 selector #20878 → filter #34429 → descriptor #47335（CadavreDuration 3000、FadingDuration 1、KillAsVehicule=True），1,291 个单位（含 32 艘舰）共用这一链。",
+  "what_it_does": "单位被毁后不是继续用活体对象：rd_mod 的只读逆向记录（ENGINEER.md、native.h）显示会生成一个独立 UID 的残骸实体（VT 1995AC0），带运行时 VT 19B5330 的 Cadavre 模块，其描述符 VT 19B52E0；模块 +0x10 是阶段（1/4 坠落中，2/3/5 已落地），+0x18 是 deadline；wreck() 还要求描述符 +0x19..+0x1C 四个类型字节至少一个非零。本类就是 5 套按域共享的残骸配置：`Modules['Cadavre']` 出现在全部 2,204 个 TUniteAuSolDescriptor 与 23 个 TUniteDescriptor（仅 Building_FOB_*），共 2,227；其余 2,618 个 TUniteDescriptor（公司、导弹等）没有这个槽。单位槽 → TModuleSelector（ControllerName='CadavreController'、无 Default、Selection 只有 1 个 filter）→ filter.Condition 恒为 #47302（ParamEquals_Integer，ParamId=11、ParamValue=1）+ filter.Descriptor → 5 个描述符之一，因此该模块只在 ParamId=11==1 的条件命中时存在；5 个 selector 全部是共享对象。描述符不引用网格：残骸的 wrecked LOD、烟/火动作在单位原有的 TDepictionTemplate（DepictionAlternatives 的 wreckedhigh/mid/low 与 Actions 的 [Fx_Cadavre_*]）里；本类只给规则：残骸存在多久（CadavreDuration）、淡出多久（FadingDuration）、到期是否爆炸（ExplodeAtEnd）、算什么类型（KillAs* 位）、带走原单位的哪些模块槽键（ModulesToSteal）、按名字绑定哪些 FX（FxBinder*）以及 FOB 专用的 BatimentShader。5 个域模板及覆盖：车/舰 #47335=1,291（UnitMovingType 5:516、3:293、8:258、7:143、2:49、9 舰:32）；步兵 #47439=372；直升机 #55624=262；固定翼 #56846=279；FOB #58911=23。rd_mod 逆向笔记也确认：车辆残骸寿命 3000 秒、ModulesToSteal 含移动模块；步兵模板含 GroupeCombat、寿命 10 秒。",
+  "how_to_use": "【先看链路】单位 → Modules['Cadavre'] → TModuleSelector（ControllerName='CadavreController'；只有 Selection，无 Default）→ Selection[0] 的 TModuleSelectorFilter → Condition #47302（ParamEquals_Integer，ParamId=11，ParamValue=1）与 Descriptor → 5 个描述符之一。当前 data/editor/project.json 把 T-34 的这项展平成 {controller:'CadavreController', default:null, selection:[{$ref:'tmoduleselectorfilter_34429'}]}，所以只读 link.default 会显示空；要沿 selection[0].Descriptor 读 #47335 或克隆件的 filter。\n【选模板】按单位域从现成单位复制整条链，别跨域：地面车辆/舰 → #47335（例 Unit_T34_85M #19914 / Descriptor_Unit_T34_85M，1,291 单位共用；含 32 艘舰）；步兵 → #47439（Unit_2eme_REP #18648，372）；直升机 → #55624（Unit_A109_CM_ITOW_ITA #20295，262）；固定翼 → #56846（Unit_A10_Thunderbolt_II #20557，279）；FOB → #58911（Building_FOB_ANZ #20835，23 个 FOB 共用）。5 个模板字段集不一样（见 key_fields / instances），不要拿 FOB 模板套车、也不要把步兵模板套飞机。\n【改数值（以 T-34 寿命 3000→20 为例）】必须自底向上克隆：① clone TModernWarfareCadavreModuleDescriptor #47335 → 改 CadavreDuration=20.0（其余 8 个值保留）；② clone TModuleSelectorFilter #34429 → Descriptor 指向新描述符，Condition 仍复用共享 #47302；③ clone TModuleSelector #20878 → ControllerName='CadavreController'、Selection=[新 filter]、不写 Default；④ 把单位复制品 Modules['Cadavre'] 的引用改指新 selector。只改 #47335 会连带 1,291 个单位；只克隆 #47335 不够，因为旧 filter #34429 仍指向旧描述符（selector 的 Selection 没换）。condition #47302 全库共享（17 个 filter 用），不要改。\n【T-34 的两个无 Default selector】T-34 25 条模块表里第 20 条 GhostManager → #20877（Selection=[#34428]；Condition #47303，ParamId=11、Value=2 → Descriptor #47334 TGhostManagerDescriptor），第 21 条 Cadavre → #20878（Condition #47302，11=1 → #47335）。两者都只有 ControllerName + Selection、都没有 Default，且条件 11=1 与 11=2 互斥；全库 10,918 个 selector 只有这 6 个没有 Default（这两个 + 另 4 个 Cadavre）。#20877 被 2,227 个单位引用，#20878 被 1,291 个（这 1,291 全都有 #20877）。不要把两个 condition id 弄反。\n【FX 改法】FxBinderOnCrash/FxBinderBurning 是 TDepictionTemplate.Actions 的键名（键是 List<TableString>，如 [Fx_Cadavre_OnCrash]）：1,291+262+279=1,832 个车/直升机/固定翼单位的模板全部有 [Fx_Cadavre_OnCrash]（T-34 → #59003）与 [Fx_Cadavre_Fire]（T-34 → #59004），另有 [Fx_Cadavre_Sticker]（#59005）。要换效果，要么把字符串改成该模板 Actions 里已有的键，要么在该模板 Actions 里新增同名键（需克隆模板）；写成裸字符串、错字、大小写不对都会匹配不上。Fx_Cadavre_Crashing 在 1,833 个含 Cadavre 键的模板里 0 命中（只在 3 个描述符里出现）；Fx_Cadavre_Sticker 没有任何本类字段指向它，二者都不要想当然。\n【ModulesToSteal 改法】值是原单位 Modules 的槽键（TableString，不是引用），照抄 'WeaponManager'、'MouvementHandler'、'Transporter'、步兵的 'GroupeCombat'。按本单位实有槽位增删；缺键是常态（步兵 372/372 没有 Transporter、固定翼 279/279 没有 Transporter、车 130/1,291 没有 WeaponManager），所以别为了对齐列表去补模块，也别把 Transporter 判成必填。\n【FOB 专用】#58911 比其他模板少 ExplodeAtEnd / ModulesToSteal / FxBinder*，多 BatimentShader → #18570 TParamShaderModifierAnimatedDescriptor（Priority 1000、ColorStart 黑 (0,0,0,1)、DureeIn 6.0、DureeStay1 10000.0、Lissage True；ColorEnd/DureeOut 未写）。要改颜色/时长就 clone #18570 再把 #58911 的 BatimentShader 改指克隆件；这个 shader 全库只有这一条入边。\n【校验/工具】unit_editor.py check 对 T-34 的 '模块 CadavreController 没有默认模块（Unset）' 是原版正常警告（GhostManager 同理）；不要补 Default 去消警。core/unit_model.py 的 clone_module 只是浅拷 JSON（引用还共享）；core/deep_clone.py 的 CLONE_CLASSES 不含 TModuleSelectorFilter 和 TModernWarfareCadavreModuleDescriptor，整单位深克隆后 Cadavre selector 仍会指旧的共享 filter（→旧描述符），得手工克隆/重指。assemble_model.add_unit_module 固定写 {controller, default:{ref}, selection:[]}，会把条件模块变成无条件扁平 link，不适合改 Cadavre 槽；要在 NDF 层按 selector{ControllerName, Selection, 无 Default} 写。rd_mod 的 FPV build_data.py 有 del modules['Cadavre'] 的先例（合成单位不生成残骸，FPV.md：移除旋翼与残骸控制器），但那是工具代码，不是受控实验。",
+  "key_fields": [
+    {
+      "name": "ControllerName",
+      "type": "TableString",
+      "group": "身份/分派",
+      "confidence": "确定（5/5；与 selector 一致）",
+      "fill": "5/5",
+      "meaning": "控制器名/分派键，5 个描述符都是 'CadavreController'；5 个 Cadavre selector 也写同名。unit.Modules 的槽名是 'Cadavre'，和 ControllerName、类名都不是一回事。",
+      "typical": "5/5 = 'CadavreController'（strings[10441]）。全库 ControllerName='CadavreController' 的 TModuleSelector 恰 5 个，也都写 'CadavreController'。",
+      "edit_tip": "克隆链时保持 selector 与描述符都是 'CadavreController'；只改一边可能分派不到 controller（未实测）。别从槽名去推 ControllerName，也别写成 GhostManagerController。"
+    },
+    {
+      "name": "CadavreDuration",
+      "type": "Float32",
+      "group": "寿命/淡出",
+      "confidence": "值/分布确定；秒单位与运行时行为为推测（rd_mod 笔记 + 社区旁证，未实测）",
+      "fill": "5/5",
+      "meaning": "残骸/尸体存在时长。按 rd_mod 逆向笔记与社区帖子按秒计：车辆/直升机/固定翼 3000（=50 分钟）、步兵 10、FOB 6。是否把 FadingDuration 算在内、从死亡时刻还是落地时刻起算，静态数据不能定。",
+      "typical": "车/舰 #47335=3000.0（1,291 单位）；步兵 #47439=10.0（372）；直 #55624=3000.0（262）；固 #56846=3000.0（279）；FOB #58911=6.0（23）。",
+      "edit_tip": "只改克隆描述符。实验常用 3000→20（CD1）看消失时间；不要按 tick 理解。3000 秒覆盖整场战斗，所以原版车辆残骸几乎整场不消失；步兵 10 秒；FOB 6 秒。"
+    },
+    {
+      "name": "FadingDuration",
+      "type": "Float32",
+      "group": "寿命/淡出",
+      "confidence": "值/分布确定；语义推测",
+      "fill": "5/5",
+      "meaning": "淡出（fade）时长。战斗四类均 1.0，FOB 6.0。是 CadavreDuration 到点后另起一段淡出，还是占用寿命最后 N 秒，未测；两者的量纲关系未知。",
+      "typical": "#47335/#47439/#55624/#56846=1.0；#58911=6.0（恰好与它的 CadavreDuration 相等）。",
+      "edit_tip": "与 CadavreDuration 分开做实验（CD2）：固定寿命 15，比较 FadingDuration 1/8/0 的淡出起点与完全消失时刻。不要从 FOB 的 6/6 推所有模板都是两段相加或相含。"
+    },
+    {
+      "name": "ExplodeAtEnd",
+      "type": "Bool",
+      "group": "到期行为",
+      "confidence": "值/分布确定；实际效果推测",
+      "fill": "4/5",
+      "meaning": "字面为“到期时爆炸”。4 个战斗模板写 True，FOB #58911 未写。可能和单位 TUniteAuSolDescriptor.DeathExplosionAmmo 配套（T-34 → #20901 TAmmunition）；触发是在死亡瞬间还是寿命到期时、是否真造成伤害，未实测。",
+      "typical": "True ×4：车/舰 #47335、步兵 #47439、直 #55624、固 #56846；#58911 未写。全库 2,202 个单位有 DeathExplosionAmmo；TUniteAuSolDescriptor 仅 Star_266_Transport #19881 与 Trabant01 #20015 没写（却仍用 ExplodeAtEnd=True 的 #20878）；23 FOB 都无 DeathExplosionAmmo。",
+      "edit_tip": "测试先克隆 #47335 改 False，观察到期与死亡瞬间的爆炸/伤害（CD3）；别原地改。缺 DeathExplosionAmmo 的单位即使 True 也未必有爆炸；FOB 未写不等于知道默认值。"
+    },
+    {
+      "name": "ModulesToSteal",
+      "type": "List<TableString>",
+      "group": "模块继承",
+      "confidence": "值确定；语义/合并规则推测",
+      "fill": "4/5",
+      "meaning": "要带进残骸实体的原单位模块槽键（字符串，不是对象引用）：车/直/固 = ['WeaponManager','MouvementHandler','Transporter']；步兵 = ['GroupeCombat','MouvementHandler','Transporter']；FOB 未写。rd_mod 的 WRECKAGE_CLEARANCE.md 明确说车辆残骸寿命 3000 秒、'ModulesToSteal 含移动模块'，步兵另含 GroupeCombat。",
+      "typical": "4/5 写；同上两套值。键在宿主里常缺：车 WeaponManager 1,161/1,291、Transporter 215/1,291；直 WeaponManager 196/262、Transporter 72/262；固 Transporter 0/279；步 Transporter 0/372。四个组的 MouvementHandler 都全有（1291/262/279/372）。",
+      "edit_tip": "按本单位 Modules 的精确槽键增删；键名大小写敏感（'MouvementHandler' 是原版拼写）。原版大量键不存在，缺键很可能是忽略；不要为了凑列表塞模块或加 Transporter。要验证就删条目/清空列表（CD4），并看残骸是否仍带模型/移动/碰撞。"
+    },
+    {
+      "name": "FxBinderStartCrashing",
+      "type": "TableString",
+      "group": "坠毁/燃烧 FX",
+      "confidence": "值/分布确定；能否解析与触发时机不确定",
+      "fill": "3/5",
+      "meaning": "按名字看的“开始坠毁”FX 绑定名，3 个战斗模板（车/直/固）为 'Fx_Cadavre_Crashing'；步兵与 FOB 无。该字符串全库只在 3 个描述符出现，1,833 个含 Cadavre Actions 键的 TDepictionTemplate 里有 0 个同名 Actions 键，所以它由何处解析/是否被使用未知。",
+      "typical": "#47335/#55624/#56846='Fx_Cadavre_Crashing'（strings[15238]）；0 个 TDepictionTemplate 有它；步兵/FOB 未写。",
+      "edit_tip": "不要假设改个字符串就能生效。想验证：克隆 #47335 + 克隆 T-34 模板 #53658，在 Actions 加 [Fx_Cadavre_Crashing]→#59003，再对撞击毁看是否触发（CD6）。"
+    },
+    {
+      "name": "FxBinderOnCrash",
+      "type": "TableString",
+      "group": "坠毁/燃烧 FX",
+      "confidence": "确定（值/模板匹配）；触发时刻未实测",
+      "fill": "3/5",
+      "meaning": "“坠毁”时按名绑定的 FX：3 个战斗模板为 'Fx_Cadavre_OnCrash'。它对应本单位 TDepictionTemplate.Actions 的键 [Fx_Cadavre_OnCrash]；1,832/1,832 个使用车/直/固模板的单位模板都有该键（T-34 #53658 → TSequencingActionHappening #59003）。",
+      "typical": "3/5='Fx_Cadavre_OnCrash'（strings[15225]）；1,833 个模板有 [Fx_Cadavre_OnCrash] key（1,832 在用 + 未用 #114918）。",
+      "edit_tip": "字符串必须等于本单位模板 Actions 的键（键是 List<TableString>，写作 [Fx_Cadavre_OnCrash]，不是裸串）；要改就同步改模板或改成模板现有键。别给步兵/FOB 模板误加。"
+    },
+    {
+      "name": "FxBinderBurning",
+      "type": "TableString",
+      "group": "坠毁/燃烧 FX",
+      "confidence": "确定（值/模板匹配）；触发时刻未实测",
+      "fill": "3/5",
+      "meaning": "燃烧 FX 的绑定名：3 个战斗模板 'Fx_Cadavre_Fire'，对应本单位模板 Actions 的 [Fx_Cadavre_Fire]；1,832/1,832 个车/直/固单位模板都有（T-34 → #59004）。它属于残骸/Cadavre 模块，不是 TInflammable 的燃烧字段。",
+      "typical": "3/5='Fx_Cadavre_Fire'（strings[15226]）；1,833 个模板有同名 key。",
+      "edit_tip": "同上；别和 Fx_Cadavre_Sticker（模板里有、本类没有字段指向）混。改模板要克隆 TDepictionTemplate，别动共享原件。"
+    },
+    {
+      "name": "KillAsVehicule",
+      "type": "Bool",
+      "group": "类型位 KillAs*",
+      "confidence": "值/分布确定；行为推测",
+      "fill": "1/5",
+      "meaning": "残骸域类型位之一（车）。原版 5 个模板每个恰有一个 True，且与单位域一一对应。rd_mod 运行时 wreck() 检查描述符 +0x19..+0x1C 四个字节（车/步/直/固）任一非零，说明这些位参与“算不算残骸”的判定；具体各引擎分支效果未实测。",
+      "typical": "仅 #47335=True（1,291 单位；其中 32 艘舰也走这个模板，原版没有单独的舰船位）。",
+      "edit_tip": "只克隆后实验（CD5）。数据上不要同模板加第二个 True；是否必须与域一致只是原版规律，不是实测出来的约束。"
+    },
+    {
+      "name": "KillAsInfanterie",
+      "type": "Bool",
+      "group": "类型位 KillAs*",
+      "confidence": "值/分布确定；行为推测",
+      "fill": "1/5",
+      "meaning": "残骸域类型位之一（步兵）。",
+      "typical": "仅 #47439=True（372 个步兵，全部 UnitMovingType=1）。",
+      "edit_tip": "只克隆后实验（CD5）；不要把其它类型的位补到车辆/飞机模板上。"
+    },
+    {
+      "name": "KillAsHelico",
+      "type": "Bool",
+      "group": "类型位 KillAs*",
+      "confidence": "值/分布确定；行为推测",
+      "fill": "1/5",
+      "meaning": "残骸域类型位之一（直升机）。",
+      "typical": "仅 #55624=True（262 个直升机，全部 UnitMovingType=6）。",
+      "edit_tip": "只克隆后实验（CD5）；直升机和固定翼同为 UnitMovingType=6，但分别用独立模板/位，不要互相套。"
+    },
+    {
+      "name": "KillAsAirplane",
+      "type": "Bool",
+      "group": "类型位 KillAs*",
+      "confidence": "值/分布确定；行为推测",
+      "fill": "1/5",
+      "meaning": "残骸域类型位之一（固定翼）。",
+      "typical": "仅 #56846=True（279 个固定翼，全部 UnitMovingType=6）。",
+      "edit_tip": "只克隆后实验（CD5）；别把 KillAsHelico 当飞机位。"
+    },
+    {
+      "name": "KillAsBatiment",
+      "type": "Bool",
+      "group": "类型位 KillAs*",
+      "confidence": "值/分布确定；行为推测",
+      "fill": "1/5",
+      "meaning": "残骸域类型位之一（建筑）。它不在 native.h 的 wreck() 检查的 +0x19..+0x1C 四个非建筑位内（工程兵过滤明确排除建筑），具体引擎行为更未知。",
+      "typical": "仅 #58911=True（23 个 FOB）；0 个 TUniteAuSolDescriptor 用此位。",
+      "edit_tip": "只克隆后实验（CD8）；不要把它加到车辆模板上猜效果。"
+    },
+    {
+      "name": "BatimentShader",
+      "type": "ObjectReference → TParamShaderModifierAnimatedDescriptor",
+      "group": "建筑残骸",
+      "confidence": "引用/值确定；渲染语义推测",
+      "fill": "1/5",
+      "meaning": "仅 FOB 模板 #58911 → #18570；全库唯一入边。#18570 是 TParamShaderModifierAnimatedDescriptor（8 个声明属性、12 个实例）：Priority=1000、ColorStart=(0,0,0,1)、DureeIn=6.0、DureeStay1=10000.0、Lissage=True，未写 ColorEnd/DureeOut。按名字是建筑残骸的动画着色器修改（可能变黑/淡入）。",
+      "typical": "#58911.BatimentShader → #18570（唯一引用）；其余 11 个该类实例各被别处 1 条引用，不是 Cadavre。",
+      "edit_tip": "只有 FOB 用；要调颜色/时长就 clone #18570（不要改共享原件）再重指 #58911 的引用；没有原版样本证明可套车辆。它的 DureeIn=6 与 FOB 的 CadavreDuration/FadingDuration=6 一样，但关系未测。"
+    }
+  ],
+  "relations": {
+    "references": [
+      "BatimentShader → TParamShaderModifierAnimatedDescriptor #18570：全类唯一 ObjectReference 出边（5 个描述符里仅 #58911 有）；#18570 全库也只有这 1 条入边。",
+      "没有其它 ObjectReference；ModulesToSteal 是 TableString 列表，不是引用；FxBinder* 是字符串名（TDepictionTemplate.Actions 的键），不构成 ObjectReference 入边。"
+    ],
+    "referenced_by": [
+      "TModuleSelectorFilter.Descriptor：5 条，一一对应 #34429→#47335、#34549→#47439、#43706→#55624、#45205→#56846、#47211→#58911。每个描述符全库仅此 1 条入边，没有 Default 直挂、没有其它类引用。",
+      "5 个 filter 各只被 1 个 selector 的 Selection 引用：#20878→#34429、#21003→#34549、#30806→#43706、#32308→#45205、#34315→#47211。",
+      "5 个 selector 只被单位的 Modules['Cadavre'] 引用：TUniteAuSolDescriptor 2,204 条 + TUniteDescriptor（FOB）23 条 = 2,227 条；#20878 1,291、#21003 372、#30806 262、#32308 279、#34315 23，五个单位集合两两不交、并集=2,227。",
+      "全库 10,918 个 TModuleSelector 里只有 6 个无 Default：#20877（GhostManager）与上述 5 个 Cadavre；其余 10,912 个都有 Default。"
+    ],
+    "in_t34": "Unit_T34_85M #19914（TUniteAuSolDescriptor；_ShortDatabaseName='Descriptor_Unit_T34_85M'；AliasName='KPz T-34/85M'；UnitMovingType=5；25 条 Modules）第 21 条（1 基；0 基索引 20）Cadavre → TModuleSelector #20878（ControllerName='CadavreController'，无 Default）→ Selection[0]=TModuleSelectorFilter #34429（Condition → #47302；Descriptor → #47335）→ TModernWarfareCadavreModuleDescriptor #47335。#47302 = TModuleSelectorCondition_ParamEquals_Integer {ParamId=11, ParamValue=1}。#47335 全部 9 个字段（全值）：ControllerName='CadavreController'、ExplodeAtEnd=True、KillAsVehicule=True、CadavreDuration=3000.0、FxBinderStartCrashing='Fx_Cadavre_Crashing'、FxBinderOnCrash='Fx_Cadavre_OnCrash'、FxBinderBurning='Fx_Cadavre_Fire'、FadingDuration=1.0、ModulesToSteal=['WeaponManager','MouvementHandler','Transporter']；未写 KillAsInfanterie/KillAsHelico/KillAsAirplane/KillAsBatiment/BatimentShader。T-34 的 DeathExplosionAmmo → #20901 TAmmunition（与 ExplodeAtEnd 可能的配对；未实测）。T-34 的 ApparenceModel #28611 → TTimelyReceiverFactoryCarrier #41578 → TDepictionTemplate #53658，其 Actions 有 [Fx_Cadavre_OnCrash]→#59003、[Fx_Cadavre_Fire]→#59004、[Fx_Cadavre_Sticker]→#59005（sticker 无本类字段对应）。",
+    "selector_special": "T-34 同时有两个无 Default 的 selector：第 20 条 GhostManager → #20877（Selection=[#34428]；Condition #47303，ParamId=11、ParamValue=2 → Descriptor #47334 TGhostManagerDescriptor）与第 21 条 Cadavre → #20878（#34429；#47302，11=1 → #47335）。二者都只有 ControllerName/Selection、都没有 Default，条件 11=1 与 11=2 互斥，同一单位不会同时命中。全库 10,918 个 selector 中无 Default 的恰好 6 个 = #20877 + 5 个 Cadavre；#20877 覆盖 2,227 单位，#20878 覆盖 1,291 单位（这 1,291 全都有 #20877）。注意 #34428 用 #47303，5 个 Cadavre filter 用 #47302。",
+    "sharing": [
+      "#47335 ↔ #34429 ↔ #20878：1,291 个 TUniteAuSolDescriptor（UnitMovingType 5:516、3:293、8:258、7:143、2:49、9:32；含 32 艘舰）。",
+      "#47439 ↔ #34549 ↔ #21003：372 个 TUniteAuSolDescriptor（UnitMovingType=1，全步兵）。",
+      "#55624 ↔ #43706 ↔ #30806：262 个 TUniteAuSolDescriptor（UnitMovingType=6）。",
+      "#56846 ↔ #45205 ↔ #32308：279 个 TUniteAuSolDescriptor（UnitMovingType=6）。",
+      "#58911 ↔ #47211 ↔ #34315：23 个 TUniteDescriptor（全部 Building_FOB_*，Category=8）。",
+      "同一链的三级都共享：不可原地改描述符、filter 或 selector 的任何字段；克隆要三级一起。"
+    ]
+  },
+  "instances": [
+    {
+      "id": 47335,
+      "domain": "车/舰（车辆/舰船）",
+      "label_zh": "车辆/舰船残骸模板（T-34 用）",
+      "selector": 20878,
+      "filter": 34429,
+      "condition": 47302,
+      "condition_params": {
+        "ParamId": 11,
+        "ParamValue": 1
+      },
+      "unit_class": "TUniteAuSolDescriptor",
+      "unit_count": 1291,
+      "moving_types": {
+        "5": 516,
+        "3": 293,
+        "8": 258,
+        "7": 143,
+        "2": 49,
+        "9": 32
+      },
+      "example_units": [
+        {
+          "id": 19914,
+          "name": "Descriptor_Unit_T34_85M",
+          "alias": "KPz T-34/85M"
+        },
+        {
+          "id": 18633,
+          "name": "Descriptor_Unit_152mm_SpGH_Dana"
+        },
+        {
+          "id": 20261,
+          "name": "Descriptor_Unit_Chamsuri"
+        },
+        {
+          "id": 20294,
+          "name": "Descriptor_Unit_Zippo"
+        }
+      ],
+      "values": {
+        "ControllerName": "CadavreController",
+        "ExplodeAtEnd": true,
+        "KillAsVehicule": true,
+        "CadavreDuration": 3000.0,
+        "FxBinderStartCrashing": "Fx_Cadavre_Crashing",
+        "FxBinderOnCrash": "Fx_Cadavre_OnCrash",
+        "FxBinderBurning": "Fx_Cadavre_Fire",
+        "FadingDuration": 1.0,
+        "ModulesToSteal": [
+          "WeaponManager",
+          "MouvementHandler",
+          "Transporter"
+        ]
+      },
+      "absent_fields": [
+        "KillAsInfanterie",
+        "KillAsHelico",
+        "KillAsAirplane",
+        "KillAsBatiment",
+        "BatimentShader"
+      ],
+      "n_props": 9,
+      "notes": "1,291 个单位里 WeaponManager 有 1,161、Transporter 有 215、MouvementHandler 全 1,291；含 32 艘 UnitMovingType=9（Chamsuri #20261 … Zippo #20294）。"
+    },
+    {
+      "id": 47439,
+      "domain": "步兵",
+      "label_zh": "步兵残骸/尸体模板",
+      "selector": 21003,
+      "filter": 34549,
+      "condition": 47302,
+      "condition_params": {
+        "ParamId": 11,
+        "ParamValue": 1
+      },
+      "unit_class": "TUniteAuSolDescriptor",
+      "unit_count": 372,
+      "moving_types": {
+        "1": 372
+      },
+      "example_units": [
+        {
+          "id": 18648,
+          "name": "Descriptor_Unit_2eme_REP"
+        },
+        {
+          "id": 18650,
+          "name": "Descriptor_Unit_75_Highlanders"
+        }
+      ],
+      "values": {
+        "ControllerName": "CadavreController",
+        "ExplodeAtEnd": true,
+        "KillAsInfanterie": true,
+        "CadavreDuration": 10.0,
+        "FadingDuration": 1.0,
+        "ModulesToSteal": [
+          "GroupeCombat",
+          "MouvementHandler",
+          "Transporter"
+        ]
+      },
+      "absent_fields": [
+        "FxBinderStartCrashing",
+        "FxBinderOnCrash",
+        "FxBinderBurning",
+        "KillAsVehicule",
+        "KillAsHelico",
+        "KillAsAirplane",
+        "KillAsBatiment",
+        "BatimentShader"
+      ],
+      "n_props": 6,
+      "notes": "372/372 UnitMovingType=1、Category=3；GroupeCombat 372/372、MouvementHandler 372/372、Transporter 0/372（模板仍写着 Transporter）。"
+    },
+    {
+      "id": 55624,
+      "domain": "直升机",
+      "label_zh": "直升机残骸模板",
+      "selector": 30806,
+      "filter": 43706,
+      "condition": 47302,
+      "condition_params": {
+        "ParamId": 11,
+        "ParamValue": 1
+      },
+      "unit_class": "TUniteAuSolDescriptor",
+      "unit_count": 262,
+      "moving_types": {
+        "6": 262
+      },
+      "example_units": [
+        {
+          "id": 20295,
+          "name": "Descriptor_Unit_A109_CM_ITOW_ITA"
+        },
+        {
+          "id": 20304,
+          "name": "Descriptor_Unit_AH1_Cobra"
+        }
+      ],
+      "values": {
+        "ControllerName": "CadavreController",
+        "ExplodeAtEnd": true,
+        "KillAsHelico": true,
+        "CadavreDuration": 3000.0,
+        "FxBinderStartCrashing": "Fx_Cadavre_Crashing",
+        "FxBinderOnCrash": "Fx_Cadavre_OnCrash",
+        "FxBinderBurning": "Fx_Cadavre_Fire",
+        "FadingDuration": 1.0,
+        "ModulesToSteal": [
+          "WeaponManager",
+          "MouvementHandler",
+          "Transporter"
+        ]
+      },
+      "absent_fields": [
+        "KillAsVehicule",
+        "KillAsInfanterie",
+        "KillAsAirplane",
+        "KillAsBatiment",
+        "BatimentShader"
+      ],
+      "n_props": 9,
+      "notes": "262 个单位里 WeaponManager 196/262、Transporter 72/262（运输直升机）、MouvementHandler 262/262。"
+    },
+    {
+      "id": 56846,
+      "domain": "固定翼",
+      "label_zh": "固定翼残骸模板",
+      "selector": 32308,
+      "filter": 45205,
+      "condition": 47302,
+      "condition_params": {
+        "ParamId": 11,
+        "ParamValue": 1
+      },
+      "unit_class": "TUniteAuSolDescriptor",
+      "unit_count": 279,
+      "moving_types": {
+        "6": 279
+      },
+      "example_units": [
+        {
+          "id": 20557,
+          "name": "Descriptor_Unit_A10_Thunderbolt_II"
+        },
+        {
+          "id": 113417,
+          "name": "Descriptor_Unit_Mirage_IIIE2Z_SA"
+        }
+      ],
+      "values": {
+        "ControllerName": "CadavreController",
+        "ExplodeAtEnd": true,
+        "KillAsAirplane": true,
+        "CadavreDuration": 3000.0,
+        "FxBinderStartCrashing": "Fx_Cadavre_Crashing",
+        "FxBinderOnCrash": "Fx_Cadavre_OnCrash",
+        "FxBinderBurning": "Fx_Cadavre_Fire",
+        "FadingDuration": 1.0,
+        "ModulesToSteal": [
+          "WeaponManager",
+          "MouvementHandler",
+          "Transporter"
+        ]
+      },
+      "absent_fields": [
+        "KillAsVehicule",
+        "KillAsInfanterie",
+        "KillAsHelico",
+        "KillAsBatiment",
+        "BatimentShader"
+      ],
+      "n_props": 9,
+      "notes": "279 个单位里 WeaponManager 279/279、MouvementHandler 279/279、Transporter 0/279。"
+    },
+    {
+      "id": 58911,
+      "domain": "FOB 建筑",
+      "label_zh": "FOB 残骸模板",
+      "selector": 34315,
+      "filter": 47211,
+      "condition": 47302,
+      "condition_params": {
+        "ParamId": 11,
+        "ParamValue": 1
+      },
+      "unit_class": "TUniteDescriptor",
+      "unit_count": 23,
+      "example_units": [
+        {
+          "id": 20835,
+          "name": "Descriptor_Building_FOB_ANZ"
+        },
+        {
+          "id": 20857,
+          "name": "Descriptor_Building_FOB_YUG"
+        }
+      ],
+      "fob_names": [
+        "Descriptor_Building_FOB_ANZ",
+        "Descriptor_Building_FOB_CAN",
+        "Descriptor_Building_FOB_CHINE",
+        "Descriptor_Building_FOB_CZ",
+        "Descriptor_Building_FOB_DK",
+        "Descriptor_Building_FOB_FIN",
+        "Descriptor_Building_FOB_FR",
+        "Descriptor_Building_FOB_HOL",
+        "Descriptor_Building_FOB_ISR",
+        "Descriptor_Building_FOB_ITA",
+        "Descriptor_Building_FOB_JAP",
+        "Descriptor_Building_FOB_NK",
+        "Descriptor_Building_FOB_NOR",
+        "Descriptor_Building_FOB_OTAN",
+        "Descriptor_Building_FOB_POL",
+        "Descriptor_Building_FOB_RDA",
+        "Descriptor_Building_FOB_RFA",
+        "Descriptor_Building_FOB_ROK",
+        "Descriptor_Building_FOB_SA",
+        "Descriptor_Building_FOB_SWE",
+        "Descriptor_Building_FOB_UK",
+        "Descriptor_Building_FOB_Varsovie",
+        "Descriptor_Building_FOB_YUG"
+      ],
+      "values": {
+        "ControllerName": "CadavreController",
+        "KillAsBatiment": true,
+        "CadavreDuration": 6.0,
+        "FadingDuration": 6.0,
+        "BatimentShader": 18570
+      },
+      "absent_fields": [
+        "ExplodeAtEnd",
+        "ModulesToSteal",
+        "FxBinderStartCrashing",
+        "FxBinderOnCrash",
+        "FxBinderBurning",
+        "KillAsVehicule",
+        "KillAsInfanterie",
+        "KillAsHelico",
+        "KillAsAirplane"
+      ],
+      "n_props": 5,
+      "notes": "23 个全部是 TUniteDescriptor、Building_FOB_*；Category=8、Factory=3、无 UnitMovingType；全部没有 DeathExplosionAmmo。BatimentShader→#18570 TParamShaderModifierAnimatedDescriptor（Priority=1000、ColorStart=(0,0,0,1)、DureeIn=6.0、DureeStay1=10000.0、Lissage=True）。"
+    }
+  ],
+  "pitfalls": [
+    "改前必克隆：T-34 这条链 #47335→#34429→#20878 被 1,291 个单位共用（含 32 艘舰）；#47439/#55624/#56846/#58911 也分别被 372/262/279/23 个单位共用。描述符、filter、selector 任一原地改都会改一整类。",
+    "克隆必须成套按依赖反序：descriptor → filter（Descriptor 重指）→ selector（Selection 重指）→ unit.Modules['Cadavre']。只克隆描述符会被旧 filter 拉回旧目标；只克隆 selector 仍共享旧 filter。condition #47302 可复用，不要改。",
+    "5 个 Cadavre selector 都没有 Default（全库 10,918 个里仅 6 个无 Default：这 5 个 + GhostManager #20877）。unit_editor.py check 的 'CadavreController 没有默认模块（Unset）' 是原版正常警告；补 Default 去消警可能改变条件存在语义（未测）。",
+    "不要把 #47302（11=1）和 GhostManager 的 #47303（11=2）弄混：T-34 的第 20 条 GhostManager #20877 与第 21 条 Cadavre #20878 都没有 Default；两者分别只在 11=2 / 11=1 条件命中，同一个单位同时有这两个槽。",
+    "当前编辑器是扁平 link：data/editor/project.json 中 T-34 的 Cadavre 为 {controller:'CadavreController', default:null, selection:[{$ref:'tmoduleselectorfilter_34429'}]}，并且没有 selector #20878 对象；只读 default 会当空。assemble_model.add_unit_module 只写 {default, selection:[]} 且按 controller 替换，用它改 Cadavre 槽会丢掉条件链；要在 NDF 层按 TModuleSelector 写。",
+    "clone_module 是浅拷 JSON；deep_clone.CLONE_CLASSES 不含 TModuleSelectorFilter 和 TModernWarfareCadavreModuleDescriptor；整单位深克隆后 Cadavre selector 仍可能指旧共享 filter→旧描述符。必须手动克隆/重指（见 how_to_use）。",
+    "5 个模板不可混用：字段集不同（FOB 无 ExplodeAtEnd/ModulesToSteal/Fx，只有 BatimentShader；步兵无 Fx、KillAsInfanterie；车/直/固的 KillAs 位不同；只有 FOB 的 CadavreDuration/FadingDuration=6/6）。尤其不要把 #58911 套车，或把 #47335 套 FOB。",
+    "‘车’ #20878 不只是坦克：1,291 = 履带 516 + 轮式轻 293 + 两栖履带 258 + 两栖轮 143 + 轮式重 49 + 舰 32。32 艘舰与地面车同模板；rd_mod 工兵用 GUID 表排除它们。别按单位名或 Category 猜模板。",
+    "ModulesToSteal 的键经常不存在（步兵 372/372 无 Transporter、固定翼 279/279 无 Transporter、车 130/1,291 无 WeaponManager、直 66/262 无 WeaponManager、车仅 215/1,291 有 Transporter、直 72/262 有）。所以旧浅层说“键必须真实存在”是误导；推测缺键被跳过。反过来别为凑模板给单位加模块。",
+    "Fx 字符串是晚绑定到 TDepictionTemplate.Actions 的键；1,832/1,832 个车/直/固单位模板都有 [Fx_Cadavre_OnCrash]/[Fx_Cadavre_Fire]/[Fx_Cadavre_Sticker]。Fx_Cadavre_Crashing 在 0 个模板；Fx_Cadavre_Sticker 在模板而无本类字段指向。不要擅自“修正”为不存在的键；要改就同步改模板并测试（CD6）。Actions 键是 List<TableString>，不是裸字符串。",
+    "ExplodeAtEnd=True 不是必定爆炸：2 个 TUniteAuSol（Star_266_Transport #19881、Trabant01 #20015）没有 DeathExplosionAmmo 但仍用这个模板；23 FOB 也没写法与弹药。T-34 的 DeathExplosionAmmo 是 #20901 TAmmunition。",
+    "建筑特例：FOB 无 ExplodeAtEnd/ModulesToSteal/Fx*，有 BatimentShader #18570（ColorStart 黑、DureeIn 6、DureeStay1 10000、Lissage、Priority 1000；8 属性类）；#18570 全库只被 #58911 引用。想改就 clone #18570。DureeStay1=10000 与 FOB 6 秒寿命并存，别猜语义。",
+    "只有 2,204 个 TUniteAuSolDescriptor + 23 个 FOB TUniteDescriptor 有 Cadavre（2,227）；其余 2,618 个 TUniteDescriptor（Company_*、Descriptor_Fire_Incendie、导弹等）没有是正常的。别给公司对象/弹药找 Cadavre。全库只有这一个 Cadavre 类、5 个实例、全在用。",
+    "秒数在 NDF 里没有声明/注释，只来自 rd_mod 笔记与社区旁证；静态数据没有单位换算。别把 3000 当 tick 或帧。",
+    "共享模板里含 32 艘舰却无单独舰船 flag/模板；rd_mod 的 FPV 曾 del modules['Cadavre']（合成单位不生成残骸）；删槽/加槽都没有受控实验。"
+  ],
+  "evidence": [
+    "全库重算（data/ndf/everything.ndfbin，126,019 对象 / 375 类，Build 131544）：TModernWarfareCadavreModuleDescriptor 5 个实例，class_id=141，声明 14 个属性：#47335(9 个属性)、#47439(6)、#55624(9)、#56846(9)、#58911(5)。填充：ControllerName 5/5、CadavreDuration 5/5、FadingDuration 5/5、ExplodeAtEnd 4/5、ModulesToSteal 4/5、FxBinderStartCrashing 3/5、FxBinderOnCrash 3/5、FxBinderBurning 3/5、BatimentShader 1/5、每个 KillAs* 1/5。与 data/reports/schema_reference.json 的 TModernWarfareCadavreModuleDescriptor 条目一致。",
+    "5 实例全值：#47335 = {ControllerName 'CadavreController'; ExplodeAtEnd True; KillAsVehicule True; CadavreDuration 3000.0; FxBinderStartCrashing 'Fx_Cadavre_Crashing'; FxBinderOnCrash 'Fx_Cadavre_OnCrash'; FxBinderBurning 'Fx_Cadavre_Fire'; FadingDuration 1.0; ModulesToSteal ['WeaponManager','MouvementHandler','Transporter']}；#47439 = {ControllerName; ExplodeAtEnd True; KillAsInfanterie True; CadavreDuration 10.0; FadingDuration 1.0; ModulesToSteal ['GroupeCombat','MouvementHandler','Transporter']}；#55624 与 #47335 同 9 字段、仅 KillAsHelico=True；#56846 同 9 字段、仅 KillAsAirplane=True；#58911 = {ControllerName; KillAsBatiment True; CadavreDuration 6.0; FadingDuration 6.0; BatimentShader→#18570}（无 ExplodeAtEnd/ModulesToSteal/Fx）。",
+    "入边（反向索引重算）：5 个描述符各只有 1 条入边，均来自 TModuleSelectorFilter.Descriptor：#34429→#47335、#34549→#47439、#43706→#55624、#45205→#56846、#47211→#58911。这 5 个 filter 又各只被 1 个 TModuleSelector.Selection 引用：#20878/#21003/#30806/#32308/#34315；这 5 个 selector 只经 unit.Modules['Cadavre'] 引用，分别 1,291/372/262/279/23 个单位。",
+    "selector：全库 10,918 个 TModuleSelector，10,912 个有 Default，恰好 6 个没有（#20877 GhostManager + #20878/#21003/#30806/#32308/#34315 五个 Cadavre）；这 6 个都有 Selection。5 个 Cadavre selector 各只有 ControllerName='CadavreController' 与 Selection（1 项），无 Default / InitStage / _ShortDatabaseName。",
+    "filter/condition：5 个 Cadavre filter 的 Condition 都是同一个 #47302 = TModuleSelectorCondition_ParamEquals_Integer {ParamId:11, ParamValue:1}。全库 #47302 被 17 个 filter 引用：16 个带 Descriptor（5 Cadavre + 11 Position）+ 无 Descriptor 的公共 #34407（被 4,927 个 selector 用，不在 Cadavre 链上）。GhostManager 的 filter #34428 用的是 #47303（ParamId=11, Value=2）→ #47334，不要与 #47302 混。",
+    "T-34：Unit_T34_85M #19914（TUniteAuSolDescriptor；_ShortDatabaseName='Descriptor_Unit_T34_85M'；AliasName='KPz T-34/85M'；UnitMovingType=5）25 条 Modules 中第 21 条（0 基索引 20）key='Cadavre' → #20878 → #34429 → #47335。它的两个相邻无 Default selector 是第 20 条 GhostManager #20877（P11=2→#47334）和第 21 条 Cadavre #20878（P11=1→#47335），条件互斥。完整字段值见 relations.in_t34。",
+    "覆盖：2,204 个 TUniteAuSolDescriptor 全部有 Cadavre 槽（0 缺失）；2,641 个 TUniteDescriptor 中仅 23 个 Building_FOB_* 有（如 #20835 Building_FOB_ANZ … #20857 Building_FOB_YUG；Category=8、Factory=3、无 UnitMovingType），其余 2,618 个 TUniteDescriptor（Company_*、Descriptor_Fire_Incendie、导弹等）没有。5 个 selector 的单位集合两两不交，并集 2,227。",
+    "分组构成：#20878 1,291 个 TUniteAuSolDescriptor 按 UnitMovingType = 5:516、3:293、8:258、7:143、2:49、9:32（32 艘舰也在这里，例 Chamsuri #20261 … Zippo #20294）；#21003 372 个全为 UnitMovingType=1、Category=3；#30806 262 个全为 UnitMovingType=6；#32308 279 个全为 UnitMovingType=6；#34315 23 个 FOB。",
+    "ModulesToSteal 与单位实有槽：车组中 WeaponManager 1,161/1,291（缺 130）、MouvementHandler 1,291/1,291、Transporter 215/1,291；直组 WeaponManager 196/262、MouvementHandler 262/262、Transporter 72/262；固组 WeaponManager 279/279、MouvementHandler 279/279、Transporter 0/279；步组 GroupeCombat 372/372、MouvementHandler 372/372、Transporter 0/372。说明列表含本单位没有的键是原版常态，至少不能把“缺键”当非法模板。",
+    "FX 绑定：字符串 Fx_Cadavre_Crashing=strings[15238]、Fx_Cadavre_OnCrash=[15225]、Fx_Cadavre_Fire=[15226]、Fx_Cadavre_Sticker=[15227]。全库扫描：Fx_Cadavre_OnCrash / Fire / Sticker 各出现在 1,833 个 TDepictionTemplate 的 Actions；其中 1,832 个被本类三个带 FX 的 selector 的单位使用（1291+262+279），1 个未用（#114918）；1,832/1,832 个单位模板三个键都有。Fx_Cadavre_Crashing 在 0 个 TDepictionTemplate，只在 3 个描述符（#47335/#55624/#56846）；Fx_Cadavre_Sticker 只在模板，不在任何本类字段值里。T-34 模板 #53658 的 Actions：[Fx_Cadavre_OnCrash]→#59003、[Fx_Cadavre_Fire]→#59004、[Fx_Cadavre_Sticker]→#59005。",
+    "BatimentShader：#58911.BatimentShader → TParamShaderModifierAnimatedDescriptor #18570（唯一入边）；#18570 的 5 个字段 Priority=1000、ColorStart=(0,0,0,1)、DureeIn=6.0、DureeStay1=10000.0、Lissage=True（未写 ColorEnd/DureeOut）；该类共 12 个对象 / 8 个声明属性（还有 DureeOut、LoopCount 等），另 11 个对象各有 1 条别处入边，不与 Cadavre 相关。",
+    "ExplodeAtEnd 与弹药：2,202 个单位有 DeathExplosionAmmo，T-34 的 → #20901 TAmmunition（Name=3733148、Arme=4）。TUniteAuSolDescriptor 中仅 #19881 Descriptor_Unit_Star_266_Transport（UnitMovingType=2）与 #20015 Descriptor_Unit_Trabant01（UnitMovingType=3）没有 DeathExplosionAmmo，但两者仍用 #20878（ExplodeAtEnd=True）；23 个 FOB 都无此字段、无 ExplodeAtEnd。",
+    "运行时（rd_mod 只读逆向，非本仓实测）：ENGINEER.md L27-28 记战斗单位 VT 199440C 被毁后生成独立残骸实体 VT 1995AC0，带 Cadavre 模块 VT 19B5330；Cadavre 模块 +0x10 为阶段（2/3/5 落地），描述符 VT 19B52E0，类型位 +0x19..+0x1C 为车/步兵/直升机/飞机。native.h L12-22 的 wreck() 要求实体 vtable=1995AC0、模块 vtable=19B5330、state∈{2,3,5}、descriptor vtable=19B52E0，且 #0x19..#0x1C 四位任一非零；另按 32 艘舰 GUID 排除。inspect_live.py L35 读 state=+0x10、deadline=+0x18、flags=+0x18(6 bytes)。2026-12-10-engineer.md L10 也记阶段 1/4 是坠落中。",
+    "rd_mod WRECKAGE_CLEARANCE.md L25: '车辆残骸寿命3000秒，ModulesToSteal含移动模块；步兵死亡配置另含GroupeCombat，寿命10秒'；L44-45: '车辆残骸配置47335及步兵配置47439保留移动模块是数据证据'。2026-12-10-engineer.md L13 记工兵复用原生寿命到期入口 A75D30(unit) 的 Disappear 流程（只读逆向，不是本仓实测；它可能绕过了 ExplodeAtEnd 行为，所以不能据此断言到期不爆炸）。",
+    "编辑器/克隆现状：data/editor/project.json 的 T-34 Cadavre link = {controller:'CadavreController', default:null, selection:[{$ref:'tmoduleselectorfilter_34429'}]}；project 里有 tmodernwarfarecadavremoduledescriptor_47335、tmoduleselectorfilter_34429、tmoduleselectorcondition_paramequals_integer_47302，无 tmoduleselector_20878。unit_model.py L95-106 的 clone_module 浅拷；deep_clone.py L19-32 的 CLONE_CLASSES 不含 TModuleSelectorFilter 和 TModernWarfareCadavreModuleDescriptor；assemble_model.py add_unit_module 写 {controller, default, selection:[]}。",
+    "社区：WGRD Steam 讨论 MODDING munition crater lifetime（app 251060）的搜索摘要：'i modded the \"cadavre module\" to make all destroyed vehicles and infantry stay forever, as well as making the destroyed buildings stay destroyed.'（web_fetch 该页超时；只据搜索摘要）。Steam SD2 讨论（app 919640）摘要：'On the wrecks and bodies: ... CadavreDuration = 999999910*3600 ... CadavreConstantes.ndf ... CadavreDuration_Infanterie is 999999910 * Seconde'（同引擎系列旁证，不是本作）。WGRD-Mod-Toolkit 的 parameters/units.md、visuals.md、effects.md 中 grep 本类关键词无命中（units.md 只有 WreckUnload*）。",
+    "删槽先例：rd_mod FPV/build_data.py L236 有 del modules['Cadavre']，docs/FPV.md L75 说明 FPV 合成单位“移除旋翼与残骸控制器”；说明从单位 Modules 删除 Cadavre 槽在工具链里做过，但无受控行为验证（不要当已证实）。",
+    "旧浅层记录：docs/modules/06-misc.md L95-116（5 实例/2,227 覆盖/链/实验 E7-E9）与 docs/modules/00-overview.md L62、L98；data/modules/deep/TModuleSelector*.json 已记 6 个无 Default、Cadavre 5 filter 等。本轮补正/细化：ModulesToSteal 缺键是常态（旧文“键必须真存在”不能当硬条件）；FxBinderStartCrashing 在全库模板无 key；FOB 模板无 ExplodeAtEnd/ModulesToSteal/Fx；T-34 同时带两个无 Default selector。"
+  ],
+  "sources": [
+    "docs/modules/DEEP_PLAN.md §2（深度档案字段标准）",
+    "data/ndf/everything.ndfbin（Build 131544；本轮以 core/ndf.py 只读重算 5 实例/每字段/全入边/1,832 模板；脚本在 %TEMP%）",
+    "data/reports/schema_reference.json → TModernWarfareCadavreModuleDescriptor（objects=5, props=14, used/total/samples）",
+    "docs/modules/06-misc.md §TModernWarfareCadavreModuleDescriptor（L95-116）与 §先读：条件选择器（L22-32）",
+    "docs/modules/00-overview.md L26-32（6 个无 Default）、L62、L98",
+    "docs/NDF_DATA_GRAMMAR.md §4.2-4.4（L229-324：Modules/Selection/条件/UnitMovingType 表）",
+    "docs/UNIT_AUTHORING_GUIDE.md §3.2（L201-236：T-34 25 条模块表，#20 GhostManager/#21 Cadavre）、§3.7（L355-392：TDepictionTemplate Actions 的 Fx_Cadavre_* 与 wrecked LOD）、§4.6（L499-518：Unset 是正常警告）",
+    "docs/UNIT_SCHEMA.md L430（TModernWarfareCadavreModuleDescriptor 5 实例 14 属性）、L71-80（TModuleSelector）、L285",
+    "data/modules/deep/TModuleSelector.json（batch1：6 个无 Default、覆盖计数、filter 条件）",
+    "data/modules/deep/TModuleSelectorFilter.json（P11=1→Cadavre 5；公共 filter/condition 共享计数）",
+    "data/modules/deep/TDepictionTemplate.json（Actions：Fx_Cadavre_OnCrash/Fire/Sticker 各 1,833；T-34 #53658 的键与目标）",
+    "data/modules/deep/TApparenceModelModuleDescriptor.json、TActionDescriptorLaunchEffetOnSousMobile.json、TActionCall.json、TAmmunition.json（T-34 外观链与 Fx 动作；旁证）",
+    "data/editor/project.json（T-34 扁平 link default:null + filter/descriptor；无 selector 对象）",
+    "core/unit_model.py L95-106（clone_module 浅拷）、core/deep_clone.py L19-32（CLONE_CLASSES 缺 TModuleSelectorFilter / TModernWarfareCadavreModuleDescriptor）、core/assemble_model.py L231-305（add_unit_module {default, selection:[]}）",
+    "archive/research/rd_mod-src/development/docs/ENGINEER.md L27-28、L33-37（残骸实体 VT、Cadavre 模块/描述符 VT、阶段、类型位、A75D30）",
+    "archive/research/rd_mod-src/development/logs/2026-12-10-engineer.md L10-13（阶段 2/3/5、排除 32 舰）",
+    "archive/research/rd_mod-src/development/docs/WRECKAGE_CLEARANCE.md L25、L44-46（3000 秒/10 秒、ModulesToSteal 含移动模块、47335/47439）",
+    "archive/research/rd_mod-src/development/tools/runtime/engineer/native.h L12-22（wreck()：四个类型位、state 2/3/5）",
+    "archive/research/rd_mod-src/development/tools/runtime/engineer/inspect_live.py L35（state=+0x10、deadline=+0x18、flags）",
+    "archive/research/rd_mod-src/development/tools/runtime/fpv/build_data.py L236；docs/FPV.md L75（del modules['Cadavre'] 先例）",
+    "archive/research/rd_mod-src/development/docs/DATA_MODEL.md L91（Cadavre 2,227 辅助模块）",
+    "archive/research/WGRD-Mod-Toolkit-src/Mod-SDK-Public/src/content/docs/parameters/units.md L103-112、effects.md L27 起、visuals.md —— 以 Cadavre/CadavreDuration/FadingDuration/ExplodeAtEnd/ModulesToSteal/FxBinderBurning grep 无本类资料（units.md 只有 WreckUnload* 载具被毁乘客伤害）",
+    "archive/shelved/projects/editor/zh_labels.json —— 旧标签：CadavreDuration='残骸持续时间'、FadingDuration='持续时间'、FxBinderStartCrashing='特效起步'（旧编辑器翻译，只作旁证）",
+    "https://steamcommunity.com/app/251060/discussions/0/596265478613156718 —— WGRD 玩家帖 'MODDING munition crater lifetime'：搜索摘要称改 cadavre module 让车辆/步兵残骸永久留存；web_fetch 超时，只据搜索摘要",
+    "https://steamcommunity.com/app/919640/discussions/0/3338785229798860570/ —— Steel Division 2 同引擎系列帖 'On the wrecks and bodies'：搜索摘要含 CadavreDuration = ... *3600、CadavreDuration_Infanterie is ... * Seconde（非本作数据，仅秒制旁证）；web_fetch 超时",
+    "web_search 记：'TModernWarfareCadavreModuleDescriptor' / 'CadavreDuration FadingDuration' / 'ModulesToSteal' / 'ExplodeAtEnd' 无公开文档，只命中上述 Steam 帖与无关结果。"
+  ],
+  "tests": [
+    {
+      "id": "CD1-cadavre-duration-t34",
+      "status": "not_run",
+      "what": "复制 Unit_T34_85M #19914 两份（A 原样对照，B 实验）；B 自底向上克隆链：#47335→改 CadavreDuration=20.0（FadingDuration=1.0、ExplodeAtEnd=True 不动）→克隆 #34429（Descriptor→新描述符，Condition 仍 #47302）→克隆 #20878（ControllerName='CadavreController'，不写 Default，Selection=[新 filter]）→B.Modules['Cadavre'] 指向新 selector。进战斗在同图、同武器、同时刻击毁 A/B（必要时用脚本/暂停卡点），记录击毁 tick 与残骸消失 tick（同时观察是否先淡出）。预期：B 的残骸约 20 秒量级后消失（±FadingDuration 的影响由 CD2 分解），观测窗口内 A 的仍不消失；用只读 inspect_live.py 看 corpse deadline(+0x18) 是否随之变短可作旁证。也可将 B 设 60 做第二点以排除测时误差。",
+      "result": "not_run；待 lead 统一测试通道（子 Agent 不启动游戏）。"
+    },
+    {
+      "id": "CD2-fading-duration",
+      "status": "not_run",
+      "what": "以 CD1 同法克隆 T-34 链，固定 CadavreDuration=15，做三组 FadingDuration=1、8、0（其余不变）；同图击毁，逐秒记录：残骸开始半透明/缩放的时刻、完全不可见的时刻、碰撞/Disappear 的时刻。三种假设：(a) 寿命 15 到点后另起淡出 F 秒（total=15+F）；(b) 淡出占寿命最后 F 秒（total=15）；(c) F 只影响视觉、不影响消失时刻。用 inspect_live 的 deadline/state 与画面时间戳区分。附带看 FOB 的 6/6 是否同构（CD8）。",
+      "result": "not_run。"
+    },
+    {
+      "id": "CD3-explode-at-end",
+      "status": "not_run",
+      "what": "以 CD1 同法克隆 #47335，CadavreDuration=12、FadingDuration=1；A=ExplodeAtEnd True（原值）、B=False。加 C=保留 True，但把克隆单位的 DeathExplosionAmmo 清空或改指一个空弹药；D=用原本无 DeathExplosionAmmo 的 Star_266_Transport #19881 / Trabant01 #20015 对照。击毁时在旁边放一个脆皮/有血量的旁观单位或记录地面弹坑：观察 (i) 击毁瞬间的爆炸/伤害是否仍存在（看 ExplodeAtEnd 是否影响死亡瞬间的爆炸）；(ii) 12 秒到期时 A 与 B 是否有爆炸/伤害/音效差别。若 A 到期有而 B 无 → 支持“到期时用 DeathExplosionAmmo 爆炸”；若只在死亡瞬间有差别 → ExplodeAtEnd 是死亡表现开关；D 组判断是否依赖 DeathExplosionAmmo。",
+      "result": "not_run。"
+    },
+    {
+      "id": "CD4-modules-to-steal",
+      "status": "not_run",
+      "what": "（a）T-34 克隆链：#47335 的 ModulesToSteal 置空 []（A）、只留 ['MouvementHandler']（B）、保留原值（C 对照）；击毁后用只读运行时扫描 corpse 实体（inspect_live.py 的 modules 列表；也可用工程兵 wreck()）查看残骸是否还带 MouvementHandler/WeaponManager 等模块、是否还能被推动/阻挡/被工程兵清除。（b）步兵：克隆 #47439，去掉 'GroupeCombat'（或整表置空）后接回 Unit_2eme_REP #18648 的克隆，击毁看尸体模型/消失时间/工程兵识别是否变化——验证 GroupeCombat 是否为尸体提供模型。（c）基线：372 个步兵全部没有 Transporter 却模板写了它，先确认原版步兵尸体仍正常，说明缺键被忽略。",
+      "result": "not_run。"
+    },
+    {
+      "id": "CD5-kill-as-flags",
+      "status": "not_run",
+      "what": "克隆 T-34 链，#47335 中：A=原样（KillAsVehicule=True）；B=全 5 个 KillAs*=False；C=KillAsVehicule=False + KillAsInfanterie=True；D=保留 KillAsVehicule=True 再加 KillAsInfanterie=True；E=再加 KillAsBatiment=True。分别击毁 T-34 克隆，观察：(i) 是否生成独立残骸实体（inspect_live/画面/碰撞）；(ii) 被工程兵/清障 wreck() 判定的结果；(iii) 残骸模型、消失、击杀提示/击杀归属、音效等有没有类型变化。关键判据：B 是否完全不生成残骸/立刻消失；C 是否仍能生成但被当作步兵；多旗标是否 OR。可配 FOB #58911 的 KillAsBatiment=True 对照（建筑不查四个非建筑位）。",
+      "result": "not_run。"
+    },
+    {
+      "id": "CD6-fx-binders",
+      "status": "not_run",
+      "what": "以 CD1 链克隆 #47335（保留动作模板）；分组：A 原样对照；B=把 FxBinderOnCrash 改为 T-34 模板已有的 'Fx_Cadavre_Fire'、FxBinderBurning 改为 'Fx_Cadavre_OnCrash'（交换）→ 看击毁/燃烧时触发哪个动作；C=把 FxBinderOnCrash 改为不存在的 'Fx_Cadavre_NoSuch_CD6' → 看 OnCrash 特效是否消失/报错/回退；D=克隆 T-34 的 TDepictionTemplate #53658，在 Actions 添 [Fx_Cadavre_Crashing]→#59003（已有 TSequencingActionHappening），原描述符保留 FxBinderStartCrashing='Fx_Cadavre_Crashing'，与 A 对照：是否出现“开始坠毁”特效 → 验证名字走模板 Actions；另看 [Fx_Cadavre_Sticker] 在 A 里是否本来就被触发（无字段指向它）。",
+      "result": "not_run。"
+    },
+    {
+      "id": "CD7-no-default-selector-condition",
+      "status": "not_run",
+      "what": "克隆 T-34 的 selector #20878 / filter #34429 / descriptor #47335 三件套：A=原样；B=给克隆 selector 补 Default=#47335 克隆（Selection 保留）；C=克隆 filter 把 Condition 改成 #47303（ParamId 11=2，原本 GhostManager 用）；D=改成 #47305（OR 1,2）；E=selector 留 Default=新描述符克隆且 Selection=[]。每个克隆单位进军械库与战斗，分别看 check/报错、战斗击毁后残骸是否生成（inspect_live：corpse entity 是否存在、Cadavre 模块是否加载）。判据：原版 A 只在某一 11 上下文生效（数据上 11=1）；若 C 在另一个上下文才生成残骸，可反推 1/2 场景；若 B/E 无条件生效，则 Default/空 Selection 能绕过条件。不要在原版 #20878 上实验，必须克隆全链。",
+      "result": "not_run。"
+    },
+    {
+      "id": "CD8-fob-building-cadavre",
+      "status": "not_run",
+      "what": "克隆 FOB 链（#34315→#47211→#58911；单位 #20835 Building_FOB_ANZ）；A=原样对照；B=CadavreDuration 6→20；C=FadingDuration 6→20（CadavreDuration 6 不动）；D=克隆 #18570 把 DureeIn 6→2、ColorStart 改红，或把 BatimentShader 清空/改指另一个；E=给 #58911 克隆补 ExplodeAtEnd=True。在可毁 FOB 的地图/测试场景击毁 FOB，记录存活时间、淡出/颜色变化、是否爆炸/出现残骸。确认 FOB 6 秒+6 秒语义、BatimentShader 是否是建筑残骸的颜色动画、FOB 无 ModulesToSteal 时的残骸模块。",
+      "result": "not_run。"
+    }
+  ],
+  "open_questions": [
+    "ParamId=11 的 1/2 是什么场景/阶段？Cadavre 的 5 个 filter 全部=1；数据不能说明 1=军械库还是战场（data/modules/deep/TModuleSelector.json 已列为未决）。Cadavre 是否只在某一场景里作为模块存在、另一个场景里完全无残骸，未实测。",
+    "CadavreDuration/FadingDuration 的秒单位来自 rd_mod 逆向笔记和社区 Steam 摘要（SD2 帖写 'Seconde'）；本仓从未实机计时。CadavreDuration 从死亡瞬间还是落地瞬间起算、是否包含 FadingDuration、FadingDuration 是紧随其后还是占寿命最后 N 秒，都不确定。",
+    "ExplodeAtEnd 的语义：寿命到期爆炸，还是死亡瞬间的爆炸表现？是否读取 TUniteAuSolDescriptor.DeathExplosionAmmo（T-34 #20901）？2 个无 DeathExplosionAmmo 的 TUniteAuSol（#19881/#20015）仍用 True 模板；23 FOB 都没有。rd_mod 工兵复用 A75D30 Disappear 的记载与“到期爆炸”的关系也不明。",
+    "KillAs* 五个 Bool 的各自效果：数据上每模板恰一 True，runtime wreck() 只查 +0x19..+0x1C 四个类型位；#58911 的 KillAsBatiment 在哪个偏移/是否只给建筑用未知。多 True、全 False、跨域时引擎是取 OR、首位还是完全不生成残骸，均未测。",
+    "ModulesToSteal 的准确含义/合并规则：是死亡时从原单位模块表按 key 取模块挂到 corpse 上，还是别的机制？缺键被忽略（数据强暗示）但未 runtime 证实；删掉 MouvementHandler 会不会让残骸不再阻挡/可移；GroupeCombat 是否直接决定步兵尸体模型；WeaponManager 在残骸上做什么（余弹？燃烧？）；能加哪些其它模块（ApparenceModel/Damage…）未知。",
+    "FxBinderStartCrashing='Fx_Cadavre_Crashing' 在 1,833 个含 Cadavre Actions 键的 TDepictionTemplate 中 0 个同名 key；它可能由引擎别处解析、走另一个表，或者根本没有对应动作。'StartCrashing' 对车辆（也有值）意味着什么，未测。",
+    "Fx_Cadavre_Sticker 在 1,833 个模板里都有对应 Actions 键，但任何 Cadavre 描述符字段都不指向它——谁触发它（引擎硬编码？），与 FxBinder* 的先后/条件关系未知。",
+    "BatimentShader 的运行时效果：仅 #58911→#18570（ColorStart 黑、DureeIn 6、DureeStay1 10000、Lissage、Priority）；ColorEnd/DureeOut 未写时取什么默认值、DureeStay1=10000 s 与残骸 6 s 寿命的关系、是否只是变黑/淡出，未测。",
+    "缺失字段的缺省语义：FOB #58911 没写 ExplodeAtEnd/ModulesToSteal/Fx*，步兵没有 Fx，是否等价 False/空表；描述符缺字段会不会从类默认继承？静态读只能确认“未写”。",
+    "5 个模板以外无原版样本；自定义第 6 个模板/新增 domain（例如给导弹加 Cadavre）是否被引擎接受？只认 ControllerName 还是也认域位/顺序？舰船为什么与地面车共模板（没有舰专用位）——是否影响浮沉/消失表现？",
+    "共享模板是否可能在运行期被复制/修改（corpse 私有副本）还是全部读写同一描述符？数据只能看到共享引用；修改共享描述符对已存在残骸的影响未测。",
+    "KillAs 命名有歧义：它只是残骸分类，还是同时影响击杀统计/被击杀时的死亡方式？没有公开文档。"
+  ],
+  "dossier_author": "deep-cadavre",
+  "updated": "2026-12-21"
+}

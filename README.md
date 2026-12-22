@@ -1,230 +1,134 @@
-# red-dragon-modkit
+# Wargame: Red Dragon — 单位表 / 嵌套对象编辑器 + 375 类深度档案
 
-**Wargame: Red Dragon 模型工具线 / Wargame: Red Dragon model toolchain**
-
-> ## ⚠️ 项目声明
+> **v4.0.0-alpha（2026-12-22）· 社区试用版 · 非官方**
 >
-> - 本项目由 **DSH（DeepSeek Harness，AI 编码代理）** 主导制作；代码、文档、格式逆向与测试大部分由 DSH 完成。
-> - 作者本人对代码不熟悉，只负责任务方向、授权、测试反馈与验收；不能对代码质量做技术担保。
-> - 项目仍在完善中，存在 BUG、未验证功能与错误结论；请以“实验性工具”使用，**修改游戏文件前务必备份**。
-> - 本项目按 **MIT** 协议、以“现状”提供，不附带担保。
-> - 不包含任何游戏代码或游戏素材；使用前请自备合法购买的游戏副本。
+> 这个仓库以前是模型工具线 `red-dragon-modkit`（v3）。本轮按需求把旧模型工具包完整移到
+> [`deprecated/red-dragon-modkit-v3/`](deprecated/red-dragon-modkit-v3/) 归档，主线改为：
+> **单位表 → 点单位 → `/unit` 嵌套修改 → 导出/写回游戏 NDF**，并随仓库发布 **375 个类的详细参数档案**。
 
-## 演示
+## 先看哪里（不用启动服务）
 
-B 站演示视频：
+- 375 类详细档案（人读）：[`docs/modules/deep/`](docs/modules/deep/) — 每类一个 Markdown
+- 375 类详细参数（机读）：[`data/modules/deep/`](data/modules/deep/) — 每类一个 JSON
+- 总览：[`docs/modules/DEEP_FINAL_REPORT.md`](docs/modules/DEEP_FINAL_REPORT.md) ·
+  [`DEEP_COVERAGE.md`](docs/modules/DEEP_COVERAGE.md) · [`DEEP_NEEDS_USER.md`](docs/modules/DEEP_NEEDS_USER.md) · [`DEEP_ERRATA.md`](docs/modules/DEEP_ERRATA.md)
+- 编辑器与写回：[`docs/table_editor/UNIT_EDITOR_V2.md`](docs/table_editor/UNIT_EDITOR_V2.md)（全部改动/验证记录） ·
+  [`docs/table_editor/GAME_EXPORT.md`](docs/table_editor/GAME_EXPORT.md)（游戏导出/安装的范围、限制、恢复）
+- 本轮“负重轮标签在哪”的回答：[`docs/ROAD_WHEEL_TAGS.md`](docs/ROAD_WHEEL_TAGS.md)
+- 致谢与资料来源：[`SOURCES_AND_THANKS.md`](SOURCES_AND_THANKS.md)
+- 旧模型工具（Blender rig、TGV、T-80X 等）：[`deprecated/red-dragon-modkit-v3/README.md`](deprecated/red-dragon-modkit-v3/README.md)
 
-<https://www.bilibili.com/video/BV1UGCjznEGA/>
+## 这个版本能做什么
 
-演示内容：自制 T-34 模型导入游戏 → 通过 T-80X 新路径加载 → T-80UK 卡面显示 → 红蓝像素迷彩。
-
-![T-80UK 显示自制 T-34 模型与红蓝像素迷彩](docs/model/images/t80uk_redblue.png)
-
-## 当前重点：模型方向
-
-v3 起，仓库主线从“数据格式读取”转向**模型导入/导出与游戏内落地**：
-
-- Blender 模型 → rig JSON → 游戏 SPK/dat；
-- 骨骼顶点组导出、权重重映射、多子部件；
-- T-34 高模/履带/负重轮/炮塔测试；
-- 新路径导入（T-80U → T-80X）；
-- 贴图 TGV 编解码与 textureproxy PPK 同步；
-- 模型审计与游戏测试记录。
-
-旧的数据读取/NDF/OBJ 导出代码保留在 `rdmodkit/`，作为底层基础库继续使用。
-
-## v3.0.0 更新内容
-
-### 1. Blender 自制模型链路
-
-- 新增 `blender_rig_export.py`：
-  - 从 `.blend` 导出网格、UV、法线、骨骼层级、Vertex Group 权重；
-  - 跳过 Ground/Light/Camera；
-  - 支持 bbox 拟合到目标模型。
-- 新增 `rig_import.py`：
-  - 把 rig JSON 写入游戏 mesh；
-  - 保留多子部件、UV、法线；
-  - 按目标材质 `SkinningRemapping` 写 `BlIdx/BlW`；
-  - 输出 SPK/dat 并验证。
-- 新增 `rig_uv_fill.py`：
-  - blockout 模型按目标骨骼临时填 UV。
-- 示例 T-34：
-  - 608 顶点 / 1120 三角 / 47 骨；
-  - 22 个负重轮、2 条履带、车体/炮塔/炮管；
-  - 游戏内 T-80UK 卡面正常显示。
-
-### 2. 新路径
-
-- 验证并复用 `newpath_install.py` 的完整配方：
-  - mesh_all.spk 新节点；
-  - skeleton_all/us 同长度 leaf 改名；
-  - 多层 NDF ASCII + UTF-16 wide；
-  - texobject 同步。
-- 成功案例：T-80U → T-80X，T-80UK 卡面显示 LAV-25 或自制 T-34 模型。
-- 记录 T-34 原卡片直接新路径失败的完整崩溃数据
-  （`WarGame3+0x146dbe2 / TMeshLifeOwner`）。
-
-### 3. 贴图
-
-- 新增 `tgv.py`：TGV ↔ DDS 解码。
-- 新增 `texture_flower_test.py`：
-  - 生成花纹 TGV；
-  - 原地写入游戏 dat；
-  - 支持恢复。
-- 关键发现：
-  - 只改 TGV 不够；
-  - 必须同步 `mesh_all.ppk` 的 textureproxy 条目；
-  - 两者一起修改后，红蓝像素迷彩在游戏内可见。
-
-### 4. 工具与审计
-
-- 新增 `model_audit.py`：扫描 mesh/skeleton/rig，检查索引、LOD、骨骼引用。
-- 新增 `mesh_materials.py`、`ndf.py`、`edat_write.py`。
-- 补充 `p3_new_path.py`、`dict_insert.py`、`check_pack_invariants.py`、
-  `ndf_patch_wide.py` 等新路径依赖。
-- 新增技术档案：
-  - `docs/model/MODEL_ASSET_AUDIT.md`
-  - `docs/model/T80X_CUSTOM_MODEL.md`
-  - `docs/model/NEWPATH_T34_ANALYSIS.md`
-  - `docs/model/MODEL_FORMAT_REFERENCE.md`
-  - `docs/model/TOOLCHAIN_V2.md`
-
-### 5. 示例模型
-
-仓库包含作者自己的示例方块坦克（可编辑 Blender 源文件与导出）：
-
-```text
-examples/t34_custom/
-  user_tank_rigged.blend
-  user_tank_rigged.glb
-  rig_user_export.json
-  rig_user_t80x.json
-  redblue_camo_preview.png
-  t80uk_redblue.png
-  README.md
-```
-
-这不是原版 T-34 资产，而是用户自建的低模；仅用于展示模型链路。
+1. **单位表首页（只显示单位表）**：打开 `http://127.0.0.1:8766/` 是 2,204 个可玩单位的列表，
+   可按名称/ID/国家/页签/草稿筛选，每页 100 条。没有其它 375 类的表清单了（旧全表编辑器退到隐藏的 `/tables`）。
+2. **点单位进入嵌套修改**：点任意单位 → `/unit?ref=unit:<单位名>`。如果该单位不在草稿里，
+   会自动从原版 NDF 按需导入（共享模块复用，例如 T-34 + Unit_T34B 只多了 26 个模块）。
+3. **`/unit` 嵌套对象编辑器**：左侧面包屑下钻引用，右侧直属属性可编辑；实时单位概览包含
+   武器/穿甲/伤害/射速、备弹池、装甲、燃料、乘员；`UnitTypeTokens` 等多选、tc 繁体中文库、
+   哈希字段只列原版观察值；`Filters` 四轴中文解码；字段副本一致性提醒（✓/⚠）。
+4. **导出到游戏**：`/unit` 对象标题下：
+   - **导出游戏补丁**：生成 `data/out/editor_patch/everything.ndfbin` + `NDF_Win.dat` + `apply_report.json`
+   - **导出并安装到游戏…**：再写入本机 `Data\WarGame\PC\131544\NDF_Win.dat`，写入前自动备份到 `data/editor/game_backups/`
+   - 第一版只支持**原版已有单位/模块对象的属性改动**（数值/字符串/哈希/引用/列表、可追加字符串）。克隆/新建模块或单位、单位 Modules 结构改动、opaque 值改动会**明确报错不写**；详见 GAME_EXPORT 文档。**未用新导出器启动游戏读图；容器通道沿用 EXP-01/02 的实机验证。请先备份。**
+5. **保留嵌套浏览图**：`/nesting` 仍可看单位→模块的只读调用图，供玩家查阅。
+6. **375 类深档随包**：`docs/modules/deep/*.md`（14.8 MB，375 篇）+ `data/modules/deep/*.json`（21.2 MB，375 份）。
+   375 个类的属性、使用率、引用关系、机制结论、实验机会、置信度、来源都在里面；编辑器打开模块时也会读同一份 JSON 显示深档摘要。
 
 ## 快速开始
 
-### 环境
+环境：Windows / Python 3.10+；运行时仅用标准库，无需 `pip install`。
 
-- Windows
-- Python 3.10+
-- Wargame: Red Dragon（需要自备合法副本）
-- 安装依赖：
+**公开仓库不包含游戏原始 NDF / 本地化原文**：首次使用请先从你自己的正版游戏在本地提取
+（提取结果写入被 `.gitignore` 忽略的本地文件，不会上传）：
 
-```bash
-python -m pip install -r requirements.txt
+```powershell
+python core\bootstrap_local_data.py
+# 可选：游戏不在默认路径时显式指定
+python core\bootstrap_local_data.py --game "D:\Your\Path\WargameRedDragon"
 ```
 
-### 1. 查看游戏数据
+脚本从你的安装中导出 `data/ndf/everything.ndfbin` 和 `data/editor/localisation_tc.json`
+（繁体中文 `.dic`，325 个文件）。第一次会索引游戏数据文件，可能需要几十秒。若要从干净备份提取
+`NDF_Win.dat`，可加 `--ndf-dat data\orig\NDF_Win_131544.orig`。
 
-```bash
-python -m rdmodkit --game "D:\Program Files\Epic Games\WargameRedDragon" game-info
+```powershell
+# 在仓库目录
+python core\table_server.py --port 8766
+# 浏览器打开 http://127.0.0.1:8766/
 ```
 
-### 2. 导出游戏模型
+如果 Windows 没有 `python` 命令，可用你安装的 Python 绝对路径（例如本机开发时使用 DSH 自带 Python）：
 
-```bash
-python -m rdmodkit export-model "C:\...\ZZ_1.dat" "urss\t-80\t-80.ase2ndfbin" -o t80.obj
+```powershell
+& "C:\Users\sv1\.dsh\dsh-runtimes\dsh-primary-runtime\dependencies\python\python.exe" core\table_server.py --port 8766
 ```
 
-### 3. Blender 模型导入（模型主线）
+**游戏目录**：默认是 `D:\Program Files\Epic Games\WargameRedDragon`；不在那里时，启动服务前设置：
 
-```bat
-python model_tools\blender_rig_export.py ^
-  --out assets\rig.json ^
-  --fit-json assets\target_rig.json ^
-  --skeleton-index 1941
+```powershell
+$env:WARGAME_DIR = "D:\Your\Path\WargameRedDragon"
+python core\table_server.py --port 8766
 ```
 
-> 该脚本需要在 Blender 后台运行，示例：
+**没有原版 `data/orig/NDF_Win_131544.orig` 时**（公开仓库不带这个 24 MB 备份），导出会自动回退到
+`%WARGAME_DIR%\Data\WarGame\PC\131544\NDF_Win.dat`，且要求它的 `everything.ndfbin` 与你本地提取的基线逐字节一致；
+否则拒绝导出，防止覆盖别的 mod。导出成功但未安装时，可手动把 `data/out/editor_patch/NDF_Win.dat`
+复制到 `...\131544\NDF_Win.dat`。恢复：把 `data/editor/game_backups/NDF_Win-*.bak` 拷回，或恢复整份原版游戏文件。
 
-```bat
-blender.exe -b my_tank.blend --python model_tools\blender_rig_export.py -- ^
-  --out exported\rig.json ^
-  --fit-json exported\target_rig.json
-```
+**草稿**：`data/editor/project.json` 是当前草稿，初始只含 T-34 的 206 个模块。打开新单位会把它加入草稿（共享模块复用）。
+改乱了可以关掉服务后，用 `data/editor/backups/` 里自己的备份覆盖它；本发布包的初始草稿来自
+`data/editor/project.json`（原样）。导出读的始终是当前草稿。
 
-写入游戏模型：
+## 已知限制 / 首版范围
 
-```bat
-python model_tools\rig_import.py ^
-  --rig exported\rig.json ^
-  --mesh-pack exported\_base_mesh.spk ^
-  --target "rda\t-34\t-34.ase2ndfbin" ^
-  --out-spk exported\_custom.spk ^
-  --out-dat exported\_custom.dat
-```
+- **写回**只支持原版已有单位/模块的属性设置/清除；**克隆对象、新建单位、单位 Modules 结构改动**暂不支持（报错、不写坏文件）。
+  原因与类型清单见 [`docs/table_editor/GAME_EXPORT.md`](docs/table_editor/GAME_EXPORT.md)。
+- 新导出器通过了 NDF 重解析与 EdatWriter 容器自检，并实测了多种属性；但还没有用新构建启动游戏重读。上一轮
+  实机只证明过同一路径的 `ProductionYear`/`TMissileCarriageWeaponInfo.Count`（EXP-01/02）。
+- 深档全部是静态分析 + 部分实验的结论：375/375 到 `needs_user`，268 确定 / 105 推测 / 2 不确定；
+  2,869 条测试中 2,868 条未运行、1 条 passed。**不是官方文档**，有未决项与可能的错误（见 DEEP_ERRATA / DEEP_NEEDS_USER）。
+- 单位名/翻译哈希编辑暂不开放（`NameInMenuToken` 只读；其它哈希仅列原版观察值）。
+- 当前草稿是单机单人。同时导入很多单位会让 project.json 变大、首次导入约 3 秒。
+- `/tables`（旧全表编辑器）与 `/assemble` 路由仍在，但主入口不再显示；保留给调试/查阅。
 
-### 4. 新路径
+## 数据来源与致谢
 
-```bat
-python model_tools\newpath_install.py status
-python model_tools\newpath_install.py build --build-mesh ...
-python model_tools\newpath_install.py install --tag ...
-python model_tools\newpath_install.py restore --tag ...
-```
+请看 [`SOURCES_AND_THANKS.md`](SOURCES_AND_THANKS.md)。特别感谢 Eugen Systems 的游戏、**ModdingSuite**（Ian Staples / is-consulting，MIT）、
+ev1313 的 wgrd-cons 系列、BlackTeaRemos 的 WGRD-Mod-Toolkit / WRG-Patcher / Mod-Manager、jy19-sherryok 的 rd_mod、
+ResidentMario 的内部值手册、TK3600 的 cheat sheets，以及所有公开过红龙格式/机制笔记的社区作者。
 
-具体参数见 `docs/model/T80X_CUSTOM_MODEL.md`。
-
-### 5. 贴图
-
-```bat
-python model_tools\texture_flower_test.py patch
-python model_tools\texture_flower_test.py restore
-```
-
-注意：只改 TGV 不够，需要同步 PPK；详见技术档案。
-
-## 已知限制
-
-- **T-34/85 原卡片不能直接指向新路径**：
-  - 选中 T-34 卡会崩在 `TMeshLifeOwner`；
-  - 当前交付使用 T-80UK 卡面承载自制 T-34 模型。
-- 红蓝迷彩已验证可见；更复杂的 UV 展开/材质仍需继续。
-- 履带/负重轮目前验证静态显示，战斗内运动未验证。
-- 工具中的路径常量可能仍指向开发机工作区，公开使用前需要修改 `ROOT` / 游戏路径。
-- 模型工具为实验性脚本，未做完整安装器/跨机器自动配置。
-
-## 文档
-
-- `docs/model/T80X_CUSTOM_MODEL.md`：T-80X 新路径 + 自制 T-34 模型
-- `docs/model/NEWPATH_T34_ANALYSIS.md`：T-34 新路径失败分析与崩溃数据
-- `docs/model/MODEL_ASSET_AUDIT.md`：模型资产审计
-- `docs/model/MODEL_FORMAT_REFERENCE.md`：SPK/材质/顶点格式
-- `docs/model/TOOLCHAIN_V2.md`：工具链使用
-- 旧格式文档：`docs/FORMATS.md`、`docs/HOW_WE_UNPACKED.md`、`docs/EXPORT_IMPORT.md`
-
-## 目录结构
+## 仓库结构
 
 ```text
-rdmodkit/           底层数据/格式库（edat/NDF/SPK/OBJ）
-model_tools/        模型主线的实验工具脚本
-docs/model/         模型技术档案与游戏测试记录
-examples/t34_custom/ 作者示例坦克模型
-tests/              基础 smoke test
+README.md                   本文件
+SOURCES_AND_THANKS.md       资料来源与感谢名单
+THIRD_PARTY_NOTICES.md      第三方许可与致谢（ModdingSuite 等）
+LICENSE                     MIT
+core/                       服务器与 NDF 解析/深档 KB/导出器（Python 标准库）
+docs/table_editor/          /unit 页面；GAME_EXPORT.md；UNIT_EDITOR_V2.md
+docs/modules/deep/          375 类深档 Markdown
+data/modules/deep/          375 类深档 JSON（编辑器知识库）
+data/reports/               375 类 schema_reference / schema_classes（校验用）
+data/editor/                project.json 草稿、依赖/词典/单位目录
+data/ndf/                   本地生成（被 gitignore）；运行 bootstrap_local_data.py 从你的游戏提取
+deprecated/red-dragon-modkit-v3/  旧模型工具线完整归档（19.2 MB，原 README/代码/示例）
 ```
 
-## 来源与致谢
+## 验证与测试记录
 
-本项目基于/移植自 MIT 开源项目
-[ModdingSuite](https://github.com/is-consulting/moddingSuite)
-（Copyright (c) 2021 Ian Staples）的 NDF/edat 格式实现与格式描述。
-本仓库是非官方 Python 重实现，未获原作者背书；完整声明见
-[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
+- 编辑器 v2/v3 的逐步回归：`docs/table_editor/UNIT_EDITOR_V2.md` §1–§11。
+- 写回/导出范围与本次实测样例：`docs/table_editor/GAME_EXPORT.md` §3。
+- 试验流水：`docs/modules/EXPERIMENT_LOG.md`。
+- 本仓库的 `docs/modules/state.json`、`data/editor/meaning_overrides.json`、`data/editor/table_edits.json` 是分析/覆盖状态，**不是游戏安装状态**；不要拿它们判断游戏是否被修改。
 
-Wargame: Red Dragon 是 Eugen Systems 的商标；本项目与 Eugen Systems 无隶属关系。
+## 内容与许可范围（重要）
 
-## License
-
-MIT，见 [LICENSE](LICENSE)。
-
-## English summary
-
-A Wargame: Red Dragon model toolkit focused on Blender → game model import,
-skeleton/weight remapping, new model paths, and TGV/PPK textures. It includes
-experimental tools, technical notes, and a user-made example tank. No game
-assets are included. Based on the MIT-licensed ModdingSuite format research.
+- **本仓库不含游戏原始 NDF 二进制或本地化原文**；它们由使用者在本机运行 `core/bootstrap_local_data.py` 从自己的游戏提取，
+  生成文件被 `.gitignore` 忽略。已删除此前误提交的原始 NDF 与 tc 词条导出（包括旧提交/旧 Release 中的副本）。
+- 本项目**原创代码**按 `LICENSE`（MIT）提供；`THIRD_PARTY_NOTICES.md` 保留 ModdingSuite（MIT）等第三方声明。
+- 375 类深档与统计数据用于互操作研究；他们来自游戏数据观察、社区资料与我们的分析，**不重新许可为 MIT**。
+  每份深档的 `sources` 记录逐条来源，来源完整性与许可的审计仍在进行（见深档与仓库记录），发现问题会重构或替换。
+- 游戏截图与用户自制模型由用户提供并确认归其所有；旧仓库归档中其它第三方素材按旧 `THIRD_PARTY_NOTICES.md` / 原仓库声明处理。
+- Wargame: Red Dragon 及其数据、模型、名称与商标归 Eugen Systems 所有。本仓库是独立、非官方、非营利的社区互操作研究；
+  权利方如认为某些内容不应分发，请通过仓库 issue 联系，我们会配合处理。使用风险自负，修改前请备份。

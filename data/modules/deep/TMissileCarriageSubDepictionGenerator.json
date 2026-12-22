@@ -1,0 +1,982 @@
+{
+  "class": "TMissileCarriageSubDepictionGenerator",
+  "title_zh": "导弹挂载子外观生成器（挂架集 + 逐枚弹体子外观容器）",
+  "status": "needs_user",
+  "status_note": "结构 / 字段 / 引用 / 值分布 / 共享 / 与 WeaponInfo 的软对齐 = 确定（全库只读重算）；运行期调用顺序、Pylons 三套子集选择、Missiles 顺序 = 推测，未实机。",
+  "confidence": "确定",
+  "confidence_note": "对 data/ndf/everything.ndfbin（126,019 对象 / 375 类）全量只读重算，并与此前 TMissileCarriage*/TDepictionTemplate 深档交叉核对；结构、计数、引用方向、共享与值分布均为确定。引擎何时/如何取 Pylons 的 Default/Pod/Bomb 子集、Missiles 列表顺序是否参与、缺字段 vs 空列表的差异只到推测（tests 全 not_run，未启动游戏）。",
+  "summary": "宿主主 `TDepictionTemplate.SubDepictionGenerators[0]` 引用的「导弹挂载子外观生成器」：全库 382 个，只有 3 个声明字段——`Pylons`（→TMultiPylonSet，挂架/火箭巢外形集，382/382 与 conn.PylonSet 是同一对象）、`Missiles`（List→TMissileCarriageSubDepictionMissileInfo，346 个有字段 / 36 个字段缺省，共 1824 条）、`MissileCarriageConnoisseur`（→conn 回指；WeaponInfo 的 WeaponIndex/Count/MissileType/MountingType 由它取得）。入边只有 TDepictionTemplate.SubDepictionGenerators 的 389 条（389 个宿主模板 → 382 个 generator，#63625 被 8 家 HAWK 共用）；不是 TSubDepiction，也不接 WeaponManager/炮塔/TAmmunition。",
+  "what_it_does": "它是导弹载具“程序化子外观”的第二层容器：宿主主 TDepictionTemplate（389 个全是 TWreckageAndLodSelector #58999）的 SubDepictionGenerators[0] 指向它，它把三件事绑在一起——`MissileCarriageConnoisseur` 回指该单位的 TMissileCarriageConnoisseur（组数、Count、MissileType、MountingType 在 conn.WeaponInfos；MeshDescriptor 是宿主高模，不是弹体），`Pylons` 指 TMultiPylonSet（Default/Pod/Bomb 三套 TDepictionPylonSet → TDepictionTemplate 挂架/火箭巢/炸弹外形，22 个 pylon 模板共用 TDepictionPylonSelector #102871），`Missiles[]` 逐枚指 TMissileCarriageSubDepictionMissileInfo（每枚再经 Depiction→TDepictionTemplate→TDepictionMissileSelector.PhysicalProperty=`tourelle{W}_missile_{M}` 决定显隐，弹体网格是该模板 high 档）。全库 382 个：`Pylons == conn.PylonSet` 382/382；`Missiles` 的 1824 条恰好只指 1824 个互异 MissileInfo（每个 1 条入边、0 重复）；没有任何到 WeaponManager、炮塔、TMountedWeaponDescriptor、TAmmunition 的引用边。rd_mod 2026-12-08 日志把 MissileCarriage、TMissileCarriageConnoisseur、TMissileCarriageWeaponInfo 与 TMissileCarriageSubDepictionGenerator 列为可见弹体的协作链，并说 PylonSet 提供挂架外形；实际运行期调用顺序/是否纯客户端渲染未实机验证（WRG-Patcher 的 RenderRules 只把这些字段列为 render 路由，且没单列 Missiles，只能作旁证）。",
+  "how_to_use": "1) 选模板：A-10A #20557（最干净：main tpl #56838→gen #77138，W2 Count6，6 条 Missiles→#100744–#100749，Pylons #59051）；AH-64 #20315（gen #74768 只有 W3 8 条；conn 还带 W2 MountingType=1/Count38 不进 Missiles；Pylons #74573）；2K12 Kub #18634（gen #59044，W1 Count3）；Su-24MP #20799（gen #80586，W2 30 枚）；HAWK #19465（共享 gen #63625）；多组样本看 Tigre UHT #20494 / A37B_ROK #20558。T-34 #19914 没有任何 MissileCarriage 对象，不能当模板。\n2) 只改外观（最安全）：克隆整链再转指——module selector→module→conn（WeaponInfos、MeshDescriptor、PylonSet）→generator→MissileInfo→Depiction 模板→high TDepictionDescriptor→TResourceMultiMaterialMesh（换挂架再把 TMultiPylonSet→TDepictionPylonSet→pylon 模板/high descriptor/mesh 一起克隆）；最后让宿主主模板的 SubDepictionGenerators[0] 指新 generator。原版 generator 的 conn 有 382 个互异（1:1），但 `Pylons` 只有 6 个共享目标；改前必须克隆共享对象（#63625、#59051 等）。\n3) 换组/换枚数：以 conn.WeaponInfos 为准。每个非 MountingType=1 的 WeaponInfo 必须有同 WeaponIndex 的 MissileInfo，MissileIndex 恰为 1..Count（原版 497/497 组）；MountingType=1 火箭巢不放 Missiles（71/71 不在）。同时同步：WeaponInfo.Count、上游 WeaponManager 的 Salves[stock]×NbTirParSalves（EXP-02 只改 Count 只少模型、面板不变）、每条 MissileInfo.Depiction 模板 selector 的 PhysicalProperty=`tourelle{W}_missile_{M}`（54 个 selector 按 (W,M) 共享，先克隆）、模型骨架要有同名物理状态。\n4) 指针一致性：generator.MissileCarriageConnoisseur 指本机 conn（389 对里有 382 对）；generator.Pylons 与 conn.PylonSet 指同一 TMultiPylonSet（382/382）；主模板 SubDepictionGenerators 恰好 1 项指 generator（389/389 原版）。克隆 conn 时保留 TOPO 顶层注册（原版 489/489 conn、7/7 TMultiPylonSet、8/8 TDepictionPylonSet 都在 TOPO；generator / MissileInfo / TDepictionTemplate 0 个在 TOPO）。\n5) 不要自动补齐：36 个 generator 完全缺省 Missiles 字段（不是空列表；全是 MountingType=1 火箭巢组，41 条 info）；100 个有 MissileCarriage 模块的单位没有 generator（含 W4–7 的 19 条 WeaponInfo）；第 7 个 TMultiPylonSet #60237 只被 43 个无 generator 的 conn 用；W4–7 在 generator 侧没有原版样本。\n6) 核对：3/3 声明字段类型正确；有 Missiles 的 346 个 generator 的 len(Missiles)=Σ非M1 Count（346/346）；每组 MissileIndex 恰 1..Count（497/497）；无 M1 混入 Missiles；Pylons==conn.PylonSet；gen.conn 与 module.Connoisseur 同（HAWK 7 家例外是既有共享）；没改共享 #63625 / 6 个 TMultiPylonSet / 8 个 TDepictionPylonSet / 22 个 pylon 模板 / #102871 selector。",
+  "key_fields": [
+    {
+      "name": "MissileCarriageConnoisseur",
+      "type": "ObjectReference → TMissileCarriageConnoisseur",
+      "meaning": "生成器的回指 conn：经它的 WeaponInfos 得到 WeaponIndex / MissileType / Count / MountingType，经 MeshDescriptor 得到宿主高模（不是弹体网格），经 PylonSet 得到同一个挂架集。原版 382/382 填充，382 个目标互不相同（generator ↔ conn 1:1，无 generator 间共享）。",
+      "typical": "382 个不同 TMissileCarriageConnoisseur（全库 489 个 conn 的 382 个）。A-10 #77138→#56845；AH-64 #74768→#55743；2K12 Kub #59044→#47367；Su-24MP #80586→#58643；HAWK #63625→#51436。389 个“宿主 × generator”对里 382 对 gen.conn == 本机 module.Connoisseur（直接同一对象），7 家 HAWK 例外（8 家共用 #63625，conn 固定 #51436=#19465 的 conn）。",
+      "edit_tip": "克隆 generator 必须连同 conn（WeaponInfos、MeshDescriptor、PylonSet 全克隆并改指向）一起；gen.MissileCarriageConnoisseur 指新 conn。只换弹体外观可不动 conn。不要把 HAWK 那 7 条“错位”当 bug 改回：8 家 WeaponInfo 签名全为 {WeaponIndex=1, MissileType=1, Count=3} 且 PylonSet 全 #59051，内容等价；gen.conn 在运行期是否真的被读未测，改它可能波及共享。conn 是 TOPO 顶层（489/489），克隆后要保留 TOPO 注册（rd_mod 日志记过 conn 57425→127430 未登记时被怀疑影响生命周期）。"
+    },
+    {
+      "name": "Pylons",
+      "type": "ObjectReference → TMultiPylonSet",
+      "meaning": "挂架外观集（注意：不是 List，不是 pylon 模板列表；schema_reference 粗译“挂架列表”易误解）。与同一 conn 的 PylonSet 完全同对象（382/382）。TMultiPylonSet 有三个子集 DefaultPylonSet / PodPylonSet / BombPylonSet → TDepictionPylonSet（Pylons: List→TDepictionTemplate；可选 IsPod=True）→ TDepictionTemplate（Selector=TDepictionPylonSelector #102871；high=挂架/火箭巢 mesh，none）。推断：引擎用它给模型生成挂架或火箭巢/炸弹外形（可能按 WeaponInfo.MountingType 选子集），未实机。",
+      "typical": "382/382 填；6 个不同目标（全库 TMultiPylonSet 共 7 个）：#59051 363 个（通用；Default #81223=7 个 Pylone_1..7，Pod #81224=8 个 Pylone_Roquettes_*/Matra，Bomb=#81223）；#74573 7 个（AH-64 族；Pod #89863=1 个 Pod_Apache）；#75382 6 个（Mi-8 族；Pod #90332=1）；#74587 3 个（Tigre 族；Pod #89869=2）；#75686 2 个（MD500/OH6D；Pod #90509=1）；#76124 1 个（Mi-4AV；Pod #90749=1）。第 7 个 #60237（Default #81992=1 个 Pylone_ATGM，Pod/Bomb #81223）只被 43 个无 generator 的 conn 用。",
+      "edit_tip": "改挂架外形：clone 整棵 TMultiPylonSet → TDepictionPylonSet → TDepictionTemplate → TDepictionDescriptor → TResourceMultiMaterialMesh（含要改的 22 个 pylon 模板；TDepictionPylonSelector #102871 也是 22/22 共享）。然后把 generator.Pylons 与 conn.PylonSet 同时指到新对象（原版 382/382 相等）。只改一侧时引擎以哪边为准未知（SDG-T3）。8 个 TDepictionPylonSet 与 7 个 TMultiPylonSet 都是 TOPO 顶层；22 个 pylon 模板的网格 FileName 是共享资源路径，不要直接改原资源。"
+    },
+    {
+      "name": "Missiles",
+      "type": "List<ObjectReference → TMissileCarriageSubDepictionMissileInfo>",
+      "meaning": "逐枚可见导弹的子外观条目列表。每项只有 3 个字段：WeaponIndex（组号）、MissileIndex（组内 1 基枚号）、Depiction（→ 弹体 TDepictionTemplate → TDepictionMissileSelector → mesh）。组靠 WeaponIndex 软分组、枚号靠 MissileIndex；本列表位置不是索引。1824 个目标对象互不相同、每个只被一个 generator 引用一次（除共享 generator #63625 的 3 条被 8 家间接共用）。",
+      "typical": "346/382 有该字段，共 1824 项（id 81216–113457）；36 个 generator 完全缺省该字段（不是空列表），全部只有 MountingType=1 的 WeaponInfo（41 条）。长度：1:4、2:61、3:23、4:106、5:2、6:69、7:4、8:53、10:8、12:7、14:2、16:4、18:1、25:1、30:1。WeaponIndex：1:198 / 2:1002 / 3:624；MissileIndex 1..30。A-10 #77138 6 条（W2/M1–6→模板 #100744–#100749）；AH-64 #74768 8 条（W3/M1–8→#100232–#100239，Hellfire）；2K12 Kub #59044 3 条（W1/M1–3→#94143–#94145，Kub）；Su-24MP #80586 30 条（W2/M1–30→#102513–#102542，FAB_500）；Tigre UHT #76512 8 条（W1×4 对空 + W3×4 对地，跳过 W2 的 22 个 M1）；A37B #77160 6 条（W1×2+W2×2+W3×2）。",
+      "edit_tip": "对齐同 conn.WeaponInfos 的全部【非 MountingType=1】组：每组 MissileIndex 恰 1..Count、不重不漏（原版 497/497 组；346/346 个非空 generator 的 len(Missiles)=Σ非M1 Count）。MountingType=1 一条也不放（71/71 不在列表；30 个非空 generator 的 conn 同时含 M1 组）。原版没有显式空列表（36 个是字段缺省）。加/删条目要同步：WeaponInfo.Count、上游 WeaponManager 的 Salves×NbTirParSalves、Depiction 模板 selector 的 PhysicalProperty=`tourelle{W}_missile_{M}`（54 个 selector 共享，先克隆）、骨架物理状态。列表顺序 380/382 按 (W,M) 升序，2 个反例（#75334/#75347 是 W3×4 后 W2×2），不能依赖位置。"
+    }
+  ],
+  "downstream_fields": [
+    {
+      "name": "TMissileCarriageConnoisseur.WeaponInfos",
+      "type": "List<ObjectReference → TMissileCarriageWeaponInfo>",
+      "meaning": "generator 的组定义来源；WeaponIndex / MissileType / Count / MountingType（可选）。不是对象引用硬连到 Missiles，而是 (WeaponIndex, 1..Count) 的软对齐。",
+      "typical": "382 个 generator conn 内共 568 条：W1 54 / W2 307 / W3 207；MissileType 1:278 / 2:290；MountingType 省略 405 / 1:71 / 2:92。每个 conn 条数 1:198、2:182、3:2；同一 conn 内 WeaponIndex 无重复。"
+    },
+    {
+      "name": "TMissileCarriageConnoisseur.PylonSet",
+      "type": "ObjectReference → TMultiPylonSet",
+      "meaning": "与 generator.Pylons 是同一对象（382/382），指挂架外形集。",
+      "typical": "6 个共享 TMultiPylonSet；#59051×425 conn、#60237×43、其余 5 个共 21。"
+    },
+    {
+      "name": "TMissileCarriageConnoisseur.MeshDescriptor",
+      "type": "ObjectReference → TResourceMultiMaterialMesh",
+      "meaning": "宿主单位/载具的高模网格（A-10 #77149、AH-64 #74774）；不是导弹网格。",
+      "typical": "489/489 与主模板 high MeshDescriptor 同（同批深档）。"
+    },
+    {
+      "name": "TMultiPylonSet.DefaultPylonSet / PodPylonSet / BombPylonSet",
+      "type": "ObjectReference → TDepictionPylonSet",
+      "meaning": "三套挂架子集；TDepictionPylonSet 的 Pylons 是 List→TDepictionTemplate，另有可选 IsPod(Bool)。",
+      "typical": "7 个 TMultiPylonSet 全填 3 字段；8 个 TDepictionPylonSet 中 7 个 IsPod=True、#81223 无 IsPod；pylon 模板共 22 个，全部 Selector=TDepictionPylonSelector #102871。"
+    },
+    {
+      "name": "TDepictionPylonSet.Pylons → TDepictionTemplate → TDepictionPylonSelector",
+      "type": "List<→TDepictionTemplate>；Selector→TDepictionPylonSelector",
+      "meaning": "挂架自身的外观模板：high 档 MeshDescriptor → TResourceMultiMaterialMesh（如 Pylone_1..7 / Pylone_Roquettes_* / Pod_Apache），none 档（无 mesh）。选择器 #102871 有 HighLimit=20000、HighLimitFar=60000、Camera=DefaultWorld、CameraMoverManagerModernWarfare=CommonTexture_MotherCountryFlag_RFA。",
+      "typical": "22 个模板，2 档 [high, none]；#81223 7 个 Pylone_1..7；#81224 8 个火箭巢；各直升机 Pod 集 1–2 个。"
+    },
+    {
+      "name": "Missiles[].WeaponIndex / MissileIndex / Depiction",
+      "type": "UInt32 / UInt32 / ObjectReference → TDepictionTemplate",
+      "meaning": "逐枚条目的字段（属 TMissileCarriageSubDepictionMissileInfo，不是本类）。Depiction 指向的模板只有 DepictionAlternatives（2 项 [high, none]）+ Selector→TDepictionMissileSelector。",
+      "typical": "1824 个互异模板；1824 个互异 high mesh 对象、86 个 FileName（65 Missiles + 21 Bombes）；54 个共享 TDepictionMissileSelector，PP=`tourelle{W}_missile_{M}`（1824/1824）。"
+    },
+    {
+      "name": "TDepictionMissileSelector.PhysicalProperty / HighLimit / HighLimitFar",
+      "type": "TableString / Float32 / Float32",
+      "meaning": "逐枚显隐钥匙；本类不直接引用 selector，要两跳（MissileInfo.Depiction→模板→Selector）。",
+      "typical": "54 个在用 selector 全 HighLimit=20000.0/HighLimitFar=60000.0；PP 与 54 个 (W,M) 一一对应；第 55 个 #100743 PP=InShowRoom 被 279 个起落架模板用。"
+    },
+    {
+      "name": "TDepictionTemplate.SubDepictionGenerators（上游字段）",
+      "type": "List<ObjectReference → TMissileCarriageSubDepictionGenerator>",
+      "meaning": "唯一指向本类的字段；宿主主外观模板的第 0 项。",
+      "typical": "全库 389/5175 个模板有，全部恰 1 项、全部在索引 0；389 个模板 → 382 个 generator（#63625 被 8 个 HAWK 模板共用）。"
+    }
+  ],
+  "relations": {
+    "references": [
+      "TMissileCarriageConnoisseur",
+      "TMultiPylonSet",
+      "TMissileCarriageSubDepictionMissileInfo"
+    ],
+    "references_detail": [
+      {
+        "field": "MissileCarriageConnoisseur",
+        "target": "TMissileCarriageConnoisseur",
+        "edges": 382,
+        "distinct_targets": 382,
+        "fill": "382/382",
+        "note": "1:1；382 个 conn 的 WeaponInfos 共 568 条（W1 54/W2 307/W3 207；M1 71/M2 290；MountingType ∅405/1 71/2 92）。"
+      },
+      {
+        "field": "Pylons",
+        "target": "TMultiPylonSet",
+        "edges": 382,
+        "distinct_targets": 6,
+        "fill": "382/382",
+        "note": "382/382 与 conn.PylonSet 同一对象；分布 59051×363、74573×7、75382×6、74587×3、75686×2、76124×1。TMultiPylonSet 全库 7 个，第 7 个 #60237 只被 43 个 conn 引用。"
+      },
+      {
+        "field": "Missiles[]",
+        "target": "TMissileCarriageSubDepictionMissileInfo",
+        "edges": 1824,
+        "distinct_targets": 1824,
+        "fill": "346/382 列表；36 个字段缺省",
+        "note": "1824 个对象各 1 条入边、0 重复；无显式空列表。"
+      },
+      {
+        "field": "Missiles[].Depiction → Selector（2 跳，间接）",
+        "target": "TDepictionMissileSelector",
+        "edges": 1824,
+        "distinct_targets": 54,
+        "note": "1824 个互异弹体 TDepictionTemplate → 54 个共享 selector；PP 恰为 tourelle{W}_missile_{M}。"
+      }
+    ],
+    "referenced_by": [
+      "TDepictionTemplate"
+    ],
+    "referenced_by_detail": [
+      {
+        "class": "TDepictionTemplate",
+        "field": "SubDepictionGenerators[0]",
+        "edges": 389,
+        "sources": 389,
+        "distinct_targets": 382,
+        "note": "全图只有 TDepictionTemplate.SubDepictionGenerators 这一类入边，389 条全部位于列表索引 0（每个列表长度 1）；389 个宿主模板对应 389 个 TUniteAuSolDescriptor（每个单位 1 张主模板，无模板多单位）。381 个 generator 各被 1 个模板引用，#63625 被 8 个 HAWK 模板引用。TSubDepiction 的 382 个对象（其 Depiction→TDepictionTemplate）与本类毫无引用关系；382 的数字巧合。"
+      }
+    ],
+    "in_t34": "T-34 #19914 没有 MissileCarriage 模块，也没有任何 TMissileCarriage*/generator 对象；本类不出现，不能当模板。用 A-10 #20557 / AH-64 #20315 / 2K12 Kub #18634。",
+    "soft_links": [
+      {
+        "class": "TMissileCarriageWeaponInfo",
+        "fields": "conn.WeaponInfos[].WeaponIndex ↔ MissileInfo.WeaponIndex；1..Count ↔ MissileIndex；MountingType=1 排除",
+        "evidence": "382 个 generator conn 共 568 条 WeaponInfo；非 MountingType=1 的 497 组 100% 被 Missiles 覆盖，每组 MissileIndex 恰 1..Count；Count 总和=1824=len(Missiles)（346/346）；71 条 M1 无一进 Missiles；36 个缺省 Missiles 的 generator 的 41 条 info 全是 M1。"
+      },
+      {
+        "class": "TMissileCarriageSubDepictionMissileInfo",
+        "fields": "Missiles[] 直接引用；每项 3 字段",
+        "evidence": "1824 条边、1824 个互异对象、每个恰好 1 条入边；0 重复、0 遗漏、0 不在列表。"
+      },
+      {
+        "class": "TMissileCarriageModuleDescriptor",
+        "fields": "module.Connoisseur ↔ generator.MissileCarriageConnoisseur；主模板 SubDepictionGenerators 与 Modules['MissileCarriage'] 同指一张 conn",
+        "evidence": "389 个宿主全有 MissileCarriage 模块（489 个模块 → 100 个没有 generator）；389 个“宿主 × generator”对里 382 对 gen.conn == 本机 conn，7 家 HAWK 例外；489 conn = 382 被 generator 指 + 107 未被指（100 个无 gen 单位 + 7 家 HAWK 自己的 conn）。"
+      },
+      {
+        "class": "TTurretTwoAxisDescriptor / TTurretUnitDescriptor / TTurretBombardierDescriptor",
+        "fields": "WeaponInfo.WeaponIndex = 炮塔 TagIndex（原版 711/711，非本类字段）",
+        "evidence": "既有 TMissileCarriageWeaponInfo 深档的全量结果；本类 conn 的 568 条 WeaponInfo：W1 54、W2 307、W3 207，WeaponIndex 只出现 1/2/3。"
+      },
+      {
+        "class": "TDepictionMissileSelector",
+        "fields": "MissileInfo.Depiction→TDepictionTemplate.Selector.PhysicalProperty=`tourelle{W}_missile_{M}`",
+        "evidence": "1824/1824 对应 54 个 selector（逐条匹配；MissileInfo 深档）。本类没有 selector 引用；换 W/M 时必须同步。"
+      }
+    ],
+    "shared": [
+      {
+        "object": "TMissileCarriageSubDepictionGenerator #63625",
+        "count": 8,
+        "evidence": "8 家 HAWK 共用：Unit_I_Hawk_III_ITA #19128、Unit_M727_Hawk_P3_US #19461、Unit_M727_Hawk_PIP1_NL #19462、Unit_M727_Hawk_PIP_ROK #19464、Unit_M727_I_Hawk #19465、Unit_M727_I_Hawk_ROK #19467、Unit_Shenav #19853、Unit_Shenav_II #19854。各自主模板 #49808/#51414/#51419/#51429/#51434/#51444/#53338/#53343；各自 conn #49810/#51416/#51421/#51431/#51436/#51446/#53340/#53345（仅 #19465=#51436 与 gen.conn 相同）。Missiles=[#84004,#84005,#84006]（W1/M1–3）→ 模板 #96554–#96556 → selector #102858/#102860/#102862 → mesh Hawk（#109056–#109058）；要改先 clone generator+3 条 Missiles+3 张模板（要改 PP 还要 clone selector）。"
+      },
+      {
+        "object": "TMultiPylonSet（6 个被 generator 用；全库 7 个）",
+        "count": 6,
+        "evidence": "#59051 363 个 generator/370 个宿主（Default/Bomb #81223 7 个 Pylone_1..7，Pod #81224 8 个火箭巢）；#74573 7（AH-64 族）；#75382 6（Mi-8 族）；#74587 3（Tigre 族）；#75686 2（MD500/OH6D）；#76124 1（Mi-4AV）。另有 #60237（Default #81992 单 Pylone_ATGM，IsPod=True）只被 43 个无 generator conn 引用。改前 clone。"
+      },
+      {
+        "object": "TDepictionPylonSet（8 个）/ pylon TDepictionTemplate（22 个）/ TDepictionPylonSelector #102871（1 个）",
+        "count": 8,
+        "evidence": "8 个 TDepictionPylonSet 都 TOPO；Pylons 共 22 个模板（7+8+1+1+2+1+1+1）；22/22 模板共用 #102871（HighLimit 20000/HighLimitFar 60000）；任何原地改都会波及整族。"
+      },
+      {
+        "object": "TMissileCarriageConnoisseur（被 generator 引用的 382 个）",
+        "count": 382,
+        "evidence": "generator↔conn 1:1，generator 之间不共享 conn；但 conn 同时被本机 module.Connoisseur 与 generator.MissileCarriageConnoisseur 指（双入口），改它会影响两处。7 家 HAWK 的 gen.conn 指 #51436（别家），所以 #51436 被 #63625 与 #19465 自己的 module 共指（2 条入边）；另 7 家 module 仍指各自 conn。"
+      },
+      {
+        "object": "Missiles / TMissileCarriageSubDepictionMissileInfo / 弹体模板",
+        "count": 1824,
+        "evidence": "1824 个 MissileInfo 互异、各 1 条入边；1824 张弹体模板互异；仅经共享 generator #63625 的 3 条被 8 家共用。无显式空列表。"
+      }
+    ],
+    "host_summary": {
+      "units_total_TUniteAuSolDescriptor": 2204,
+      "units_with_MissileCarriage_slot": 489,
+      "units_with_generator": 389,
+      "host_main_templates": 389,
+      "generators": 382,
+      "nonempty_generators": 346,
+      "generators_without_Missiles_field": 36,
+      "hosts_with_nonempty_Missiles": 353,
+      "hosts_without_Missiles_field": 36,
+      "units_with_MissileCarriage_but_no_generator": 100,
+      "host_gen_pairs_generator_conn_equals_own_conn": "382/389",
+      "host_gen_pairs_generator_conn_mismatch": 7,
+      "host_templates_all_Selector_TWreckageAndLodSelector_58999": 389,
+      "host_templates_with_Actions_and_Operators": 389,
+      "host_templates_with_SubDepictions": 329,
+      "host_templates_with_Constants": 33,
+      "host_templates_SubDepictionGenerators_len_1": 389,
+      "hosts_by_factory": {
+        "7_fixed_wing": 260,
+        "11_helicopter": 52,
+        "13_support": 42,
+        "12_navy": 23,
+        "10_recon": 8,
+        "8_vehicle": 3,
+        "9_tank": 1
+      },
+      "empty_generators_by_factory": {
+        "7_fixed_wing": 20,
+        "11_helicopter": 12,
+        "10_recon": 4
+      },
+      "note": "389 个宿主都是 TUniteAuSolDescriptor，全部同时有 MissileCarriage 模块；HAWK 8 家共享 generator → 346 个非空 generator 对应 353 个宿主；36 个缺省 Missiles 的 generator 一一对应 36 个宿主。"
+    }
+  },
+  "data_profile": {
+    "basis": "data/ndf/everything.ndfbin（126,019 对象 / 375 类，Build 131544）全量只读重算（core/ndf_explore.Model + core/ndf.py）；同时交叉核对同批深档 TMissileCarriageModuleDescriptor / TMissileCarriageWeaponInfo / TMissileCarriageSubDepictionMissileInfo / TDepictionTemplate / TDepictionDescriptor。未启动游戏。",
+    "class_id": 176,
+    "instances": 382,
+    "declared_props": [
+      "Pylons",
+      "Missiles",
+      "MissileCarriageConnoisseur"
+    ],
+    "declared_props_note": "NDF class 176 声明顺序为 Pylons, Missiles, MissileCarriageConnoisseur；实例属性顺序与该声明一致（Missiles 可缺省）。schema_reference.json 以字母序列出 MissileCarriageConnoisseur / Pylons / Missiles。",
+    "prop_sets": {
+      "Pylons+Missiles+MissileCarriageConnoisseur": 346,
+      "Pylons+MissileCarriageConnoisseur": 36
+    },
+    "property_order": {
+      "Pylons,Missiles,MissileCarriageConnoisseur": 346,
+      "Pylons,MissileCarriageConnoisseur": 36
+    },
+    "all_instances_have_no_extra_or_missing_declared_fields": true,
+    "instance_id_range": [
+      59044,
+      113445
+    ],
+    "top_level_objects": 0,
+    "outgoing_edges_total": 2588,
+    "out_edges": {
+      "MissileCarriageConnoisseur": {
+        "type": "ObjectReference",
+        "edges": 382,
+        "distinct_targets": 382,
+        "target_class": {
+          "TMissileCarriageConnoisseur": 382
+        }
+      },
+      "Pylons": {
+        "type": "ObjectReference",
+        "edges": 382,
+        "distinct_targets": 6,
+        "target_class": {
+          "TMultiPylonSet": 382
+        },
+        "target_distribution": {
+          "59051": 363,
+          "74573": 7,
+          "75382": 6,
+          "74587": 3,
+          "75686": 2,
+          "76124": 1
+        }
+      },
+      "Missiles": {
+        "type": "List",
+        "edges": 1824,
+        "distinct_targets": 1824,
+        "target_class": {
+          "TMissileCarriageSubDepictionMissileInfo": 1824
+        },
+        "generators_with_field": 346,
+        "generators_without_field": 36,
+        "explicit_empty_lists": 0,
+        "duplicate_targets_in_or_across_lists": 0
+      }
+    },
+    "incoming": {
+      "edges": 389,
+      "source_class": {
+        "TDepictionTemplate": 389
+      },
+      "source_templates": 389,
+      "fields": {
+        "TDepictionTemplate.SubDepictionGenerators[0]": 389
+      },
+      "distinct_generators": 382,
+      "uses_per_generator": {
+        "1": 381,
+        "8": 1
+      },
+      "generator_with_8_uses": 63625,
+      "other_classes_or_fields": 0,
+      "templates_list_length": {
+        "1": 389
+      },
+      "all_sources_are_unit_main_appearance_templates": 389,
+      "note": "0 条入边来自 TSubDepiction；TSubDepiction 全库 382 个、其 Depiction 指 TDepictionTemplate，数字巧合。全部 389 个源模板都能经某 TUniteAuSolDescriptor 的 ApparenceModel→TimelyReceiverFactoryCarrier→DepictionTemplate 到达。"
+    },
+    "conns": {
+      "referenced_edges": 382,
+      "referenced_distinct": 382,
+      "generator_to_conn": "1:1（382 个互异，无 generator 间共享）",
+      "all_conns": 489,
+      "conns_without_generator": 107,
+      "conns_without_generator_breakdown": {
+        "units_without_generator": 100,
+        "hawk_own_conns": 7
+      },
+      "weaponinfos_in_referenced_conns": 568,
+      "weaponinfo_per_conn_len_dist": {
+        "1": 198,
+        "2": 182,
+        "3": 2
+      },
+      "weaponinfo_weaponindex_dist": {
+        "1": 54,
+        "2": 307,
+        "3": 207
+      },
+      "weaponinfo_missiletype_dist": {
+        "1": 278,
+        "2": 290
+      },
+      "weaponinfo_mountingtype_dist": {
+        "absent": 405,
+        "1": 71,
+        "2": 92
+      },
+      "conns_with_duplicate_weaponindex": 0,
+      "non_mountingtype1_groups": 497,
+      "mountingtype1_groups": 71,
+      "non_mountingtype1_count_sum": 1824,
+      "mountingtype1_count_sum": 3216,
+      "all_count_sum": 5040,
+      "sum_count_equals_missiles_len": "346/346 非空 generator；0 mismatch",
+      "group_missileindex_1_to_count": "497/497",
+      "mountingtype1_with_missileinfo": 0,
+      "nonempty_generators_with_mountingtype1_group": 30,
+      "empty_generators": 36,
+      "empty_generators_weaponinfos": 41,
+      "empty_generators_all_mountingtype1": true,
+      "empty_generators_by_weaponinfo_count": {
+        "1": 31,
+        "2": 5
+      },
+      "nonempty_generators_by_nonm1_group_count": {
+        "1": 196,
+        "2": 149,
+        "3": 1
+      },
+      "nonm1_groups_by_missiletype": {
+        "1": 278,
+        "2": 219
+      },
+      "nonm1_groups_by_mountingtype": {
+        "absent": 405,
+        "2": 92
+      }
+    },
+    "missiles": {
+      "entries": 1824,
+      "distinct": 1824,
+      "instances_with_in_degree_1": 1824,
+      "instances_with_other_in_degree": 0,
+      "length_distribution_incl_absent": {
+        "0_absent": 36,
+        "1": 4,
+        "2": 61,
+        "3": 23,
+        "4": 106,
+        "5": 2,
+        "6": 69,
+        "7": 4,
+        "8": 53,
+        "10": 8,
+        "12": 7,
+        "14": 2,
+        "16": 4,
+        "18": 1,
+        "25": 1,
+        "30": 1
+      },
+      "weapon_index_dist": {
+        "1": 198,
+        "2": 1002,
+        "3": 624
+      },
+      "missile_index_dist": {
+        "1": 497,
+        "2": 488,
+        "3": 273,
+        "4": 253,
+        "5": 71,
+        "6": 67,
+        "7": 38,
+        "8": 38,
+        "9": 13,
+        "10": 13,
+        "11": 12,
+        "12": 12,
+        "13": 7,
+        "14": 7,
+        "15": 6,
+        "16": 6,
+        "17": 2,
+        "18": 2,
+        "19": 2,
+        "20": 2,
+        "21": 2,
+        "22": 2,
+        "23": 2,
+        "24": 2,
+        "25": 2,
+        "26": 1,
+        "27": 1,
+        "28": 1,
+        "29": 1,
+        "30": 1
+      },
+      "distinct_pairs": 54,
+      "nonempty_generators_by_group_count": {
+        "1": 196,
+        "2": 149,
+        "3": 1
+      },
+      "sorted_by_weaponindex_missileindex": "380/382（含 36 个缺省时为平凡真）；非空 344/346",
+      "unsorted_generator_ids": [
+        75334,
+        75347
+      ],
+      "missileinfo_id_range": [
+        81216,
+        113457
+      ],
+      "depiction_templates_distinct": 1824,
+      "depiction_template_id_range": [
+        94143,
+        113464
+      ],
+      "selectors_distinct": 54,
+      "mesh_file_names_distinct": 86
+    },
+    "pylons": {
+      "filled": 382,
+      "distinct_targets": 6,
+      "equals_conn_pylonset": "382/382",
+      "target_distribution": {
+        "59051": 363,
+        "74573": 7,
+        "75382": 6,
+        "74587": 3,
+        "75686": 2,
+        "76124": 1
+      },
+      "all_TMultiPylonSet_objects": 7,
+      "TMultiPylonSet_not_referenced_by_generator": {
+        "id": 60237,
+        "conn_pylonset_references": 43
+      },
+      "TDepictionPylonSet_objects": 8,
+      "pylon_templates": 22,
+      "pylon_selector": "TDepictionPylonSelector #102871 (shared 22/22)",
+      "multi_sets": [
+        {
+          "id": 59051,
+          "generator_uses": 363,
+          "host_units": 370,
+          "default": 81223,
+          "pod": 81224,
+          "bomb": 81223,
+          "default_pylons": 7,
+          "pod_pylons": 8,
+          "bomb_pylons": 7
+        },
+        {
+          "id": 74573,
+          "generator_uses": 7,
+          "host_units": 7,
+          "default": 81223,
+          "pod": 89863,
+          "bomb": 81223,
+          "default_pylons": 7,
+          "pod_pylons": 1
+        },
+        {
+          "id": 75382,
+          "generator_uses": 6,
+          "host_units": 6,
+          "default": 81223,
+          "pod": 90332,
+          "bomb": 81223,
+          "default_pylons": 7,
+          "pod_pylons": 1
+        },
+        {
+          "id": 74587,
+          "generator_uses": 3,
+          "host_units": 3,
+          "default": 81223,
+          "pod": 89869,
+          "bomb": 81223,
+          "default_pylons": 7,
+          "pod_pylons": 2
+        },
+        {
+          "id": 75686,
+          "generator_uses": 2,
+          "host_units": 2,
+          "default": 81223,
+          "pod": 90509,
+          "bomb": 81223,
+          "default_pylons": 7,
+          "pod_pylons": 1
+        },
+        {
+          "id": 76124,
+          "generator_uses": 1,
+          "host_units": 1,
+          "default": 81223,
+          "pod": 90749,
+          "bomb": 81223,
+          "default_pylons": 7,
+          "pod_pylons": 1
+        },
+        {
+          "id": 60237,
+          "generator_uses": 0,
+          "conn_uses": 43,
+          "default": 81992,
+          "pod": 81223,
+          "bomb": 81223,
+          "default_pylons": 1,
+          "pod_pylons": 7,
+          "bomb_pylons": 7,
+          "note": "不在任何 generator.Pylons；Default #81992 是 IsPod=True 的单 Pylone_ATGM"
+        }
+      ]
+    },
+    "topo": {
+      "TMissileCarriageSubDepictionGenerator": "0/382 在 TOPO",
+      "TMissileCarriageSubDepictionMissileInfo": "0/1824 在 TOPO",
+      "TDepictionTemplate": "0/5175 在 TOPO",
+      "TMissileCarriageConnoisseur": "489/489 在 TOPO",
+      "TMultiPylonSet": "7/7 在 TOPO",
+      "TDepictionPylonSet": "8/8 在 TOPO",
+      "TDepictionMissileSelector": "1/55 在 TOPO（#100743）"
+    },
+    "samples": [
+      {
+        "unit_id": 20557,
+        "unit": "Unit_A10_Thunderbolt_II",
+        "factory": "7_fixed_wing",
+        "module_selector": 32307,
+        "module": 45204,
+        "main_template": 56838,
+        "generator": 77138,
+        "conn": 56845,
+        "pylons": 59051,
+        "weapon_infos": [
+          {
+            "id": 77150,
+            "WeaponIndex": 2,
+            "MissileType": 2,
+            "Count": 6,
+            "MountingType": null
+          }
+        ],
+        "missiles_count": 6,
+        "weapon_index_groups": "W2/M1–6",
+        "missile_info_ids": [
+          91307,
+          91312
+        ],
+        "template_ids": [
+          100744,
+          100749
+        ],
+        "selectors": [
+          105065,
+          105067,
+          105069,
+          105071,
+          105073,
+          105075
+        ],
+        "mesh": "GameData:/Assets/3D/Units/Ammo/Missiles/AGM_65_Maverick.Ase2NdfBin"
+      },
+      {
+        "unit_id": 20315,
+        "unit": "Unit_AH64_Apache",
+        "factory": "11_helicopter",
+        "module_selector": 30956,
+        "module": 43855,
+        "main_template": 55739,
+        "generator": 74768,
+        "conn": 55743,
+        "pylons": 74573,
+        "weapon_infos": [
+          {
+            "id": 74775,
+            "WeaponIndex": 2,
+            "MissileType": 2,
+            "Count": 38,
+            "MountingType": 1
+          },
+          {
+            "id": 74776,
+            "WeaponIndex": 3,
+            "MissileType": 2,
+            "Count": 8,
+            "MountingType": null
+          }
+        ],
+        "missiles_count": 8,
+        "weapon_index_groups": "W3/M1–8",
+        "missile_info_ids": [
+          89955,
+          89962
+        ],
+        "template_ids": [
+          100232,
+          100239
+        ],
+        "selectors": [
+          103499,
+          103501,
+          103503,
+          103505,
+          106245,
+          106247,
+          106249,
+          106251
+        ],
+        "mesh": "GameData:/Assets/3D/Units/Ammo/Missiles/Hellfire.Ase2NdfBin",
+        "note": "W2 的 38 个 MountingType=1 火箭巢不进 Missiles；PylonSet 74573 的 Pod #89863 是 1 个 Pod_Apache 模板。"
+      },
+      {
+        "unit_id": 18634,
+        "unit": "Unit_2K12_Kub",
+        "factory": "13_support",
+        "module_selector": 20898,
+        "module": 34447,
+        "main_template": 47363,
+        "generator": 59044,
+        "conn": 47367,
+        "pylons": 59051,
+        "weapon_infos": [
+          {
+            "id": 59050,
+            "WeaponIndex": 1,
+            "MissileType": 1,
+            "Count": 3,
+            "MountingType": null
+          }
+        ],
+        "missiles_count": 3,
+        "weapon_index_groups": "W1/M1–3",
+        "missile_info_ids": [
+          81216,
+          81218
+        ],
+        "template_ids": [
+          94143,
+          94145
+        ],
+        "selectors": [
+          102858,
+          102860,
+          102862
+        ],
+        "mesh": "GameData:/Assets/3D/Units/Ammo/Missiles/Kub.Ase2NdfBin"
+      },
+      {
+        "unit_id": 20799,
+        "unit": "Unit_Su24MP_Fencer",
+        "factory": "7_fixed_wing",
+        "module_selector": 34056,
+        "module": 46955,
+        "main_template": 58639,
+        "generator": 80586,
+        "conn": 58643,
+        "pylons": 59051,
+        "weapon_infos": [
+          {
+            "id": 80590,
+            "WeaponIndex": 2,
+            "MissileType": 2,
+            "Count": 30,
+            "MountingType": 2
+          }
+        ],
+        "missiles_count": 30,
+        "weapon_index_groups": "W2/M1–30",
+        "missile_info_ids": [
+          93688,
+          93717
+        ],
+        "template_ids": [
+          102513,
+          102542
+        ],
+        "mesh": "GameData:/Assets/3D/Units/Ammo/Bombes/FAB_500.Ase2NdfBin"
+      },
+      {
+        "unit_id": 19465,
+        "unit": "Unit_M727_I_Hawk",
+        "factory": "13_support",
+        "module_selector": 25968,
+        "module": 39186,
+        "main_template": 51434,
+        "generator": 63625,
+        "conn": 51436,
+        "pylons": 59051,
+        "weapon_infos": [
+          {
+            "id": 66719,
+            "WeaponIndex": 1,
+            "MissileType": 1,
+            "Count": 3,
+            "MountingType": null
+          }
+        ],
+        "missiles_count": 3,
+        "weapon_index_groups": "W1/M1–3",
+        "missile_info_ids": [
+          84004,
+          84006
+        ],
+        "template_ids": [
+          96554,
+          96556
+        ],
+        "selectors": [
+          102858,
+          102860,
+          102862
+        ],
+        "mesh": "GameData:/Assets/3D/Units/Ammo/Missiles/Hawk.Ase2NdfBin",
+        "note": "8 家 HAWK 共用；本家正是 gen.conn 指向的 #51436。"
+      },
+      {
+        "unit_id": 20494,
+        "unit": "Unit_RFA_Tigre_UHT",
+        "factory": "11_helicopter",
+        "module_selector": 31957,
+        "module": 44854,
+        "main_template": 56542,
+        "generator": 76512,
+        "conn": 56546,
+        "pylons": 74587,
+        "weapon_infos": [
+          {
+            "WeaponIndex": 1,
+            "MissileType": 1,
+            "Count": 4,
+            "MountingType": null
+          },
+          {
+            "WeaponIndex": 2,
+            "MissileType": 2,
+            "Count": 22,
+            "MountingType": 1
+          },
+          {
+            "WeaponIndex": 3,
+            "MissileType": 2,
+            "Count": 4,
+            "MountingType": null
+          }
+        ],
+        "missiles_count": 8,
+        "weapon_index_groups": "W1×4 + W3×4（W2 的 22 个 M1 不列）",
+        "mesh_first": "GameData:/Assets/3D/Units/Ammo/Missiles/Stinger.Ase2NdfBin"
+      },
+      {
+        "unit_id": 20558,
+        "unit": "Unit_A37B_ROK",
+        "factory": "7_fixed_wing",
+        "module_selector": 32323,
+        "module": 45219,
+        "main_template": 56850,
+        "generator": 77160,
+        "conn": 56856,
+        "pylons": 59051,
+        "weapon_infos": [
+          {
+            "WeaponIndex": 1,
+            "MissileType": 2,
+            "Count": 2,
+            "MountingType": 2
+          },
+          {
+            "WeaponIndex": 2,
+            "MissileType": 2,
+            "Count": 2,
+            "MountingType": 2
+          },
+          {
+            "WeaponIndex": 3,
+            "MissileType": 1,
+            "Count": 2,
+            "MountingType": null
+          }
+        ],
+        "missiles_count": 6,
+        "weapon_index_groups": "W1×2 + W2×2 + W3×2",
+        "mesh_first": "GameData:/Assets/3D/Units/Ammo/Bombes/Mk_20_Rockeye_II.Ase2NdfBin"
+      },
+      {
+        "unit_id": 20317,
+        "unit": "Unit_AH64_Escort_NL",
+        "factory": "11_helicopter",
+        "module_selector": 30969,
+        "module": 43868,
+        "main_template": 55752,
+        "generator": 74797,
+        "conn": 55755,
+        "pylons": 74573,
+        "weapon_infos": [
+          {
+            "WeaponIndex": 2,
+            "MissileType": 2,
+            "Count": 76,
+            "MountingType": 1
+          }
+        ],
+        "missiles_count": 0,
+        "missiles_field": "absent",
+        "note": "36 个缺省 Missiles 的 generator 之一；全是 MountingType=1；其主模板仍挂 generator。"
+      }
+    ],
+    "anomalies": [
+      "2 个 generator 的 Missiles 列表不按 (W,M) 升序：#75334（Unit_HN42M_Gama）与 #75347（Unit_HN45M_Gama_2）都是 [W3×4, W2×2]（6 条）；其余 380/382（非空 344/346）升序。因此不能拿列表位置当索引。",
+      "36 个 generator 完全没有 Missiles 属性（不是 Missiles=[]）；它们 100% 只有 MountingType=1 的 WeaponInfo（共 41 条，31 个 1 条、5 个 2 条）。",
+      "30 个非空 generator 的 conn 同时包含 MountingType=1 的 WeaponInfo（如 AH-64 的 W2 Count38、Tigre UHT 的 W2 Count22），这些条目没有 MissileInfo。",
+      "100 个有 MissileCarriage 模块的单位没有 generator（含全部 W4–7 的 19 条 WeaponInfo）；不要自动补。",
+      "第 7 个 TMultiPylonSet #60237（Default 是 1 个 IsPod=True 的 Pylone_ATGM）被 43 个 conn 引用，但没有被任何 generator.Pylons 引用。",
+      "7 家 HAWK 的 gen.MissileCarriageConnoisseur 指 #51436（#19465 的 conn），不是本机 conn；8 家 WeaponInfo 与 PylonSet 内容等价。",
+      "类数：TSubDepiction=382 与 generator=382 只是巧合；TSubDepiction 由 SubDepictions（1209 项/737 模板）引用，其 Depiction→TDepictionTemplate，和本类无关。"
+    ]
+  },
+  "pitfalls": [
+    "**36 个“空”是字段缺省，不是 `Missiles=[]`**：全库 0 个显式空列表；36 个 generator 只有 Pylons+MissileCarriageConnoisseur 两个属性（全部 MountingType=1 火箭巢组）。克隆它们时也应省掉 Missiles；加一个空列表是否等价未测。",
+    "**不要原地改共享 generator #63625**：8 家 HAWK（19128/19461/19462/19464/19465/19467/19853/19854）共用它及其 3 条 MissileInfo、3 张模板（#96554–#96556）。先 clone generator + Missiles 对象 + 模板（要改 PP 还要 clone selector #102858/#102860/#102862），并把主模板的 SubDepictionGenerators[0] 与新 generator 指向新对象。",
+    "**Pylons 是 ObjectReference→TMultiPylonSet，不是 List**：schema_reference 的粗译“挂架列表”会误导。它和 conn.PylonSet 是同一对象（382/382）；改挂架要 clone 整棵 TMultiPylonSet→TDepictionPylonSet→pylon TDepictionTemplate→descriptor→mesh，并同时改两处。TMultiPylonSet 7 个全 TOPO，TDepictionPylonSet 8 个全 TOPO，pylon 模板 22 个共用 selector #102871。",
+    "**只改 generator.Pylons 还是 conn.PylonSet？** 原版二者 382/382 完全相等，数据无法判定引擎读哪一个（或都读）。改挂架前先把两者设成同一新对象（用 SDG-T3 验证单独改的后果）。",
+    "**不要给 MountingType=1 火箭巢补 Missiles 条目**：71/71 条 M1 一个都不在 Missiles；30 个非空 generator 的 conn 同时含 M1 组（没进列表），36 个缺省 Missiles 的 generator 的 41 条 info 全是 M1。原版把火箭巢留给 Pylons/PodPylonSet（推测）。",
+    "**不要给 W4–7 造 generator**：generator 宿主 conn 的 568 条 WeaponInfo 只有 W1–3；W4–7 的 19 条全在 100 个无 generator 单位，原样本没有。",
+    "**generator 不是随手能补的**：489 个 MissileCarriage 模块只有 389 个宿主有 generator（100 个没有）；36/382 的 generator 缺省 Missiles。原版允许这种情况（如 BMP1P #18753 无 generator、AH-64 Escort NL #20317 无 Missiles），不要当坏档自动补齐。",
+    "**不要只克隆 generator**：它的 conn、Pylons、Missiles 目标全都要一起处理：conn 是 1:1 的（382 个），Missiles 是 1824 个互异对象，模板再往下是 1824 张互异模板/1824 个 high descriptor/1824 个 mesh；只 clone generator 再改指向不会隔离共享资源。",
+    "**列表顺序不是合同**：380/382 按 (W,M) 升序，但 #75334/#75347 的 W3 条目排在 W2 前。引擎读字段（WeaponIndex/MissileIndex），别按位置取；新增时仍建议排序。",
+    "**没有显式计数在 generator 上**：Count 在 TMissileCarriageWeaponInfo.Count（上游为 WeaponManager.Salves×NbTirParSalves 的镜像）。改 Missiles 条数或删一枚，不改 Count → 失配；只改 Count 不改 Missiles → EXP-02（6→5 少一枚模型/面板 x6；6→2 预览崩）。",
+    "**别把 generator 填进 SubDepictions**：TDepictionTemplate 有两个同前缀字段：`SubDepictions: List→TSubDepiction` 与 `SubDepictionGenerators: List→TMissileCarriageSubDepictionGenerator`。本类只进后者，且原版全在索引 0（每列表恰 1 项）。TSubDepiction 的 382 个对象与 generator 的 382 无关。",
+    "**别把 TMissileCarriageSubDepictionMissileInfo 的字段写到这里**：本类只有 MissileCarriageConnoisseur、Pylons、Missiles。WeaponIndex/MissileIndex/Depiction/PhysicalProperty/Count 都不在本类；物理显隐钥匙在 2 跳外的 TDepictionMissileSelector.PhysicalProperty（`tourelle{W}_missile_{M}`，54 个共享）。",
+    "**TOPO 注册不对称**：原版 generator / MissileInfo / TDepictionTemplate 0 个在 TOPO；conn 489/489、TMultiPylonSet 7/7、TDepictionPylonSet 8/8 全在 TOPO。克隆 conn/PylonSet 时保留原 TOPO 注册（rd_mod 2026-12-08 日志：conn 57425 是顶层，克隆 127430 未登记被怀疑影响生命周期；仍待实机）。不要因为 generator 未在 TOPO 就把所有克隆对象都不登记。",
+    "**不要用 T-34 当模板**：T-34 #19914 没有 MissileCarriage 模块，也没有任何 TMissileCarriage* 对象。",
+    "**WRG-Patcher 的 RenderRules 只列了 generator→conn 与 generator→Pylons，没列 generator→Missiles**：这是第三方工具的覆盖缺口，不能据此推断 Missiles 不被引擎读；同一工具把 generator.conn 的替换归为 render 等价（GraphEquivalence 的 Carriage），是外观定位旁证，不是完整规范。"
+  ],
+  "evidence": [
+    "schema_reference：TMissileCarriageSubDepictionGenerator objects=382；3 个声明属性——MissileCarriageConnoisseur（ObjectReference，382/382，sample '-> TMissileCarriageConnoisseur'）、Pylons（ObjectReference，382/382，sample '-> TMultiPylonSet'）、Missiles（List，346/382，fill 0.906，samples List[3]/List[4]/List[6]）。docs/UNIT_SCHEMA.md L301 同样 382 实例 / 3 属性。旧浅层 docs/modules/03-visual.md L104 记 TDepictionTemplate.SubDepictionGenerators 389/5175（全部 389 次）；01-weapons.md L212 提到本类存在。",
+    "全库只读重算（core/ndf_explore.Model(data/ndf/everything.ndfbin)：126,019 对象 / 375 类）：382 个实例全部属性集合只有两种——Pylons+Missiles+MissileCarriageConnoisseur（346）与 Pylons+MissileCarriageConnoisseur（36）；属性顺序 346 个为 [Pylons, Missiles, MissileCarriageConnoisseur]、36 个为 [Pylons, MissileCarriageConnoisseur]，与 NDF class 176 声明顺序一致。无额外字段、无缺填（除 36 个 Missiles 字段整体缺省）、0 个显式空列表。id 59044–113445；0/382 在 TOPO。",
+    "出边（全部 ObjectReference）：MissileCarriageConnoisseur 382 条 → 382 个互异 TMissileCarriageConnoisseur；Pylons 382 条 → 6 个互异 TMultiPylonSet（59051×363、74573×7、75382×6、74587×3、75686×2、76124×1）；Missiles 1824 条 → 1824 个互异 TMissileCarriageSubDepictionMissileInfo（无重复、每个恰好 1 条入边）。总出边 2588。",
+    "入边：全对象图指向 382 个 generator 的引用只有 389 条，全部来自 TDepictionTemplate.SubDepictionGenerators[0]（389 个不同模板，每个列表长度恰 1、恰在索引 0）；381 个 generator 各 1 个模板，#63625 被 8 个 HAWK 模板引用（49808/51414/51419/51429/51434/51444/53338/53343）。0 条来自 TSubDepiction 或任何其它类/字段。TSubDepiction 全库 382 个（Depiction→TDepictionTemplate）只是数字巧合。",
+    "宿主：2204 个 TUniteAuSolDescriptor 中 389 个的 ApparenceModel→TTimelyReceiverFactoryCarrier→DepictionTemplate 主模板在 SubDepictionGenerators[0] 挂了 generator；389 个宿主=389 张模板、无模板多单位；389/389 也有 MissileCarriage 模块。全部 389 个宿主模板 Selector=TWreckageAndLodSelector #58999，全部有 Actions+Operators；329 个有 SubDepictions、33 个有 Constants。Factory 分布：7_fixed_wing 260、11_helicopter 52、13_support 42、12_navy 23、10_recon 8、8_vehicle 3、9_tank 1；缺省 Missiles 36 个=固定翼 20、直升机 12、侦察 4。",
+    "宿主↔conn：489 个 MissileCarriage 模块/489 个 conn，其中 382 个被 generator 引用（generator↔conn 1:1，382 个互异）；107 个未被 generator 指（100 个无 generator 单位的 conn + 7 家 HAWK 自己的 conn）。389 个“宿主 × generator”对里 382 对 gen.MissileCarriageConnoisseur == 本机 module.Connoisseur；7 对例外全在 HAWK（19128/19461/19462/19464/19467/19853/19854，gen.conn 都是 #51436）。8 家的 WeaponInfos 都是 {W1,MType1,Count3}、PylonSet 都是 #59051。",
+    "generator conn 的 WeaponInfos：568 条（W1 54 / W2 307 / W3 207；MissileType 1:278 / 2:290；MountingType ∅405 / 1:71 / 2:92）；每 conn 条数 1:198、2:182、3:2；无同一 conn 重复 WeaponIndex。非 MountingType=1 组 497 个，Count 总和 1824 = 全部 Missiles 条数（346/346 nonempty generator 精确相等）；每个非 M1 组 100% 被同 W 的 MissileInfo 覆盖且 MissileIndex 恰 1..Count（497/497）；71 条 M1 无一有 MissileInfo；36 个缺 Missiles 的 generator 的 41 条 info 全是 M1（31 个有 1 条、5 个有 2 条）。非空 generator 有 1/2/3 个非 M1 组 = 196/149/1；30 个非空 generator 同时带 M1 组。",
+    "Missiles 值分布：WeaponIndex 1:198 / 2:1002 / 3:624；MissileIndex 1–30（1:497、2:488、3:273、4:253、5:71、6:67、7:38、8:38、9:13、10:13、11:12、12:12、13:7、14:7、15:6、16:6、17–25:各 2、26–30:各 1）；去重 (W,M) 54 对；列表长度 1:4、2:61、3:23、4:106、5:2、6:69、7:4、8:53、10:8、12:7、14:2、16:4、18:1、25:1、30:1（外加 36 个缺省）。顺序：非空 344/346 升序，例外 #75334/#75347=[W3×4,W2×2]。",
+    "Pylons：382/382 与 conn.PylonSet 是同一对象。全库 7 个 TMultiPylonSet：6 个被 generator 用（见上），第 7 个 #60237 仅被 43 个 TMissileCarriageConnoisseur.PylonSet 引用、0 个 generator 用。8 个 TDepictionPylonSet（81223/81224/81992/89863/89869/90332/90509/90749）共 22 个 pylon 模板（全部 2 档 [high, none]、Selector=TDepictionPylonSelector #102871；#102871 HighLimit 20000/HighLimitFar 60000/Camera=DefaultWorld/CameraMoverManagerModernWarfare=CommonTexture_MotherCountryFlag_RFA）；#81223 无 IsPod、其余 7 个 IsPod=True。高模文件名：Pylone_1..7（#81223）、Pylone_Roquettes_4/7/14/16/19/20/32+Matra_Type_155mm_x18（#81224）、Pod_Apache（#89863）、Tigre_Rocket_Pod_1/2（#89869）、Pod_MI8（#90332）、Pod_MD_500（#90509）、Pod_MI4（#90749）、Pylone_ATGM（#81992）。",
+    "TOPO：TMultiPylonSet 7/7、TDepictionPylonSet 8/8、TMissileCarriageConnoisseur 489/489 全在顶层；generator 0/382、MissileInfo 0/1824、TDepictionTemplate 0/5175 不在；55 个 TDepictionMissileSelector 只有 #100743 在 TOPO。",
+    "样本（全值）：A-10 #20557（module selector 32307→module 45204→conn 56845；main tpl 56838→gen 77138；Pylons 59051；WI 77150={W2,MType2,Count6}；Missiles 91307–91312=W2/M1–6→模板 100744–100749→selector 105065/105067/105069/105071/105073/105075→mesh 109740–109745 AGM_65_Maverick；conn.MeshDescriptor 77149）。AH-64 #20315（30956→43855→55743；55739→74768；Pylons 74573；WI 74775={W2,MType2,M1,Count38}、74776={W3,MType2,Count8}；Missiles 89955–89962=W3/M1–8→模板 100232–100239 Hellfire）。2K12 Kub #18634（20898→34447→47367；47363→59044；WI 59050={W1,MType1,Count3}；Missiles 81216–81218=W1/M1–3→模板 94143–94145 Kub）。Su-24MP #20799（34056→46955→58643；58639→80586；WI 80590={W2,MType2,M2,Count30}；Missiles 93688–93717=W2/M1–30→模板 102513–102542 FAB_500）。",
+    "HAWK 共享：gen #63625（conn 51436, Pylons 59051）；Missiles 84004–84006=W1/M1–3→模板 96554–96556→selector 102858/102860/102862→mesh Hawk（109056–109058）；8 家宿主/主模板/conn 见 relations.shared。",
+    "其它样本：Tigre UHT #20494（31957→44854→56546；56542→76512；Pylons 74587；WI W1/MType1/Count4、W2/MType2/M1/Count22、W3/MType2/Count4；Missiles 8=W1×4+W3×4，跳 W2 M1）；A37B_ROK #20558（32323→45219→56856；56850→77160；Pylons 59051；WI W1/W2/W3 各 2→Missiles 6）；AH-64 Escort NL #20317（30969→43868→55755；55752→74797；Pylons 74573；WI W2/MType2/M1/Count76；无 Missiles 字段——36 个之一）。",
+    "RTTI：archive/shelved/reverse_engineering/re_rtti.txt L6182 有 TMissileCarriageSubDepictionGenerator@Eugen，L6178 有 TAbstractSubDepictionGenerator，L6179/6180 TDepictionPylonSet/TPylonSet，L6181 TMissileCarriageSubDepictionMissileInfo；L15508–15513 有 evector<refptr<TAbstractSubDepictionGenerator>> 的属性 traits（SubDepictionGenerators 的容器类型旁证），L8585 TMultiPylonSet。NDF 的 375 个类里没有其他具体 SubDepictionGenerator 子类。",
+    "WRG-Patcher：RenderRules.h L225 `TDepictionTemplate.SubDepictionGenerators→TMissileCarriageSubDepictionGenerator`，L230 MissileCarriageConnoisseur，L231 Pylons；GraphEquivalence.h L439–443 把 generator.MissileCarriageConnoisseur 的替换（在 exclusive + Carriage 条件）当 render 等价，L483–529 Carriage 比较 conn 的 MeshDescriptor/PylonSet/WeaponInfos。RenderRules 没有 Missiles 的 route（覆盖缺口，不能证明未用）。",
+    "rd_mod 2026-12-08 日志 L31：可见弹体由 MissileCarriage 模块、TMissileCarriageConnoisseur、TMissileCarriageWeaponInfo 与 TMissileCarriageSubDepictionGenerator 协作生成，挂架外形来自 PylonSet；TDepictionMissileSelector 读 tourelleN_missile_M 物理状态。L65 TModuleSelector 包装坑；L106 conn 57425 顶层、克隆 127430 未登记需补 TOPO。J-20 WSD L446–784 实际克隆了 generator 的 Pylons/Missiles/MissileCarriageConnoisseur（4 条 MissileInfo，W2/M1–2 + W3/M1–2），说明 mod 作者按这条链改模型。",
+    "社区：Steam『help for modding』搜索摘要（2026-12-21）给出路线 ApparenceModel→Depiction→DepictionTemplate→SubDepictionGenerators→ObjectReference(TMissileCarriageSubDepictionGenerator)→Missiles；并说 MissileIndex 对应发射顺序、同 reference 多用可能发射后不消失（直接 web_fetch 超时）。rd_mod 文档 DATA_MODEL.md L261 把 SubDepictionGenerators[] 记为“程序化生成件”。WGRD Mod Toolkit parameters/visuals.md、missiles.md 全文已读：0 处 SubDepiction/MissileCarriage/PylonSet。"
+  ],
+  "sources": [
+    "docs/modules/DEEP_PLAN.md §2（深度档案字段规格）、§3（子 Agent 边界）",
+    "data/reports/schema_reference.json → TMissileCarriageSubDepictionGenerator（objects 382；MissileCarriageConnoisseur / Pylons / Missiles，后两者 346/382）",
+    "data/ndf/everything.ndfbin（原版；core/ndf_explore.Model / core/ndf.py 只读全量重算：126,019 对象 / 375 类；class 176 声明 Pylons, Missiles, MissileCarriageConnoisseur）",
+    "docs/UNIT_SCHEMA.md L301（TMissileCarriageSubDepictionGenerator 382 / 3 属性）、L278（TDepictionTemplate 5175）、L289（TMissileCarriageSubDepictionMissileInfo 1824）、L295–297（WeaponInfo 711 / Conn 489）、L342（TDepictionMissileSelector 55）",
+    "docs/modules/deep/TMissileCarriageModuleDescriptor.json + .md（母链：489 模块 / 382 generator / 346 非空 / 36 空、389 模板挂 generator、SubDepictionGenerator.Pylons==conn.PylonSet 389/389、HAWK #63625、PylonSet 子集、TOPO）",
+    "docs/modules/deep/TMissileCarriageWeaponInfo.json + .md（WeaponIndex/MissileType/Count/MountingType；Count=Salves×NbTir；EXP-02；MountingType=1 与火箭巢）",
+    "docs/modules/deep/TMissileCarriageSubDepictionMissileInfo.json + .md（逐枚 MissileInfo 三字段；497 组 1..Count；54 selector；#100742；列表顺序反例）",
+    "docs/modules/deep/TDepictionTemplate.json + .md §3.6（SubDepictionGenerators 389/5175）、§5 selector 对照（TDepictionPylonSelector #102871 22 模板）、§6/§7（#63625、22 pylon 模板）、§9 坑",
+    "docs/modules/deep/TDepictionDescriptor.json + .md（TDepictionMissileSelector 54 在用、HighLimit/HighLimitFar、#100742 none 共享 2,103）",
+    "docs/modules/01-weapons.md L212、L220–237（WeaponInfo 拼装提示）、docs/modules/03-visual.md L104–106（389 个 generator；SubDepictionGenerator 入边 1,824）、docs/modules/00-overview.md L70",
+    "docs/UNIT_AUTHORING_GUIDE.md L238–260、§3.4/§4.4（共享对象先克隆；WeaponManager→Turret→MountedWeapon→Ammunition 是另一条链）",
+    "docs/NDF_DATA_GRAMMAR.md §1.2–1.4（值类型/严格 schema/稀疏实例/ObjectReference 弱类型指针）、L256（489 MissileCarriage）",
+    "docs/modules/EXPERIMENT_LOG.md L37–53（EXP-02：只改 WeaponInfo.Count 6→5 模型少一枚、面板 x6 不变；6→2 预览崩溃两次；未测本类）",
+    "archive/research/rd_mod-src/development/logs/2026-12-08-model-refinement.md L31（可见弹体四件套协作、PylonSet 挂架外形、PhysicalProperty）、L65（TModuleSelector 包装）、L106（conn TOPO 注册）",
+    "archive/research/rd_mod-src/development/docs/DATA_MODEL.md L261（SubDepictionGenerators[] 程序化生成件）",
+    "archive/research/rd_mod-src/development/mod/model_sources/ztz99a_chi/source/units/XJU9_J20_CHI.unit.wsd L446–784（克隆 generator + Pylons + 4 条 MissileInfo + conn 的 WSD 实例；W2/M1–2、W3/M1–2）",
+    "archive/research/WGRD-Mod-Toolkit-src/Mod-SDK-Public/src/content/docs/parameters/visuals.md、missiles.md（已读全文；0 处 SubDepiction/MissileCarriage/PylonSet）",
+    "archive/research/WRG-Patcher-src/src/ndf/classification/RenderRules.h L223–237（SubDepictionGenerators/conn/Pylons 的 render 路由；无 Missiles route）、GraphEquivalence.h L432–444、L483–529（generator.conn 的 render 等价 Carriage）",
+    "archive/shelved/reverse_engineering/re_rtti.txt L6178–6182、L8585、L15508–15513（TAbstractSubDepictionGenerator 基类、TMultiPylonSet、evector<refptr<TAbstractSubDepictionGenerator>> traits）",
+    "archive/shelved/docs/archive/BIGMEK_PLAN_rounds1-24.md L246–258（旧链图；“打掉一枚少渲染一个”是旧假设，不作结论）",
+    "Steam『help for modding』讨论：https://steamcommunity.com/app/251060/discussions/0/558752450924292432/ （web_search 2026-12-21 取摘要：ApparenceModel→Depiction→DepictionTemplate→SubDepictionGenerators→TMissileCarriageSubDepictionGenerator→Missiles；MountingType=1 Rocket Pods / 2 Air to Ground；MissileIndex=order the missiles are fired；不要复用同一 reference。直连 web_fetch 超时）",
+    "TK3600 Wargame-Red-Dragon-modding-wiki cheat sheets（via TDepictionTemplate 深档；本轮未复抓）"
+  ],
+  "tests": [
+    {
+      "id": "SDG-T1",
+      "status": "not_run",
+      "what": "generator 存在性/外观边界：复制 A-10 #20557 整链；A 组把主模板 #56838 的 SubDepictionGenerators 清空（或删字段），module/conn/WeaponInfos/Missiles 原样；B 组删除 generator 但保留 module。进兵工廠预览并进对局：看 6 枚 Maverick 与挂架是否消失/只剩贴图，机炮与 Maverick 是否仍能开火、Salves 是否照常扣。",
+      "result": "未执行（not_run）。若 A/B 只少弹体模型、开火/备弹不变 → generator 是纯外观生成器；若开火也失效 → 存在隐藏联动（对照 MC-T1）。"
+    },
+    {
+      "id": "SDG-T2",
+      "status": "not_run",
+      "what": "Missiles 条数 vs Count：复制 A-10；只从 gen #77138.Missiles 删除最后一条 #91312（W2/M6），WeaponInfo.Count 仍 6、其余 5 条与模板不动。进兵工廠预览并进对局，看是否只剩 5 枚/是否崩溃/面板是否仍 x6；再做反向：Count 6→5、Missiles 仍 6。",
+      "result": "未执行（not_run）。预期原版 1..Count 是硬约束；若缺条导致崩溃/不消失，则与 EXP-02（6→2 崩）同源；若正常 5 枚显示，则 Missiles 可独立于 Count。"
+    },
+    {
+      "id": "SDG-T3",
+      "status": "not_run",
+      "what": "到底读 generator.Pylons 还是 conn.PylonSet：复制 A-10 整链（Pylons=conn.PylonSet=#59051）。A 组只把 gen.Pylons 改为 #60237（第 7 个未用于 generator 的 TMultiPylonSet，Default #81992=1 个 Pylone_ATGM），conn.PylonSet 仍 #59051；B 组只把 conn.PylonSet 改成 #60237，gen.Pylons 仍 #59051。兵工廠看挂架网格从 7 个 Pylone_1..7 变成 1 个 Pylone_ATGM 还是不变。",
+      "result": "未执行（not_run）。A 变→引擎读 generator.Pylons；B 变→读 conn.PylonSet；都变→两处都参与（原版强制相等的原因）；都不变→别处（例如 WeaponInfo.MountingType）决定。"
+    },
+    {
+      "id": "SDG-T4",
+      "status": "not_run",
+      "what": "MountingType 与 PylonSet 子集：复制 AH-64 #20315（Pylons #74573：Default #81223、Pod #89863=Pod_Apache、Bomb #81223；W2 #74775 MountingType=1 Count38）。只把 #74775.MountingType 1→删/2，其余与 gen.Pylons 不变。兵工廠看火箭巢外形（Pod_Apache）是否切到 Default/Bomb 的 Pylone_*。",
+      "result": "未执行（not_run）。若切换，说明 MountingType 选 Default/Pod/Bomb 子集；若不变，说明子集另有来源（对照 MC-T3/MC-T6）。"
+    },
+    {
+      "id": "SDG-T5",
+      "status": "not_run",
+      "what": "列表顺序是否参与：复制 A-10 整链，只把 gen.Missiles 的 6 条顺序反转（WeaponIndex/MissileIndex 字段一个不改），观察兵工廠显示与对局发射时“第一枚/最后消失”的是哪一枚。",
+      "result": "未执行（not_run）。行为不变→引擎读 WeaponIndex/MissileIndex 字段；错位→列表位置参与（原版 #75334/#75347 已是 W3 在 W2 前，说明不应依赖位置，但未实机）。与 SDMI-T2 互为副本视角。"
+    },
+    {
+      "id": "SDG-T6",
+      "status": "not_run",
+      "what": "给空 generator 补 Missiles：复制 AH-64 Escort NL #20317（gen #74797、conn #55755 只有 W2/MType2/MountingType1/Count76、主模板 #55752，无 Missiles 字段）。克隆链后在 gen.Missiles 里仅加 W2/M1：从任一现成导弹模板克隆 TDepictionTemplate+high desc+mesh，克隆 selector 改 PP=`tourelle2_missile_1`，WeaponInfo 不动（Count 仍 76、MountingType 仍 1）。兵工廠/对局看是否多出一个导弹/火箭巢槽模型、是否与 PodPylonSet #89863 重叠、是否报错。",
+      "result": "未执行（not_run）。36/36 空 generator 全是 M1；若加 M1 条目无效果或报错 → 原版设计靠 Pylons+Pod；若出现模型 → 只是缺数据。"
+    },
+    {
+      "id": "SDG-T7",
+      "status": "not_run",
+      "what": "给无 generator 单位补 generator：复制 BMP1P #18753（module #35227→conn #47947，WI #60236={W1,MType2,Count4}，Pylons #60237，主模板 #47945 无 SubDepictionGenerators）。按 A-10 的模板克隆 generator + 4 条 MissileInfo + 模板/selector（PP=tourelle1_missile_1..4）并挂到主模板，Pylons 用原 #60237、conn 不变。兵工廠/对局看 4 枚可见弹体是否出现、是否报错。",
+      "result": "未执行（not_run）。若出现→100 个无 generator 单位可扩展；若不显示/报错→generator 缺失是设计（固定发射架等）。"
+    },
+    {
+      "id": "SDG-T8",
+      "status": "not_run",
+      "what": "共享 HAWK generator：复制 Unit_M727_I_Hawk #19465（gen #63625）；不克隆直接改 gen.Missiles（删 #84006）看 8 家 HAWK 是否一起少一枚；再克隆 generator + 3 条 Missiles + 3 张模板（要改 PP 则 clone selector）只指自己，看其余 7 家是否不变；顺带确认 7 家 gen.conn=#51436 是否无运行期后果。",
+      "result": "未执行（not_run）。预期不克隆→8 家一起变；克隆后→只自己变。也用于判定 gen.conn 在运行期是否被使用（若被用，7 家读 #51436 的 WeaponInfos 内容等价、应无差异）。"
+    }
+  ],
+  "open_questions": [
+    "运行期职责归属与时机：谁在什么时候读 TMissileCarriageSubDepictionGenerator（MissileCarriageController？某个单例 Handler？TAbstractSubDepictionGenerator 基类机制？），生成/重建是进兵工廠、部署还是每次显隐变化？本轮未启动游戏，无法实测。",
+    "Pylons 的权威字段：generator.Pylons 与 conn.PylonSet 原版 382/382 同一对象，无法判定引擎实际读哪一个（或两处都读）。TMultiPylonSet 的 Default/Pod/Bomb 如何选（MountingType？MissileType？）也未实机；Steam 帖说 MountingType 决定 pylons（null=anywhere，1=Rocket Pods，2=Air to Ground），但与数据观察（1↔火箭巢、2↔炸弹）只有相关性。",
+    "为什么 36 个 generator 的 Missiles 字段是“缺省”而不是显式空列表？二者在引擎里是否等价？给它们补 Missiles 条目（全是 M1 组）会显示额外弹体、被忽略还是报错？",
+    "100 个有 MissileCarriage 模块却无 generator 的单位（含全部 W4–7 的 19 条 WeaponInfo；如 BMP1P #18753、Berliet Exocet #18847）为何没有 generator？它们是否另有显示入口、还是本来就没有逐枚外观？",
+    "共享 #63625 的 7 家 HAWK 的 gen.conn 指别家 conn（#51436）：运行期到底用不用 gen.conn？若用，读到的 WeaponInfos/PylonSet 内容等价，是否有其他隐藏差异？这是资源复用偷懒还是历史 bug？",
+    "Missiles 列表顺序是否参与发射/消失顺序？Steam 帖说 MissileIndex 对应导弹发射顺序；原版 2 个 generator 的列表不是 (W,M) 升序（#75334/#75347）。WeaponIndex 的 1.. 是否就等于发射次序？",
+    "30 个非空 generator 的 conn 同时有 MountingType=1 组却没有 MissileInfo，36 个空 generator 全是 M1：火箭巢是否 100% 由 Pylons→PodPylonSet 负责（还是另有隐藏显示）？给 M1 组补 Missiles 会怎样（SDG-T6）？",
+    "W4–7 与任意 (W,M) 的可扩展性：原版 generator 只覆盖 W1–3；新增 `tourelle4_missile_1` 之类的 PP 是否被引擎接受？引擎是否硬编码 3 个武器组 / turret 上限？",
+    "Missiles/MissileInfo 的完整性约束：1..Count 连续是否是硬约束？缺号/重号/多条同 (W,M)、或 Missiles 条数与 Count 不一致会报错、崩溃还是不显示？（EXP-02 的 Count 6→2 崩是相关但不同的变量）",
+    "TDepictionTemplate.SubDepictionGenerators 是否只支持 1 项？原版 389/389 只有 1 项（索引 0）；多个 generator 会叠加生成还是只读 [0]？",
+    "Pylons 三套子集的显示与 `TDepictionPylonSet.IsPod` 的运行期作用；#60237 的 Default（1 个 IsPod=True 的 Pylone_ATGM）被 43 个无 generator conn 用，是否由引擎自选；为什么它不能用于 generator？",
+    "TOPO 注册的真实后果：原版 generator/MissileInfo/模板都不在 TOPO，conn/PylonSet 都在 TOPO；克隆后是否必须补 TOPO（rd_mod 的 conn 57425 线索只到“疑似影响生命周期”），未实机。",
+    "`TDepictionMissileSelector.PhysicalProperty` 的写入者/时机与骨架同名状态要求（与 MissileInfo 深档同源未决）：只改 Missiles 的 WeaponIndex/MissileIndex 不同步 PP 会怎样？",
+    "Pylons / Missiles 的变更是否需要重新导出/打包或重编资源索引（TResourceMultiMaterialMesh.FileName 是共享资源名）；未验证。"
+  ],
+  "dossier_author": "deep-subgenerator",
+  "updated": "2026-12-21"
+}

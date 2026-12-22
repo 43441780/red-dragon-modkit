@@ -1,0 +1,142 @@
+{
+  "class": "TCompositeHappening",
+  "title_zh": "复合 Happening（开火动作的“效果 + 声音”容器）",
+  "status": "needs_user",
+  "confidence": "确定",
+  "confidence_note": "实例数、唯一属性、子项数量/类分布、全库入边、Actions 键族、T-34 具体链、全局 impact 复合都由 data/ndf/everything.ndfbin 全库复算，精确到 id；结构结论为确定。运行期是否并发/按 List 顺序、能否 >2 子项、空表、单 Sound 是否合法未实测（tests 全部 not_run），见 open_questions。",
+  "summary": "742 个实例、唯一字段 SubHappenings 的复合 happening 容器：把一条动作键的单个值扩成 1–2 个子 happening（原版 673/742 是“视觉/连发/炸弹/命中 + 声音”）。它是 TDepictionTemplate.Actions 与全局 impact map 的“多路分发”节点，自身没有任何时长/延迟/概率字段；数据拓扑确定，运行时是否并发/按序仍是未知。",
+  "what_it_does": "TCompositeHappening 是外观/动作图里的“复合 happening”节点：NDF 层只有 1 个声明属性 SubHappenings（ObjectReference 的 List），742 个实例里 688 个装 2 个子项、54 个装 1 个、没有 0 个或 ≥3 个。它自己没有持续时间、延迟、概率、条件或权重字段，作用只是把一条派发键（TDepictionTemplate.Actions 的键值对，值只能是一个对象引用）扩成多个子 happening；因此 T-34 的 [weapon_effet_tag1,tir,1] 才能同时带“炮口效果”（TSequencingActionHappening → TActionDescriptorLaunchEffetOnSousMobile → TActionCall）和“炮声”（TSoundHappening）。5 类直接子对象：TSoundHappening 673 次、TSequencingActionHappening 416、TFiringHappening 298、TBombHappening 41、TImpactHappening 2；7 种有序形态里最常见的是 Seq+Sound（393）与 Firing+Sound（239），54 个单子项全是 TFiringHappening。\n它不是按时间排序的“Sequence”：名叫 TSequencingActionHappening 的类反而只是单个 ActionDescriptor 的壳。除 TDepictionTemplate.Actions（5,959 条、2,192 个模板）外，唯一其它入口是全局 TMimeticWorldDescriptor #113619.Happenings 的 impact→#113622；#113622=[#113623,#113629]，而 map 的 impactWithoutSound 正好指向 #113623，且 #113623 可达 55 个对象、0 个 TSoundHappening（只有 21 个 TActionCall、21 个 TSequencingActionHappening、4 个 TSelectHappening），#113629 可达 134 个对象、21 个 TSoundHappening、56 个 TSoundDescriptor——数据直接展示“有声 impact = 无声画面层 + 声音层”的复合用途。EXE RTTI 也有 TAbstractHappening 基类、TCompositeHappening、TCompositeHappeningInstance 和它的对象池，说明引擎侧会为一次触发建运行时实例；但实例内部是同步触发全部子项还是按 List 顺序逐个触发，公开资料与 RTTI 都无法判定（未实测）。",
+  "how_to_use": "1）先定位“键”而不是先找 composite：车辆/飞机走 单位.Modules → ApparenceModel（或 TModuleSelector）→ TApparenceModelModuleDescriptor.Depiction → TTimelyReceiverFactoryCarrier.DepictionTemplate → TDepictionTemplate.Actions；键 = [挂载 TMountedWeaponDescriptor.EffectTag, tir|tir_c, 槽号 1..NbFX]（tir_c 对应 TirContinu=True；3,657/3,660 相符，3 个例外见 TMountedWeaponDescriptor 档案）。步兵走 TGroupeCombatModuleDescriptor.GfxWeaponModels → TWeaponModelHolder.GfxWeaponModel → 同样的 carrier→template；键是 2 段 ['weapon',N]。5,959 个 composite 值只属于这 2 类键，原版没有 1 段键指向 composite。\n2）按模式选模板：3 段 tir → Seq+Sound（1,366 条）或 Bomb+Sound（542）或 Seq+Seq（1）；tir_c → Firing+Sound（1,499）、Firing-only（171）、Firing+Seq（25）；2 段 weapon,N → Seq+Sound（2,175）或 Seq+Seq（180）。原版 tir_c 没有 Seq/Bomb 开头，tir 没有 Firing 开头，别混用。\n3）从现成整树克隆：普通炮用 T-34 #59858/#59859（Seq+Sound），连发用 #59002（Firing+Sound）；步兵用任一 ['weapon',N] 复合。深克隆必须递归包含：两个子 happening、TSequencingActionHappening.ActionDescriptor → TActionDescriptorLaunchEffetOnSousMobile → EffetToLaunch(TActionCall) 与 LocalVariables/常量、TFiringHappening 的 ActionDescriptor 与属性、TSoundHappening 的 TSoundDescriptor（SoundDesc/SoundDescLR 或 List）→ TSoundStream/SoundSettings。只 clone 顶层 composite 会与原件共用子节点（T-34 的 #81412 被 16 个复合引用）。\n4）改视觉：定位 [0] 的 Seq/Firing/Bomb，改 TActionCall.Action（TRAN 特效名）或 SousMobile（挂点）、MaxDuration、NamedParams；改声音：克隆 [1] TSoundHappening 的 SoundDesc/SoundDescLR → TSoundDescriptor → TheSoundStream.FileName（T-34 #94350→#103182 是 .../Canon/SFX_Tir_Canon_85.wav，LR #94351→#103183 是 ..._LR.wav）；不要改共享 TSoundDescriptor/TSoundStream。改连发：TFiringHappening.WaitBetweenShot、WorldImpact、TargetPosition…、FlyingTime… 与该武器炮塔成对（见 TFiringHappening 档案）。\n5）接回：把克隆出来的 composite 填到目标模板 Actions 的目标键；若已有同键，替换值（模板内键必须唯一）；没有就新增 List 形式键。要让新武器命中它，还需使挂载的 EffectTag 与键首段相等，并让 TirContinu 与 tir/tir_c 对齐；步兵键的 N 来自 EffectTag 的数字后缀。\n6）加减子项：要静音/只要画面，克隆后从 SubHappenings 删除 [1]（原版 54 个单 Firing 都是 tir_c）；要再补声，把克隆 TSoundHappening 接在末尾 [1]。原版没有单 Sound；rd_mod loitering 工作流用 clone composite 只留 #81412 声音（WSD 源，未实测），可作单 Sound 试验参考。原版最大 2 项；加第 3 项、空 List、嵌套 composite 都只能当实验（CH-T3）。\n7）不要动全局 #113622：它由唯一 TMimeticWorldDescriptor #113619.Happenings['impact'] 挂着，控制全游戏 impact 画面+声音；#113623 还是同 map 'impactWithoutSound' 的值，会连带。\n8）改完自查：整条链的每个 ObjectReference 都能解析；composite 是否仍在被 Actions 引用（新 clone 若没接键就成第 743 个孤儿）；子项顺序保持“效果先、声音后”；TLod 的步兵模板不要套 3 段键，Missile/Pylon 模板没有 Actions，别硬加。",
+  "key_fields": [
+    {
+      "name": "SubHappenings",
+      "type": "List<ObjectReference → TAbstractHappening 子类>",
+      "meaning": "该复合事件的子 happening 列表（属性 id 1019）。引擎在复合 happening 被触发时消费。原版直接子类：TSoundHappening（声音）、TSequencingActionHappening（单个 ActionDescriptor 的壳）、TFiringHappening（连发开火）、TBombHappening（投弹）、TImpactHappening（命中矩阵）。它是对象引用列表，不是字符串或内联对象；没有延迟/条件/概率/次数/权重字段。",
+      "typical": "742/742 有值，0 空；长度 1:54、2:688。有序组合：Seq+Sound 393；Firing+Sound 239；仅 Firing 54；Bomb+Sound 41；Seq+Seq 9；Firing+Seq 5；Impact+Impact 1。全部 673 个 TSoundHappening 都在 [1]；54 个单子项全是 [TFiringHappening]。1,430 条子引用 → 582 个不同子对象（235 个被 >1 个复合用，最多 #60087 TSoundHappening 被 76 个复合用）。典型：T-34 #59858=[#81182 Seq, #81412 Sound]；#59002=[#81184 Firing, #81185 Sound]。",
+      "edit_tip": "从 T-34 #59858（tir 主炮）或 #59002（tir_c 机枪）整树克隆；不要只改/删 List 内部引用的对象。深克隆必须包含全部子节点（LocalVariables、常量、TSoundDescriptor/TheSoundStream、TActionCall）。要静音可删 [1] Sound（对应原版 54 个单 Firing 的形态）；要纯声音可删其它只留 Sound（模组有 1 例：rd_mod loitering 以克隆 composite 只留 #81412；原版无此形态、未实测）。顺序按原版保持“效果在前、声音在后”；>2 子项或空 List 无原版样本（rd_mod KJ-2000 工具代码生成过 4 个 Seq 的 composite，属 mod 源，未在游戏实测）。"
+    }
+  ],
+  "relations": {
+    "references": [
+      "TSoundHappening：673 条 / 186 个不同对象（225 个 TSoundHappening 中 186 个被复合直接引用；673/673 位于 SubHappenings[1]）",
+      "TSequencingActionHappening：416 条 / 199 个不同对象；其 ActionDescriptor 指向 TActionDescriptorLaunchEffetOnSousMobile 192 个、TActionCall 7 个",
+      "TFiringHappening：298 条 / 161 个不同对象（全库 161 个全部被复合直接引用）；ActionDescriptor 全为 TActionDescriptorLaunchEffetOnSousMobile（161）",
+      "TBombHappening：41 条 / 34 个不同对象（全库 34 个均被用）；ActionDescriptor 全为 TActionCall（34）",
+      "TImpactHappening：2 条 / 2 个不同对象（#113623、#113629），只由 #113622 的 SubHappenings 引用",
+      "去重子节点 582 个；235 个被 >1 个复合引用。T-34 子项：TSoundHappening #81412 被 16 个复合引用，Seq #81182 13，Firing #81184 3，Sound #81185 3",
+      "间接可达（从全部 742 个复合出发 BFS，2,706 对象 / 18 类）：TSoundDescriptor 354、TActionDescriptorLaunchEffetOnSousMobile 353、TSequencingActionHappening 220（含 impact 链）、TActionCall 214、TSoundHappening 206、TSoundStream 190、TPinnableValue 71、TSoundDescriptorList 62、TConstantFloat 58、TSoundSettings 19、TSelectHappening 14（只在 TImpactHappening 的矩阵深处）、TConstantInteger 3、TConstantBool 2、TIntrinsicCall_NParam 1",
+      "RTTI：TAbstractHappening 基类（L6145）→ TCompositeHappening（L15534）→ TCompositeHappeningInstance（L15535）→ 对象池（L15536）；相邻的属性类型特征为 TVectorWithInSituStorage<refptr<VTAbstractHappening>,4>（L15527/L15591；4 是内联存储参数，不等于已证实的长度上限）"
+    ],
+    "referenced_by": [
+      "TDepictionTemplate.Actions：5,959 条 → 2,192 个不同模板（占 5,175 个模板的 42.4%；占全部 Actions 25,775 条的 23.1%）",
+      "3 段键 [weapon_effet_tag*, tir|tir_c, 槽]：3,604 条 / 96 种键 / 1,391 个模板。tir_c 1,695 条 / 1,167 模板 / 298 个 composite（全部 Firing 开头）；tir 1,909 条 / 805 模板 / 321 个 composite（Seq+Sound 1,366、Bomb+Sound 542、Seq+Seq 1）",
+      "2 段键 [weapon,1..5]：2,355 条 / 5 种键 / 801 个模板 / 107 个 composite（Seq+Sound 2,175、Seq+Seq 180）；全部在 TLodSelector 模板（步兵 GfxWeaponModel 一侧）",
+      "按 Selector：TWreckageAndLodSelector 3,597 条；TLodSelector 2,355 条；TDebugDepictionSelector 7 条。TDepictionMissileSelector 2,103 个模板、TDepictionPylonSelector 22 个模板的 Actions 都为 0，因此 composite=0（社区说导弹没有 TCompositeHappening，数据更严格：这些模板没有任何 Actions）",
+      "TMimeticWorldDescriptor.Happenings：1 条 → #113622（唯一 TMimeticWorldDescriptor 实例 #113619）。同 map：'impactWithoutSound'→#113623（= #113622 的 [0]），'Bushmaster'→#113620、'Mitrailleuse'→#113621（两个 TContinuousSoundImpactHappening，不是 composite 子项）",
+      "被引用的 composite 共 727 个（726 个出现在 Actions + #113622 只在 mimetic map）；742-727=15 个 0 入边孤儿（#113315…#113368，全部 Seq+Sound 结构）",
+      "共享：入度 1 的 243 个，>1 的 484 个；最高 #94301 270、#94303 270、#59002 220、#94281 200、#94283 187、#75368 120。T-34 #59858 73、#59859 70、#59002 220",
+      "481 个（模板, composite）对在同一模板里被 ≥2 个 Actions 键复用同一对象（如 #62663 同时被 [weapon_effet_tag1,tir_c,1] 与 [weapon_effet_tag2,tir_c,1] 指向）",
+      "全库递归扫描的 owner 只有两类：TDepictionTemplate.Actions 5,959 与 TMimeticWorldDescriptor.Happenings 1；没有其它类/属性引用它，也没有嵌套 composite"
+    ],
+    "in_t34": "Unit_T34_85M #19914（TUniteAuSolDescriptor）→ Modules['ApparenceModel'] → TApparenceModelModuleDescriptor #28611 → Depiction #41578（TTimelyReceiverFactoryCarrier）→ DepictionTemplate #53658。\n[weapon_effet_tag1,tir,1] → TCompositeHappening #59858 = [0] TSequencingActionHappening #81182 → TActionDescriptorLaunchEffetOnSousMobile #94119（SousMobile 'Fx_tourelle1_tir_01'，MaxDuration 3.0，LocalVariables 9）→ TActionCall #102835（Action FX_Dest01_Batiment_Base_33_100_Call，NamedParams 13）；[1] TSoundHappening #81412 → SoundDesc #94350 → TSoundStream #103182 …/Canon/SFX_Tir_Canon_85.wav，SoundDescLR #94351 → #103183 …/Canon/SFX_Tir_Canon_85_LR.wav。\n[weapon_effet_tag2,tir,1] → TCompositeHappening #59859 = [0] TSequencingActionHappening #81760 → #94674（同 SousMobile，9 个 LocalVariables）→ TActionCall #103352（Action FX_Prod_Batiment_Base_Gyro_Call，NamedParams 13）；[1] 同一个共享 TSoundHappening #81412。\n[weapon_effet_tag3,tir_c,1] → TCompositeHappening #59002 = [0] TFiringHappening #81184（ActionDescriptor #94121 → TActionCall #102842，Action FX_Dest01_Batiment_Base_66_100_Call；WorldImpact ['Mitrailleuse']；WaitBetweenShot 0.2；TargetPositionPhysicalPropertyName 'TargetPositionTurret2'；FlyingTimeAndHitPhysicalPropertyName 'FlyingTimeAndHit2'）；[1] TSoundHappening #81185 → SoundDesc #94122 → #102843 …/Bullet/SFX_Tir_127_Auto_550.wav，SoundDescLR #94123 → #102845 …/Bullet/SFX_Tir_127_Auto_550_LR.wav。\n入边：TDepictionTemplate.Actions 中 #59858 73 条、#59859 70 条、#59002 220 条。子项被多家共用：#81182 被 13 个复合、#81412 被 16 个、#81184 被 3 个、#81185 被 3 个。T-34 的 Actions 还有 8 个非 composite 键（残骸/Stress/fx_deplacement 等），不属本类。"
+  },
+  "pitfalls": [
+    "只克隆 TCompositeHappening 会共享所有子节点：1,430 条子引用只有 582 个不同对象，235 个被多个复合共用（TSoundHappening #60087 被 76 个复合引用）。改子项（特别是 TSoundHappening → TSoundDescriptor → TSoundStream）前必须递归深克隆；T-34 的 #81412 被 16 个复合、#81182 被 13 个复合共用。",
+    "742 不是“742 个都在用”：727 个被引用，15 个 0 入边（#113315、113321、113327、113331、113335、113339、113340、113344、113345、113348、113352、113356、113360、113364、113368；全部 Seq+Sound）。新建 composite 若没接到 Actions 上也会成孤儿。",
+    "不要把 [1] 当成声：673/673 个声音确实全在 [1]，但还有 5 个 Firing+Seq、9 个 Seq+Seq。它们的 [1] 是 TSequencingActionHappening，包 TActionCall 类的额外视觉（多数 Action=FX_Vehicule_Dest02_Fire，1 个 FX_Binder_Deplacement_Chenilles）。例：#60065、#72041、#96374。按类型判断，别按位置判断。",
+    "原版没有“只挂一个 TSoundHappening”的 composite：54 个单子项清一色是 TFiringHappening。rd_mod loitering 用 clone 后 SubHappenings=[#81412] 的单 Sound composite 是 WSD 源里的模组做法，本轮未实测；测试 CH-T1 的 A 组才会验证。",
+    "不要改全局 #113622 或它的子层：TMimeticWorldDescriptor #113619.Happenings['impact']→#113622=[#113623,#113629]；#113623 同时是 map 'impactWithoutSound' 的值。改它会改全游戏的所有 impact（含命中画面/声音）。",
+    "TCompositeHappening 自身没有任何参数：没有 delay、duration、概率、条件、启用开关。它只是容器；时间/强度在 TActionCall.NamedParams、descriptor.MaxDuration、TSoundSettings 等更深节点。想把声音变短/变大要去改 sound 子树，改 composite 没用。",
+    "TSequencingActionHappening 不是“多个 happening 的序列”：它只包一个 ActionDescriptor（365/365），名字与这里的“复合”易混。多 happening 的容器只有 TCompositeHappening。",
+    "键型与子类型强相关，照抄可避免打破：tir_c 的 1,695 条全部是 Firing 开头（Firing+Sound 1,499、Firing-only 171、Firing+Seq 25）；3 段 tir 的 1,909 条里只有 Seq+Sound 1,366、Bomb+Sound 542、Seq+Seq 1；2 段 weapon,N 的 2,355 条全是 Seq 开头（Seq+Sound 2,175、Seq+Seq 180）。原版没有 tir_c→Seq-only 或 tir→Firing 的样本。",
+    "两套键不能混：3 段键只出现在 1,391 个模板（1,384 TWreckage + 7 Debug），2 段 ['weapon',N] 只出现在 801 个 TLod 模板；没有模板同时用两类（0 例），也没有 composite 被两类键共用。步兵要仿步兵，车辆要仿车辆。",
+    "Missile/Pylon 模板没有 Actions：2,103 个 TDepictionMissileSelector 模板与 22 个 TDepictionPylonSelector 模板 Actions=0。不要往导弹模板硬加 composite / Actions（社区 TK3600 的备忘也这么说；数据只能证明原版没有，能不能加载未测）。",
+    "顺序是未验证的约定：673/673 个 Sound 在 [1]，原版作者显然一致地把声音放最后；但引擎是按顺序顺序触发、并发触发，还是只看前两项，没人实测。别以“先放声音”做实验以外的事；CH-T2 就是测它。",
+    "RTTI 的 TVectorWithInSituStorage<…,4> 不是已证明的“最多 4 个”：它只是引擎向量类型的内联存储参数；原版数据最大 2，rd_mod 工具在 WSD 源里生成过 4 个 Seq 的 composite（KJ-2000），是否加载/执行未验证。>2、空 List、嵌套 composite、直接子项 TSelectHappening 均无原版样本。",
+    "这些对象都没有 ClassNameForDebug/_ShortDatabaseName（742 个只设 SubHappenings），只能按 id 或路径找；不要按名字查找/期望编辑器自动出现兼容的键。",
+    "同一个 composite 可以同时服务多个键：481 个（模板, composite）对在同模板有 ≥2 个键指向同一对象（如 #62663 被 tag1/tag2 两个 tir_c 键共用）。想只改一个武器槽的效果必须克隆 composite 并改单个键，别原地改。"
+  ],
+  "evidence": [
+    "数据重算（2026-12-21，data/ndf/everything.ndfbin，1,578,004 B，SHA-256 6b829a65c485346a03117f9074b1772198acc3fc28195abe923513b8799dc2c8，126,019 对象/375 类）：TCompositeHappening=742 个；NDF 声明属性仅 1 个 SubHappenings（属性 id 1019），742/742 填满，无其它 prop；List 长度 1:54、2:688；0 空表、0 自引用、0 List 内重复子项。所有 742 个都无 ClassNameForDebug。",
+    "直接子类（引用条数/不同对象）：TSoundHappening 673/186；TSequencingActionHappening 416/199；TFiringHappening 298/161；TBombHappening 41/34；TImpactHappening 2/2；合计 1,430/582。235 个不同子对象被 >1 个复合引用，最多 #60087（TSoundHappening）76 个、#59045（Sound）38 个、#103131（Seq）32 个。",
+    "7 种有序组合（实例数）：Seq+Sound 393；Firing+Sound 239；Firing-only 54；Bomb+Sound 41；Seq+Seq 9；Firing+Seq 5；Impact+Impact 1。673 个 Sound 全部在 index 1（0 个在 index 0）；54 个单子项全部是 TFiringHappening。",
+    "入边（全库 ObjectReference 递归扫描）：只来自 TDepictionTemplate.Actions 5,959 条与 TMimeticWorldDescriptor.Happenings 1 条，共 5,960 条 → 2,193 个不同 owner（2,192 个模板 + #113619）。5,175 个模板中 2,192 个（42.4%）含 composite Actions；25,775 条 Actions 中 5,959 条（23.1%）指向 composite。",
+    "Actions 键族：3 段 [weapon_effet_tag*,tir|tir_c,槽] 3,604 条 / 96 种键 / 1,391 模板（tir_c 1,695 / 1,167 / 298；tir 1,909 / 805 / 321）＋ 2 段 [weapon,1..5] 2,355 条 / 5 键 / 801 模板 / 107 composite；1 段键 0 条。按 Selector：TWreckage 3,597、TLod 2,355、Debug 7；Missile 2,103 与 Pylon 22 的 Actions 数为 0。",
+    "被引用的 composite 727 个；15 个 0 入边（#113315…#113368，全部 Seq+Sound）。入度直方图：1 个引用 243 个；2 个 177；3 个 41；4 个 38；5 个 22；…；最大 270（#94301、#94303）。前五：#94301 270、#94303 270、#59002 220、#94281 200、#94283 187。T-34 三个：#59858 73、#59859 70、#59002 220。481 个（模板,composite）对有 ≥2 个键复用。",
+    "T-34 全链（逐字段 dump 校验）：#19914→#28611→#41578→#53658；#59858=[#81182→#94119(9 vars, Fx_tourelle1_tir_01, MaxDuration 3.0)→#102835(Action FX_Dest01_Batiment_Base_33_100_Call, 13 params), #81412(#94350→#103182 SFX_Tir_Canon_85.wav; #94351→#103183 …_LR.wav)]；#59859=[#81760→#94674→#103352(Action FX_Prod_Batiment_Base_Gyro_Call, 13 params), #81412]；#59002=[#81184(Firing; WorldImpact ['Mitrailleuse'], WaitBetweenShot 0.2, TargetPositionTurret2, FlyingTimeAndHit2; #94121→#102842 Action FX_Dest01_Batiment_Base_66_100_Call), #81185(#94122→#102843 SFX_Tir_127_Auto_550.wav; #94123→#102845 …_LR.wav)]。",
+    "子类内部：199 个直接 Seq 子项里 ActionDescriptor → TActionDescriptorLaunchEffetOnSousMobile 192、TActionCall 7；161 个 Firing 全部 LaunchEffetOnSousMobile；34 个 Bomb 全部 TActionCall；186 个直接被引用的 Sound 当然走 SoundDesc/LR/List。全量 BFS 可达 2,706 对象/18 类，其中额外含 14 个 TSelectHappening（只在 TImpactHappening 矩阵深处）、354 TSoundDescriptor、353 LaunchEffetOnSousMobile、214 TActionCall、190 TSoundStream、71 TPinnableValue、58 TConstantFloat 等。",
+    "MimeticWorld：唯一 TMimeticWorldDescriptor #113619 的 Happenings 是 4 键 map：Bushmaster→TContinuousSoundImpactHappening #113620；Mitrailleuse→#113621；impact→TCompositeHappening #113622；impactWithoutSound→TImpactHappening #113623。#113622=[#113623,#113629]；#113623 可达 55 对象（21 TActionCall、21 TSequencingActionHappening、4 TSelectHappening、5 TPinnableValue、2 TConstantInteger、1 TIntrinsicCall_NParam；0 TSoundHappening），#113629 可达 134 对象（56 TSoundDescriptor、21 TSoundHappening、20 TSoundStream、19 TSoundDescriptorList、10 TSelectHappening、7 TSoundSettings）。",
+    "RTTI：archive/shelved/reverse_engineering/re_rtti.txt L15534–15537 有 TCompositeHappening、TCompositeHappeningInstance 与它的 TPoolAllocation；L15527/L15591 的属性 traits 为 TVectorWithInSituStorage<refptr<VTAbstractHappening>,4>；L6145 是 TAbstractHappening 基类，L6146 TSequencingActionHappening。RTTI 另有 TNoHappening/TSelectHappening，但 NDF 数据里 TSelectHappening 不在任何 SubHappenings 中。",
+    "社区/工作流：rd_mod 的 aps.py L69–100 读取原 composite 的 SubHappenings，断言长度 2 且 [0] 是 TSequencingActionHappening，重建为 [TFiringHappening(私有), TSoundHappening #59045]；verify_data.py L176–183 断言 parts[1]==59045、parts[0] 为 TFiringHappening。loitering/build_data.py L96 克隆 #67192 后把 SubHappenings 改为 [ref(81412)]（单 Sound）。configure_kj2000_source.py L39–56 在 WSD 源里把 'reactor' 的 1 个 Seq 复制成 4 个 Seq 并包进 TCompositeHappening；refine_j20_data.py L126–136 手写含 2 个 Seq 的 TCompositeHappening。后三处是 mod 源，不是已加载的原版 NDF，未在本轮游戏验证。",
+    "社区文档：WGRD Mod Toolkit 的 weapon-editor.md 把左面板称为 Happening Composite，明说是“sounds and visual effects triggered when the weapon fires”，并有 + Add happening → Firing sound / Firing effect 与 Group；TK3600 cheat sheet 说所有导弹外观 Actions 没有 TCompositeHappening、MLRS 外观需匹配其 composite action；WARNO Steam 帖子的搜索摘要给出 `private Weapon_BMP_1PG_SOV_weapon5 is TCompositeHappening (SubHappenings = [FXWeapon_MMG_PKT_7_62mm, SFXWeapon_MMG_PKT_7_62mm])` 的加法。最后两处网页 web_fetch 超时（网络不可达），只引 web_search 摘要，已如实标记。",
+    "旧浅层参考 docs/modules/03-visual.md L172–184 的 742/688/54/1,430 与子类计数全部复算正确；但“只挂一个 Sound 也能跑”不是原版数据（54 个单子项全是 Firing），“对调子项顺序”是提案不是结论。原 docs 里的 5,959 Actions/1 个 mimetic 引用与 5 类子类统计均复算通过。"
+  ],
+  "sources": [
+    "docs/modules/DEEP_PLAN.md §2（深度档案字段标准）、§3（子 Agent 范围与只读要求）",
+    "data/reports/schema_reference.json — TCompositeHappening 条目：objects=742；props=[SubHappenings, List, used=742, total=742, fill=1.0, samples List[2]/List[1]]",
+    "data/ndf/everything.ndfbin（SHA-256 6b829a65c485346a03117f9074b1772198acc3fc28195abe923513b8799dc2c8，126,019 对象 / 375 类）— 2026-12-21 用 core/ndf.py、core/ndf_explore.py 与 %TEMP% 只读脚本全库重算（类计数、字段、List 长度、有序子类组合、ObjectReference 递归入边、Actions 键族、T-34 与 mimetic world 子树）",
+    "docs/modules/03-visual.md L22–46（T-34 链）、L172–184（旧浅层 TCompositeHappening 节）；本档案更正其“只挂一个 Sound”的猜测",
+    "docs/modules/deep/TDepictionTemplate.md §3.3 Actions（L104–120：25,775 对 / 键族 / 值类）、T-34 #53658 清单（L150 起）、L289 改法；同名 .json",
+    "docs/UNIT_AUTHORING_GUIDE.md §3.7（L355–392：Actions 键、EffectTag、T-34 开火语句）",
+    "docs/NDF_DATA_GRAMMAR.md §3.2（L177–194：TSoundHappening / TCompositeHappening / Actions / EffectTag）",
+    "docs/SCRIPTING.md §2（L178–264：NDF 声明式语句图 TSequencingActionHappening→TActionDescriptor…→TActionCall）；docs/SCRIPT_DSL.md（已 grep：无 TCompositeHappening/SubHappenings）",
+    "docs/UNIT_SCHEMA.md L294（TCompositeHappening 742 / 1 属性 / SubHappenings）、L305、L316、L321 等相邻行",
+    "archive/shelved/reverse_engineering/re_rtti.txt L15527、L15534–15537、L15591（TCompositeHappening / Instance / TVectorWithInSituStorage<…AbstractHappening,4>）；L6145–6146（TAbstractHappening 基类 / TSequencingActionHappening）",
+    "archive/research/WGRD-Mod-Toolkit-src/Mod-SDK-Public/src/content/docs/tutorials/weapons/weapon-editor.md L8、L30、L59（Happening Composite = 开火时触发的 sounds + visual effects；+ Add happening → Firing sound / Firing effect；Group / card order）",
+    "archive/research/WGRD-Mod-Toolkit-src/Mod-SDK-Public/src/content/docs/parameters/effects.md（parPower / parShotCount / parWaitBetweenShot 等开火特效参数；不直接描述 TCompositeHappening）",
+    "archive/research/rd_mod-src/development/tools/runtime/weapon_targets/aps.py L69–100（读 SubHappenings=2、[0] 为 Seq，重建 [TFiringHappening, TSoundHappening]）；verify_data.py L176–183（断言 parts[1]==59045、parts[0] 为 TFiringHappening）",
+    "archive/research/rd_mod-src/development/tools/runtime/loitering/build_data.py L96（clone composite 后 SubHappenings=[#81412]，单 Sound）",
+    "archive/research/rd_mod-src/development/tools/model_probe/configure_kj2000_source.py L39–56（生成 4 个 Seq 的 TCompositeHappening，mod 源）；refine_j20_data.py L126–136（手写 2 个 Seq 的 TCompositeHappening）",
+    "archive/research/rd_mod-src/development/mod/model_sources/ztz99a_chi/source/units/XJU9_ZTZ_99A_CHI.unit.wsd L371–426、L504 起、L546 起（WSD 里整树克隆的 TCompositeHappening 链样例）",
+    "https://github-wiki-see.page/m/TK3600/Wargame-Red-Dragon-modding-wiki/wiki/TK3600's-cheat-sheets — 社区 TK3600 备忘：all missile types dont have TCompositeHappening in appearancemodel>action section；MLRS 外观须匹配 CompositeAction（web_search 摘要；web_fetch 超时）",
+    "https://steamcommunity.com/app/1611600/discussions/1/3415432483395492555/ — WARNO Modding 讨论“has anyone managed to add BMP-1PG's coaxial mg?”的搜索摘要展示 TCompositeHappening(SubHappenings=[FXWeapon_MMG_PKT_7_62mm, SFXWeapon_MMG_PKT_7_62mm])；web_fetch 超时，未取全文",
+    "已查未果：web_search 多轮关键词（TCompositeHappening / SubHappenings / Happening Composite / WARNO 等）除上述外没有官方或 WARNO/WGRD 专项文档；web_fetch Steam / GitHub 镜像均超时。仓库内 grep archive/research/WGRD-Mod-Toolkit-src、rd_mod-src、docs 仅找到上述线索。"
+  ],
+  "tests": [
+    {
+      "id": "CH-T1",
+      "status": "not_run",
+      "what": "拆半（T-34 主炮）：克隆 Unit_T34_85M 的完整外观链和 #59858。A 组在克隆模板 [weapon_effet_tag1,tir,1] 的 composite 的 SubHappenings 只放克隆的 TSoundHappening #81412（去掉 #81182）；B 组只放克隆的 TSequencingActionHappening #81182 及其 #94119/#102835/9 个 LocalVariables 链（去掉 #81412）；C 组原样。三组各开一炮（同地图、同镜头）。",
+      "result": "未执行（不启动游戏）。预期 A 只有炮声无炮口 FX，B 只有炮口 FX 无炮声，C 两者都有。若 A/B 仍有另一半 → 引擎并不按 List 独立触发，容器语义需重判；若三组都无变化 → 改动没被 Actions 引用或深克隆链断了。用于确认 TCompositeHappening 仅并列派发子 happening。"
+    },
+    {
+      "id": "CH-T2",
+      "status": "not_run",
+      "what": "顺序反转（tir_c）：克隆 #59002 及其中子链，在克隆模板里把 [weapon_effet_tag3,tir_c,1] 改指该克隆体，令 SubHappenings=[克隆的 TSoundHappening #81185, 克隆的 TFiringHappening #81184]（原 [Firing, Sound] 对调）；另以原序克隆为对照。打 12.7mm 连发。",
+      "result": "未执行。双分支记录：(a) 两者仍正常 → 引擎对子项顺序不敏感（并发/独立触发，List 仅是收集）；(b) 只剩其一或不触发 → 位置/顺序有语义（原版 673/673 把 Sound 放 [1] 的强相关线索）。同时看是否首帧/同 tick 的先后有差异。"
+    },
+    {
+      "id": "CH-T3",
+      "status": "not_run",
+      "what": "第三子项与空表：克隆 #59858。A：SubHappenings 再加一个不同的 TSoundHappening（如克隆 #81185 的 12.7mm 声放 index 2），发主炮；B：SubHappenings=[] 空表，发主炮；C：原样对照。各自克隆模板/单位、不动原件。",
+      "result": "未执行。预期 A：若遍历整个 List，则主炮声和 12.7mm 声都响（证明 >2 可用）；若只认前 2 项，则只响前两个或出现校验/日志。B：预期无 FX 无声（空表=无操作），或加载报错/崩溃——两种都记录。用于确定长度上限/空表健壮性。"
+    },
+    {
+      "id": "CH-T4",
+      "status": "not_run",
+      "what": "换声不动 FX：克隆 #59858（整链），只把 [1] 的 TSoundHappening 换成克隆的 #81185（T-34 tag3 的 12.7mm 连发声）并接到克隆模板的 tag1 键；另组只把 [0] 的 TActionCall.Action 或 SousMobile 改掉而保留 #81412。开主炮对比。",
+      "result": "未执行。预期第一组只变声音、FX 不变；第二组只变 FX/挂点、声音不变。用于验证复合节点的两半互相独立，改哪一半要看哪棵子树。若整条失效 → 克隆/引用接线有误，而非容器行为。"
+    },
+    {
+      "id": "CH-T5",
+      "status": "not_run",
+      "what": "全局 impact 复合：克隆 TMimeticWorldDescriptor #113619（或仅建克隆 map）。A：把 Happenings['impact'] 的克隆值从 #113622 改成只包含克隆的 #113629（去掉无声画面层）；B：改成只包含克隆的 #113623（去掉声音层）。在任意单位/弹药命中地面/车辆时对比原始 impact。",
+      "result": "未执行。预期 A 丢命中画面/贴花但保留命中声，B 保留画面但无声。若成立则证明 #113622 的两个 TImpactHappening 分别是无声画面层与声音层，也验证 composite 的“效果+声音”用途。若结果相反或都无变化，记录并回查 TImpactHappening 的矩阵语义。"
+    }
+  ],
+  "open_questions": [
+    "运行期语义（最大未知）：TCompositeHappeningInstance 触发时是按 SubHappenings 顺序逐个执行、同 tick 并发/全部入队，还是引擎只选部分？公开文档、社区和 RTTI 都没有实现可读。原版 673/673 把 Sound 放 [1] 只是强相关线索。CH-T2。",
+    "长度上限/扩展性：原版只 1–2；RTTI 的 TVectorWithInSituStorage<…,4> 的 4 是内联容量（vector 可溢出增长）还是硬上限不明。rd_mod 的 KJ-2000 工具在 WSD 源里生成 4 个 TSequencingActionHappening、J20 工具手写 2 个 reactor Seq，说明社区认为能加，但本轮没找到其加载/实战验证。CH-T3。",
+    "空 SubHappenings 是否合法：742 个原版 0 个空表；无证据。CH-T3 B。",
+    "单 Sound / 单 Seq 的合法性与行为：原版 54 个单子项全是 TFiringHappening；rd_mod loitering 工作流会 clone 出 [81412] 单 Sound composite 用于 'weapon_effet_tag4'（WSD 源），本轮未实测；CH-T1 A 会测单 Sound。",
+    "嵌套 composite / 直接 TSelectHappening 子项：原版 SubHappenings 里没有 TCompositeHappening 或 TSelectHappening（后者只在 #113623/#113629 的 TImpactHappening 矩阵深处出现）。引擎属性是抽象 happening 的 refptr，可能接受，但没有样本、未测。",
+    "“声音永远在 [1]”是作者约定还是引擎强制？CH-T2 才测；是否要求“视觉/连发先于声音”的同帧/首帧顺序也未知。",
+    "Mod Toolkit 的 Group 节点是否与 TCompositeHappening 一一对应：weapon-editor.md 只描述了名为 Happening Composite 的面板与 Firing sound/Firing effect/Group 卡片，没有类名映射；该仓库只含文档，无法由源码确认。",
+    "15 个 0 入边孤儿（#113315–#113368，全部 Seq+Sound，SousMobile 多为 Fx_Tir_01/02/Bip01 L Hand，声 #59045/#59285/#113350）为何存在？内容结构完整，像未接线的批次；能否被新键复用、是否旧版本遗留，不明。本轮没有改它们。",
+    "MimeticWorld 的 impact 复合：本档案从可达对象类统计推断 #113623 是无声画面层、#113629 是声音层，尚未实测（CH-T5）；TImpactHappening 的 12×10 矩阵键语义属于 TImpactHappening 档案，不在此展开。",
+    "为什么 tir_c 100% 用 Firing 开头、3 段 tir 100% 用 Seq/Bomb：是引擎硬约束还是作者约定？键解析逻辑不在本类（TDepictionTemplate/TFiringHappening 档案）。T-34 tag3 的 TFiringHappening 用 FX_Dest01_Batiment_Base_66_100_Call（不是枪口小 FX）加 12.7mm 声，看上去是作者复用的通用 FX，并非数据错误。",
+    "RTTI 能看到 TCompositeHappeningInstance 但看不到 per-instance state；若它只保存子实例指针，触发顺序/并发由调用函数决定，无法从 RTTI 推断。"
+  ],
+  "dossier_author": "deep-compositehappening",
+  "updated": "2026-12-21"
+}

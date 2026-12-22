@@ -1,0 +1,433 @@
+{
+  "class": "THelperVisibility",
+  "title_zh": "辅助可见性",
+  "status": "needs_user",
+  "confidence": "推测",
+  "confidence_note": "数据拓扑与 EXE 类型/偏移是确定事实：全库 126,019 对象只读重算，class_id 54、唯一实例 #18559、3 个声明属性 3/3 填充、入度 5/出度 0、反向闭包 33 对象/18 类；EXE 字段注册与三个强类型属性 vtable 已反汇编核对。『它用于按当前相机/可见范围判断 helper 是否可见』是根据类名、5 个消费者的用途、refptr 类型与唯一已定位读取点（TWorldConstantes 0xA98E54→0x71D190→0x5A3860）做的功能推断；其余 4 个消费者的直接读点和全部视觉后果未实测，故 confidence=推测、status=needs_test。",
+  "summary": "THelperVisibility（辅助可见性）是全库唯一实例 #18559 的 3 字段『可见性上下文』数据对象：World→TWorld3D($)、Camera→TCamera(DefaultWorld)、RangeList→TVisibilityRangeContainer(UILayer_3D_Label)。它不画任何东西、没有坐标/距离阈值，也不在单位链；被 5 个辅助显示/路径系统直接共享（其中 #18551 再覆盖 13 个 TGfxDescriptorPath + 4 个 TGfxDescriptorPathZonePortee）。",
+  "what_it_does": "THelperVisibility 是辅助绘制共用的『在哪个世界、用哪台相机、按哪组可见范围』三件套引用容器。NDF 的三个字段类型都写作 TransTableReference，但 EXE 中实际实例化为强类型属性 TPropertyFastAndDumbReadWriteField<refptr<TWorld3D>>（World，+0x34）、<refptr<TCamera>>（Camera，+0x28）、<refptr<TVisibilityRangeContainer>>（RangeList，+0x38），不是普通整数 token。唯一实例 #18559 把三项全填为 World=TRAN[0] `$`、Camera=TRAN[3] `DefaultWorld`、RangeList=TRAN[53] `UILayer_3D_Label`，没有 ObjectReference 出边。它被 5 个对象直接引用：路径/箭头尺寸助手 #18551（再覆盖 13 条路径 + 4 个射程圈）、TWorldConstantes #115029、TWorldInterface #115030、TDynamicPathDrawerDescriptor #115039、TPathGroupManager #115102；所以它是路径、圈、3D 标签等辅助显示链上的单点共享件。静态反汇编能确认的消费点：TWorldConstantes #115029 的 HelperVisibility（+0x1c）在 0xA98E54/0xA98E5E 被读出，经 0x71D190 取 helper 的 +0x2c 运行时缓存并调用 0x5A3860；0x5A3860 先调 0x5A77B0 把三维点乘 4×4 矩阵并做齐次除法，再由 0x5A3860 做四个边界比较后返回布尔；返回 0 时走 0xA99370(tag=0x17) 分支。结合命名、引用者、字段类型和这段代码，可判断它是供 3D helper/标签在当前相机视景下做可见性（投影/屏幕边界）判定的上下文；但其余 4 个消费者的直接读点没有定位，视觉后果也全部未实测。",
+  "how_to_use": "① 定位：它不是模块，不能从 /unit 的 T-34 页进入（#19914 的 BFS 295 对象不含它；data/editor/project.json 0 命中）。只能按 id 18559 查，或从全局根沿入边进：TWorldInterface #115030→HelperVisibility、TWorldConstantes #115029→HelperVisibility、TPathGroupManager #115102→HelperVisibility、TBaseUniteConstantes #18529→(#18542/#18543/#18539..#18546)→#18551→#18559，或 TGamePhaseManagerDescriptor #18571→…→#18583..#18587→#18551。② 只读/改值：只有 3 个 TRAN 字段，编辑器值语法是 tran:<名>（World=tran:$、Camera=tran:DefaultWorld、RangeList=tran:UILayer_3D_Label）；不是 @对象id、不是文件路径。③ 不要就地改 #18559（5 条直接入边，且 #18551 还覆盖 17 个样式对象）：先 clone #18559（3 字段、0 ObjectReference，克隆成本很低），再只把目标消费者的 HelperVisibility 指到 clone。④ 若目标是单条路径/单个射程圈：先 clone #18551，把该 TGfxDescriptorPath/TGfxDescriptorPathZonePortee 的 SizeMultiplierHelper 指到 clone #18551，再把 clone #18551.HelperVisibility 指到 clone #18559；不要只 clone #18559 后改共享 #18551。⑤ 若要改整个直接命令路径：可照 TDynamicPathDrawerDescriptor 的 T-DPD-05，把 #115039.HelperVisibility 单独重指向 clone。⑥ 本类与 #18551 均不在 core/deep_clone.py 的 CLONE_CLASSES（13 个模块类）里，/unit 的单位深克隆不会复制它们；需要实验 NDF 对象工具或手写新对象。⑦ NDF 严格 schema 只有 3 个字段，运行时多出的 +0x2c/+0x30 缓存、vtable、容器不能通过 NDF 写。所有测试见 T-HV-01..06（全部 not_run）。",
+  "key_fields": [
+    {
+      "name": "World",
+      "type": "TransTableReference（原生 refptr<TWorld3D>）",
+      "meaning": "世界/3D 场景引用（TWorld3D）。TRAN 名 `$`（TRAN[0]）是当前 3D 世界的全局 token；EXE 属性对象 vtable 0x1968270 的 RTTI 明确为 TPropertyFastAndDumbReadWriteField<refptr<TWorld3D>>，注册偏移 +0x34（字段注册 0x71FC20→工厂 0x6DD1F0，名字串 0x193E77C）。用途推断：决定 helper 的投影/可见性在哪个世界求值。",
+      "typical": "1/1 = TRAN[0] `$`。全库 World 字段共 13 次 / 7 个类，全部都是 `$`；同 token 也被 TWorldInterface.World3D、TVisionCircle3Renderer.World、TMetaCircleDrawer.World（7 个实例）等使用。",
+      "edit_tip": "写 `tran:$`。NDF 里没有第二个已知 TWorld3D token，也没有 ObjectReference 可换；不要把 `DefaultWorld`（相机 token）或对象 id/文件路径填进来。若按 T-HV-03 做失配实验，先 clone #18559、只接一个消费者；候选必须能被引擎解析成 TWorld3D，否则 refptr 可能为空（未测）。"
+    },
+    {
+      "name": "Camera",
+      "type": "TransTableReference（原生 refptr<TCamera>）",
+      "meaning": "相机引用（TCamera）。TRAN 名 `DefaultWorld`（TRAN[3]）是默认相机；EXE 属性对象 vtable 0x1968F54 的 RTTI 为 TPropertyFastAndDumbReadWriteField<refptr<TCamera>>，注册偏移 +0x28（工厂 0x6E7EC0，名字串 0x193B5CC）。用途推断：决定 helper 用哪台相机的投影/视野来判定可见性；EXE 的方法 0x71A4C0 会读取这个 +0x28 相机并刷新两个内部缓存。",
+      "typical": "1/1 = TRAN[3] `DefaultWorld`。全库 Camera 字段共 114 次 / 24 个类，全部是 `DefaultWorld`（TGfxDescriptorTexte、TVisionCircle3Renderer、各地图/标签/投影选择器同样使用）。",
+      "edit_tip": "写 `tran:DefaultWorld`。`DefaultWorld` 名字里带 World，却是 Camera token，不要与 World 字段互换（T-HV-03 正是验这种失配）。当前 NDF 中找不到第二个已验证的 TCamera token；想改相机视角只能先 clone，再用运行时/其它包里真实注册的相机名（本库未提供）。"
+    },
+    {
+      "name": "RangeList",
+      "type": "TransTableReference（原生 refptr<TVisibilityRangeContainer>）",
+      "meaning": "可见范围容器引用（TVisibilityRangeContainer）。TRAN 名 `UILayer_3D_Label`（TRAN[53]）在本对象填 1 次，也是全库唯一一次使用；EXE 属性对象 vtable 0x196CA28 的 RTTI 为 TPropertyFastAndDumbReadWriteField<refptr<TVisibilityRangeContainer>>，注册偏移 +0x38（工厂 0x7147B0，名字串 0x196BBA8）。同类型的 NDF 唯一实例是 #115031（TWorldInterface.VisibilityRangeZooms 引用它），ItemList=[TRAN 198 FX_Binder_Smoke_Screen、TRAN 274 CalqueArray_2DInterface_debug、TRAN 275 DebugInfo_Scene、TRAN 276 LayerArray_UIDebug3D]；#115031 无名字字段且不含 UILayer_3D_Label，所以 RangeList 指向的容器定义不在 everything.ndfbin 里（推测由引擎或其它包注册）。语义推断：给 helper 指定一组可见范围/层（3D 标签那一组），作为可见性判定的过滤条件；具体算法未证。",
+      "typical": "1/1 = TRAN[53] `UILayer_3D_Label`。全库只此 1 次；没有第二个本类实例可对比。",
+      "edit_tip": "写 `tran:UILayer_3D_Label`。不要拿 TGfxDescriptorPath 的 VisibilityRange pass token（如 TRAN[4] JustAfterShadingScene）或 #115031.ItemList 内的层 token 直接填——它们不是已知的 TVisibilityRangeContainer 名称。若要单变量换名（T-HV-02），必须 clone #18559 并只接一个消费者；候选名可能解析失败、静默不显示或崩溃。`UILayer_3D_Label` 在 everything.ndfbin 之外没有本地定义可查。"
+    }
+  ],
+  "relations": {
+    "references": [
+      "ObjectReference 出边 = 0；正向闭包（沿 ObjectReference，含自身）= 1 个对象（#18559 本身）。仅有 3 条 TransTableReference：World→TRAN[0] `$`；Camera→TRAN[3] `DefaultWorld`；RangeList→TRAN[53] `UILayer_3D_Label`。",
+      "EXE 强类型字段：World=refptr<TWorld3D>（+0x34）、Camera=refptr<TCamera>（+0x28）、RangeList=refptr<TVisibilityRangeContainer>（+0x38）；字段注册 0x71FC20，属性 vtable 分别 0x1968270 / 0x1968F54 / 0x196CA28。也就是说三个 NDF TRAN 在运行期会解析为三类引擎对象，不是裸整数。",
+      "全局 token 用量：`$` 13 次 / 7 个类（World 或 World3D）；`DefaultWorld` 114 次 / 24 个类（全部 Camera）；`UILayer_3D_Label` 仅 1 次（本对象 RangeList）。三者都是共享标识，不是本对象私有字符串。"
+    ],
+    "referenced_by": [
+      "入边合计 5 条 / 5 个不同源类，全部是字段名 HelperVisibility 的 ObjectReference，没有任何 List/Map/MapList 内嵌引用：",
+      "TPathAndArrowSizeMultiplierHelper #18551.HelperVisibility（1/1，直接）。#18551 是全库唯一实例、top=True、2 字段：LineSizeMultiplierParam=(0.30000001192092896, 7.0, 16000.0)、HelperVisibility→#18559。它本身入度 17：13 个 TGfxDescriptorPath + 4 个 TGfxDescriptorPathZonePortee，全部经 SizeMultiplierHelper 字段引用；所以 #18559 经它被 17 个路径/圈样式间接共享。",
+      "TWorldConstantes #115029.HelperVisibility（1/1，直接）。top=True、0 入边、5 字段：HelperVisibility + 4 个 GfxText*（→ TGfxDescriptorDebugLabel #113479/#113485/#113495/#113499）。EXE 0xA98E54 读 singleton [0x2036854] 的 +0x1c=HelperVisibility，并调用 0x71D190。",
+      "TWorldInterface #115030.HelperVisibility（1/1，直接）。top=True、0 入边、17 字段；同时还有 PathDrawingManager→#115032、VisibilityRangeZooms→#115031、World3D→TRAN[0] `$`、SelectionFeedbackManager→#115034、ProductionFeedbackManager→#115035、ScriptZoneManagerDescriptor→#115036 等；是最大的上游根。",
+      "TDynamicPathDrawerDescriptor #115039.HelperVisibility（1/1，直接）。top=False、9 字段；唯一入边是 TPathDrawingManager #115032.PathDrawerBank 的 MapList entry key='direct_path_order'。EXE 在派生类字段表 +0x30 注册了它，但 T-DPD 分析在路径创建/计时函数中没有找到该字段的直接读取。",
+      "TPathGroupManager #115102.HelperVisibility（1/1，直接）。top=True、0 入边、4 字段：HelperVisibility、PathDrawingManager→#115032、DistanceScreenSpaceSplitCeil=0.07500000298023224、AngleScreenSpaceInDegreesSplitCeil=36.0。",
+      "反向闭包（沿入边，含自身）#18559 共 33 个对象 / 18 个类；深度直方图 {0:1,1:5,2:18,3:6,4:2,5:1}，最大深度 5（TGamePhaseManagerDescriptor #18571），内部边 52。入度 0 的根共 8 个：#18529 TBaseUniteConstantes、#18571 TGamePhaseManagerDescriptor、#115029 TWorldConstantes、#115030 TWorldInterface、#115102 TPathGroupManager、#115093/#115095/#115097 TGfxDescriptorPath（3 个零入边孤儿路径）。",
+      "反向闭包 33 个对象（按类分组）：TGfxDescriptorPath 13（#18542,#18543,#18583,#18584,#18585,#18586,#18587,#113502,#113505,#115046,#115093,#115095,#115097）、TGfxDescriptorPathZonePortee 4（#18539,#18540,#18541,#18546）、TPathAndArrowSizeMultiplierHelper 1（#18551）、TBaseUniteConstantes 1（#18529）、TGamePhaseManagerDescriptor 1（#18571）、TWargameGamePhaseDescriptor 1（#18572）、TDeploiementGamePhaseDescriptor 1（#18573）、TCommandementZoneManagerDescriptor 1（#18574）、TDeploiementZoneManagerDescriptor 1（#18575）、TCurrentSelectionFeedbackManager 1（#115034）、TCurrentProductionFeedbackManager 1（#115035）、TScriptZoneManagerDescriptor 1（#115036）、TWorldConstantes 1（#115029）、TWorldInterface 1（#115030）、TPathDrawingManager 1（#115032）、TDynamicPathDrawerDescriptor 1（#115039）、TPathGroupManager 1（#115102）、THelperVisibility 1（#18559）。"
+    ],
+    "in_t34": "0：Unit_T34_85M #19914 的 BFS（含自身 295 个对象）不含 #18559。反向闭包 33 个对象/18 个类中没有 TUniteAuSolDescriptor、TUniteDescriptor、TUniteDescriptorBarycentre 或任何单位模块类，所以全库 4,846 个单位根（2,204 TUniteAuSolDescriptor + 2,641 TUniteDescriptor + 1 TUniteDescriptorBarycentre）都不可能沿 ObjectReference 到达它。`/unit` 的对象页和单位深克隆都不涉及本类。",
+    "shared_objects": [
+      "#18559 是单点共享件：5 条直接入边来自 5 个不同类（#18551、#115029、#115030、#115039、#115102）；top=True 但它仍有 5 条入边，不是入度 0 的根。",
+      "#18551 本身也共享：入度 17 = TGfxDescriptorPath 13 + TGfxDescriptorPathZonePortee 4，全部是 SizeMultiplierHelper。要改单条路径/圈须先 clone #18551，再 clone #18559 并改 clone#18551.HelperVisibility。",
+      "#115039 的入边来自 TPathDrawingManager #115032.PathDrawerBank['direct_path_order'] 这 1 个 MapList entry；#115032 的入度 2 = #115030.PathDrawingManager + #115102.PathDrawingManager。要隔离 direct path 可只重接 #115039.HelperVisibility，但 #115039 本身的单独变化会被所有调用 direct_path_order 的场景共享。",
+      "#115029/#115030/#115102 都是 top=True、0 入边的全局对象；#115029 在 EXE 里是 singleton（构造写入 [0x2036854]），#115030 的 BFS 含自身为 18,365 个对象。改它们的 HelperVisibility 指针会影响远处整片 UI/路径系统。",
+      "三个 token 是全局共享：`$`（13 次/7 类）、`DefaultWorld`（114 次/24 类）；本类 RangeList 专用的 `UILayer_3D_Label` 才是全库 singleton（1 次）。"
+    ],
+    "upstream_roots": [
+      {
+        "id": 18529,
+        "class": "TBaseUniteConstantes",
+        "bfs_size_incl_self": 41,
+        "note": "GfxChemin/GfxCheminGhost + 4 个 ZonePortee 经 #18551→#18559。"
+      },
+      {
+        "id": 18571,
+        "class": "TGamePhaseManagerDescriptor",
+        "bfs_size_incl_self": 61,
+        "note": "最长链：→#18572/#18573→#18574/#18575→#18583..#18587→#18551→#18559。"
+      },
+      {
+        "id": 115029,
+        "class": "TWorldConstantes",
+        "bfs_size_incl_self": 27,
+        "note": "EXE singleton；直接字段 #115029.HelperVisibility→#18559；4 个 GfxText 走 TGfxDescriptorDebugLabel。"
+      },
+      {
+        "id": 115030,
+        "class": "TWorldInterface",
+        "bfs_size_incl_self": 18365,
+        "note": "最大根：直接 HelperVisibility→#18559，且 PathDrawingManager/SelectionFeedback/ProductionFeedback/ScriptZone 4 条支路都回到 #18551 或 #115039。"
+      },
+      {
+        "id": 115102,
+        "class": "TPathGroupManager",
+        "bfs_size_incl_self": 10,
+        "note": "直接 HelperVisibility→#18559，PathDrawingManager→#115032。"
+      },
+      {
+        "id": 115093,
+        "class": "TGfxDescriptorPath",
+        "bfs_size_incl_self": 6,
+        "note": "零入边孤儿路径；SizeMultiplierHelper→#18551→#18559。"
+      },
+      {
+        "id": 115095,
+        "class": "TGfxDescriptorPath",
+        "bfs_size_incl_self": 6,
+        "note": "零入边孤儿路径；同上。"
+      },
+      {
+        "id": 115097,
+        "class": "TGfxDescriptorPath",
+        "bfs_size_incl_self": 6,
+        "note": "零入边孤儿路径；同上。"
+      }
+    ],
+    "similar_classes": [
+      "TVisionCircle3Renderer #18552（1 个、6 字段）：自己也内嵌 Camera=TRAN[3] DefaultWorld、World=TRAN[0] $，另有 MeshMaterial/MinRadiusToBeVisible/ViewVariantDescriptor/WorldFloorProxy；被 4 个 ZonePortee 各指一次，但完全不指向 THelperVisibility。对比它可看出 World/Camera 是 3D 圈/标签渲染器常见的内嵌字段，而 RangeList/HelperVisibility 是单独抽出的共享子对象。",
+      "TPathAndArrowSizeMultiplierHelper #18551（1 个、2 字段）：尺寸缩放 + 本类引用；LineSizeMultiplierParam=(0.30000001192092896, 7.0, 16000.0)。",
+      "TVisibilityRangeContainer #115031（1 个、1 字段）：ItemList=[TRAN198,274,275,276]，只被 TWorldInterface.VisibilityRangeZooms 引用；是本类 RangeList 原生目标类型在 NDF 的唯一实例，但它没有名字且不是 UILayer_3D_Label。",
+      "TVisibilityModuleDescriptor / TModernWarfareVisibilityRollRule：游戏内侦察/隐形/可见性规则，和本类无引用关系（近名陷阱）。",
+      "TGfxDescriptorPath（13 个）与 TGfxDescriptorPathZonePortee（4 个）不是本类的直接引用者；它们只经 SizeMultiplierHelper→#18551→HelperVisibility 间接到达 #18559。"
+    ],
+    "clone_policy": "唯一实例 #18559 只有 3 个 TransTableReference、0 个 ObjectReference；clone 本身只需复制 3 个值（World/Camera/RangeList），不需要递归克隆。它 top=True，引擎是否接受 clone 只由对象指针引用未知（T-HV-01 未跑）。安全路线：clone #18559→按目标 clone #18551（若走路径/圈族）→只重接目标消费者的 HelperVisibility/SizeMultiplierHelper，不要就地改原对象。core/deep_clone.py 的 CLONE_CLASSES（13 类）不含 THelperVisibility 与 TPathAndArrowSizeMultiplierHelper；data/editor/project.json 未导入这些 id。"
+  },
+  "distribution": {
+    "class_index": 54,
+    "object_ids": [
+      18559
+    ],
+    "count": 1,
+    "top_true": 1,
+    "has_class_name_for_debug": 0,
+    "has_short_database_name": 0,
+    "property_count_groups": {
+      "3": [
+        18559
+      ]
+    },
+    "by_id": [
+      {
+        "id": 18559,
+        "name": null,
+        "top": true,
+        "props": 3,
+        "in_degree": 5,
+        "out_degree": 0,
+        "objectref_out_degree": 0,
+        "note": "全库唯一实例；无 ClassNameForDebug、无 _ShortDatabaseName；object chunk offset 1255811；top=True 但有 5 条入边，不是入度 0 根。"
+      }
+    ],
+    "value_counts": [
+      {
+        "field": "World",
+        "filled": 1,
+        "values": {
+          "TRAN[0] $": 1
+        }
+      },
+      {
+        "field": "Camera",
+        "filled": 1,
+        "values": {
+          "TRAN[3] DefaultWorld": 1
+        }
+      },
+      {
+        "field": "RangeList",
+        "filled": 1,
+        "values": {
+          "TRAN[53] UILayer_3D_Label": 1
+        }
+      }
+    ],
+    "field_fill": {
+      "declared": 3,
+      "filled": 3,
+      "empty": 0
+    },
+    "duplicate_configs": [],
+    "unique_config_count": 1,
+    "forward_closure_size": 1,
+    "forward_closure_class_counts": {
+      "THelperVisibility": 1
+    },
+    "reverse_closure_size": 33,
+    "reverse_closure_class_counts": {
+      "TGfxDescriptorPath": 13,
+      "TGfxDescriptorPathZonePortee": 4,
+      "TPathAndArrowSizeMultiplierHelper": 1,
+      "TBaseUniteConstantes": 1,
+      "TGamePhaseManagerDescriptor": 1,
+      "TWargameGamePhaseDescriptor": 1,
+      "TDeploiementGamePhaseDescriptor": 1,
+      "TCommandementZoneManagerDescriptor": 1,
+      "TDeploiementZoneManagerDescriptor": 1,
+      "TCurrentSelectionFeedbackManager": 1,
+      "TCurrentProductionFeedbackManager": 1,
+      "TScriptZoneManagerDescriptor": 1,
+      "TWorldConstantes": 1,
+      "TWorldInterface": 1,
+      "TPathDrawingManager": 1,
+      "TDynamicPathDrawerDescriptor": 1,
+      "TPathGroupManager": 1,
+      "THelperVisibility": 1
+    },
+    "reverse_closure_object_ids": [
+      18529,
+      18539,
+      18540,
+      18541,
+      18542,
+      18543,
+      18546,
+      18551,
+      18559,
+      18571,
+      18572,
+      18573,
+      18574,
+      18575,
+      18583,
+      18584,
+      18585,
+      18586,
+      18587,
+      113502,
+      113505,
+      115029,
+      115030,
+      115032,
+      115034,
+      115035,
+      115036,
+      115039,
+      115046,
+      115093,
+      115095,
+      115097,
+      115102
+    ],
+    "reverse_closure_depth_histogram": {
+      "0": 1,
+      "1": 5,
+      "2": 18,
+      "3": 6,
+      "4": 2,
+      "5": 1
+    },
+    "reverse_closure_internal_edges": 52,
+    "reverse_closure_root_count": 8,
+    "reverse_closure_roots": [
+      18529,
+      18571,
+      115029,
+      115030,
+      115102,
+      115093,
+      115095,
+      115097
+    ],
+    "in_degree": 5,
+    "in_degree_sources": [
+      18551,
+      115029,
+      115030,
+      115039,
+      115102
+    ],
+    "t34_bfs_size": 295,
+    "t34_has_helper": false,
+    "trans_token_usage": {
+      "TRAN[0] $": {
+        "uses": 13,
+        "classes": 7
+      },
+      "TRAN[3] DefaultWorld": {
+        "uses": 114,
+        "classes": 24
+      },
+      "TRAN[53] UILayer_3D_Label": {
+        "uses": 1,
+        "classes": 1
+      }
+    },
+    "indirect_share_via_18551": {
+      "TGfxDescriptorPath": 13,
+      "TGfxDescriptorPathZonePortee": 4
+    }
+  },
+  "runtime_fields": [
+    {
+      "name": "World",
+      "type": "refptr<TWorld3D>",
+      "where": "EXE 字段注册 0x71FC20：0x6DD1F0('World', 0, 0x34)，属性 vtable 0x1968270。原生偏移 +0x34。",
+      "used_in_ndf": "有：NDF TransTableReference；#18559 = TRAN[0] $",
+      "note": "TPropertyFastAndDumbReadWriteField<refptr<TWorld3D>>；世界对象，非普通整数。"
+    },
+    {
+      "name": "Camera",
+      "type": "refptr<TCamera>",
+      "where": "EXE 字段注册 0x71FC20：0x6E7EC0('Camera', 0, 0x28)，属性 vtable 0x1968F54。原生偏移 +0x28。",
+      "used_in_ndf": "有：NDF TransTableReference；#18559 = TRAN[3] DefaultWorld",
+      "note": "TPropertyFastAndDumbReadWriteField<refptr<TCamera>>；0x71A4C0 会从它刷新内部缓存。"
+    },
+    {
+      "name": "RangeList",
+      "type": "refptr<TVisibilityRangeContainer>",
+      "where": "EXE 字段注册 0x71FC20：0x7147B0('RangeList', 0, 0x38)，属性 vtable 0x196CA28。原生偏移 +0x38。",
+      "used_in_ndf": "有：NDF TransTableReference；#18559 = TRAN[53] UILayer_3D_Label",
+      "note": "TPropertyFastAndDumbReadWriteField<refptr<TVisibilityRangeContainer>>；0x71E550（析构）会释放 +0x38。语义可能为可见范围/层容器。"
+    },
+    {
+      "name": "(runtime cache A)",
+      "type": "引用计数指针（缓存）",
+      "where": "对象 +0x2C；0x71A4C0 从 [this+0x28] Camera 经 0x59DF50 写入并做引用计数；0x71D190 读取它作为 0x5A3860 的 ecx；0x71E550 释放。",
+      "used_in_ndf": "无，不在 NDF schema，不可写",
+      "note": "运行时内部缓存；构造 0x71D780 清零。0x5A3860 的输入对象，像是投影/可见性求值所需的视图对象，但未证其实名。"
+    },
+    {
+      "name": "(runtime cache B)",
+      "type": "引用计数指针（缓存）",
+      "where": "对象 +0x30；0x71A4C0 也从 [this+0x28] Camera 经 0x59DF50 写入（与 +0x2C 分两次调用）；0x71E4E0 使用它，0x71E550 释放。",
+      "used_in_ndf": "无，不在 NDF schema，不可写",
+      "note": "用途未证；与 +0x2C 是两个独立的引用计数缓存。对象总计至少 0x48 字节，NDF 只序列化其中 3 个引用。"
+    }
+  ],
+  "exe_evidence": [
+    "只读对象：data/ndf/everything.ndfbin（1,578,004 B，SHA-256 6b829a65c485346a03117f9074b1772198acc3fc28195abe923513b8799dc2c8，126,019 对象 / 375 类 / 602,046 次属性使用）与 data/orig/WarGame3.exe.orig（30,103,040 B，SHA-256 fe70e785b8961a4f579f49111d3f319863ace0170395471c984591b50482ecde）。全库对象引用边走查（含 List/MapList/Map 的键和值）共 385,812 条；THelperVisibility 入边 5、ObjectReference 出边 0。",
+    "RTTI：re_rtti.txt:2667 的 .?AVTHelperVisibility@Eugen@@ 在 VA 0x1E29F7C；COL 0x1B3D108（主 vtable 0x196BB5C）与 COL 0x1B3D188（次 vtable 0x196BB88，偏移 0xC）。继承链由 ClassHierarchyDescriptor 解出：THelperVisibility → TBaseClass → TAbstractBaseClass → TWeakAndRefCountableWithVirtualDestructor → TWeakAndRefCountable → TSafeCountable → TClassWithVirtualDestructor。re_rtti.txt:5944-5946 有 TPropertyTraits<THelperVisibility*> 等三条。",
+    "构造/分配函数 0x71D780：0x71D7AB push 0x48 → 分配 0x48 字节并内联构造；0x71D7E1 写 [edi]=0x196BB5C，0x71D7E7 写 [edi+0xC]=0x196BB88；0x71D7F3.. 清零 [edi+0x28..0x3C] 等，说明运行时还有大量未序列化状态（构造函数+析构 0x71E550 可对照）。",
+    "字段注册 0x71FC20（被 0x71F46E 调用）：World→0x6DD1F0(name 0x193E77C, 0, 0x34)，Camera→0x6E7EC0(name 0x193B5CC, 0, 0x28)，RangeList→0x7147B0(name 0x196BBA8, 0, 0x38)；三个工厂分别把 [prop+0xC]=arg3−arg2 写为 0x34/0x28/0x38（原生字段偏移，与既有档案的同款验证方式一致）。",
+    "字段属性 vtable RTTI：World=0x1968270 → TPropertyFastAndDumbReadWriteField<refptr<TWorld3D>>；Camera=0x1968F54 → <refptr<TCamera>>；RangeList=0x196CA28 → <refptr<TVisibilityRangeContainer>>。这证明 EXE 把三个 NDF TRAN 字段转成强类型 refptr，而非普通整数/任意 token。",
+    "运行时方法：主 vtable 0x196BB5C 的 slot 7（0x196BB78）=0x71A4C0，读 [this+0x28] Camera 并经 0x59DF50 分别填 +0x30 与 +0x2C 两个引用计数缓存；次 vtable 0x196BB88 的 0x71E4E0/0x71E550 访问 Camera、这两个缓存和 +0x38 RangeList（0x71E550 是释放/析构路径）。字段读取地址与注册偏移相互印证。",
+    "可见性判定链：0x71D190 = `mov ecx,[ecx+0x2c]; jmp 0x5A3860`。0x5A3860 先调 0x5A77B0（用 ecx 的 0x10..0x50 处 4×4 矩阵变换 3D 点、判断 w 并除以 w 得 4 个浮点），再与常量边界比较并返回一个布尔（0/1）。因此 0x71D190 是一个以三维点为入参、基于投影/屏幕边界判定的 helper 方法。",
+    "唯一已定位调用点：函数 0xA98E00 的 0xA98E54 `mov eax,[0x2036854]` 取 TWorldConstantes singleton，0xA98E5E `mov ecx,[eax+0x1c]` 取 HelperVisibility，0xA98E61 `call 0x71D190`；以 [esp+0x24] 为点。结果 al==0 时走 0xA99370(tag=0x17) 分支，非 0 则继续 0xBB6430。re_xrefs.pkl 中 0x71D190 只有 0xA98E61 一个调用者。0xA98E00 的调用者是 0xA7C327，函数名与 0xA99370/0xBB6430 的确切语义未由符号证明。",
+    "没有找到的：THelperVisibility 的 World/RangeList 直接读点；#115039.HelperVisibility（EXE +0x30）在 TDynamicPathDrawerDescriptor 分析所覆盖的创建/计时函数中的直接读取；#18551/#115030/#115102 的运行时读取点。它们可能经虚方法、未扫描函数或只被数据层持有；不能据静态缺口断言字段未使用。"
+  ],
+  "pitfalls": [
+    "不是单位模块、不是 TGfxDescriptor 派生描述符、也不承载任何可画元素：没有 ControllerName/InitStage，不进 Modules；T-34 #19914 的 295 对象 BFS 无命中，反向闭包 33 个对象里也没有任何单位/模块类。别在 /unit 里找它。",
+    "schema 只有 3 个字段：World、Camera、RangeList，全部 TransTableReference，3/3 填充。没有坐标、阈值、颜色、开关、时长、层号、范围表元素；不要发明 Distance/VisibleRange/MaxDistance/Enabled 等字段。NDF 无继承、严格 schema（NDF_DATA_GRAMMAR §1.3）。",
+    "纠正常见误记：TGfxDescriptorPath 和 TGfxDescriptorPathZonePortee 都没有 HelperVisibility 字段！它们各自有 SizeMultiplierHelper→#18551，再由 #18551.HelperVisibility→#18559（两跳，13+4 个对象间接共享）。直接入边才 5 条：#18551、#115029、#115030、#115039、#115102。不要写『TGfxDescriptorPath.HelperVisibility』。",
+    "五个消费者共享同一个 #18559：就地改任一字段会同时影响 17 条路径/圈样式、直连命令路径、路径分组、世界界面和 TWorldConstantes 的 3D 标签。要先 clone #18559 并只重接目标消费者的 HelperVisibility；若走 #18551 还要连 #18551 一起 clone。",
+    "World/Camera/RangeList 在 NDF 里都显示为 TransTableReference，但 EXE 是 refptr<TWorld3D>/refptr<TCamera>/refptr<TVisibilityRangeContainer>。不要以为三个是同类可取任意 TRAN；更不要把 `DefaultWorld`（Camera）放进 World，或把 `$`（World）放进 Camera。按 T-HV-03 单变量验证失配行为。",
+    "RangeList≠VisibilityRange：本类 RangeList 是指向『可见范围容器』的单个 TRAN 名 `UILayer_3D_Label`，不是 TGfxDescriptorPath/InfoPanel/ZonePortee 上的 VisibilityRange（那只是单 pass 的 TRAN，如 TRAN[4] JustAfterShadingScene）。两者不能互换，数值/字符串完全不同。",
+    "`UILayer_3D_Label` 在全库只出现 1 次（本字段），everything.ndfbin 中没有任何名为它的 TVisibilityRangeContainer（唯一同类型对象 #115031 无名字、ItemList=TRAN198/274/275/276，由 TWorldInterface.VisibilityRangeZooms 引用）。它很可能在引擎/其它包注册；不要把它改指 #115031，也不要以为 #115031.ItemList 的层 token 是有效容器名。",
+    "唯一已定位的读取点是 TWorldConstantes 的 debug-label/文本路径（0xA98E54→0x71D190），不是路径绘制函数。TDynamicPathDrawerDescriptor 的 #115039.HelperVisibility 在已反汇编的路径创建/计时函数里没有被读；所以『改了看不见变化』未必说明对象无效，可能改到不消费该字段的支路，或另 4 个消费者的读点还未定位。",
+    "EXE 运行时对象 0x48 字节，除 3 个序列化字段外还有 0x2C/0x30 两个引用计数缓存（由 0x71A4C0 从 Camera 刷新）、+0x10 容器、+0x40 字节标志、+0x44 指针等。它们不在 NDF schema，不能（也不该）通过 NDF 写；本类 NDF 的 3 个字段并不等于全部运行时状态。",
+    "没有 ClassNameForDebug、没有 _ShortDatabaseName（3 个字段就是全部）；按名字搜不到这个类实例，只能按 id 18559、按类筛或跟根。top=True 不等于入度 0：真正的 8 个根是 #18529/#18571/#115029/#115030/#115102/#115093/#115095/#115097。",
+    "全库只有 1 个实例，因此『典型值』全部相同；没有 A/B 配置可对照。不要把其它类的同名 World/Camera 字段（TVisionCircle3Renderer、TMetaCircleDrawer、TGfxDescriptorTexte 等）或同名 HelperVisibility 字段（5 个消费者各 1 个）与本实例混成一类。",
+    "不要与 TVisibilityModuleDescriptor / TModernWarfareVisibilityRollRule（战斗侦察/隐形规则）、TVisionCircle3Renderer（3D 视野圈渲染器）、TVisibilityRangeContainer（范围列表容器）混淆：它们名字里有 Visibility，但不是本类；本类不参与单位可见性判定规则。",
+    "data/editor/project.json 中 #18559/#18551/#115029/#115030/#115102/#115039 0 命中；core/deep_clone.py CLONE_CLASSES 13 个模块类里也没有它们。从 /unit 的单位深克隆不会带你到本类；需要实验 NDF 直改或对象工具导入。",
+    "所有 tests 只是规格（not_run）；本档案未启动游戏、未改 NDF。任何按本档做的改动都先在独立实验副本备份；token 失配可能空引用甚至崩溃。"
+  ],
+  "evidence": [
+    "data/ndf/everything.ndfbin 全量只读重算：class_id 54（classes 索引），THelperVisibility 恰好 1 个对象 #18559，top=True、object offset 1255811、3 个属性、无 ClassNameForDebug/_ShortDatabaseName；3 个声明属性全部 1/1 填充：World=TRAN[0] $、Camera=TRAN[3] DefaultWorld、RangeList=TRAN[53] UILayer_3D_Label。",
+    "引用图全量重算（126,019 对象，385,812 条 ObjectReference，含 List/MapList/Map 遍历）：5 条入边都是名为 HelperVisibility 的 ObjectReference，分别来自 TPathAndArrowSizeMultiplierHelper #18551、TWorldConstantes #115029、TWorldInterface #115030、TDynamicPathDrawerDescriptor #115039、TPathGroupManager #115102；ObjectReference 出边 0，正向闭包 1。",
+    "反向闭包：33 对象 / 18 类；深度 0→5 计数 {0:1,1:5,2:18,3:6,4:2,5:1}；52 条内部边；入度 0 根 8 个。全 33 个 id 与类计数见 distribution；#18551 入度 17（13 TGfxDescriptorPath + 4 ZonePortee），#115030 BFS 18,365（含自身），#18529 BFS 41，#18571 BFS 61，#115029 BFS 27，#115102 BFS 10，孤儿 #115093/#115095/#115097 各 BFS 6。",
+    "单位链：Unit_T34_85M #19914 的 BFS 295 不含 #18559；反向闭包不含任何 TUniteAuSolDescriptor/TUniteDescriptor/TUniteDescriptorBarycentre/模块类。全库 4,846 个单位根（2,204 + 2,641 + 1）均不能到达它。",
+    "共享统计：#18551 被 13 个 TGfxDescriptorPath + 4 个 TGfxDescriptorPathZonePortee 经 SizeMultiplierHelper 引用（17 入边）；#115032 TPathDrawingManager 入度 2（#115030、#115102），它的 MapList 唯一 entry 'direct_path_order'→#115039；#18559 top=True 但入度 5。",
+    "TOKEN 统计：TRAN[0] `$` 共 13 次/7 类（World/World3D 字段），TRAN[3] `DefaultWorld` 共 114 次/24 类（Camera 字段），TRAN[53] `UILayer_3D_Label` 仅 1 次（THelperVisibility.RangeList）；#115031 TVisibilityRangeContainer 的 ItemList 是 TRAN[198,274,275,276]，由 TWorldInterface.VisibilityRangeZooms 独占引用。",
+    "EXE 类型/偏移：字段注册 0x71FC20 分别构造 TPropertyFastAndDumbReadWriteField<refptr<TWorld3D>>('World',+0x34)、<refptr<TCamera>>('Camera',+0x28)、<refptr<TVisibilityRangeContainer>>('RangeList',+0x38)；vtable RTTI 0x1968270/0x1968F54/0x196CA28。RTTI 类 0x1E29F7C，主/次 vtable 0x196BB5C/0x196BB88，构造分配 0x48 B（0x71D780）。",
+    "EXE 消费链：0x71D190 读 helper +0x2c 并转入 0x5A3860（4×4 投影 + 4 边界布尔判定，内部 0x5A77B0）；唯一 xref 调用者 0xA98E61，位于 0xA98E00 的 TWorldConstantes.HelperVisibility(+0x1c) 读取之后；false→0xA99370(tag 0x17)，true→0xBB6430。其他 4 个消费者的直接读取未定位。",
+    "已有深档交叉核对：TDynamicPathDrawerDescriptor（#115039.HelperVisibility、+0x30、5 入边、T-DPD-05 未跑）、TGfxDescriptorPath（13 个经 #18551）、TGfxDescriptorPathZonePortee（4 个经 #18551）、TDebugLabelDescriptor（TWorldConstantes +0x1c 与 0xA98E55 读取）、TBaseUniteConstantes（41 对象闭包）。",
+    "旧审计/工具：archive/shelved/bigmek_data/schema/component_audit.json:5557 记录 1 实例/#18559/3 props；data/schema/unit_schema/class_schema_all.json:5550 记录 3 properties。data/editor/project.json 无 #18559/#18551 等；core/deep_clone.py CLONE_CLASSES 不含本类。archive/builds/pre-restore/everything_live.ndfbin 的 #18559 与三个值也相同（对照，未用于主统计）。"
+  ],
+  "sources": [
+    "docs/modules/DEEP_PLAN.md §2–§3（深度档案字段与验收标准；tests 只写规格，子 Agent 不启动游戏）",
+    "data/reports/schema_reference.json → THelperVisibility：objects=1；props 3 条 Camera/RangeList/World，均 type=TransTableReference、used=total=1、fill=1.0，samples=DefaultWorld/UILayer_3D_Label/$",
+    "data/schema/unit_schema/class_schema_all.json:5550-5576（THelperVisibility objects 1 / property_count 3 / Camera、RangeList、World 各 occurrences 1）",
+    "docs/UNIT_SCHEMA.md:512-514（TPathAndArrowSizeMultiplierHelper、TVisionCircle3Renderer、THelperVisibility）、587（TWorldConstantes）、597（TDynamicPathDrawerDescriptor）、602（TPathGroupManager）",
+    "docs/NDF_DATA_GRAMMAR.md:58-80（TransTableReference/ObjectReference 是不同值类型；严格 schema、无继承、稀疏实例）；docs/UNIT_AUTHORING_GUIDE.md:452（set 值语法 tran:…）",
+    "docs/modules/deep/TDynamicPathDrawerDescriptor.json 与 .md:154,184,207,392（#115039.HelperVisibility→#18559、入度 5、EXE +0x30 注册但未定位读取、T-DPD-05）",
+    "docs/modules/deep/TGfxDescriptorPath.json 与 .md:47,96,158,163（13 个 Path 经 SizeMultiplierHelper→#18551→#18559，不是直接字段；#18551 入度 17）",
+    "docs/modules/deep/TGfxDescriptorPathZonePortee.json 与 .md:48,135,171-172,184-185,200（4 个 ZonePortee 同走 #18551；#18559 5 入边）",
+    "docs/modules/deep/TBaseUniteConstantes.md:144,158,210（#18529 正向闭包 41 个含 #18559；#18559 5 个使用类；圈链）",
+    "docs/modules/deep/TDebugLabelDescriptor.md:320-328（TWorldConstantes singleton [0x2036854]、+0x1c=HelperVisibility、0xA98E55 读取；GfxText* 4 个标签）",
+    "docs/modules/deep/TCurrentSelectionFeedbackManager.md:116、TCurrentProductionFeedbackManager.md:120、TDeploiementZoneManagerDescriptor.md:168（闭包含 THelperVisibility 的旁证；本档反向闭包重算一致）",
+    "archive/research/WGRD-Mod-Toolkit-src/Mod-SDK-Public/src/content/docs/parameters/visuals.md 与 interface.md（通读：只讲材质/贴图/模型/动画和 UI 布局/颜色/可见性；grep HelperVisibility|THelperVisibility|RangeList|TVisibilityRangeContainer 0 命中）",
+    "archive/research/rd_mod-src/development/docs/*.md 与源码（全目录 grep HelperVisibility|RangeList|TVisibilityRangeContainer|UILayer_3D_Label 0 命中；FPV 文档只讲路径创建/克隆，未涉及本类）",
+    "archive/shelved/reverse_engineering/re_rtti.txt:2667（.?AVTHelperVisibility@Eugen@@）、5944-5946（TPropertyTraits<THelperVisibility*> 等）",
+    "archive/shelved/reverse_engineering/re_xrefs.pkl（调用/引用索引；0x71D190 的唯一调用者 0xA98E61，字段注册 0x71FC20 被 0x71F46E 调用）",
+    "data/orig/WarGame3.exe.orig 只读 PE + capstone 反汇编（SHA-256 fe70e785…ecde；VA 与偏移见 exe_evidence）；data/ndf/everything.ndfbin 只读全量重算（SHA-256 6b829a65…dc2c8）",
+    "archive/shelved/bigmek_data/schema/component_audit.json:5557（旧审计：THelperVisibility count 1 / sample 18559 / prop_count 3 / missing World,Camera,RangeList；无解释）；archive/shelved/docs/COMPONENT_AUDIT.md:81（HelperVisibility 5）",
+    "data/editor/project.json（无 #18559/#18551/#115029/#115030/#115102/#115039 等）与 core/deep_clone.py:19-32（CLONE_CLASSES 13 类不含本类）",
+    "web_search 2026-12-22：\"THelperVisibility\" Wargame、\"HelperVisibility\" \"Wargame Red Dragon\"、\"TVisibilityRangeContainer\" \"UILayer_3D_Label\"、Wargame Red Dragon NDF \"RangeList\" HelperVisibility —— 无相关/字段级命中（结果为无关的 Wargame 页面等，不采信）"
+  ],
+  "tests": [
+    {
+      "id": "T-HV-01",
+      "status": "not_run",
+      "what": "备份实验 NDF；clone #18559 → hv1（World/Camera/RangeList 三值原样复制，不递归）。只把 TDynamicPathDrawerDescriptor #115039.HelperVisibility 改为 hv1，保持写前对照；进一局战斗，右键地面单位下移动/攻击命令让 direct_path_order 直连校验路径出现，逐帧/截图对比基线与写后。另分别只把 TWorldConstantes #115029、TWorldInterface #115030、TPathGroupManager #115102 的 HelperVisibility 临时指向 hv1（每次一个并还原），看是否报错/消失。",
+      "result": "not_run（未启动游戏）。判读：换 clone 后直连路径与原版一致→top=True 对象的 clone 可被普通字段引用，后续可用 clone 隔离；若路径消失、日志报错或崩溃→运行时对 THelperVisibility 的 top/注册有期待，clone 路线失效，只能就地改并接受 5 家共享。"
+    },
+    {
+      "id": "T-HV-02",
+      "status": "not_run",
+      "what": "在 T-HV-01 的 hv1 上单变量改 RangeList，逐个运行：TRAN[214] LayerArray_Labels、TRAN[267] CalqueArray_Labels、TRAN[276] LayerArray_UIDebug3D、TRAN[297] UILayer_2DInterface_InGame；每次只接 #115039.HelperVisibility→hv1，触发直连校验路径；同时在可触发 TWorldConstantes 的 4 个 GfxText 3D 标签的场景观察它们。每轮都只改一个 token 并恢复。",
+      "result": "not_run。判读：某候选下路径或标签消失/显示层变化→RangeList 是可见性过滤的容器输入；所有候选都无变化→候选名可能不是有效 TVisibilityRangeContainer（或该读取点不经过 RangeList）；加载报错/崩溃→该 token 名类型不符，回退并记录为非法。注意这些候选是层数组/UI 名，未必是容器对象名。"
+    },
+    {
+      "id": "T-HV-03",
+      "status": "not_run",
+      "what": "克隆 #18559→hv_cam（只把 Camera 由 DefaultWorld 改为 $，即用 TWorld3D token 喂 TCamera 字段）与 hv_world（只把 World 由 $ 改为 DefaultWorld，即用 TCamera token 喂 TWorld3D 字段）。分别只接 #115039.HelperVisibility，触发 direct_path_order 路径；再单独只接 #115029.HelperVisibility，尽量触发其 4 个 GfxText 标签。",
+      "result": "not_run。判读：若失配后路径/标签静默消失而不崩→字段按强类型 refptr 解析，错 token 得空引用（fail closed），也间接证明三个字段不是同类数值；若完全无变化→该消费路径没有读这些字段或 TRAN 名不按类型校验；若崩溃→引擎不校验类型，修改务必须用正确类型 token。"
+    },
+    {
+      "id": "T-HV-04",
+      "status": "not_run",
+      "what": "clone #18559→hv_x；采用 T-HV-02 中能产生可观察变化的一个 RangeList 候选（若没有，则删 RangeList 字段的 hv 变体）。逐次只改 5 个消费者之一的 HelperVisibility 指向 hv_x 并恢复：A #115039（直连路径）；B #115029（TWorldConstantes 4 个 GfxText/调试标签）；C #115030（世界界面，观察直连路径/标签/选择反馈等）；D #115102（路径分组与屏幕空间拆分）；E #18551（先 clone #18551，仅替换某一个路径/圈样式的 SizeMultiplierHelper，如 #115046 或 #18539；否则会动 17 个样式）。",
+      "result": "not_run。判读：哪一个消费者的画面随对应字段变化，就证该 HelperVisibility 字段实际被读取；全都不变则至少部分边是数据层共享但当前 UI/触发未消费。E 若只改单条路径而只该路径变化→#18551+#18559 的 clone 隔离路线可行；若 17 个全变→clone/重接未生效或仍改到共享原件。"
+    },
+    {
+      "id": "T-HV-05",
+      "status": "not_run",
+      "what": "clone #18559→hv_missing_r（删除 RangeList，只保留 World/Camera）；另做 hv_missing_c（删 Camera）和 hv_missing_w（删 World）。分别只把 #115039.HelperVisibility 指过去，触发直连校验路径，记录是否加载失败/路径不显示/崩溃；再以 #115029.HelperVisibility 重复一次观察其标签。",
+      "result": "not_run。判读：缺字段仍正常显示→该字段可缺省/空指针路径有保护，不能假定默认值=原 token；缺字段时消失或崩溃→三字段全填是运行时必需，不要删任何字段。注意 NDF 稀疏实例只表示可省，不表示省后等于原值。"
+    },
+    {
+      "id": "T-HV-06",
+      "status": "not_run",
+      "what": "clone #18551→g_size（LineSizeMultiplierParam 原值三项保留）与 clone #18559→g_hv（RangeList 用 T-HV-02 的有效候选；若暂未找到有效候选，可改用另一组可观察的克隆值）；令 g_size.HelperVisibility→g_hv，只把 #115046 TGfxDescriptorPath.SizeMultiplierHelper 指向 g_size（或只把 #18539 ZonePortee.SizeMultiplierHelper 指向 g_size），其余 16 个样式不动。触发直连路径/视野圈；与 T-HV-02 基线比较；再恢复并确认其它路径/圈仍指向原 #18551。",
+      "result": "not_run。判读：只有 #115046 的路径（或只有 #18539 的圈）变化，则『#18551+#18559 双层 clone』可做单条样式隔离；若 17 个全变，说明 clone 被忽略或仍通过共享 #18551；若目标 path/圈本身不显示，先排除它不是当前 UI 使用的样式（T-GFXPATH/T-ZP 已有 open question）。"
+    }
+  ],
+  "open_questions": [
+    "THelperVisibility 的确切谓词：0x71D190→0x5A3860→0x5A77B0 只读到『输入三维点、4×4 矩阵变换、w 判断、四个边界比较、返回 bool』；比较的四个边界是什么（NDC/屏幕比例/可视矩形）、是否等于『点在屏幕内+在相机前方』、还叠加了哪些 VisibilityRange 过滤，未测。",
+    "RangeList 与可见性谓词的关系：静态只看到 +0x38 在析构/赋值路径被触碰，0x71D190 读的是 +0x2C 缓存（由 0x71A4C0 从 Camera 生成）；UILayer_3D_Label 容器在哪里定义、包含哪些层/范围、是否真的参与判定，未知。",
+    "TVisibilityRangeContainer 的唯一 NDF 实例 #115031 的 ItemList 含 TRAN[198,274,275,276]，但本类 RangeList 用 `UILayer_3D_Label`（NDF 里没有同名对象）；这些 token 是容器名、层名还是注册键？TVisibilityRangeContainer 的运行时语义（层过滤? 可见距离?）未知。",
+    "除了 TWorldConstantes #115029 的 0xA98E54/0xA98E5E 外，其余 4 个直接消费者（#18551、#115039、#115030、#115102）没有定位到 HelperVisibility 的运行时读点：尤其 TDynamicPathDrawerDescriptor +0x30 与 TPathAndArrowSizeMultiplierHelper/#18551、TPathGroupManager/#115102 是否实际使用、何时使用，未知；『5 个消费者都读』只是结构推测。",
+    "TWorldConstantes 消费点的业务语义：0xA98E00 属于哪个类/系统、0xA99370(tag=0x17) 与 0xBB6430 究竟做什么、它对应哪一个 GfxText* 标签（AdjustedArtilleryShot/Critic/Stun/DebugIA），未从符号确认；只能凭 TDebugLabelDescriptor 的上下文推测是调试/反馈标签可见性。",
+    "EXE 运行时 0x48 字节对象里的 +0x2C/+0x30 缓存：0x71A4C0 为什么对同一个 Camera 连调两次 0x59DF50 分别填两个缓存、它们各是什么对象（视图矩阵？缩放范围？渲染上下文？）、与 World/RangeList 如何连接，未证。",
+    "clone 一个 top=True 的 THelperVisibility 是否被引擎接受：运行时可能只用 5 个消费者持有的指针，也可能按 top 列表/类型枚举单例。T-HV-01 未跑；top 的 clone 语义对纯数据对象是否和 top=False 一样未知。",
+    "`$` 与 `DefaultWorld` 的解析时机和可替换集合：NDF 找不到第二个 World/Camera token，无法判断它们是否只能为全局单例、是否受场景/地图影响、是否能以其他名字解析出 TWorld3D/TCamera；字段失配时是静默空引用还是崩溃也未测。",
+    "5 个消费者的所有使用路径与影响范围：例如 #115030.HelperVisibility 是否只供界面标签，是否也影响选择/生产/脚本区反馈；#115102.HelperVisibility 与 DistanceScreenSpaceSplitCeil/AngleScreenSpaceInDegreesSplitCeil 的精确关系；#18551 的 helper 对 LineSizeMultiplierParam 的缩放公式；均未知。",
+    "本类只有一个实例 / 一套配置（全填），没有对照组；稀疏删除任一字段后缺省行为、以及是否可给不同消费者用不同 clone（尤其 top=True 与新对象 id）均需 T-HV-01/04/05 实测。",
+    "扫描范围仅 data/ndf/everything.ndfbin（并对照 archive/builds/pre-restore/everything_live.ndfbin 同值）与数据/目录中的静态 EXE；其它 NDF 包/热更层/运行时新建的 THelperVisibility（若有）没有扫；其它游戏版本（rd_mod 文档的 EXE hash 不同）行为可能不同。",
+    "web 与社区仓库未找到 THelperVisibility/HelperVisibility/RangeList 的说明（WGRD-Mod-Toolkit visuals/interface 无条目；rd_mod docs/code grep 0 命中），因此字段语义没有外部社区旁证，全部为本地数据+EXE 静态推断与待测规格。"
+  ],
+  "dossier_author": "deep-helpervisibility",
+  "updated": "2026-12-22",
+  "lead_errata_2026_12_22": "E-001c/E-001d（docs/modules/DEEP_ERRATA.md）：多个旧 TRAN 名是 import 误读，请按 IMPR 重解路径。AreaManagerProxy→$/M3D/Scene/ScriptZoneManagerProxy 或 CommandZoneManagerProxy；#18580.MeshMaterial→Material_AreaFill_Deploiement；THelperVisibility RangeList→$/GFX/Visibility/AllRanges；#94193.Action→Fx_Amphibie_Splash；DeckRulesModifier.Texture→OutgameTexture_DeckBonus*。"
+}

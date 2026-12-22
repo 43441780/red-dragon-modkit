@@ -1,0 +1,373 @@
+{
+  "class": "TModernWarfareVisibilityRollRuleDescriptor",
+  "title_zh": "现代战争·识别掷骰修正量表（可见性判定规则描述符）",
+  "status": "needs_user",
+  "confidence": "推测",
+  "confidence_note": "结构/计数/数值/引用/共享：确定（对 data/ndf/everything.ndfbin 126,019 个对象重新统计）。EXE 只读静态分析（WarGame3.exe，30,103,040 B，SHA-256 FE70E785…ECDE）给出了很强的字段语义证据：运行时类 13 个 float 的注册偏移、缺省值、以及识别掷骰函数逐项读取这 13 个字段并把结果与 Toolkit 公式逐项对上——因此字段语义/公式由‘仅字段名猜测’升级为‘静态反汇编重建（强证据）’。但全部行为未实机验证；时间量纲、experienceTerm 来源、effective range 具体取哪个字段、gameMultiplier 计算未闭环，故总置信度仍标‘推测’，status=needs_test。",
+  "summary": "全库唯一 #59026：12 个 NDF 声明 float + 1 个运行时隐藏 float 的识别修正量表，被 27 条 TModernWarfareVisibilityRollRule 全部共享（覆盖 2,229 个单位）。它给‘目标已经被发现之后，每次识别掷骰’提供距离带加项（Short/Medium/隐含远距）、再次识别时间阶梯（10/20/30 → .3/.2/.1）、移动目标加项(.05)、多次尝试加项(.05/次)。基础概率与重试间隔在 rule 上，不在本表。按 EXE 静态反汇编：chance = (base + distance + experience候选 + moving + attempts + recentSight) × gameMultiplier，clamp 后 > 随机数 才算识别成功。",
+  "what_it_does": "它是一个纯参数表（叶子对象，零出边），位于识别链的最末端：观察者单位的 TModernWarfareScannerModuleDescriptor.VisibilityRollRule → TModernWarfareVisibilityRollRule（27 条）→ VisibilityRuleDescriptor → 本表 #59026。引擎在目标已被发现、尚未认出具体型号时，按重试节奏调用识别掷骰（EXE: 0xCC7060，this=rule）；函数先调用 0xCBFA60 从本表拼出各项加性修正，再与 rule.IdentifyBaseProbability 相加、乘 gameMultiplier、clamp 到 [0,1]，最后与随机数比较。静态代码：Short/MediumPercent 是有效距离的比例边界，与距离比的平方比较；Time1..3 是‘再次识别’的时间阈值，先比 Time1→0.3、再 Time2→0.2、再 Time3→0.1；MovingTargetModifier 只在‘目标移动测试’通过时加入；SeveralIdentifyModifier 乘以一个 uint16 计数值加入。它不是隐蔽值，不控制被发现距离；也不是 base 概率或重试间隔持有者（那两项在 TModernWarfareVisibilityRollRule 上）。更关键：运行时类还注册了 NDF 没有声明的第 13 个 float `LongDistanceModifier`（偏移 0x1c，构造器清 0），是距离带的 else 分支——默认 0 即远距离带没有加成。",
+  "how_to_use": "T-34 对象页路径：Unit_T34_85M #19914 → Modules['Scanner']（TModuleSelector #20875，ControllerName='ScannerController'） → Default #34426 TModernWarfareScannerModuleDescriptor → VisibilityRollRule #47333 → VisibilityRuleDescriptor #59026。\n【A. 只改 base/重试间隔】不必动本表：克隆 #47333 的 rule、改 IdentifyBaseProbability / TimeBetweenEachIdentifyRoll、克隆 scanner module #34426 并改其 VisibilityRollRule，然后 link 回单位。\n【B. 改本表 12 个修正量】必须‘三连克隆’并改三处引用（否则要么没生效、要么改了全场 2,229 单位）：\n  python core\\unit_editor.py clone-module tmodernwarfarevisibilityrollrule_47333 --id g_vis\n  python core\\unit_editor.py clone-module tmodernwarfarevisibilityrollruledescriptor_59026 --id g_vrd\n  python core\\unit_editor.py set g_vrd ShortDistanceModifier 0.0        # 举例：关掉近距加成\n  python core\\unit_editor.py set g_vis VisibilityRuleDescriptor '@g_vrd'\n  python core\\unit_editor.py clone-module tmodernwarfarescannermoduledescriptor_34426 --id g_scanner\n  python core\\unit_editor.py set g_scanner VisibilityRollRule '@g_vis'\n  python core\\unit_editor.py link Unit_T34_85M ScannerController g_scanner\n  （link 替换 ScannerController 的 Default 链接；模块 #34426 是 232 单位共享的，rule #47333 也是 232 单位共享的，scanner 的 clone 必须做。若手工写 NDF/TModuleSelector，selector #20875 也被 232 单位共享，要先克隆。）\n【C. 想直接换档】也可以不克隆 rule，把 g_scanner.VisibilityRollRule 指到别的原版规则（OS40→#47333、60→#47366、80→#47381、120→#47512、170→#47446、220→#47760；飞机档见 TModernWarfareVisibilityRollRule 深档），但那改不了 12 个全局修正量。\n【D. 哪些一般不该动】Short/MediumPercent 决定带边界（改错会重叠/反序）；Time1..3 是阈值不是加成；要扩『刚看过还能再认出』的窗口可以增大 TimeN 或对应 IdentifyAgain 值；要让移动靶更快认出来就增大 MovingTargetModifier；要让反复尝试更快成功就增大 SeveralIdentifyModifier——建议先只改一个，配合 VDR-T2..T5。\n【E. 要动远距带】需要 LongDistanceModifier，但 NDF 类只声明 12 属性，编辑器没有这个字段；见 open_questions（不能通过普通 set 写到它）。",
+  "key_fields": [
+    {
+      "name": "ShortDistancePercent",
+      "type": "Float32",
+      "declared_in_ndf": true,
+      "group": "距离带边界（相对有效距离的比例）",
+      "meaning": "近距离带的上界，以有效距离的比例表示（0.1 = 10%）。Toolkit 明确称其为距离带边界。EXE: 0xCBFA60 把它平方后与距离比（a3/a4²）比较，比值更小即走短距带；另在识别 tick 0xCAE01F 用它做 (ShortDistancePercent×a4)² > a3 的提前判定，置“已识别/可跳过”标志并提前返回（推测=短距内自动识别，待 VDR-T7）。",
+      "typical": "0.10000000149011612（唯一实例 #59026；Float32 存储）",
+      "edit_tip": "必须保持 0 < Short < Medium < 1；写成 0 会让短距带永不命中（提前判定也失效），≥Medium 会与中距带重叠。小数概率，不要写 10。改动前先 clone 描述符并让目标 rule 指过来（见 how_to_use B）。测试：VDR-T2/VDR-T7。",
+      "confidence": "确定（值/Toolkit 命名）；强静态证据（代码平方比较）；提前判定=推测"
+    },
+    {
+      "name": "MediumDistancePercent",
+      "type": "Float32",
+      "declared_in_ndf": true,
+      "group": "距离带边界（相对有效距离的比例）",
+      "meaning": "中距离带的上界（0.5 = 50% 有效距离）。0xCBFA60 同样平方后与距离比比较：未进短带且小于此边界 → MediumDistanceModifier，否则 → LongDistanceModifier。",
+      "typical": "0.5",
+      "edit_tip": "保持 Short < Medium < 1（原版 0.1/0.5）。它只是边界，真正加到 chance 上的是 MediumDistanceModifier。写 0.5 是 50%，不是 0.5%。",
+      "confidence": "确定（值/Toolkit 命名）；强静态证据"
+    },
+    {
+      "name": "ShortDistanceModifier",
+      "type": "Float32",
+      "declared_in_ndf": true,
+      "group": "距离带加项（不是倍率）",
+      "meaning": "距离比 < ShortDistancePercent 时加到 chance 的加项（直接相加，不是乘）。0xCBFA60 在短带分支读 [descriptor+0x14] 并写入 term 结构的 +0x10。原版 1.0：对 base≈0.13 的 T-34 来说，只要进入 10% 有效距离内，单这一项就足以让 chance 被 clamp 到 1（必中）。",
+      "typical": "1.0",
+      "edit_tip": "按 0–1 概率尺度写小数。1.0 已很大；要削弱近距识别用 0.3/0.1/0.0，而非当倍率乘。只改它会 clone 描述符 + 让 rule 指副本；VDR-T2。",
+      "confidence": "强静态证据（加项）；Toolkit 只把 distanceTerm 泛指为 distance term"
+    },
+    {
+      "name": "MediumDistanceModifier",
+      "type": "Float32",
+      "declared_in_ndf": true,
+      "group": "距离带加项（不是倍率）",
+      "meaning": "距离比落在 [ShortDistancePercent, MediumDistancePercent) 时加到 chance 的加项（0xCBFA60 在 0xCBFB53 读 +0x18）。原版 0.1。",
+      "typical": "0.10000000149011612",
+      "edit_tip": "与 ShortDistanceModifier 同为加项；设为 0 可去掉中距带的识别红利（VDR-T2）。不要与 0.05 的 MovingTargetModifier 混淆。",
+      "confidence": "强静态证据"
+    },
+    {
+      "name": "Time1ForAlreadyIdentifyModifier",
+      "type": "Float32",
+      "declared_in_ndf": true,
+      "group": "再次识别的“时间阈值”",
+      "meaning": "“已经识别过/最近一次看到”之后，再次识别加成的第 1 档时间阈值。0xCBFA60 计算 t = a6 − a7（两个时间实参之差），若 t < Time1 → 取 IdentifyAgainLessThanTime1Modifier。名字里的 Modifier 有误导：它是阈值（与 Time2/3 同一量纲），不是加项。Toolkit 的 recentSightTerm 候选。",
+      "typical": "10.0（Time2=20.0、Time3=30.0 等差递增）",
+      "edit_tip": "原版 10/20/30，推测单位为秒（取自调用方的时间实参；未实机）。必须保持 Time1 ≤ Time2 ≤ Time3，否则后面的档永远走不到。要缩短/延长“再识别加成”窗口改这里；VDR-T3。",
+      "confidence": "强静态证据（阈值方向 t<TimeN）；单位=推测（秒）"
+    },
+    {
+      "name": "Time2ForAlreadyIdentifyModifier",
+      "type": "Float32",
+      "declared_in_ndf": true,
+      "group": "再次识别的“时间阈值”",
+      "meaning": "第 2 档时间阈值：Time1 ≤ t < Time2 → 取 IdentifyAgainLessThanTime2Modifier（0xCBFA60: 0xCBFB88 读 +0x24，再比一次）。",
+      "typical": "20.0",
+      "edit_tip": "同 Time1；改大→第二个加成窗口变长。保持 10 ≤ 20 ≤ 30 的序。",
+      "confidence": "强静态证据"
+    },
+    {
+      "name": "Time3ForAlreadyIdentifyModifier",
+      "type": "Float32",
+      "declared_in_ndf": true,
+      "group": "再次识别的“时间阈值”",
+      "meaning": "第 3 档（最后一档）时间阈值：Time2 ≤ t < Time3 → 取 IdentifyAgainLessThanTime3Modifier；t ≥ Time3 → recentSightTerm = 0。",
+      "typical": "30.0",
+      "edit_tip": "设 Time3=0 或 <Time2 会破坏阶梯；要整体关掉 recentSight 项：把三个 IdentifyAgain*Modifier 改成 0 比改阈值更干净（阈值还影响分支顺序）。",
+      "confidence": "强静态证据"
+    },
+    {
+      "name": "IdentifyAgainLessThanTime1Modifier",
+      "type": "Float32",
+      "declared_in_ndf": true,
+      "group": "再次识别加项（时间阶梯）",
+      "meaning": "t < Time1 时加到 chance 的加项（0xCBFA60 在 0xCBFB81 读 +0x2c）。EXE 中若 t≈0（刚看过）→ 0.3。Toolkit 的 recentSightTerm 最可能来源。",
+      "typical": "0.30000001192092896",
+      "edit_tip": "0–1 加项，0.3 已是 base 的 2 倍多。改 0.0 可测试“刚看到过”不再给识别红利；VDR-T3。不要写到 1 以下却当乘数理解。",
+      "confidence": "强静态证据；与 Toolkit recentSightTerm 的对应=推测"
+    },
+    {
+      "name": "IdentifyAgainLessThanTime2Modifier",
+      "type": "Float32",
+      "declared_in_ndf": true,
+      "group": "再次识别加项（时间阶梯）",
+      "meaning": "Time1 ≤ t < Time2 时的加项（0xCBFA60 在 0xCBFB92 读 +0x30）。原版 0.2。",
+      "typical": "0.20000000298023224",
+      "edit_tip": "递减阶梯 .3/.2/.1 的第 2 档；不要让 Time2 档的值大于 Time1 档（虽然代码不强制，但语义反了）。",
+      "confidence": "强静态证据"
+    },
+    {
+      "name": "IdentifyAgainLessThanTime3Modifier",
+      "type": "Float32",
+      "declared_in_ndf": true,
+      "group": "再次识别加项（时间阶梯）",
+      "meaning": "Time2 ≤ t < Time3 时的加项（0xCBFA60 在 0xCBFBA3 读 +0x34）。原版 0.1。t ≥ Time3 时该项为 0。",
+      "typical": "0.10000000149011612",
+      "edit_tip": "最后一档；改 0 即只保留前两档。",
+      "confidence": "强静态证据"
+    },
+    {
+      "name": "MovingTargetModifier",
+      "type": "Float32",
+      "declared_in_ndf": true,
+      "group": "移动目标加项",
+      "meaning": "当“目标的移动测试通过”时加到 chance 的加项。Toolkit 明确写 ‘Added when the target's movement test passes’。EXE 0xCBFA60 通过 0xA77B70 → 取对象虚表 [+0x6C] 的布尔返回决定是否取 [descriptor+0x38]（0.05）还是 0（0xCBFBDB）。不是隐蔽惩罚，方向是让移动目标更容易被认出。",
+      "typical": "0.05000000074505806",
+      "edit_tip": "0–1 加项。设 0.5 可做 VDR-T4；若把它当“移动靶更难认”的惩罚来加大是方向反了。它只作用于“移动测试通过”的目标（谁在动由测试决定，未实测）。",
+      "confidence": "Toolkit 明确 + 强静态证据（条件分支）"
+    },
+    {
+      "name": "SeveralIdentifyModifier",
+      "type": "Float32",
+      "declared_in_ndf": true,
+      "group": "多次尝试加项",
+      "meaning": "每次先前识别尝试的累加项：Toolkit 公式 previousAttempts × SeveralIdentifyModifier。EXE 0xCBFA60 把传入的 uint16 计数（a5）转 float × [descriptor+0x3c]（0xCBFBEE..0xCBFBFA），写入 term 结构 +8；0xCC7060 求和时加进去。",
+      "typical": "0.05000000074505806",
+      "edit_tip": "原版 0.05：10 次尝试后 +0.5（在命中前累加）。改 0 会关掉“试得越多越准”，改 0.2 可压缩长尾。注意静态代码里乘数来自调用方传入的 uint16（attempt count），与本地循环计数不是同一个内存字（见 open_questions），别假定它严格线性于总耗时。VDR-T5。",
+      "confidence": "Toolkit 明确 + 强静态证据"
+    },
+    {
+      "name": "LongDistanceModifier",
+      "type": "Float32 (runtime only; NDF 未声明)",
+      "declared_in_ndf": false,
+      "group": "距离带加项（第 3 带，隐藏字段）",
+      "meaning": "运行时 TModernWarfareVisibilityRollRuleDescriptor 类的第 13 个 float（偏移 0x1c，在 Short/MediumModifier 与 Time1 之间）。类属性注册函数 0xCC67B0 把它与 12 个字段一起注册（名字串 0x19C7EEC；法语标签 ModificateurLongueDistance），但 NDF 类只声明 12 个属性，#59026 不写它。构造器 0xCC3FD0 把 13 个 float 全清 0，所以运行时默认 LongDistanceModifier=0.0。0xCBFA60 的 else 分支（比值 ≥ MediumDistancePercent²）读 [descriptor+0x1c]。",
+      "typical": "运行时缺省 0.0（非 NDF 数据）；不能从 schema_reference.json 看到",
+      "edit_tip": "NDF 数据里没有这个属性可 set：需要 WSD/二进制层把它写进类声明或在运行时内存改（超出普通 unit_editor 能力）。默认 0 意味着原版长距带没有任何距离加项；想让远距识别变慢/变快可考虑给它加值，但当前通道未验证。不要把它与尚未字段化的属性混淆。",
+      "confidence": "确定（EXE 注册表/构造器/读取代码）；玩法效果未测"
+    }
+  ],
+  "relations": {
+    "references": [
+      "无出边：12 个声明属性全是 Float32（无 ObjectReference/List/Map）；是纯浮点叶子。"
+    ],
+    "referenced_by": [
+      "TModernWarfareVisibilityRollRule.VisibilityRuleDescriptor — 27/27 条 rule 全部指向 #59026（全库唯一实例）；全库 126,019 对象里没有第二种入边（无其它类/属性引用）。",
+      "经 27 条 TModernWarfareVisibilityRollRule → 27 个 TModernWarfareScannerModuleDescriptor（VisibilityRollRule）→ 27 个 TModuleSelector（ScannerController）覆盖 2,229 个单位（2,204/2,204 个 TUniteAuSolDescriptor + 25 个 TUniteDescriptor：23 个 Building_FOB_* + 2 个 FakeTarget）。",
+      "同名/同值共享：27 条 rule 都指向同一个 #59026，改原件等价于改 2,229 个单位的识别平衡。"
+    ],
+    "siblings": [
+      "TModernWarfareDistanceMultiplierRollRuleDescriptor #59027（全库唯一，6 个 Float32，27/27 同指） — rule.DistanceMultiplierRule；识别概率的“距离倍率曲线”（4×→1×，指数 3）；它在识别链里的角色对应 Toolkit 的 gameMultiplier 项（静态代码 a8；未追到其计算函数）。"
+    ],
+    "in_t34": "Unit_T34_85M #19914 → Modules['Scanner']（TModuleSelector #20875，ControllerName='ScannerController'）→ Default #34426 TModernWarfareScannerModuleDescriptor → VisibilityRollRule #47333 → VisibilityRuleDescriptor #59026（本表；rule 的 DistanceMultiplierRule 则 → #59027）。T-34 的 rule #47333 为 base 0.13333334 / 15s，232 个单位共享（40 光学档）。",
+    "family": "同族其它识别规则描述符：TModernWarfareDistanceMultiplierRollRuleDescriptor（6 float 倍率曲线）。rule 自身还持有 IdentifyBaseProbability（0x20）与 TimeBetweenEachIdentifyRoll（0x14）；运行时另有隐藏的 TimeBetweenEachSpotRoll(0x18)/SpotBaseProbability(0x1c)（NDF 未声明）。"
+  },
+  "static_formula": {
+    "note": "从 EXE（Build 131544，SHA-256 FE70E785…ECDE，只读静态反汇编）重建；与 WGRD Mod Toolkit movement-sensors.md 的 chance 公式逐项吻合。全部未实机测试。",
+    "call_chain": [
+      "0xDB7680（外层循环：遍历一份单位状态列表，对每个 entry）→ 0xDB779E call 0xCADEA0（识别 tick，ecx=状态对象，arg=float）",
+      "0xCADEA0 → 0xCAE0C3 call 0xCC7060（this=TModernWarfareVisibilityRollRule，ret 0x24；9 个栈参数）",
+      "0xCC7060 → 0xCC710D call 0xCBFA60（this 无关；arg0=term 输出结构，arg1=descriptor #59026）",
+      "0xCBFA60 逐字段读 [descriptor+0x0c..0x3c] 并写 term 结构；0xCC7060 汇总、clamp、比较随机数。"
+    ],
+    "formula_reconstructed": "chance = clamp( (IdentifyBaseProbability + distanceTerm + extraTerm + movingTerm + previousAttempts*SeveralIdentifyModifier + recentSightTerm) * gameMultiplier, 0, 1 ); success = chance > randomDraw",
+    "terms": {
+      "base": "rule.IdentifyBaseProbability（rule+0x20；0xCC7131 读 [edi+0x20]）。",
+      "distanceTerm（out+0x10）": "0xCBFA60：xmm1 = a3 / a4²；if xmm1 < ShortDistancePercent² → ShortDistanceModifier；elif xmm1 < MediumDistancePercent² → MediumDistanceModifier；else LongDistanceModifier（隐藏，默认 0）。两个 Percent 都先平方。a3/a4 是调用方传入的两个 float（推测分别为距离/有效距离；见 open_questions）。",
+      "recentSightTerm（out+4）": "t = a6 − a7；if t < Time1ForAlreadyIdentifyModifier → IdentifyAgainLessThanTime1Modifier；elif t < Time2 → ...Time2Modifier；elif t < Time3 → ...Time3Modifier；else 0（0xCBFA60: 0xCBFB64..0xCBFBAD）。时间量纲同传入实参，推测秒。",
+      "movingTerm（out+0x14）": "0xCBFA60: 0xCBFBB5..0xCBFBE0；通过 0xA77B70→取对象→虚表[+0x6C] 布尔测试；true → MovingTargetModifier 否则 0。",
+      "previousAttempts*SeveralIdentifyModifier（out+8）": "0xCBFA60: 0xCBFBEE..0xCBFBFA；uint16（arg a5）转 float × [descriptor+0x3c]。",
+      "extraTerm（out+0xc，Toolkit experienceTerm 候选）": "0xCBFA60: 0xCBFA CC..0xCBFAEE；若通过全局查找拿到对象则 xmm0=[eax+0x58]，否则 0。未确认它对应 experience/老兵/其它 —— 见 open_questions。",
+      "gameMultiplier（out+0x1c）": "0xCC7060 的 arg a8（栈 [esp+0x24]）——调用方 0xCADEA0 传 [esi+0x90]。未追到其计算；按 Toolkit 命名应为 TModernWarfareDistanceMultiplierRollRuleDescriptor 的曲线输出。"
+    },
+    "base_bypass": "0xCC70B4: 若 0.0001f > IdentifyBaseProbability（即 base < 1e-4，含 0），跳过所有项，直接把 term.random（out+0）置 1.0、chance（out+0x20）保持 0，返回。调用方 0xCAE0C8 的判定是 'chance > out[0]' → 0 > 1.0 恒 false → 本次不成功，并会重试到次数上限。结论：base=0 的‘绕过识别掷骰’= 根本不掷骰 = 永远不会通过识别（不是‘立刻识别’）。",
+    "short_early_check": "0xCAE01F: eax=[rule+0xc]（descriptor）→ xmm0=[eax+0xc]（ShortDistancePercent）× xmm2 → 平方 → comiss xmm1（另一个局部 float）; seta al → [esi+0xa0]=al → 若为 1 直接 return（不走掷骰）。推测：在 ShortDistancePercent×有效距离 内直接判为已识别。需 VDR-T7 实机确认。",
+    "success_compare": "0xCAE0C8: xmm0=[out+0x20](chance); comiss xmm0,[out+0](random/1.0); ja 0xCAE0FB → 置 [esi+0xa0]=1 并 return（成功）。否则若还有次数（[esi+0x96] < [esi+0x98]）会原地循环再掷（0xCAE0E6 → 0xCAE047），直到成功或次数耗尽。",
+    "roll_loop_note": "0xCADEA0 里存在一次调用内的多次循环尝试：每轮 inc word [esi+0x96]；调用方在循环前会把多个 float 实参重新装入。也就是说一个 tick 可能连掷多次（上限 [esi+0x98]）；TimeBetweenEachIdentifyRoll（rule+0x14）如何限制这个循环/或控制外层调用频率，静态上还没追到。"
+  },
+  "pitfalls": [
+    "全库只有一个实例 #59026，被 27 条 VisibilityRollRule（→ 2,229 单位）共享。原地改任何字段 = 改全局识别平衡；必须 clone 描述符并把目标 rule.VisibilityRuleDescriptor 改指副本。",
+    "只 clone 描述符不够：clone-module 是浅拷贝/引用不自动改；还要 clone 引用它的 TModernWarfareVisibilityRollRule，再 clone scanner module 并 link。正确‘三连克隆’见 how_to_use B。只改 rule 的 base/time 时不必动本表。",
+    "12 个声明属性之外，运行时还有第 13 个 float `LongDistanceModifier`（偏移 0x1c，构造器清 0）。它不在 NDF schema 里，schema_reference 也看不到；原版远距带（>MediumDistancePercent=50%）的 distanceTerm 实际是 0。别把远距当有加成；想改它要 WSD/二进制/运行内存层，普通 unit_editor 的 set 写不到。",
+    "名字里的 Modifier 不都是‘乘数’：距离/时间/移动/尝试字段全部是加到 chance 的加项（0–1 概率尺度），最后才乘 gameMultiplier 并 clamp。把 ShortDistanceModifier 写 1.0 不是 1×，而是近距 +1.0 概率（足以让 base 0.13 变必中）。",
+    "Time1/2/3ForAlreadyIdentifyModifier 不是‘加项’，是时间阈值（与名称不符）；真正加的是 IdentifyAgainLessThanTimeNModifier。方向由代码确认：t < TimeN 才取对应加项（t = a6−a7）。三档必须保持升序，否则后档不可达。",
+    "`IdentifyBaseProbability < 0.0001`（含 0）的语义由静态代码钉住：跳过识别（random=1.0、chance=0 → 永远失败）。不要用 base=0 来表示‘更容易’；也不要指望 0 会‘立刻识别’。缺失 base 的 4 条 rule（51 单位）在构造器里就是 0 → 这些单位不会通过本通道被认出（这与货运直升机/FOB/FakeTarget 相符，待实机）。",
+    "缺字段≠其它规则里的值：TModernWarfareVisibilityRollRule 构造器（0xCC3F30）把 6 个字段全清 0。因此缺 IdentifyBaseProbability 的规则=base 0→永不识别；缺 TimeBetweenEachIdentifyRoll（3 条）的 interval 为 0（行为未测，可能立刻重试或禁用）。不要克隆缺字段规则当模板。",
+    "ShortDistancePercent 兼具两种用途：距离带边界 + (推测)短距自动识别门槛（(ShortDistancePercent×range)² > dist² 时直接置标志返回，不走掷骰）。把 ShortDistancePercent 改大不仅影响概率，还会扩大‘直接识别’半径；设 0 会同时消掉这两件事。",
+    "别把本表当隐蔽/探测：它只在‘发现之后’影响识别掷骰。让单位更难被发现/更晚被识别型号，用 TVisibilityModuleDescriptor.UnitStealthBonus 与 TScannerConfigurationDescriptor 的探测/光学字段。",
+    "27 条 rule 中 4 条缺 IdentifyBaseProbability（#55653 25 单位、#56407 1、#58907 23、#113842 2）与 3 条缺 TimeBetweenEachIdentifyRoll（#56407/#58907/#113842）；其中 1 条（#55653）仍写 Time=30。若测试缺字段，要意识到缺省在运行内存是 0，不是 NDF 的‘没有值’。",
+    "运行时 TModernWarfareVisibilityRollRule 另注册了两个 NDF 未声明的字段 TimeBetweenEachSpotRoll(0x18)/SpotBaseProbability(0x1c)——像是旧‘spot’通道；不要与 IdentifyBaseProbability(0x20) 混淆。spot 相关函数 0xCADCD0 与 identify 的 0xCADEA0 成对调用（0xDB777C/0xDB787C），但本表不参与 spot 分支。",
+    "社区的公式是‘口径’不是官方；静态代码已确认大部分归属，但 experienceTerm、gameMultiplier、有效距离来源、时间量纲仍未闭环。别把本文的静态重建当成已实测。"
+  ],
+  "evidence": [
+    "全库重算（data/ndf/everything.ndfbin，126,019 对象 / 375 类 / 1,996 属性）：TModernWarfareVisibilityRollRuleDescriptor 恰好 1 个实例 #59026；类声明 12 属性、实例 12/12 填充、全部 Float32；无 List/Map/ObjectReference，无出边。",
+    "12 个字段值（float32）：ShortDistancePercent=0.10000000149011612；MediumDistancePercent=0.5；ShortDistanceModifier=1.0；MediumDistanceModifier=0.10000000149011612；Time1ForAlreadyIdentifyModifier=10.0；Time2=20.0；Time3=30.0；IdentifyAgainLessThanTime1Modifier=0.30000001192092896；Time2=0.20000000298023224；Time3=0.10000000149011612；MovingTargetModifier=0.05000000074505806；SeveralIdentifyModifier=0.05000000074505806。",
+    "入边：全库逐属性递归扫描，指向 #59026 的引用恰好 27 条，全部是 TModernWarfareVisibilityRollRule.VisibilityRuleDescriptor → 59026；源 rule id：47333,47366,47381,47446,47512,47714,47760,47875,48359,52126,55285,55438,55623,55628,55642,55653,55662,55666,55709,55837,56407,56844,56936,57003,57257,58907,113842。无其它类/属性引用。",
+    "覆盖（来自同库重算的 TModernWarfareVisibilityRollRule 深档 rule_table）：27 条 rule → 27 个 scanner module → 2,229 个单位（2,204 个 TUniteAuSolDescriptor 全部 + 25 个 TUniteDescriptor：23 FOB + 2 FakeTarget）；units 求和 = 2,229。T-34 #47333 → 232 单位。",
+    "属性名唯一性：这 12 个属性名在 375 类 1,996 个属性中各只出现一次（无重名/无同名兄弟类）；#59026 是唯一同构表。",
+    "EXE 只读扫描（D:\\Program Files\\Epic Games\\WargameRedDragon\\WarGame3.exe，30,103,040 B，SHA-256 FE70E785B8961A4F579F49111D3F319863ACE0170395471C984591B50482ECDE）：类名串 @VA 0x19C7E60；12 个字段名串 @0x19C7E8C..0x19C7FE8；隐藏字段 LongDistanceModifier @0x19C7EEC；RTTI 0x1EF2B58（re_rtti.txt:8772）。",
+    "EXE 运行时类：class 注册 0xCBD15F（push 0x40；factory 0xCC3FD0；类对象 [0x204DED0]）；工厂 0xCC3FD0 分配 0x40 B、vtable=0x19C7D80、把 +0x0c..+0x3c 共 13 个 float 全清 0。属性注册 0xCC67B0..0xCC68FC：字段名 → 偏移表（短/中 Percent 0x0c/0x10；短/中 Modifier 0x14/0x18；LongDistanceModifier 0x1c；Time1..3 0x20/0x24/0x28；IdentifyAgain1..3 0x2c/0x30/0x34；Moving 0x38；Several 0x3c）。",
+    "EXE 字段消费（静态反汇编）：0xCBFA60 读 +0x0c/0x10/0x14/0x18/0x1c（距离带）、+0x20..0x28 与 +0x2c..0x34（recentSight 阶梯）、+0x38（移动）、+0x3c（多次）；0xCC7060 读 rule+0x20（base）并汇总乘 gameMultiplier；0xCADEA0 为识别 tick（被 0xDB7680 在 0xDB779E 调用）；0xCC70B4..0xCC70C9<0xCC717B 为 base<1e-4 的 bypass 分支（设置 [out]=1.0 使 chance>random 恒假）。",
+    "EXE 的同一运行时结构还暴露 NDF 没有的字段：TModernWarfareVisibilityRollRule 注册 6 属性（VisibilityRuleDescriptor 0xc、DistanceMultiplierRule 0x10、TimeBetweenEachIdentifyRoll 0x14、TimeBetweenEachSpotRoll 0x18、SpotBaseProbability 0x1c、IdentifyBaseProbability 0x20）但 NDF 只声明 4 个；构造器 0xCC3F30 清 0 全部 6 个。说明 NDF schema 会隐藏运行时字段，不能以‘未声明’判断不存在。",
+    "社区资料：WGRD Mod Toolkit movement-sensors.md L59–76 给出 chance 公式、MovingTargetModifier/ SeveralIdentifyModifier/Percent 的说明、以及‘Exactly zero IdentifyBaseProbability bypasses the identification roll’；未解释 Time1..3、IdentifyAgain*、LongDistanceModifier。rd_mod 的 WSD（Type_85_IIA_CHI.unit.wsd L1067–1099 等）在单位里内联复制了整张 12 字段表（值与原版完全一致），说明 mod 作者的做法是深拷贝成 per-unit 对象。"
+  ],
+  "sources": [
+    "data/ndf/everything.ndfbin + core/ndf_explore.py / core/ndf.py（本轮 %TEMP% 只读重算：1 实例、12 字段值、27 入边、27 rule ids、属性名唯一性）",
+    "data/reports/schema_reference.json → TModernWarfareVisibilityRollRuleDescriptor（objects=1，12 props）",
+    "docs/modules/DEEP_PLAN.md §2（深度档案字段规格）",
+    "docs/modules/04-move-sense.md §TModernWarfareVisibilityRollRuleDescriptor、§TModernWarfareVisibilityRollRule、§TModernWarfareDistanceMultiplierRollRuleDescriptor（旧浅层参考）",
+    "docs/modules/00-overview.md L41–42, L56, L97（Scanner→VisibilityRollRule→描述符链；旧未决清单）",
+    "docs/modules/NEEDS_USER.md §7（旧未决：12 float 确切公式；建议实验）",
+    "docs/modules/deep/TModernWarfareVisibilityRollRule.json / .md（父类深档 deep-visibilityrule：27 rule、2,229 单位、rule_table、光学档；其 linked_descriptors 节给出本表的 12 值）",
+    "docs/modules/deep/TModernWarfareScannerModuleDescriptor.json / .md、TScannerConfigurationDescriptor.json / .md、TVisibilityModuleDescriptor.json / .md（上下游；stealth 与识别是不同通道）",
+    "docs/UNIT_SCHEMA.md:536（TModernWarfareVisibilityRollRuleDescriptor 1 实例 12 属性）",
+    "docs/UNIT_AUTHORING_GUIDE.md §1.3–1.4（硬规则/标识）、§3.3 L224–225（Scanner 模块）、§3.6 L347–348、§4.4 L455+（clone-module/set/link 语法）",
+    "docs/NDF_DATA_GRAMMAR.md §1.3–1.4（严格 schema、稀疏实例）、§5.2（对象图）",
+    "archive/research/WGRD-Mod-Toolkit-src/Mod-SDK-Public/src/content/docs/parameters/movement-sensors.md §Identification rule and band tables（L59–76：chance 公式；MovingTargetModifier；SeveralIdentifyModifier；Short/MediumDistancePercent；0→bypass）",
+    "archive/research/rd_mod-src/development/docs/DATA_MODEL.md L191–204（VisibilityRollRule 属识别通道）",
+    "archive/research/rd_mod-src/development/mod/model_sources/ztz99a_chi/source/units/Type_85_IIA_CHI.unit.wsd L1067–1099（WSD 内联完整 12 值对象；同目录下另 6 份 WSD 同型）",
+    "archive/shelved/reverse_engineering/re_rtti.txt:8739–8742, 8772–8773, 8797（RTTI 链）；re_xrefs.pkl（字符串/调用目标 xref）",
+    "D:\\Program Files\\Epic Games\\WargameRedDragon\\WarGame3.exe（30,103,040 B，SHA-256 FE70E785…ECDE；2026-12-21 只读字符串扫描 + capstone 反汇编；未改 EXE、未启动游戏）",
+    "公开网络检索（web_search）：`Time1ForAlreadyIdentifyModifier`、`IdentifyAgainLessThanTime1Modifier`、Wargame Red Dragon identification VisibilityRollRule formula — 未找到比 Mod Toolkit 更细的来源（结果均为无关页面）；可检索到的社区口径仍只有 Toolkit 的公式段。"
+  ],
+  "tests": [
+    {
+      "id": "VDR-T1",
+      "status": "not_run",
+      "what": "base 阈值/bypass 语义（验证静态发现 1e-4 门限）。三者都从 T-34 克隆：clone #47333→g_vis、clone #59026→g_vrd、clone #34426→g_scanner、link 回 Unit_T34_85M ScannerController。A 原版 base=0.1333333；B base=0.0002；C base=0.00005；D base=0。把目标放在 ShortDistancePercent 带内（<10% 有效距离，由 VDR-T7 先确认该带内会直接识别）或设 g_vrd.ShortDistanceModifier=1.0 以保证正常分支 chance≈1。观察是否出现具体型号；B/C/D 同时测。",
+      "result": "未执行。静态预测：A、B（base≥1e-4）正常路径，近距/加项使 chance clamp 到 1 → 很快识别；C（5e-5）与 D（0）走 0xCC70B4 的 bypass 分支 → chance=0、random=1.0 → 永远不识别。若 C/D 也能识别，则 bypass 语义与静态相反，需重查 [0x194be70] 常量或分支含义。"
+    },
+    {
+      "id": "VDR-T2",
+      "status": "not_run",
+      "what": "距离带加项。三连克隆（同 VDR-T1）。A 基线；B g_vrd.MediumDistanceModifier 0.1→0.0；C g_vrd.ShortDistanceModifier 1.0→0.0。让同一辆 T-34 作为观察者，对停在~30% 有效距离（10–50% 中带）与~7%（<10% 短带）的目标分别记录‘发现→型号名’耗时，每臂≥10 次。距离用 PorteeIdentification/视野换算（T-34 视野 3500m 量级，需现场用尺量；有效距离取哪个字段见 open_questions）。",
+      "result": "未执行。静态预测：B 使 30% 处识别变慢（失去 +0.1 中带加项），7% 处不受影响；C 对中带无影响（若 7% 处被 ShortDistancePercent 的提前判定直接识别，则两臂都在 7% 很快，应改测 11–15% 以看短带外的边界）。若中带无变化，检查实际有效距离/带边界是否用平方比较或距离定义不同。"
+    },
+    {
+      "id": "VDR-T3",
+      "status": "not_run",
+      "what": "再次识别时间阶梯。三连克隆。A 基线；B g_vrd.IdentifyAgainLessThanTime1Modifier 0.3→0.0；C g_vrd.Time1ForAlreadyIdentifyModifier 10→1；D g_vrd.Time2 20→60（扩第 2 档）。场景：先让观察者把目标认出来，然后拉断视线/烟幕 N 秒（N=0/5/15/40s）再重新看见，测重新认出的耗时。",
+      "result": "未执行。静态预测：B 让‘刚看过’不再有 +0.3（重认变慢）；C 把 >1s 的再识别窗口关掉（5s 后重认明显变慢）；D 把 20–60s 档从 +0.1 升为 +0.2。若完全无变化 → Time 字段不是秒/不是时间，或 t 的定义与假设不同。"
+    },
+    {
+      "id": "VDR-T4",
+      "status": "not_run",
+      "what": "移动目标加项。三连克隆。A 基线；B g_vrd.MovingTargetModifier 0.05→0.50；C 0.05→0.0。目标分别为静止车辆与同一车辆沿直线行驶（观察者静止、两者相距~30% 有效距离）；另做观察者移动、目标静止的对照。记录识别耗时。",
+      "result": "未执行。静态预测：B 只让‘目标在动’的识别明显变快，静止靶不变；C 让移动靶变慢；观察者自己在动而目标静止不改结果（静态代码测的是目标对象）。若只跟观察者移动有关，说明移动测试的 vtable 谓词取的是别的对象，需要改写结论。"
+    },
+    {
+      "id": "VDR-T5",
+      "status": "not_run",
+      "what": "多次尝试加项。三连克隆。A 基线；B g_vrd.SeveralIdentifyModifier 0.05→0.50；C 0.05→0.0。在~30% 有效距离对同一目标（观察者不动、目标不动）统计从发现到识别的耗时分布（≥15 次），看长尾是否变化。可记录识别成功前是否经历多次重试。",
+      "result": "未执行。静态预测：B 压缩长尾（每次尝试的累加更大），C 拉长长尾；若识别几乎总在第一次就成功（base+distance 已≥1）则看不出差别，应在低 base 的档（如 T-34 40 光学档）测。注意静态代码里乘数来自调用方传入的 uint16 计数（a5），不一定等于你眼里‘总重试次数’。"
+    },
+    {
+      "id": "VDR-T6",
+      "status": "not_run",
+      "what": "隐藏 LongDistanceModifier 是否能被数据层设定。用 WSD/二进制方式给 TModernWarfareVisibilityRollRuleDescriptor 类增加 LongDistanceModifier（或直接在内存写 0x1c 偏移）设为 0.5：注意普通 NDF schema 只声明 12 字段，unit_editor.set 写不到。也可先做无害试验：WSD 写一个含 LongDistanceModifier 的内联 descriptor，看工具链是否接受/丢弃/报错。",
+      "result": "未执行。预期：NDF 载入器只认类声明属性 → 额外字段会被忽略或报错；运行时 0x1c 仍是构造器给的 0.0。若 WSD 可写入并生效，则远距带（>50% 有效距离）的识别会变快（+0.5）；若远距无变化或工具拒收，则确认该字段不可从数据层改，记录到 open_questions。"
+    },
+    {
+      "id": "VDR-T7",
+      "status": "not_run",
+      "what": "ShortDistancePercent 的‘短距提前判定’。三连克隆：A 原版（Short=0.1, base=.1333）；B ShortDistancePercent 0.1→0.5；C Short=0.1 且 base=0（组合 VDR-T1 的 bypass）；D Short=0.5 且 base=0。让目标分别位于 ~7% 与 ~30% 有效距离，观察是否在‘发现’瞬间直接出现型号。",
+      "result": "未执行。静态预测（0xCAE01F 提前判定）：若该分支就是直接识别，则 B 在 7%（<0.5）与 30%（<0.5）都能立刻认出（而原版 30% 要掷骰）；D 在 30% 也是立刻认出，即使 base=0（提前判定在 base<1e-4 分支之前）。若 D 永不识别，说明 0xCAE01F 的 [esi+0xa0]=1 不是‘识别成功’，要重新解释该分支。"
+    },
+    {
+      "id": "VDR-T8",
+      "status": "not_run",
+      "what": "缺字段=0 与缺 base 组。A 取原版货运直升机（如 #55653 组，缺 IdentifyBaseProbability、Time=30）看它是否永远不会显示具体型号；B clone 该 rule（#55653）并补 IdentifyBaseProbability 0.3，再 clone scanner module 接回，看是否恢复识别；C 取缺 Time 的 #56407/#58907/#113842（FOB、FakeTarget）旁证；另 clone 原版 #47333 并 rm-prop IdentifyBaseProbability 作对照。",
+      "result": "未执行。静态预测：缺 base → 构造器 0 → bypass → 不识别（货运直升机/FOB/FakeTarget 原本就不显示型号，互证）；补 base 后应恢复；rm-prop 后永不识别。若原版缺 base 组仍能认出型号 → 说明缺字段在载入时另有默认或引擎特判，需重查 NDF 载入的缺省填充（构造器全 0 但载入器可能避免覆盖）。"
+    }
+  ],
+  "open_questions": [
+    "experienceTerm 的来源：0xCBFA60 的 extraTerm = 通过 [0x203689c] 的查找对象取 [eax+0x58]，查不到就 0；无法从静态直接判定它是不是 Toolkit 的 experienceTerm（老兵/经验？），也未找到对应描述符字段。需要看该查找函数/对象的类型，或实机改老兵等级对比。",
+    "有效距离是什么：0xCBFA60 用 a3/a4² 与 Percent² 比较；a3、a4 是 0xCADEA0 传入的两个局部值（一处来自某调用返回值）。哪个是距离²、哪个是有效距离（PorteeIdentification？PorteeVision？DetectionTBA？SpecializedDetections？）尚未逐条回溯完；Toolkit 只写 'effective range'。带边界的距离定义未证。",
+    "时间量纲：Time1..3 = 10/20/30，代码里 t = a6 − a7（调用方传入的两个 float）。推测是秒，但没有找到单位标注/换算；也可能与帧/tick 缩放有关。VDR-T3 可证。",
+    "gameMultiplier 与 TModernWarfareDistanceMultiplierRollRuleDescriptor 的接线：chance 里 a8 = 状态对象 [esi+0x90]，未在静态上追到它由 #59027 的 6 个字段算出；WhileMoving 三字段何时启用、插值式（min→max、指数 3）也仍未证（属 #59027 的档案）。",
+    "0xCADEA0 的滚轮：一次调用内可循环掷多次（每轮 inc [esi+0x96] 直到 [esi+0x98]）；TimeBetweenEachIdentifyRoll 在哪一层限速（外层调用频率？循环间隔？）没追到；Toolkit 的‘随机重试’阈值也无对应。",
+    "a5 尝试计数的口径：0xCBFA60 乘的 uint16 来自 [esi+0x94]（调用前一次装入），而本地循环计数器是 [esi+0x96]；两者不同。previousAttempts 到底累计哪个、何时清零，未证。",
+    "0xCAE01F 的提前判定（ShortDistancePercent）到底是不是‘短距自动识别’：它把 [esi+0xa0] 置 1 并 return，与掷骰成功后设的同一个字节；但也可能表示别的状态。需要 VDR-T7。若确实是自动识别，短距带内 ShortDistanceModifier 会被完全绕过（因为提前 return），那这个字段的收益范围只在中带/远带。",
+    "LongDistanceModifier 是否能在数据层加回：NDF 类只有 12 个声明属性，实例不写；运行时 0x1c 默认 0.0。用 WSD 或改 schema 写 LongDistanceModifier 是否会被载入器接受/是否生效，未知（VDR-T6）。",
+    "缺 TimeBetweenEachIdentifyRoll（3 条 rule，26 单位）时 runtime 值为 0，会发生什么（立刻重试？关闭识别？）未证。缺 base 组（51 单位）是否真用 0（静态构造器是 0）还需实机；FOB/FakeTarget 的识别行为没有直接观察。",
+    "运行时 TModernWarfareVisibilityRollRule 的隐藏字段 TimeBetweenEachSpotRoll(0x18)/SpotBaseProbability(0x1c) 是旧 spot 通道还是仍被使用？0xCADCD0（与 identify 的 0xCADEA0 成对调用）疑似 spot 掷骰；本表的字段是否也参与 spot 分支未逐条确认（从 0xCADCD0 的代码看它没有读 [rule+0xc] 的 descriptor 字段——待更细的反汇编）。",
+    "所有静态结论均未实机；'识别概率' 的最终可见效果（型号名出现时延、是否影响已识别目标的显示层级）需要 lead 的统一测试通道。"
+  ],
+  "data_profile": {
+    "objects": 1,
+    "object_id": 59026,
+    "declared_properties": 12,
+    "set_properties": 12,
+    "types": "全部 Float32",
+    "outgoing_refs": 0,
+    "incoming_refs": 27,
+    "incoming_source_class_property": "TModernWarfareVisibilityRollRule.VisibilityRuleDescriptor",
+    "all_rules": [
+      47333,
+      47366,
+      47381,
+      47446,
+      47512,
+      47714,
+      47760,
+      47875,
+      48359,
+      52126,
+      55285,
+      55438,
+      55623,
+      55628,
+      55642,
+      55653,
+      55662,
+      55666,
+      55709,
+      55837,
+      56407,
+      56844,
+      56936,
+      57003,
+      57257,
+      58907,
+      113842
+    ],
+    "unit_coverage": "27 rule → 27 scanner module → 2,229 units（2,204 TUniteAuSolDescriptor + 23 FOB + 2 FakeTarget；来自 TModernWarfareVisibilityRollRule 深档 rule_table 求和）",
+    "t34_rule": 47333,
+    "t34_units_on_rule": 232,
+    "value_profile": "仅 1 个实例，所有引用共享完全相同的一组值，无分布可言；见 key_fields 的 typical。",
+    "runtime_hidden_fields": [
+      "LongDistanceModifier @0x1c（本类，NDF 未声明，默认 0）",
+      "TModernWarfareVisibilityRollRule 的 TimeBetweenEachSpotRoll @0x18、SpotBaseProbability @0x1c（NDF 未声明，默认 0）"
+    ]
+  },
+  "exe_evidence": {
+    "exe": "D:\\Program Files\\Epic Games\\WargameRedDragon\\WarGame3.exe（30,103,040 B；SHA-256 FE70E785B8961A4F579F49111D3F319863ACE0170395471C984591B50482ECDE；2026-12-21 只读字符串扫描 + capstone 反汇编；未启动游戏、未改 EXE）",
+    "address_convention": "VA = 文件偏移 + 0x400C00；image base 0x400000；.text VA 0x401000..0x1921000（与 re_rtti.txt 地址一致）。",
+    "strings": [
+      "class name 'TModernWarfareVisibilityRollRuleDescriptor' @VA 0x19C7E60（file 0x15C7260）",
+      "field names @0x19C7E8C (ShortDistancePercent), 0x19C7EA4 (MediumDistancePercent), 0x19C7EBC (ShortDistanceModifier), 0x19C7ED4 (MediumDistanceModifier), 0x19C7EEC (LongDistanceModifier，隐藏), 0x19C7F04/24/44 (Time1/2/3…), 0x19C7F64/88/AC (IdentifyAgain1/2/3…), 0x19C7FD0 (MovingTargetModifier), 0x19C7FE8 (SeveralIdentifyModifier)",
+      "rule class name @0x19C7DA8；VisibilityRuleDescriptor @0x19C7DCC；TimeBetweenEachIdentifyRoll @0x19C7DE8；TimeBetweenEachSpotRoll @0x19C7E04；SpotBaseProbability @0x19C7E1C；IdentifyBaseProbability @0x19C7E30；DistanceMultiplierRule @0x19C7E48"
+    ],
+    "rtti": [
+      "archive/shelved/reverse_engineering/re_rtti.txt:8739–8742（TPropertyTraits<refptr<TModernWarfareVisibilityRollRuleDescriptor>> 系列）、8772（.?AVTModernWarfareVisibilityRollRuleDescriptor@IA@Eugen@@ @0x1EF2B58）、8773（.?AVTModernWarfareVisibilityRollRule@IA@Eugen@@）、8797（TPropertyFastAndDumbReadWriteField<refptr<…Descriptor>>）"
+    ],
+    "runtime_class": {
+      "size": "0x40 B（vtable+header 0x0c + 13×float 0x34）",
+      "vtable": "0x19C7D80（构造器写入；[0]=0xCBBE20 … 共 10 槽，都是 TBaseClass 级通用方法）",
+      "factory_ctor": "0xCC3FD0：0x556F90 分配 0x40 B → 0x54EC90 构造基类 → [esi]=0x19C7D80 → 把 [esi+0x0c]..[esi+0x3c] 共 13 个 dword 清零。",
+      "class_register": "0xCBD15F..0xCBD17A：push 0；push 0x40；push 0x19C7E60；push 0xCC3FD0；push [0x2011CD4]；call 0x54F140；存 [0x204DED0]。",
+      "property_register": "0xCC67B0..0xCC68FC（先 push esi; mov esi,[0x204DED0]）：每个字段 push (offset, 0, name) → call 0x544860（float 字段属性）→ push eax; call 0x5658A0。偏移：0x0c ShortDistancePercent、0x10 MediumDistancePercent、0x14 ShortDistanceModifier、0x18 MediumDistanceModifier、0x1c LongDistanceModifier、0x20 Time1、0x24 Time2、0x28 Time3、0x2c IdentifyAgain1、0x30 IdentifyAgain2、0x34 IdentifyAgain3、0x38 MovingTargetModifier、0x3c SeveralIdentifyModifier。",
+      "editor_labels": "0xCC68FC..0xCC6AAA：12 个字段名 → 法语控件名（PourcentageCourteDistance / PourcentageMoyenneDistance / ModificateurCourteDistance / ModificateurMoyenneDistance → 隐藏字段也有 ModificateurLongueDistance / Time1ForReIdentModificateur … Time3 / ModificateurReIdentAvantTime1..3 / ModificateurCibleEnMouvement / ModificateurPlusieursIdentSuccessive）。说明官方编辑器把 LongDistanceModifier 当同类字段处理（只是 NDF 未导出）。"
+    },
+    "field_consumption": {
+      "identify_tick": "0xCADEA0（ecx=每目标状态对象；被 0xDB7680 在 0xDB779E 对列表每项调用；同一外层随后 0xDB787C 还调用 0xCADCD0）。0xCADEA0 内查 target、算距离、检查 flags/次数，0xCAE0C3 调 0xCC7060。",
+      "term_builder": "0xCBFA60（arg0=term 结构，arg1=descriptor）：读 descriptor +0x0c..+0x3c；写 out+0x10 距离加项、out+0x14 移动、out+8 多次、out+4 recentSight、out+0xc extra，out+0x18=base，out+0x1c=gameMultiplier（调用方先写）。关键地址：0xCBFB30/45（Percent²）→0xCBFB3E/53/5A（三档 Modifier）；0xCBFB77..0xCBFBA3（Time1..3 → 0x2c..0x34）；0xCBFBDB（+0x38）；0xCBFBF5（+0x3c）。",
+      "chance_assembly": "0xCC7060（this=TModernWarfareVisibilityRollRule；ret 0x24；arg0=out、arg1..=…)：0xCC7112–0xCC7136 把 out+0x10,+0xc,+0x14,+8,+4 与 [edi+0x20](base) 相加再 × out+0x1c；0xCC713B..0xCC7151 clamp 到 1（下界另有 0 判定）；0xCC70B4..0xCC70C3 检测 base<1e-4 → 0xCC717B 设 out+0=1.0（bypass→永败）；随机数由 0xBB58C0 生成（0xCC716D）。",
+      "success_test": "0xCAE0C8：xmm0=out+0x20（chance）与 out+0（random）比，ja 0xCAE0FB → 成功置 [esi+0xa0]=1 返回。失败若 [esi+0x96]<[esi+0x98] 则回到 0xCAE047 原地重掷。",
+      "short_distance_early_check": "0xCAE01F：eax=[rule+0xc]→[eax+0xc]（ShortDistancePercent）× xmm2 → 平方 compare xmm1 → seta [esi+0xa0] → 若 1 直接 return（推测：短距自动识别）。",
+      "distance_multiplier_descriptor_runtime": "TModernWarfareDistanceMultiplierRollRuleDescriptor 运行时：0xC9E543 注册（size 0x24，factory 0xCA0CF0，类对象 [0x204DADC]），属性注册 0xCA1880..：0x0c MultiplierAtMaxRange、0x10 MultiplierAtMinRange、0x14 ProbabilityExponent、0x18 MultiplierAtMaxRangeWhileMoving、0x1c MultiplierAtMinRangeWhileMoving、0x20 ProbabilityExponentWhileMoving。其值如何进到 gameMultiplier([esi+0x90]) 未追到。"
+    },
+    "notes": "本轮没有对 EXE 做任何写入；所有反汇编都是 %TEMP% 只读脚本。只读扫描未启动游戏。"
+  },
+  "linked_deep_dives": [
+    "data/modules/deep/TModernWarfareVisibilityRollRule.json（UI/上层：27 rule、2,229 单位、值分布、光学档；本表是它 linked_descriptors.VisibilityRuleDescriptor）",
+    "data/modules/deep/TModernWarfareScannerModuleDescriptor.json",
+    "data/modules/deep/TScannerConfigurationDescriptor.json",
+    "data/modules/deep/TVisibilityModuleDescriptor.json",
+    "data/modules/deep/TModernWarfareDistanceMultiplierRollRuleDescriptor.json（若已存在；否则由别的子 Agent 负责）"
+  ],
+  "dossier_author": "deep-vrdesc",
+  "updated": "2026-12-21"
+}

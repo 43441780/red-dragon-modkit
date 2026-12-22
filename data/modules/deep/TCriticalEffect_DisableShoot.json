@@ -1,0 +1,411 @@
+{
+  "class": "TCriticalEffect_DisableShoot",
+  "title_zh": "致命伤·禁用射击（限时停火）",
+  "status": "needs_user",
+  "confidence": "确定",
+  "confidence_note": "10 个实例、3 个声明属性、10/10 填充、全部取值、10 条入边、7 份 CE/方向分布、T-34 链、共享与 Roll 独占性均已对 data/ndf/everything.ndfbin（Build 131544，375 类 / 126,019 对象 / 2,204 个 TUniteAuSolDescriptor）完整回库重算，确定。‘限时禁止开火’的语义有类名 DisableShoot + 官方 Damage 页的 Jammed weapon / firing computer 措辞 + 社区数字（Weapons jammed 60s、Fire in arms room 15s、Weapon system reboot 60s）互证，作为语义成立；但‘禁哪些武器’、是否还能移动/转炮塔、Roll 的精确算法、同 Roll 重叠语义、TimeOut 边界都未实测。BoatSmall 的 Turret crew losses/unconscious 两条没有社区数字，且官方把 Crew KO 写成 immobilized，须实验。全部 tests 为 not_run。",
+  "summary": "致命伤里的‘限时停火’叶子效果：挂在 TCriticalEffectModuleDescriptor 的 EffectsOnFront（7 条）或 EffectsOnSides（3 条）列表里，Roll 抽中后在 TimeOut 秒内禁止单位开火（官方 Jammed weapon / firing computer 措辞）。10 个实例全部在用，Roll 都是互不重叠的单点 {4:4}/{6:6}/{10:10}，TimeOut 10–60 秒；T-34 正面只有 #47347 {10:10}/60s/Weapons jammed。",
+  "what_it_does": "1) 定位：TCriticalEffect_DisableShoot 是 TCriticalEffect_* 家族（15 类 133 个对象）的叶子效果，本类 10 个对象、类 id 129；只作为 TCriticalEffectModuleDescriptor 的 EffectsOnFront（7 条）/ EffectsOnSides（3 条）列表项存在，Rear/Terrain 0 条；每个实例恰被 1 个 CE 引用 1 次，无跨 CE/列表共享。2) 触发：受击暴击后按该 CE/方向表的 Roll 区间抽中它；本类不计算暴击概率（在 TAmmunition→TModernWarfareHitRollRule.MinimalCritProbability 或地形概率里），也没有概率字段。10 条 Roll 全是单点 {10:10}×4、{6:6}×3、{4:4}×3，且与其所在 CE/同方向其它效果 0 重叠——若 Roll 是对 Bounds {1:10} 的均匀 d10，每条条件概率 = 10%。3) 效果：类名 DisableShoot + 官方 Damage 页‘Jammed weapon: the weapon cannot be used until the timer comes to an end’/‘Restarting “firing computer”: unable to fire until the timer comes to an end’表明在 TimeOut 秒内禁止开火、到期恢复；本类只声明 Roll/Token/TimeOut，没有倍率、伤害、弹药损失、精度限制字段（那些分别是 ReduceSpeed/AddDamages/RemoveAmmo/LimitPrecision）。4) 社区数值互证：Weapons jammed 60s（三张陆上 CE）、Fire in arms room 15s（BoatMedium/BoatHeavy 前）、Weapon system reboot 60s（BoatMedium/BoatHeavy 侧）、直升机 Firing Computer Reset 60s（对应 #55608 的 60s；Token 为 Fire control malfunctioning）均与 NDF 的 TimeOut 对得上；BoatSmall 的 Turret crew losses 10s / Turret crew unconscious 30s 无社区数字，且官方把 Crew KO 写成 ‘immobilized and cannot act’，须实测它是否只停火。5) 覆盖：7/9 份 CE 有本类，覆盖 1,553/2,204 个单位（其中 1,357 有 WeaponManager、196 无武器模块）；Airplane（279）与 Infanterie（372）没有。T-34 只有 1 条 #47347（EffectsOnFront[4]，{10:10}/60s/‘Weapons jammed’）。",
+  "how_to_use": "【选模板】地面履带/全地形/轮式三表同一形状：#47347（Chenilles/T-34）、#47310（ToutTerrain）、#48035（Roues）都是 EffectsOnFront[4]、{10:10}、60s、‘Weapons jammed’——要‘60 秒武器卡死’就从目标单位所在 CE 的那一份 clone。三船分两套：BoatMedium #43388 与 BoatHeavy #43434 数值相同但对象不同（前[2] {6:6}/15s/‘Fire in arms room’、侧[1] {4:4}/60s/‘Weapon system reboot’；#55261/#55267 vs #55333/#55339）；BoatSmall #43401 不同（前[2] #55289 {6:6}/30s/‘Turret crew unconscious’、侧[1] #55295 {4:4}/10s/‘Turret crew losses’）。直升机 #43694 正面[3] #55608 {10:10}/60s/‘Fire control malfunctioning’。Airplane #45192 与 Infanterie #34537 没有本类，不能当模板。\n【NDF 级最小改法（只影响 T-34 一台）】① clone CE #34437 → CE′（保留 ControllerName=‘CriticalEffectController’、_ShortDatabaseName、Bounds、TerrainCriticalEffectTimer、四向列表长度/顺序）；② clone #47347 → DS′，改 TimeOut / Roll / Token，把 CE′.EffectsOnFront[4] 的引用换成 DS′；③ clone selector #20888 → S′，S′.Default=CE′，把 Unit_T34_85M.Modules[‘CriticModule’] 换到 S′；④ 另一条入边同步：clone TMouvementHandlerLandVehicleDescriptor #36088 → MH′，MH′.CriticalEffectModule=CE′，clone selector #22640 → 把 unit.Modules[‘MouvementHandler’] 换到新 selector——原版 2,204/2,204 单位两路都指向同一 CE，漏一边会不一致；#34437/#20888 各 774 单位、#36088/#22640 各 83 单位，切勿原地改。⑤ python core\\unit_editor.py check。\n【当前 project.json / /unit 页】project 只有 Unit_T34_85M 的 206 个模块：含 CE tcriticaleffectmoduledescriptor_34437、其 EffectsOnFront 里的 tcriticaleffect_disableshoot_47347（以及 InMotion 的 47345），MH tmouvementhandlerlandvehicledescriptor_36088.CriticalEffectModule 指同一个 CE。扁平 link 是 CriticalEffectController → tcriticaleffectmoduledescriptor_34437、MouvementHandlerController → tmouvementhandlerlandvehicledescriptor_36088。改法示例：`python core\\unit_editor.py clone-module tcriticaleffect_disableshoot_47347 --id g_ds` → `set g_ds TimeOut 15` → `clone-module tcriticaleffectmoduledescriptor_34437 --id g_ce` → 用 /unit 的『接引用 / 移除引用』把 g_ce 的 EffectsOnFront 旧 #47347 换 g_ds（或 set ... json:[...] 保留其它 4 条）→ `clone-module tmouvementhandlerlandvehicledescriptor_36088 --id g_mh` → `set g_mh CriticalEffectModule '@g_ce'` → 将单位 CriticalEffectController 指 g_ce、MouvementHandlerController 指 g_mh → `check`（基线 0 errors / 2 warnings，是原版 GhostManager/Cadavre 的 Unset）。project 只有 T-34，要改 #47310/#48035/三船/直升机的实例需先导入对应 CE 与原对象；project 是草稿，尚未导出回 NDF。\n【Roll 怎么改】原版 10 条全是单点、且在各自 CE/方向里独占。想让 T-34 更容易触发又不碰其它效果，可把 DS′.Roll 放到 T-34 正面的空档 {1:4}（同表 5/5 是 ReduceIdentification+LimitVision、6–7 是 DisableShootInMotion、8–9 是 LimitPrecision）；或者把 EffectsOnFront 清到只剩 DS′ 再把 Roll 设 {1:10}（做实验要这么做，别只改 Roll：原有效果会与新覆盖区间重叠）。区间必须落在 CE.Bounds {1:10} 内；Roll 精确抽签/重叠语义未实测（见 DS-T2/T6）。\n【改时长】TimeOut 是秒，直接写 15/30/60；原版 10–60 秒。Token 只是 UI 文案，换它不改效果（推测）。",
+  "key_fields": [
+    {
+      "name": "Roll",
+      "type": "Map<Int32,Int32>（单对 {lo:hi}，闭区间）",
+      "meaning": "该效果在所在 CE/方向的效果表里被抽中的区间：推测引擎按 CE.Bounds {1:10} 掷整数，落在 lo..hi 内就选中本效果。不是概率小数、不是权重。本类 10 条全部是单点 {n:n}，即只在唯一一个结果上出现。",
+      "typical": "10/10 填，全部 lo=hi：10–10 ×4（三条陆上 CE 的 Weapons jammed：ToutTerrain #47310、Chenilles #47347、Roues #48035，以及直升机 #55608 Fire control malfunctioning）；6–6 ×3（三船 EffectsOnFront：#55261/#55289/#55333）；4–4 ×3（三船 EffectsOnSides：#55267/#55295/#55339）。都在 Bounds {1:10} 内；若均匀 d10 则每条条件概率 = 1/10 = 10%。T-34 正面[4] = {10:10}。每条 DS 的区间在其 CE/方向内与任何其它效果均 0 重叠（DS 原版没有同点并列）；T-34 正面 5–10 有覆盖、1–4 空。",
+      "edit_tip": "保持 1≤lo≤hi≤10 且在 CE.Bounds {1:10} 内；Roll 是闭区间不是概率小数，{4:4} 才是 1/10，写 4 或 0.4 不行。加宽区间会更容易抽中，但要查同一 CE/同一方向有谁落在新增的 roll 上：T-34 正面原 5、6–7、8–9 已被占，唯一不与原效果冲突的是 1–4 空档（如 {1:4}）。若要把 Roll 设 {1:10} 做实验，先把 EffectsOnFront 清到只剩 DS（否则可能同时命中 LimitPrecision / DisableShootInMotion 等，语义未测，DS-T6）。空洞是否=无效果、重叠是都生效还是择一，均未实测。"
+    },
+    {
+      "name": "Token",
+      "type": "LocalisationHash",
+      "meaning": "屏幕/战斗日志上显示的暴击提示文本的本地化哈希。纯 UI 文案（推测）：不决定效果类型/时长；本类 10/10 都填，没有原版缺省样本。",
+      "typical": "6 个文本（用游戏 en 字典 11,992 条全部解码成功）：‘Weapons jammed’×3（#47310/#47347/#48035，hash 923744678725）、‘Fire in arms room’×2（#55261/#55333，59119659438345）、‘Weapon system reboot’×2（#55267/#55339，59119659438344）、‘Turret crew unconscious’×1（#55289，59119659438465）、‘Turret crew losses’×1（#55295，59119659438468）、‘Fire control malfunctioning’×1（#55608，59119659438214）。T-34 = ‘Weapons jammed’（923744678725）。",
+      "edit_tip": "可沿用或换成别的已知 hash；效果语义应由类 + TimeOut + Roll 决定，别靠 Token 猜。陆上 3 条同用 ‘Weapons jammed’，三船各有自己的 ‘Fire in arms room’/‘Weapon system reboot’/‘Turret crew…’。同为 T-34 正面的 ‘Firing computer reset’（LimitPrecision #47346）和 ‘Stabilization malfunctioning’（DisableShootInMotion #47345）不是本类。删 Token 是否只丢提示、仍生效未知（DS-T5）；原版 10/10 都有，无缺省样本。"
+    },
+    {
+      "name": "TimeOut",
+      "type": "Float32",
+      "meaning": "效果持续时间（秒）：被 Roll 选中并触发后，在这一段时间内禁止开火，到期恢复（官方 ‘until the timer comes to an end’；未实测精确计时）。本类没有强度/叠层/刷新字段。",
+      "typical": "10/10 填，10–60 秒：60×6（三条陆上 Weapons jammed #47310/#47347/#48035、BoatMedium/BoatHeavy 侧 Weapon system reboot #55267/#55339、直升机 #55608）、15×2（BoatMedium/BoatHeavy 前 ‘Fire in arms room’ #55261/#55333）、30×1（BoatSmall 前 #55289 ‘Turret crew unconscious’）、10×1（BoatSmall 侧 #55295 ‘Turret crew losses’）。按方向：Front {10,15,30,60}；Sides {10,60}。T-34 #47347 = 60.0。最短原版样本为 BoatSmall 侧的 10 秒。",
+      "edit_tip": "单位是秒，直接写数值（如 TimeOut 15）。想更久就加大、更短就减小；0/负数/删掉/改 0.1 的行为未知（DS-T3），别拿来当‘立即恢复’。重复触发是刷新还是叠加未测（DS-T8）。社区给的对应时长与本表逐项吻合（Weapons jammed 60、Fire in arms room 15、Weapon system reboot 60、heli fire-control 60）；BoatSmall 两条 crew Token 无社区数值。"
+    }
+  ],
+  "distribution": {
+    "by_direction": {
+      "EffectsOnFront": 7,
+      "EffectsOnSides": 3,
+      "EffectsOnRear": 0,
+      "EffectsFromTerrain": 0
+    },
+    "by_ce": {
+      "CriticalEffectModule_ToutTerrain": 1,
+      "CriticalEffectModule_Chenilles": 1,
+      "CriticalEffectModule_Roues": 1,
+      "CriticalEffectModule_BoatMedium": 2,
+      "CriticalEffectModule_BoatSmall": 2,
+      "CriticalEffectModule_BoatHeavy": 2,
+      "CriticalEffectModule_Helico": 1,
+      "CriticalEffectModule_Airplane": 0,
+      "CriticalEffectModule_Infanterie": 0
+    },
+    "timeout_seconds": {
+      "10": 1,
+      "15": 2,
+      "30": 1,
+      "60": 6
+    },
+    "roll_intervals": [
+      {
+        "lo": 4,
+        "hi": 4,
+        "count": 3
+      },
+      {
+        "lo": 6,
+        "hi": 6,
+        "count": 3
+      },
+      {
+        "lo": 10,
+        "hi": 10,
+        "count": 4
+      }
+    ],
+    "tokens": {
+      "Weapons jammed": 3,
+      "Fire in arms room": 2,
+      "Weapon system reboot": 2,
+      "Turret crew unconscious": 1,
+      "Turret crew losses": 1,
+      "Fire control malfunctioning": 1
+    },
+    "token_hashes": {
+      "Weapons jammed": 923744678725,
+      "Fire in arms room": 59119659438345,
+      "Weapon system reboot": 59119659438344,
+      "Turret crew unconscious": 59119659438465,
+      "Turret crew losses": 59119659438468,
+      "Fire control malfunctioning": 59119659438214
+    },
+    "unique_parameter_signatures": 6,
+    "units_total": 2204,
+    "units_with_a_disableshoot_ce": 1553,
+    "units_with_a_disableshoot_ce_and_weapon_manager": 1357,
+    "units_with_a_disableshoot_ce_without_weapon_manager": 196,
+    "ce_units": {
+      "34411": 436,
+      "34437": 774,
+      "35338": 49,
+      "43388": 10,
+      "43401": 12,
+      "43434": 10,
+      "43694": 262
+    },
+    "roll_overlaps_within_same_ce_direction": 0
+  },
+  "instances": [
+    {
+      "id": 47310,
+      "ce": 34411,
+      "ce_short": "CriticalEffectModule_ToutTerrain",
+      "direction": "EffectsOnFront",
+      "index": 4,
+      "roll": [
+        10,
+        10
+      ],
+      "timeout": 60.0,
+      "token": "Weapons jammed",
+      "token_hash": 923744678725,
+      "units": 436
+    },
+    {
+      "id": 47347,
+      "ce": 34437,
+      "ce_short": "CriticalEffectModule_Chenilles",
+      "direction": "EffectsOnFront",
+      "index": 4,
+      "roll": [
+        10,
+        10
+      ],
+      "timeout": 60.0,
+      "token": "Weapons jammed",
+      "token_hash": 923744678725,
+      "units": 774
+    },
+    {
+      "id": 48035,
+      "ce": 35338,
+      "ce_short": "CriticalEffectModule_Roues",
+      "direction": "EffectsOnFront",
+      "index": 4,
+      "roll": [
+        10,
+        10
+      ],
+      "timeout": 60.0,
+      "token": "Weapons jammed",
+      "token_hash": 923744678725,
+      "units": 49
+    },
+    {
+      "id": 55261,
+      "ce": 43388,
+      "ce_short": "CriticalEffectModule_BoatMedium",
+      "direction": "EffectsOnFront",
+      "index": 2,
+      "roll": [
+        6,
+        6
+      ],
+      "timeout": 15.0,
+      "token": "Fire in arms room",
+      "token_hash": 59119659438345,
+      "units": 10
+    },
+    {
+      "id": 55267,
+      "ce": 43388,
+      "ce_short": "CriticalEffectModule_BoatMedium",
+      "direction": "EffectsOnSides",
+      "index": 1,
+      "roll": [
+        4,
+        4
+      ],
+      "timeout": 60.0,
+      "token": "Weapon system reboot",
+      "token_hash": 59119659438344,
+      "units": 10
+    },
+    {
+      "id": 55289,
+      "ce": 43401,
+      "ce_short": "CriticalEffectModule_BoatSmall",
+      "direction": "EffectsOnFront",
+      "index": 2,
+      "roll": [
+        6,
+        6
+      ],
+      "timeout": 30.0,
+      "token": "Turret crew unconscious",
+      "token_hash": 59119659438465,
+      "units": 12
+    },
+    {
+      "id": 55295,
+      "ce": 43401,
+      "ce_short": "CriticalEffectModule_BoatSmall",
+      "direction": "EffectsOnSides",
+      "index": 1,
+      "roll": [
+        4,
+        4
+      ],
+      "timeout": 10.0,
+      "token": "Turret crew losses",
+      "token_hash": 59119659438468,
+      "units": 12
+    },
+    {
+      "id": 55333,
+      "ce": 43434,
+      "ce_short": "CriticalEffectModule_BoatHeavy",
+      "direction": "EffectsOnFront",
+      "index": 2,
+      "roll": [
+        6,
+        6
+      ],
+      "timeout": 15.0,
+      "token": "Fire in arms room",
+      "token_hash": 59119659438345,
+      "units": 10
+    },
+    {
+      "id": 55339,
+      "ce": 43434,
+      "ce_short": "CriticalEffectModule_BoatHeavy",
+      "direction": "EffectsOnSides",
+      "index": 1,
+      "roll": [
+        4,
+        4
+      ],
+      "timeout": 60.0,
+      "token": "Weapon system reboot",
+      "token_hash": 59119659438344,
+      "units": 10
+    },
+    {
+      "id": 55608,
+      "ce": 43694,
+      "ce_short": "CriticalEffectModule_Helico",
+      "direction": "EffectsOnFront",
+      "index": 3,
+      "roll": [
+        10,
+        10
+      ],
+      "timeout": 60.0,
+      "token": "Fire control malfunctioning",
+      "token_hash": 59119659438214,
+      "units": 262
+    }
+  ],
+  "relations": {
+    "references": [
+      "（无出边）3 个声明属性 Roll=Map<Int32,Int32>、Token=LocalisationHash、TimeOut=Float32 都不是 ObjectReference；全库递归扫描 10 个对象均为 0 条指向其它对象的边。"
+    ],
+    "referenced_by": [
+      "TCriticalEffectModuleDescriptor.EffectsOnFront — 7 条：ToutTerrain #34411 的 #47310 [4]、Chenilles #34437 的 #47347 [4]、Roues #35338 的 #48035 [4]（{10:10}/60s/‘Weapons jammed’）；BoatMedium #43388 的 #55261 [2] 与 BoatHeavy #43434 的 #55333 [2]（{6:6}/15s/‘Fire in arms room’）；BoatSmall #43401 的 #55289 [2]（{6:6}/30s/‘Turret crew unconscious’）；Helico #43694 的 #55608 [3]（{10:10}/60s/‘Fire control malfunctioning’）。",
+      "TCriticalEffectModuleDescriptor.EffectsOnSides — 3 条：BoatMedium #43388 的 #55267 [1]（{4:4}/60s/‘Weapon system reboot’）、BoatSmall #43401 的 #55295 [1]（{4:4}/10s/‘Turret crew losses’）、BoatHeavy #43434 的 #55339 [1]（{4:4}/60s/‘Weapon system reboot’）。",
+      "EffectsOnRear / EffectsFromTerrain 均 0 条；Airplane #45192、Infanterie #34537 完全没有本类实例。",
+      "全库 ObjectReference 递归扫描：命中这 10 个 id 的边共 10 条，每个对象恰 1 条，全部来自上述 2 个字段；无其它类/属性入边、无未用对象、无跨 CE 或跨列表共享。"
+    ],
+    "in_t34": "Unit_T34_85M #19914 → Modules[‘CriticModule’] → TModuleSelector #20888（ControllerName=‘CriticalEffectController’，Selection=[#34410]，Default=#34437）→ TCriticalEffectModuleDescriptor #34437 CriticalEffectModule_Chenilles（774 单位共享）；同单位 Modules[‘MouvementHandler’] → selector #22640 → TMouvementHandlerLandVehicleDescriptor #36088 → CriticalEffectModule=#34437。该 CE 的唯一 DisableShoot 是 EffectsOnFront[4] #47347：Roll {10:10}、TimeOut 60.0、Token 923744678725 ‘Weapons jammed’（#34437 被 774 单位使用，所以这条影响 774 单位）。T-34 正面 5 条依次为 #47343 ReduceIdentification {5:5}/120s、#47344 LimitVision {5:5}/120s、#47345 DisableShootInMotion {6:7}/120s、#47346 LimitPrecision {8:9}/60s、#47347 DisableShoot {10:10}/60s；1–4 空，DS 的 10 不与同表其它效果重叠。"
+  },
+  "pitfalls": [
+    "DisableShoot ≠ DisableShootInMotion：T-34 正面同时有 #47345（{6:7}/120s/‘Stabilization malfunctioning’）与 #47347（{10:10}/60s/‘Weapons jammed’）。前者是行进间停火类（3 个实例，全在前表），后者才是本类。不要看 Token 里有没有 firing / jam 就选类。",
+    "只有 3 个字段，别补 Multiplier / LossRatio / Limitation / Damages：本类不减速、不扣血、不清弹药、不降精度。那些是 ReduceSpeed / AddDamages / RemoveAmmo / LimitPrecision 的字段；写未声明属性会被 check 告警。",
+    "本类不决定‘会不会暴击’：概率在 TAmmunition→TModernWarfareHitRollRule.MinimalCritProbability（T-34 0.01，旧资料）或地形 CriticalEffectProbability；本类只是 Roll 命中后‘发生什么’。",
+    "原版 10 条 Roll 都是单点且独占：{10:10}×4、{6:6}×3、{4:4}×3；逐条检查同 CE/同方向，没有任何其它效果与它共享同一 roll（0 重叠）。若 Roll=均匀 d10，则每条被抽中后必是 DS，条件概率 10%。这与 ReduceSpeed 在陆上侧表 4–6 与 ReduceRotation 同点不同。",
+    "Roll 不是概率：{4:4} 是闭区间里的 1 个点（若 d10 为 1/10），不是 0.4 或 4%；Roll 必须在 CE.Bounds {1:10} 内。空洞是否=无效果、重叠是否都生效/择一，未实测。",
+    "给 T-34 加触发率别直接 Roll {1:10}：T-34 正面 1–4 是空档（可改 {1:4}，不撞原版其它效果），5/5 同时是 ReduceIdentification 与 LimitVision、6–7 是 DisableShootInMotion、8–9 是 LimitPrecision。要测试 100% 触发就 clone CE′ 并把 EffectsOnFront 只留 DS′ 再设 {1:10}。",
+    "对象级无共享，但 CE 共享极重：10 个 DS 各只有 1 条入边（无跨 CE/列表共享），但它们所在的 CE 被大量单位共用——#34437 774、#34411 436、#43694 262、#35338 49、Boat 10/12/10。原地改 #47347 会让 774 个 Chenilles 单位（含 T-34）一起变；必须先 clone CE + clone DS（只改一台还要 clone selector 与 MH）。",
+    "两条入边必须一起接：CriticModule→selector→Default 与 MouvementHandler.CriticalEffectModule 在 2,204/2,204 单位上都指向同一个 CE（0 mismatch）。克隆时 #34437/#20888 各 774、#36088/#22640 各 83 单位共享；只改一边会留下旧表。",
+    "原版 7/9 份 CE 有 DS，Airplane（279）与 Infanterie（372）完全没有；Rear / Terrain 全库都是 0。T-34 只有正面 1 条。不要假设每张表每个方向都有停火。",
+    "三船不是一套数：BoatMedium 与 BoatHeavy 数值相同（前 15s Fire in arms room；侧 60s Weapon system reboot）但对象不同（#55261/#55267 vs #55333/#55339）；BoatSmall 是另一套（前 30s Turret crew unconscious；侧 10s Turret crew losses，全库最短）。别把 BoatSmall 当通用船值，也别把三船当一套。",
+    "Token 只是 UI 文案（推测），不能用来判类：T-34 的 ‘Firing computer reset’ (#47346) 是 LimitPrecision、‘Optical failure’ (#47343) 是 ReduceIdentification、‘Stabilization malfunctioning’ (#47345) 是 DisableShootInMotion；DS 的 T-34 Token 是 ‘Weapons jammed’。同一 Token hash 也被三条陆上 CE 共用（923744678725）。",
+    "官方 ‘Crew KO: the unit is immobilized and cannot act until the timer comes to an end’ 与 NDF 的冲突：NDF 里 ‘Turret crew losses’（10s）与 ‘Turret crew unconscious’（30s）是 TCriticalEffect_DisableShoot（只有 TimeOut，不含 Multiplier/减速字段），出现在 BoatSmall 前/侧。可能实际只禁开火，也可能引擎按 Token 另有停移动；须 DS-T7。",
+    "官方 ‘Jammed weapon: the weapon cannot be used’ / Fandom ‘Weapons jammed: One or more of a vehicle's weapons cannot be used’ 暗示可能只禁部分武器，但本类没有挂载/炮塔编号、没有 LimitOnMG 之类的字段。实际是全禁、随机禁一个挂载还是怎样，未知；也未知是否禁炮塔转动/瞄准/移动 → DS-T4。",
+    "‘Fire in arms room’ / ‘Turret crew …’ 不等于 AddDamages 的 ‘Explosion in ammo room’ / ‘Ammo box explosion’：后者是 TCriticalEffect_AddDamages / RemoveAmmo（同表 10 段）。本类只有停火，没有额外扣血/弹药损失字段。",
+    "Token 缺失/替换：10/10 都有 Token，无原版缺省样本；删 Token 是只丢文字还是导致校验/触发失败需测（DS-T5）。10 条 Token 都是 en 字典可解码的 LocalisationHash。",
+    "TimeOut 边界：原版 10–60 秒、全填。0/负数/缺省/很小的小数未测；最短样本是 BoatSmall #55295 的 10 秒，不是 0。不要把它当即时效果。重触发是刷新还是叠加未测（DS-T8）。",
+    "project.json 只有 T-34 的 #47347（外加 InMotion #47345）和 #34437；没有 #47310/#48035/三船/直升机的 DS。要改它们需先从 NDF 导入对应单位/表。project 是草稿（不写回 NDF），`check` 基线 0 errors / 2 warnings（GhostManager/Cadavre 的 Unset 是原版既有）。",
+    "未武装单位：CE 含 DS 的 1,553 单位里 1,357 有 WeaponManager、196 没有（全库 2,008/2,204 有 WeaponManager；196 个无 WM 的恰好全在这 7 份 CE 内）。对这 196 个（补给/运输等）DS 多半永远不生效（推测）。",
+    "旧 docs/modules/02-defense.md 的‘同方向互不重叠’是总体不准确的（同表有重叠，例如 T-34 前 5、侧 4–6 与 10、后 10）；但本类 10 条恰好确实各自独占。新克隆对象没有 ClassNameForDebug/_ShortDatabaseName，project 的 tcriticaleffect_disableshoot_<id> 只是命名惯例。"
+  ],
+  "evidence": [
+    "全库回库（data/ndf/everything.ndfbin，Build 131544，375 类 / 126,019 对象 / 2,204 个 TUniteAuSolDescriptor）：TCriticalEffect_DisableShoot 类 id 129，10 个对象；类声明 3 个属性（prop id 735/736/737，按声明顺序）：Roll、Token、TimeOut。填充均 10/10；无其它声明属性、无其它已写属性；10 个对象都没有 ClassNameForDebug。与 data/reports/schema_reference.json 的 10 objects / 3 props 完全一致（schema_reference 的列序是 Roll, TimeOut, Token）。",
+    "10 个对象 id（升序）：47310, 47347, 48035, 55261, 55267, 55289, 55295, 55333, 55339, 55608。全部有 3 个属性；逐条值见 instances。",
+    "TimeOut（Float32，10/10）：10×1、15×2、30×1、60×6，范围 10–60 秒。60 = 三陆上 Weapons jammed + BoatMedium/BoatHeavy 侧 + Heli；15 = BoatMedium/BoatHeavy 前；30 = BoatSmall 前；10 = BoatSmall 侧。",
+    "Roll（Map<Int32,Int32> 单对，10/10，全部 1≤lo=hi≤10）：{10:10}×4、{6:6}×3、{4:4}×3。全部 lo=hi，且逐 CE/方向比较：10 条 DS 的 roll 与同表同方向任何其它效果的区间交集都为 0（0 重叠）；‘单点但独占’。",
+    "Token（LocalisationHash，10/10，游戏 en 字典 11,992 条全部解码）：6 个文本 — Weapons jammed×3（hash 923744678725）、Fire in arms room×2（59119659438345）、Weapon system reboot×2（59119659438344）、Turret crew unconscious×1（59119659438465）、Turret crew losses×1（59119659438468）、Fire control malfunctioning×1（59119659438214）。这 6 个 hash 在 133 个 TCriticalEffect_* 对象里只被这 10 个 DS 实例使用。",
+    "引用扫描：递归遍历全库 126,019 个对象的所有 ObjectReference，命中这 10 个 id 的共 10 条边、10 个对象各恰 1 条；全部来自 TCriticalEffectModuleDescriptor：EffectsOnFront 7、EffectsOnSides 3；无其它类/属性入边、无未用、无跨 CE 共享。细目：Front = #34411[4]#47310 / #34437[4]#47347 / #35338[4]#48035 / #43388[2]#55261 / #43401[2]#55289 / #43434[2]#55333 / #43694[3]#55608；Sides = #43388[1]#55267 / #43401[1]#55295 / #43434[1]#55339。",
+    "CE 分布：7 份 CE 有 DisableShoot — ToutTerrain #34411 1、Chenilles #34437 1、Roues #35338 1、BoatMedium #43388 2、BoatSmall #43401 2、BoatHeavy #43434 2、Helico #43694 1；Airplane #45192 与 Infanterie #34537 为 0。每份 CE 的 DS 都在 Front（陆上 [4]、三船 [2]、直 [3]）与（三船的）Sides[1]。",
+    "单位覆盖：按 CriticModule→selector→Default 统计 9 个 CE 使用单位 #34411 436、#34437 774、#34537 372、#35338 49、#43388 10、#43401 12、#43434 10、#43694 262、#45192 279（合计 2,204）；与 MouvementHandler.CriticalEffectModule 路径逐个比较 0 mismatch。带 DS 的 7 份 CE 覆盖 436+774+49+10+12+10+262 = 1,553/2,204 单位（Airplane 279 + Infanterie 372 = 651 没有）。",
+    "DS 每对象可达单位：47310→436、47347→774、48035→49、55261→10、55267→10、55289→12、55295→12、55333→10、55339→10、55608→262。1,553 个 DS 覆盖单位中 1,357 有 WeaponManager、196 没有（全库 2,008/2,204 有 WM，196 个无 WM 的恰好全在这 7 份 CE）。",
+    "T-34：Unit_T34_85M #19914 → Modules[‘CriticModule’] → TModuleSelector #20888（ControllerName=‘CriticalEffectController’，Selection=[#34410]）→ Default → TCriticalEffectModuleDescriptor #34437 CriticalEffectModule_Chenilles（774 单位）；同时 Modules[‘MouvementHandler’] → selector #22640 → TMouvementHandlerLandVehicleDescriptor #36088 → CriticalEffectModule=#34437（一致）。#34437 的 EffectsOnFront=[47343,47344,47345,47346,47347]，唯一 DS 是 [4] #47347：Roll {10:10}、TimeOut 60.0、Token 923744678725 ‘Weapons jammed’；它服务 #34437 的 774 单位。T-34 的 #47345 是 DisableShootInMotion，不是本类。",
+    "Roll 上下文：T-34 前五条 #47343 {5:5}/120s、#47344 {5:5}/120s、#47345 {6:7}/120s、#47346 {8:9}/60s、#47347 {10:10}/60s，1–4 空。其它 CE 的 DS 同样都是单点且独占（例：BoatMedium 前 #55261 {6:6}/15s 与 #55260 {5:5}/#55262 {7:7} 不重叠；侧 #55267 {4:4}/60s 与 #55266 {3:3}/#55268 {5:5} 不重叠）。",
+    "同值不同对象：三条陆上 DS 的 (Roll 10:10, 60, ‘Weapons jammed’) 完全同值但 id 各异（47310/47347/48035）；BoatMedium 与 BoatHeavy 的两对 (6:6,15,‘Fire in arms room’)/(4:4,60,‘Weapon system reboot’) 也同值但 id 各异（55261/55333、55267/55339）。BoatSmall 的两条独立值不同（30s/10s 的 crew token）。",
+    "参数签名：10 条只有 6 个不同 (Roll, TimeOut, Token) 组合：Weapons jammed 10:10/60 ×3；Fire control malfunctioning 10:10/60 ×1；Fire in arms room 6:6/15 ×2；Turret crew unconscious 6:6/30 ×1；Weapon system reboot 4:4/60 ×2；Turret crew losses 4:4/10 ×1。",
+    "data/editor/project.json（meta.schema=‘wargame-rd-131544’）：1 单位 / 206 模块；含 tcriticaleffectmoduledescriptor_34437，EffectsOnFront 5 个 $ref 含 tcriticaleffect_disableshoot_47347（另有 disableshootinmotion_47345）；DS 对象在 project 里只此 1 个。unit 的 CriticalEffectController link default → 该 CE；tmouvementhandlerlandvehicledescriptor_36088.CriticalEffectModule → 同 CE。`python core/unit_editor.py check` 本轮运行：0 errors / 2 warnings（GhostManager / Cadavre 无默认，是原版既有）。",
+    "RTTI：archive/shelved/reverse_engineering/re_rtti.txt:8459 `.?AVTCriticalEffect_DisableShoot@IA@Eugen@@`；:8458 是 DisableShootInMotion，:8453 是基类 TCriticalEffect——本类在可执行文件 RTTI 中真实存在（运行时子类）。",
+    "社区数值：읽기전용위키（韩文，参考 WGRD Critical Hits）：车辆 Weapon Jammed 60 秒 ‘무기를 사용할 수 없어진다’（不能用武器）→ 对应三陆上 60s；舰船 Fire in Arms Room 15 秒 ‘사격이 불가능해진다’、Weapon System Reboot 60 秒 ‘사격이 불가능해진다’ → 对应 BoatMedium/BoatHeavy 前 15s / 侧 60s；直升机 Firing Computer Reset 60 秒 ‘사격이 불가능해진다’ → 对应 #55608 的 60s（本表 Token 是 Fire control malfunctioning）。该 wiki 没有 BoatSmall 的 ‘Turret crew…’ 两条；它的通用舰船列表里也没有 crew token。",
+    "官方 Damage 页（本次 fetch 成功）：‘Jammed weapon: the weapon cannot be used until the timer comes to an end’；‘Restarting “firing computer”: unable to fire until the timer comes to an end’；‘Faulty optics: firing impossible’；‘Stabilizer hit: Firing accuracy reduced in movement’；‘Crew KO: the unit is immobilized and cannot act until the timer comes to an end’。前两句直接支持本类‘限时禁止开火’；最后一句与 NDF 把 crew tokens 归到 DisableShoot 的关系需实验。",
+    "社区条目（GitHub ozkriff/zoc issue #233 的 2016-09-05 评论，引用 Wargame Fandom Damage 页）：‘Firing Computer Reset: The unit cannot fire for the duration of the effect.’；‘Weapon Jammed: One or more of a vehicle's weapons cannot be used until the timer expires.’；‘Ammunition Hit: All rounds … instantly depleted’；‘Optical Failure …’；并说 ‘Some critical hits have no timer and take effect instantly…’。没有 Roll/TimeOut 字段级说明。Fandom 页面本次直连超时，只用搜索摘要与这段引文。",
+    "本地社区文档：WGRD Mod Toolkit 快照 parameters/units.md（129 行）没有 Critical Effect / DisableShoot 专节（grep critical/jammed/Disable 只有单位属性里的 firing-rate / morale 命中）；rd_mod development/docs/DATA_MODEL.md:93 只登记 `CriticModule | TCriticalEffectModuleDescriptor | 2,204`；没有字段级语义。",
+    "旧 docs/modules/02-defense.md §TCriticalEffect_DisableShoot 的浅层数字（10 实例、前 7 侧 3、T-34 #47347 {10:10}/60s、TimeOut 10–60）本轮复核一致；它的‘同方向互不重叠’是总体错误（同表存在重叠，如 T-34 前 5、侧 4–6/10、后 10），但本类 10 条确实各自独占。",
+    "搜索关键词（未找到该类专页/源码字段说明）：TCriticalEffect_DisableShoot、DisableShoot wargame Roll TimeOut、WGRD critical Roll 1-10、Weapons jammed 60、Fire in arms room 15、Weapon system reboot、Turret crew losses、Fire control malfunctioning、WGRD Critical Hits（Google Docs 链接本次 fetch 超时）。"
+  ],
+  "sources": [
+    "docs/modules/DEEP_PLAN.md §2（深度档案字段标准）",
+    "docs/modules/02-defense.md §TCriticalEffect_DisableShoot（L128–134）、§TCriticalEffect_DisableShootInMotion（L136–142）、§TCriticalEffectModuleDescriptor（L104–110）、§口径与不确定项（L269–272）——旧浅层参考，本轮逐项复核",
+    "docs/modules/deep/TCriticalEffectModuleDescriptor.md / .json（同族深层档案：CE 8 属性、T-34 四向全表、Roll/Bounds 强推测、两条入边 0 mismatch、地形概率）",
+    "docs/modules/deep/TCriticalEffect_ReduceSpeed.md / .json（同族叶子效果写法与共享/克隆流程）",
+    "docs/modules/deep/TMouvementHandlerHelicopterDescriptor.md（#43694 的 Front 4 条含 #55608 DisableShoot 60s）",
+    "docs/modules/00-overview.md §3（共享是常态、只改克隆；#34437 774 单位）",
+    "docs/UNIT_AUTHORING_GUIDE.md §3.2（T-34 模块表第 3 项 CriticModule → CriticalEffectController）、§3.6（CE 概览）、§4 编辑器命令",
+    "docs/NDF_DATA_GRAMMAR.md §4.2（Modules 是 MapList → TModuleSelector → 模块对象；CriticModule → TCriticalEffectModuleDescriptor）",
+    "docs/UNIT_SCHEMA.md L400（TCriticalEffect_DisableShoot | 10 | 3 | Roll, TimeOut, Token）与 L452（InMotion 3）",
+    "docs/UNIT_EDITOR.md §2；docs/TABLE_EDITOR.md §对象页面式单位拼装（clone-module / set / add_ref / remove_ref）",
+    "archive/research/WGRD-Mod-Toolkit-src/Mod-SDK-Public/src/content/docs/parameters/units.md（查过：本快照没有 Critical Effect / DisableShoot 专节；只有 health/armor/experience/morale/suppression 等）与同目录 movement-sensors.md（也无）",
+    "archive/research/rd_mod-src/development/docs/DATA_MODEL.md:93（CriticModule → TCriticalEffectModuleDescriptor，2,204）",
+    "Eugen 官方 Damage 系统页：https://www.wargame-rd.com/en/rd-gameplay-damage.html （Jammed weapon / Restarting firing computer / Crew KO 等措辞；无数字）",
+    "읽기전용위키(나무위키 미러)「워게임 시리즈」§4.6 상태이상：https://readonly.wiki/w/%EC%9B%8C%EA%B2%8C%EC%9E%84%20%EC%8B%9C%EB%A6%AC%EC%A6%88 （车辆 Weapon Jammed 60s；舰船 Fire in Arms Room 15s、Weapon System Reboot 60s；直升机 Firing Computer Reset 60s；注明参考 WGRD Critical Hits）",
+    "GitHub ozkriff/zoc issue #233（2016-09-05 评论引用 Wargame Fandom Damage 的 Weapon Jammed / Firing Computer Reset 等定义；无 Roll/字段）：https://github.com/ozkriff/zoc/issues/233",
+    "Wargame Fandom「Damage」：https://wargame.fandom.com/wiki/Damage （本次 fetch 超时；用搜索结果摘要与 zoc 引文）",
+    "Wargame: Red Dragon Values Manual（ResidentMario/wargame）：https://github.com/ResidentMario/wargame/blob/master/Wargame_Values_Manual.pdf （搜索摘要：每次命中基础 1% 暴击、步兵除外；未取全文逐页核）",
+    "archive/shelved/reverse_engineering/re_rtti.txt:8453 / 8458–8459（TCriticalEffect 基类 + DisableShootInMotion + DisableShoot 的 RTTI）",
+    "data/ndf/everything.ndfbin + core/ndf.py / core/ndf_explore.py / core/schema_reference.py + game_data.GameData / schema_audit.load_dic_index（本轮 %TEMP% 只读脚本全库重算；11,992 条 en 字典解码 Token）",
+    "data/editor/project.json（T-34 的 tcriticaleffect_disableshoot_47347 与 tcriticaleffectmoduledescriptor_34437；meta.schema=wargame-rd-131544；check 0 errors/2 warnings）",
+    "搜索关键词（未找到专门页面/字段说明）：TCriticalEffect_DisableShoot、DisableShoot Roll TimeOut、WGRD critical Roll 1-10、Weapons jammed 60、Fire in arms room 15、Weapon system reboot、Turret crew losses、Fire control malfunctioning、WGRD Critical Hits（Google Docs 链接本次 fetch 超时）"
+  ],
+  "tests": [
+    {
+      "id": "DS-T1-basic-timeout-t34",
+      "status": "not_run",
+      "what": "基本停火与 TimeOut（更新旧 D16）：复制 Unit_T34_85M；clone CE #34437→CE′、clone #47347→DS′，只改 DS′.TimeOut 60→15；CE′.EffectsOnFront 清到只剩 DS′ 并把 DS′.Roll 设 {1:10}（确保每次正面暴击都触发）；两条入边都接 CE′：clone selector #20888→S′ 并把 unit.Modules['CriticModule'] 的 Default 指 CE′；clone #36088→MH′、MH′.CriticalEffectModule=CE′，并 clone #22640 换 unit.Modules['MouvementHandler']。对照臂保留原版 #34437/#47347（{10:10}/60s）。正面用敌方机炮/机枪打出暴击，至少 3 次：记录是否出现 'Weapons jammed'、此后多久不能开火、到期是否恢复、期间能否移动。",
+      "result": "未运行（not_run）。预期：每次正面暴击都出现 'Weapons jammed'，15 秒内不能开火、约 15 秒恢复；对照原版只在 roll 10 出现、60 秒。若能开火/永不复原/时长不符，记录实际并修正对 TimeOut 的读法。"
+    },
+    {
+      "id": "DS-T2-roll-singleton-vs-fullrange",
+      "status": "not_run",
+      "what": "Roll 是否 1–10 闭区间掷骰：clone CE #34437→CE′ 与 #47347→DS′；CE′.EffectsOnFront 只留 DS′，三臂：A Roll {1:10}、B {3:5}、C {5:5}；TimeOut 固定 30s；两条入边接 CE′。正面机炮每臂累计 ≥30 次暴击（用 'Weapons jammed' 文本 + 停火确认是否触发）。记录三个出现率。",
+      "result": "未运行（not_run）。预期：A≈100%、B≈30%、C≈10% → Roll 是 Bounds 1–10 的闭区间均匀抽签；原版 DS 单点 {10:10} 应约 10%。若数字不符（例如固定优先/权重），改按实测解释。"
+    },
+    {
+      "id": "DS-T3-timeout-boundaries",
+      "status": "not_run",
+      "what": "TimeOut 边界与时钟：clone CE #34437→CE′，EffectsOnFront 只留 DS′、Roll {1:10}。分别设 TimeOut=0、−1、0.1、600、以及删除 TimeOut 五臂；再一臂 TimeOut=30 且触发后立刻暂停游戏/让单位静止，观察计时是否照走。每臂至少触发 1 次并记录恢复时刻；600 臂只确认 1 分钟后仍不可射即可。",
+      "result": "未运行（not_run）。预期：0/负值可能立即恢复/永不过期/当成 0；0.1 近似瞬时；600 很长；删除 TimeOut 可能 0 或默认值。若静止/暂停仍计时 → TimeOut 是绝对秒数；是否受暂停影响一并记录。"
+    },
+    {
+      "id": "DS-T4-weapon-scope-and-actions",
+      "status": "not_run",
+      "what": "停火覆盖范围与动作限制：clone T-34 CE′ + DS′（Roll {1:10}，TimeOut 60）。触发一次后依次尝试：85mm 主炮（AP #87905 / HE #87906）开火、机枪（#81197 等）开火、手动强制开火/切换目标/切换武器；同时观察炮塔是否仍自动瞄准并旋转、车体能否移动/转向、已开始的装填是否继续或重置、到期是否立即能开火。再加一臂用多武器单位（如带主炮+ATGM+机枪的步战车或直升机 #55608）对照 clone CE+DS。",
+      "result": "未运行（not_run）。预期：按 ‘Jammed weapon: the weapon cannot be used’ / ‘unable to fire’，应不能开火；但 ‘one or more weapons’ 暗示可能只禁部分挂载。若所有武器都不能用、移动/瞄准/装填照常 → 本类=停火；若仅主炮/部分挂载失效、或炮塔也停转/不能移动 → 记录并修正语义。"
+    },
+    {
+      "id": "DS-T5-token-ui-only",
+      "status": "not_run",
+      "what": "Token 是否只是提示文本：clone CE #34437→CE′ + DS′，Roll {1:10}，TimeOut 30 不变。A 把 DS′.Token 换成另一个已知 hash（如 59119659438345 'Fire in arms room'）；B 删除 Token 属性；C 保留。分别触发并观察：停火是否仍 30s、屏幕提示文本变成什么/是否消失、加载与 check 是否报缺字段。",
+      "result": "未运行（not_run）。预期：A/B 的停火效果不变，只文案变/消失 → Token 仅 UI；若 B 不触发或报错 → 虽类型可缺，本类实际仍需 Token（原版 10/10 都有，无缺省样本）。"
+    },
+    {
+      "id": "DS-T6-same-roll-overlap",
+      "status": "not_run",
+      "what": "同 Roll 多条效果是否全部生效：clone CE #34437→CE′、#47347→DS′（{10:10}/30s）并 clone #47346 LimitPrecision→LP′ 把 Roll 也改 {10:10}（Limitation 0.05/60s）；CE′.EffectsOnFront 只留这两条，两条入边接 CE′。正面机炮累计 ≥20 次暴击，记录每次是否同时‘不能开火 + 主炮命中率降到 5%’、只一种、还是轮换。可再加一臂：侧表 clone #47348 ReduceSpeed 与 DS′ 同设 {4:6}，看减速与停火是否同时出现。",
+      "result": "未运行（not_run）。预期：两条都生效 → 同 Roll 命中列表里的所有条目一起触发；只一条 → 随机择一/固定优先。原版 DS 无同点重叠，该语义决定‘把 DS 的 Roll 改成 {1:10}’会否与其它效果并发。"
+    },
+    {
+      "id": "DS-T7-boat-small-crew-tokens",
+      "status": "not_run",
+      "what": "BoatSmall 的 crew token 是否只停火：复制一艘 BoatSmall（CE #43401，如 Unit_Combat_Boat / Unit_Muna；12 个中 2 个无 WeaponManager），clone CE 与 #55289（前[2] {6:6}/30s/'Turret crew unconscious'）、#55295（侧[1] {4:4}/10s/'Turret crew losses'），各自清空所在方向表并设 Roll {1:10}，两条入边接 CE′。A=front 30s，B=side 10s。触发后同时记录：能否开火、最大速度/能否移动、炮塔或武器转向、是否出现其它提示或掉血。",
+      "result": "未运行（not_run）。预期：若只有停火（可移动、可转向）则本类语义一致；若连移动也停（immobilized）则说明这两个 Token 运行时另有处理，或官方 ‘Crew KO’ 描述适用——不能只凭类名/字段判停火范围。"
+    },
+    {
+      "id": "DS-T8-repeat-refresh-or-stack",
+      "status": "not_run",
+      "what": "重复触发是刷新还是叠加：clone CE #34437→CE′，EffectsOnFront 只留 DS′（Roll {1:10}，TimeOut 30）。触发后未恢复期间再打出第二次 'Weapons jammed'，记录总禁火时长：从第一次起 30s 结束（不刷新）、从第二次重新计 30s（刷新）、叠加到 60s 或更多。也可用高射速武器连续触发 3 次。",
+      "result": "未运行（not_run）。预期：本类无数值叠加字段，只有计时；最可能刷新 TimeOut 或重新应用。若多次触发延长时间则高射速武器能续停火。记录是否叠加/层数。"
+    },
+    {
+      "id": "DS-T9-heli-and-boat-parity",
+      "status": "not_run",
+      "what": "直升机/船是否同语义、时长按各自 TimeOut：复制一架直升机（CE #43694，如 Unit_AH1_Cobra），clone CE + #55608（Front[3] {10:10}/60s/'Fire control malfunctioning'），清空 Front 只留它并 Roll {1:10}，两条入边接 CE′；正面/任意方向暴击后测 60s 不能开火（所有武器？火箭/机炮？）。另用 BoatMedium（CE #43388）clone #55261 前[2]（15s 'Fire in arms room'）与 #55267 侧[1]（60s 'Weapon system reboot'）各一臂，确认也是停火且可移动。",
+      "result": "未运行（not_run）。预期：都只禁开火且时长按表（heli 60s、boat 15/60s），与 wiki 数值吻合；若直升机仍能发射部分武器或只有主炮失效则记录。"
+    }
+  ],
+  "open_questions": [
+    "停火到底禁哪些武器：主炮、并列/车顶机枪、ATGM、防空炮、舰炮/CIWS、直升机火箭/机炮是全禁还是只禁部分/随机一个挂载？本类无挂载编号、无 LimitOnMG 等字段，官方两种措辞也不一致（Jammed weapon: the weapon cannot be used vs Fandom One or more ... weapons）。→ DS-T4/T9。",
+    "停火期间能否继续移动、转炮塔/瞄准、使用侦察/雷达/烟幕等非射击动作？会不会中断已开始的装填/闭锁，或让武器开火冷却重置？→ DS-T4。",
+    "官方 ‘Crew KO: the unit is immobilized and cannot act until the timer comes to an end’ 与 NDF 的对照：'Turret crew losses' 10s / 'Turret crew unconscious' 30s 属于 TCriticalEffect_DisableShoot（无 Multiplier/减速字段）。实际只禁开火，还是引擎按 Token 另有停移动？→ DS-T7。",
+    "Roll 的精确算法：是均匀 d10 吗、Bounds {1:10} 怎么用、{lo:hi} 是否闭区间、空洞=无效果？原版 DS 全是单点且独占，没有重叠样本；重叠（如把 DS 的 Roll 设 {1:10} 覆盖 5/6–7/8–9）是全部匹配都生效，还是挑一个/固定顺序/权重？→ DS-T2/T6（以及 CE 的 CM-T2/T3）。",
+    "TimeOut 的边界与计时：0/负数/缺省会怎样（立即恢复、永不过期、默认值）？0.1 是否近似瞬时？暂停、静止、运输中是否照走？到期瞬间恢复还是需等装填完？→ DS-T3。",
+    "重复触发同一 DS（或与其它停火类同时生效）是刷新时间、叠加还是只取最长？→ DS-T8。",
+    "Token 是否纯 UI？删 Token 会不会不触发/报错？本类 10/10 都有 Token，无缺省样本。→ DS-T5。",
+    "'Fire in arms room'（15s）是否只是停火，还是同时有失火/伤害的隐藏效果？NDF 该对象只有 DS 三字段，同表另有 AddDamages 'Explosion in ammo room'/'Ammo box explosion' 在别的 Roll（10 段）；本类本身没有 Damages。→ DS-T4/T9 观察是否掉血。",
+    "BoatSmall 的 'Turret crew losses'/'Turret crew unconscious' 为什么不在 wiki 的通用舰船列表里？是 BoatSmall 独有（BoatMedium/BoatHeavy 与 BoatSmall 不同表），还是 wiki 未收？没有第二来源数字。",
+    "'Fire control malfunctioning'（heli #55608）与 wiki 的直升机 'Firing Computer Reset: 60s cannot fire' 是否同一条目？T-34 的 'Firing computer reset'（#47346）却是 LimitPrecision（Limitation 0.05 / 60s），同名/近义 Token 跨类，不能靠 Token 判类。",
+    "本类与 DisableShootInMotion 的运行时关系：能否同时生效？T-34 正面 6–7 与 10 不重叠所以原版不会同时中；人为设成同 Roll 会怎样？→ DS-T6。",
+    "对无武器模块的单位：196 个无 WeaponManager 的单位也在 7 份 CE 覆盖内（如补给/运输），它们的 DS 是否永不触发或被忽略？未验证。",
+    "新克隆的 DS 要不要写 ClassNameForDebug / _ShortDatabaseName（原版 10 个都没有）；project 的 tcriticaleffect_disableshoot_<id> 只是项目命名惯例，NDF 导出时对象命名与 TOC 未定。",
+    "舰船 3 种表的 'Fire in arms room'/'Weapon system reboot' 与陆上 'Weapons jammed'、直升机 'Fire control malfunctioning' 是否同一引擎路径（都按 DisableShoot 处理），以及是否同样禁 CIWS/反舰导弹等所有武器？→ DS-T9。"
+  ],
+  "dossier_author": "deep-disableshoot",
+  "updated": "2026-12-21"
+}

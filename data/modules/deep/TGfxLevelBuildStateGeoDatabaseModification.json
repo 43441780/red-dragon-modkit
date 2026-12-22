@@ -1,0 +1,201 @@
+{
+  "class": "TGfxLevelBuildStateGeoDatabaseModification",
+  "title_zh": "FOB 关卡建造状态地理数据库修改（图形）",
+  "status": "needs_user",
+  "confidence": "推测",
+  "summary": "23 座 FOB Default 分支专属的 LevelBuild 状态地理数据库修改叶对象（每座 1 个）：6 个字段全是标量/TRAN（Undoable=True、State proxy TRAN[92]、SymbolName=<国>_BatimentDepot、Symbol proxy TRAN[96]、Mode=2048、LevelBuildHierarchyTag=1），无 ObjectReference 出边；只被 23 个 Default 分支 TGfxDescriptorModifyLevelBuild 引用（各入度 1），与 46 个 Geo 修改（=23 FOB×2，Default+filter）配对，是 Default 比 filter 多出来的那一份。",
+  "what_it_does": "本类是挂在 23 座 FOB（Building_FOB_*，#20835–#20857）外观选择器 Default 分支上的 LevelBuild 状态地理数据库『修改』叶对象：Building_FOB_* → Modules['ApparenceModel'] → TModuleSelector.Default → TApparenceModelModuleDescriptor.GfxDescriptor → TGfxDescriptorModifyLevelBuild.LevelBuildStateGeoDatabaseModification → 本类（23/23 条入边，23 个不同来源，每个 1 条）。它自身 6 个声明属性全是 Bool/UInt32/TableString/TransTableReference，没有任何 ObjectReference：Undoable=True、LevelBuildStateGeoDatabaseProxy=TRAN[92]、SymbolName=<国>_BatimentDepot、LevelBuildSymbolDatabaseProxy=TRAN[96]、Mode=2048、LevelBuildHierarchyTag=1；两个 proxy token 与共享 TUnitLevelBuildViewDescriptor #94082 的 StateDatabaseProxy/SymbolDatabaseProxy 同值，hierarchy tag 也同为 1。引擎确有 TLevelBuildStateGeoDatabase（原版 mapconstante 中的地图级稀疏空间状态库：AreaMaxX/Y=1966080、MaxResolution=100、MaxMemoryUsage=2000000、FileName='DatasMap:/Output/Output.sdb'、TestSSDBEvtName='Test::SparseSpatialStateDatabase'、AutoCompress=True）、TLevelBuildSymbolDatabase 与 TLevelBuildStateGeoDatabaseProxy/TLevelBuildSymbolDatabaseProxy 类型，另有 LevelBuildLayer、DoNotExportInLevelBuildHierarchy、TStaticLevelBuildManager 等关卡/场景静态构建名称。因此最合理（未实测）的解释是：FOB 的 Default 外观除了 Geo 修改（46 个，Default 23 + P11==2 filter 23）之外，还额外对 SymbolName 指向的 LevelBuild 状态空间库/符号库做一条可撤销（Undoable）、Mode=2048（0x800，bit11）模式、层级标签 1 的修改/登记；P11==2 分支（可能是幽灵/预览上下文：GhostManager 只在该分支出现）则刻意只留 Geo、不带 State 修改。运行时到底写入/标记什么、何时生效、Mode/Undoable/HierarchyTag 的语义，静态数据和公开资料都不能证明，需实验。",
+  "how_to_use": "先确认是 FOB：23 座 Building_FOB_*（#20835–#20857，Category=8，TUniteDescriptor）的 ApparenceModel 是 TModuleSelector（ControllerName='MainApparenceController'），不是普通单位的裸 TApparenceModelModuleDescriptor。State 只在 selector.Default → TApparenceModelModuleDescriptor(#47209…) → GfxDescriptor → TGfxDescriptorModifyLevelBuild(#58909…) 的 LevelBuildStateGeoDatabaseModification 字段上；Selection[0]（共用 Condition #47303，ParamId 11 == 2）分支只有 Geo。ANZ 全链：Building_FOB_ANZ #20835 → selector #34313 → Default app #47209 → gfx #58909 → State #81096 + Geo #81097；filter app #58908 → gfx #81095 → Geo #94081。\n编辑通道（只在 %TEMP% 项目副本操作）：copy data/editor/project.json → core\\unit_editor.py --project <tmp> import-unit Building_FOB_ANZ。实测 +75 modules、units=2、external=4，含模块 tgfxlevelbuildstategodatabasemodification_81096（6 个 props 齐全）、tgfxlevelbuildgeodatabasemodification_81097/_94081、tgfxdescriptormodifylevelbuild_58909/_81095、tunitlevelbuildviewdescriptor_94082、tlevelbuildfxentryremapper_102814/_102815。原 data/editor/project.json 没有 FOB 也没有本类模块。\n克隆顺序：clone-module 只复制对象自身 props、引用仍指原对象，所以改哪层 clone 哪层并逐层重接。改 State = clone Default app #47209（或当前 FOB 的对应 app）→ clone GfxDescriptor #58909 → clone State #81096 → 用 set 把 gfx.LevelBuildStateGeoDatabaseModification 指到新 State；再让 app.GfxDescriptor 指到新 gfx、selector.Default 指到新 app。若同时改 SymbolName，还要 clone Default Geo #81097 与 filter 分支的 app #58908 / gfx #81095 / Geo #94081，并重接 filter.Descriptor 等，使三处 SymbolName 对齐。\n字段改法：Undoable True→False、Mode 2048→其它 2 的幂/0、LevelBuildHierarchyTag 1→其它、两个 proxy 换 token —— 只 clone State 后代改即可（一个 State 只被 1 个描述符引用，就地改也只影响该 FOB；仍建议 clone）。若期望视图与状态修改的 proxy/tag 保持一致，还需 clone 共享的 TUnitLevelBuildViewDescriptor #94082（连同 #102814/#102815），同步改其 StateDatabaseProxy=92 / SymbolDatabaseProxy=96 / LevelBuildHierarchyTag=1，再把该 FOB 两分支 Geo.Descriptor 指过去；State 与 #94082 无指针关联，是否必须一致未知。\n不要改共享对象：全库仅 1 个 #94082（入度 46 全部来自 Geo.Descriptor）、2 个 remapper（各 1 入边）、Condition #47303（2,229 个 filter 引用）。也不要改 TRAN 表本身。要『去掉 State』：在 clone 的 gfx 上删除 LevelBuildStateGeoDatabaseModification 属性（Default 即变 Geo-only），或把 Default.GfxDescriptor 临时指向 filter 的 #81095；后果未测。\nunit_editor 里 TRAN 值按『名字』写：本类两个 proxy 当前是 {$tran:'CommonTexture_MotherCountryFlag_YUG'} / {$tran:'CommonTexture_MotherCountryFlag_NOR'}（即 raw 92/96）；不要写 'LevelBuildStateGeoDatabaseProxy' / 'LevelBuildSymbolDatabaseProxy'——那会命中 trans[100]/[107]，目前只被 TActionCall #81188/#94194 用作 Action。除非专门做 T-GLBSTATE-06 的 token 对照实验。\n符号选值：先从 23 个已知 *_BatimentDepot 中挑（不要从单位名/国籍机械拼；至少 CHINE→CHI、DK→DNK、FR→FRA、OTAN→US、RFA→Ger、Varsovie→URSS）。everything.ndfbin 中除 State 23 + Geo 46 的 SymbolName 外没有这些符号的定义，真正的符号数据库/地图资产在哪里未确认；写未知字符串或大小写变体前先看 T-GLBSTATE-05。",
+  "key_fields": [
+    {
+      "name": "Undoable",
+      "type": "Bool",
+      "meaning": "布尔开关；全库只有本类有名为 Undoable 的属性（23 个实例）。字面推测：这条对 LevelBuild 状态地理数据库（和/或符号数据库）的修改可被撤销/回滚；也不排除指编辑器撤销或状态残留。",
+      "typical": "23/23 = True（Bool）；无 False 样本，无缺省样本。",
+      "edit_tip": "只改 1 座 FOB 时 clone Default 链（app → GfxDescriptor → State）后改 State.Undoable=False，再重接 gfx.LevelBuildStateGeoDatabaseModification；克隆必须逐层。不要动共享 #94082/#47303。验证见 T-GLBSTATE-02；未测前别当『FOB 可撤销部署』的官方开关。"
+    },
+    {
+      "name": "LevelBuildStateGeoDatabaseProxy",
+      "type": "TransTableReference",
+      "meaning": "LevelBuild 状态地理数据库代理的 TRAN 引用（引擎类型 TLevelBuildStateGeoDatabaseProxy；同名字段还出现在 TCosmeticStateDBWriterOperatorDesc，同值字段还有 TUnitLevelBuildViewDescriptor.StateDatabaseProxy）。按字面应选状态库服务的 proxy token；23 个与本类绑定对象一致。",
+      "typical": "23/23 = raw 92。n.trans[92]='CommonTexture_MotherCountryFlag_YUG'（schema samples 同样显示该 TRAN 名）——不能据此当南斯拉夫国旗/涂装；见 §5 与 pitfalls。",
+      "edit_tip": "不要按 n.trans 字面换旗帜或其他下标。unit_editor 里当前值的 $tran 是 'CommonTexture_MotherCountryFlag_YUG'；写 'LevelBuildStateGeoDatabaseProxy' 会命中 trans[100]（那是 TActionCall #81188 的 Action，不是本字段现货）。要试 token 变更按 T-GLBSTATE-06。"
+    },
+    {
+      "name": "SymbolName",
+      "type": "TableString",
+      "meaning": "LevelBuild 符号名（文本，不是哈希）；取值 <CODE>_BatimentDepot，即该国的 FOB/仓库建筑符号。State 以它指定这条状态库修改作用于哪个符号条目；同 FOB 的 Geo.SymbolName 与它完全相同（23/23）。",
+      "typical": "23 个不同值，各在 State 中出现 1 次；字符串表索引 20202–20224 连续：ANZ_BatimentDepot、CAN_BatimentDepot、CHI_BatimentDepot、CZ_BatimentDepot、DNK_BatimentDepot、FIN_BatimentDepot、FRA_BatimentDepot、HOL_BatimentDepot、ISR_BatimentDepot、ITA_BatimentDepot、JAP_BatimentDepot、NK_BatimentDepot、NOR_BatimentDepot、US_BatimentDepot、POL_BatimentDepot、RDA_BatimentDepot、Ger_BatimentDepot、ROK_BatimentDepot、SA_BatimentDepot、SWE_BatimentDepot、UK_BatimentDepot、URSS_BatimentDepot、YUG_BatimentDepot。",
+      "edit_tip": "改符号要三处同改：Default State + Default Geo + P11==2 filter Geo（同 FOB）。不要从单位名/MotherCountry 机械拼：CHINE→CHI、DK→DNK、FR→FRA、OTAN→US、RFA→Ger、Varsovie→URSS、CZ(TCH)→CZ。schema 的 samples 20202 等是字符串索引，不是真值。先在 23 个已知值中挑；未知字符串后果未测（T-GLBSTATE-05）。"
+    },
+    {
+      "name": "LevelBuildSymbolDatabaseProxy",
+      "type": "TransTableReference",
+      "meaning": "LevelBuild 符号数据库代理的 TRAN 引用（引擎类型 TLevelBuildSymbolDatabaseProxy；同值字段还有 TUnitLevelBuildViewDescriptor.SymbolDatabaseProxy）。推测用于在符号数据库中按 SymbolName 定位/登记该 FOB 建筑符号；引擎另外存在以它为名的 TActionCall Action（#94194，带 parVehicleWidth/parVehicleLength），说明名字确属符号库服务。",
+      "typical": "23/23 = raw 96。n.trans[96]='CommonTexture_MotherCountryFlag_NOR'。全库 24 个字段用 96：本类 23 + #94082.SymbolDatabaseProxy 1；另 trans[107] 的字符串才叫 'LevelBuildSymbolDatabaseProxy'，只被 TActionCall #94194 使用。",
+      "edit_tip": "不要把 96『修正』为 107；那会换 token。要做 token 实验只 clone State，见 T-GLBSTATE-06。若想状态与视图层 proxy 一致，还要 clone #94082 并同改（见 T-GLBSTATE-08），两者无指针绑定。"
+    },
+    {
+      "name": "Mode",
+      "type": "UInt32",
+      "meaning": "模式值（UInt32）。全库属性名为 Mode 的声明只在本类（23 个），没有第二处可类比；2048=0x800 仅 bit11 置位。推测是状态库修改的模式位/枚举，不是数量、不是 #94082 的 Modes 列表、不是 FxMode。",
+      "typical": "23/23 = 2048（UInt32）。",
+      "edit_tip": "保持原值最安全。要探语义：clone State 后依次试 0、1、4096、6144，每组只改 Mode，观察 FOB 状态表现（T-GLBSTATE-03）。不要混淆 #94082.Modes=[19,20,24]（Int 列表）与 FxMode=32768。"
+    },
+    {
+      "name": "LevelBuildHierarchyTag",
+      "type": "UInt32",
+      "meaning": "LevelBuild 层级标签。全库只有本类（23 个全 1）与 TUnitLevelBuildViewDescriptor #94082（也 1）有这个字段。引擎字符串有 LevelBuildHierarchyTag、LevelBuildLayer、DoNotExportInLevelBuildHierarchy；推测用来选择/标记 LevelBuild 场景层级的某个 layer（不是 #94082.Modes 的 19/20/24）。",
+      "typical": "23/23 = 1（UInt32）；#94082 也是 1。",
+      "edit_tip": "要改应同时考虑 #94082：clone State 与 #94082（含其两个 remapper），分别做『只 State 改 2』『两者同改 2』『只 #94082 改 2』（T-GLBSTATE-04）。State 与 #94082 同值不等于有指针绑定。"
+    }
+  ],
+  "relations": {
+    "references": [
+      "无 ObjectReference 出边（23/23 个对象 6 字段全为标量/TRAN；out-edge=0）",
+      "TRAN[92]（字段语义：LevelBuildStateGeoDatabaseProxy；n.trans[92]='CommonTexture_MotherCountryFlag_YUG'）——与 TUnitLevelBuildViewDescriptor #94082.StateDatabaseProxy 同值；同 token 还被 TCosmeticStateDBWriterOperatorDesc 3 个对象使用（全库 27 次）",
+      "TRAN[96]（字段语义：LevelBuildSymbolDatabaseProxy；n.trans[96]='CommonTexture_MotherCountryFlag_NOR'）——与 #94082.SymbolDatabaseProxy 同值（全库 24 次）",
+      "SymbolName 字符串 23 个 *_BatimentDepot（TableString 索引 20202–20224，非对象引用；同值还被 46 个 Geo.SymbolName 使用）",
+      "间接同值（无指针）：共享 TUnitLevelBuildViewDescriptor #94082 的 StateDatabaseProxy=92、SymbolDatabaseProxy=96、LevelBuildHierarchyTag=1；#94082 入度 46 全来自 Geo.Descriptor"
+    ],
+    "referenced_by": [
+      "TGfxDescriptorModifyLevelBuild.LevelBuildStateGeoDatabaseModification ×23 —— 23 个不同描述符（58909,58914,58917,…,58977），23 个不同 State，每个入度 1；这 23 个描述符全部位于 FOB 的 TModuleSelector.Default 分支",
+      "无其它类/字段的直接入边（全库 126,019 对象递归扫描）",
+      "间接（祖先）：TApparenceModelModuleDescriptor（Default app #47209…）→ TModuleSelector.Default → TUniteDescriptor Building_FOB_* → TWargameNationDeck / TLimitationPerUnit / ShowRoom 等；不改变本类入边计数"
+    ],
+    "in_t34": "无。Unit_T34_85M #19914 的 295 个可达对象里本类 0、Geo 0、TGfxDescriptorModifyLevelBuild 0、TUnitLevelBuildViewDescriptor 0。但 T-34 外观链用同一代理服务的另一面：TDepictionTemplate #53658 的 Operators 含 TCosmeticStateDBWriterOperatorDesc #59334（LevelBuildStateGeoDatabaseProxy=TRAN[92]、Radius=780.0、Value=32、Mask=32），#53658.Actions['Fx_Cadavre_Sticker'] → TSequencingActionHappening #59005 → TActionCall #81188（Action=TRAN[100] 'LevelBuildStateGeoDatabaseProxy'）。这不能说明本类可用于普通坦克。"
+  },
+  "pitfalls": [
+    "不是模块、也不是可挂载对象：本类没有 ControllerName、没有模块槽；只能作为 TGfxDescriptorModifyLevelBuild.LevelBuildStateGeoDatabaseModification 的值出现（23/23 入边）。不要把它塞进 TUniteDescriptor.Modules / TApparenceModelModuleDescriptor.GfxDescriptor；ObjectReference 不等于可挂模块。",
+    "只有 FOB 的 Default 分支有（23 座 ×1）。P11==2 filter 分支（TModuleSelector.Selection[0] → TModuleSelectorFilter.Descriptor）的 GfxDescriptor 只有 LevelBuildGeoDatabaseModification，完全缺 LevelBuildStateGeoDatabaseModification（是真的没有字段，不是空引用）。",
+    "别和兄弟类 TGfxLevelBuildGeoDatabaseModification（46）混：State 23 个只在 Default，6 个标量字段；Geo 46 = 23 Default + 23 filter，3 个字段（SymbolName / Descriptor / DefaultMultiRenderTypeMaterialPack）。State 的 Default Geo 兄弟 id 恰为 state+1（81096/81097 … 81166/81167）。",
+    "『LevelBuild / 等级建造』不是等级/升级：RTTI 有 TLevelBuildStateGeoDatabase、TLevelBuildGeoDatabase、TLevelBuildSymbolDatabase、TLevelBuildStateGeoDatabaseInitializer；mapconstante 的 TLevelBuildGeoDatabase 有 CaseSize=10000、WaterHeight=31948.8、AreaMin/Max；引擎字符串有 TStaticLevelBuildManager、LevelBuildLayer、DoNotExportInLevelBuildHierarchy。它指关卡/场景静态构建（level dressing）子系统，不是升级解锁。",
+    "TRAN 双重命名陷阱：字段 raw 92/96 经 n.trans 是 CommonTexture_MotherCountryFlag_YUG/NOR；trans[100]/[107] 的字符串才叫 LevelBuildStateGeoDatabaseProxy/LevelBuildSymbolDatabaseProxy，却只被 TActionCall 用作 Action。别把 92 当国旗贴图、别把 100/107 直接替换进字段；unit_editor 的 $tran 写当前字符串（CommonTexture_...YUG/NOR）才是原值。",
+    "TRAN 下标按文件独立：mapconstante.ndfbin 自己的 trans[16] 才是 LevelBuildStateGeoDatabaseProxy、trans[15] 是 LevelBuildGeoDatabaseProxy（且 map 数据用 Proxy=System）；不要拿 everything.ndfbin 的 92/96 跨文件比较或复制。",
+    "共享点在下层而不在本类：23 个 State 原对象各入度 1、不共享；#94082（入度 46，全来自 Geo.Descriptor）、#102814/#102815（各入度 1）、Condition #47303（2,229 个 filter 直接引用，总入度 2,231）才是共享件。直接改一个 State 只影响 1 座 FOB；改 #94082 或条件会影响一大片。",
+    "#94082 的 StateDatabaseProxy=92、SymbolDatabaseProxy=96、LevelBuildHierarchyTag=1 与 State 同值，但 State 没有任何 ObjectReference 指向 #94082；这是间接同值，不是指针绑定。只 clone #94082 改 proxy/tag 会怎样未知；做实验要克隆 State 与 #94082 分组对照。",
+    "别就地改共享对象：#94082 全库唯一、被 46 个 Geo 指向；#47303 被 2,229 个 filter 用；#102814/#102815 各 1 入边。要测就 clone（#94082 还要连它的两个 remapper 一起 clone），再重接 Geo.Descriptor 与条件引用。",
+    "23 个对象除 SymbolName 外全同（Undoable=True×23、proxy92×23、proxy96×23、Mode=2048×23、tag=1×23），没有对照组、没有缺省/缺字段实例；因此所有数值语义只能靠实验，别把 2048 或 1 当已验证参数。",
+    "Undoable ≠ FOB 是否可撤销部署；Mode ≠ #94082.Modes [19,20,24] / FxMode 32768；LevelBuildHierarchyTag ≠ TTypeUnitTag 等 Tag 字段。这些都是不同声明（全库仅本类/仅两处出现），不要按名字牵强对应。",
+    "schema_reference 的 SymbolName samples 20202/20203/20204 是字符串表索引，不是真实值；必须用 everything.ndfbin 解出的 <国>_BatimentDepot 文本。",
+    "SymbolName 不能从 Building_FOB_* 单位名或 MotherCountry 机械拼：至少 CHINE→CHI、DK→DNK、FR→FRA、OTAN→US、RFA→Ger、Varsovie→URSS、CZ(TCH)→CZ 七处例外；按 23 值表抄。",
+    "改 SymbolName 要三处联动（Default State、Default Geo、P11==2 filter Geo 同 FOB）；只改 State 而 Geo 仍旧名，可能找不到符号或两分支不一致（未测）。",
+    "State 没有 Descriptor、没有 DefaultMultiRenderTypeMaterialPack；视图参数 #94082 与 TRAN[97] 都是 Geo 的字段。反过来 Geo 没有本类 6 个标量。别在本类上找材质/网格/相机。",
+    "T-34 也能经同一 proxy 服务：TDepictionTemplate #53658 的 Operators 有 TCosmeticStateDBWriterOperatorDesc #59334（LevelBuildStateGeoDatabaseProxy=TRAN[92]、Radius=780.0、Value=32、Mask=32），#53658.Actions['Fx_Cadavre_Sticker'] → TSequencingActionHappening #59005 → TActionCall #81188 Action=TRAN[100] 'LevelBuildStateGeoDatabaseProxy'。但 T-34 没有本类 0 个实例；别把『T-34 用了 proxy』误当本类可用于普通坦克。",
+    "把 Default 的 GfxDescriptor 临时指向 filter 的 #81095（Geo-only）或直接在 clone 的 gfx 上删 LevelBuildStateGeoDatabaseModification 是实验手段，不是原版共享关系；原版 Default 永远 State+Geo，filter 永远 Geo-only。",
+    "clone-module 只复制对象自己的 props，引用仍指向原对象（unit_editor 的既有行为）。只克隆 State 而不 clone 父 gfx/app 并重接，会出现『改了 clone State 但 FOB 还指旧对象』的假象；按 how_to_use 逐层 clone+重接，最后用 show/tree 核对引用。",
+    "TUnitLevelBuildViewDescriptor 的 StateDatabaseProxy/SymbolDatabaseProxy 与 State 的字段同值（92/96），Modes [19,20,24] 和 FxMode 32768 与 State.Mode=2048 无关；别把它们的语义混在一起解释。",
+    "‘LevelBuildStateGeoDatabase’ 在 mapconstante 实例中的 Proxy='System'、FileName='DatasMap:/Output/Output.sdb'，是地图资产；FOB 的 State 修改是否在每张地图都写它、还是只在关卡编辑器/离线构建时使用，未测。"
+  ],
+  "evidence": [
+    "schema_reference.json → TGfxLevelBuildStateGeoDatabaseModification：objects=23；6 个声明属性全部 used=23/total=23、fill=1.0：Undoable(Bool,样本 True)、LevelBuildStateGeoDatabaseProxy(TransTableReference,样本 'TRAN CommonTexture_MotherCountryFlag_YUG')、SymbolName(TableString,样本 20202/20203/20204=字符串索引)、LevelBuildSymbolDatabaseProxy(TransTableReference,样本 'TRAN CommonTexture_MotherCountryFlag_NOR')、Mode(UInt32,样本 2048)、LevelBuildHierarchyTag(UInt32,样本 1)。类索引 192；属性 id 1127–1132，NDF 内顺序 = Undoable、LevelBuildStateGeoDatabaseProxy、SymbolName、LevelBuildSymbolDatabaseProxy、Mode、LevelBuildHierarchyTag。",
+    "只读重算 everything.ndfbin（126,019 对象 / 375 类 / 30,362 字符串 / 16,219 TRAN）：TGfxLevelBuildStateGeoDatabaseModification 恰 23 个 — 81096, 81103, 81106, 81109, 81112, 81115, 81118, 81121, 81124, 81127, 81130, 81133, 81136, 81139, 81142, 81145, 81148, 81151, 81154, 81157, 81160, 81163, 81166。23/23 恰好 6 个属性（与声明一一对应）；无 ClassNameForDebug、无 _ShortDatabaseName、无缺省实例、无额外属性。",
+    "23 个值分布（逐字段计数）：Undoable=True ×23；LevelBuildStateGeoDatabaseProxy=raw 92 ×23；LevelBuildSymbolDatabaseProxy=raw 96 ×23；Mode=2048 ×23；LevelBuildHierarchyTag=1 ×23；SymbolName 23 个不同值，各 1 次，字符串表索引连续 20202–20224。除 SymbolName 外 23 个对象逐字段全同。",
+    "入边递归扫描（List/MAPLIST/MAP 都展开）：全库指向本类的 ObjectReference 共 23 条，全部是 TGfxDescriptorModifyLevelBuild.LevelBuildStateGeoDatabaseModification，来自 23 个不同描述符；23 个 State 每个入度恰 1。其它类/字段入边 0。本类 ObjectReference 出边 0（6 个字段全是 Bool/UInt32/TableString/TransTableReference，均非对象）。",
+    "23 个 Default 描述符 id（含 State 字段）= 58909, 58914, 58917, 58920, 58923, 58926, 58929, 58932, 58935, 58938, 58941, 58944, 58947, 58950, 58953, 58956, 58959, 58962, 58965, 58968, 58971, 58974, 58977；它们的 Default app id = 47209, 47216, 47220, 47224, 47228, 47232, 47236, 47240, 47244, 47248, 47252, 47256, 47260, 47264, 47268, 47272, 47276, 47280, 47284, 47288, 47292, 47296, 47300。TGfxDescriptorModifyLevelBuild 全库 46 个 = 23 个同时有 (LevelBuildStateGeoDatabaseModification, LevelBuildGeoDatabaseModification) + 23 个只有 LevelBuildGeoDatabaseModification；前者 23 个全部来自 TModuleSelector.Default 分支，后者 23 个全部来自 TModuleSelector.Selection[0] 的 TModuleSelectorFilter.Descriptor（Condition 全为共用 #47303 = ParamId 11 == 2）。",
+    "46 = 23×2：每座 FOB 的 ApparenceModel TModuleSelector 有两条 GfxDescriptor：Default（含 State+Geo）与 P11==2 filter（仅 Geo）。State 23 个 = FOB 23 座 ×1，只在 Default。Default Geo id 恰为同 FOB State id+1（81096/81097 … 81166/81167，23/23）；State.SymbolName == 同 FOB Default Geo.SymbolName 23/23。",
+    "全库 *_BatimentDepot 字符串共 69 次：23 次在 TGfxLevelBuildStateGeoDatabaseModification.SymbolName，46 次在 TGfxLevelBuildGeoDatabaseModification.SymbolName（Default 23 + filter 23）；没有其它类/字段，也没有符号本体定义。",
+    "23 座 FOB 映射（本轮重算）：Building_FOB_ANZ #20835→ANZ_BatimentDepot（State #81096，Default app #47209→gfx #58909，Geo #81097）；Building_FOB_CAN #20836→CAN_BatimentDepot（State #81103，Default app #47216→gfx #58914，Geo #81104）；Building_FOB_CHINE #20837→CHI_BatimentDepot（State #81106，Default app #47220→gfx #58917，Geo #81107）；Building_FOB_CZ #20838→CZ_BatimentDepot（State #81109，Default app #47224→gfx #58920，Geo #81110）；Building_FOB_DK #20839→DNK_BatimentDepot（State #81112，Default app #47228→gfx #58923，Geo #81113）；Building_FOB_FIN #20840→FIN_BatimentDepot（State #81115，Default app #47232→gfx #58926，Geo #81116）；Building_FOB_FR #20841→FRA_BatimentDepot（State #81118，Default app #47236→gfx #58929，Geo #81119）；Building_FOB_HOL #20842→HOL_BatimentDepot（State #81121，Default app #47240→gfx #58932，Geo #81122）；Building_FOB_ISR #20843→ISR_BatimentDepot（State #81124，Default app #47244→gfx #58935，Geo #81125）；Building_FOB_ITA #20844→ITA_BatimentDepot（State #81127，Default app #47248→gfx #58938，Geo #81128）；Building_FOB_JAP #20845→JAP_BatimentDepot（State #81130，Default app #47252→gfx #58941，Geo #81131）；Building_FOB_NK #20846→NK_BatimentDepot（State #81133，Default app #47256→gfx #58944，Geo #81134）；Building_FOB_NOR #20847→NOR_BatimentDepot（State #81136，Default app #47260→gfx #58947，Geo #81137）；Building_FOB_OTAN #20848→US_BatimentDepot（State #81139，Default app #47264→gfx #58950，Geo #81140）；Building_FOB_POL #20849→POL_BatimentDepot（State #81142，Default app #47268→gfx #58953，Geo #81143）；Building_FOB_RDA #20850→RDA_BatimentDepot（State #81145，Default app #47272→gfx #58956，Geo #81146）；Building_FOB_RFA #20851→Ger_BatimentDepot（State #81148，Default app #47276→gfx #58959，Geo #81149）；Building_FOB_ROK #20852→ROK_BatimentDepot（State #81151，Default app #47280→gfx #58962，Geo #81152）；Building_FOB_SA #20853→SA_BatimentDepot（State #81154，Default app #47284→gfx #58965，Geo #81155）；Building_FOB_SWE #20854→SWE_BatimentDepot（State #81157，Default app #47288→gfx #58968，Geo #81158）；Building_FOB_UK #20855→UK_BatimentDepot（State #81160，Default app #47292→gfx #58971，Geo #81161）；Building_FOB_Varsovie #20856→URSS_BatimentDepot（State #81163，Default app #47296→gfx #58974，Geo #81164）；Building_FOB_YUG #20857→YUG_BatimentDepot（State #81166，Default app #47300→gfx #58977，Geo #81167）。",
+    "共享视图配置：TUnitLevelBuildViewDescriptor 全库仅 1 个 #94082，18 个声明属性全填充；入度 46，全部来自 TGfxLevelBuildGeoDatabaseModification.Descriptor（23 Default + 23 filter）。它的 StateDatabaseProxy=TRAN[92]、SymbolDatabaseProxy=TRAN[96]、LevelBuildHierarchyTag=1 与本类同值；其它关键值：ImposteurSystemProxy=102(CameraMoverManager)、DefaultFxRemapper→#102814、MultiRenderTypeMaterialPackToFxRemapper{103→#102815}、JobPriority=500.0、Camera=3、World=0($)、Modes=[19,20,24]、FxMode=32768、Ranges=[15000.0,100000.0,5000000.0]、PropertyToken=[NiveauDegat,NiveauProduction,NiveauCapture,NiveauCaptured,NiveauConstruction,NiveauDestruction,BatimentDestroyed]、ZToken='ZMobile'、MaskDestroyed=2、CaseInfoKey=104、QuantizationRange=(100000,100000,100000)、KeepGeometryMask=4。两个 FX remapper #102814/#102815 各仅 1 条入边（均来自 #94082）。",
+    "TRAN 使用计数（全库 TransTableReference 值）：raw 92 共 27 次 = 本类 23 + TCosmeticStateDBWriterOperatorDesc 3 + #94082.StateDatabaseProxy 1；raw 96 共 24 次 = 本类 23 + #94082.SymbolDatabaseProxy 1；raw 97 共 46 次 = 全部 Geo.DefaultMultiRenderTypeMaterialPack；raw 100 仅 1 次 = TActionCall #81188.Action；raw 107 仅 1 次 = TActionCall #94194.Action。n.trans[92]='CommonTexture_MotherCountryFlag_YUG'、[96]='CommonTexture_MotherCountryFlag_NOR'、[100]='LevelBuildStateGeoDatabaseProxy'、[107]='LevelBuildSymbolDatabaseProxy'（同一字符串无重复条目）。",
+    "TCosmeticStateDBWriterOperatorDesc 全库 3 个：#58994（Radius=520.0）、#59316（Radius=390.0）、#59334（Radius=780.0），三个都 Value=32、Mask=32、LevelBuildStateGeoDatabaseProxy=TRAN[92]。分别被 330 / 545 / 384 个 TDepictionTemplate 的 Operators 引用（共 1,259 条边）。说明 TRAN[92] 是跨很多单位外观共用的状态库代理 token，不是 FOB 专用；Value/Mask 的 32 可能是一位状态掩码（推测）。",
+    "T-34（Unit_T34_85M #19914）BFS 295 个可达对象：本类 0、TGfxLevelBuildGeoDatabaseModification 0、TGfxDescriptorModifyLevelBuild 0、TUnitLevelBuildViewDescriptor 0；但有 1 个 TCosmeticStateDBWriterOperatorDesc #59334（经 TDepictionTemplate #53658 的 Operators）与 1 个 TActionCall #81188（#53658.Actions['Fx_Cadavre_Sticker'] → TSequencingActionHappening #59005 → TActionCall #81188，Action=TRAN[100] 'LevelBuildStateGeoDatabaseProxy'）。可见 proxy 服务在普通单位上也被使用，但本类对象仅 FOB 23 个。FOB_ANZ #20835 / FOB_YUG #20857 的 BFS 各 107 个对象，均含 1 个本类、2 个 Geo、2 个 TGfxDescriptorModifyLevelBuild、1 个 #94082、2 个 remapper；不含 #59334/#59005/#81188。",
+    "TActionCall #94194：Action=TRAN[107] 'LevelBuildSymbolDatabaseProxy'，NamedParams={parVehicleWidth→TPinnableValue #94191, parVehicleLength→TPinnableValue #94192}（两者的 InitialValue 都是 ObjectReference → #160（TConstantInteger，该对象无 Value 字段），ExpectedType='float'）。它被 TActionDescriptorLaunchEffetOnSousMobile #81249.EffetToLaunch 引用（SousMobile='Fx_Eau'），#81249 被 TSequencingActionHappening #59089 引用；#94194 反向可达 404 个 TDepictionTemplate / 771 个单位。说明 'LevelBuildSymbolDatabaseProxy' 这个名字也被引擎当作可用 Action token（带车宽/车长参数），语义确实与符号数据库有关；但使用它的是普通单位的水花相关链（SousMobile='Fx_Eau'），不是本类。",
+    "原版地图 mapconstante.ndfbin（从 data/orig/_ndfL_131544.orig 只读抽出，%TEMP% 有副本）里的 TLevelBuildStateGeoDatabase #37：AreaMaxX=AreaMaxY=1966080.0、MaxResolution=100.0、MaxMemoryUsage=2000000、Proxy=TRAN[9] 'System'、WorldFloor→#23、FileName='DatasMap:/Output/Output.sdb'、TestSSDBEvtName='Test::SparseSpatialStateDatabase'、AutoCompress=True、AutoCompressCaseSize=81920.0；同图 TLevelBuildGeoDatabase #36：CaseSize=10000.0、WorldFloor→#23、WaterHeight=31948.798828125、AreaMin=(-34050,-34050,0)、AreaMax=(1344770,2000130,0)、VisibleAreaMax=(1310720,1966080,0)、Proxy=TRAN[8] 'LevelBuild_Low'。该图 trans 表 index 15='LevelBuildGeoDatabaseProxy'、16='LevelBuildStateGeoDatabaseProxy'（与本文件 raw 92/96 不同，TRAN 下标按文件独立）。这是 'LevelBuildStateGeoDatabase' 是地图级稀疏空间状态库的直接数据证据。",
+    "RTTI（archive/shelved/reverse_engineering/re_rtti.txt）：5062 TLevelBuildStateGeoDatabase、5066 TAbstractLevelBuildSymbolDatabase、5075 TLevelBuildGeoDatabase、5086 TLevelBuildGeoDatabaseProxy、5088 TLevelBuildStateGeoDatabaseProxy、5089 TLevelBuildSymbolDatabaseProxy、5090 TLevelBuildSymbolDatabase；5080/5081 还有非 Gfx 的 TLevelBuildGeoDatabaseModification 内存池；5769 TGfxLevelBuildStateGeoDatabaseModification、5770 TGfxLevelBuildGeoDatabaseModification、5771 TGfxDescriptorModifyLevelBuild；5875 TSelectionnableObjectProxyModifyLevelBuild、5876 TGfxInstanceModifyLevelBuild、5877 TGfxInstanceSelectionHelper<…>；11577–11584 TUnitLevelBuildViewInstance 等。",
+    "WarGame3.exe 字符串：22611152 起顺序为 TGfxLevelBuildStateGeoDatabaseModification → Undoable → LevelBuildStateGeoDatabaseProxy → SymbolName → LevelBuildSymbolDatabaseProxy → LevelBuildHierarchyTag →（下一类）TGfxLevelBuildGeoDatabaseModification → Descriptor → DefaultMultiRenderTypeMaterialPack → TGfxDescriptorModifyLevelBuild → LevelBuildStateGeoDatabaseModification → LevelBuildGeoDatabaseModification。22584444 起 TLevelBuildStateGeoDatabase 字段：AreaMinX/AreaMinY/AreaMaxX/AreaMaxY/MaxResolution/MaxMemoryUsage/TestSSDBEvtName/AutoCompress/AutoCompressCaseSize（+Proxy）。非 RTTI 的其它 LevelBuild 字符串还有 LevelBuildStateGeoDatabaseInitializer、TStaticLevelBuildManager、LevelBuildLayer、LevelBuildItemsCreated、DoNotExportInLevelBuildHierarchy、TClusterInitialisationUpdateLevelBuildSymbolDatabase、_gfx_instance.TGfxInstanceModifyLevelBuild、TUnitLevelBuildInstanceManager::Update、TDecorsHabilleurLevelBuild 等，支持 LevelBuild = 关卡/场景静态构建与层级、不是升级等级。",
+    "编辑器只读验证（仅 %TEMP% 副本）：copy data/editor/project.json → core\\unit_editor.py --project <tmp> import-unit Building_FOB_ANZ → 'imported Building_FOB_ANZ: +75 modules, units=2, external=4'（副本 modules=281、units=T-34+FOB_ANZ）。副本含模块 tgfxlevelbuildstategodatabasemodification_81096（class TGfxLevelBuildStateGeoDatabaseModification，6 props：Undoable true、LevelBuildStateGeoDatabaseProxy {$tran:'CommonTexture_MotherCountryFlag_YUG'}、SymbolName {$str:'ANZ_BatimentDepot'}、LevelBuildSymbolDatabaseProxy {$tran:'CommonTexture_MotherCountryFlag_NOR'}、Mode 2048、LevelBuildHierarchyTag 1），以及 tgfxlevelbuildgeodatabasemodification_81097/_94081、tgfxdescriptormodifylevelbuild_58909/_81095、tunitlevelbuildviewdescriptor_94082、tlevelbuildfxentryremapper_102814/_102815。原 data/editor/project.json 无 Building_FOB_*、无本类模块；只在 T-34 的 tcosmeticstatedbwriteroperatordesc_59334 用 {$tran:'CommonTexture_MotherCountryFlag_YUG'}、在 tactioncall_81188 用 Action {$tran:'LevelBuildStateGeoDatabaseProxy'}。",
+    "旧 bigmek schema：class_schema_all.json 记 23 objects / 6 props；property_classification.json 把本类归 visual_audio、units_using=23；zh_labels.json 自动译名『图形等级状态地理数据库修改』/『等级状态地理数据库修改』。只是旧自动统计与直译，不作语义证据。",
+    "社区/仓库检索：archive 全仓 grep（LevelBuildStateGeoDatabaseModification / LevelBuildStateGeoDatabaseProxy / LevelBuildHierarchyTag / Undoable / StateGeoDatabase）除既有深档、bigmek schema 自动统计与 RTTI 外无字段说明；WGRD Mod Toolkit visuals.md 无对应条目；rd_mod docs 只有地图 mapconstante 的 TLevelBuildGeoDatabase 水位等记录与 ParamId 11 未定名。web_search（同日）查上述类名/字段名/TLevelBuildStateGeoDatabase/TCosmeticStateDBWriterOperatorDesc/TUnitLevelBuildViewDescriptor → 没有游戏相关权威页面或社区记录。"
+  ],
+  "sources": [
+    "docs/modules/DEEP_PLAN.md §2（深度档案字段标准）、§3（子 Agent 只读、tests 由 lead 统一执行）",
+    "data/reports/schema_reference.json → TGfxLevelBuildStateGeoDatabaseModification（23 objects / 6 props；samples 为字符串索引 20202–20204 与 TRAN 名称 YUG/NOR）",
+    "archive/shelved/bigmek_data/schema/class_schema_all.json → TGfxLevelBuildStateGeoDatabaseModification；property_classification.json（visual_audio, units_using 23）；archive/shelved/projects/editor/zh_labels.json:501,1593（自动直译标签）",
+    "docs/UNIT_SCHEMA.md:369（23 对象 / 6 属性）、:455（TCosmeticStateDBWriterOperatorDesc 3/4）",
+    "docs/modules/03-visual.md:60-63（GfxDescriptor 47 = 46 TGfxDescriptorModifyLevelBuild + 1 TGfxDescriptor）",
+    "docs/modules/deep/TGfxDescriptorModifyLevelBuild.md §2.2–2.4、§3.2、§4（Default/P11==2 两分支，State 23/46，6 字段，#94082）",
+    "docs/modules/deep/TGfxLevelBuildGeoDatabaseModification.md §2.4（兄弟类概述）、§4–§5（#94082 与共享拓扑）",
+    "docs/modules/deep/TModuleSelector.md:90-97（ParamId 11 的 1/2 未定名；P11==2 时 FOB 外观去掉 State；GhostManager 只在 P11==2）",
+    "docs/modules/deep/TApparenceModelModuleDescriptor.md（T-34 的 Operators 含 TCosmeticStateDBWriterOperatorDesc #59334；FOB 的两条 GfxDescriptor 分支）",
+    "docs/modules/deep/TDepictionTemplate.md:180,268（#59334 作为 Operators 被 384 个模板引用）",
+    "docs/modules/deep/TActionCall.md:220-222 等（T-34 的 Fx_Cadavre_Sticker → TSequencingActionHappening #59005 → TActionCall #81188，Action=LevelBuildStateGeoDatabaseProxy）",
+    "docs/modules/deep/TActionDescriptorLaunchEffetOnSousMobile.md（#94194 Action=LevelBuildSymbolDatabaseProxy，parVehicleWidth/parVehicleLength）",
+    "docs/NDF_DATA_GRAMMAR.md §2 / §8（TRAN=16,219 条标识符表，不是人类文本；TransTableReference=TRAN 下标）",
+    "docs/UNIT_AUTHORING_GUIDE.md（clone 与共享对象处理、引用重接规则）",
+    "archive/research/WGRD-Mod-Toolkit-src/Mod-SDK-Public/src/content/docs/parameters/visuals.md（grep LevelBuild/GeoDatabase/Undoable/Mode：无字段说明）",
+    "archive/research/rd_mod-src/development/docs/combat_map_creation.md:187-213、§30（mapconstante 的 TLevelBuildGeoDatabase/TLevelBuildStateGeoDatabase 实例）；WEAPON_TARGET_SYSTEM.md（InGeoDb；ParamId 11 各阶段未定名）",
+    "archive/shelved/reverse_engineering/re_rtti.txt:5062-5091,5080-5081,5769-5771,5875-5878,11577-11584",
+    "data/orig/WarGame3.exe.orig 偏移 22611152 起（类/字段名字符串顺序）与 22584444 起（TLevelBuildStateGeoDatabase 字段）；LevelBuild 非 RTTI 字符串集合",
+    "data/orig/_ndfL_131544.orig → mapconstante.ndfbin（只读抽出的 %TEMP%\\mapconstante.ndfbin：TLevelBuildGeoDatabase #36 / TLevelBuildStateGeoDatabase #37 / trans[15,16]）",
+    "docs/modules/deep/TGfxLevelBuildGeoDatabaseModification.json 的 tests T-GLBGEO-06/07（Default 分支 State 删除/ParamId 11 切换实验；本档 tests 与其互补）",
+    "web_search 2026-12-21：\"TGfxLevelBuildStateGeoDatabaseModification\"、\"LevelBuildStateGeoDatabaseProxy\"、\"LevelBuildHierarchyTag\"、\"TLevelBuildStateGeoDatabase\"、\"TCosmeticStateDBWriterOperatorDesc\"、\"TUnitLevelBuildViewDescriptor\" → 无游戏相关社区/官方页面",
+    "archive 全仓 grep（LevelBuildStateGeoDatabaseModification / LevelBuildStateGeoDatabaseProxy / LevelBuildHierarchyTag / Undoable / StateGeoDatabase）→ 除既有深档、旧 bigmek 统计、RTTI 外无字段级说明"
+  ],
+  "tests": [
+    {
+      "id": "T-GLBSTATE-01",
+      "status": "not_run",
+      "what": "基线对照：在 %TEMP% 副本克隆 Building_FOB_ANZ 的 Default 外观链（app #47209 → GfxDescriptor #58909 → State #81096 / Geo #81097），A 删除 gfx 的 LevelBuildStateGeoDatabaseModification 属性（或把 Default 的 GfxDescriptor 临时指向 filter 的 #81095，即 Geo-only）；B 原样保留。在有 FOB 部署的地图里依次观察：进入放置/预览、取消/撤销、建成、受损、被占、被毁，并抓 log。",
+      "result": "未执行（未启动游戏、未改 NDF）。预期：A 与 B 在某个阶段的外观/状态标记（施工/受损/摧毁/可撤销）出现差异 → State 修改在实战被消费；全无差异 → 它只影响地图 LevelBuild 工具/预览，或在实战可省。"
+    },
+    {
+      "id": "T-GLBSTATE-02",
+      "status": "not_run",
+      "what": "只改 Undoable：clone State #81096（及父 gfx/app），A 保持 True，B 改 False（逐层重接 Default→app→GfxDescriptor→State）。对比 FOB 放置后撤销/取消建造/拆毁再重建时，状态是否回滚、是否残留、日志是否报错。",
+      "result": "未执行。预期：False 时某一步撤销/回滚失效或状态残留 → Undoable 是状态写入的可撤销开关；无变化 → 该字段可能在另一上下文生效或只是数据占位。"
+    },
+    {
+      "id": "T-GLBSTATE-03",
+      "status": "not_run",
+      "what": "clone State，Mode 依次 0、1、4096、6144（对照原 2048），逐组只改 Mode；在与 T-GLBSTATE-01 相同的 FOB 生命周期观察外观/状态/日志。",
+      "result": "未执行。预期：0 使 State 效果消失、其它值部分生效或异常 → Mode 是模式位；全无变化 → Mode 未在当前上下文被读，或需其它条件。"
+    },
+    {
+      "id": "T-GLBSTATE-04",
+      "status": "not_run",
+      "what": "clone State 与 #94082（含 #102814/#102815）：A 仅 State.LevelBuildHierarchyTag 1→2；B State 与 #94082 都改 2；C 仅 #94082 改 2（State 留 1）。对比 FOB 在放置/关卡视图里的层级、遮挡、状态表现。",
+      "result": "未执行。预期：某组改变/报错 → LevelBuildHierarchyTag 与状态视图层级相关，且可判定 State 是读自己还是读 #94082 的同名字段；全不变 → 值可能无实际消费者。"
+    },
+    {
+      "id": "T-GLBSTATE-05",
+      "status": "not_run",
+      "what": "SymbolName 一致性：A 只把 State #81096 的 SymbolName 改 CAN_BatimentDepot（Default/filter Geo 仍 ANZ）；B 三处一起改 CAN（State #81096、Default Geo #81097、filter Geo #94081）；C 三处都改不存在的 ZZZ_BatimentDepot（另组改小写 anz_batimentdepot 测大小写）。",
+      "result": "未执行。预期：B 三处同步才看到 CAN 外观/状态 → 必须三处同改；A 报错/破图/无外观 → 必须与 Geo 一致；C 可测未知符号与大小写敏感性。"
+    },
+    {
+      "id": "T-GLBSTATE-06",
+      "status": "not_run",
+      "what": "proxy token 语义：clone State #81096 后，A LevelBuildStateGeoDatabaseProxy 92→100；B LevelBuildSymbolDatabaseProxy 96→107；C 两者都改；D 只 clone #94082 把 StateDatabaseProxy/SymbolDatabaseProxy 改 100/107（State 留 92/96）；E 把 State 的 92 改 102、96 改 93 等无关 TRAN。逐组对比 FOB 状态行为与报错。",
+      "result": "未执行。预期：若 92/96 是唯一有效 token，A/B/C 会失效或报错 → 证实字段值就是 92/96，n.trans 旗帜名只是标识符表字面；若改用 100/107 反而生效 → 需重新审视。E 组用于判断 proxy token 是否必须为这两个值。"
+    },
+    {
+      "id": "T-GLBSTATE-07",
+      "status": "not_run",
+      "what": "把 State 加回 P11==2 分支：clone filter 的 gfx #81095 → 新 GfxDescriptor，加 LevelBuildStateGeoDatabaseModification 字段指向 clone 的 State（SymbolName 同 ANZ）；让 ANZ selector 的 P11==2 filter 用新 gfx。与基线对比何时命中该分支（部署预览/幽灵、军械库、实战）。",
+      "result": "未执行。若 P11==2 是幽灵/预览上下文（GhostManager 只该分支有、TypeUnit 走瘦身件），加回 State 可能让预览也写状态或直接报错；可反推原版刻意去掉 State 的原因。另见 T-GLBGEO-07。"
+    },
+    {
+      "id": "T-GLBSTATE-08",
+      "status": "not_run",
+      "what": "测试 #94082 与 State 是否同步：clone State + #94082（含两个 remapper），只改 #94082 的 StateDatabaseProxy=100/SymbolDatabaseProxy=107 而 State 保留 92/96；再反过来只改 State 的 proxy 而 #94082 留 92/96，观察哪一步开始失效。",
+      "result": "未执行。预期：如果改 #94082 就失效而 State 仍 92/96，说明生效以 view descriptor 的 proxy 为准；反之则 State 自己的 token 被读。可判定两者是否必须同值。"
+    }
+  ],
+  "open_questions": [
+    "State 修改到底做什么：是向 TLevelBuildStateGeoDatabase 写入/删除/标记 SymbolName 对应空间格子的状态，还是只把符号登记进 LevelBuildSymbolDatabase？与 Geo 修改（Descriptor→视图）如何协同？",
+    "Undoable=True、Mode=2048（0x800，仅 bit11）、LevelBuildHierarchyTag=1 的具体语义、单位、枚举/位定义：全库除本类无 Undoable/Mode 属性可对照，HierarchyTag 只在 #94082 也是 1。没有源码/反编译可证。",
+    "为什么只有 Default 分支有 State、P11==2 分支只有 Geo？若 P11==2 是幽灵/放置预览上下文（GhostManager 只在 P11==2、TypeUnit 此时走瘦身件），是否为了预览时不写状态库？ParamId 11 的 1/2 语义本身仍未证实。",
+    "raw proxy token 92/96 的 n.trans 字符串是 CommonTexture_MotherCountryFlag_YUG/NOR，而 trans[100]/[107] 才叫 LevelBuildStateGeoDatabaseProxy/LevelBuildSymbolDatabaseProxy（仅被 TActionCall 用作 Action）。为何不一致、引擎按什么解析这些 token、是否需改？",
+    "LevelBuild 符号本体在哪里：everything.ndfbin 中 *_BatimentDepot 只在 State/Geo 的 SymbolName 出现 69 次，无定义；符号是否在 map/scene 的 LevelBuildSymbolDatabase 或 .sdb 文件中？新符号要改哪些资产？是否大小写敏感？",
+    "State 没有指向 #94082 的指针，只在 raw 92/96 与 tag=1 上同值：运行时 State 是否依赖 #94082 的 StateDatabaseProxy/SymbolDatabaseProxy/LevelBuildHierarchyTag？只改其中一处会怎样？",
+    "SymbolName 是否必须与同 FOB 的 Geo（Default 与 filter）保持一致？只改 State 或只改 Geo 时是报错、无外观、还是各用各的？",
+    "删除 State（Default 变 Geo-only）是否与原版 P11==2 filter 分支行为完全等价？Undoable=False、Mode 其它值时状态是残留、忽略还是崩溃？",
+    "TCosmeticStateDBWriterOperatorDesc 用同一个 TRAN[92] 写 Radius 390/520/780、Value=32、Mask=32（330/545/384 模板、T-34 也在用），它写入的字节/位含义是什么？与本类 FOB State 修改是同一套 state geo DB 吗？",
+    "LevelBuildStateGeoDatabase 的 TestSSDBEvtName='Test::SparseSpatialStateDatabase'、FileName='DatasMap:/Output/Output.sdb' 说明它像稀疏空间状态库；但 FOB 在实战部署时是否真的写它，或只在关卡编辑器/离线构建中用，未测。",
+    "State 的 23 个对象为什么除 SymbolName 外全同，却每座 FOB 各存一份，而不是共享一个对象？#94082 都有全库唯一共享件，这里故意不共享的原因未知。",
+    "State 的 23 个对象与 TGfxDescriptorModifyLevelBuild 的 23 个 Default 分支精确对应；但 #94082 只有 1 个（46 个 Geo 共用）。为什么视图可共享、State 不可共享？"
+  ],
+  "dossier_author": "deep-levelbuildstate",
+  "updated": "2026-12-21"
+}

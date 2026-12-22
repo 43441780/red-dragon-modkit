@@ -1,0 +1,449 @@
+{
+  "class": "TSoundManager",
+  "title_zh": "声音管理器（HUD 警报事件键 → THudSoundDescriptor 查找表）",
+  "status": "needs_user",
+  "confidence": "确定",
+  "confidence_note": "结构/声明属性/唯一实例/9 条 MapList 键值/引用/共享/闭包 100% 由 data/ndf/everything.ndfbin 全量只读复算；EXE 的 RTTI、类注册、工厂、SoundDescriptors 属性偏移 +0xC、0xA99180→0xAD8610 查表链为只读反汇编证据。运行期语义（两条 owner 字段各自作用、缺 key 是否崩溃、新增/克隆 manager 是否生效、大小写与重复 key 行为）未实测，tests 全部 not_run。",
+  "summary": "TSoundManager 是红龙 HUD 警报提示音的“事件键 → THudSoundDescriptor”查找表：全库唯一 #18436，唯一字段 SoundDescriptors = 9 对 MapList。它自身没有触发条件、优先级或时长，也不是单位模块；同一个 #18436 同时被 TWorldInterface #115030.HudSoundManager 与 TWargameEventInfoManagerDescriptor #114252.HudSoundManager 共享。9 个 key 再下钻 THudSoundDescriptor → TSoundDescriptor → TSoundStream → Acknows/Alarms/*.wav。",
+  "what_it_does": "TSoundManager 是 HUD 警报的“事件字符串 → THudSoundDescriptor”查找表：全库唯一 #18436（class_id 36，top=true，无 ClassNameForDebug/_ShortDatabaseName），只声明 1 个属性 SoundDescriptors（prop 190，MapList 9 对 TableString→ObjectReference，值类 THudSoundDescriptor #18437–#18445）。它不含触发逻辑、优先级、时长或音量：这些都写在被指向的 THudSoundDescriptor 上；key 是 EXE HUD 警报分发（0xA99180 的 8 个调用点）按字符串查的。同一个 #18436 被两条引用共享：TWorldInterface #115030.HudSoundManager 与 TWargameEventInfoManagerDescriptor #114252.HudSoundManager。EXE 静态链：0xA99180 取 [this+0x20]→[+0x18]（与 #114252 家族基类 TEventInfoManagerModuleDescriptor 的 HudSoundManager 偏移 +0x18 吻合）作 TSoundManager*，call 0xAD8610 从 [TSoundManager+0xC] 的 TStringFastHashMap 按 key 查 THudSoundDescriptor，再读 Priority(+0x18)/Duration(+0x1C)。没有找到 TWorldInterface.HudSoundManager（+0x70）的直接消费点；运行时全局 0x20473B8 是类元对象，不是 NDF 实例；它不是单位模块，T-34 #19914 不可达。",
+  "how_to_use": "1) 定位：全库只有 #18436 一个 TSoundManager（无调试名）；按类过滤或直接按 id。两条同指它的入口：TWorldInterface #115030.HudSoundManager（prop 1653）、TWargameEventInfoManagerDescriptor #114252.HudSoundManager（prop 1603）。#114252 在 TModularUnitDescriptor #114244.Modules[5]{EventInfoManager}，再上是 TUniteDescriptorConstantes #114243.TeamUnitDescriptor。\n2) 只换一条 HUD 警报的音/参数（多数需求）：不要改 TSoundManager；按 9 个 key（见 samples.rows）进对应 THudSoundDescriptor，改它（或它指向的 TSoundDescriptor/TSoundStream），详见 THudSoundDescriptor.md。\n3) 换某个 key 对应哪个 THudSoundDescriptor：直接改 #18436.SoundDescriptors 该对的值指针，必须是 class_id=37 的 THudSoundDescriptor（不是 TSoundDescriptor）。当心下游 SD 共享：#18446 被 3 条 key 用、#18448 被 2 条、#18450 被 2 条。\n4) 改 key 名之前先读坑：9 个 key 是 EXE/UI 查表字符串，5 个错拼 `akcnow_`，不要“纠正”；删/改 key 静态上可能让 0xAD8610 返回 null，紧接着 0xA991A7 无保护读 [eax+0x18] → 可能崩溃（未实测）。\n5) 要拆掉两条 owner 的共享：克隆 #18436 的 MapList（建议把要改的 THudSoundDescriptor 及下游 SD/stream 一并克隆），只把一个 owner 的 HudSoundManager 指到克隆。是否接受非 top-level 克隆、引擎是否只认唯一 top-level，未测。\n6) 新增 key：可以插一对新 TableString→THudSoundDescriptor，但 EXE 目前只有 8 个明文 key 字面量（另有 1 条由 UI HUDSound 字符串动态传入的候选）；新 key 不与任何查找字符串匹配就不会有人用。不要为了“静音”删 key。\n7) 不要挂单位模块：TSoundManager 不是模块、T-34 不可达。不要把它和 TAcknowManagerDescriptor #926（语音应答）、TSoundAndMusicSwitchDescriptor #18514（音乐/声音开关）混成同一件事。\n8) 改完校验：9 个 key 唯一且原样、9 个值类为 THudSoundDescriptor、下游 #18437–#18455 连续可解析、5 个 .wav 逻辑路径能对应 VFS .ess（见 THudSoundDescriptor.md 表）。",
+  "key_fields": [
+    {
+      "name": "SoundDescriptors",
+      "prop_id": 190,
+      "type": "MapList",
+      "value_type": "ObjectReference → THudSoundDescriptor（class_id 37）",
+      "required": true,
+      "fill": "1/1（100%）",
+      "runtime_type": "TStringFastHashMap<TEugString, refptr<THudSoundDescriptor>>（EXE RTTI 0x1EB5048 的属性封装 TPropertyFastAndDumbReadWriteField；模板行 L7164）",
+      "runtime_offset": "+0xC（0xADA840 注册；运行时 TSoundManager 实例 0x1C 字节，16 字节 map 占 +0xC..+0x1B）",
+      "declared_total": "TSoundManager 只声明这 1 个属性（PROP id 190；schema_reference 也只有此项）",
+      "meaning": "唯一字段 = HUD 警报的查表层。9 对 TableString（事件 key）→ THudSoundDescriptor #18437–#18445，Key 顺序即序列化顺序：akcnow_destroyed_unit、akcnow_damaged_unit、akcnow_zone_secured_by_player、akcnow_zone_lost、akcnow_zone_secured_by_enemy、acknow_supply_captured_by_enemy、fumigene、acknow_aerialcorridor_lost、acknow_maritimecorridor_lost。不是 TSoundDescriptor 列表。运行期 0xAD8610 用这张 map 的字符串哈希表（SoundDescriptors 在 TSoundManager +0xC）按 key 查 THudSoundDescriptor。",
+      "typical": "MapList[9]（9 条，无空项/重复键/重复值；key 字符串索引 5829–5837；value 全是 class 37 THudSoundDescriptor #18437–#18445，id 连续）。其中 5 个 key 错拼为 akcnow_（destroyed/damaged/zone_secured_by_player/zone_lost/zone_secured_by_enemy），3 个 acknowledgement 拼法正确，1 个 fumigene。8 个 key 在全库只作为此 MapList 的 key 出现一次，fumigene 另在 TDepictionTemplate #18557.Actions 出现一次（同名无关）。",
+      "edit_tip": "改值 = 换该 key 的 THudSoundDescriptor 指针（不要指 TSoundDescriptor）。改 key（字符串/大小写/删除/重复）风险高：EXE 查不到时 0xA99180 无 null 检查；UNKNOWN/新 key 不会自动产生事件。TableString 是 STRG 索引（5829–5837），不是 TRAN/IMPORT（本类无 import 字段）。MapList 的 runtime 承载是 TStringFastHashMap，顺序/重复的语义未实测。改 #18436 或其子项会影响两个 owner（全局 HUD 警报）。"
+    }
+  ],
+  "relations": {
+    "references": [
+      "SoundDescriptors（MapList[9]）→ 9 个 THudSoundDescriptor #18437–#18445，逐 key 1:1（9 条边 / 9 个不同目标 / 0 共享）。key 与目标见 samples.rows。",
+      "每个 THudSoundDescriptor.SoundDescriptor → TSoundDescriptor：#18437/#18438/#18442→#18446（3 条）、#18439→#18447（1）、#18440/#18441→#18448（2）、#18443→#18449（1）、#18444/#18445→#18450（2）。这 5 个 TSoundDescriptor 的全部入边都来自本链，没有别的 owner。",
+      "5 个 TSoundDescriptor.TheSoundStream → 5 个 TSoundStream #18451–#18455（1:1）：Alerte.wav、Objectif_Securise.wav、Objectif_NonSecurise.wav、Fumigene.wav、placeholder_perte_aeroport.wav（前缀 GameData:/Assets/Sons/Acknows/Alarms/）。",
+      "闭包 = 20 个对象 / 4 类：TSoundManager 1 + THudSoundDescriptor 9 + TSoundDescriptor 5 + TSoundStream 5；BFS 深度 0..3 分别 1/9/5/5；对象 id 连续 18436–18455。top=true 10 个（管理器 + 9 个 THudSoundDescriptor），top=false 10 个（5 SD + 5 stream）。",
+      "无出边到 TSoundSettings、TSoundDescriptorList、TSoundHappening、单位/模块、TRAN/IMPR；5 个 SD 只有 Settings_Identifier（全是 'HUD_SOUND_SETTINGS_1_0'）与 TheSoundStream，没有 SoundSettingsForLoading / UseSpecialLoop。",
+      "同名 `fumigene`：TDepictionTemplate #18557.Actions 的 MapList 键里也出现 1 次（TSequencingActionHappening #18563）；与本 MapList 无引用边，仅共字符串。"
+    ],
+    "referenced_by": [
+      "全库仅 2 条入边，都指向同一个 #18436：TWorldInterface #115030.HudSoundManager（prop 1653，值 (18436,36)）；TWargameEventInfoManagerDescriptor #114252.HudSoundManager（prop 1603，值 (18436,36)）。两条字段名都是 HudSoundManager。",
+      "#115030 是 top-level、0 入边、17 个属性：PlayEventMessageSounds=True、SoundAndMusicSwitchDescriptor→TSoundAndMusicSwitchDescriptor #18514、HudSoundManager→#18436 …（同对象上还有 13 个其它指针/Map，与本类无关）。",
+      "#114252（top=false）唯一入边来自 TModularUnitDescriptor #114244.Modules[5]{EventInfoManager}（#114244 top=true，_ShortDatabaseName=WargameTeamUnitDescriptor，WorldIndex=2，Modules 8 项）。#114244 唯一入边来自 TUniteDescriptorConstantes #114243.TeamUnitDescriptor（#114243 top=true，0 入边）。",
+      "#114252 另有 ControllerName='EventInfoManagerController'、SoundAcknowUnitPriority=1、SoundAcknowUnitDuration=5。#114252 只出现在经典 WargameTeam 的 #114244.Modules 里：另外 3 个 TModularUnitDescriptor（#114245 WargameAllianceUnitDescriptor、#114262 WargameStrategicTeamUnitDescriptor、#114263 WargameStrategicAllianceUnitDescriptor）都没有 EventInfoManager 槽。",
+      "无其它对象引用 #18436（全库递归扫描 List/Map/MapList 得到的 ObjectReference 叶子中只剩这两条）。",
+      "T-34-85M #19914 的引用闭包 295 个对象、不含本类；全库无单位 Modules → TSoundManager 的边。",
+      "与 TAcknowManagerDescriptor #926（18,228 对象闭包）无引用边；与 TSoundAndMusicSwitchDescriptor #18514（18,229 对象闭包）也无边，二者闭包都不含 #18436。全库只有 TWorldInterface 与 TWargameEventInfoManagerDescriptor 声明 HudSoundManager。"
+    ],
+    "in_t34": "不可达：T-34-85M #19914 的 295 对象引用闭包与 TSoundManager 20 对象闭包交集 0。TSoundManager 不是模块，不要把它塞进任何单位 Modules；HUD 警报链是全局的。"
+  },
+  "distribution": {
+    "objects": 1,
+    "schema_objects": 1,
+    "class_id": 36,
+    "class_neighbors": {
+      "35": "TAcknowUnitDescriptor",
+      "36": "TSoundManager",
+      "37": "THudSoundDescriptor"
+    },
+    "singleton_classes_total": 144,
+    "classes_with_more_objects": 231,
+    "object_ids": [
+      18436
+    ],
+    "id_range": [
+      18436,
+      18436
+    ],
+    "top_level": 1,
+    "top_level_objects_total": 30258,
+    "classNameForDebug": 0,
+    "ShortDatabaseName": 0,
+    "declared_prop_count": 1,
+    "actual_prop_count": 1,
+    "unknown_props": 0,
+    "prop_ids": {
+      "SoundDescriptors": 190
+    },
+    "map_entries": 9,
+    "map_keys_unique": 9,
+    "map_values_unique": 9,
+    "map_value_class": "THudSoundDescriptor",
+    "map_key_string_indices": [
+      5829,
+      5830,
+      5831,
+      5832,
+      5833,
+      5834,
+      5835,
+      5836,
+      5837
+    ],
+    "map_key_order": [
+      "akcnow_destroyed_unit",
+      "akcnow_damaged_unit",
+      "akcnow_zone_secured_by_player",
+      "akcnow_zone_lost",
+      "akcnow_zone_secured_by_enemy",
+      "acknow_supply_captured_by_enemy",
+      "fumigene",
+      "acknow_aerialcorridor_lost",
+      "acknow_maritimecorridor_lost"
+    ],
+    "out_degree_map_edges": 9,
+    "in_degree_total": 2,
+    "in_degree_owners": [
+      "TWorldInterface #115030.HudSoundManager",
+      "TWargameEventInfoManagerDescriptor #114252.HudSoundManager"
+    ],
+    "closure_objects": 20,
+    "closure_classes": {
+      "TSoundManager": 1,
+      "THudSoundDescriptor": 9,
+      "TSoundDescriptor": 5,
+      "TSoundStream": 5
+    },
+    "closure_depth_counts": {
+      "0": 1,
+      "1": 9,
+      "2": 5,
+      "3": 5
+    },
+    "closure_id_block": [
+      18436,
+      18455
+    ],
+    "closure_contiguous": true,
+    "closure_top_level": 10,
+    "closure_nested": 10,
+    "import_fields_in_closure": 0,
+    "t34_85m_19914_reachable": false
+  },
+  "samples": [
+    {
+      "role": "唯一实例（全部属性）",
+      "id": 18436,
+      "class": "TSoundManager",
+      "class_id": 36,
+      "top": true,
+      "classNameForDebug": null,
+      "_ShortDatabaseName": null,
+      "properties": {
+        "SoundDescriptors": "MapList[9]（见 hud_rows）"
+      }
+    },
+    {
+      "role": "两条入边（同一 #18436，共享）",
+      "edges": [
+        {
+          "owner": 115030,
+          "owner_class": "TWorldInterface",
+          "owner_top": true,
+          "owner_in_degree": 0,
+          "field": "HudSoundManager",
+          "prop_id": 1653,
+          "target": [
+            18436,
+            36
+          ]
+        },
+        {
+          "owner": 114252,
+          "owner_class": "TWargameEventInfoManagerDescriptor",
+          "owner_top": false,
+          "owner_in_degree": 1,
+          "field": "HudSoundManager",
+          "prop_id": 1603,
+          "target": [
+            18436,
+            36
+          ]
+        }
+      ]
+    },
+    {
+      "role": "上游链（#114252 到顶）",
+      "path": "TUniteDescriptorConstantes #114243 .TeamUnitDescriptor → TModularUnitDescriptor #114244 .Modules[5]{EventInfoManager} → TWargameEventInfoManagerDescriptor #114252 .HudSoundManager → TSoundManager #18436"
+    },
+    {
+      "role": "SoundDescriptors 的 9 条 key→THudSoundDescriptor→TSoundDescriptor→TSoundStream→FileName",
+      "file_prefix": "GameData:/Assets/Sons/Acknows/Alarms/",
+      "hud_rows": [
+        {
+          "index": 1,
+          "key": "akcnow_destroyed_unit",
+          "key_str_idx": 5829,
+          "thud_sound_descriptor": 18437,
+          "sound_descriptor": 18446,
+          "sound_stream": 18451,
+          "file_leaf": "Alerte.wav",
+          "latency": 60.0,
+          "priority": 2,
+          "duration": 4
+        },
+        {
+          "index": 2,
+          "key": "akcnow_damaged_unit",
+          "key_str_idx": 5830,
+          "thud_sound_descriptor": 18438,
+          "sound_descriptor": 18446,
+          "sound_stream": 18451,
+          "file_leaf": "Alerte.wav",
+          "latency": 60.0,
+          "priority": 2,
+          "duration": 4
+        },
+        {
+          "index": 3,
+          "key": "akcnow_zone_secured_by_player",
+          "key_str_idx": 5831,
+          "thud_sound_descriptor": 18439,
+          "sound_descriptor": 18447,
+          "sound_stream": 18452,
+          "file_leaf": "Objectif_Securise.wav",
+          "latency": 5.0,
+          "priority": 4,
+          "duration": 2
+        },
+        {
+          "index": 4,
+          "key": "akcnow_zone_lost",
+          "key_str_idx": 5832,
+          "thud_sound_descriptor": 18440,
+          "sound_descriptor": 18448,
+          "sound_stream": 18453,
+          "file_leaf": "Objectif_NonSecurise.wav",
+          "latency": 5.0,
+          "priority": 4,
+          "duration": 2
+        },
+        {
+          "index": 5,
+          "key": "akcnow_zone_secured_by_enemy",
+          "key_str_idx": 5833,
+          "thud_sound_descriptor": 18441,
+          "sound_descriptor": 18448,
+          "sound_stream": 18453,
+          "file_leaf": "Objectif_NonSecurise.wav",
+          "latency": 5.0,
+          "priority": 3,
+          "duration": 2
+        },
+        {
+          "index": 6,
+          "key": "acknow_supply_captured_by_enemy",
+          "key_str_idx": 5834,
+          "thud_sound_descriptor": 18442,
+          "sound_descriptor": 18446,
+          "sound_stream": 18451,
+          "file_leaf": "Alerte.wav",
+          "latency": null,
+          "priority": 3,
+          "duration": 4
+        },
+        {
+          "index": 7,
+          "key": "fumigene",
+          "key_str_idx": 5835,
+          "thud_sound_descriptor": 18443,
+          "sound_descriptor": 18449,
+          "sound_stream": 18454,
+          "file_leaf": "Fumigene.wav",
+          "latency": null,
+          "priority": 2,
+          "duration": 10
+        },
+        {
+          "index": 8,
+          "key": "acknow_aerialcorridor_lost",
+          "key_str_idx": 5836,
+          "thud_sound_descriptor": 18444,
+          "sound_descriptor": 18450,
+          "sound_stream": 18455,
+          "file_leaf": "placeholder_perte_aeroport.wav",
+          "latency": null,
+          "priority": 3,
+          "duration": 3
+        },
+        {
+          "index": 9,
+          "key": "acknow_maritimecorridor_lost",
+          "key_str_idx": 5837,
+          "thud_sound_descriptor": 18445,
+          "sound_descriptor": 18450,
+          "sound_stream": 18455,
+          "file_leaf": "placeholder_perte_aeroport.wav",
+          "latency": null,
+          "priority": 3,
+          "duration": 3
+        }
+      ]
+    }
+  ],
+  "exe_evidence": {
+    "binary": "data/orig/WarGame3.exe.orig（30,103,040 B），只读反汇编/字符串 xref；地址均为 VA。未运行游戏。",
+    "rtti": "archive/shelved/reverse_engineering/re_rtti.txt：L7141 THudSoundDescriptor@IA@Eugen，L7142 TSoundManager@IA@Eugen；L7164 TPropertyFastAndDumbReadWriteField<TStringFastHashMap<TEugString,…,refptr<THudSoundDescriptor>>>（0x1EB5048）；L6961 TEventInfoManagerModuleDescriptor，L8237 TWargameEventInfoManagerDescriptor（运行时类，非 NDF 的 375 类）。",
+    "string_xrefs": "'TSoundManager' VA 0x19AA530 → xref 0xAD8313；'SoundDescriptors' VA 0x19AA540 → 0xADA84B；'HudSoundManager' VA 0x19A80F4 → 0xA99C6B（TEventInfoManagerModuleDescriptor 属性注册）、0xBB9799（TWorldInterface 属性注册）。",
+    "class_registration": "0xAD82C0–0xAD8353：先查全局类元 0x20473B8；空则 operator new(0xAC) 后 call 0x54F140（parent=0x2011CD4、ctor/factory=0xADA1D0、name='TSoundManager'、size 0x1C）→ 写 [0x20473B8]。0x20473B8 是运行时类元对象，不是 NDF 实例。",
+    "factory": "0xADA1D0–0xADA25D：mov ecx,[0x20473B8]; push 0x1C; call 0x556F90（按类分配）→ call 0x54EC90 → vtable=0x19AA4DC → 清零 +0xC/+0x10/+0x14/+0x18 → 返回。运行时实例 0x1C 字节；SoundDescriptors 的 16 字节 TStringFastHashMap 在 +0xC..+0x1B。",
+    "property_registration": "0xADA840–0xADA861：mov esi,[0x20473B8]; push 0xC; push 0; push 'SoundDescriptors'; call 0xAD0690; push eax; call 0x5658A0 → 将 SoundDescriptors 注册到 TSoundManager 类偏移 +0xC。TSoundManager 只注册了这一个属性。",
+    "lookup": "0xA99180（HUD 警报闸门）先 mov eax,[edi+0x20]; mov ecx,[eax+0x18]; call 0xAD8610；0xAD8610 是唯一一次被调用（0xA99198），ecx 视作 TSoundManager*，读 [ecx+0xC] 的 map（lea edi,[ecx+0xC]），用 0x510010 做字符串哈希、0x4DCE10 桶查找，返回 [entry+4] 或 0。返回的 THudSoundDescriptor 后被读 [+0x18]=Priority、[+0x1C]=Duration；0xA99180 还比较 [edi+0x38]（上次优先级）与 [edi+0x3C]（截止时钟）。",
+    "lookup_callers": "0xA99180 的 8 个 xref：0xA98F0D、0xA990B9、0xC008D4、0xC02E43、0xC03057、0xC030BE、0xC030DF、0xC03115（与 THudSoundDescriptor 档的 8 个调用点一致）。",
+    "field_offsets": "TWorldInterface 属性注册序列（0xBB96E6 一带）：PlayEventMessageSounds +0x4C、SoundAndMusicSwitchDescriptor +0x50、…、HudSoundManager +0x70（0xBB9799；0xBAF400 helper）。TEventInfoManagerModuleDescriptor 的属性注册 0xA99C60：HudSoundManager +0x18、SoundAcknowUnitPriority +0x1C、SoundAcknowUnitDuration +0x20（类大小 0x24，0xA97B30 注册）。TWargameEventInfoManagerDescriptor 0xC0190F–0xC0192A 以 parent=0x20366E8（TEventInfoManagerModuleDescriptor）注册（size 0x24，name 0x19BCBEC）。因此 0xA99180 的 [eax+0x18] 恰与这条 HudSoundManager 字段偏移吻合（eax 实际类型未证）。",
+    "null_risk": "0xAD8610 查找失败返回 0；0xA991A7 立即 mov eax,[eax+0x18]（读 Priority），之前没有 test eax,eax。静态上若 key 缺失会读 0x18 → 空指针崩溃（未实测）。",
+    "not_found": "没有找到读 TWorldInterface 的 HudSoundManager（+0x70）的直接消费点；0xA99180 看起来是从另一对象 +0x18 取 TSoundManager（与 TEventInfoManagerModuleDescriptor 家族吻合）。TWorldInterface.PlayEventMessageSounds=True 的字符串 xref 也只在属性注册（0xBB96EA）出现。"
+  },
+  "pitfalls": [
+    "本类只有 1 个属性、9 条 HUD 警报映射；不是通用音库，不控制开火声、单位应答语音、音乐。开火声在 TSoundHappening/TSoundDescriptor，应答语音在 TAcknowManagerDescriptor #926 的那两棵大树，音乐/开关在 TSoundAndMusicSwitchDescriptor #18514。",
+    "SoundDescriptors 的 value 是 THudSoundDescriptor（class 37），不是 TSoundDescriptor。想换声音要再下钻 THudSoundDescriptor.SoundDescriptor → TSoundDescriptor → TSoundStream。",
+    "#18436 被 TWorldInterface #115030 与 TWargameEventInfoManagerDescriptor #114252 两个 owner 共享。改 #18436 或其子链 = 改全局 HUD 警报；要局部改先克隆（连要改的下游对象）并只改一个 owner 的 HudSoundManager。",
+    "9 个 key 是接口：5 个错拼 `akcnow_`（destroyed_unit / damaged_unit / zone_secured_by_player / zone_lost / zone_secured_by_enemy）+ 3 个正确 `acknow_` + `fumigene`。不要自动纠错。",
+    "删/改 key 很可能不是静音而是崩溃：0xAD8610 miss 返回 0，0xA991A7 随即 mov eax,[eax+0x18] 无 null 检查（静态推断，未测）。改前备份；先做第 3 条 key 的小心测试。",
+    "MapList 的 key 是 STRG 的 TableString 索引 5829–5837，不是 TRAN/IMPORT；本类与闭包内没有 import 字段，E-001/E-004 的 TRAN 误读不适用。别把 key 当本地化字符串另建。",
+    "MapList 运行期是 TStringFastHashMap；大小写敏感性、重复 key 的取舍、顺序是否敏感都未知（不要依赖顺序去表达优先级）。",
+    "TSoundManager #18436 是 top-level 且无 ClassNameForDebug/_ShortDatabaseName；只能按 class/id/owner 字段找，不能按名字搜。克隆是否必须 top-level、是否可被两个 owner 分别用不同 manager，未测。",
+    "唯一实例不等于“引擎单例 API”：EXE 0x20473B8 是类元注册对象（工厂 0xADA1D0），不是 NDF 实例。NDF 只有 1 个 TSoundManager，但运行时实例由加载的 top-level 对象产生，别把它当成硬编码服务。",
+    "#114252 的 SoundAcknowUnitPriority=1 / SoundAcknowUnitDuration=5 与 HUD 的 Priority/Duration 无关；不要拿它们当 HUD 默认值。TSoundManager 也不接 #114252 的 ControllerName 或 TAcknowManagerDescriptor。",
+    "TWorldInterface.PlayEventMessageSounds=True 是候选总开关（只有属性注册 xref），不是已证实开关；不要以为改它一定静音。",
+    "T-34-85M #19914 不可达，且不是单位模块；不要往单位 Modules 里加 TSoundManager。",
+    "HUD_SOUND_SETTINGS_1_0 只是 TSoundDescriptor.Settings_Identifier 标签；全库没有 Identifier 等于它的 TSoundSettings，5 个 SD 也没有 SoundSettingsForLoading；调音量不能靠改这个字符串。",
+    "acknow_supply_captured_by_enemy 在 EXE 字面量 0 命中，但 UI TEnumAlertMessageType 的 3 个 AlertMessage 对象（#2192/#2194/#2200）HUDSound 字段是它；可能是 UI 动态 key 查表，也可能是死键（未测）。",
+    "同名 fumigene 出现在 TDepictionTemplate #18557.Actions，跟本表无引用边；不要串线。",
+    "不要把 TSoundManager 与 EXE RTTI 里的 TSoundManagerWithQueue_Listener / sipTSoundManagerWithQueue_Listener（IA 命名空间的另一套运行期声音系统）混淆。",
+    "改完必须验证：9 个 key 唯一/拼写同原、9 个 value 的 class 号 37、下游 5 个 SD/stream 与 .wav→.ess 仍可解析；避免误改共享的 SD #18446/#18448/#18450。"
+  ],
+  "evidence": [
+    "数据基线（2026-12-22 全量只读重算）：data/ndf/everything.ndfbin 1,578,004 B，SHA-256 6b829a65c485346a03117f9074b1772198acc3fc28195abe923513b8799dc2c8；375 类 / 1,996 属性 / 126,019 对象 / 30,258 top-level。",
+    "类与实例：TSoundManager class_id=36（CLAS 索引），全库只有 1 个对象 #18436：top=true，无 ClassNameForDebug / _ShortDatabaseName，只有 pid 190 的 SoundDescriptors；PROP 表中 class_id=36 的声明属性也只有 SoundDescriptors。与 schema_reference.objects=1、docs/UNIT_SCHEMA.md L506 一致；144 个单实例类之一（231 个类对象更多）。",
+    "SoundDescriptors：MapList，length=9；键的 STRG 索引 5829–5837，顺序 = akcnow_destroyed_unit, akcnow_damaged_unit, akcnow_zone_secured_by_player, akcnow_zone_lost, akcnow_zone_secured_by_enemy, acknow_supply_captured_by_enemy, fumigene, acknow_aerialcorridor_lost, acknow_maritimecorridor_lost；值 = ObjectReference (18437..18445, class 37=THudSoundDescriptor)。9 key 唯一、9 目标唯一、0 共享、无缺键/重复键，fill 1/1。",
+    "入边：递归扫描全库所有对象（含 Map/MapList 的键与值）共 385,812 个 ObjectReference 边 → 指向 #18436 的仅 2 条：TWorldInterface #115030.HudSoundManager（prop 1653）与 TWargameEventInfoManagerDescriptor #114252.HudSoundManager（prop 1603）；均写 (18436,36)，目标同一对象；无第 3 条。",
+    "直接出边：9 条 SoundDescriptors → 9 个 THudSoundDescriptor（各 1 条入边，没有别的对象引用这 9 个）；之后 THudSoundDescriptor.SoundDescriptor → 9 条/5 个 SD（#18446×3、#18448×2、#18450×2、#18447×1、#18449×1），TSoundDescriptor.TheSoundStream → 5 条/5 个 stream（FileName 5 个不同 .wav）。",
+    "闭包：从 #18436 BFS = 20 对象 / 4 类 {TSoundManager 1, THudSoundDescriptor 9, TSoundDescriptor 5, TSoundStream 5}；深度 0..3 层级 1/9/5/5；id 连续 18436–18455；top=true 10（管理器+9 THudSoundDescriptor），top=false 10（5 SD+5 stream）；无 TSoundSettings / TSoundDescriptorList / TSoundHappening / TRAN 或 IMPORT 字段。",
+    "上游：引用 #114252 的只有 #114244.Modules[5]（List 项 Map 的键 EventInfoManager）；#114244 是 top=true 的 TModularUnitDescriptor（_ShortDatabaseName=WargameTeamUnitDescriptor，WorldIndex=2，Modules 8 项）；#114244 唯一入边来自 #114243 TUniteDescriptorConstantes.TeamUnitDescriptor（#114243 top=true、0 入边）。#115030 top=true、0 入边、17 属性（PlayEventMessageSounds=True，SoundAndMusicSwitchDescriptor→#18514）。",
+    "三条 TModularUnitDescriptor 旁支（#114245/#114262/#114263）的 Modules 都没有 EventInfoManager 槽：只有经典 WargameTeam 的 #114244 指 #114252→#18436。",
+    "#926 TAcknowManagerDescriptor（18,228 对象闭包）与 #18514 TSoundAndMusicSwitchDescriptor（18,229 对象闭包）都不含 #18436；#18436 闭包也不含它们。全库声明 HudSoundManager 的类只有 TWorldInterface（prop 1653）与 TWargameEventInfoManagerDescriptor（prop 1603）。",
+    "T-34-85M #19914（TUniteAuSolDescriptor）的引用闭包 295 对象，与 #18436 的闭包交集 0；单位 Modules → TSoundManager 的边数 0。",
+    "字符串：9 个 key 中 8 个全库只出现 1 次（就是本 MapList 的 key）；`fumigene` 2 次（另一次为 TDepictionTemplate #18557.Actions 键，无引用边）。`acknow_supply_captured_by_enemy` 在 EXE 字面量 0 命中，但 UI 侧 TEnumAlertMessageType 的相关对象 #2192/#2194/#2200 的 HUDSound 字段是该字符串。",
+    "schema：data/reports/schema_reference.json TSoundManager.objects=1，props = [SoundDescriptors, MapList, used 1, total 1, fill 1.0, samples ['MapList[9]']]；无其它声明属性。",
+    "EXE RTTI：re_rtti.txt L7141–7142 TSoundManager / THudSoundDescriptor；L7164 TPropertyFastAndDumbReadWriteField<TStringFastHashMap<TEugString,…,refptr<THudSoundDescriptor>>>（0x1EB5048）；L6961 TEventInfoManagerModuleDescriptor、L8237 TWargameEventInfoManagerDescriptor（运行时类，不在 375 NDF 类中）。",
+    "EXE 类注册/工厂：'TSoundManager' VA 0x19AA530 的 xref 0xAD8313 在 0xAD82C0 注册函数内；0x54F140 收 name='TSoundManager'、size 0x1C、factory 0xADA1D0，写类元全局 0x20473B8。工厂 0xADA1D0 分配 0x1C B，置 vtable 0x19AA4DC，清零 +0xC..+0x18。'SoundDescriptors' VA 0x19AA540 xref 0xADA84B → 0xADA840 以偏移 0xC 注册到类元（0xAD0690 / 0x5658A0）。",
+    "EXE 查询链：0xAD8610 唯一 xref 为 0xA99198（在 0xA99180 内）；0xAD8610 对 ecx=TSoundManager 指针读 [ecx+0xC] 的 map（lea edi,[ecx+0xC]），0x510010 哈希、0x4DCE10 查找，返回 [entry+4] 或 0。0xA99180：mov eax,[edi+0x20]; mov ecx,[eax+0x18]; call 0xAD8610；返回后读 THudSoundDescriptor [+0x18]=Priority、[+0x1C]=Duration，并比较 [edi+0x38]/[edi+0x3C]（上次优先级/截止时钟）。",
+    "EXE 字段偏移：TWorldInterface 注册序列：PlayEventMessageSounds +0x4C、SoundAndMusicSwitchDescriptor +0x50 … HudSoundManager +0x70（0xBB9799）；TEventInfoManagerModuleDescriptor 0xA97B30 注册后属性注册：HudSoundManager +0x18、SoundAcknowUnitPriority +0x1C、SoundAcknowUnitDuration +0x20（size 0x24）；TWargameEventInfoManagerDescriptor 以 parent=0x20366E8（TEventInfoManagerModuleDescriptor）注册（0xC0190F–0xC0192A，size 0x24，name 0x19BCBEC）。0xA99180 的 [eax+0x18] 正好吻合这条 HudSoundManager 字段偏移（eax 类型仍未证）。",
+    "EXE 调用点/空指针风险：0xA99180 的 8 个 xref = 0xA98F0D、0xA990B9、0xC008D4、0xC02E43、0xC03057、0xC030BE、0xC030DF、0xC03115。0xA991A7 在 call 0xAD8610 后无 test eax,eax 就 mov eax,[eax+0x18] → 缺 key 静态上可能空指针崩溃（未实测）。",
+    "没有找到读 TWorldInterface.HudSoundManager(+0x70) 的直接消费点；PlayEventMessageSounds=True 的字符串 xref 只在属性注册 0xBB96EA 出现。",
+    "社区/文档检索：docs/modules/03-visual.md、00-overview.md 无 TSoundManager/HudSoundManager 条目；archive/research（WGRD-Mod-Toolkit、rd_mod-src 等）grep TSoundManager|HudSoundManager|SoundDescriptors → 0 命中；Web 搜索同样没有 WGRD 直接资料（只返回通用音频/其它引擎同名类）。语义来自 NDF + EXE 静态。"
+  ],
+  "sources": [
+    "docs/modules/DEEP_PLAN.md §2–§3（L27–63，深度档案字段/只读范围）",
+    "docs/modules/DEEP_ERRATA.md E-001/E-004（本类闭包无 import 字段；TRAN 误读口径不适用）",
+    "docs/NDF_DATA_GRAMMAR.md §3.2–3.3（L177–194；L182 把本类 SoundDescriptors 写成了 List，已在 corrections 记录）",
+    "docs/UNIT_SCHEMA.md L506（TSoundManager 1/1）、L577（TWargameEventInfoManagerDescriptor）、L588 附近（TWorldInterface 17 属性）",
+    "docs/modules/deep/THudSoundDescriptor.md（L9、L38–50、L128–139、L202–204、L295）及 THudSoundDescriptor.json（batch23）",
+    "docs/modules/deep/TSoundDescriptor.md L47/L53/L349 及 TSoundDescriptor.json（batch10；HUD 桶 5 个 SD、无 settings；TSoundManager 不直接指 SD）",
+    "docs/modules/deep/TAcknowManagerDescriptor.md L77/L186/L223/L237 及 TAcknowManagerDescriptor.json（batch31；#926 与 #18436 无引用边）",
+    "docs/modules/deep/TModularUnitDescriptor.md L19/L46/L68/L92/L174/L210–L223 及 TModularUnitDescriptor.json（batch26；两条 owner 之一的上游）",
+    "docs/modules/deep/TEnumAlertMessageType.md L108/L153/L203/L276（UI HUDSound 字符串键）、TGfxDescriptorTexte.md L110/L193/L202、TScriptZoneManagerDescriptor.md L66（TWorldInterface 17 字段）",
+    "docs/modules/deep/TSoundSettings.md、TSoundDescriptorList.md、TSoundHappening.md（对照：这三类都不在本闭包中）",
+    "archive/shelved/reverse_engineering/re_rtti.txt L7141–7142、L7164、L6961、L8237（RTTI 与属性类型）",
+    "archive/shelved/reverse_engineering/re_xrefs.pkl 与 data/orig/WarGame3.exe.orig（只读反汇编/字符串 xref；地址见 exe_evidence）, archive/shelved/docs/archive/handover/RE_FILEREAD_INVENTORY.md L3373（0x54F140 的 parent/ctor/name/size 参数约定）",
+    "archive/research/WGRD-Mod-Toolkit-src、rd_mod-src、docs 全量 grep TSoundManager|HudSoundManager|SoundDescriptors → 0 命中",
+    "Web 搜索：\"TSoundManager\" \"Wargame Red Dragon\"、\"HudSoundManager\" Wargame Red Dragon、\"SoundDescriptors\" NDF Wargame、Wargame Red Dragon mod sound HUD acknowledgment → 无本游戏直接资料（仅通用音频说明/其它引擎同名类）",
+    "docs/modules/03-visual.md、docs/modules/00-overview.md（grep 无 TSoundManager/HudSoundManager 条目）",
+    "data/reports/schema_reference.json TSoundManager 条目（objects=1；SoundDescriptors MapList used 1/1、MapList[9]）",
+    "data/reports/vfs_index.json（5 个 Alarms .wav → .ess 的映射，详见 THudSoundDescriptor.md §5）"
+  ],
+  "tests": [
+    {
+      "id": "SNDMGR-T1",
+      "status": "not_run",
+      "what": "克隆 NDF，把 #18436.SoundDescriptors{akcnow_zone_lost} 的 value 从 #18440 改为 #18443（fumigene 的 THudSoundDescriptor）；其余 8 对不动。用可重复触发的遭遇战/剧本触发己方失区（原版播 Objectif_NonSecurise.wav），录音。",
+      "result": "not_run（子 Agent 不启动游戏）。预期失区警报改播 Fumigene.wav（并带 #18443 的 Priority 2 / Duration 10），证明 0xA99180 的查表确实走 TSoundManager.SoundDescriptors；其它 8 个 key 不变。"
+    },
+    {
+      "id": "SNDMGR-T2",
+      "status": "not_run",
+      "what": "三组克隆：A 仅把 TWorldInterface #115030.HudSoundManager 置空/删除；B 仅把 #114252.HudSoundManager 置空/删除；C 两者都保留。各组触发同一条警报（例如 destroyed_unit）。注意置空方式要可加载。",
+      "result": "not_run。用来分辨两条 owner 谁是消费路径：0xA99180 的 [this+0x20]→[+0x18] 与 #114252 家族基类 HudSoundManager 偏移 +0x18 吻合，猜测 B 组警报失效/崩溃、A 组不一定受影响；若 A 也失效，说明 TWorldInterface 路径另有消费点。未验证。"
+    },
+    {
+      "id": "SNDMGR-T3",
+      "status": "not_run",
+      "what": "把 MapList 第 4 个 key `akcnow_zone_lost` 改名为 `zz_zone_lost`（value 仍 #18440），其他不动；触发己方失区。",
+      "result": "not_run。按静态代码 0xAD8610 miss 返回 0 后 0xA991A7 未判空，预期会崩溃/异常而不是静音；若只是静音，说明有上层保护。该结果决定‘删 key 的代价’。"
+    },
+    {
+      "id": "SNDMGR-T4",
+      "status": "not_run",
+      "what": "克隆 NDF：A 删除 `fumigene` 这一对；B 把 SoundDescriptors 清成 MapList[0]（保留空表）；分别触发烟幕事件与任一条普通警报（如 destroyed）。",
+      "result": "not_run。检验缺项/空表是崩溃、静音还是加载错误，以及空表对游戏启动的影响。"
+    },
+    {
+      "id": "SNDMGR-T5",
+      "status": "not_run",
+      "what": "克隆 #18436 的整个 MapList 为一个新 TSoundManager 对象（浅拷贝 9 对即可）；把新 manager 中 `acknow_aerialcorridor_lost` 与 `acknow_maritimecorridor_lost` 两项的 value 都改指 #18443，仅把 #114252.HudSoundManager 改指新 manager（#115030 仍指 #18436）。再复制一组只改 #115030 的对照。触发两类失守与 destroyed。",
+      "result": "not_run。验证克隆 manager 是否被采用、哪个 owner 路径生效，以及共享拆分是否可行；若克隆未生效，检查 top-level 标志或是否必须修改原对象。"
+    },
+    {
+      "id": "SNDMGR-T6",
+      "status": "not_run",
+      "what": "在 SoundDescriptors 末尾追加重复 key `akcnow_zone_lost` → #18443（原第 4 项 #18440 保留）；再单独把 9 对整体重排一次（不改 key/value）。分别触发失区。",
+      "result": "not_run。看重复 key 是新值胜出/旧值胜出/加载报错，以及顺序是否影响查表（TStringFastHashMap 预计无关，但未测）。"
+    },
+    {
+      "id": "SNDMGR-T7",
+      "status": "not_run",
+      "what": "把 `akcnow_zone_lost` 的大小写改成 `AKCNOW_ZONE_LOST`（其它不动），触发失区。",
+      "result": "not_run。检验 TStringFastHashMap 的 key 是否大小写敏感（若敏感会查不到→崩溃/静音；不敏感照响）。"
+    },
+    {
+      "id": "SNDMGR-T8",
+      "status": "not_run",
+      "what": "克隆 NDF，把 key `acknow_supply_captured_by_enemy` 的 value 从 #18442 改成 #18443（Fumigene.wav 的 THudSoundDescriptor）；在可触发场景让己方 FOB/补给车被敌方俘获（TEnumAlertMessageType 的 UI #2192/#2194/#2200 的 HUDSound 字段是这一 key；EXE 无此字面量）。",
+      "result": "not_run。若因此改播 Fumigene.wav，则证明该 EXE 0 命中的 key 是 UI 层按字符串传入并由 TSoundManager 查表；否则它可能是死键/走其它系统。也顺带验证 UI 对 SoundDescriptors 的动态查找路径。"
+    },
+    {
+      "id": "SNDMGR-T9",
+      "status": "not_run",
+      "what": "类型实验：把 #18436.SoundDescriptors{akcnow_zone_lost} 的 value 从 THudSoundDescriptor #18440 (18440,37) 改成 TSoundDescriptor #18446 (18446,31)，保持 key 不变；启动并触发失区。再用只改 id 不改 class 的 (18446,37) 做对照。",
+      "result": "not_run。看 NDF 加载器是否校验 ObjectReference 的 class_id、写错类是否被拒绝/运行期按 THudSoundDescriptor 误读并崩溃、还是能正常走查表（会读 +0x18 越界字段）。"
+    },
+    {
+      "id": "SNDMGR-T10",
+      "status": "not_run",
+      "what": "复制 #18436 为两个新 TSoundManager 对象：#newA 标 top=true，#newB 标 top=false（不改任何 owner）；各自再测把 #115030.HudSoundManager 指向它（#114252 保留原）与两者都指向。",
+      "result": "not_run。验证 top-level 标记与未被引用的 manager 是否被实例化；确认新增 TSoundManager 是否需 top 标记、是否只认原 #18436。"
+    }
+  ],
+  "open_questions": [
+    "0xA99180 的 this 与 [this+0x20] 实际是什么类/对象？只能从 [eax+0x18] 与 TEventInfoManagerModuleDescriptor.HudSoundManager 的 +0x18 偏移吻合来推测它走的是 TEventInfoManagerModuleDescriptor 派生对象；该对象是 #114252 的 runtime 实例，还是另一层包装？",
+    "TWorldInterface #115030.HudSoundManager（+0x70）的直接消费点没找到：为什么还要有这个 owner？#115030 是唯一 top-level WorldInterface，是否在别的模式/别处使用它来取 HUD 声音？置空它会怎样？只靠 #114252 的经典团队是否意味着战略/联盟模式没有这条 HUD 警报？",
+    "为什么只有 1 个 TSoundManager 且两个 owner 共享同一个 #18436？是设计成全局共享，还是复制后未拆分？把两个 owner 分别指向 clone 后，是否会因对象共享/存档序列化/网络同步产生问题？",
+    "缺 key / 空 MapList / HudSoundManager=null 的运行期行为：0xAD8610 miss 返回 0 后 0xA991A7 未做 null 检查直接读 [eax+0x18]（静态推测崩溃）。真实结果是崩溃、静音，还是调用方先检查了 key？",
+    "MapList → TStringFastHashMap 的匹配语义：大小写敏感吗？空白、重复 key 取哪一个？是否保持/忽略顺序？key 能否是空字符串？这些会影响能否安全新增 key。",
+    "新增 key 是否可被使用：EXE 只有 8 个明文 key 字面量（另 1 条 UI HUDSound 动态路径候选）；其他事件/脚本/Mod 是否也会向 TSoundManager 查 key？新 key 是否需要先被某个 AlertMessage.HUDSound/TEnumAlertMessageType 引用？",
+    "`acknow_supply_captured_by_enemy` 是 EXE 字面量 0 命中、但在 TEnumAlertMessageType 的 3 个 UI 对象 HUDSound 字符串里：运行时到底是 UI 把它传给 0xA99180 再查 TSoundManager（最可能），还是 TEnumAlertMessageType 另有播放者 / 它是死键？",
+    "类型约束：SoundDescriptors 的 value 的 ObjectReference 带 class_id=37；加载器/运行期是否校验这个类号？写 TSoundDescriptor 或错误 class 会怎样？SNDMGR-T9 的未测分支。",
+    "top-level 与实例化：TSoundManager 必须 top=true 吗？克隆一个 top=false 的 manager、或新加一个未被引用的 top manager，会不会被实例化/被加载？它的对象大小/创建的时机是否与 top-level 加载顺序有关？",
+    "除了唯一直接 lookup（0xAD8610 的 0xA99198 调用）之外，是否还有通过反射/通用属性 getter/其它模板实例读取 TSoundManager.SoundDescriptors 的代码？比如 UI、脚本或编辑器路径，我们的静态 xref 只覆盖 PC 端 exe 的直接 call。",
+    "#114252.SoundAcknowUnitPriority=1 / SoundAcknowUnitDuration=5 与 HUD 的 Priority/Duration 是否真的无关？它们是否也可以用于 HUD（或只用于单位 ack）？0xA99180 只读 THudSoundDescriptor 的 +0x18/+0x1C，未见这两个字段的读取点。",
+    "TWorldInterface.PlayEventMessageSounds=True 是否 HUD 警报的总开关？它只在字符串 xref 的属性注册处出现，没有消费点证据；和 SoundAndMusicSwitchDescriptor→TSoundAndMusicSwitchDescriptor #18514 的开关/音量字段如何组合？",
+    "为什么 5 个 key 错拼 `akcnow_`、3 个 `acknow_` 且混用：是代码历史/多语言产物，还是 EXE/UI 各用一套拼法？已知的 8 个 EXE 字面量正好含这些错拼，说明是接口名不能改；但是否有额外拼法（大小写/别处）未穷尽。",
+    "TEventInfoManagerModuleDescriptor 是 NDF schema 外的运行时基类，TWargameEventInfoManagerDescriptor 是它的派生类（NDF 只有后者）。这些运行时类对 NDF 属性加载（ControllerName 来自哪个基类/offset）的完整布局没有逐字段解完，本档只确认了 HudSoundManager 偏移 0x18 与家族吻合。",
+    "是否允许两个 owner 用不同的 TSoundManager 克隆（拆分共享）并分别控制？引擎是否对 TSoundManager 有“必须唯一 top-level”或按类查表的约束？SNDMGR-T5/T10 未测。"
+  ],
+  "corrections": [
+    "docs/NDF_DATA_GRAMMAR.md §3.2 L182 把 `TSoundManager { SoundDescriptors: List }` 写成 List；实为 MapList（9 对 TableString→ObjectReference，value 是 THudSoundDescriptor 而非 TSoundDescriptor）。schema_reference 与实际 value.type=18 都证明是 MapList。",
+    "“声音管理器”直译容易和 TAcknowManagerDescriptor #926 混淆：本类只管 HUD 警报 9 键；#926 是两棵应答语音树的总管（18,228 对象），#18514 TSoundAndMusicSwitchDescriptor 是音乐/声音开关；它们都不引用 #18436。",
+    "本类闭包内无 0x09+0xAAAAAAAA import 字段（MapList 键是 TableString/STRG 索引），E-001/E-004 的旧 TRAN 名误读不适用于 TSoundManager 的结论；不要按 TRAN 语义解释 5829–5837 等字符串索引（那是 STRG 索引）。",
+    "不要把它称为“引擎单例”：NDF 全库确实只有 1 个实例且两个 owner 共享，但 EXE 0x20473B8 是运行时类元对象；类名为 TSoundManager 的 runtime RTTI 与 NDF 375 类同名，另有 IA::Eugen 的 TSoundManagerWithQueue_Listener（RTTI-only）是不同系统。"
+  ],
+  "dossier_author": "deep-soundmanager",
+  "updated": "2026-12-22"
+}

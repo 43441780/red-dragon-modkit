@@ -1,0 +1,4705 @@
+{
+  "class": "TAcknowHQIntelDescriptor",
+  "title_zh": "总部/情报事件语音播报描述符",
+  "status": "needs_user",
+  "confidence": "确定",
+  "confidence_note": "结构、11 个声明属性、239 行全部取值/分布与 74 个事件组、唯一入边、1:1 音频链、717 个三语 .ess 文件均由 data/ndf/everything.ndfbin + vfs_index.json 全量只读复算；THQIntelFaction / THQIntelPrimaryType / THQIntelState / THQIntelTypeSpecific 四个官方枚举的成员名与数值从 WarGame3.exe 的枚举反射表解出，并与 239 行文件名逐项吻合。运行期语义（四元组是否就是查表键、Version 选择方式、Priority / TimeBeforeLooping / Volume / LifeDuration / SoundSet 的效果、.ol 的语言选择与回退）未实测，tests 全部 not_run。",
+  "summary": "TAcknowHQIntelDescriptor 是《红龙》总部/情报事件语音播报的一条候选：以 Faction(0=HQ,1=Intel) × PrimaryType(事件大类) × State(事件状态) × TypeSpecific(事件子类型) 为事件键，Version 1..N 为变体，FXName → TSoundDescriptor → TSoundStream → .ol 本地化语音。239 行（74 个事件组）全在 TAcknowHQIntelContainerDescriptor #206.Content，经 TAcknowManagerDescriptor #926 挂在 TWorldInterface #115030 下。它和 TAcknowUnitDescriptor（单位语音）完全不同：没有国别、兵种、动作，也没有文本/本地化 token 字段。",
+  "what_it_does": "它是“总部/情报事件播报”的查找表一行，不定义单位本身：Faction × PrimaryType × State × TypeSpecific（四个官方枚举 THQIntelFaction / THQIntelPrimaryType / THQIntelState / THQIntelTypeSpecific）确定要播的是哪一类事件消息，Version 1..N 提供同组变体，FXName → TSoundDescriptor → TSoundStream.FileName 指向一条 .ol 本地化语音。239 行全部由 TAcknowHQIntelContainerDescriptor #206.Content 持有（唯一入边），经 TAcknowManagerDescriptor #926 与 TSoundAndMusicSwitchDescriptor #18514 挂在 TWorldInterface #115030 下；Faction=0/HQ 的 143 行覆盖 Order、Unit、Building、Score、Money、Research、EnemyUnit 等己方事件反馈，Faction=1/Intel 的 96 行覆盖 Bluff、Decoy、EnemyBuilding、EnemyResearch 情报警报。数据上是 74 个 (Faction, PrimaryType, State, TypeSpecific) 组，组内 Version 连续 1..N；239 行 → 239 个不同 TSoundDescriptor（全部只有 Settings_Identifier='GENERATED_ACKNOW_HQ' 与 TheSoundStream 两属性，且全部 top-level）→ 239 个不同 TSoundStream（全部 .ol，1:1 无共享）→ 239×{fr,ger,us}=717 个 .ess 文件全部存在。文件名与官方枚举名表明这是事件反馈/情报语音（HQ_Order_Move_All、HQ_Score_VictoryCondition_Win、Intel_Bluff_Deployed_Spy 等），不是按国家或兵种区分的单位应答；本类没有国别、兵种、动作、文本/本地化 token 字段，TWorldInterface.PlayEventMessageSounds=True 是可能的全局开关（未测）。",
+  "how_to_use": "1) 定位：从 TAcknowManagerDescriptor #926.AcknowHqIntelContainer → TAcknowHQIntelContainerDescriptor #206.Content（239 槽，顺序 #207–#445）进入；本类对象无 ClassNameForDebug/_ShortDatabaseName 且 top=false，只能按 id、Content 下标或按类筛找。原版对应关系：HQ id i → SD id i+239 → stream id i+478；Content[i].id=207+i（不要把偏移写死，克隆后不保证）。\n2) 先判事件键：用官方枚举读四元组 Faction{0=HQ 省略,1=Intel}、PrimaryType、State、TypeSpecific，再从 Version 找变体；缺属性就是枚举 0（Research / Completed / All / HQ）。原版共 74 个四元组，组内 Version 连续 1..N，最大 8。也可用 .ol 文件名读事件（HQ_/Intel_ 前缀 + 事件词）；原版 239/239 的文件名尾数 = Version。\n3) 换某个事件某变体的声音（最小、可回退）：克隆那一行 → 克隆它的 TSoundDescriptor（保留 Settings_Identifier='GENERATED_ACKNOW_HQ'）→ 克隆 TSoundStream，把 FileName 改为 'GameData:/Assets/Sons/Generated/Acknows/<新名>.ol' → 在 allplatforms/sound/assets/sons/generated/acknows/{fr,ger,us}/<小写stem>.ess 备齐三份真实音频 → 新行 FXName 指新 SD → 把新行 append 到 #206.Content。原版 239 条链 1:1 无共享，理论上可原地改某一行的 SD/stream 只影响这一行；但克隆更安全，并保留原行对照。\n4) 只加一个备选变体：克隆该事件组任一行 → Version=N+1（该组原版连续 1..N，别造组内重复号；全表 N 最大 8，是数据事实不是硬上限）→ 新 SD/stream → append 到 #206.Content。同组是否等概率随机选一条未测。\n5) 新事件不要靠“造行”实现：引擎按四元组查已有事件触发；本类只是候选池，没有任何触发对象引用这些行。改 PrimaryType/State/TypeSpecific/Faction 等于把行挪到别的键（是否命中未测）；新增枚举组合必须先确认游戏确实会查那个键。\n6) .ol 是三语本地化语音：239 个 stem 在 fr/ger/us 三个目录各有一份 .ess；不要改回 .ogg/.wav，不要把物理 .ess 路径写进 FileName；语言选择顺序和缺文件回退未测。本类没有 Title/Text/LocalisationHash 字段——文本不在 NDF 里。\n7) 改完检查：新行已 append 到 #206.Content（否则没有任何入边、不会进表）；FXName 指向的 SD 仍有 GENERATED_ACKNOW_HQ 与 TheSoundStream 且无多余设置；stream.FileName 以 .ol 结尾且三份 .ess 存在；四元组和 Version 符合预期；不要动 #927 TAcknowUnitContainerDescriptor 的 6580 行单位语音。",
+  "key_fields": [
+    {
+      "name": "FXName",
+      "type": "ObjectReference",
+      "meaning": "本行唯一声音出口，指向 TSoundDescriptor。239 行 → 239 个不同 SD（#446–#684，1:1，无共享）；每个 SD 只有 Settings_Identifier='GENERATED_ACKNOW_HQ' 与 TheSoundStream 两个属性（无 SoundSettingsForLoading / UseSpecialLoop），全部 top=true，入边只有本行 FXName 这 1 条。TheSoundStream → TSoundStream #685–#923（1:1，每 stream 仅 FileName）→ 'GameData:/Assets/Sons/Generated/Acknows/<stem>.ol'。",
+      "typical": "239/239 填充 → 239 个不同 SD、239 个不同 stream、239 个不同 FileName，全部 .ol、全部同目录；无任何共享。样例：#207 → SD #446 → stream #685 → HQ_Score_VictoryCondition_VictoireMineure_1.ol；#221 → #460 → #699 → HQ_Order_Stop_All_1.ol；#396 → #635 → #874 → Intel_EnemyBuilding_Deployed_SupplyDepot_1.ol。",
+      "edit_tip": "换音频要改的一整条链：行.FXName → 新/克隆 TSoundDescriptor（保留 GENERATED_ACKNOW_HQ）→ 新/克隆 TSoundStream.FileName → 放三份 .ess。原版 SD 全 top-level、stream 全非 top；不要改 .ol 为 .ogg/.wav。只改 FXName 指向已有 SD 可以复用音频，但原版 SD 全 1:1，不改对方就不会影响其它行。"
+    },
+    {
+      "name": "Version",
+      "type": "Int32",
+      "meaning": "同一事件组 (Faction, PrimaryType, State, TypeSpecific) 内的语音变体号。原版 74/74 组内 Version 都是连续 1..N，无缺号、无重号；239/239 的文件名尾数 _N 与 Version 完全相等（单位表有 48 行不一致，HQ 表没有）。推断引擎在同组 1..N 中选一条播放（随机 / 顺序 / 固定首条未测）。",
+      "typical": "239/239 填充。分布：1:74、2:55、3:44、4:31、5:29、6:3、7:2、8:1。组大小：1 行 19 组、2 行 11 组、3 行 13 组、4 行 2 组、5 行 26 组、6 行 1 组、7 行 1 组、8 行 1 组。最大：HQ_Order_Move_All 8 条（#231–#238）→ HQ_Order_Attack_All 7 条（#239–#245）→ HQ_EnemyUnit_Destroyed_All 6 条（#278–#283）。",
+      "edit_tip": "新增变体：克隆组内一行，Version=N+1，FXName 接新 SD/stream，append 到 #206.Content。不要拿 Version 当主键。注意 #359 是 Lose v3 却排在 v4/v5 后面（id/Content 顺序并非 Version 顺序）；不要按相邻 Version 推 id。"
+    },
+    {
+      "name": "Priority",
+      "type": "Int32",
+      "meaning": "候选语音的播放/排队优先级（旧标签“优先级”；推断越大越优先，不是音量）。10 个值 5–90（5 的倍数）。单位表此字段全恒 1，本表却按事件调优，说明它可能是运行期参数。",
+      "typical": "239/239：10:101、40:32、50:27、20:23、5:20、80:10、90:9、60:7、15:5、70:5。组级例：Started 5、Deployed 50、Destroyed 90、Lost 90、Attacked 60、Ambushed 70、UberStressed 80、ImpossibleOrder 80、Money NearlyDepleted 10、SupplyTruck Lost 10、ConstructionTruck Lost 40。组内例外仅两处：#226（HQ_Order_GoHome v1）=50，v2–v5=20；#359（HQ_Score_VictoryCondition_Lose v3）=90，v1/v2/v4/v5=10。",
+      "edit_tip": "不要当音量或“是否播放”的布尔；只做对照实验。原版同组只有两处与其它变体不同（#226、#359），可能是历史调参；不要“顺手统一”。"
+    },
+    {
+      "name": "TimeBeforeLooping",
+      "type": "Float32",
+      "meaning": "字面“循环前等待/循环前时间”（旧标签“循环前时间”）；推测为同一事件消息再次播放前的冷却/重复间隔，单位可能是秒（未验）。本表有 5 个不同值，不像单位表恒 5.0；SD 层没有 UseSpecialLoop / SoundSettingsForLoading，所以不是 TSoundDescriptor 的循环开关。",
+      "typical": "239/239：10.0:164、5.0:33、20.0:25、30.0:10、90.0:5、15.0:2。组级例：HQ_Unit_Lost_SupplyTruck 90.0（反刷屏？）、HQ_EnemyBuilding_Deployed 30.0、HQ_Unit_OpenFire 20.0、HQ_Unit_Attacked 10.0、HQ_Order_* 5.0（ImpossibleOrder 10.0）、HQ_Research_Completed 15.0；#408–#410 等 SupplyTruck 变体同 90.0。",
+      "edit_tip": "可在克隆行试 0.5/60 等观察快速连发；不知道单位是秒还是别的（先做 HQI-T4）。不要改动共享（本表无共享）或当成音频循环标记。"
+    },
+    {
+      "name": "Volume",
+      "type": "Float32",
+      "meaning": "该播报的音量倍率（相对 1.0，旧标签“音量”）。全表只有 1.0 与 0.4；0.4 集中在 30 行高频指令/建筑开工。是否再乘 Acknow2D/Acknow3D 或主音量总线未知。",
+      "typical": "239/239：1.0=209、0.4=30。0.4 恰为 30 行：#221–#225 HQ_Order_Stop_All、#226–#230 HQ_Order_GoHome_All、#231–#238 HQ_Order_Move_All、#239–#245 HQ_Order_Attack_All、#273–#277 HQ_Building_Started_All；ImpossibleOrder 及其余事件均 1.0。",
+      "edit_tip": "想安静可试 0.2/0（未测）；不要与 Priority 混淆。只改本行字段无需克隆 SD；若只改同组一个 Version 的音量会出现同组大小声（原版无）。"
+    },
+    {
+      "name": "PrimaryType",
+      "type": "Int32",
+      "meaning": "事件大类（主类型），事件键四元组之一。官方枚举 THQIntelPrimaryType（RTTI 类型；由 WarGame3.exe 枚举反射表解出）：0=Research、1=Building、2=Unit、3=Money、4=Score、5=Bluff、6=Decoy、7=FOW、8=EnemyUnit、9=EnemyBuilding、10=EnemyResearch、11=Order。0 在 NDF 中是默认值、会被省略。",
+      "typical": "236/239 显式；缺 3 行（#284、#365、#366）=默认 0=Research（HQ_Research_*）。含默认 0 的行数：Research 3、Building 12、Unit 53、Money 15、Score 24、Bluff 73、Decoy 8、EnemyUnit 6、EnemyBuilding 10、EnemyResearch 5、Order 30；FOW(7)=0 行未使用。组数：Bluff 25、Score 16、Unit 12、Order 5、Building 5、Money 3、Research 2、Decoy 2、EnemyBuilding 2、EnemyUnit 1、EnemyResearch 1。HQ(Faction 0) 只用 0–4/8/11；Intel(Faction 1) 只用 5/6/9/10。",
+      "edit_tip": "缺属性不是“没填”，就是 0=Research；不要补 0 或把默认当成未知。改 PrimaryType 等于换事件大类（例如 Unit→Building），很可能不再被原事件命中（未测）。7=FOW 在枚举里有名无行，不代表可以随意写。"
+    },
+    {
+      "name": "State",
+      "type": "Int32",
+      "meaning": "事件状态（发生了什么），事件键四元组之一。官方枚举 THQIntelState（0–30）：0=Completed、1=Started、2=Deployed、3=Cancelled、4=Destroyed、5=Captured、6=Danger、7=Attacked、8=Ambushed、9=OpenFire、10=Spotted、11=UberStressed、12=Lost、13=ImpossibleProduction、14=Insufficent、15=Resources、16=VictoryCondition、17=Time、18=Deception、19=Discovered、20=Stealth、21=InProgress、22=Unlocked、23=Removed、24=Stop、25=GoHome、26=Move、27=Attack、28=ImpossibleOrder、29=OutOfAmmo、30=Abort。枚举名与文件名中的状态词（Started/Deployed/Cancelled/Destroyed/Captured/Discovered/Cancelled/Abort…）逐项吻合。",
+      "typical": "227/239 显式；缺 12 行 = 默认 0=Completed（#263–#267 HQ_Unit_Completed、#365–#366 HQ_Research_Completed、#416–#420 Intel_EnemyResearch_Completed）。含默认 0 的行数：2 Deployed 45、23 Removed 19、16 VictoryCondition 17、12 Lost 15、19 Discovered 15、0 Completed 12、1 Started 10、15 Resources 10、4 Destroyed 9、18 Deception 8、26 Move 8、17 Time 7、27 Attack 7、7/8/9/11/14/22/24/25/28/29 各 5、3 Cancelled 3、5 Captured 2、30 Abort 2。未使用：6 Danger、10 Spotted、13 ImpossibleProduction、20 Stealth、21 InProgress。",
+      "edit_tip": "省略 == Completed（原版 12 行）；不要补 0。24–30（Stop/GoHome/Move/Attack/ImpossibleOrder/OutOfAmmo/Abort）是军事命令词，只在 HQ_Order/Unit 组出现，别与单位表的 Action 数字混。改 State 会换事件键。"
+    },
+    {
+      "name": "TypeSpecific",
+      "type": "Int32",
+      "meaning": "事件子类型，事件键四元组之一。官方枚举 THQIntelTypeSpecific（不是单位表的 TAcknowUnitType）：0=All；1=ForwardDeploymentBase、2=AdministrativeBuilding、3=SupplyDepot、4=ArmoredFactory、5=Barracks、6=ArtilleryFactory、7=Airfield、8=PrototypeFactory、9=AntitanksFactory、10=LightDefense、11=MediumDefense、12=HeavyDefense；15=HQ；16=SupplyTruck、17=ConstructionTruck、18=Fund、19=Depleted、20=NearlyDepleted、21=Win、22=Lose、23=VictoireMineure、24=VictoireMajeure、25=VictoireTotale、26=StatusQuo、27=DefaiteMineure、28=DefaiteMajeure、29=DefaiteTotale、30=HalfTime、31=QuaterTime、32=FiveLeft、33=FourLeft、34=ThreeLeft、35=TwoLeft、36=OneLeft；37=FakeBuilding、38=RadioSilence、39=CamouflageBuilding、40=FakePlan、41=Deciphering、42=Commando、43=Spy、44=FakeOffensive、45=Interference、46=Blitz、47=Propaganda、48=Fanatism；49=Enemy、50=Building、51=Unit、52=EnemyUnit、53=EnemyBuilding、54=AtomicAnnieLaunchingPad、55=V2launchingPad、56=V2Rocket、57=NuclearV2。13、14 不在枚举表。",
+      "typical": "127/239 显式；缺 112 行 = 默认 0=All。含默认 0 使用 35 个值：0=112、38=10、39=9、47=9、45=8、46=6、48=6、3/16–22/41/44/51 各 5、43=4、37/50=3、23–36 各 1。未用的命名值 21 个：1、2、4–12、15、40、42、49、52–57。TS 语义与文件名尾词吻合（Fund、Depleted、SupplyDepot、RadioSilence、CamouflageBuilding、Blitz、Fanatism…）。",
+      "edit_tip": "最容易踩的坑：与单位表 TypeSpecific 同名不同枚举——这里 16=SupplyTruck、22=Lose、38=RadioSilence，而单位表 22=Tank、16=Multirole。不要照搬单位改法。缺省 0=All；13/14 不可用；新增子类型要确认有触发，不能只改数字以为引擎会播。"
+    },
+    {
+      "name": "LifeDuration",
+      "type": "Float64",
+      "meaning": "直译“存活时长/持续时间”（旧编辑器标签“持续时间”）。最可能是消息/提示在 UI 或播报槽中保留的时长（秒？），不是音频文件长度：237 行都是 1.0，只有 2 行 5.0。",
+      "typical": "239/239：1.0=237、5.0=2。5.0 仅 #363、#364（HQ_Building_Captured_All v1、v2）；其余（含所有其它类别）1.0。",
+      "edit_tip": "改它可能影响提示停留/语音槽占用，不是音频时长或音量；只做实验（HQI-T6）。注意 #363/#364 是唯一 5.0，不要误以为 Capture 全组 5.0（只有 v1/v2）。"
+    },
+    {
+      "name": "SoundSet",
+      "type": "Int8",
+      "meaning": "旧自动标签“音效组”；RTTI 的 4 个 HQIntel 枚举不含同名枚举，引擎枚举元数据表里也没有 SoundSet 枚举。含义未定；推测是事件播报的音频分组/槽位（排队、互斥或替换规则），不是 TSoundDescriptor 的 settings。数据上只在 108 行、23 个事件组出现，23 个值与 23 组严格 1:1、组内固定。",
+      "typical": "108/239 有值、131 行省略；值域 1–26，共 23 个不同值（5/11/24 未出现）：1=HQ_Order_Stop_All、2=Move、3=Attack、4=ImpossibleOrder、6=UberStressed、7=Unit_Completed、8=Unit_Started、9=Building_Started、10=EnemyUnit_Destroyed、12=Decoy_Deception_Building、13=Decoy_Deception_Unit、14=Lost_SupplyTruck、15=Attacked、16=OpenFire、17=Bluff_Discovered_CamouflageBuilding、18=RadioSilence、19=Interference、20=Blitz、21=Propaganda、22=Ambushed、23=Money_Insufficent_Fund、25=EnemyBuilding_Deployed_All、26=EnemyBuilding_Deployed_SupplyDepot。",
+      "edit_tip": "不要当布尔/对象引用；它是 Int8 标量，不指向 TSoundDescriptor。作用只能实验（HQI-T7：改值/删值看并发播报是否替换或排队）。131 行没有 SoundSet 也正常，不要统一补。"
+    },
+    {
+      "name": "Faction",
+      "type": "Int32",
+      "meaning": "播报家族枚举 THQIntelFaction：0=HQ（总部/己方事件反馈）、1=Intel（情报/诈术与敌方警报）。不是国家、不是 NATO/PACT、不是 MotherCountry 替代。省略=0=HQ；原版 96 行显式=1，文件名前缀与之一一对应（HQ_* 143 行、Intel_* 96 行）。",
+      "typical": "96/239 有值，全部=1；143 行缺席=0。Faction=1 的 30 组：Bluff 25、Decoy 2、EnemyBuilding 2、EnemyResearch 1；Faction=0 的 44 组：Score 16、Unit 12、Order 5、Building 5、Money 3、Research 2、EnemyUnit 1。原版 PrimaryType 已把两个 Faction 分开（HQ: 0–4、8、11；Intel: 5、6、9、10），所以 (PrimaryType, State, TypeSpecific) 三元组已唯一分 74 组；Faction 是否参与运行期键未测。",
+      "edit_tip": "不要填国家代码或把 1 当 PACT；它是枚举。给 HQ 行加 Faction=1、给 Intel 行删 Faction 都可能让事件不再命中（未测，HQI-T8）。不要与单位表 Nationalite（阵营标记）或 MotherCountry（字符串国别）混。"
+    }
+  ],
+  "relations": {
+    "references": [
+      "TSoundDescriptor：239 条 FXName → 239 个不同 SD（#446–#684，1:1，0 共享）。每个 SD 恰好 2 个属性：Settings_Identifier='GENERATED_ACKNOW_HQ'、TheSoundStream；无 SoundSettingsForLoading / UseSpecialLoop。每个 SD 的入边只有对应 1 条 FXName。239 个 SD 全部 top=true（全库 272 个 top-level SD 中这 239 个都在 #446–#684）；本表 SD 与 TSoundHappening / TSoundDescriptorList / 其它类无交叉。",
+      "TSoundStream：239 个 TheSoundStream → 239 个不同 stream（#685–#923，1:1，0 共享；st.id=HQ.id+478）。每个 stream 只有 FileName 一个属性；239 个 FileName 全为 'GameData:/Assets/Sons/Generated/Acknows/<stem>.ol'，239 个不同 stem（143 个 HQ_* + 96 个 Intel_*）。stream 全部 top=false；入边只有对应的 1 个 SD。",
+      "TAcknowHQIntelContainerDescriptor #206.Content：本类 239 行的唯一直接 owner（239 条入边；逐行入度 1；Content[0..238] = #207..#445，无缺无重）。#206 自身 top=true，唯一入边 #926.AcknowHqIntelContainer。",
+      "声音语料（不是 NDF 引用）：vfs_index.json 验证 239 个 stem × fr/ger/us = 717 个 .ess 全部存在（11,142–60,782 B，合计 19,726,581 B）；目录 allplatforms/sound/assets/sons/generated/acknows/{fr,ger,us}/。local-artifacts.csv 中 generated/acknows 共 6,181 个 .ess / 5,703 个不同 basename = 5,464 单位 ack(.ogg) + 143 hq + 96 intel；本表 239 stem 0 缺。",
+      "兄弟/管理器：TAcknowManagerDescriptor #926 同时引用 TAcknowHQIntelContainerDescriptor #206（AcknowHqIntelContainer）与 TAcknowUnitContainerDescriptor #927（AcknowUnitContainer）。#926 的唯一入边来自 TSoundAndMusicSwitchDescriptor #18514.AcknowManagerDescriptor；#18514 的唯一入边来自 TWorldInterface #115030.SoundAndMusicSwitchDescriptor；#115030 在 NDF 中无入边（顶层）。TAcknowUnitContainerDescriptor #927 是 6,580 行 TAcknowUnitDescriptor 的容器，与本表无直接边。",
+      "TWargameEventInfoManagerDescriptor #114252（ControllerName=EventInfoManagerController）：只有 SoundAcknowUnitPriority=1、SoundAcknowUnitDuration=5 两个音量/时长字段（名字带 Unit），没有 HQ 专用字段；NDF 无入边。TWorldInterface #115030 有 PlayEventMessageSounds=True（可能的总开关）与 AcknowHQ（UI Map，非本表）——两者都不是本类的对象引用。"
+    ],
+    "referenced_by": [
+      "TAcknowHQIntelContainerDescriptor #206.Content：239/239 条（唯一入边；每行恰 1 条）。",
+      "间接持有链：TWorldInterface #115030.SoundAndMusicSwitchDescriptor → TSoundAndMusicSwitchDescriptor #18514.AcknowManagerDescriptor → TAcknowManagerDescriptor #926.AcknowHqIntelContainer → TAcknowHQIntelContainerDescriptor #206.Content → 本类 239 行（#207–#445）。",
+      "全库递归扫描（T_LIST / T_MAPLIST / T_MAP / OBJECTREF）未发现其它类/字段引用这 239 个对象；入边 239 条全部来自 #206.Content，0 孤儿。",
+      "TWorldInterface.AcknowHQ 是 UI Map（Scene_2D_TopInterface → TRAN CalqueArray_TopUI），不是本表；TAcknowHQIntelContainerDescriptor #206 才是本表容器。"
+    ],
+    "in_t34": "不适用：本类不挂在任何单位上，Unit_T34_85M #19914 没有任何路径能到 TAcknowHQIntelDescriptor。T-34 的 17 条单位语音属于 TAcknowUnitDescriptor（RDA×22，#1828–#1844），与本类 239 行无交集。"
+  },
+  "pitfalls": [
+    "不是单位语音表：没有 MotherCountry / Action / Nationalite；Faction 不是国家，取值只有 0=HQ、1=Intel（THQIntelFaction）。TAcknowUnitDescriptor 的单位国别/兵种/动作在系统里叫 MotherCountry / AcknowUnitType / Action，别拿这些字段名往本类上套。",
+    "同名 TypeSpecific 不是同一个枚举：本类是 THQIntelTypeSpecific（16=SupplyTruck、22=Lose、38=RadioSilence…），单位表是 TAcknowUnitType（16=Multirole、22=Tank…）。必须按字段所属类的枚举解释，不能共用数字语义。",
+    "缺失≠没填：4 个枚举字段 0 值在 NDF 里都被省略，且 0 都有含义——Faction 0=HQ（143 行）、PrimaryType 0=Research（3 行：#284/#365/#366）、State 0=Completed（12 行：#263–267/#365–366/#416–420）、TypeSpecific 0=All（112 行）。不要用 0/空值填充或当成默认未知。",
+    "不是“只有情报”：143/239 行（44 组）前缀是 HQ_、Faction 省略（0=HQ），覆盖 Order/Unit/Building/Score/Money/Research/EnemyUnit；仅 96 行（30 组）是 Intel_ 前缀、Faction=1，覆盖 Bluff/Decoy/EnemyBuilding/EnemyResearch。把“HQ Intel”只理解成总部情报语音会漏掉 60% 的行。",
+    "没有文本/国别字段：schema 里没有 Title / Text / LocalisationHash / Language / Country；文本（若有）不在本类。`HQ_*` / `Intel_*` 只是文件名 stem；239 个 .ol 每个都需要 fr/ger/us 三份 .ess，语言是资源本地化，不是 MotherCountry。",
+    "不是完整笛卡尔积：官方枚举 PrimaryType 12 个（0–11）、State 31 个（0–30）、TypeSpecific 56 个（0–57 缺 13/14）、Faction 2 个；原版只有 74 个四元组、239 行。FOW(7)=0 行；State 的 6 Danger/10 Spotted/13 ImpossibleProduction/20 Stealth/21 InProgress 无行；TypeSpecific 21 个命名值无行（1,2,4–12,15,40,42,49,52–57）。不要假设缺的枚举值可以随手补并生效。",
+    "74 个事件组、组内 1–8 条：19 个单行组、26 个 5 行组、13 个 3 行组、11 个 2 行组、2 个 4 行组、各 1 个 6/7/8 行组；单行组多是一个状态仅一条（如 Building_Captured 2 条、Research_Cancelled 1 条）。不要假设每组固定 5 条或全有 N 条。",
+    "Version 不是全局编号：只在一个事件组内 1..N；原版 239/239 组内连续、无重复，且 239/239 文件名尾数=Version。别把两个组的 Version 互相比较；也不要按 Content/id 顺序找 Version（例：#359 是 Lose v3，却排在 v4/v5 后）。",
+    "Priority 组内并不总是常数：#226（HQ_Order_GoHome v1）=50（其余 v2–v5=20）；#359（HQ_Score_VictoryCondition_Lose v3）=90（其余=10）。这是全表仅有的两处组内 Priority 差异；不要按组第一行/copy 一个值就断言全组。",
+    "Volume 0.4 不是所有 Order：恰好 30 行 = Stop #221–225、GoHome #226–230、Move #231–238、Attack #239–245、Building_Started #273–277；ImpossibleOrder（也属 Order）是 1.0。Volume 全表只有 0.4/1.0 两值。",
+    "LifeDuration=5.0 不是 Capture 全组：仅 #363/#364（HQ_Building_Captured v1/v2）；其余 237 行全部 1.0。与音频时长无证据关系；别当音量。",
+    "SoundSet 含义未定：只在 108 行（23 组）出现，23 个值 1–26 与 23 组 1:1（组内固定），其余 131 行没有；RTTI 四枚举和 exe 枚举表都无 SoundSet 枚举，只有旧编辑器标签“音效组”。不要把它当 TSoundDescriptor 设置或引用。",
+    "共享少但别乱改：本表 239 个 SD、239 个 stream、239 个文件名全部 1:1、0 共享（与单位表 788 个 SD 被 2–6 行共享不同）。即使如此，SD 全 top-level（可用 id 独立到达），改前仍应克隆/记录；复制一行但复用同一 SD 会让两行共享。",
+    "无名字、本体不可 top-level 直达：239 行全部 top=false、无 ClassNameForDebug/_ShortDatabaseName；只能按 id #207–#445、#206.Content 下标或按类筛选定位。SD 却全部 top=true（#446–#684）；stream 全 top=false。",
+    "必须挂 #206.Content：克隆一行/改一行后不 append 到 Content 就没有任何入边，不会进表。原版 Content[i].id=207+i、SD=id+239、stream=id+478 只是只读数据的巧合（序列连续），不要写死偏移。",
+    "改 Content 的顺序/删行结果未知：原版 Content 严格按 id 升序（#207..#445），但这不等于引擎假设；新行 append 后能否被查到、删/换序是否会破，需实测（HQI-T10）。",
+    "属性序列化顺序有 12 种：声明顺序固定（FXName, Version, Priority, TimeBeforeLooping, Volume, PrimaryType, State, TypeSpecific, LifeDuration, SoundSet, Faction），但同一对象写属性的顺序可变（例如 #396 的 SoundSet/Faction 在 PrimaryType 前）。工具/脚本必须按属性名读，不能按位置。",
+    ".ol 不是 .ogg：本表 239 个 FileName 全部以 .ol 结尾、全在 Generated/Acknows；每个 stem 需要 fr/ger/us 三份 .ess。不要套用单位 ack 的 `*.ogg→*.ess` 单文件规则，也不要期望改扩展名还能播。语言选择/缺失回退未测（HQI-T9）。",
+    "别混淆三个近名对象：TWorldInterface.AcknowHQ 是 UI Map（与表无关）；TAcknowHQIntelContainerDescriptor #206 才是 239 行容器；TAcknowUnitContainerDescriptor #927 是 6580 行单位语音容器。TAcknowManagerDescriptor #926 同时指向 #206 和 #927，别把两队混在一起改。",
+    "TWargameEventInfoManagerDescriptor #114252 的 SoundAcknowUnitPriority=1 / SoundAcknowUnitDuration=5 是 Unit 命名，且没有 HQ 字段；不要拿它当本表 Priority/TimeBeforeLooping 的来源。TWorldInterface #115030 的 PlayEventMessageSounds=True 只是可能的全局开关，未测。",
+    "只读结论：本轮未启动游戏、未改 NDF/资源；所有运行期说法都是推断，tests 全部 not_run。"
+  ],
+  "evidence": [
+    "数据全量复核（2026-12-21，只读）：data/ndf/everything.ndfbin 1,578,004 B，SHA-256 6b829a65c485346a03117f9074b1772198acc3fc28195abe923513b8799dc2c8；126,019 对象 / 375 类。按类筛出 TAcknowHQIntelDescriptor 239 个（class_id 30；id #207–#445 连续；top=false；无 ClassNameForDebug/_ShortDatabaseName），与 schema_reference.objects=239、docs/UNIT_SCHEMA.md L315 一致。",
+    "属性：11 个声明属性（prop id 164–174，声明序 FXName, Version, Priority, TimeBeforeLooping, Volume, PrimaryType, State, TypeSpecific, LifeDuration, SoundSet, Faction）。填充 239×6 + 236 + 227 + 127 + 108 + 96 = 2,228 次（平均 9.32 个/对象），与 schema_reference 的 used/total 全对齐，0 未知 prop。每对象属性数：6:2、7:1、8:35、9:108、10:66、11:27；实际二进制内有 12 种不同的属性顺序（声明序固定）。",
+    "官方枚举（从 WarGame3.exe 解出）：PE 枚举元数据表位于文件偏移 26823668 起（12 B/条），成员值对数组地址——HQIntelPrimaryType @VA 0x1D950A0（12 个：0–11）、HQIntelState @0x1D95108（31 个：0–30）、HQIntelFaction @0x1D95208（2 个：0–1）、HQIntelTypeSpecific @0x1D95220（56 个：0–57 缺 13、14）。4 个枚举的 C++ 类型名亦见 archive/shelved/reverse_engineering/re_rtti.txt L6629–6702（THQIntelPrimaryType / THQIntelState / THQIntelFaction / THQIntelTypeSpecific）；逐值名称与 239 行的文件名/事件语义交叉验证全吻合（如 TS 16→SupplyTruck；State 24 Stop→Order_Stop；PT 11 Order→HQ_Order）。",
+    "枚举→数据：Faction=1 的 96 行全是 Intel_* 前缀，缺省 143 行全是 HQ_*；PrimaryType 缺 3 行=Research(0)；State 缺 12 行=Completed(0)；TypeSpecific 缺 112 行=All(0)。数据里从无显式 0（NDF 省略默认 0 值）。含默认 0 后：PrimaryType 11 种（FOW 7 无行）、State 26 种（6/10/13/20/21 无行）、TypeSpecific 35 种（56 个命名值中 21 个未用）、Faction 2 种。",
+    "事件组：(Faction, PrimaryType, State, TypeSpecific)（缺失取 0）把 239 行分为 74 组：大小 1:19、2:11、3:13、4:2、5:26、6:1、7:1、8:1；组内 Version 全部连续 1..N，无缺号无重号；无重复 (key,Version)。原版 (PrimaryType,State,TypeSpecific) 三元组已唯一分 74 组（PrimaryType 5/6/9/10 全为 Intel，其余 HQ）；Faction 是否参与引擎键未测。239/239 文件名以 _Version 结尾。",
+    "入边：全库递归扫 T_LIST / T_MAPLIST / T_MAP / T_OBJECTREF 后，239 条入边全部来自 TAcknowHQIntelContainerDescriptor #206.Content[0..238]，精确覆盖 #207–#445，每行入度 1；无其它类/字段引用。#206 入边 1 条=#926.AcknowHqIntelContainer；#926 入边 1 条=#18514.AcknowManagerDescriptor；#18514 入边 1 条=#115030.SoundAndMusicSwitchDescriptor；#115030 无 NDF 入边。全部这些容器/管理器对象 top=true。",
+    "直链：239 条 FXName → TSoundDescriptor #446–#684（239 个不同、1:1；sd.id=HQ.id+239）。SD 全部只有 {Settings_Identifier, TheSoundStream} 两属性（无 SoundSettingsForLoading / UseSpecialLoop），Settings_Identifier 239/239='GENERATED_ACKNOW_HQ'；SD 入边全为对应 1 条 HQ.FXName；239 个 SD 全部 top=true（全库 272 个 top-level SD，其中 239 个在 #446–#684）。",
+    "stream/文件名：239 条 TheSoundStream → TSoundStream #685–#923（239 个不同、1:1；st.id=HQ.id+478）。stream 全部只有 FileName；全为 'GameData:/Assets/Sons/Generated/Acknows/<stem>.ol'（239 个不同 stem；143 HQ_* + 96 Intel_*；0 重复）；239 个 .ol 恰为全库全部 .ol；stream 入边全是 239 个 SD（1:1）；HQ stream 全部 top=false（全库唯一 top-level TSoundStream 是 #103337）。",
+    ".ess 复核：vfs_index.json 中 239 个 stem × {fr,ger,us} = 717/717 存在（11,142–60,782 B，合计 19,726,581 B）；allplatforms/sound/assets/sons/generated/acknows 下共 6,181 个 .ess = 5,464 个单位 ack（无语言子目录）+ 239×3 本表。rd_mod v1.1.0-dev.1/local-artifacts.csv 中 generated/acknows 的 .ess 有 6,181 行/5,703 个不同 basename（5,464 + 143 hq + 96 intel）；本表 239 stem 全部命中，0 缺。",
+    "字段值：Version 1:74/2:55/3:44/4:31/5:29/6:3/7:2/8:1；Priority 10:101/40:32/50:27/20:23/5:20/80:10/90:9/60:7/15:5/70:5；TimeBeforeLooping 10.0:164/5.0:33/20.0:25/30.0:10/90.0:5/15.0:2；Volume 1.0:209/0.4:30；LifeDuration 1.0:237/5.0:2。行数按 Faction：HQ 143 / Intel 96；按 PrimaryType（含默认 0）：Research 3、Building 12、Unit 53、Money 15、Score 24、Bluff 73、Decoy 8、EnemyUnit 6、EnemyBuilding 10、EnemyResearch 5、Order 30。",
+    "组内异常（逐行核对）：HQ_Order_GoHome v1 #226 Priority=50，v2–v5 #227–#230=20；HQ_Score_VictoryCondition_Lose v3 #359 Priority=90，v1/v2/v4/v5 (#355,#356,#357,#358)=10——全表仅这两组 Priority 组内不一致。Volume=0.4 的 30 行恰为 Order_Stop #221–225、GoHome #226–230、Move #231–238、Attack #239–245、Building_Started #273–277。LifeDuration=5.0 仅 #363/#364（HQ_Building_Captured v1/v2）。",
+    "SoundSet：108 行有值、131 行缺省；23 个不同值（1–4、6–10、12–23、25、26；无 5/11/24）与 23 个事件组 1:1、组内固定（数值=组号式对应，例：1=Order_Stop、2=Order_Move、3=Order_Attack、4=Order_ImpossibleOrder、6=Unit_UberStressed、7=Unit_Completed、8=Unit_Started、9=Building_Started、10=EnemyUnit_Destroyed、12/13=Decoy_Building/Unit、14=Lost_SupplyTruck、15=Attacked、16=OpenFire、17–21=Bluff_Discovered 五型、22=Ambushed、23=Money_Insufficent_Fund、25/26=EnemyBuilding_Deployed All/SupplyDepot）。RTTI 四枚举与 exe 枚举表无 SoundSet 类型；旧 editor zh_labels 标为“音效组”。",
+    "样本全值：#207（HQ_Score_VictoryCondition_VictoireMineure_1）：Version 1、Priority 10、TBL 10.0、Volume 1.0、PrimaryType 4 Score、State 16 VictoryCondition、TypeSpecific 23 VictoireMineure、LifeDuration 1.0、无 SoundSet/Faction（默认 HQ）→ SD #446 → ST #685 → .ol。#396（Intel_EnemyBuilding_Deployed_SupplyDepot_1）：Version 1、Priority 5、TBL 30.0、Volume 1.0、PrimaryType 9 EnemyBuilding、State 2 Deployed、TypeSpecific 3 SupplyDepot、LifeDuration 1.0、SoundSet 26、Faction 1 → SD #635 → ST #874 → .ol；其二进制属性顺序为 FXName, Version, Priority, TimeBeforeLooping, Volume, SoundSet, Faction, PrimaryType, State, TypeSpecific, LifeDuration（与声明序不同）。",
+    "对照 TAcknowUnitDescriptor（data/modules/deep/TAcknowUnitDescriptor.json）：同走 TAcknowManager #926 但兄弟容器 #927（6,580 行、9 属性）；键为 MotherCountry×TypeSpecific(TAcknowUnitType)×Action×Version。同名共用字段仅 FXName/Version/Priority/TimeBeforeLooping/Volume（TypeSpecific 同名不同枚举）。单位表带 MotherCountry/Action/Nationalite，本表带 LifeDuration/PrimaryType/State/SoundSet/Faction。单位表 Priority/TBL/Volume 恒 1/5.0/1.0，本表为 10/6/2 种；单位表 5464 SD 有 788 个被 2–6 行共享，本表 239 SD 全 1:1；单位表 .ogg 单 .ess，本表 .ol 三语 .ess；单位表 Version 1–6 且有 48 行文件名≠Version，本表 1–8 连续且全部一致。",
+    "RTTI/EXE：archive/shelved/reverse_engineering/re_rtti.txt L6629–6702 有 TAcknowHQIntelDescriptor、TAcknowHQIntelContainerDescriptor、TAcknowDescriptor（基类）、TAcknowManagerDescriptor、TAcknowManager、TAcknowSoundReferenceContainer、TUnitAcknowSoundReference 及 THQIntel* 枚举属性 traits；NDF 中只有 5 个具体 Acknow 类（无 TAcknowDescriptor 类对象）。WarGame3.exe 30,103,040 B，SHA-256 FE70E785B8961A4F579F49111D3F319863ACE0170395471C984591B50482ECDE；在其枚举反射表（而非字符串搜索碰运气）读到上述四枚举全部成员名与值。",
+    "TWorldInterface #115030 的 AcknowHQ 是 UI Map（{Scene_2D_TopInterface → TRAN CalqueArray_TopUI}），与本表无关；PlayEventMessageSounds=True 为候选全局开关。#115030.SoundAndMusicSwitchDescriptor → #18514 才是入口。TWargameEventInfoManagerDescriptor #114252 只有 SoundAcknowUnitPriority=1 / SoundAcknowUnitDuration=5（无 HQ 对应字段，NDF 无入边）。",
+    "共享/孤儿：本表 239 行 0 共享 SD、0 共享 stream、0 共享 FileName；239 个 SD 全部 top-level 但入边只有 1，239 个 stream 全部非 top 且入边只有 1；无孤儿行/SD/stream（相对于本表）。全库 TSoundDescriptor 6117 个中 239 个 GENERATED_ACKNOW_HQ 全部在本表、1:1；全库 TSoundStream 中 239 个 .ol 全部在本表、1:1。",
+    "与 TSoundDescriptor / TSoundStream 深档一致：TSoundDescriptor.json 的 referenced_by 记 'TAcknowHQIntelDescriptor.FXName：239 条 / 239 owner / 239 不同 SD，恰好覆盖 239 个 GENERATED_ACKNOW_HQ，1:1'；TSoundStream.json 记 '.ol 239 全在 Generated/Acknows，1:1 对应 239 个 GENERATED_ACKNOW_HQ，每个 .ol 需 fr/ger/us 三份 .ess（717/717 存在）'。",
+    "旧资料：archive/shelved/bigmek_data/schema/class_schema_all.json 有本类 239 objects / 11 props，仅计数无语义；archive/shelved/projects/editor/zh_labels.json 给出 LifeDuration=持续时间、SoundSet=音效组、TimeBeforeLooping=循环前时间、Volume=音量、Priority=优先级、PrimaryType/State/TypeSpecific=类型/状态/类型（直译）。WGRD Mod Toolkit（parameters/*.md、tutorials）与 rd_mod docs 对 AcknowHQIntel/GENERATED_ACKNOW_HQ 关键词 0 命中；docs/modules/00-overview.md 与 06-misc.md 也无本类。",
+    "只读：未启动游戏、未改 NDF/资源；tests 全部 not_run。"
+  ],
+  "sources": [
+    "docs/modules/DEEP_PLAN.md §2（深度档案字段标准）、§3（子 Agent 只读范围）",
+    "data/reports/schema_reference.json → TAcknowHQIntelDescriptor（objects 239；11 props；prop id 164–174）与 TAcknowHQIntelContainerDescriptor / TAcknowManagerDescriptor / TAcknowUnitContainerDescriptor",
+    "docs/UNIT_SCHEMA.md L315（239 objects，11 props）、L503–504（Container 1 / Manager 2）、与 L275 的单位表对照；docs/NDF_DATA_GRAMMAR.md §3.1–3.2（L140–195，GENERATED_ACKNOW_HQ 样例、.ol→fr/ger/us .ess 映射）",
+    "data/modules/deep/TAcknowUnitDescriptor.json 与 docs/modules/deep/TAcknowUnitDescriptor.md（6580 行兄弟类逐项对照：属性、共享、Version、.ogg）",
+    "data/modules/deep/TSoundDescriptor.json 与 docs/modules/deep/TSoundDescriptor.md（6117 SD；239 GENERATED_ACKNOW_HQ 1:1 指向本表）",
+    "data/modules/deep/TSoundStream.json 与 docs/modules/deep/TSoundStream.md（5938 stream；239 .ol；每个 .ol 三语 .ess；.ol 全在 Generated/Acknows）",
+    "data/ndf/everything.ndfbin（1,578,004 B；SHA-256 6b829a65…9dc2c8；126,019 对象 / 375 类）只读全量复算；core/ndf.py",
+    "data/reports/vfs_index.json（31,263 条；717 个本表 .ess 全存在）；archive/research/rd_mod-src/development/versioning/v1.1.0-dev.1/local-artifacts.csv（generated/acknows/*.ess，6,181 行/5,703 basename）",
+    "archive/shelved/reverse_engineering/re_rtti.txt L6629–6702（TAcknowHQIntelDescriptor / TAcknowHQIntelContainerDescriptor / TAcknowDescriptor / TAcknowManagerDescriptor / TAcknowManager / TAcknowSoundReferenceContainer / TUnitAcknowSoundReference；THQIntelPrimaryType / THQIntelState / THQIntelFaction / THQIntelTypeSpecific）",
+    "WarGame3.exe（D:\\Program Files\\Epic Games\\WargameRedDragon\\WarGame3.exe，30,103,040 B，SHA-256 FE70E785…82ECDE）枚举反射表：enum meta 表文件偏移 26823668 起；成员值对数组 VA 0x1D950A0 / 0x1D95108 / 0x1D95208 / 0x1D95220（PE 解析 + 只读）",
+    "archive/shelved/projects/editor/zh_labels.json（LifeDuration=持续时间、SoundSet=音效组、TimeBeforeLooping=循环前时间、Volume=音量、Priority=优先级）；archive/shelved/bigmek_data/schema/class_schema_all.json（239/11 计数）",
+    "archive/research/WGRD-Mod-Toolkit-src/Mod-SDK-Public/src/content/docs/parameters/*.md 与 tutorials（grep AcknowHQIntel|GENERATED_ACKNOW_HQ|AcknowHqIntel|HQIntel → 0 命中）；archive/research/rd_mod-src/development/docs（同关键词 0 命中）；docs/modules/00-overview.md 与 06-misc.md（无本类）",
+    "web_search 关键词：'Wargame Red Dragon AcknowHQIntelDescriptor'、'Wargame Red Dragon HQIntel modding'、'Wargame Red Dragon SoundSet PrimaryType'、'HQIntelTypeSpecific'（无本类字段语义；只找到通用 NDF 工具 https://github.com/ev1313/wgrd-cons-tools 与 https://github.com/is-consulting/moddingSuite）",
+    "docs/UNIT_AUTHORING_GUIDE.md / docs/NDF_DATA_GRAMMAR.md / docs/UNIT_SCHEMA.md（Acknow 类只需作为语音/情报播报；无字段级社区说明）"
+  ],
+  "tests": [
+    {
+      "id": "HQI-T1",
+      "status": "not_run",
+      "what": "查表键：选 HQ_Order_Move_All（#231–#238，Faction 缺省/0、PrimaryType 11 Order、State 26 Move、TypeSpecific 缺省/0）为基线，对己方单位下 Move 指令确认触发哪条；把 8 行的 FXName 全指向 HQ_Order_Stop 的 SD #460（或克隆后指向），再次 Move → 应播 Stop 声。然后克隆一组只把 State 26→25/TypeSpecific 0→1，下 Move 看是否不再命中；再对 HQ_Order_Stop 组改回。验证 (Faction,PrimaryType,State,TypeSpecific) 四元组就是运行期键，并区分各维。",
+      "result": "not run（子 Agent 不启动游戏）"
+    },
+    {
+      "id": "HQI-T2",
+      "status": "not_run",
+      "what": "Version 选择：HQ_Order_Move 有 8 个变体（v1..v8）。把 8 行 FXName 分别指向 8 条听感可区分的现成 HQ 声音（不改音频文件），连续下 40 次 Move 记录出现次数；判断是等概率随机、固定首条、顺序轮播还是按 Version 加权。再删 v2..v8（克隆实验）只留 v1 看是否仍播；克隆追加一个 v9 看是否被采用、是否允许 >8。",
+      "result": "not run"
+    },
+    {
+      "id": "HQI-T3",
+      "status": "not_run",
+      "what": "Priority：克隆 HQ_Order_Move 组（或仅 v1）把 Priority 40→95，随后短时间内依次触发 HQ_Unit_Attacked（Priority 60）与 Move，听哪条先/是否打断/是否排队；再改到 5 重复。对 #226（GoHome v1=50）与 #359（Lose v3=90）两处异常也做对照，判断 Priority 是否真被读取、数值越高是否越优先、是独占还是混播。",
+      "result": "not run"
+    },
+    {
+      "id": "HQI-T4",
+      "status": "not_run",
+      "what": "TimeBeforeLooping：克隆 HQ_Order_Move 单行改 TBL 5.0→0.5 与 60.0，快速连下 Move 指令 10 次，记录同一条/同组语音是否被冷却、冷却按行还是按组；再对 HQ_Unit_Lost_SupplyTruck（原版全组 90.0）降到 1.0 / 对 HQ_Unit_OpenFire（20.0）降到 0.5，观察丢失补给车/开火的播报频率。确认单位（秒？）和机制。",
+      "result": "not run"
+    },
+    {
+      "id": "HQI-T5",
+      "status": "not_run",
+      "what": "Volume：克隆 HQ_Order_Move 整组把 Volume 0.4→1.0，与其它事件比较响度；再试 0.1/0（克隆）。记录是否乘到总音量/地图音量/语音总线；验证 0.4 确实比 1.0 小 60%。只改 1 个 Version 看同组是否出现大小声。",
+      "result": "not run"
+    },
+    {
+      "id": "HQI-T6",
+      "status": "not_run",
+      "what": "LifeDuration：克隆 #363/#364（HQ_Building_Captured_All v1/v2，原版 LifeDuration=5.0）改为 1.0；再触发一次己方建筑被占领，观察提示条/播报槽/语音被截断的时间是否变化；另把 HQ_Order_Move 的 1.0→5.0，看提示停留是否延长。区分它是否只管 UI 提示、消息队列存活，还是也管音频播放长度（5.0 与 1.0 差 4 秒）。",
+      "result": "not run"
+    },
+    {
+      "id": "HQI-T7",
+      "status": "not_run",
+      "what": "SoundSet：克隆 HQ_Order_Move 组（原 SoundSet=2）分别删去 SoundSet、改为 1、改为 11/24（原版未用值）；快速连续 Move + Stop/ImpossibleOrder 触发并发，听是否出现替换/排队/丢播。再给原无 SoundSet 的 HQ_Unit_Attacked 组加 SoundSet=1，看与 Order_Stop 是否互斥。判断 SoundSet 是不是音频组/槽位，是否影响行为。",
+      "result": "not run"
+    },
+    {
+      "id": "HQI-T8",
+      "status": "not_run",
+      "what": "Faction 与默认 0：给 HQ_Order_Move 行显式加 Faction=1（Intel），下 Move 看是否变为 Intel 家族而不播；给 Intel_Bluff_Deployed 行删 Faction（=0 HQ），触发 Bluff 看是否不播/串播。另测 NDF 缺省 0 与显式 0 等价：给 HQ_Unit_Completed 行显式写 State=0/TypeSpecific=0，给 HQ_Research_Completed 行显式写 PrimaryType=0，比较行为是否与省略一致；再给 HQ_Order 行加显式 TypeSpecific=0。",
+      "result": "not run"
+    },
+    {
+      "id": "HQI-T9",
+      "status": "not_run",
+      "what": ".ol 语言：选 HQ_Order_Move_All_1 的 stem，把 fr/ger/us 三份 .ess 分别换成三版听感不同的短音（或只改其中一份），切换游戏语言到法/德/英并触发 Move；确认引擎取哪份目录（us=英语？）、按客户端语言还是会话语言。再临时移走其中一份，观察回退到另一种语言、静音、报错还是崩溃；同时验证把 .ol 名改成 .ogg 是否仍能播。",
+      "result": "not run"
+    },
+    {
+      "id": "HQI-T10",
+      "status": "not_run",
+      "what": "新行/新链/入表：#231 克隆行 + 克隆 SD #460 + 克隆 stream #699，FileName 改新名并备好三语 .ess，Version=9，append 到 #206.Content 末尾；下 Move 多次看是否被选到。再试 append 到中间、调整 Content 顺序（原 id 升序）、把新行插在 #207 之前；最后试删一行看回退。验证必须 append、顺序是否敏感、Version 上限是否 8、新 SD 是否必须 top-level、Content[i].id=207+i 是否被硬编码。",
+      "result": "not run"
+    },
+    {
+      "id": "HQI-T11",
+      "status": "not_run",
+      "what": "全局开关/耦合：把 TWorldInterface #115030.PlayEventMessageSounds 由 True 改 False，分别触发 HQ_Order_Move、HQ_Unit_Attacked、Intel_Bluff_Deployed；看是否全表静音或只影响某类，以确定它是本类总开关。再看 TWargameEventInfoManagerDescriptor #114252 的 SoundAcknowUnitPriority/Duration 是否只影响单位 ack（改 1/5→0/0 后分别触发 Move 与 Unit 应答）。",
+      "result": "not run"
+    }
+  ],
+  "open_questions": [
+    "运行期查表键是否精确等于 (Faction, PrimaryType, State, TypeSpecific)？Version 是等概率随机、固定首条、轮播还是权重？原版 (PrimaryType,State,TypeSpecific) 已唯一分 74 组，Faction 是否独立参与键？",
+    "73 个事件组/239 行的触发条件分别是什么？FOW(7) 这个主类型为何 0 行；State 的 Danger(6)/Spotted(10)/ImpossibleProduction(13)/Stealth(20)/InProgress(21) 与 21 个未用 TypeSpecific 值是否真的没有触发器，还是被脚本/其它系统使用？",
+    "SoundSet 到底是什么：23 个值与 23 组 1:1（组内固定）、另 131 行缺省，是排队/互斥/替换槽位 ID，还是历史遗留？为什么只有这 23 组有？它是否参与运行期（HQI-T7）？",
+    "Priority / TimeBeforeLooping / Volume / LifeDuration 的精确含义、单位与作用域（行 vs 组 vs 事件）：Priority 越大越优先吗？TBL 的单位是秒吗、按行还是按组冷却？LifeDuration 是 UI 提示停留还是消息队列存活？为什么只有 #363/#364=5.0？",
+    "两处组内 Priority 异常（#226 GoHome v1=50 vs 20；#359 Lose v3=90 vs 10）是有意设计还是旧数据错误？#359 为何排在 v4/v5 之后？",
+    ".ol 的语言分派：fr/ger/us 三目录怎么选（客户端语言？us 是英语占位？）；缺一份 .ess 时是回退到另一语言/静音/报错？游戏支持更多语言时是否只有这三份？",
+    "“文本”在哪：本类无文本/本地化 token/标题字段；屏幕上是否有配套的提示文字？若有，由哪个类/本地化表按同一枚举键驱动？LifeDuration 是否就是其显示时长？",
+    "哪些系统触发这些播报：TWorldInterface.PlayEventMessageSounds 是不是总开关？TWargameEventInfoManagerDescriptor #114252 为什么只有 SoundAcknowUnitPriority/Duration，HQ 的参数由谁读？TAcknowManager 的运行期实现与 TAcknowSoundReferenceContainer/TUnitAcknowSoundReference（仅 RTTI 有）是什么关系？",
+    "为什么有 HQ(143)/Intel(96) 两个家族、PrimaryType 又把二者完全分开？Faction 是纯枚举索引/显示样式，还是决定播报位置/音效总线？",
+    "所有 239 个 TSoundDescriptor 都是 top-level（而 stream 只有 #103337 top）——引擎是按 top-level 列表枚举还是只跟 FXName 引用？新增 SD 是否必须置 top、能否共享/复用一条 SD？",
+    "Version 的上限是 8 吗（只观察到 v8，HQ_Order_Move）？追加 v9 或删除中间版本会怎样（HQI-T2/T10）？",
+    "新增/重排行是否安全：引擎线性扫描 #206.Content、哈希表，还是假定 id 连续 (HQ=207+i, SD=id+239, stream=id+478)？顺序是否影响同 Version 选择？",
+    "TypeSpecific 的 1–12 建筑类型、15 HQ、54–57 特殊建筑在此表外究竟是不是同一个 THQIntelTypeSpecific 枚举的其它用法？13、14 缺失是枚举空洞还是删除？",
+    "239 行是否全部在实机可达（还是有些是废弃行/仅特定模式/过时旧版本事件）？原版 74 组是不是按战役/多人模式分组？",
+    "本类只读；没有逆向 TAcknowManager 的反编译代码，因此以上运行期机制均未确认。"
+  ],
+  "dossier_author": "deep-hqintel",
+  "updated": "2026-12-21",
+  "corrections": [
+    "派工描述中的“国别、文本、语音”以 schema 为准需校正：本类没有 MotherCountry / Nationalite / 文本 / 本地化 token 字段。Faction 是 THQIntelFaction {0=HQ, 1=Intel}（播报家族），不是国家或 NATO/PACT；TypeSpecific 是 THQIntelTypeSpecific，不是单位表的 TAcknowUnitType。语音是 .ol 三语本地化资源，语言不在字段里。",
+    "类别名称易误解：TAcknowHQIntelDescriptor 不只是“总部情报”。143/239 行（44 组）是 HQ_ 前缀的通用事件/命令反馈（Order/Unit/Building/Score/Money/Research/EnemyUnit），只有 96 行（30 组）是 Intel_ 前缀的 Intel 情报警报（Bluff/Decoy/EnemyBuilding/EnemyResearch）。",
+    "schema_reference 的 FXName 自动直译“特效名”不适用于本类：它指向 TSoundDescriptor（.ol 音频链），不是视觉特效；HQ 表的 FXName 没有共享、没有 SoundSettingsForLoading / UseSpecialLoop。",
+    "TAcknowHQIntelDescriptor 与 TAcknowUnitDescriptor 仅共享 5 个同名字段（FXName/Version/Priority/TimeBeforeLooping/Volume）与同一个 TAcknowManager #926；前者不含 MotherCountry/Action/Nationalite，不能照搬单位表的修改方法。"
+  ],
+  "distribution": {
+    "objects": 239,
+    "schema_objects": 239,
+    "class_id": 30,
+    "object_id_range": [
+      207,
+      445
+    ],
+    "top_level": 0,
+    "top_level_objects_in_chain": {
+      "TAcknowHQIntelDescriptor": 0,
+      "TAcknowHQIntelContainerDescriptor": 1,
+      "TAcknowManagerDescriptor": 1,
+      "TSoundAndMusicSwitchDescriptor": 1,
+      "TWorldInterface": 1,
+      "TSoundDescriptor_hq_fx": 239,
+      "TSoundStream_hq_fx": 0
+    },
+    "classNameForDebug": 0,
+    "declared_prop_count": 11,
+    "actual_prop_count": 11,
+    "declaration_order": [
+      "FXName",
+      "Version",
+      "Priority",
+      "TimeBeforeLooping",
+      "Volume",
+      "PrimaryType",
+      "State",
+      "TypeSpecific",
+      "LifeDuration",
+      "SoundSet",
+      "Faction"
+    ],
+    "prop_ids": {
+      "FXName": 164,
+      "Version": 165,
+      "Priority": 166,
+      "TimeBeforeLooping": 167,
+      "Volume": 168,
+      "PrimaryType": 169,
+      "State": 170,
+      "TypeSpecific": 171,
+      "LifeDuration": 172,
+      "SoundSet": 173,
+      "Faction": 174
+    },
+    "field_fill": {
+      "FXName": {
+        "prop_id": 164,
+        "type": "ObjectReference",
+        "used": 239,
+        "fill": 1.0
+      },
+      "Version": {
+        "prop_id": 165,
+        "type": "Int32",
+        "used": 239,
+        "fill": 1.0
+      },
+      "Priority": {
+        "prop_id": 166,
+        "type": "Int32",
+        "used": 239,
+        "fill": 1.0
+      },
+      "TimeBeforeLooping": {
+        "prop_id": 167,
+        "type": "Float32",
+        "used": 239,
+        "fill": 1.0
+      },
+      "Volume": {
+        "prop_id": 168,
+        "type": "Float32",
+        "used": 239,
+        "fill": 1.0
+      },
+      "PrimaryType": {
+        "prop_id": 169,
+        "type": "Int32",
+        "used": 236,
+        "fill": 0.9874
+      },
+      "State": {
+        "prop_id": 170,
+        "type": "Int32",
+        "used": 227,
+        "fill": 0.9498
+      },
+      "TypeSpecific": {
+        "prop_id": 171,
+        "type": "Int32",
+        "used": 127,
+        "fill": 0.5314
+      },
+      "LifeDuration": {
+        "prop_id": 172,
+        "type": "Float64",
+        "used": 239,
+        "fill": 1.0
+      },
+      "SoundSet": {
+        "prop_id": 173,
+        "type": "Int8",
+        "used": 108,
+        "fill": 0.4519
+      },
+      "Faction": {
+        "prop_id": 174,
+        "type": "Int32",
+        "used": 96,
+        "fill": 0.4017
+      }
+    },
+    "total_prop_values": 2228,
+    "rows_by_prop_count": {
+      "6": 2,
+      "7": 1,
+      "8": 35,
+      "9": 108,
+      "10": 66,
+      "11": 27
+    },
+    "serialized_prop_orders": 12,
+    "event_groups": {
+      "key": "Faction × PrimaryType × State × TypeSpecific (absent field = enum 0)",
+      "count": 74,
+      "size_distribution": {
+        "1": 19,
+        "2": 11,
+        "3": 13,
+        "4": 2,
+        "5": 26,
+        "6": 1,
+        "7": 1,
+        "8": 1
+      },
+      "rows_by_faction": {
+        "HQ": 143,
+        "Intel": 96
+      },
+      "groups_by_faction": {
+        "HQ": 44,
+        "Intel": 30
+      },
+      "rows_by_primary_type": {
+        "Research": 3,
+        "Building": 12,
+        "Unit": 53,
+        "Money": 15,
+        "Score": 24,
+        "Bluff": 73,
+        "Decoy": 8,
+        "FOW": 0,
+        "EnemyUnit": 6,
+        "EnemyBuilding": 10,
+        "EnemyResearch": 5,
+        "Order": 30
+      },
+      "groups_by_primary_type": {
+        "Research": 2,
+        "Building": 5,
+        "Unit": 12,
+        "Money": 3,
+        "Score": 16,
+        "Bluff": 25,
+        "Decoy": 2,
+        "FOW": 0,
+        "EnemyUnit": 1,
+        "EnemyBuilding": 2,
+        "EnemyResearch": 1,
+        "Order": 5
+      },
+      "all_versions_contiguous_1_to_N": true,
+      "duplicate_key_version": 0,
+      "three_tuple_unique_groups": 74,
+      "faction_determinable_from_primary_type": true,
+      "filename_suffix_equals_version": "239/239",
+      "index": [
+        {
+          "group": "HQ_Score_VictoryCondition_VictoireMineure",
+          "faction": 0,
+          "faction_name": "HQ",
+          "primary_type": 4,
+          "primary_type_name": "Score",
+          "state": 16,
+          "state_name": "VictoryCondition",
+          "type_specific": 23,
+          "type_specific_name": "VictoireMineure",
+          "rows": 1,
+          "versions": [
+            1
+          ],
+          "ids": [
+            207
+          ],
+          "priority_values": [
+            10
+          ],
+          "time_before_looping_values": [
+            10.0
+          ],
+          "volume_values": [
+            1.0
+          ],
+          "life_duration_values": [
+            1.0
+          ],
+          "sound_set_values": [
+            null
+          ]
+        },
+        {
+          "group": "HQ_Score_VictoryCondition_VictoireMajeure",
+          "faction": 0,
+          "faction_name": "HQ",
+          "primary_type": 4,
+          "primary_type_name": "Score",
+          "state": 16,
+          "state_name": "VictoryCondition",
+          "type_specific": 24,
+          "type_specific_name": "VictoireMajeure",
+          "rows": 1,
+          "versions": [
+            1
+          ],
+          "ids": [
+            208
+          ],
+          "priority_values": [
+            10
+          ],
+          "time_before_looping_values": [
+            10.0
+          ],
+          "volume_values": [
+            1.0
+          ],
+          "life_duration_values": [
+            1.0
+          ],
+          "sound_set_values": [
+            null
+          ]
+        },
+        {
+          "group": "HQ_Score_VictoryCondition_VictoireTotale",
+          "faction": 0,
+          "faction_name": "HQ",
+          "primary_type": 4,
+          "primary_type_name": "Score",
+          "state": 16,
+          "state_name": "VictoryCondition",
+          "type_specific": 25,
+          "type_specific_name": "VictoireTotale",
+          "rows": 1,
+          "versions": [
+            1
+          ],
+          "ids": [
+            209
+          ],
+          "priority_values": [
+            10
+          ],
+          "time_before_looping_values": [
+            10.0
+          ],
+          "volume_values": [
+            1.0
+          ],
+          "life_duration_values": [
+            1.0
+          ],
+          "sound_set_values": [
+            null
+          ]
+        },
+        {
+          "group": "HQ_Score_VictoryCondition_StatusQuo",
+          "faction": 0,
+          "faction_name": "HQ",
+          "primary_type": 4,
+          "primary_type_name": "Score",
+          "state": 16,
+          "state_name": "VictoryCondition",
+          "type_specific": 26,
+          "type_specific_name": "StatusQuo",
+          "rows": 1,
+          "versions": [
+            1
+          ],
+          "ids": [
+            210
+          ],
+          "priority_values": [
+            10
+          ],
+          "time_before_looping_values": [
+            10.0
+          ],
+          "volume_values": [
+            1.0
+          ],
+          "life_duration_values": [
+            1.0
+          ],
+          "sound_set_values": [
+            null
+          ]
+        },
+        {
+          "group": "HQ_Score_VictoryCondition_DefaiteMineure",
+          "faction": 0,
+          "faction_name": "HQ",
+          "primary_type": 4,
+          "primary_type_name": "Score",
+          "state": 16,
+          "state_name": "VictoryCondition",
+          "type_specific": 27,
+          "type_specific_name": "DefaiteMineure",
+          "rows": 1,
+          "versions": [
+            1
+          ],
+          "ids": [
+            211
+          ],
+          "priority_values": [
+            10
+          ],
+          "time_before_looping_values": [
+            10.0
+          ],
+          "volume_values": [
+            1.0
+          ],
+          "life_duration_values": [
+            1.0
+          ],
+          "sound_set_values": [
+            null
+          ]
+        },
+        {
+          "group": "HQ_Score_VictoryCondition_DefaiteMajeure",
+          "faction": 0,
+          "faction_name": "HQ",
+          "primary_type": 4,
+          "primary_type_name": "Score",
+          "state": 16,
+          "state_name": "VictoryCondition",
+          "type_specific": 28,
+          "type_specific_name": "DefaiteMajeure",
+          "rows": 1,
+          "versions": [
+            1
+          ],
+          "ids": [
+            212
+          ],
+          "priority_values": [
+            10
+          ],
+          "time_before_looping_values": [
+            10.0
+          ],
+          "volume_values": [
+            1.0
+          ],
+          "life_duration_values": [
+            1.0
+          ],
+          "sound_set_values": [
+            null
+          ]
+        },
+        {
+          "group": "HQ_Score_VictoryCondition_DefaiteTotale",
+          "faction": 0,
+          "faction_name": "HQ",
+          "primary_type": 4,
+          "primary_type_name": "Score",
+          "state": 16,
+          "state_name": "VictoryCondition",
+          "type_specific": 29,
+          "type_specific_name": "DefaiteTotale",
+          "rows": 1,
+          "versions": [
+            1
+          ],
+          "ids": [
+            213
+          ],
+          "priority_values": [
+            10
+          ],
+          "time_before_looping_values": [
+            10.0
+          ],
+          "volume_values": [
+            1.0
+          ],
+          "life_duration_values": [
+            1.0
+          ],
+          "sound_set_values": [
+            null
+          ]
+        },
+        {
+          "group": "HQ_Score_Time_HalfTime",
+          "faction": 0,
+          "faction_name": "HQ",
+          "primary_type": 4,
+          "primary_type_name": "Score",
+          "state": 17,
+          "state_name": "Time",
+          "type_specific": 30,
+          "type_specific_name": "HalfTime",
+          "rows": 1,
+          "versions": [
+            1
+          ],
+          "ids": [
+            214
+          ],
+          "priority_values": [
+            10
+          ],
+          "time_before_looping_values": [
+            10.0
+          ],
+          "volume_values": [
+            1.0
+          ],
+          "life_duration_values": [
+            1.0
+          ],
+          "sound_set_values": [
+            null
+          ]
+        },
+        {
+          "group": "HQ_Score_Time_QuaterTime",
+          "faction": 0,
+          "faction_name": "HQ",
+          "primary_type": 4,
+          "primary_type_name": "Score",
+          "state": 17,
+          "state_name": "Time",
+          "type_specific": 31,
+          "type_specific_name": "QuaterTime",
+          "rows": 1,
+          "versions": [
+            1
+          ],
+          "ids": [
+            215
+          ],
+          "priority_values": [
+            10
+          ],
+          "time_before_looping_values": [
+            10.0
+          ],
+          "volume_values": [
+            1.0
+          ],
+          "life_duration_values": [
+            1.0
+          ],
+          "sound_set_values": [
+            null
+          ]
+        },
+        {
+          "group": "HQ_Score_Time_FiveLeft",
+          "faction": 0,
+          "faction_name": "HQ",
+          "primary_type": 4,
+          "primary_type_name": "Score",
+          "state": 17,
+          "state_name": "Time",
+          "type_specific": 32,
+          "type_specific_name": "FiveLeft",
+          "rows": 1,
+          "versions": [
+            1
+          ],
+          "ids": [
+            216
+          ],
+          "priority_values": [
+            10
+          ],
+          "time_before_looping_values": [
+            10.0
+          ],
+          "volume_values": [
+            1.0
+          ],
+          "life_duration_values": [
+            1.0
+          ],
+          "sound_set_values": [
+            null
+          ]
+        },
+        {
+          "group": "HQ_Score_Time_FourLeft",
+          "faction": 0,
+          "faction_name": "HQ",
+          "primary_type": 4,
+          "primary_type_name": "Score",
+          "state": 17,
+          "state_name": "Time",
+          "type_specific": 33,
+          "type_specific_name": "FourLeft",
+          "rows": 1,
+          "versions": [
+            1
+          ],
+          "ids": [
+            217
+          ],
+          "priority_values": [
+            10
+          ],
+          "time_before_looping_values": [
+            10.0
+          ],
+          "volume_values": [
+            1.0
+          ],
+          "life_duration_values": [
+            1.0
+          ],
+          "sound_set_values": [
+            null
+          ]
+        },
+        {
+          "group": "HQ_Score_Time_ThreeLeft",
+          "faction": 0,
+          "faction_name": "HQ",
+          "primary_type": 4,
+          "primary_type_name": "Score",
+          "state": 17,
+          "state_name": "Time",
+          "type_specific": 34,
+          "type_specific_name": "ThreeLeft",
+          "rows": 1,
+          "versions": [
+            1
+          ],
+          "ids": [
+            218
+          ],
+          "priority_values": [
+            10
+          ],
+          "time_before_looping_values": [
+            10.0
+          ],
+          "volume_values": [
+            1.0
+          ],
+          "life_duration_values": [
+            1.0
+          ],
+          "sound_set_values": [
+            null
+          ]
+        },
+        {
+          "group": "HQ_Score_Time_TwoLeft",
+          "faction": 0,
+          "faction_name": "HQ",
+          "primary_type": 4,
+          "primary_type_name": "Score",
+          "state": 17,
+          "state_name": "Time",
+          "type_specific": 35,
+          "type_specific_name": "TwoLeft",
+          "rows": 1,
+          "versions": [
+            1
+          ],
+          "ids": [
+            219
+          ],
+          "priority_values": [
+            10
+          ],
+          "time_before_looping_values": [
+            10.0
+          ],
+          "volume_values": [
+            1.0
+          ],
+          "life_duration_values": [
+            1.0
+          ],
+          "sound_set_values": [
+            null
+          ]
+        },
+        {
+          "group": "HQ_Score_Time_OneLeft",
+          "faction": 0,
+          "faction_name": "HQ",
+          "primary_type": 4,
+          "primary_type_name": "Score",
+          "state": 17,
+          "state_name": "Time",
+          "type_specific": 36,
+          "type_specific_name": "OneLeft",
+          "rows": 1,
+          "versions": [
+            1
+          ],
+          "ids": [
+            220
+          ],
+          "priority_values": [
+            10
+          ],
+          "time_before_looping_values": [
+            10.0
+          ],
+          "volume_values": [
+            1.0
+          ],
+          "life_duration_values": [
+            1.0
+          ],
+          "sound_set_values": [
+            null
+          ]
+        },
+        {
+          "group": "HQ_Order_Stop_All",
+          "faction": 0,
+          "faction_name": "HQ",
+          "primary_type": 11,
+          "primary_type_name": "Order",
+          "state": 24,
+          "state_name": "Stop",
+          "type_specific": 0,
+          "type_specific_name": "All",
+          "rows": 5,
+          "versions": [
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "ids": [
+            221,
+            222,
+            223,
+            224,
+            225
+          ],
+          "priority_values": [
+            50
+          ],
+          "time_before_looping_values": [
+            5.0
+          ],
+          "volume_values": [
+            0.4
+          ],
+          "life_duration_values": [
+            1.0
+          ],
+          "sound_set_values": [
+            1
+          ]
+        },
+        {
+          "group": "HQ_Order_GoHome_All",
+          "faction": 0,
+          "faction_name": "HQ",
+          "primary_type": 11,
+          "primary_type_name": "Order",
+          "state": 25,
+          "state_name": "GoHome",
+          "type_specific": 0,
+          "type_specific_name": "All",
+          "rows": 5,
+          "versions": [
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "ids": [
+            226,
+            227,
+            228,
+            229,
+            230
+          ],
+          "priority_values": [
+            20,
+            50
+          ],
+          "time_before_looping_values": [
+            5.0
+          ],
+          "volume_values": [
+            0.4
+          ],
+          "life_duration_values": [
+            1.0
+          ],
+          "sound_set_values": [
+            null
+          ]
+        },
+        {
+          "group": "HQ_Order_Move_All",
+          "faction": 0,
+          "faction_name": "HQ",
+          "primary_type": 11,
+          "primary_type_name": "Order",
+          "state": 26,
+          "state_name": "Move",
+          "type_specific": 0,
+          "type_specific_name": "All",
+          "rows": 8,
+          "versions": [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8
+          ],
+          "ids": [
+            231,
+            232,
+            233,
+            234,
+            235,
+            236,
+            237,
+            238
+          ],
+          "priority_values": [
+            40
+          ],
+          "time_before_looping_values": [
+            5.0
+          ],
+          "volume_values": [
+            0.4
+          ],
+          "life_duration_values": [
+            1.0
+          ],
+          "sound_set_values": [
+            2
+          ]
+        },
+        {
+          "group": "HQ_Order_Attack_All",
+          "faction": 0,
+          "faction_name": "HQ",
+          "primary_type": 11,
+          "primary_type_name": "Order",
+          "state": 27,
+          "state_name": "Attack",
+          "type_specific": 0,
+          "type_specific_name": "All",
+          "rows": 7,
+          "versions": [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ],
+          "ids": [
+            239,
+            240,
+            241,
+            242,
+            243,
+            244,
+            245
+          ],
+          "priority_values": [
+            50
+          ],
+          "time_before_looping_values": [
+            5.0
+          ],
+          "volume_values": [
+            0.4
+          ],
+          "life_duration_values": [
+            1.0
+          ],
+          "sound_set_values": [
+            3
+          ]
+        },
+        {
+          "group": "HQ_Order_ImpossibleOrder_All",
+          "faction": 0,
+          "faction_name": "HQ",
+          "primary_type": 11,
+          "primary_type_name": "Order",
+          "state": 28,
+          "state_name": "ImpossibleOrder",
+          "type_specific": 0,
+          "type_specific_name": "All",
+          "rows": 5,
+          "versions": [
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "ids": [
+            246,
+            247,
+            248,
+            249,
+            250
+          ],
+          "priority_values": [
+            80
+          ],
+          "time_before_looping_values": [
+            10.0
+          ],
+          "volume_values": [
+            1.0
+          ],
+          "life_duration_values": [
+            1.0
+          ],
+          "sound_set_values": [
+            4
+          ]
+        },
+        {
+          "group": "HQ_Unit_OutOfAmmo_All",
+          "faction": 0,
+          "faction_name": "HQ",
+          "primary_type": 2,
+          "primary_type_name": "Unit",
+          "state": 29,
+          "state_name": "OutOfAmmo",
+          "type_specific": 0,
+          "type_specific_name": "All",
+          "rows": 5,
+          "versions": [
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "ids": [
+            251,
+            252,
+            253,
+            254,
+            255
+          ],
+          "priority_values": [
+            20
+          ],
+          "time_before_looping_values": [
+            10.0
+          ],
+          "volume_values": [
+            1.0
+          ],
+          "life_duration_values": [
+            1.0
+          ],
+          "sound_set_values": [
+            null
+          ]
+        },
+        {
+          "group": "HQ_Unit_Abort_All",
+          "faction": 0,
+          "faction_name": "HQ",
+          "primary_type": 2,
+          "primary_type_name": "Unit",
+          "state": 30,
+          "state_name": "Abort",
+          "type_specific": 0,
+          "type_specific_name": "All",
+          "rows": 2,
+          "versions": [
+            1,
+            2
+          ],
+          "ids": [
+            256,
+            257
+          ],
+          "priority_values": [
+            20
+          ],
+          "time_before_looping_values": [
+            10.0
+          ],
+          "volume_values": [
+            1.0
+          ],
+          "life_duration_values": [
+            1.0
+          ],
+          "sound_set_values": [
+            null
+          ]
+        },
+        {
+          "group": "HQ_Unit_UberStressed_All",
+          "faction": 0,
+          "faction_name": "HQ",
+          "primary_type": 2,
+          "primary_type_name": "Unit",
+          "state": 11,
+          "state_name": "UberStressed",
+          "type_specific": 0,
+          "type_specific_name": "All",
+          "rows": 5,
+          "versions": [
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "ids": [
+            258,
+            259,
+            260,
+            261,
+            262
+          ],
+          "priority_values": [
+            80
+          ],
+          "time_before_looping_values": [
+            10.0
+          ],
+          "volume_values": [
+            1.0
+          ],
+          "life_duration_values": [
+            1.0
+          ],
+          "sound_set_values": [
+            6
+          ]
+        },
+        {
+          "group": "HQ_Unit_Completed_All",
+          "faction": 0,
+          "faction_name": "HQ",
+          "primary_type": 2,
+          "primary_type_name": "Unit",
+          "state": 0,
+          "state_name": "Completed",
+          "type_specific": 0,
+          "type_specific_name": "All",
+          "rows": 5,
+          "versions": [
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "ids": [
+            263,
+            264,
+            265,
+            266,
+            267
+          ],
+          "priority_values": [
+            20
+          ],
+          "time_before_looping_values": [
+            10.0
+          ],
+          "volume_values": [
+            1.0
+          ],
+          "life_duration_values": [
+            1.0
+          ],
+          "sound_set_values": [
+            7
+          ]
+        },
+        {
+          "group": "HQ_Unit_Started_All",
+          "faction": 0,
+          "faction_name": "HQ",
+          "primary_type": 2,
+          "primary_type_name": "Unit",
+          "state": 1,
+          "state_name": "Started",
+          "type_specific": 0,
+          "type_specific_name": "All",
+          "rows": 5,
+          "versions": [
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "ids": [
+            268,
+            269,
+            270,
+            271,
+            272
+          ],
+          "priority_values": [
+            5
+          ],
+          "time_before_looping_values": [
+            10.0
+          ],
+          "volume_values": [
+            1.0
+          ],
+          "life_duration_values": [
+            1.0
+          ],
+          "sound_set_values": [
+            8
+          ]
+        },
+        {
+          "group": "HQ_Building_Started_All",
+          "faction": 0,
+          "faction_name": "HQ",
+          "primary_type": 1,
+          "primary_type_name": "Building",
+          "state": 1,
+          "state_name": "Started",
+          "type_specific": 0,
+          "type_specific_name": "All",
+          "rows": 5,
+          "versions": [
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "ids": [
+            273,
+            274,
+            275,
+            276,
+            277
+          ],
+          "priority_values": [
+            5
+          ],
+          "time_before_looping_values": [
+            5.0
+          ],
+          "volume_values": [
+            0.4
+          ],
+          "life_duration_values": [
+            1.0
+          ],
+          "sound_set_values": [
+            9
+          ]
+        },
+        {
+          "group": "HQ_EnemyUnit_Destroyed_All",
+          "faction": 0,
+          "faction_name": "HQ",
+          "primary_type": 8,
+          "primary_type_name": "EnemyUnit",
+          "state": 4,
+          "state_name": "Destroyed",
+          "type_specific": 0,
+          "type_specific_name": "All",
+          "rows": 6,
+          "versions": [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6
+          ],
+          "ids": [
+            278,
+            279,
+            280,
+            281,
+            282,
+            283
+          ],
+          "priority_values": [
+            50
+          ],
+          "time_before_looping_values": [
+            10.0
+          ],
+          "volume_values": [
+            1.0
+          ],
+          "life_duration_values": [
+            1.0
+          ],
+          "sound_set_values": [
+            10
+          ]
+        },
+        {
+          "group": "HQ_Research_Cancelled_All",
+          "faction": 0,
+          "faction_name": "HQ",
+          "primary_type": 0,
+          "primary_type_name": "Research",
+          "state": 3,
+          "state_name": "Cancelled",
+          "type_specific": 0,
+          "type_specific_name": "All",
+          "rows": 1,
+          "versions": [
+            1
+          ],
+          "ids": [
+            284
+          ],
+          "priority_values": [
+            20
+          ],
+          "time_before_looping_values": [
+            5.0
+          ],
+          "volume_values": [
+            1.0
+          ],
+          "life_duration_values": [
+            1.0
+          ],
+          "sound_set_values": [
+            null
+          ]
+        },
+        {
+          "group": "HQ_Building_Cancelled_All",
+          "faction": 0,
+          "faction_name": "HQ",
+          "primary_type": 1,
+          "primary_type_name": "Building",
+          "state": 3,
+          "state_name": "Cancelled",
+          "type_specific": 0,
+          "type_specific_name": "All",
+          "rows": 1,
+          "versions": [
+            1
+          ],
+          "ids": [
+            285
+          ],
+          "priority_values": [
+            20
+          ],
+          "time_before_looping_values": [
+            5.0
+          ],
+          "volume_values": [
+            1.0
+          ],
+          "life_duration_values": [
+            1.0
+          ],
+          "sound_set_values": [
+            null
+          ]
+        },
+        {
+          "group": "Intel_Bluff_Deployed_RadioSilence",
+          "faction": 1,
+          "faction_name": "Intel",
+          "primary_type": 5,
+          "primary_type_name": "Bluff",
+          "state": 2,
+          "state_name": "Deployed",
+          "type_specific": 38,
+          "type_specific_name": "RadioSilence",
+          "rows": 4,
+          "versions": [
+            1,
+            2,
+            3,
+            4
+          ],
+          "ids": [
+            286,
+            287,
+            288,
+            289
+          ],
+          "priority_values": [
+            10
+          ],
+          "time_before_looping_values": [
+            10.0
+          ],
+          "volume_values": [
+            1.0
+          ],
+          "life_duration_values": [
+            1.0
+          ],
+          "sound_set_values": [
+            null
+          ]
+        },
+        {
+          "group": "Intel_Bluff_Deployed_CamouflageBuilding",
+          "faction": 1,
+          "faction_name": "Intel",
+          "primary_type": 5,
+          "primary_type_name": "Bluff",
+          "state": 2,
+          "state_name": "Deployed",
+          "type_specific": 39,
+          "type_specific_name": "CamouflageBuilding",
+          "rows": 3,
+          "versions": [
+            1,
+            2,
+            3
+          ],
+          "ids": [
+            290,
+            291,
+            292
+          ],
+          "priority_values": [
+            10
+          ],
+          "time_before_looping_values": [
+            10.0
+          ],
+          "volume_values": [
+            1.0
+          ],
+          "life_duration_values": [
+            1.0
+          ],
+          "sound_set_values": [
+            null
+          ]
+        },
+        {
+          "group": "Intel_Bluff_Deployed_Deciphering",
+          "faction": 1,
+          "faction_name": "Intel",
+          "primary_type": 5,
+          "primary_type_name": "Bluff",
+          "state": 2,
+          "state_name": "Deployed",
+          "type_specific": 41,
+          "type_specific_name": "Deciphering",
+          "rows": 5,
+          "versions": [
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "ids": [
+            293,
+            294,
+            295,
+            296,
+            297
+          ],
+          "priority_values": [
+            10
+          ],
+          "time_before_looping_values": [
+            10.0
+          ],
+          "volume_values": [
+            1.0
+          ],
+          "life_duration_values": [
+            1.0
+          ],
+          "sound_set_values": [
+            null
+          ]
+        },
+        {
+          "group": "Intel_Bluff_Deployed_Spy",
+          "faction": 1,
+          "faction_name": "Intel",
+          "primary_type": 5,
+          "primary_type_name": "Bluff",
+          "state": 2,
+          "state_name": "Deployed",
+          "type_specific": 43,
+          "type_specific_name": "Spy",
+          "rows": 2,
+          "versions": [
+            1,
+            2
+          ],
+          "ids": [
+            298,
+            299
+          ],
+          "priority_values": [
+            10
+          ],
+          "time_before_looping_values": [
+            10.0
+          ],
+          "volume_values": [
+            1.0
+          ],
+          "life_duration_values": [
+            1.0
+          ],
+          "sound_set_values": [
+            null
+          ]
+        },
+        {
+          "group": "Intel_Bluff_Deployed_FakeOffensive",
+          "faction": 1,
+          "faction_name": "Intel",
+          "primary_type": 5,
+          "primary_type_name": "Bluff",
+          "state": 2,
+          "state_name": "Deployed",
+          "type_specific": 44,
+          "type_specific_name": "FakeOffensive",
+          "rows": 5,
+          "versions": [
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "ids": [
+            300,
+            301,
+            302,
+            303,
+            304
+          ],
+          "priority_values": [
+            10
+          ],
+          "time_before_looping_values": [
+            10.0
+          ],
+          "volume_values": [
+            1.0
+          ],
+          "life_duration_values": [
+            1.0
+          ],
+          "sound_set_values": [
+            null
+          ]
+        },
+        {
+          "group": "Intel_Bluff_Deployed_Interference",
+          "faction": 1,
+          "faction_name": "Intel",
+          "primary_type": 5,
+          "primary_type_name": "Bluff",
+          "state": 2,
+          "state_name": "Deployed",
+          "type_specific": 45,
+          "type_specific_name": "Interference",
+          "rows": 3,
+          "versions": [
+            1,
+            2,
+            3
+          ],
+          "ids": [
+            305,
+            306,
+            307
+          ],
+          "priority_values": [
+            10
+          ],
+          "time_before_looping_values": [
+            10.0
+          ],
+          "volume_values": [
+            1.0
+          ],
+          "life_duration_values": [
+            1.0
+          ],
+          "sound_set_values": [
+            null
+          ]
+        },
+        {
+          "group": "Intel_Bluff_Deployed_Blitz",
+          "faction": 1,
+          "faction_name": "Intel",
+          "primary_type": 5,
+          "primary_type_name": "Bluff",
+          "state": 2,
+          "state_name": "Deployed",
+          "type_specific": 46,
+          "type_specific_name": "Blitz",
+          "rows": 2,
+          "versions": [
+            1,
+            2
+          ],
+          "ids": [
+            308,
+            309
+          ],
+          "priority_values": [
+            10
+          ],
+          "time_before_looping_values": [
+            10.0
+          ],
+          "volume_values": [
+            1.0
+          ],
+          "life_duration_values": [
+            1.0
+          ],
+          "sound_set_values": [
+            null
+          ]
+        },
+        {
+          "group": "Intel_Bluff_Deployed_Propaganda",
+          "faction": 1,
+          "faction_name": "Intel",
+          "primary_type": 5,
+          "primary_type_name": "Bluff",
+          "state": 2,
+          "state_name": "Deployed",
+          "type_specific": 47,
+          "type_specific_name": "Propaganda",
+          "rows": 4,
+          "versions": [
+            1,
+            2,
+            3,
+            4
+          ],
+          "ids": [
+            310,
+            311,
+            312,
+            313
+          ],
+          "priority_values": [
+            10
+          ],
+          "time_before_looping_values": [
+            10.0
+          ],
+          "volume_values": [
+            1.0
+          ],
+          "life_duration_values": [
+            1.0
+          ],
+          "sound_set_values": [
+            null
+          ]
+        },
+        {
+          "group": "Intel_Bluff_Deployed_Fanatism",
+          "faction": 1,
+          "faction_name": "Intel",
+          "primary_type": 5,
+          "primary_type_name": "Bluff",
+          "state": 2,
+          "state_name": "Deployed",
+          "type_specific": 48,
+          "type_specific_name": "Fanatism",
+          "rows": 3,
+          "versions": [
+            1,
+            2,
+            3
+          ],
+          "ids": [
+            314,
+            315,
+            316
+          ],
+          "priority_values": [
+            10
+          ],
+          "time_before_looping_values": [
+            10.0
+          ],
+          "volume_values": [
+            1.0
+          ],
+          "life_duration_values": [
+            1.0
+          ],
+          "sound_set_values": [
+            null
+          ]
+        },
+        {
+          "group": "Intel_Bluff_Deployed_FakeBuilding",
+          "faction": 1,
+          "faction_name": "Intel",
+          "primary_type": 5,
+          "primary_type_name": "Bluff",
+          "state": 2,
+          "state_name": "Deployed",
+          "type_specific": 37,
+          "type_specific_name": "FakeBuilding",
+          "rows": 3,
+          "versions": [
+            1,
+            2,
+            3
+          ],
+          "ids": [
+            317,
+            318,
+            319
+          ],
+          "priority_values": [
+            10
+          ],
+          "time_before_looping_values": [
+            10.0
+          ],
+          "volume_values": [
+            1.0
+          ],
+          "life_duration_values": [
+            1.0
+          ],
+          "sound_set_values": [
+            null
+          ]
+        },
+        {
+          "group": "Intel_Bluff_Removed_RadioSilence",
+          "faction": 1,
+          "faction_name": "Intel",
+          "primary_type": 5,
+          "primary_type_name": "Bluff",
+          "state": 23,
+          "state_name": "Removed",
+          "type_specific": 38,
+          "type_specific_name": "RadioSilence",
+          "rows": 3,
+          "versions": [
+            1,
+            2,
+            3
+          ],
+          "ids": [
+            320,
+            321,
+            322
+          ],
+          "priority_values": [
+            40
+          ],
+          "time_before_looping_values": [
+            10.0
+          ],
+          "volume_values": [
+            1.0
+          ],
+          "life_duration_values": [
+            1.0
+          ],
+          "sound_set_values": [
+            null
+          ]
+        },
+        {
+          "group": "Intel_Bluff_Removed_CamouflageBuilding",
+          "faction": 1,
+          "faction_name": "Intel",
+          "primary_type": 5,
+          "primary_type_name": "Bluff",
+          "state": 23,
+          "state_name": "Removed",
+          "type_specific": 39,
+          "type_specific_name": "CamouflageBuilding",
+          "rows": 3,
+          "versions": [
+            1,
+            2,
+            3
+          ],
+          "ids": [
+            323,
+            324,
+            325
+          ],
+          "priority_values": [
+            40
+          ],
+          "time_before_looping_values": [
+            10.0
+          ],
+          "volume_values": [
+            1.0
+          ],
+          "life_duration_values": [
+            1.0
+          ],
+          "sound_set_values": [
+            null
+          ]
+        },
+        {
+          "group": "Intel_Bluff_Removed_Spy",
+          "faction": 1,
+          "faction_name": "Intel",
+          "primary_type": 5,
+          "primary_type_name": "Bluff",
+          "state": 23,
+          "state_name": "Removed",
+          "type_specific": 43,
+          "type_specific_name": "Spy",
+          "rows": 2,
+          "versions": [
+            1,
+            2
+          ],
+          "ids": [
+            326,
+            327
+          ],
+          "priority_values": [
+            40
+          ],
+          "time_before_looping_values": [
+            10.0
+          ],
+          "volume_values": [
+            1.0
+          ],
+          "life_duration_values": [
+            1.0
+          ],
+          "sound_set_values": [
+            null
+          ]
+        },
+        {
+          "group": "Intel_Bluff_Removed_Interference",
+          "faction": 1,
+          "faction_name": "Intel",
+          "primary_type": 5,
+          "primary_type_name": "Bluff",
+          "state": 23,
+          "state_name": "Removed",
+          "type_specific": 45,
+          "type_specific_name": "Interference",
+          "rows": 2,
+          "versions": [
+            1,
+            2
+          ],
+          "ids": [
+            328,
+            329
+          ],
+          "priority_values": [
+            40
+          ],
+          "time_before_looping_values": [
+            10.0
+          ],
+          "volume_values": [
+            1.0
+          ],
+          "life_duration_values": [
+            1.0
+          ],
+          "sound_set_values": [
+            null
+          ]
+        },
+        {
+          "group": "Intel_Bluff_Removed_Blitz",
+          "faction": 1,
+          "faction_name": "Intel",
+          "primary_type": 5,
+          "primary_type_name": "Bluff",
+          "state": 23,
+          "state_name": "Removed",
+          "type_specific": 46,
+          "type_specific_name": "Blitz",
+          "rows": 2,
+          "versions": [
+            1,
+            2
+          ],
+          "ids": [
+            330,
+            331
+          ],
+          "priority_values": [
+            40
+          ],
+          "time_before_looping_values": [
+            10.0
+          ],
+          "volume_values": [
+            1.0
+          ],
+          "life_duration_values": [
+            1.0
+          ],
+          "sound_set_values": [
+            null
+          ]
+        },
+        {
+          "group": "Intel_Bluff_Removed_Propaganda",
+          "faction": 1,
+          "faction_name": "Intel",
+          "primary_type": 5,
+          "primary_type_name": "Bluff",
+          "state": 23,
+          "state_name": "Removed",
+          "type_specific": 47,
+          "type_specific_name": "Propaganda",
+          "rows": 2,
+          "versions": [
+            1,
+            2
+          ],
+          "ids": [
+            332,
+            333
+          ],
+          "priority_values": [
+            40
+          ],
+          "time_before_looping_values": [
+            10.0
+          ],
+          "volume_values": [
+            1.0
+          ],
+          "life_duration_values": [
+            1.0
+          ],
+          "sound_set_values": [
+            null
+          ]
+        },
+        {
+          "group": "Intel_Bluff_Removed_Fanatism",
+          "faction": 1,
+          "faction_name": "Intel",
+          "primary_type": 5,
+          "primary_type_name": "Bluff",
+          "state": 23,
+          "state_name": "Removed",
+          "type_specific": 48,
+          "type_specific_name": "Fanatism",
+          "rows": 2,
+          "versions": [
+            1,
+            2
+          ],
+          "ids": [
+            334,
+            335
+          ],
+          "priority_values": [
+            40
+          ],
+          "time_before_looping_values": [
+            10.0
+          ],
+          "volume_values": [
+            1.0
+          ],
+          "life_duration_values": [
+            1.0
+          ],
+          "sound_set_values": [
+            null
+          ]
+        },
+        {
+          "group": "Intel_Bluff_Removed_All",
+          "faction": 1,
+          "faction_name": "Intel",
+          "primary_type": 5,
+          "primary_type_name": "Bluff",
+          "state": 23,
+          "state_name": "Removed",
+          "type_specific": 0,
+          "type_specific_name": "All",
+          "rows": 3,
+          "versions": [
+            1,
+            2,
+            3
+          ],
+          "ids": [
+            336,
+            337,
+            338
+          ],
+          "priority_values": [
+            40
+          ],
+          "time_before_looping_values": [
+            10.0
+          ],
+          "volume_values": [
+            1.0
+          ],
+          "life_duration_values": [
+            1.0
+          ],
+          "sound_set_values": [
+            null
+          ]
+        },
+        {
+          "group": "Intel_Bluff_Unlocked_All",
+          "faction": 1,
+          "faction_name": "Intel",
+          "primary_type": 5,
+          "primary_type_name": "Bluff",
+          "state": 22,
+          "state_name": "Unlocked",
+          "type_specific": 0,
+          "type_specific_name": "All",
+          "rows": 5,
+          "versions": [
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "ids": [
+            339,
+            340,
+            341,
+            342,
+            343
+          ],
+          "priority_values": [
+            10
+          ],
+          "time_before_looping_values": [
+            10.0
+          ],
+          "volume_values": [
+            1.0
+          ],
+          "life_duration_values": [
+            1.0
+          ],
+          "sound_set_values": [
+            null
+          ]
+        },
+        {
+          "group": "HQ_Unit_Cancelled_All",
+          "faction": 0,
+          "faction_name": "HQ",
+          "primary_type": 2,
+          "primary_type_name": "Unit",
+          "state": 3,
+          "state_name": "Cancelled",
+          "type_specific": 0,
+          "type_specific_name": "All",
+          "rows": 1,
+          "versions": [
+            1
+          ],
+          "ids": [
+            344
+          ],
+          "priority_values": [
+            10
+          ],
+          "time_before_looping_values": [
+            10.0
+          ],
+          "volume_values": [
+            1.0
+          ],
+          "life_duration_values": [
+            1.0
+          ],
+          "sound_set_values": [
+            null
+          ]
+        },
+        {
+          "group": "HQ_Money_Insufficent_Fund",
+          "faction": 0,
+          "faction_name": "HQ",
+          "primary_type": 3,
+          "primary_type_name": "Money",
+          "state": 14,
+          "state_name": "Insufficent",
+          "type_specific": 18,
+          "type_specific_name": "Fund",
+          "rows": 5,
+          "versions": [
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "ids": [
+            345,
+            346,
+            347,
+            348,
+            349
+          ],
+          "priority_values": [
+            50
+          ],
+          "time_before_looping_values": [
+            10.0
+          ],
+          "volume_values": [
+            1.0
+          ],
+          "life_duration_values": [
+            1.0
+          ],
+          "sound_set_values": [
+            23
+          ]
+        },
+        {
+          "group": "HQ_Score_VictoryCondition_Win",
+          "faction": 0,
+          "faction_name": "HQ",
+          "primary_type": 4,
+          "primary_type_name": "Score",
+          "state": 16,
+          "state_name": "VictoryCondition",
+          "type_specific": 21,
+          "type_specific_name": "Win",
+          "rows": 5,
+          "versions": [
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "ids": [
+            350,
+            351,
+            352,
+            353,
+            354
+          ],
+          "priority_values": [
+            10
+          ],
+          "time_before_looping_values": [
+            10.0
+          ],
+          "volume_values": [
+            1.0
+          ],
+          "life_duration_values": [
+            1.0
+          ],
+          "sound_set_values": [
+            null
+          ]
+        },
+        {
+          "group": "HQ_Score_VictoryCondition_Lose",
+          "faction": 0,
+          "faction_name": "HQ",
+          "primary_type": 4,
+          "primary_type_name": "Score",
+          "state": 16,
+          "state_name": "VictoryCondition",
+          "type_specific": 22,
+          "type_specific_name": "Lose",
+          "rows": 5,
+          "versions": [
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "ids": [
+            355,
+            356,
+            359,
+            357,
+            358
+          ],
+          "priority_values": [
+            10,
+            90
+          ],
+          "time_before_looping_values": [
+            10.0
+          ],
+          "volume_values": [
+            1.0
+          ],
+          "life_duration_values": [
+            1.0
+          ],
+          "sound_set_values": [
+            null
+          ]
+        },
+        {
+          "group": "HQ_Building_Destroyed_All",
+          "faction": 0,
+          "faction_name": "HQ",
+          "primary_type": 1,
+          "primary_type_name": "Building",
+          "state": 4,
+          "state_name": "Destroyed",
+          "type_specific": 0,
+          "type_specific_name": "All",
+          "rows": 3,
+          "versions": [
+            1,
+            2,
+            3
+          ],
+          "ids": [
+            360,
+            361,
+            362
+          ],
+          "priority_values": [
+            90
+          ],
+          "time_before_looping_values": [
+            10.0
+          ],
+          "volume_values": [
+            1.0
+          ],
+          "life_duration_values": [
+            1.0
+          ],
+          "sound_set_values": [
+            null
+          ]
+        },
+        {
+          "group": "HQ_Building_Captured_All",
+          "faction": 0,
+          "faction_name": "HQ",
+          "primary_type": 1,
+          "primary_type_name": "Building",
+          "state": 5,
+          "state_name": "Captured",
+          "type_specific": 0,
+          "type_specific_name": "All",
+          "rows": 2,
+          "versions": [
+            1,
+            2
+          ],
+          "ids": [
+            363,
+            364
+          ],
+          "priority_values": [
+            60
+          ],
+          "time_before_looping_values": [
+            10.0
+          ],
+          "volume_values": [
+            1.0
+          ],
+          "life_duration_values": [
+            5.0
+          ],
+          "sound_set_values": [
+            null
+          ]
+        },
+        {
+          "group": "HQ_Research_Completed_All",
+          "faction": 0,
+          "faction_name": "HQ",
+          "primary_type": 0,
+          "primary_type_name": "Research",
+          "state": 0,
+          "state_name": "Completed",
+          "type_specific": 0,
+          "type_specific_name": "All",
+          "rows": 2,
+          "versions": [
+            1,
+            2
+          ],
+          "ids": [
+            365,
+            366
+          ],
+          "priority_values": [
+            50
+          ],
+          "time_before_looping_values": [
+            15.0
+          ],
+          "volume_values": [
+            1.0
+          ],
+          "life_duration_values": [
+            1.0
+          ],
+          "sound_set_values": [
+            null
+          ]
+        },
+        {
+          "group": "Intel_Bluff_Discovered_CamouflageBuilding",
+          "faction": 1,
+          "faction_name": "Intel",
+          "primary_type": 5,
+          "primary_type_name": "Bluff",
+          "state": 19,
+          "state_name": "Discovered",
+          "type_specific": 39,
+          "type_specific_name": "CamouflageBuilding",
+          "rows": 3,
+          "versions": [
+            1,
+            2,
+            3
+          ],
+          "ids": [
+            367,
+            368,
+            369
+          ],
+          "priority_values": [
+            10
+          ],
+          "time_before_looping_values": [
+            20.0
+          ],
+          "volume_values": [
+            1.0
+          ],
+          "life_duration_values": [
+            1.0
+          ],
+          "sound_set_values": [
+            17
+          ]
+        },
+        {
+          "group": "Intel_Bluff_Discovered_RadioSilence",
+          "faction": 1,
+          "faction_name": "Intel",
+          "primary_type": 5,
+          "primary_type_name": "Bluff",
+          "state": 19,
+          "state_name": "Discovered",
+          "type_specific": 38,
+          "type_specific_name": "RadioSilence",
+          "rows": 3,
+          "versions": [
+            1,
+            2,
+            3
+          ],
+          "ids": [
+            370,
+            371,
+            372
+          ],
+          "priority_values": [
+            10
+          ],
+          "time_before_looping_values": [
+            20.0
+          ],
+          "volume_values": [
+            1.0
+          ],
+          "life_duration_values": [
+            1.0
+          ],
+          "sound_set_values": [
+            18
+          ]
+        },
+        {
+          "group": "Intel_Bluff_Discovered_Interference",
+          "faction": 1,
+          "faction_name": "Intel",
+          "primary_type": 5,
+          "primary_type_name": "Bluff",
+          "state": 19,
+          "state_name": "Discovered",
+          "type_specific": 45,
+          "type_specific_name": "Interference",
+          "rows": 3,
+          "versions": [
+            1,
+            2,
+            3
+          ],
+          "ids": [
+            373,
+            374,
+            375
+          ],
+          "priority_values": [
+            10
+          ],
+          "time_before_looping_values": [
+            20.0
+          ],
+          "volume_values": [
+            1.0
+          ],
+          "life_duration_values": [
+            1.0
+          ],
+          "sound_set_values": [
+            19
+          ]
+        },
+        {
+          "group": "Intel_Bluff_Discovered_Blitz",
+          "faction": 1,
+          "faction_name": "Intel",
+          "primary_type": 5,
+          "primary_type_name": "Bluff",
+          "state": 19,
+          "state_name": "Discovered",
+          "type_specific": 46,
+          "type_specific_name": "Blitz",
+          "rows": 2,
+          "versions": [
+            1,
+            2
+          ],
+          "ids": [
+            376,
+            377
+          ],
+          "priority_values": [
+            10
+          ],
+          "time_before_looping_values": [
+            20.0
+          ],
+          "volume_values": [
+            1.0
+          ],
+          "life_duration_values": [
+            1.0
+          ],
+          "sound_set_values": [
+            20
+          ]
+        },
+        {
+          "group": "Intel_Bluff_Discovered_Fanatism",
+          "faction": 1,
+          "faction_name": "Intel",
+          "primary_type": 5,
+          "primary_type_name": "Bluff",
+          "state": 19,
+          "state_name": "Discovered",
+          "type_specific": 48,
+          "type_specific_name": "Fanatism",
+          "rows": 1,
+          "versions": [
+            1
+          ],
+          "ids": [
+            378
+          ],
+          "priority_values": [
+            10
+          ],
+          "time_before_looping_values": [
+            20.0
+          ],
+          "volume_values": [
+            1.0
+          ],
+          "life_duration_values": [
+            1.0
+          ],
+          "sound_set_values": [
+            null
+          ]
+        },
+        {
+          "group": "Intel_Bluff_Discovered_Propaganda",
+          "faction": 1,
+          "faction_name": "Intel",
+          "primary_type": 5,
+          "primary_type_name": "Bluff",
+          "state": 19,
+          "state_name": "Discovered",
+          "type_specific": 47,
+          "type_specific_name": "Propaganda",
+          "rows": 3,
+          "versions": [
+            1,
+            2,
+            3
+          ],
+          "ids": [
+            379,
+            380,
+            381
+          ],
+          "priority_values": [
+            10
+          ],
+          "time_before_looping_values": [
+            20.0
+          ],
+          "volume_values": [
+            1.0
+          ],
+          "life_duration_values": [
+            1.0
+          ],
+          "sound_set_values": [
+            21
+          ]
+        },
+        {
+          "group": "HQ_Building_Deployed_All",
+          "faction": 0,
+          "faction_name": "HQ",
+          "primary_type": 1,
+          "primary_type_name": "Building",
+          "state": 2,
+          "state_name": "Deployed",
+          "type_specific": 0,
+          "type_specific_name": "All",
+          "rows": 1,
+          "versions": [
+            1
+          ],
+          "ids": [
+            382
+          ],
+          "priority_values": [
+            50
+          ],
+          "time_before_looping_values": [
+            5.0
+          ],
+          "volume_values": [
+            1.0
+          ],
+          "life_duration_values": [
+            1.0
+          ],
+          "sound_set_values": [
+            null
+          ]
+        },
+        {
+          "group": "Intel_Decoy_Deception_Building",
+          "faction": 1,
+          "faction_name": "Intel",
+          "primary_type": 6,
+          "primary_type_name": "Decoy",
+          "state": 18,
+          "state_name": "Deception",
+          "type_specific": 50,
+          "type_specific_name": "Building",
+          "rows": 3,
+          "versions": [
+            1,
+            2,
+            3
+          ],
+          "ids": [
+            383,
+            384,
+            385
+          ],
+          "priority_values": [
+            10
+          ],
+          "time_before_looping_values": [
+            10.0
+          ],
+          "volume_values": [
+            1.0
+          ],
+          "life_duration_values": [
+            1.0
+          ],
+          "sound_set_values": [
+            12
+          ]
+        },
+        {
+          "group": "Intel_Decoy_Deception_Unit",
+          "faction": 1,
+          "faction_name": "Intel",
+          "primary_type": 6,
+          "primary_type_name": "Decoy",
+          "state": 18,
+          "state_name": "Deception",
+          "type_specific": 51,
+          "type_specific_name": "Unit",
+          "rows": 5,
+          "versions": [
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "ids": [
+            386,
+            387,
+            388,
+            389,
+            390
+          ],
+          "priority_values": [
+            10
+          ],
+          "time_before_looping_values": [
+            20.0
+          ],
+          "volume_values": [
+            1.0
+          ],
+          "life_duration_values": [
+            1.0
+          ],
+          "sound_set_values": [
+            13
+          ]
+        },
+        {
+          "group": "Intel_EnemyBuilding_Deployed_All",
+          "faction": 1,
+          "faction_name": "Intel",
+          "primary_type": 9,
+          "primary_type_name": "EnemyBuilding",
+          "state": 2,
+          "state_name": "Deployed",
+          "type_specific": 0,
+          "type_specific_name": "All",
+          "rows": 5,
+          "versions": [
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "ids": [
+            391,
+            392,
+            393,
+            394,
+            395
+          ],
+          "priority_values": [
+            5
+          ],
+          "time_before_looping_values": [
+            30.0
+          ],
+          "volume_values": [
+            1.0
+          ],
+          "life_duration_values": [
+            1.0
+          ],
+          "sound_set_values": [
+            25
+          ]
+        },
+        {
+          "group": "Intel_EnemyBuilding_Deployed_SupplyDepot",
+          "faction": 1,
+          "faction_name": "Intel",
+          "primary_type": 9,
+          "primary_type_name": "EnemyBuilding",
+          "state": 2,
+          "state_name": "Deployed",
+          "type_specific": 3,
+          "type_specific_name": "SupplyDepot",
+          "rows": 5,
+          "versions": [
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "ids": [
+            396,
+            397,
+            398,
+            399,
+            400
+          ],
+          "priority_values": [
+            5
+          ],
+          "time_before_looping_values": [
+            30.0
+          ],
+          "volume_values": [
+            1.0
+          ],
+          "life_duration_values": [
+            1.0
+          ],
+          "sound_set_values": [
+            26
+          ]
+        },
+        {
+          "group": "HQ_Unit_Lost_All",
+          "faction": 0,
+          "faction_name": "HQ",
+          "primary_type": 2,
+          "primary_type_name": "Unit",
+          "state": 12,
+          "state_name": "Lost",
+          "type_specific": 0,
+          "type_specific_name": "All",
+          "rows": 5,
+          "versions": [
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "ids": [
+            401,
+            402,
+            403,
+            404,
+            405
+          ],
+          "priority_values": [
+            90
+          ],
+          "time_before_looping_values": [
+            10.0
+          ],
+          "volume_values": [
+            1.0
+          ],
+          "life_duration_values": [
+            1.0
+          ],
+          "sound_set_values": [
+            null
+          ]
+        },
+        {
+          "group": "HQ_Unit_Lost_SupplyTruck",
+          "faction": 0,
+          "faction_name": "HQ",
+          "primary_type": 2,
+          "primary_type_name": "Unit",
+          "state": 12,
+          "state_name": "Lost",
+          "type_specific": 16,
+          "type_specific_name": "SupplyTruck",
+          "rows": 5,
+          "versions": [
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "ids": [
+            406,
+            407,
+            408,
+            409,
+            410
+          ],
+          "priority_values": [
+            10
+          ],
+          "time_before_looping_values": [
+            90.0
+          ],
+          "volume_values": [
+            1.0
+          ],
+          "life_duration_values": [
+            1.0
+          ],
+          "sound_set_values": [
+            14
+          ]
+        },
+        {
+          "group": "HQ_Unit_Lost_ConstructionTruck",
+          "faction": 0,
+          "faction_name": "HQ",
+          "primary_type": 2,
+          "primary_type_name": "Unit",
+          "state": 12,
+          "state_name": "Lost",
+          "type_specific": 17,
+          "type_specific_name": "ConstructionTruck",
+          "rows": 5,
+          "versions": [
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "ids": [
+            411,
+            412,
+            413,
+            414,
+            415
+          ],
+          "priority_values": [
+            40
+          ],
+          "time_before_looping_values": [
+            10.0
+          ],
+          "volume_values": [
+            1.0
+          ],
+          "life_duration_values": [
+            1.0
+          ],
+          "sound_set_values": [
+            null
+          ]
+        },
+        {
+          "group": "Intel_EnemyResearch_Completed_All",
+          "faction": 1,
+          "faction_name": "Intel",
+          "primary_type": 10,
+          "primary_type_name": "EnemyResearch",
+          "state": 0,
+          "state_name": "Completed",
+          "type_specific": 0,
+          "type_specific_name": "All",
+          "rows": 5,
+          "versions": [
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "ids": [
+            416,
+            417,
+            418,
+            419,
+            420
+          ],
+          "priority_values": [
+            10
+          ],
+          "time_before_looping_values": [
+            10.0
+          ],
+          "volume_values": [
+            1.0
+          ],
+          "life_duration_values": [
+            1.0
+          ],
+          "sound_set_values": [
+            null
+          ]
+        },
+        {
+          "group": "HQ_Money_Resources_NearlyDepleted",
+          "faction": 0,
+          "faction_name": "HQ",
+          "primary_type": 3,
+          "primary_type_name": "Money",
+          "state": 15,
+          "state_name": "Resources",
+          "type_specific": 20,
+          "type_specific_name": "NearlyDepleted",
+          "rows": 5,
+          "versions": [
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "ids": [
+            421,
+            422,
+            423,
+            424,
+            425
+          ],
+          "priority_values": [
+            10
+          ],
+          "time_before_looping_values": [
+            10.0
+          ],
+          "volume_values": [
+            1.0
+          ],
+          "life_duration_values": [
+            1.0
+          ],
+          "sound_set_values": [
+            null
+          ]
+        },
+        {
+          "group": "HQ_Money_Resources_Depleted",
+          "faction": 0,
+          "faction_name": "HQ",
+          "primary_type": 3,
+          "primary_type_name": "Money",
+          "state": 15,
+          "state_name": "Resources",
+          "type_specific": 19,
+          "type_specific_name": "Depleted",
+          "rows": 5,
+          "versions": [
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "ids": [
+            426,
+            427,
+            428,
+            429,
+            430
+          ],
+          "priority_values": [
+            15
+          ],
+          "time_before_looping_values": [
+            10.0
+          ],
+          "volume_values": [
+            1.0
+          ],
+          "life_duration_values": [
+            1.0
+          ],
+          "sound_set_values": [
+            null
+          ]
+        },
+        {
+          "group": "HQ_Unit_Attacked_All",
+          "faction": 0,
+          "faction_name": "HQ",
+          "primary_type": 2,
+          "primary_type_name": "Unit",
+          "state": 7,
+          "state_name": "Attacked",
+          "type_specific": 0,
+          "type_specific_name": "All",
+          "rows": 5,
+          "versions": [
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "ids": [
+            431,
+            432,
+            433,
+            434,
+            435
+          ],
+          "priority_values": [
+            60
+          ],
+          "time_before_looping_values": [
+            10.0
+          ],
+          "volume_values": [
+            1.0
+          ],
+          "life_duration_values": [
+            1.0
+          ],
+          "sound_set_values": [
+            15
+          ]
+        },
+        {
+          "group": "HQ_Unit_Ambushed_All",
+          "faction": 0,
+          "faction_name": "HQ",
+          "primary_type": 2,
+          "primary_type_name": "Unit",
+          "state": 8,
+          "state_name": "Ambushed",
+          "type_specific": 0,
+          "type_specific_name": "All",
+          "rows": 5,
+          "versions": [
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "ids": [
+            436,
+            437,
+            438,
+            439,
+            440
+          ],
+          "priority_values": [
+            70
+          ],
+          "time_before_looping_values": [
+            10.0
+          ],
+          "volume_values": [
+            1.0
+          ],
+          "life_duration_values": [
+            1.0
+          ],
+          "sound_set_values": [
+            22
+          ]
+        },
+        {
+          "group": "HQ_Unit_OpenFire_All",
+          "faction": 0,
+          "faction_name": "HQ",
+          "primary_type": 2,
+          "primary_type_name": "Unit",
+          "state": 9,
+          "state_name": "OpenFire",
+          "type_specific": 0,
+          "type_specific_name": "All",
+          "rows": 5,
+          "versions": [
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "ids": [
+            441,
+            442,
+            443,
+            444,
+            445
+          ],
+          "priority_values": [
+            20
+          ],
+          "time_before_looping_values": [
+            20.0
+          ],
+          "volume_values": [
+            1.0
+          ],
+          "life_duration_values": [
+            1.0
+          ],
+          "sound_set_values": [
+            16
+          ]
+        }
+      ]
+    },
+    "enum_values": {
+      "PrimaryType": {
+        "enum_type": "THQIntelPrimaryType",
+        "values": [
+          {
+            "value": 0,
+            "name": "Research",
+            "rows": 3,
+            "groups": 2
+          },
+          {
+            "value": 1,
+            "name": "Building",
+            "rows": 12,
+            "groups": 5
+          },
+          {
+            "value": 2,
+            "name": "Unit",
+            "rows": 53,
+            "groups": 12
+          },
+          {
+            "value": 3,
+            "name": "Money",
+            "rows": 15,
+            "groups": 3
+          },
+          {
+            "value": 4,
+            "name": "Score",
+            "rows": 24,
+            "groups": 16
+          },
+          {
+            "value": 5,
+            "name": "Bluff",
+            "rows": 73,
+            "groups": 25
+          },
+          {
+            "value": 6,
+            "name": "Decoy",
+            "rows": 8,
+            "groups": 2
+          },
+          {
+            "value": 7,
+            "name": "FOW",
+            "rows": 0,
+            "groups": 0
+          },
+          {
+            "value": 8,
+            "name": "EnemyUnit",
+            "rows": 6,
+            "groups": 1
+          },
+          {
+            "value": 9,
+            "name": "EnemyBuilding",
+            "rows": 10,
+            "groups": 2
+          },
+          {
+            "value": 10,
+            "name": "EnemyResearch",
+            "rows": 5,
+            "groups": 1
+          },
+          {
+            "value": 11,
+            "name": "Order",
+            "rows": 30,
+            "groups": 5
+          }
+        ]
+      },
+      "State": {
+        "enum_type": "THQIntelState",
+        "values": [
+          {
+            "value": 0,
+            "name": "Completed",
+            "rows": 12,
+            "groups": 3
+          },
+          {
+            "value": 1,
+            "name": "Started",
+            "rows": 10,
+            "groups": 2
+          },
+          {
+            "value": 2,
+            "name": "Deployed",
+            "rows": 45,
+            "groups": 13
+          },
+          {
+            "value": 3,
+            "name": "Cancelled",
+            "rows": 3,
+            "groups": 3
+          },
+          {
+            "value": 4,
+            "name": "Destroyed",
+            "rows": 9,
+            "groups": 2
+          },
+          {
+            "value": 5,
+            "name": "Captured",
+            "rows": 2,
+            "groups": 1
+          },
+          {
+            "value": 6,
+            "name": "Danger",
+            "rows": 0,
+            "groups": 0
+          },
+          {
+            "value": 7,
+            "name": "Attacked",
+            "rows": 5,
+            "groups": 1
+          },
+          {
+            "value": 8,
+            "name": "Ambushed",
+            "rows": 5,
+            "groups": 1
+          },
+          {
+            "value": 9,
+            "name": "OpenFire",
+            "rows": 5,
+            "groups": 1
+          },
+          {
+            "value": 10,
+            "name": "Spotted",
+            "rows": 0,
+            "groups": 0
+          },
+          {
+            "value": 11,
+            "name": "UberStressed",
+            "rows": 5,
+            "groups": 1
+          },
+          {
+            "value": 12,
+            "name": "Lost",
+            "rows": 15,
+            "groups": 3
+          },
+          {
+            "value": 13,
+            "name": "ImpossibleProduction",
+            "rows": 0,
+            "groups": 0
+          },
+          {
+            "value": 14,
+            "name": "Insufficent",
+            "rows": 5,
+            "groups": 1
+          },
+          {
+            "value": 15,
+            "name": "Resources",
+            "rows": 10,
+            "groups": 2
+          },
+          {
+            "value": 16,
+            "name": "VictoryCondition",
+            "rows": 17,
+            "groups": 9
+          },
+          {
+            "value": 17,
+            "name": "Time",
+            "rows": 7,
+            "groups": 7
+          },
+          {
+            "value": 18,
+            "name": "Deception",
+            "rows": 8,
+            "groups": 2
+          },
+          {
+            "value": 19,
+            "name": "Discovered",
+            "rows": 15,
+            "groups": 6
+          },
+          {
+            "value": 20,
+            "name": "Stealth",
+            "rows": 0,
+            "groups": 0
+          },
+          {
+            "value": 21,
+            "name": "InProgress",
+            "rows": 0,
+            "groups": 0
+          },
+          {
+            "value": 22,
+            "name": "Unlocked",
+            "rows": 5,
+            "groups": 1
+          },
+          {
+            "value": 23,
+            "name": "Removed",
+            "rows": 19,
+            "groups": 8
+          },
+          {
+            "value": 24,
+            "name": "Stop",
+            "rows": 5,
+            "groups": 1
+          },
+          {
+            "value": 25,
+            "name": "GoHome",
+            "rows": 5,
+            "groups": 1
+          },
+          {
+            "value": 26,
+            "name": "Move",
+            "rows": 8,
+            "groups": 1
+          },
+          {
+            "value": 27,
+            "name": "Attack",
+            "rows": 7,
+            "groups": 1
+          },
+          {
+            "value": 28,
+            "name": "ImpossibleOrder",
+            "rows": 5,
+            "groups": 1
+          },
+          {
+            "value": 29,
+            "name": "OutOfAmmo",
+            "rows": 5,
+            "groups": 1
+          },
+          {
+            "value": 30,
+            "name": "Abort",
+            "rows": 2,
+            "groups": 1
+          }
+        ]
+      },
+      "Faction": {
+        "enum_type": "THQIntelFaction",
+        "values": [
+          {
+            "value": 0,
+            "name": "HQ",
+            "rows": 143,
+            "groups": 44
+          },
+          {
+            "value": 1,
+            "name": "Intel",
+            "rows": 96,
+            "groups": 30
+          }
+        ]
+      },
+      "TypeSpecific": {
+        "enum_type": "THQIntelTypeSpecific",
+        "values": [
+          {
+            "value": 0,
+            "name": "All",
+            "rows": 112,
+            "groups": 27
+          },
+          {
+            "value": 1,
+            "name": "ForwardDeploymentBase",
+            "rows": 0,
+            "groups": 0
+          },
+          {
+            "value": 2,
+            "name": "AdministrativeBuilding",
+            "rows": 0,
+            "groups": 0
+          },
+          {
+            "value": 3,
+            "name": "SupplyDepot",
+            "rows": 5,
+            "groups": 1
+          },
+          {
+            "value": 4,
+            "name": "ArmoredFactory",
+            "rows": 0,
+            "groups": 0
+          },
+          {
+            "value": 5,
+            "name": "Barracks",
+            "rows": 0,
+            "groups": 0
+          },
+          {
+            "value": 6,
+            "name": "ArtilleryFactory",
+            "rows": 0,
+            "groups": 0
+          },
+          {
+            "value": 7,
+            "name": "Airfield",
+            "rows": 0,
+            "groups": 0
+          },
+          {
+            "value": 8,
+            "name": "PrototypeFactory",
+            "rows": 0,
+            "groups": 0
+          },
+          {
+            "value": 9,
+            "name": "AntitanksFactory",
+            "rows": 0,
+            "groups": 0
+          },
+          {
+            "value": 10,
+            "name": "LightDefense",
+            "rows": 0,
+            "groups": 0
+          },
+          {
+            "value": 11,
+            "name": "MediumDefense",
+            "rows": 0,
+            "groups": 0
+          },
+          {
+            "value": 12,
+            "name": "HeavyDefense",
+            "rows": 0,
+            "groups": 0
+          },
+          {
+            "value": 15,
+            "name": "HQ",
+            "rows": 0,
+            "groups": 0
+          },
+          {
+            "value": 16,
+            "name": "SupplyTruck",
+            "rows": 5,
+            "groups": 1
+          },
+          {
+            "value": 17,
+            "name": "ConstructionTruck",
+            "rows": 5,
+            "groups": 1
+          },
+          {
+            "value": 18,
+            "name": "Fund",
+            "rows": 5,
+            "groups": 1
+          },
+          {
+            "value": 19,
+            "name": "Depleted",
+            "rows": 5,
+            "groups": 1
+          },
+          {
+            "value": 20,
+            "name": "NearlyDepleted",
+            "rows": 5,
+            "groups": 1
+          },
+          {
+            "value": 21,
+            "name": "Win",
+            "rows": 5,
+            "groups": 1
+          },
+          {
+            "value": 22,
+            "name": "Lose",
+            "rows": 5,
+            "groups": 1
+          },
+          {
+            "value": 23,
+            "name": "VictoireMineure",
+            "rows": 1,
+            "groups": 1
+          },
+          {
+            "value": 24,
+            "name": "VictoireMajeure",
+            "rows": 1,
+            "groups": 1
+          },
+          {
+            "value": 25,
+            "name": "VictoireTotale",
+            "rows": 1,
+            "groups": 1
+          },
+          {
+            "value": 26,
+            "name": "StatusQuo",
+            "rows": 1,
+            "groups": 1
+          },
+          {
+            "value": 27,
+            "name": "DefaiteMineure",
+            "rows": 1,
+            "groups": 1
+          },
+          {
+            "value": 28,
+            "name": "DefaiteMajeure",
+            "rows": 1,
+            "groups": 1
+          },
+          {
+            "value": 29,
+            "name": "DefaiteTotale",
+            "rows": 1,
+            "groups": 1
+          },
+          {
+            "value": 30,
+            "name": "HalfTime",
+            "rows": 1,
+            "groups": 1
+          },
+          {
+            "value": 31,
+            "name": "QuaterTime",
+            "rows": 1,
+            "groups": 1
+          },
+          {
+            "value": 32,
+            "name": "FiveLeft",
+            "rows": 1,
+            "groups": 1
+          },
+          {
+            "value": 33,
+            "name": "FourLeft",
+            "rows": 1,
+            "groups": 1
+          },
+          {
+            "value": 34,
+            "name": "ThreeLeft",
+            "rows": 1,
+            "groups": 1
+          },
+          {
+            "value": 35,
+            "name": "TwoLeft",
+            "rows": 1,
+            "groups": 1
+          },
+          {
+            "value": 36,
+            "name": "OneLeft",
+            "rows": 1,
+            "groups": 1
+          },
+          {
+            "value": 37,
+            "name": "FakeBuilding",
+            "rows": 3,
+            "groups": 1
+          },
+          {
+            "value": 38,
+            "name": "RadioSilence",
+            "rows": 10,
+            "groups": 3
+          },
+          {
+            "value": 39,
+            "name": "CamouflageBuilding",
+            "rows": 9,
+            "groups": 3
+          },
+          {
+            "value": 40,
+            "name": "FakePlan",
+            "rows": 0,
+            "groups": 0
+          },
+          {
+            "value": 41,
+            "name": "Deciphering",
+            "rows": 5,
+            "groups": 1
+          },
+          {
+            "value": 42,
+            "name": "Commando",
+            "rows": 0,
+            "groups": 0
+          },
+          {
+            "value": 43,
+            "name": "Spy",
+            "rows": 4,
+            "groups": 2
+          },
+          {
+            "value": 44,
+            "name": "FakeOffensive",
+            "rows": 5,
+            "groups": 1
+          },
+          {
+            "value": 45,
+            "name": "Interference",
+            "rows": 8,
+            "groups": 3
+          },
+          {
+            "value": 46,
+            "name": "Blitz",
+            "rows": 6,
+            "groups": 3
+          },
+          {
+            "value": 47,
+            "name": "Propaganda",
+            "rows": 9,
+            "groups": 3
+          },
+          {
+            "value": 48,
+            "name": "Fanatism",
+            "rows": 6,
+            "groups": 3
+          },
+          {
+            "value": 49,
+            "name": "Enemy",
+            "rows": 0,
+            "groups": 0
+          },
+          {
+            "value": 50,
+            "name": "Building",
+            "rows": 3,
+            "groups": 1
+          },
+          {
+            "value": 51,
+            "name": "Unit",
+            "rows": 5,
+            "groups": 1
+          },
+          {
+            "value": 52,
+            "name": "EnemyUnit",
+            "rows": 0,
+            "groups": 0
+          },
+          {
+            "value": 53,
+            "name": "EnemyBuilding",
+            "rows": 0,
+            "groups": 0
+          },
+          {
+            "value": 54,
+            "name": "AtomicAnnieLaunchingPad",
+            "rows": 0,
+            "groups": 0
+          },
+          {
+            "value": 55,
+            "name": "V2launchingPad",
+            "rows": 0,
+            "groups": 0
+          },
+          {
+            "value": 56,
+            "name": "V2Rocket",
+            "rows": 0,
+            "groups": 0
+          },
+          {
+            "value": 57,
+            "name": "NuclearV2",
+            "rows": 0,
+            "groups": 0
+          }
+        ],
+        "gaps": [
+          13,
+          14
+        ]
+      }
+    },
+    "value_distributions": {
+      "Version": {
+        "1": 74,
+        "2": 55,
+        "3": 44,
+        "4": 31,
+        "5": 29,
+        "6": 3,
+        "7": 2,
+        "8": 1
+      },
+      "Priority": {
+        "5": 20,
+        "10": 101,
+        "15": 5,
+        "20": 23,
+        "40": 32,
+        "50": 27,
+        "60": 7,
+        "70": 5,
+        "80": 10,
+        "90": 9
+      },
+      "TimeBeforeLooping": {
+        "5.0": 33,
+        "10.0": 164,
+        "15.0": 2,
+        "20.0": 25,
+        "30.0": 10,
+        "90.0": 5
+      },
+      "Volume": {
+        "1.0": 209,
+        "0.4": 30
+      },
+      "LifeDuration": {
+        "1.0": 237,
+        "5.0": 2
+      },
+      "SoundSet": {
+        "1": 5,
+        "2": 8,
+        "3": 7,
+        "4": 5,
+        "5": 0,
+        "6": 5,
+        "7": 5,
+        "8": 5,
+        "9": 5,
+        "10": 6,
+        "11": 0,
+        "12": 3,
+        "13": 5,
+        "14": 5,
+        "15": 5,
+        "16": 5,
+        "17": 3,
+        "18": 3,
+        "19": 3,
+        "20": 2,
+        "21": 3,
+        "22": 5,
+        "23": 5,
+        "24": 0,
+        "25": 5,
+        "26": 5,
+        "absent": 131
+      }
+    },
+    "sound_set_mapping": [
+      {
+        "sound_set": 1,
+        "group": "HQ_Order_Stop_All",
+        "rows": 5,
+        "ids": [
+          221,
+          222,
+          223,
+          224,
+          225
+        ]
+      },
+      {
+        "sound_set": 2,
+        "group": "HQ_Order_Move_All",
+        "rows": 8,
+        "ids": [
+          231,
+          232,
+          233,
+          234,
+          235,
+          236,
+          237,
+          238
+        ]
+      },
+      {
+        "sound_set": 3,
+        "group": "HQ_Order_Attack_All",
+        "rows": 7,
+        "ids": [
+          239,
+          240,
+          241,
+          242,
+          243,
+          244,
+          245
+        ]
+      },
+      {
+        "sound_set": 4,
+        "group": "HQ_Order_ImpossibleOrder_All",
+        "rows": 5,
+        "ids": [
+          246,
+          247,
+          248,
+          249,
+          250
+        ]
+      },
+      {
+        "sound_set": 6,
+        "group": "HQ_Unit_UberStressed_All",
+        "rows": 5,
+        "ids": [
+          258,
+          259,
+          260,
+          261,
+          262
+        ]
+      },
+      {
+        "sound_set": 7,
+        "group": "HQ_Unit_Completed_All",
+        "rows": 5,
+        "ids": [
+          263,
+          264,
+          265,
+          266,
+          267
+        ]
+      },
+      {
+        "sound_set": 8,
+        "group": "HQ_Unit_Started_All",
+        "rows": 5,
+        "ids": [
+          268,
+          269,
+          270,
+          271,
+          272
+        ]
+      },
+      {
+        "sound_set": 9,
+        "group": "HQ_Building_Started_All",
+        "rows": 5,
+        "ids": [
+          273,
+          274,
+          275,
+          276,
+          277
+        ]
+      },
+      {
+        "sound_set": 10,
+        "group": "HQ_EnemyUnit_Destroyed_All",
+        "rows": 6,
+        "ids": [
+          278,
+          279,
+          280,
+          281,
+          282,
+          283
+        ]
+      },
+      {
+        "sound_set": 12,
+        "group": "Intel_Decoy_Deception_Building",
+        "rows": 3,
+        "ids": [
+          383,
+          384,
+          385
+        ]
+      },
+      {
+        "sound_set": 13,
+        "group": "Intel_Decoy_Deception_Unit",
+        "rows": 5,
+        "ids": [
+          386,
+          387,
+          388,
+          389,
+          390
+        ]
+      },
+      {
+        "sound_set": 14,
+        "group": "HQ_Unit_Lost_SupplyTruck",
+        "rows": 5,
+        "ids": [
+          406,
+          407,
+          408,
+          409,
+          410
+        ]
+      },
+      {
+        "sound_set": 15,
+        "group": "HQ_Unit_Attacked_All",
+        "rows": 5,
+        "ids": [
+          431,
+          432,
+          433,
+          434,
+          435
+        ]
+      },
+      {
+        "sound_set": 16,
+        "group": "HQ_Unit_OpenFire_All",
+        "rows": 5,
+        "ids": [
+          441,
+          442,
+          443,
+          444,
+          445
+        ]
+      },
+      {
+        "sound_set": 17,
+        "group": "Intel_Bluff_Discovered_CamouflageBuilding",
+        "rows": 3,
+        "ids": [
+          367,
+          368,
+          369
+        ]
+      },
+      {
+        "sound_set": 18,
+        "group": "Intel_Bluff_Discovered_RadioSilence",
+        "rows": 3,
+        "ids": [
+          370,
+          371,
+          372
+        ]
+      },
+      {
+        "sound_set": 19,
+        "group": "Intel_Bluff_Discovered_Interference",
+        "rows": 3,
+        "ids": [
+          373,
+          374,
+          375
+        ]
+      },
+      {
+        "sound_set": 20,
+        "group": "Intel_Bluff_Discovered_Blitz",
+        "rows": 2,
+        "ids": [
+          376,
+          377
+        ]
+      },
+      {
+        "sound_set": 21,
+        "group": "Intel_Bluff_Discovered_Propaganda",
+        "rows": 3,
+        "ids": [
+          379,
+          380,
+          381
+        ]
+      },
+      {
+        "sound_set": 22,
+        "group": "HQ_Unit_Ambushed_All",
+        "rows": 5,
+        "ids": [
+          436,
+          437,
+          438,
+          439,
+          440
+        ]
+      },
+      {
+        "sound_set": 23,
+        "group": "HQ_Money_Insufficent_Fund",
+        "rows": 5,
+        "ids": [
+          345,
+          346,
+          347,
+          348,
+          349
+        ]
+      },
+      {
+        "sound_set": 25,
+        "group": "Intel_EnemyBuilding_Deployed_All",
+        "rows": 5,
+        "ids": [
+          391,
+          392,
+          393,
+          394,
+          395
+        ]
+      },
+      {
+        "sound_set": 26,
+        "group": "Intel_EnemyBuilding_Deployed_SupplyDepot",
+        "rows": 5,
+        "ids": [
+          396,
+          397,
+          398,
+          399,
+          400
+        ]
+      }
+    ],
+    "anomalies": {
+      "priority_within_group": [
+        {
+          "field": "Priority",
+          "group": "HQ_Order_GoHome_All",
+          "key": {
+            "faction": 0,
+            "primary_type": 11,
+            "state": 25,
+            "type_specific": 0
+          },
+          "by_version": {
+            "1": 50,
+            "2": 20,
+            "3": 20,
+            "4": 20,
+            "5": 20
+          },
+          "by_id": {
+            "226": 50,
+            "227": 20,
+            "228": 20,
+            "229": 20,
+            "230": 20
+          }
+        },
+        {
+          "field": "Priority",
+          "group": "HQ_Score_VictoryCondition_Lose",
+          "key": {
+            "faction": 0,
+            "primary_type": 4,
+            "state": 16,
+            "type_specific": 22
+          },
+          "by_version": {
+            "1": 10,
+            "2": 10,
+            "3": 90,
+            "4": 10,
+            "5": 10
+          },
+          "by_id": {
+            "355": 10,
+            "356": 10,
+            "357": 10,
+            "358": 10,
+            "359": 90
+          }
+        }
+      ],
+      "volume_0_4": {
+        "count": 30,
+        "groups": [
+          "HQ_Building_Started_All",
+          "HQ_Order_Attack_All",
+          "HQ_Order_GoHome_All",
+          "HQ_Order_Move_All",
+          "HQ_Order_Stop_All"
+        ],
+        "ids": [
+          221,
+          222,
+          223,
+          224,
+          225,
+          226,
+          227,
+          228,
+          229,
+          230,
+          231,
+          232,
+          233,
+          234,
+          235,
+          236,
+          237,
+          238,
+          239,
+          240,
+          241,
+          242,
+          243,
+          244,
+          245,
+          273,
+          274,
+          275,
+          276,
+          277
+        ]
+      },
+      "life_duration_5_0": {
+        "count": 2,
+        "rows": [
+          {
+            "id": 363,
+            "version": 1,
+            "group": "HQ_Building_Captured_All"
+          },
+          {
+            "id": 364,
+            "version": 2,
+            "group": "HQ_Building_Captured_All"
+          }
+        ]
+      },
+      "nonzero_state_not_encountered": [
+        6,
+        10,
+        13,
+        20,
+        21
+      ],
+      "unused_primary_type": [
+        7
+      ],
+      "unused_type_specific": [
+        1,
+        2,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        15,
+        40,
+        42,
+        49,
+        52,
+        53,
+        54,
+        55,
+        56,
+        57
+      ],
+      "explicit_0_occurrences": {
+        "Faction": 0,
+        "PrimaryType": 0,
+        "State": 0,
+        "TypeSpecific": 0
+      },
+      "missing_counts": {
+        "PrimaryType": 3,
+        "State": 12,
+        "TypeSpecific": 112,
+        "SoundSet": 131,
+        "Faction": 143
+      }
+    },
+    "sharing": {
+      "sound_descriptors": 239,
+      "sound_streams": 239,
+      "file_names": 239,
+      "sd_rows_per_sd": "1:1",
+      "stream_rows_per_stream": "1:1",
+      "rows_with_shared_sd": 0,
+      "rows_with_shared_stream": 0,
+      "sd_shared": 0,
+      "stream_shared": 0,
+      "orphans": 0,
+      "note": "与 TAcknowUnitDescriptor 的 788 个共享 SD/1904 行不同；本表无共享"
+    },
+    "id_mapping_original": {
+      "content_i_id": "207+i",
+      "content_count": 239,
+      "sd_id": "hq_id+239",
+      "stream_id": "hq_id+478",
+      "sd_id_range": [
+        446,
+        684
+      ],
+      "stream_id_range": [
+        685,
+        923
+      ],
+      "all_verified": true
+    },
+    "counts_by_row_field": {
+      "Faction": {
+        "HQ(absent)": 143,
+        "Intel": 96
+      },
+      "SD_settings_identifier": {
+        "GENERATED_ACKNOW_HQ": 239
+      },
+      "extensions": {
+        ".ol": 239
+      },
+      "filename_prefix": {
+        "HQ_": 143,
+        "Intel_": 96
+      }
+    }
+  },
+  "samples": [
+    {
+      "id": 207,
+      "event_group": "HQ_Score_VictoryCondition_VictoireMineure",
+      "file": "HQ_Score_VictoryCondition_VictoireMineure_1.ol",
+      "version": 1,
+      "faction": null,
+      "faction_name": "HQ",
+      "primary_type": 4,
+      "primary_type_name": "Score",
+      "state": 16,
+      "state_name": "VictoryCondition",
+      "type_specific": 23,
+      "type_specific_name": "VictoireMineure",
+      "priority": 10,
+      "time_before_looping": 10.0,
+      "volume": 1.0,
+      "life_duration": 1.0,
+      "sound_set": null,
+      "sound_descriptor": 446,
+      "sound_stream": 685
+    },
+    {
+      "id": 221,
+      "event_group": "HQ_Order_Stop_All",
+      "file": "HQ_Order_Stop_All_1.ol",
+      "version": 1,
+      "faction": null,
+      "faction_name": "HQ",
+      "primary_type": 11,
+      "primary_type_name": "Order",
+      "state": 24,
+      "state_name": "Stop",
+      "type_specific": null,
+      "type_specific_name": "All",
+      "priority": 50,
+      "time_before_looping": 5.0,
+      "volume": 0.4,
+      "life_duration": 1.0,
+      "sound_set": 1,
+      "sound_descriptor": 460,
+      "sound_stream": 699
+    },
+    {
+      "id": 226,
+      "event_group": "HQ_Order_GoHome_All",
+      "file": "HQ_Order_GoHome_All_1.ol",
+      "version": 1,
+      "faction": null,
+      "faction_name": "HQ",
+      "primary_type": 11,
+      "primary_type_name": "Order",
+      "state": 25,
+      "state_name": "GoHome",
+      "type_specific": null,
+      "type_specific_name": "All",
+      "priority": 50,
+      "time_before_looping": 5.0,
+      "volume": 0.4,
+      "life_duration": 1.0,
+      "sound_set": null,
+      "sound_descriptor": 465,
+      "sound_stream": 704
+    },
+    {
+      "id": 231,
+      "event_group": "HQ_Order_Move_All",
+      "file": "HQ_Order_Move_All_1.ol",
+      "version": 1,
+      "faction": null,
+      "faction_name": "HQ",
+      "primary_type": 11,
+      "primary_type_name": "Order",
+      "state": 26,
+      "state_name": "Move",
+      "type_specific": null,
+      "type_specific_name": "All",
+      "priority": 40,
+      "time_before_looping": 5.0,
+      "volume": 0.4,
+      "life_duration": 1.0,
+      "sound_set": 2,
+      "sound_descriptor": 470,
+      "sound_stream": 709
+    },
+    {
+      "id": 263,
+      "event_group": "HQ_Unit_Completed_All",
+      "file": "HQ_Unit_Completed_All_1.ol",
+      "version": 1,
+      "faction": null,
+      "faction_name": "HQ",
+      "primary_type": 2,
+      "primary_type_name": "Unit",
+      "state": null,
+      "state_name": "Completed",
+      "type_specific": null,
+      "type_specific_name": "All",
+      "priority": 20,
+      "time_before_looping": 10.0,
+      "volume": 1.0,
+      "life_duration": 1.0,
+      "sound_set": 7,
+      "sound_descriptor": 502,
+      "sound_stream": 741
+    },
+    {
+      "id": 284,
+      "event_group": "HQ_Research_Cancelled_All",
+      "file": "HQ_Research_Cancelled_All_1.ol",
+      "version": 1,
+      "faction": null,
+      "faction_name": "HQ",
+      "primary_type": null,
+      "primary_type_name": "Research",
+      "state": 3,
+      "state_name": "Cancelled",
+      "type_specific": null,
+      "type_specific_name": "All",
+      "priority": 20,
+      "time_before_looping": 5.0,
+      "volume": 1.0,
+      "life_duration": 1.0,
+      "sound_set": null,
+      "sound_descriptor": 523,
+      "sound_stream": 762
+    },
+    {
+      "id": 308,
+      "event_group": "Intel_Bluff_Deployed_Blitz",
+      "file": "Intel_Bluff_Deployed_Blitz_1.ol",
+      "version": 1,
+      "faction": 1,
+      "faction_name": "Intel",
+      "primary_type": 5,
+      "primary_type_name": "Bluff",
+      "state": 2,
+      "state_name": "Deployed",
+      "type_specific": 46,
+      "type_specific_name": "Blitz",
+      "priority": 10,
+      "time_before_looping": 10.0,
+      "volume": 1.0,
+      "life_duration": 1.0,
+      "sound_set": null,
+      "sound_descriptor": 547,
+      "sound_stream": 786
+    },
+    {
+      "id": 350,
+      "event_group": "HQ_Score_VictoryCondition_Win",
+      "file": "HQ_Score_VictoryCondition_Win_1.ol",
+      "version": 1,
+      "faction": null,
+      "faction_name": "HQ",
+      "primary_type": 4,
+      "primary_type_name": "Score",
+      "state": 16,
+      "state_name": "VictoryCondition",
+      "type_specific": 21,
+      "type_specific_name": "Win",
+      "priority": 10,
+      "time_before_looping": 10.0,
+      "volume": 1.0,
+      "life_duration": 1.0,
+      "sound_set": null,
+      "sound_descriptor": 589,
+      "sound_stream": 828
+    },
+    {
+      "id": 359,
+      "event_group": "HQ_Score_VictoryCondition_Lose",
+      "file": "HQ_Score_VictoryCondition_Lose_3.ol",
+      "version": 3,
+      "faction": null,
+      "faction_name": "HQ",
+      "primary_type": 4,
+      "primary_type_name": "Score",
+      "state": 16,
+      "state_name": "VictoryCondition",
+      "type_specific": 22,
+      "type_specific_name": "Lose",
+      "priority": 90,
+      "time_before_looping": 10.0,
+      "volume": 1.0,
+      "life_duration": 1.0,
+      "sound_set": null,
+      "sound_descriptor": 598,
+      "sound_stream": 837
+    },
+    {
+      "id": 363,
+      "event_group": "HQ_Building_Captured_All",
+      "file": "HQ_Building_Captured_All_1.ol",
+      "version": 1,
+      "faction": null,
+      "faction_name": "HQ",
+      "primary_type": 1,
+      "primary_type_name": "Building",
+      "state": 5,
+      "state_name": "Captured",
+      "type_specific": null,
+      "type_specific_name": "All",
+      "priority": 60,
+      "time_before_looping": 10.0,
+      "volume": 1.0,
+      "life_duration": 5.0,
+      "sound_set": null,
+      "sound_descriptor": 602,
+      "sound_stream": 841
+    },
+    {
+      "id": 383,
+      "event_group": "Intel_Decoy_Deception_Building",
+      "file": "Intel_Decoy_Deception_Building_1.ol",
+      "version": 1,
+      "faction": 1,
+      "faction_name": "Intel",
+      "primary_type": 6,
+      "primary_type_name": "Decoy",
+      "state": 18,
+      "state_name": "Deception",
+      "type_specific": 50,
+      "type_specific_name": "Building",
+      "priority": 10,
+      "time_before_looping": 10.0,
+      "volume": 1.0,
+      "life_duration": 1.0,
+      "sound_set": 12,
+      "sound_descriptor": 622,
+      "sound_stream": 861
+    },
+    {
+      "id": 396,
+      "event_group": "Intel_EnemyBuilding_Deployed_SupplyDepot",
+      "file": "Intel_EnemyBuilding_Deployed_SupplyDepot_1.ol",
+      "version": 1,
+      "faction": 1,
+      "faction_name": "Intel",
+      "primary_type": 9,
+      "primary_type_name": "EnemyBuilding",
+      "state": 2,
+      "state_name": "Deployed",
+      "type_specific": 3,
+      "type_specific_name": "SupplyDepot",
+      "priority": 5,
+      "time_before_looping": 30.0,
+      "volume": 1.0,
+      "life_duration": 1.0,
+      "sound_set": 26,
+      "sound_descriptor": 635,
+      "sound_stream": 874
+    },
+    {
+      "id": 406,
+      "event_group": "HQ_Unit_Lost_SupplyTruck",
+      "file": "HQ_Unit_Lost_SupplyTruck_1.ol",
+      "version": 1,
+      "faction": null,
+      "faction_name": "HQ",
+      "primary_type": 2,
+      "primary_type_name": "Unit",
+      "state": 12,
+      "state_name": "Lost",
+      "type_specific": 16,
+      "type_specific_name": "SupplyTruck",
+      "priority": 10,
+      "time_before_looping": 90.0,
+      "volume": 1.0,
+      "life_duration": 1.0,
+      "sound_set": 14,
+      "sound_descriptor": 645,
+      "sound_stream": 884
+    },
+    {
+      "id": 416,
+      "event_group": "Intel_EnemyResearch_Completed_All",
+      "file": "Intel_EnemyResearch_Completed_All_1.ol",
+      "version": 1,
+      "faction": 1,
+      "faction_name": "Intel",
+      "primary_type": 10,
+      "primary_type_name": "EnemyResearch",
+      "state": null,
+      "state_name": "Completed",
+      "type_specific": null,
+      "type_specific_name": "All",
+      "priority": 10,
+      "time_before_looping": 10.0,
+      "volume": 1.0,
+      "life_duration": 1.0,
+      "sound_set": null,
+      "sound_descriptor": 655,
+      "sound_stream": 894
+    },
+    {
+      "id": 421,
+      "event_group": "HQ_Money_Resources_NearlyDepleted",
+      "file": "HQ_Money_Resources_NearlyDepleted_1.ol",
+      "version": 1,
+      "faction": null,
+      "faction_name": "HQ",
+      "primary_type": 3,
+      "primary_type_name": "Money",
+      "state": 15,
+      "state_name": "Resources",
+      "type_specific": 20,
+      "type_specific_name": "NearlyDepleted",
+      "priority": 10,
+      "time_before_looping": 10.0,
+      "volume": 1.0,
+      "life_duration": 1.0,
+      "sound_set": null,
+      "sound_descriptor": 660,
+      "sound_stream": 899
+    }
+  ]
+}

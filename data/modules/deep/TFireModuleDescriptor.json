@@ -1,0 +1,1745 @@
+{
+  "class": "TFireModuleDescriptor",
+  "title_zh": "开火模块描述符 · 火焰/燃烧区域模块（FireModule）",
+  "status": "needs_user",
+  "confidence": "推测",
+  "confidence_note": "结构/计数/引用/数值全部由 everything.ndfbin 只读重算、100% 确定（10 实例、13 属性、10 入边、21 出边、目标 id 与值）；字段的运行时语义（计时单位、扩散概率怎么掷骰、伤害是否每跳结算、烟何时生）为字段名 + 同库旁证推断，均未进游戏实测；tests 全 not_run。",
+  "summary": "TFireModuleDescriptor 是 10 个 WorldIndex=7『火焰实体』TUniteDescriptor 上 Modules['FireModule'] 直挂的 13 属性模块：它不负责『打出去』或开火动画（那是 TAmmunition.FireDescriptor / FireTriggeringProbability 与 TFiringHappening），而是定义一片火场活多久（TimeToLive）、多宽（Radius）、每隔多久用哪份弹药烧人（TimeBetweenBurns → AmmunitionForBurn）、多久后/多大概率向外蔓延（TimeBeforeSpreading / TimeBeforeSpreadAttempt / SpreadProbability / IsNewFireProbability / OverridenSpreadDescriptor），以及生成哪朵烟（SmokeDescriptor → 烟幕单位 → TSmokeModuleDescriptor）。10 个实例中 6 个被 568 发 TAmmunition.FireDescriptor 引用，另 4 个是测试火。",
+  "what_it_does": "1) 定位（确定）：TFireModuleDescriptor 是火焰/燃烧区域实体（TUniteDescriptor，WorldIndex=7，共 10 个 Fire_* 单位）的模块，直接挂在 Modules['FireModule']（Modules 是 key→ref 的 List<Map>；无 TModuleSelector）。全库 10 个实例，10 条直接入边全部来自 TUniteDescriptor.Modules['FireModule']；无其它类引用本类。名字里的 FireModule 是『火焰区域模块』，不是武器开火模块；与 TFiringHappening（161 个连发开火动作的节拍/特效 happening，挂在 tir_c 动作里）毫无关系。\n2) 它决定火场本身的运行参数（字段名 + 同库旁证；运行时语义未实测）：TimeToLive 存活时长（60/40/20/10）；Radius 半径（10/10 等于同单位 TPositionModuleDescriptor.Radius，÷74.2857 → 17.5–210 m）；每 TimeBetweenBurns（0.5–10）把 AmmunitionForBurn 指向的 TAmmunition 打一次——5 发专属燃烧弹 PhysicalDamages=0.5、SuppressDamages=50，RadiusSplashPhysicalDamages 与火 Radius 相等，RadiusSplashSuppressDamages 为 5200/10400/10400/15600/18200（是它的 1.17–4 倍）；TimeBeforeSpreading / TimeBeforeSpreadAttempt / SpreadProbability / IsNewFireProbability / OverridenSpreadDescriptor 组成延烧逻辑；SmokeDescriptor 指向烟幕单位（WorldIndex=8）→ 该单位的 TSmokeModuleDescriptor 决定烟半径/时长/地形隐蔽档。\n3) 上游在别的类（确定）：弹药命中后先由 TAmmunition.FireTriggeringProbability + FireDescriptor 掷骰生成哪只火单位（568 发弹药：0.05–1.0；有 FireDescriptor 的 568 发同时都有 FireTriggeringProbability）；能否起火还牵涉 TGameplayTerrain.InflammabilityProbability（16/31 地形，0.05–0.8）与 TAmmunition.IgnoreInflammabilityConditions（44 发 Napalm，全=1.0 概率）。T-34 的 HE #87906（FireTriggeringProbability=0.1）和 DeathExplosionAmmo #20901（0.1）都 → FireDescriptor #34434 → Modules['FireModule'] #47339。\n4) 它不做的：不是发射器、不会自己生成火（要由弹药 FireDescriptor 生成 TUniteDescriptor）；没有直接伤害字段（伤害/压制在 AmmunitionForBurn 的 TAmmunition：PhysicalDamages、SuppressDamages、RadiusSplash*）；没有颜色/粒子/音效（在火单位的 FxModule #47341 → fx_fire 两 handler 与 ApparenceModel；也不是 TSmokeModuleDescriptor 的 fx_smoke）；没有地形指针（Terrain 在烟单位 → TSmokeModuleDescriptor.Terrain）；10 个火单位都没有 Inflammable 槽；也没有天气/风/水的字段。\n5) 运行时证据：WarGame3.exe RTTI 有 .?AVTFireModuleDescriptor@IA@Eugen@@ @0x1EE7978、.?AVTFireModule@IA@Eugen@@ @0x1EE79A8，以及 TFireDatabase / TFireDatabaseImpl / TFireSparseDatabase / TFireSparseDatabaseImpl（0x1EE78E0 / 0x1EE794C / 0x1EE79CC / 0x1EE7A44）——说明有专门的火数据库/稀疏数据库与 TFireModule 运行时类；属性名块 TFireModuleDescriptor 在文件偏移 0x15C1780（含 Altitude…OverridenSpreadDescriptor；EXE ASCII 里还有 FireControllerName、FireModuleName、CanSpread、SpreadKey）。rd_mod 的 FIREFIGHTER 实测（2026-12-10）证明 World7 的火焰是基础 TUnite + TFireModule（vtable 19B3A84）、不是战斗单位、可被原生消失事件熄灭；游戏每模拟秒 5 tick（0.2 s/tick）。",
+  "how_to_use": "【先认清入口｜不要往 T-34 的模块表里塞本类】本类只在 WorldIndex=7 的『火单位』上。T-34（#19914）可达路径：Modules['WeaponManager'] 的 selector → WeaponManager #41579 → Turret #53659 → mount #70664 → Ammunition #87906（HE）→ FireDescriptor → Fire_Incendie #34434 → Modules['FireModule'] → TFireModuleDescriptor #47339 → AmmunitionForBurn #59028 / SmokeDescriptor #59029；另有 DeathExplosionAmmo #20901 → FireDescriptor #34434。要改火场参数，先在自己的弹药上找到 FireDescriptor 的目标单位，再进它的 FireModule。\n【最小克隆样本（Fire_Incendie 链，推荐起点）】① 克隆火单位 #34434（TUniteDescriptor）→ U′，Modules 6 槽里的 5 个兄弟模块也要跟着克隆：TypeUnit #47336（10 个单位各自私有）、Position #47337（3 单位共用，必须克隆并同步 Radius）、LinkTeam #47338（8 个单位共用）、ApparenceModel #47340、FxModule #47341（9 个单位共用）；② 克隆 TFireModuleDescriptor #47339 → M′，改想改的字段；③ 把 U′.Modules 的 FireModule 值换 M′、Position 换 P′，其余槽指克隆件；④ 改 U′ 的 _ShortDatabaseName / ClassNameForDebug（如 Descriptor_Fire_MyFire / Fire_MyFire），DescriptorId 必须新生成、不要照抄；⑤ 克隆 TAmmunition #87906（HE）→ a′，FireDescriptor→U′，FireTriggeringProbability 可按需要设 1.0；⑥ 把 a′ 接到某个 TMountedWeaponDescriptor（克隆 #70664）或直接用它做实验；⑦ 需要改伤害时再克隆 #59028→B′，改 M′.AmmunitionForBurn→B′。\n【改火场几何/寿命】Radius（raw；米=raw×7/520；35 m 标准火=2600）与同单位 TPositionModuleDescriptor.Radius 必须同步（10/10 相等）；TimeToLive 是寿命（秒，推断）。5 个实弹火的 AmmunitionForBurn.RadiusSplashPhysicalDamages 也等于 Radius——要扩大作用面积、且 FM-T1 证明是弹药半径说话，就还要克隆并改 B′ 的 RadiusSplashPhysicalDamages（以及可选的 RadiusSplashSuppressDamages、RayonPinned）。最稳的最小对照是只改一处，先测谁驱动伤害范围。\n【改燃烧伤害节奏】AmmunitionForBurn → B′（clone TAmmunition）：PhysicalDamages 0.5、SuppressDamages 50 是 5 发专属燃烧弹的值；RadiusSplashPhysicalDamages=火 Radius；RadiusSplashSuppressDamages 1.17–4×；TimeBetweenBurns 控制每隔多少秒结算一次；TimeToLive 控制总时长。纸面（假设每 tick 对半径内全目标全额）：Incendie 60/4=15 跳 ×0.5=7.5 物理 / 750 压制；Leger 20 跳=10/1000；Buratino 与 Napalm 30 跳=15/1500；Lourd 60 跳=30/3000。测试火用 M16 #87670（1.0/40，splash 130/520）——别把测试火的数值当平衡基线。\n【改延烧/扩散】先 clone，再动 TimeBeforeSpreading（推测首次延烧前等待）、TimeBeforeSpreadAttempt（推测两次尝试间隔）、SpreadProbability（推测每次尝试成功率）、IsNewFireProbability（推测『生成新火』概率）、OverridenSpreadDescriptor（推测延烧生成的火单位）。Napalm 4 个火都把 OverridenSpreadDescriptor 指向 Fire_Incendie，推测=延烧出去的是普通 35 m 火而不是 105–210 m 的 Napalm 大火；要让 Napalm 延烧仍保持 Napalm，可去掉该字段或指回自身（未测）；要快速验证扩散语义按 FM-T3/FM-T4。\n【改火生烟】SmokeDescriptor 必须填烟幕 TUniteDescriptor（不是 TSmokeModuleDescriptor）。5 个目标：59029 / 108760 / 108802 / 109801 / 115176（后者是带 FxModule #102854 的可见测试烟）。要改烟的范围/时长：→烟幕单位→Modules['SmokeModule']→TSmokeModuleDescriptor（clone 后改 Radius / TimeToLive / Altitude / Terrain）并把烟单位的 Position.Radius 同步；默认 4 个火烟单位无 FxModule，视觉黑烟来自火自身的 fx_fire。\n【全局调参 vs 单发】#34434 被 523 发 TAmmunition.FireDescriptor 引用、还被 4 个 OverridenSpreadDescriptor 引用；直接改 #34434 或 #47339 会同时改 500+ 弹药的燃烧。要只改一发弹的燃烧/烟：克隆整套火链 + 克隆或改那发弹的 FireDescriptor 指针，别动共享件。反过来，要让某个 Napalm 弹变弱，克隆它并改 FireDescriptor 到新的火单位。\n【快速实验/禁延烧候选】不想让它扩散：把 SpreadProbability 写 0，或把 TimeBeforeSpreading 写到 ≥ TimeToLive，或删字段（未测）——不要直接改原版验证。要确认伤害来自 AmmunitionForBurn，可把克隆的 M′.AmmunitionForBurn 暂时指向 #87670（M16）对照。\n【写对象时的检查单】① U′ 的 6 槽（或 5/3 槽）有没有漏 clone 共享件（Position #47337 / LinkTeam #47338 / FxModule #47341）；② M′.Radius == P′.Radius；③ 是否也要改 B′.RadiusSplashPhysicalDamages / RadiusSplashSuppressDamages；④ SmokeDescriptor 的烟单位是否也克隆了其 SmokeModule；⑤ FireDescriptor 指向的是 TUniteDescriptor（火单位）而不是 TFireModuleDescriptor；⑥ OverridenSpreadDescriptor 也是 TUniteDescriptor；⑦ SpreadProbability / IsNewFireProbability 缺失（#103291）不要当 0；⑧ 别用 FireTest1–3 或 WargameFireForTestIA 当模板（无入边/缺槽/用 M16 弹），也别用 FireWithHighSpreadProba（仅 3 槽，无 ApparenceModel/FxModule/LinkTeam）。\n【验证】用只读 Python 脚本重算（见 MD §12）：10 实例、每字段分布、入边/出边、每个火单位的引用计数、AmmunitionForBurn / SmokeDescriptor / OverridenSpreadDescriptor 三组目标。实验规格见 JSON tests 的 FM-T1…FM-T6（全部 not_run）。",
+  "key_fields": [
+    {
+      "name": "ControllerName",
+      "prop_id": 800,
+      "type": "TableString",
+      "fill": "10/10",
+      "meaning": "模块分派键/控制器名。10/10 = 'FireController'（唯一值）；EXE 有 FireControllerName / FireModuleName 字符串、RTTI TFireModuleDescriptor@0x1EE7978 与 TFireModule@0x1EE79A8。同族火单位模块各自用 FireTypeUnitController（TypeUnit）、FirePositionController（Position）、FireLinkTeamController（LinkTeam）、FireApparenceController（ApparenceModel）、FireFxController（FxModule）。全库没有 ControllerName='FireController' 的 TModuleSelector——本类从不经 selector。",
+      "typical": "'FireController' ×10",
+      "edit_tip": "不要改；克隆时保持。是否被硬校验未测（FM-T8，低优先级）。不要写成槽名 'FireModule'。"
+    },
+    {
+      "name": "InitStage",
+      "prop_id": 801,
+      "type": "UInt16",
+      "fill": "10/10",
+      "meaning": "初始化阶段号，10/10=1。全库只有 3 个描述符类声明 InitStage：TFireModuleDescriptor 10/10=1、TSmokeModuleDescriptor 12/12=1、TIAStratModuleDescriptor 78/78=2；selector 侧只有 78 个 IAStrat selector=2。推测是世界效果实体（火/烟）的初始化阶段；语义未证。",
+      "typical": "1（10/10）",
+      "edit_tip": "保持 1。别照 TIAStrat 写 2。改后的影响未测（FM-T8）。"
+    },
+    {
+      "name": "Altitude",
+      "prop_id": 802,
+      "type": "Float32",
+      "fill": "10/10",
+      "meaning": "高度。10/10：5200×7、13312×1（Fire_FireTest1 #113263）、26000×1（Fire_FireTest2 #113272）、5000×1（WargameFireForTestIA #115174）。同名同型只在 TSmokeModuleDescriptor 有（12/12：常规 13312、测试 5000）。按 raw×7/520（÷74.2857）→ 70 / 179.2 / 350 / 67.3 m。疑似火/烟柱高度或粒子发射/遮蔽高度；不控制 Radius/TimeToLive。",
+      "typical": "5200（7/10，70 m）；13312（179.2 m）、26000（350 m）、5000（67.3 m）各 1（均为测试/特殊火）",
+      "edit_tip": "普通火保持 5200；要试高度先克隆。按 raw 写、别按米写；别与 TPosition 的高度或飞机 FlyingAltitude 混。改火模块 Altitude 不会同步改 SmokeDescriptor 目标的 TSmokeModuleDescriptor.Altitude。"
+    },
+    {
+      "name": "TimeToLive",
+      "prop_id": 803,
+      "type": "Float32",
+      "fill": "10/10",
+      "meaning": "火场存活时长。60×6（5 个实弹火 + HighSpread）、40×2（FireTest1、TestIA）、20×1（FireTest3）、10×1（FireTest2）。按秒理解（FIREFIGHTER 日志：5 tick/模拟秒 → 0.2 s/tick）；起算点与是否被扩散火重置未测。",
+      "typical": "60（6/10，实弹火全 60）；10–40 只出现在测试/特殊火",
+      "edit_tip": "克隆后改。改小→更早熄灭；改大→更久。若实际存活不等于 TTL，检查是否由消失事件/Fx 另定（FM-T2）。"
+    },
+    {
+      "name": "TimeBeforeSpreading",
+      "prop_id": 804,
+      "type": "Float32",
+      "fill": "10/10",
+      "meaning": "10/10：1×5（4 个 Napalm + HighSpread）、10×4（Incendie、FireTest1、FireTest3、TestIA）、2×1（FireTest2）。字面『开始蔓延前的时间』：推测是火出生后到第一次延烧判定的延迟（秒），与 TimeBeforeSpreadAttempt 组成『先等 TBS、此后每 TBSP 试一次』。未证实。",
+      "typical": "10（标准火/测试）；1（Napalm 系 + HighSpread）；2（FireTest2）",
+      "edit_tip": "别和 TimeBeforeSpreadAttempt 搞混；两者都 10/10。想降低延烧可先试 TBS ≥ TTL 或 SpreadProbability=0（未测）。"
+    },
+    {
+      "name": "TimeBeforeSpreadAttempt",
+      "prop_id": 805,
+      "type": "Float32",
+      "fill": "10/10",
+      "meaning": "10/10：1×5（Napalm 系 + FireTest2）、2×4（Incendie、FireTest1、FireTest3、TestIA）、0.5×1（HighSpread）。字面『两次蔓延尝试之间』：推测是每次延烧尝试的间隔（秒）。HighSpread 的 0.5 与 SpP=1.0、INFP=1.0 成对。未证实。",
+      "typical": "2（Incendie、FireTest1、FireTest3、TestIA）；1（Napalm 系、FireTest2）；0.5（HighSpread）",
+      "edit_tip": "改小→更频繁尝试（若每次独立掷骰则延烧更快）；别当成唯一等待时间（可能还受 TimeBeforeSpreading 约束）。先克隆。"
+    },
+    {
+      "name": "SpreadProbability",
+      "prop_id": 806,
+      "type": "Float32",
+      "fill": "9/10（缺 #103291）",
+      "meaning": "9/10 填，唯一缺失=#103291 Fire_NapalmLeger。0.25×4（Incendie、FireTest1、FireTest3、TestIA）、1.0×4（NapalmBuratino、Napalm、NapalmLourd、HighSpread）、0.75×1（FireTest2）。字面『扩散概率』：推测是每次延烧尝试的掷骰概率（0..1）。",
+      "typical": "0.25（标准火）；1.0（Napalm 系/HighSpread）；0.75（FireTest2）；缺 1 个（#103291）",
+      "edit_tip": "按 0..1 写。0 是否=永不扩散未测；缺字段（不是 0；Toolkit：Unset≠0）如何取默认未测（FM-T7）。若克隆 #103291，先原样保留缺省再决定。"
+    },
+    {
+      "name": "IsNewFireProbability",
+      "prop_id": 807,
+      "type": "Float32",
+      "fill": "9/10（缺 #103291）",
+      "meaning": "9/10 填，缺失同 #103291。0.65×1（Incendie）、0.5×3（Napalm 系）、0.1×3（FireTest1、FireTest3、TestIA）、0.75×1（FireTest2）、1.0×1（HighSpread）。字面『是否新火概率』：推测是延烧成功时『真的生成一个新火实体』的概率（相对旧火复燃/增强等）；精确语义未证。",
+      "typical": "0.65 标准火；0.5 Napalm 系；0.1 测试火；0.75 FireTest2；1.0 HighSpread",
+      "edit_tip": "按 0..1 写。1.0 与 SpP=1.0、TBSP=0.5 配对成 HighSpread。要验证先做 FM-T3 的 0↔1 两臂。"
+    },
+    {
+      "name": "Radius",
+      "prop_id": 808,
+      "type": "Float32",
+      "fill": "10/10",
+      "meaning": "火场半径。2600×4（Incendie、NapalmLeger、FireTest1、TestIA）、1300×2（FireTest2、HighSpread）、7800×1（Buratino）、13000×1（Napalm）、15600×1（NapalmLourd）、5200×1（FireTest3）。÷74.2857→35 / 17.5 / 105 / 175 / 210 / 70 m。10/10 等于同火单位 TPositionModuleDescriptor.Radius；5 个实弹火的 AmmunitionForBurn.RadiusSplashPhysicalDamages 也恰好等于它（测试 87670 不是：130/520）。语义疑为火场作用/蔓延/视觉半径。",
+      "typical": "2600=35 m（4/10）；1300=17.5 m；5200=70 m；7800=105 m；13000=175 m；15600=210 m",
+      "edit_tip": "改必须同时改 Position.Radius（10/10 相等，直接证据）；是否要改 AmmunitionForBurn 的半径、以及谁决定真伤害范围/视觉，FM-T1 未测。别用米直接写。"
+    },
+    {
+      "name": "TimeBetweenBurns",
+      "prop_id": 809,
+      "type": "Float32",
+      "fill": "10/10",
+      "meaning": "10/10：4×1（Incendie）、3×1（NapalmLeger）、2×3（Buratino、Napalm、FireTest2）、1×2（NapalmLourd、TestIA）、5×1（FireTest1）、10×1（FireTest3）、0.5×1（HighSpread）。字面『两次燃烧之间』：推测每隔多少秒用 AmmunitionForBurn 结算一次燃烧。全部是 0.2 s tick 的整数倍。",
+      "typical": "4 s（标准火）；3、2、1、5、10、0.5",
+      "edit_tip": "值小=单位时间伤害高。按秒写（推断）；若每 tick 对范围内每个目标结算一次，纸面 DPS 见 static_formula / instances[].derived。改后测 HP/压制掉血节奏（FM-T2）。"
+    },
+    {
+      "name": "AmmunitionForBurn",
+      "prop_id": 810,
+      "type": "ObjectReference → TAmmunition",
+      "fill": "10/10 → 6 目标",
+      "meaning": "燃烧结算用的弹药。59028（Incendie）、108759（Leger）、108801（Buratino）、108919（Napalm）、109800（Lourd）各专属 1 条；87670 ×5（FireTest1/2/3、TestIA、HighSpread）。5 个专属弹的 Name/TypeName/TypeArme 都是 localisation hash 3733148＝167 发 DEPRECATED 同组，但仍在被火引用；每个只有这 1 条入边。共同：PhysicalDamages 0.5、SuppressDamages 50、RadiusSplashPhysicalDamages=本火 Radius、HitRollRule #34433、RayonPinned 7800、PorteeMaximale 208000、TirIndirect/TirReflexe True、FX_tir_sans_physic True、Puissance 260、Level 3、TempsEntreDeuxTirs 0.5。87670：美军 M16 步枪弹（3 个 TMountedWeaponDescriptor 也引用），PD 1.0、SD 40、splash 130/520。",
+      "typical": "专属燃烧弹 1:1（0.5/50）；测试共用 #87670 M16（1.0/40）",
+      "edit_tip": "想改火焰 DPS/压制：clone 这发弹，再改 PhysicalDamages / SuppressDamages / RadiusSplash* / HitRollRule；AmmunitionForBurn 只需改指针。别原地改 #34433（266 发弹药共用）。换用普通弹药可能缺焚烧专用参数/行为，未测。"
+    },
+    {
+      "name": "SmokeDescriptor",
+      "prop_id": 811,
+      "type": "ObjectReference → TUniteDescriptor（烟幕单位）",
+      "fill": "7/10 → 5 目标",
+      "meaning": "火生烟的入口。59029（×1；→ SmokeModule 81207 LightSmoke，R2600=35 m，TTL 70）、108760（×1；→111291 MediumSmoke，R2600）、108802（×3；→111326 HeavySmoke，R5200=70 m）、109801（×1；→111783 HeavySmoke，R10400=140 m）、115176 WargameSmokeForTestIA（×1；→115180 HeavySmoke，R2600，TTL40，Alt5000）。缺：113263/113272/113286（FireTest1–3）。5 个目标都是 WorldIndex=8 烟幕单位，入边只有本字段；4 个火烟单位没有 FxModule。",
+      "typical": "→烟幕单位（不是 TSmokeModuleDescriptor）：5 个目标",
+      "edit_tip": "要改这朵烟的半径/时长/隐蔽档：改烟幕单位的 SmokeModule（clone TSmokeModuleDescriptor）并同步其 Position.Radius。别把 TSmokeModuleDescriptor 填进这个字段（类型是 TUniteDescriptor）。115176 带 FxModule #102854 是可见烟；4 个默认火烟无 FxModule（更像不可见隐蔽区，黑烟来自火自身的 fx_fire）。"
+    },
+    {
+      "name": "OverridenSpreadDescriptor",
+      "prop_id": 1406,
+      "type": "ObjectReference → TUniteDescriptor（火单位）",
+      "fill": "4/10 → 1 目标",
+      "meaning": "4/10 填，全部指向 Fire_Incendie #34434：4 个 Napalm 火模块（103291 Leger、103452 Buratino、103997 Napalm、106742 Lourd）。不在 Incendie / 3 个 FireTest / TestIA / HighSpread。字段名有拼写错 Overriden（不是 Overridden）；prop id 1406 明显晚于 800–811（后加的字段）。",
+      "typical": "→ Fire_Incendie #34434 ×4（全是 Napalm 火）",
+      "edit_tip": "推测=延烧时新生成的火用这个 TUniteDescriptor 的 FireModule，而不是本火自己；Napalm 大火延烧→普通 Fire_Incendie 小火（35 m）。要换/去掉先 clone；改成哪些单位是 FM-T4 待测。值必须是 TUniteDescriptor（火单位），不是 TFireModuleDescriptor。"
+    }
+  ],
+  "relations": {
+    "references": [
+      "AmmunitionForBurn → TAmmunition：10/10 填，10 条边 → 6 个目标（59028、108759、108801、108919、109800 各 1，归属 5 只实弹火；87670 ×5，测试向火共用）。59028/108759/108801/108919/109800 的 Name=3733148（与 167 发 DEPRECATED 同组）、入边只有对应火模块的 1 条；87670 是美军 M16 步枪弹（3 个 TMountedWeaponDescriptor 也在用：#70239/#70246/#70250）。",
+      "SmokeDescriptor → TUniteDescriptor：7/10 填，7 条边 → 5 个烟幕单位（59029 ←47339；108760 ←103291；108802 ←103452/103997/115191；109801 ←106742；115176 ←115174）。这些单位再 → Modules['SmokeModule'] → TSmokeModuleDescriptor 81207 / 111291 / 111326 / 111783 / 115180 → TGameplayTerrain（LightSmoke #94138 / MediumSmoke #108514 / HeavySmoke #108467）。",
+      "OverridenSpreadDescriptor → TUniteDescriptor：4/10 填，4 条边 → 唯一 Fire_Incendie #34434（来自 103291、103452、103997、106742 四个 Napalm 火模块）。",
+      "没有任何其它出边：不直接指 TGameplayTerrain、TAmmunition.FireDescriptor、TModuleSelector、FX、音效或 UI。直接出边合计 10+7+4=21 条 → 12 个不同目标（6 弹药 + 5 烟单位 + 1 火单位）。",
+      "二跳：SmokeDescriptor 的烟幕单位 → TSmokeModuleDescriptor → TGameplayTerrain（仅 3 个烟幕地形）；SmokeDescriptor 不直接引用地形。"
+    ],
+    "referenced_by": [
+      "直接入边：只有 TUniteDescriptor.Modules['FireModule']，10 条 → 10 个火单位（见 instances；全部直挂、无 TModuleSelector；全库 TModuleSelector.ControllerName='FireController' 0 个）。没有其它类直接引用本类。",
+      "火单位的间接入边：TAmmunition.FireDescriptor 568 条 → 6 个火单位（Fire_Incendie 523、Fire_NapalmLourd 18、Fire_NapalmBuratino 13、Fire_NapalmLeger 11、Fire_Napalm 2、FireWithHighSpreadProba 1）；TFireModuleDescriptor.OverridenSpreadDescriptor 4 条 → Fire_Incendie。568 发里有 FireDescriptor 的同时都有 FireTriggeringProbability（0.05:128 / 0.1:280 / 0.15:2 / 0.2:21 / 0.25:24 / 0.3:68 / 1.0:45）。",
+      "火单位的外部入边总计 572 条（568 + 4）；4 个火单位无任何外部入边：Fire_FireTest1 #113261、Fire_FireTest2 #113269、Fire_FireTest3 #113283、WargameFireForTestIA #115171（与 TUniteDescriptor 深档『6 个无入边对象』对账）。FireWithHighSpreadProba #115188 只有 1 条 TAmmunition #115186 入边（该弹 0 挂载）。",
+      "火烟烟幕单位的入边：5 个烟幕单位只有 TFireModuleDescriptor.SmokeDescriptor 的入边（1/1/3/1/1），没有 TAmmunition.SmokeDescriptor 入边——火烟与弹药烟两批烟幕单位互不相交（TSmoke 深档 §4.3）。",
+      "T-34 #19914 可达：Modules→28612 TModuleSelector→41579 WeaponManager→53659→70664→Ammunition #87906（HE）→FireDescriptor #34434→Modules['FireModule'] #47339→{AmmunitionForBurn 59028, SmokeDescriptor 59029}；另有 DeathExplosionAmmo #20901→FireDescriptor #34434。"
+    ],
+    "in_t34": "可达（但本类不是 T-34 自己的模块）。Unit_T34_85M #19914 的 25 个模块键里没有 FireModule；路径是 HE 弹 #87906（FireTriggeringProbability 0.1）→ FireDescriptor #34434 Fire_Incendie → Modules['FireModule'] #47339；#19914.DeathExplosionAmmo #20901 也 → #34434。T-34 的 AP #87905 与 MG #81197 无 FireDescriptor。T-34 无 SmokeModule / 无 SmokeDescriptor；火生烟 #59029 由 #47339.SmokeDescriptor 指到，不经过 T-34 的模块。",
+    "outgoing_edges": {
+      "AmmunitionForBurn": {
+        "edges": 10,
+        "targets": {
+          "59028": 1,
+          "108759": 1,
+          "108801": 1,
+          "108919": 1,
+          "109800": 1,
+          "87670": 5
+        }
+      },
+      "SmokeDescriptor": {
+        "edges": 7,
+        "targets": {
+          "59029": 1,
+          "108760": 1,
+          "108802": 3,
+          "109801": 1,
+          "115176": 1
+        }
+      },
+      "OverridenSpreadDescriptor": {
+        "edges": 4,
+        "targets": {
+          "34434": 4
+        }
+      },
+      "total_edges": 21,
+      "distinct_targets": 12
+    },
+    "incoming_edges": {
+      "TUniteDescriptor.Modules['FireModule']": {
+        "edges": 10,
+        "target_modules": [
+          47339,
+          103291,
+          103452,
+          103997,
+          106742,
+          113263,
+          113272,
+          113286,
+          115174,
+          115191
+        ]
+      }
+    },
+    "fire_unit_inbound": {
+      "TAmmunition.FireDescriptor": {
+        "edges": 568,
+        "distinct_target_units": 6,
+        "targets": {
+          "34434": 523,
+          "100861": 18,
+          "94874": 13,
+          "94570": 11,
+          "95915": 2,
+          "115188": 1
+        }
+      },
+      "TFireModuleDescriptor.OverridenSpreadDescriptor": {
+        "edges": 4,
+        "distinct_target_units": 1,
+        "targets": {
+          "34434": 4
+        }
+      },
+      "units_with_no_external_inbound": [
+        113261,
+        113269,
+        113283,
+        115171
+      ]
+    },
+    "smoke_chain": "TFireModuleDescriptor.SmokeDescriptor → TUniteDescriptor(WorldIndex=8) → Modules['SmokeModule'] → TSmokeModuleDescriptor → Terrain → TGameplayTerrain。5 个烟幕目标 5 个 TSmoke 模块：81207/111291/111326/111783/115180；地形 3 个：LightSmoke #94138（StealthBonus 3.75，Dissimulation 20）、MediumSmoke #108514（4.0，25）、HeavySmoke #108467（4.25，30）。",
+    "siblings": "同一火单位的兄弟模块：TypeUnit（FireTypeUnitController；TypeUnitValue=37；Hint token 139894487969258）10 个各私有；Position（FirePositionController；ClampInWorld=True、GfxDescriptorPorteur=#18536、PorteurMustBeVisible=True、Radius=火模块 Radius）8 个对象供 10 单位用（#47337 被 3 单位共用）；LinkTeam（FireLinkTeamController）只有 #47338、被 8 单位共用；ApparenceModel（FireApparenceController，DefaultVisibility=True，Depiction→TTimelyReceiverFactoryCarrier）9 个各私有；FxModule #47341 FireModuleFxLauncherDescriptor（FireFxController；2 handler：59031 OnAddToWorld→fx_fire Action 1、59032 OnRemoveFromWorld→fx_fire Action 4）被 9 单位共用。WargameFireForTestIA 无 LinkTeam；FireWithHighSpreadProba 无 LinkTeam/ApparenceModel/FxModule。"
+  },
+  "static_formula": {
+    "distance": "米 = raw × 7 / 520 = raw ÷ 74.2857142857（TPosition 深档与 Toolkit values-and-ownership.md；本档案用此换算）",
+    "radius_m": {
+      "47339": 35.0,
+      "103291": 35.0,
+      "103452": 105.0,
+      "103997": 175.0,
+      "106742": 210.0,
+      "113263": 35.0,
+      "113272": 17.5,
+      "113286": 70.0,
+      "115174": 35.0,
+      "115191": 17.5
+    },
+    "altitude_m_at_same_scale": {
+      "47339": 70.0,
+      "103291": 70.0,
+      "103452": 70.0,
+      "103997": 70.0,
+      "106742": 70.0,
+      "113263": 179.2,
+      "113272": 350.0,
+      "113286": 70.0,
+      "115174": 67.3,
+      "115191": 70.0
+    },
+    "nominal": "假设：从生成起每 TimeBetweenBurns 秒对半径内每个目标结算一次 AmmunitionForBurn、全额、不落空、不提前熄灭；则 nominal_burn_ticks ≈ TimeToLive / TimeBetweenBurns，nominal_physical ≈ ticks × PhysicalDamages，nominal_suppress ≈ ticks × SuppressDamages。未实测！第一跳时刻、溅射衰减、掩体/装甲/HitRoll、TTL 被扩散重置等都没有证据。",
+    "nominal_table": [
+      {
+        "fire": "Fire_Incendie",
+        "module": 47339,
+        "TTL": 60.0,
+        "TTB": 4.0,
+        "ticks": 15.0,
+        "physical_total": 7.5,
+        "suppress_total": 750.0
+      },
+      {
+        "fire": "Fire_NapalmLeger",
+        "module": 103291,
+        "TTL": 60.0,
+        "TTB": 3.0,
+        "ticks": 20.0,
+        "physical_total": 10.0,
+        "suppress_total": 1000.0
+      },
+      {
+        "fire": "Fire_NapalmBuratino",
+        "module": 103452,
+        "TTL": 60.0,
+        "TTB": 2.0,
+        "ticks": 30.0,
+        "physical_total": 15.0,
+        "suppress_total": 1500.0
+      },
+      {
+        "fire": "Fire_Napalm",
+        "module": 103997,
+        "TTL": 60.0,
+        "TTB": 2.0,
+        "ticks": 30.0,
+        "physical_total": 15.0,
+        "suppress_total": 1500.0
+      },
+      {
+        "fire": "Fire_NapalmLourd",
+        "module": 106742,
+        "TTL": 60.0,
+        "TTB": 1.0,
+        "ticks": 60.0,
+        "physical_total": 30.0,
+        "suppress_total": 3000.0
+      },
+      {
+        "fire": "Fire_FireTest1",
+        "module": 113263,
+        "TTL": 40.0,
+        "TTB": 5.0,
+        "ticks": 8.0,
+        "physical_total": 8.0,
+        "suppress_total": 320.0
+      },
+      {
+        "fire": "Fire_FireTest2",
+        "module": 113272,
+        "TTL": 10.0,
+        "TTB": 2.0,
+        "ticks": 5.0,
+        "physical_total": 5.0,
+        "suppress_total": 200.0
+      },
+      {
+        "fire": "Fire_FireTest3",
+        "module": 113286,
+        "TTL": 20.0,
+        "TTB": 10.0,
+        "ticks": 2.0,
+        "physical_total": 2.0,
+        "suppress_total": 80.0
+      },
+      {
+        "fire": "WargameFireForTestIA",
+        "module": 115174,
+        "TTL": 40.0,
+        "TTB": 1.0,
+        "ticks": 40.0,
+        "physical_total": 40.0,
+        "suppress_total": 1600.0
+      },
+      {
+        "fire": "FireWithHighSpreadProba",
+        "module": 115191,
+        "TTL": 60.0,
+        "TTB": 0.5,
+        "ticks": 120.0,
+        "physical_total": 120.0,
+        "suppress_total": 4800.0
+      }
+    ],
+    "observed_equalities": [
+      "FireModule.Radius == TPositionModuleDescriptor.Radius：10/10（同单位 Position，非所有共用对象）。",
+      "FireModule.Radius == AmmunitionForBurn.RadiusSplashPhysicalDamages：5/5 专属燃烧弹；87670 不成立（130 vs 1300/2600/5200）。",
+      "AmmunitionForBurn.RadiusSplashSuppressDamages > RadiusSplashPhysicalDamages：5200/2600、10400/2600、10400/7800、15600/13000、18200/15600。",
+      "TimeToLive 60 = 5 个实弹火 + HighSpread；60/TimeBetweenBurns = 15/20/30/30/60/120（Leger 20）。"
+    ]
+  },
+  "distribution": {
+    "objects": 10,
+    "owner_units": 10,
+    "declared_properties": 13,
+    "prop_ids": {
+      "ControllerName": 800,
+      "InitStage": 801,
+      "Altitude": 802,
+      "TimeToLive": 803,
+      "TimeBeforeSpreading": 804,
+      "TimeBeforeSpreadAttempt": 805,
+      "SpreadProbability": 806,
+      "IsNewFireProbability": 807,
+      "Radius": 808,
+      "TimeBetweenBurns": 809,
+      "AmmunitionForBurn": 810,
+      "SmokeDescriptor": 811,
+      "OverridenSpreadDescriptor": 1406
+    },
+    "fill": {
+      "ControllerName": 10,
+      "InitStage": 10,
+      "Altitude": 10,
+      "TimeToLive": 10,
+      "TimeBeforeSpreading": 10,
+      "TimeBeforeSpreadAttempt": 10,
+      "SpreadProbability": 9,
+      "IsNewFireProbability": 9,
+      "Radius": 10,
+      "TimeBetweenBurns": 10,
+      "AmmunitionForBurn": 10,
+      "SmokeDescriptor": 7,
+      "OverridenSpreadDescriptor": 4
+    },
+    "values": {
+      "ControllerName": {
+        "FireController": 10
+      },
+      "InitStage": {
+        "1": 10
+      },
+      "Altitude": {
+        "5200.0": 7,
+        "13312.0": 1,
+        "26000.0": 1,
+        "5000.0": 1
+      },
+      "TimeToLive": {
+        "60.0": 6,
+        "40.0": 2,
+        "10.0": 1,
+        "20.0": 1
+      },
+      "TimeBeforeSpreading": {
+        "10.0": 4,
+        "1.0": 5,
+        "2.0": 1
+      },
+      "TimeBeforeSpreadAttempt": {
+        "2.0": 4,
+        "1.0": 5,
+        "0.5": 1
+      },
+      "SpreadProbability": {
+        "0.25": 4,
+        "<missing>": 1,
+        "1.0": 4,
+        "0.75": 1
+      },
+      "IsNewFireProbability": {
+        "0.65": 1,
+        "<missing>": 1,
+        "0.5": 3,
+        "0.1": 3,
+        "0.75": 1,
+        "1.0": 1
+      },
+      "Radius": {
+        "2600.0": 4,
+        "7800.0": 1,
+        "13000.0": 1,
+        "15600.0": 1,
+        "1300.0": 2,
+        "5200.0": 1
+      },
+      "TimeBetweenBurns": {
+        "4.0": 1,
+        "3.0": 1,
+        "2.0": 3,
+        "1.0": 2,
+        "5.0": 1,
+        "10.0": 1,
+        "0.5": 1
+      },
+      "AmmunitionForBurn": {
+        "->59028": 1,
+        "->108759": 1,
+        "->108801": 1,
+        "->108919": 1,
+        "->109800": 1,
+        "->87670": 5
+      },
+      "SmokeDescriptor": {
+        "->59029": 1,
+        "->108760": 1,
+        "->108802": 3,
+        "->109801": 1,
+        "<missing>": 3,
+        "->115176": 1
+      },
+      "OverridenSpreadDescriptor": {
+        "<missing>": 6,
+        "->34434": 4
+      }
+    },
+    "incoming_edges": 10,
+    "outgoing_edges": 21,
+    "distinct_out_targets": 12,
+    "owner_world_index": {
+      "7": 10
+    },
+    "owner_module_slot_count": {
+      "6": 8,
+      "5": 1,
+      "3": 1
+    },
+    "module_sharing": {
+      "所有 10 个模块各被唯一火单位引用": 10
+    }
+  },
+  "data_profile": {
+    "source": "data/ndf/everything.ndfbin (全量只读 ndf.load，375 类)",
+    "class_id": 142,
+    "objects": 10,
+    "declared_props": 13,
+    "prop_ids": {
+      "ControllerName": 800,
+      "InitStage": 801,
+      "Altitude": 802,
+      "TimeToLive": 803,
+      "TimeBeforeSpreading": 804,
+      "TimeBeforeSpreadAttempt": 805,
+      "SpreadProbability": 806,
+      "IsNewFireProbability": 807,
+      "Radius": 808,
+      "TimeBetweenBurns": 809,
+      "AmmunitionForBurn": 810,
+      "SmokeDescriptor": 811,
+      "OverridenSpreadDescriptor": 1406
+    },
+    "fill": {
+      "ControllerName": 10,
+      "InitStage": 10,
+      "Altitude": 10,
+      "TimeToLive": 10,
+      "TimeBeforeSpreading": 10,
+      "TimeBeforeSpreadAttempt": 10,
+      "SpreadProbability": 9,
+      "IsNewFireProbability": 9,
+      "Radius": 10,
+      "TimeBetweenBurns": 10,
+      "AmmunitionForBurn": 10,
+      "SmokeDescriptor": 7,
+      "OverridenSpreadDescriptor": 4
+    },
+    "values": {
+      "ControllerName": {
+        "FireController": 10
+      },
+      "InitStage": {
+        "1": 10
+      },
+      "Altitude": {
+        "5200.0": 7,
+        "13312.0": 1,
+        "26000.0": 1,
+        "5000.0": 1
+      },
+      "TimeToLive": {
+        "60.0": 6,
+        "40.0": 2,
+        "10.0": 1,
+        "20.0": 1
+      },
+      "TimeBeforeSpreading": {
+        "10.0": 4,
+        "1.0": 5,
+        "2.0": 1
+      },
+      "TimeBeforeSpreadAttempt": {
+        "2.0": 4,
+        "1.0": 5,
+        "0.5": 1
+      },
+      "SpreadProbability": {
+        "0.25": 4,
+        "<missing>": 1,
+        "1.0": 4,
+        "0.75": 1
+      },
+      "IsNewFireProbability": {
+        "0.65": 1,
+        "<missing>": 1,
+        "0.5": 3,
+        "0.1": 3,
+        "0.75": 1,
+        "1.0": 1
+      },
+      "Radius": {
+        "2600.0": 4,
+        "7800.0": 1,
+        "13000.0": 1,
+        "15600.0": 1,
+        "1300.0": 2,
+        "5200.0": 1
+      },
+      "TimeBetweenBurns": {
+        "4.0": 1,
+        "3.0": 1,
+        "2.0": 3,
+        "1.0": 2,
+        "5.0": 1,
+        "10.0": 1,
+        "0.5": 1
+      },
+      "AmmunitionForBurn": {
+        "->59028": 1,
+        "->108759": 1,
+        "->108801": 1,
+        "->108919": 1,
+        "->109800": 1,
+        "->87670": 5
+      },
+      "SmokeDescriptor": {
+        "->59029": 1,
+        "->108760": 1,
+        "->108802": 3,
+        "->109801": 1,
+        "<missing>": 3,
+        "->115176": 1
+      },
+      "OverridenSpreadDescriptor": {
+        "<missing>": 6,
+        "->34434": 4
+      }
+    },
+    "owner_fire_units": [
+      {
+        "id": 34434,
+        "name": "Fire_Incendie",
+        "world_index": 7,
+        "slots": 6
+      },
+      {
+        "id": 94570,
+        "name": "Fire_NapalmLeger",
+        "world_index": 7,
+        "slots": 6
+      },
+      {
+        "id": 94874,
+        "name": "Fire_NapalmBuratino",
+        "world_index": 7,
+        "slots": 6
+      },
+      {
+        "id": 95915,
+        "name": "Fire_Napalm",
+        "world_index": 7,
+        "slots": 6
+      },
+      {
+        "id": 100861,
+        "name": "Fire_NapalmLourd",
+        "world_index": 7,
+        "slots": 6
+      },
+      {
+        "id": 113261,
+        "name": "Fire_FireTest1",
+        "world_index": 7,
+        "slots": 6
+      },
+      {
+        "id": 113269,
+        "name": "Fire_FireTest2",
+        "world_index": 7,
+        "slots": 6
+      },
+      {
+        "id": 113283,
+        "name": "Fire_FireTest3",
+        "world_index": 7,
+        "slots": 6
+      },
+      {
+        "id": 115171,
+        "name": "WargameFireForTestIA",
+        "world_index": 7,
+        "slots": 5
+      },
+      {
+        "id": 115188,
+        "name": "FireWithHighSpreadProba",
+        "world_index": 7,
+        "slots": 3
+      }
+    ],
+    "fact_checks": {
+      "incoming_edges_total": 10,
+      "incoming_from_TUniteDescriptor_Modules_FireModule": 10,
+      "TModuleSelector_with_FireController": 0,
+      "outgoing_edges_total": 21,
+      "outgoing_targets_distinct": 12,
+      "fire_units_with_TAmmunition_FireDescriptor": 6,
+      "fire_units_with_no_external_inbound": [
+        113261,
+        113269,
+        113283,
+        115171
+      ],
+      "radius_equals_position_radius": "10/10",
+      "radius_equals_burn_ammo_physical_splash": "5/5 专属弹（87670 否）"
+    }
+  },
+  "instances": [
+    {
+      "module": 47339,
+      "fire_unit": 34434,
+      "fire_name": "Fire_Incendie",
+      "fire_short_name": "Descriptor_Fire_Incendie",
+      "world_index": 7,
+      "module_slot_keys": [
+        "TypeUnit",
+        "Position",
+        "LinkTeam",
+        "FireModule",
+        "ApparenceModel",
+        "FxModule"
+      ],
+      "sibling_module_ids": {
+        "TypeUnit": 47336,
+        "Position": 47337,
+        "LinkTeam": 47338,
+        "FireModule": 47339,
+        "ApparenceModel": 47340,
+        "FxModule": 47341
+      },
+      "values": {
+        "ControllerName": "FireController",
+        "InitStage": 1,
+        "Altitude": 5200.0,
+        "TimeToLive": 60.0,
+        "TimeBeforeSpreading": 10.0,
+        "TimeBeforeSpreadAttempt": 2.0,
+        "SpreadProbability": 0.25,
+        "IsNewFireProbability": 0.65,
+        "Radius": 2600.0,
+        "TimeBetweenBurns": 4.0,
+        "AmmunitionForBurn": "->59028",
+        "SmokeDescriptor": "->59029",
+        "OverridenSpreadDescriptor": null
+      },
+      "position_radius": 2600.0,
+      "inbound": {
+        "from_TAmmunition_FireDescriptor": 523,
+        "from_TFireModuleDescriptor_OverridenSpreadDescriptor": 4,
+        "referring_ammo_examples": [
+          20883,
+          20901,
+          21005,
+          21563,
+          30516,
+          30529
+        ],
+        "module_inbound_edges": 1
+      },
+      "derived": {
+        "radius_m": 35.0,
+        "altitude_m_at_raw_over_74_2857": 70.0,
+        "nominal_burn_ticks_ttl_over_ttb": 15.0,
+        "nominal_physical_damage_if_full_radius_every_tick": 7.5,
+        "nominal_suppress_damage_if_full_radius_every_tick": 750.0,
+        "nominal_physical_per_second": 0.125,
+        "nominal_suppress_per_second": 12.5
+      },
+      "role": "标准火（主力）。T-34 HE #87906、T-34 死亡爆炸 #20901 都指向它：523 发 TAmmunition.FireDescriptor + 4 个 OverridenSpreadDescriptor。标准烧地基准。"
+    },
+    {
+      "module": 103291,
+      "fire_unit": 94570,
+      "fire_name": "Fire_NapalmLeger",
+      "fire_short_name": "Descriptor_Fire_NapalmLeger",
+      "world_index": 7,
+      "module_slot_keys": [
+        "TypeUnit",
+        "Position",
+        "LinkTeam",
+        "FireModule",
+        "ApparenceModel",
+        "FxModule"
+      ],
+      "sibling_module_ids": {
+        "TypeUnit": 103290,
+        "Position": 47337,
+        "LinkTeam": 47338,
+        "FireModule": 103291,
+        "ApparenceModel": 103292,
+        "FxModule": 47341
+      },
+      "values": {
+        "ControllerName": "FireController",
+        "InitStage": 1,
+        "Altitude": 5200.0,
+        "TimeToLive": 60.0,
+        "TimeBeforeSpreading": 1.0,
+        "TimeBeforeSpreadAttempt": 1.0,
+        "SpreadProbability": null,
+        "IsNewFireProbability": null,
+        "Radius": 2600.0,
+        "TimeBetweenBurns": 3.0,
+        "AmmunitionForBurn": "->108759",
+        "SmokeDescriptor": "->108760",
+        "OverridenSpreadDescriptor": "->34434"
+      },
+      "position_radius": 2600.0,
+      "inbound": {
+        "from_TAmmunition_FireDescriptor": 11,
+        "from_TFireModuleDescriptor_OverridenSpreadDescriptor": 0,
+        "referring_ammo_examples": [
+          81651,
+          81851,
+          82701,
+          82758,
+          83166,
+          83893
+        ],
+        "module_inbound_edges": 1
+      },
+      "derived": {
+        "radius_m": 35.0,
+        "altitude_m_at_raw_over_74_2857": 70.0,
+        "nominal_burn_ticks_ttl_over_ttb": 20.0,
+        "nominal_physical_damage_if_full_radius_every_tick": 10.0,
+        "nominal_suppress_damage_if_full_radius_every_tick": 1000.0,
+        "nominal_physical_per_second": 0.167,
+        "nominal_suppress_per_second": 16.667
+      },
+      "role": "Napalm léger。全库唯一缺 SpreadProbability + IsNewFireProbability 的对象；Override→Fire_Incendie；烟用 MediumSmoke 档。"
+    },
+    {
+      "module": 103452,
+      "fire_unit": 94874,
+      "fire_name": "Fire_NapalmBuratino",
+      "fire_short_name": "Descriptor_Fire_NapalmBuratino",
+      "world_index": 7,
+      "module_slot_keys": [
+        "TypeUnit",
+        "Position",
+        "LinkTeam",
+        "FireModule",
+        "ApparenceModel",
+        "FxModule"
+      ],
+      "sibling_module_ids": {
+        "TypeUnit": 103450,
+        "Position": 103451,
+        "LinkTeam": 47338,
+        "FireModule": 103452,
+        "ApparenceModel": 103453,
+        "FxModule": 47341
+      },
+      "values": {
+        "ControllerName": "FireController",
+        "InitStage": 1,
+        "Altitude": 5200.0,
+        "TimeToLive": 60.0,
+        "TimeBeforeSpreading": 1.0,
+        "TimeBeforeSpreadAttempt": 1.0,
+        "SpreadProbability": 1.0,
+        "IsNewFireProbability": 0.5,
+        "Radius": 7800.0,
+        "TimeBetweenBurns": 2.0,
+        "AmmunitionForBurn": "->108801",
+        "SmokeDescriptor": "->108802",
+        "OverridenSpreadDescriptor": "->34434"
+      },
+      "position_radius": 7800.0,
+      "inbound": {
+        "from_TAmmunition_FireDescriptor": 13,
+        "from_TFireModuleDescriptor_OverridenSpreadDescriptor": 0,
+        "referring_ammo_examples": [
+          82088,
+          82127,
+          83292,
+          85685,
+          85792,
+          86807
+        ],
+        "module_inbound_edges": 1
+      },
+      "derived": {
+        "radius_m": 105.0,
+        "altitude_m_at_raw_over_74_2857": 70.0,
+        "nominal_burn_ticks_ttl_over_ttb": 30.0,
+        "nominal_physical_damage_if_full_radius_every_tick": 15.0,
+        "nominal_suppress_damage_if_full_radius_every_tick": 1500.0,
+        "nominal_physical_per_second": 0.25,
+        "nominal_suppress_per_second": 25.0
+      },
+      "role": "Napalm Buratino（TOS 类）。105 m 半径；Override→Fire_Incendie；烟用 HeavySmoke（R70 m）。"
+    },
+    {
+      "module": 103997,
+      "fire_unit": 95915,
+      "fire_name": "Fire_Napalm",
+      "fire_short_name": "Descriptor_Fire_Napalm",
+      "world_index": 7,
+      "module_slot_keys": [
+        "TypeUnit",
+        "Position",
+        "LinkTeam",
+        "FireModule",
+        "ApparenceModel",
+        "FxModule"
+      ],
+      "sibling_module_ids": {
+        "TypeUnit": 103995,
+        "Position": 103996,
+        "LinkTeam": 47338,
+        "FireModule": 103997,
+        "ApparenceModel": 103998,
+        "FxModule": 47341
+      },
+      "values": {
+        "ControllerName": "FireController",
+        "InitStage": 1,
+        "Altitude": 5200.0,
+        "TimeToLive": 60.0,
+        "TimeBeforeSpreading": 1.0,
+        "TimeBeforeSpreadAttempt": 1.0,
+        "SpreadProbability": 1.0,
+        "IsNewFireProbability": 0.5,
+        "Radius": 13000.0,
+        "TimeBetweenBurns": 2.0,
+        "AmmunitionForBurn": "->108919",
+        "SmokeDescriptor": "->108802",
+        "OverridenSpreadDescriptor": "->34434"
+      },
+      "position_radius": 13000.0,
+      "inbound": {
+        "from_TAmmunition_FireDescriptor": 2,
+        "from_TFireModuleDescriptor_OverridenSpreadDescriptor": 0,
+        "referring_ammo_examples": [
+          83580,
+          84339
+        ],
+        "module_inbound_edges": 1
+      },
+      "derived": {
+        "radius_m": 175.0,
+        "altitude_m_at_raw_over_74_2857": 70.0,
+        "nominal_burn_ticks_ttl_over_ttb": 30.0,
+        "nominal_physical_damage_if_full_radius_every_tick": 15.0,
+        "nominal_suppress_damage_if_full_radius_every_tick": 1500.0,
+        "nominal_physical_per_second": 0.25,
+        "nominal_suppress_per_second": 25.0
+      },
+      "role": "Napalm（2 发弹药如 ATO-200 #83580）。175 m 半径；与 Buratino 共用烟 #108802；Override→Fire_Incendie。"
+    },
+    {
+      "module": 106742,
+      "fire_unit": 100861,
+      "fire_name": "Fire_NapalmLourd",
+      "fire_short_name": "Descriptor_Fire_NapalmLourd",
+      "world_index": 7,
+      "module_slot_keys": [
+        "TypeUnit",
+        "Position",
+        "LinkTeam",
+        "FireModule",
+        "ApparenceModel",
+        "FxModule"
+      ],
+      "sibling_module_ids": {
+        "TypeUnit": 106740,
+        "Position": 106741,
+        "LinkTeam": 47338,
+        "FireModule": 106742,
+        "ApparenceModel": 106743,
+        "FxModule": 47341
+      },
+      "values": {
+        "ControllerName": "FireController",
+        "InitStage": 1,
+        "Altitude": 5200.0,
+        "TimeToLive": 60.0,
+        "TimeBeforeSpreading": 1.0,
+        "TimeBeforeSpreadAttempt": 1.0,
+        "SpreadProbability": 1.0,
+        "IsNewFireProbability": 0.5,
+        "Radius": 15600.0,
+        "TimeBetweenBurns": 1.0,
+        "AmmunitionForBurn": "->109800",
+        "SmokeDescriptor": "->109801",
+        "OverridenSpreadDescriptor": "->34434"
+      },
+      "position_radius": 15600.0,
+      "inbound": {
+        "from_TAmmunition_FireDescriptor": 18,
+        "from_TFireModuleDescriptor_OverridenSpreadDescriptor": 0,
+        "referring_ammo_examples": [
+          91442,
+          91587,
+          92351,
+          92381,
+          92394,
+          92479
+        ],
+        "module_inbound_edges": 1
+      },
+      "derived": {
+        "radius_m": 210.0,
+        "altitude_m_at_raw_over_74_2857": 70.0,
+        "nominal_burn_ticks_ttl_over_ttb": 60.0,
+        "nominal_physical_damage_if_full_radius_every_tick": 30.0,
+        "nominal_suppress_damage_if_full_radius_every_tick": 3000.0,
+        "nominal_physical_per_second": 0.5,
+        "nominal_suppress_per_second": 50.0
+      },
+      "role": "Napalm lourd（重型）。210 m 半径；18 发弹药指向它；TTB 1 s；烟 #109801 是 140 m 的 HeavySmoke；Override→Fire_Incendie。"
+    },
+    {
+      "module": 113263,
+      "fire_unit": 113261,
+      "fire_name": "Fire_FireTest1",
+      "fire_short_name": "Descriptor_Fire_FireTest1",
+      "world_index": 7,
+      "module_slot_keys": [
+        "TypeUnit",
+        "Position",
+        "LinkTeam",
+        "FireModule",
+        "ApparenceModel",
+        "FxModule"
+      ],
+      "sibling_module_ids": {
+        "TypeUnit": 113262,
+        "Position": 47337,
+        "LinkTeam": 47338,
+        "FireModule": 113263,
+        "ApparenceModel": 113264,
+        "FxModule": 47341
+      },
+      "values": {
+        "ControllerName": "FireController",
+        "InitStage": 1,
+        "Altitude": 13312.0,
+        "TimeToLive": 40.0,
+        "TimeBeforeSpreading": 10.0,
+        "TimeBeforeSpreadAttempt": 2.0,
+        "SpreadProbability": 0.25,
+        "IsNewFireProbability": 0.1,
+        "Radius": 2600.0,
+        "TimeBetweenBurns": 5.0,
+        "AmmunitionForBurn": "->87670",
+        "SmokeDescriptor": null,
+        "OverridenSpreadDescriptor": null
+      },
+      "position_radius": 2600.0,
+      "inbound": {
+        "from_TAmmunition_FireDescriptor": 0,
+        "from_TFireModuleDescriptor_OverridenSpreadDescriptor": 0,
+        "referring_ammo_examples": [],
+        "module_inbound_edges": 1
+      },
+      "derived": {
+        "radius_m": 35.0,
+        "altitude_m_at_raw_over_74_2857": 179.2,
+        "nominal_burn_ticks_ttl_over_ttb": 8.0,
+        "nominal_physical_damage_if_full_radius_every_tick": 8.0,
+        "nominal_suppress_damage_if_full_radius_every_tick": 320.0,
+        "nominal_physical_per_second": 0.2,
+        "nominal_suppress_per_second": 8.0
+      },
+      "role": "测试火 1：Altitude 13312、TTL 40、TTB 5；无烟、无 Override；燃烧弹用 M16 #87670；TUniteDescriptor 无外部入边。"
+    },
+    {
+      "module": 113272,
+      "fire_unit": 113269,
+      "fire_name": "Fire_FireTest2",
+      "fire_short_name": "Descriptor_Fire_FireTest2",
+      "world_index": 7,
+      "module_slot_keys": [
+        "TypeUnit",
+        "Position",
+        "LinkTeam",
+        "FireModule",
+        "ApparenceModel",
+        "FxModule"
+      ],
+      "sibling_module_ids": {
+        "TypeUnit": 113270,
+        "Position": 113271,
+        "LinkTeam": 47338,
+        "FireModule": 113272,
+        "ApparenceModel": 113273,
+        "FxModule": 47341
+      },
+      "values": {
+        "ControllerName": "FireController",
+        "InitStage": 1,
+        "Altitude": 26000.0,
+        "TimeToLive": 10.0,
+        "TimeBeforeSpreading": 2.0,
+        "TimeBeforeSpreadAttempt": 1.0,
+        "SpreadProbability": 0.75,
+        "IsNewFireProbability": 0.75,
+        "Radius": 1300.0,
+        "TimeBetweenBurns": 2.0,
+        "AmmunitionForBurn": "->87670",
+        "SmokeDescriptor": null,
+        "OverridenSpreadDescriptor": null
+      },
+      "position_radius": 1300.0,
+      "inbound": {
+        "from_TAmmunition_FireDescriptor": 0,
+        "from_TFireModuleDescriptor_OverridenSpreadDescriptor": 0,
+        "referring_ammo_examples": [],
+        "module_inbound_edges": 1
+      },
+      "derived": {
+        "radius_m": 17.5,
+        "altitude_m_at_raw_over_74_2857": 350.0,
+        "nominal_burn_ticks_ttl_over_ttb": 5.0,
+        "nominal_physical_damage_if_full_radius_every_tick": 5.0,
+        "nominal_suppress_damage_if_full_radius_every_tick": 200.0,
+        "nominal_physical_per_second": 0.5,
+        "nominal_suppress_per_second": 20.0
+      },
+      "role": "测试火 2：Altitude 26000（350 m）、TTL 10、R 17.5 m、TTB 2；无烟、无 Override；外部无入边。"
+    },
+    {
+      "module": 113286,
+      "fire_unit": 113283,
+      "fire_name": "Fire_FireTest3",
+      "fire_short_name": "Descriptor_Fire_FireTest3",
+      "world_index": 7,
+      "module_slot_keys": [
+        "TypeUnit",
+        "Position",
+        "LinkTeam",
+        "FireModule",
+        "ApparenceModel",
+        "FxModule"
+      ],
+      "sibling_module_ids": {
+        "TypeUnit": 113284,
+        "Position": 113285,
+        "LinkTeam": 47338,
+        "FireModule": 113286,
+        "ApparenceModel": 113287,
+        "FxModule": 47341
+      },
+      "values": {
+        "ControllerName": "FireController",
+        "InitStage": 1,
+        "Altitude": 5200.0,
+        "TimeToLive": 20.0,
+        "TimeBeforeSpreading": 10.0,
+        "TimeBeforeSpreadAttempt": 2.0,
+        "SpreadProbability": 0.25,
+        "IsNewFireProbability": 0.1,
+        "Radius": 5200.0,
+        "TimeBetweenBurns": 10.0,
+        "AmmunitionForBurn": "->87670",
+        "SmokeDescriptor": null,
+        "OverridenSpreadDescriptor": null
+      },
+      "position_radius": 5200.0,
+      "inbound": {
+        "from_TAmmunition_FireDescriptor": 0,
+        "from_TFireModuleDescriptor_OverridenSpreadDescriptor": 0,
+        "referring_ammo_examples": [],
+        "module_inbound_edges": 1
+      },
+      "derived": {
+        "radius_m": 70.0,
+        "altitude_m_at_raw_over_74_2857": 70.0,
+        "nominal_burn_ticks_ttl_over_ttb": 2.0,
+        "nominal_physical_damage_if_full_radius_every_tick": 2.0,
+        "nominal_suppress_damage_if_full_radius_every_tick": 80.0,
+        "nominal_physical_per_second": 0.1,
+        "nominal_suppress_per_second": 4.0
+      },
+      "role": "测试火 3：TTL 20、TTB 10（最慢的 burn）、R 70 m；无烟、无 Override；外部无入边。"
+    },
+    {
+      "module": 115174,
+      "fire_unit": 115171,
+      "fire_name": "WargameFireForTestIA",
+      "fire_short_name": "ModernWarfareModularUnitFireDescriptorForTestIA",
+      "world_index": 7,
+      "module_slot_keys": [
+        "TypeUnit",
+        "Position",
+        "FireModule",
+        "ApparenceModel",
+        "FxModule"
+      ],
+      "sibling_module_ids": {
+        "TypeUnit": 115172,
+        "Position": 115173,
+        "FireModule": 115174,
+        "ApparenceModel": 115175,
+        "FxModule": 47341
+      },
+      "values": {
+        "ControllerName": "FireController",
+        "InitStage": 1,
+        "Altitude": 5000.0,
+        "TimeToLive": 40.0,
+        "TimeBeforeSpreading": 10.0,
+        "TimeBeforeSpreadAttempt": 2.0,
+        "SpreadProbability": 0.25,
+        "IsNewFireProbability": 0.1,
+        "Radius": 2600.0,
+        "TimeBetweenBurns": 1.0,
+        "AmmunitionForBurn": "->87670",
+        "SmokeDescriptor": "->115176",
+        "OverridenSpreadDescriptor": null
+      },
+      "position_radius": 2600.0,
+      "inbound": {
+        "from_TAmmunition_FireDescriptor": 0,
+        "from_TFireModuleDescriptor_OverridenSpreadDescriptor": 0,
+        "referring_ammo_examples": [],
+        "module_inbound_edges": 1
+      },
+      "derived": {
+        "radius_m": 35.0,
+        "altitude_m_at_raw_over_74_2857": 67.3,
+        "nominal_burn_ticks_ttl_over_ttb": 40.0,
+        "nominal_physical_damage_if_full_radius_every_tick": 40.0,
+        "nominal_suppress_damage_if_full_radius_every_tick": 1600.0,
+        "nominal_physical_per_second": 1.0,
+        "nominal_suppress_per_second": 40.0
+      },
+      "role": "AI 测试火：5 槽（无 LinkTeam）；燃烧弹用 M16 #87670；SmokeDescriptor→WargameSmokeForTestIA #115176；外部无入边。"
+    },
+    {
+      "module": 115191,
+      "fire_unit": 115188,
+      "fire_name": "FireWithHighSpreadProba",
+      "fire_short_name": "Descriptor_FireWithHighSpreadProba",
+      "world_index": 7,
+      "module_slot_keys": [
+        "TypeUnit",
+        "Position",
+        "FireModule"
+      ],
+      "sibling_module_ids": {
+        "TypeUnit": 115189,
+        "Position": 115190,
+        "FireModule": 115191
+      },
+      "values": {
+        "ControllerName": "FireController",
+        "InitStage": 1,
+        "Altitude": 5200.0,
+        "TimeToLive": 60.0,
+        "TimeBeforeSpreading": 1.0,
+        "TimeBeforeSpreadAttempt": 0.5,
+        "SpreadProbability": 1.0,
+        "IsNewFireProbability": 1.0,
+        "Radius": 1300.0,
+        "TimeBetweenBurns": 0.5,
+        "AmmunitionForBurn": "->87670",
+        "SmokeDescriptor": "->108802",
+        "OverridenSpreadDescriptor": null
+      },
+      "position_radius": 1300.0,
+      "inbound": {
+        "from_TAmmunition_FireDescriptor": 1,
+        "from_TFireModuleDescriptor_OverridenSpreadDescriptor": 0,
+        "referring_ammo_examples": [
+          115186
+        ],
+        "module_inbound_edges": 1
+      },
+      "derived": {
+        "radius_m": 17.5,
+        "altitude_m_at_raw_over_74_2857": 70.0,
+        "nominal_burn_ticks_ttl_over_ttb": 120.0,
+        "nominal_physical_damage_if_full_radius_every_tick": 120.0,
+        "nominal_suppress_damage_if_full_radius_every_tick": 4800.0,
+        "nominal_physical_per_second": 2.0,
+        "nominal_suppress_per_second": 80.0
+      },
+      "role": "高蔓延测试火：只剩 3 槽（TypeUnit/Position/FireModule；无 LinkTeam/ApparenceModel/FxModule）；SpP 1.0 / TBSP 0.5 / INFP 1.0 / TTB 0.5；唯一入边是未挂载的 TAmmunition #115186。"
+    }
+  ],
+  "burn_ammo": [
+    {
+      "ammo": 59028,
+      "name_hash": 3733148,
+      "name_hash_is_deprecated_group": true,
+      "used_by_fire_modules": [
+        47339
+      ],
+      "used_by_fire_names": [
+        "Fire_Incendie"
+      ],
+      "PhysicalDamages": 0.5,
+      "SuppressDamages": 50.0,
+      "RadiusSplashPhysicalDamages": 2600.0,
+      "RadiusSplashSuppressDamages": 5200.0,
+      "RayonPinned": 7800.0,
+      "PorteeMaximale": 208000.0,
+      "TempsEntreDeuxTirs": 0.5,
+      "Puissance": 260.0,
+      "Level": 3,
+      "TirIndirect": true,
+      "TirReflexe": true,
+      "FX_tir_sans_physic": true,
+      "HitRollRule": "->34433",
+      "has_FireTriggeringProbability": false,
+      "has_FireDescriptor": false,
+      "has_SmokeDescriptor": false,
+      "inbound_total": 1,
+      "inbound_non_fire": [],
+      "role": "专属燃烧弹药（Name 哈希 3733148＝167 发 DEPRECATED 同组；0 挂载使用；只被本火模块引用）"
+    },
+    {
+      "ammo": 87670,
+      "name_hash": 101300506901610,
+      "name_hash_is_deprecated_group": false,
+      "used_by_fire_modules": [
+        113263,
+        113272,
+        113286,
+        115174,
+        115191
+      ],
+      "used_by_fire_names": [
+        "Fire_FireTest1",
+        "Fire_FireTest2",
+        "Fire_FireTest3",
+        "WargameFireForTestIA",
+        "FireWithHighSpreadProba"
+      ],
+      "PhysicalDamages": 1.0,
+      "SuppressDamages": 40.0,
+      "RadiusSplashPhysicalDamages": 130.0,
+      "RadiusSplashSuppressDamages": 520.0,
+      "RayonPinned": 260.0,
+      "PorteeMaximale": 39000.0,
+      "TempsEntreDeuxTirs": 1.0,
+      "Puissance": 10.0,
+      "Level": 3,
+      "TirIndirect": null,
+      "TirReflexe": true,
+      "FX_tir_sans_physic": null,
+      "HitRollRule": "->94268",
+      "has_FireTriggeringProbability": false,
+      "has_FireDescriptor": false,
+      "has_SmokeDescriptor": false,
+      "inbound_total": 8,
+      "inbound_non_fire": [
+        [
+          70239,
+          "TMountedWeaponDescriptor",
+          "Ammunition"
+        ],
+        [
+          70246,
+          "TMountedWeaponDescriptor",
+          "Ammunition"
+        ],
+        [
+          70250,
+          "TMountedWeaponDescriptor",
+          "Ammunition"
+        ]
+      ],
+      "role": "美军 M16 步枪弹（3 个 TMountedWeaponDescriptor 也引用：#70239/#70246/#70250 → TTurretInfanterieDescriptor #53401/#53408/#53413 → Unit_Soldat_US_Leger / _SOLO / _Lourd 的 WeaponManager）；被 5 个测试向火模块当燃烧弹用"
+    },
+    {
+      "ammo": 108759,
+      "name_hash": 3733148,
+      "name_hash_is_deprecated_group": true,
+      "used_by_fire_modules": [
+        103291
+      ],
+      "used_by_fire_names": [
+        "Fire_NapalmLeger"
+      ],
+      "PhysicalDamages": 0.5,
+      "SuppressDamages": 50.0,
+      "RadiusSplashPhysicalDamages": 2600.0,
+      "RadiusSplashSuppressDamages": 10400.0,
+      "RayonPinned": 7800.0,
+      "PorteeMaximale": 208000.0,
+      "TempsEntreDeuxTirs": 0.5,
+      "Puissance": 260.0,
+      "Level": 3,
+      "TirIndirect": true,
+      "TirReflexe": true,
+      "FX_tir_sans_physic": true,
+      "HitRollRule": "->34433",
+      "has_FireTriggeringProbability": false,
+      "has_FireDescriptor": false,
+      "has_SmokeDescriptor": false,
+      "inbound_total": 1,
+      "inbound_non_fire": [],
+      "role": "专属燃烧弹药（Name 哈希 3733148＝167 发 DEPRECATED 同组；0 挂载使用；只被本火模块引用）"
+    },
+    {
+      "ammo": 108801,
+      "name_hash": 3733148,
+      "name_hash_is_deprecated_group": true,
+      "used_by_fire_modules": [
+        103452
+      ],
+      "used_by_fire_names": [
+        "Fire_NapalmBuratino"
+      ],
+      "PhysicalDamages": 0.5,
+      "SuppressDamages": 50.0,
+      "RadiusSplashPhysicalDamages": 7800.0,
+      "RadiusSplashSuppressDamages": 10400.0,
+      "RayonPinned": 7800.0,
+      "PorteeMaximale": 208000.0,
+      "TempsEntreDeuxTirs": 0.5,
+      "Puissance": 260.0,
+      "Level": 3,
+      "TirIndirect": true,
+      "TirReflexe": true,
+      "FX_tir_sans_physic": true,
+      "HitRollRule": "->34433",
+      "has_FireTriggeringProbability": false,
+      "has_FireDescriptor": false,
+      "has_SmokeDescriptor": false,
+      "inbound_total": 1,
+      "inbound_non_fire": [],
+      "role": "专属燃烧弹药（Name 哈希 3733148＝167 发 DEPRECATED 同组；0 挂载使用；只被本火模块引用）"
+    },
+    {
+      "ammo": 108919,
+      "name_hash": 3733148,
+      "name_hash_is_deprecated_group": true,
+      "used_by_fire_modules": [
+        103997
+      ],
+      "used_by_fire_names": [
+        "Fire_Napalm"
+      ],
+      "PhysicalDamages": 0.5,
+      "SuppressDamages": 50.0,
+      "RadiusSplashPhysicalDamages": 13000.0,
+      "RadiusSplashSuppressDamages": 15600.0,
+      "RayonPinned": 7800.0,
+      "PorteeMaximale": 208000.0,
+      "TempsEntreDeuxTirs": 0.5,
+      "Puissance": 260.0,
+      "Level": 3,
+      "TirIndirect": true,
+      "TirReflexe": true,
+      "FX_tir_sans_physic": true,
+      "HitRollRule": "->34433",
+      "has_FireTriggeringProbability": false,
+      "has_FireDescriptor": false,
+      "has_SmokeDescriptor": false,
+      "inbound_total": 1,
+      "inbound_non_fire": [],
+      "role": "专属燃烧弹药（Name 哈希 3733148＝167 发 DEPRECATED 同组；0 挂载使用；只被本火模块引用）"
+    },
+    {
+      "ammo": 109800,
+      "name_hash": 3733148,
+      "name_hash_is_deprecated_group": true,
+      "used_by_fire_modules": [
+        106742
+      ],
+      "used_by_fire_names": [
+        "Fire_NapalmLourd"
+      ],
+      "PhysicalDamages": 0.5,
+      "SuppressDamages": 50.0,
+      "RadiusSplashPhysicalDamages": 15600.0,
+      "RadiusSplashSuppressDamages": 18200.0,
+      "RayonPinned": 7800.0,
+      "PorteeMaximale": 208000.0,
+      "TempsEntreDeuxTirs": 0.5,
+      "Puissance": 260.0,
+      "Level": 3,
+      "TirIndirect": true,
+      "TirReflexe": true,
+      "FX_tir_sans_physic": true,
+      "HitRollRule": "->34433",
+      "has_FireTriggeringProbability": false,
+      "has_FireDescriptor": false,
+      "has_SmokeDescriptor": false,
+      "inbound_total": 1,
+      "inbound_non_fire": [],
+      "role": "专属燃烧弹药（Name 哈希 3733148＝167 发 DEPRECATED 同组；0 挂载使用；只被本火模块引用）"
+    }
+  ],
+  "smoke_targets": [
+    {
+      "fire_module": 47339,
+      "fire_unit": 34434,
+      "fire_name": "Fire_Incendie",
+      "smoke_unit": 59029,
+      "smoke_unit_name": "Smoke_FumiIncendie",
+      "smoke_module": 81207,
+      "radius": 2600.0,
+      "radius_m": 35.0,
+      "time_to_live": 70.0,
+      "altitude": 13312.0,
+      "terrain": {
+        "id": 94138,
+        "name": "LightSmoke"
+      },
+      "fx_module": null,
+      "smoke_unit_inbound_only_this": true
+    },
+    {
+      "fire_module": 103291,
+      "fire_unit": 94570,
+      "fire_name": "Fire_NapalmLeger",
+      "smoke_unit": 108760,
+      "smoke_unit_name": "Smoke_FumiNapalmleger",
+      "smoke_module": 111291,
+      "radius": 2600.0,
+      "radius_m": 35.0,
+      "time_to_live": 70.0,
+      "altitude": 13312.0,
+      "terrain": {
+        "id": 108514,
+        "name": "MediumSmoke"
+      },
+      "fx_module": null,
+      "smoke_unit_inbound_only_this": true
+    },
+    {
+      "fire_module": 103452,
+      "fire_unit": 94874,
+      "fire_name": "Fire_NapalmBuratino",
+      "smoke_unit": 108802,
+      "smoke_unit_name": "Smoke_FumiNapalm",
+      "smoke_module": 111326,
+      "radius": 5200.0,
+      "radius_m": 70.0,
+      "time_to_live": 70.0,
+      "altitude": 13312.0,
+      "terrain": {
+        "id": 108467,
+        "name": "HeavySmoke"
+      },
+      "fx_module": null,
+      "smoke_unit_inbound_only_this": true
+    },
+    {
+      "fire_module": 103997,
+      "fire_unit": 95915,
+      "fire_name": "Fire_Napalm",
+      "smoke_unit": 108802,
+      "smoke_unit_name": "Smoke_FumiNapalm",
+      "smoke_module": 111326,
+      "radius": 5200.0,
+      "radius_m": 70.0,
+      "time_to_live": 70.0,
+      "altitude": 13312.0,
+      "terrain": {
+        "id": 108467,
+        "name": "HeavySmoke"
+      },
+      "fx_module": null,
+      "smoke_unit_inbound_only_this": true
+    },
+    {
+      "fire_module": 106742,
+      "fire_unit": 100861,
+      "fire_name": "Fire_NapalmLourd",
+      "smoke_unit": 109801,
+      "smoke_unit_name": "Smoke_FumiNapalmlourd",
+      "smoke_module": 111783,
+      "radius": 10400.0,
+      "radius_m": 140.0,
+      "time_to_live": 70.0,
+      "altitude": 13312.0,
+      "terrain": {
+        "id": 108467,
+        "name": "HeavySmoke"
+      },
+      "fx_module": null,
+      "smoke_unit_inbound_only_this": true
+    },
+    {
+      "fire_module": 115174,
+      "fire_unit": 115171,
+      "fire_name": "WargameFireForTestIA",
+      "smoke_unit": 115176,
+      "smoke_unit_name": "WargameSmokeForTestIA",
+      "smoke_module": 115180,
+      "radius": 2600.0,
+      "radius_m": 35.0,
+      "time_to_live": 40.0,
+      "altitude": 5000.0,
+      "terrain": {
+        "id": 108467,
+        "name": "HeavySmoke"
+      },
+      "fx_module": 102854,
+      "smoke_unit_inbound_only_this": true
+    },
+    {
+      "fire_module": 115191,
+      "fire_unit": 115188,
+      "fire_name": "FireWithHighSpreadProba",
+      "smoke_unit": 108802,
+      "smoke_unit_name": "Smoke_FumiNapalm",
+      "smoke_module": 111326,
+      "radius": 5200.0,
+      "radius_m": 70.0,
+      "time_to_live": 70.0,
+      "altitude": 13312.0,
+      "terrain": {
+        "id": 108467,
+        "name": "HeavySmoke"
+      },
+      "fx_module": null,
+      "smoke_unit_inbound_only_this": true
+    }
+  ],
+  "smoke_terrains": [
+    {
+      "id": 94138,
+      "name": "LightSmoke",
+      "StealthBonus": 3.75,
+      "DissimulationModifierGroundGround": 20.0,
+      "DissimulationModifierGroundAir": 20.0,
+      "SDBMask": 132,
+      "Height": 25.0,
+      "InflammabilityProbability": null
+    },
+    {
+      "id": 108514,
+      "name": "MediumSmoke",
+      "StealthBonus": 4.0,
+      "DissimulationModifierGroundGround": 25.0,
+      "DissimulationModifierGroundAir": 25.0,
+      "SDBMask": 140,
+      "Height": 25.0,
+      "InflammabilityProbability": null
+    },
+    {
+      "id": 108467,
+      "name": "HeavySmoke",
+      "StealthBonus": 4.25,
+      "DissimulationModifierGroundGround": 30.0,
+      "DissimulationModifierGroundAir": 30.0,
+      "SDBMask": 148,
+      "Height": 25.0,
+      "InflammabilityProbability": null
+    }
+  ],
+  "pitfalls": [
+    "名字陷阱：TFireModuleDescriptor 不是『武器开火模块』，也不是 TFiringHappening（161 个连发开火动作的特效/节拍 happening，挂在 tir_c 动作里）。它是 WorldIndex=7 火焰区域实体的 FireModule。旧浅层把它翻成『开火模块描述符』/zh_labels『开火模块描述符』是望文生义。",
+    "不是发射器：TFireModuleDescriptor 不会造成第一团火；第一团火来自 TAmmunition.FireDescriptor（568 发）命中后按 FireTriggeringProbability 掷骰生成火单位。不要试图把它加进 T-34 的模块表。",
+    "不是伤害源：PhysicalDamages/SuppressDamages 在 AmmunitionForBurn 指向的 TAmmunition；本类没有伤害数字。要调 DPS：AmmunitionForBurn（clone）+ TimeBetweenBurns + TimeToLive。",
+    "不是外观/地形：没有颜色、粒子、音效、Terrain 字段；火的外观在火单位 FxModule #47341（fx_fire，2 handler）与 ApparenceModel；烟的地形在 SmokeDescriptor → 烟单位 → TSmokeModuleDescriptor.Terrain（LightSmoke/MediumSmoke/HeavySmoke）。",
+    "共享雷区：火单位 #34434 Fire_Incendie 被 523 发 TAmmunition.FireDescriptor 引用 + 4 个 OverridenSpreadDescriptor 引用；#47339 的直接入边只有 #34434，但改它=改所有引用 #34434 的弹药。要单发改：clone 整条火链与那发弹，不要把 #34434 / #47339 / #47337 / #47338 / #47341 原地改。",
+    "克隆火单位别漏共享兄弟模块：Position #47337（3 单位共用）、LinkTeam #47338（8 共用）、FxModule #47341（9 共用）；只换 FireModule 的指针不够，Position.Radius 不同步就会出现 Module/Position 半径不一致。",
+    "Radius 三处：FireModule.Radius == Position.Radius（10/10）== 专属燃烧弹 RadiusSplashPhysicalDamages（5/5）。只改一处是否生效未测（FM-T1）；其中燃烧弹还另有 RadiusSplashSuppressDamages（1.17–4×）与 RayonPinned 7800。改半径时至少同步 Position；考虑克隆并同步燃烧弹 splash。",
+    "不要把 5 发专属燃烧弹的 DEPRECATED 名当坏数据：59028/108759/108801/108919/109800 的 Name/TypeName/TypeArme 哈希 3733148 属于 167 发 DEPRECATED 组，但它们正是 5 个实弹火的唯一 AmmunitionForBurn、共 0 挂载。别『清理』成普通弹药。",
+    "测试火的 M16 弹和缺槽不能当模板：FireTest1–3 + WargameFireForTestIA 用 #87670 M16（1.0/40、splash 130/520），外部 0 入边；HighSpread 仅 3 槽、无 Apparence/Fx/LinkTeam，只有未挂载 #115186 引用。4 个测试火 + HighSpread 都不适合做新火单位起点。",
+    "缺字段不是 0：唯一缺 SpreadProbability 与 IsNewFireProbability 的是 #103291（Fire_NapalmLeger）。不要补默认 0/1 再存；Toolkit 明确 Unset≠0。它的实际默认行为未知（FM-T7）。",
+    "OverridenSpreadDescriptor 拼写是 Overriden（单 d）且 prop_id=1406（晚加）；目标必须是 TUniteDescriptor 火单位（不是 TFireModuleDescriptor）。四个 Napalm 火全指 #34434 Fire_Incendie，推测延烧出来变普通火；标准火自己不填。删/改它未测（FM-T4）。",
+    "SmokeDescriptor 必须是 TUniteDescriptor（烟幕单位），不是 TSmokeModuleDescriptor；也不要把 TAmmunition.SmokeDescriptor 的目标、以及 TFireModuleDescriptor.SmokeDescriptor 的 5 个目标混为一谈（火烟 5 个与弹药烟 9 个互不相交）。4 个默认火烟单位没有 FxModule（可能不可见），仅 115176 有 FxModule #102854。",
+    "TAmmunition.FireTriggeringProbability ≠ SpreadProbability ≠ IsNewFireProbability ≠ TGameplayTerrain.InflammabilityProbability：第一层是弹药命中时的起火概率（0.05–1.0；568 发），第二层是本类火场的延烧；地形概率 16/31（0.05–0.8）联合起作用的方式未证。别把一个字段的数值当成另一个。",
+    "时间单位都未实测：TTL/TBS/TBSP/TTB 只有『0.2 s tick 的整数倍』与 FIREFIGHTER 日志的 5 tick/s 旁证。别在没测前把 60 写死成 60 秒解释给用户。",
+    "不要改 ControllerName='FireController' / InitStage=1：全库唯一值；本类从不经 TModuleSelector（0 个 FireController selector）。改了可能不被消费（未测）。",
+    "TTL=0 / 删字段 / 负值 / 超大半径等极端输入未测；不要拿正式存档试。",
+    "火单位没有 Inflammable 槽（10/10），没有 Selection/StateEngine 等模块；它们不是可选/可操作单位。别去给它加 Inflammable 来『让它被烧』。"
+  ],
+  "evidence": [
+    "数据（全量只读重算，core/ndf.py，data/ndf/everything.ndfbin，375 类）：TFireModuleDescriptor class_id=142，10 个对象：47339、103291、103452、103997、106742、113263、113272、113286、115174、115191；13 个声明属性 prop_id 800–811 + 1406；填充 10/10 ×9、SpreadProbability 9/10、IsNewFireProbability 9/10、SmokeDescriptor 7/10、OverridenSpreadDescriptor 4/10；与 data/reports/schema_reference.json 的 objects=10 / props=13 完全一致。",
+    "入边全扫（所有对象所有 prop 的 ObjectReference 递归 List/MapList/Map）：本类只被 TUniteDescriptor.Modules['FireModule'] 引用 10 条，10 个火单位各 1 条，全部直挂；TModuleSelector 里 FireController 0 个；无其它类入边。",
+    "火单位（WorldIndex=7）：8 个单位 6 槽（TypeUnit/Position/LinkTeam/FireModule/ApparenceModel/FxModule），WargameFireForTestIA #115171 5 槽（无 LinkTeam），FireWithHighSpreadProba #115188 3 槽（无 LinkTeam/ApparenceModel/FxModule）。所有 10 个 TUniteDescriptor 都没有 Inflammable 槽。",
+    "出边全扫：AmmunitionForBurn 10 → 6 个 TAmmunition；SmokeDescriptor 7 → 5 个 TUniteDescriptor(烟); OverridenSpreadDescriptor 4 → 1 个 TUniteDescriptor(火 #34434)。合计 21 条边、12 个不同目标。",
+    "Radius==Position.Radius 10/10（例 #34434: F 2600 / Position #47337 2600；#100861: 15600 / #106741 15600；#113269: 1300 / #113271 1300）。5 发专属燃烧弹的 RadiusSplashPhysicalDamages 等于火 Radius（#59028:2600=2600；#108801:7800=7800；#108919:13000=13000；#109800:15600=15600；#108759:2600=2600），而 #87670 为 130/520 与火半径不匹配。",
+    "AmmunitionForBurn 目标：59028(←47339)、108759(←103291)、108801(←103452)、108919(←103997)、109800(←106742) 各 1 条入边且只有这条；87670 被 47339 之外 5 个火模块 + 3 个 TMountedWeaponDescriptor（#70239/#70246/#70250，owner 为 TTurretInfanterieDescriptor #53401/#53408/#53413 → WeaponManager #41317/#41322/#41327 → Unit_Soldat_US_Leger / _SOLO / _Lourd）共用。",
+    "5 发专属燃烧弹的数值：PhysicalDamages 0.5、SuppressDamages 50、HitRollRule → #34433（全 5 同）、RayonPinned 7800、PorteeMaximale 208000、TempsEntreDeuxTirs 0.5、Puissance 260、Level 3、TirIndirect=True、TirReflexe=True、FX_tir_sans_physic=True；RadiusSplashSuppressDamages = 5200/10400/10400/15600/18200；没有 FireTriggeringProbability / FireDescriptor / SmokeDescriptor。#87670：PD 1.0、SD 40、splash 130/520、HitRollRule #94268、TirReflexe=True、FX_tir_sans_physic 缺省；Name 哈希不是 3733148。",
+    "SmokeDescriptor 7 条 → 5 个烟幕单位及 TSmoke 模块：59029→81207（LightSmoke #94138，R2600=35m，TTL70，Alt13312）；108760→111291（MediumSmoke #108514，R2600，TTL70，Alt13312）；108802→111326（HeavySmoke #108467，R5200=70m，TTL70，Alt13312）被 3 个火模块共用；109801→111783（HeavySmoke，R10400=140m，TTL70，Alt13312）；115176→115180（HeavySmoke，R2600，TTL40，Alt5000，带 FxModule #102854）。59029/108760/108802/109801 均无 FxModule（TSmoke 深档 §5.2）；5 个烟幕单位的入边只有本字段。",
+    "OverridenSpreadDescriptor 4/10：只出现在 103291（Fire_NapalmLeger）、103452（Fire_NapalmBuratino）、103997（Fire_Napalm）、106742（Fire_NapalmLourd），全部 → #34434 Fire_Incendie；其余 6 个模块（Incendie 本体、3 个 FireTest、TestIA、HighSpread）没有。",
+    "火单位入边：TAmmunition.FireDescriptor 568 条、6 个目标（523/18/13/11/2/1）；有 FireDescriptor 的 568 发同时都有 FireTriggeringProbability（0.05:128、0.1:280、0.15:2、0.2:21、0.25:24、0.3:68、1.0:45）；另 OverridenSpreadDescriptor 4 条 → #34434。4 个火单位 0 外部入边（113261、113269、113283、115171）；#115188 只有 1 条（#115186，未挂载）。",
+    "T-34 链（BFS 含 T_MAP 遍历）：#19914 → DeathExplosionAmmo #20901 → FireDescriptor #34434 → Modules → #47339 → AmmunitionForBurn #59028、SmokeDescriptor #59029；#19914 → Modules→28612→Default 41579→TurretDescriptorList 53659→MountedWeaponDescriptorList 70664→Ammunition #87906 → FireDescriptor #34434。#87905 / #81197 无 FireDescriptor。",
+    "InitStage 全库确认：declared by TFireModuleDescriptor(10/10=1)、TSmokeModuleDescriptor(12/12=1)、TIAStratModuleDescriptor(78/78=2)、TModuleSelector(78 selector=2，仅 IAStrat)。",
+    "EXE：TFireModuleDescriptor RTTI 0x1EE7978、TFireModule 0x1EE79A8、TFireDatabase 0x1EE78E0、TFireDatabaseImpl 0x1EE794C、TFireSparseDatabase 0x1EE79CC、TFireSparseDatabaseImpl 0x1EE7A44（archive/shelved/reverse_engineering/re_rtti.txt:8520–8527；文件字节扫描复现）；属性名字符串块 TFireModuleDescriptor 在 WarGame3.exe 文件偏移 0x15C1780；FireControllerName/FireModuleName 分别 0x15A59C0/0x15AC950；CanSpread / SpreadKey 也出现。",
+    "运行时旁证：rd_mod FIREFIGHTER（2026-12-10 实测）——World7 火用基础 TUnite vtable 199D9A8 + TFireModule vtable 19B3A84，不是战斗单位；可用原生消失事件（AFEB30）熄灭；每个旧火焰消失后可用 CreateUnit 生成烟幕；游戏 5 tick/模拟秒（0.2 s/tick）；火焰死亡分支 C71A10..C71A30。",
+    "0.2s tick 对照：所有 TTL/TBS/TBSP/TTB 值均为 0.2 的整数倍（60、40、20、10、0.5…），与 5 tick/s 相容（暗示单位为秒，未直接实测）。",
+    "旧浅层档案把 TFireModuleDescriptor 写成『开火模块描述符』（UNIT_SCHEMA.md L402；zh_labels.json L1554）——只对『Fire=火』望文生义；本档案确认是火焰/燃烧区域模块，不是武器开火。旧 01-weapons.md L172 只统计了 AmmunitionForBurn 入边（10→6），没有展开本类。"
+  ],
+  "sources": [
+    "docs/modules/DEEP_PLAN.md §2（深度档案要求）",
+    "data/reports/schema_reference.json → TFireModuleDescriptor（objects 10 / 13 props / fill）",
+    "docs/modules/00-overview.md（T-34 链与换算）、docs/modules/01-weapons.md:170–172（旧浅层只提到 AmmunitionForBurn 10→6）、docs/UNIT_SCHEMA.md:175,393,402、docs/NDF_DATA_GRAMMAR.md §4.2（距离换算）",
+    "docs/modules/deep/TInflammableModuleDescriptor.md §4.1–4.6 + .json（FireTriggeringProbability/FireDescriptor 568、地形 16/31、Napalm 44、D27c 实验）",
+    "docs/modules/deep/TSmokeModuleDescriptor.md §4.3, §5.2, §6 + .json（火→烟 7 条→5 单位、火烟无 FxModule、Terrain 三档、火/smoke 对照）",
+    "docs/modules/deep/TPositionModuleDescriptor.md:26,153,187,320 + .json（火/烟 25 个 Radius==模块 Radius；Position 共享/控制器）",
+    "docs/modules/deep/TUniteDescriptor.md:35–39,50–51,66–68,202–208,370–377,452,507 + .json（10 个火单位的槽/ID/入边/无入边测试）",
+    "docs/modules/deep/TLinkTeamModuleDescriptor.md:168–174,262 + .json（3 个无 LinkTeam 的测试火/烟；WargameFireForTestIA 等）",
+    "docs/modules/deep/TAmmunition.md:39–64,475,589–590 + .json（FireDescriptor 568→6、燃烧弹 DEPRECATED 5 + M16 87670、DEPRECATED 组 167）",
+    "docs/modules/deep/TGameplayTerrain.md:229,275 + .json（InflammabilityProbability 16/31；Light/Medium/HeavySmoke）",
+    "docs/modules/deep/TFiringHappening.md + .json（对照：开火动画/节拍 happening 是另一类，别混淆）",
+    "docs/modules/deep/TTypeUnitModuleDescriptor.md:237,311（火/烟 TypeUnit 值 36/37，FireTypeUnitController）",
+    "archive/research/rd_mod-src/development/docs/FIREFIGHTER.md + development/logs/2026-12-10-firefighter.md（World7 火、vtable、原生消失、5 tick/s、0.2 s/tick、12-10 实测）",
+    "archive/research/rd_mod-src/development/docs/DATA_MODEL.md:114（FireModule | TFireModuleDescriptor | 10 | 火焰蔓延/燃烧弹）",
+    "archive/research/rd_mod-src/development/tools/runtime/firefighter/native.h（World7、TFireModule vtable 0x19b3a84、AFEB30 消失、C71A10 到期分支）",
+    "archive/research/WGRD-Mod-Toolkit-src/Mod-SDK-Public/src/content/docs/parameters/weapons.md:87–89（Sets fires / Lays smoke 开关、FireTriggeringProbability）、effects.md（读：无本类字段）、units.md（读：无 FireModule 字段）",
+    "archive/shelved/reverse_engineering/re_rtti.txt:8520–8527（TFireModuleDescriptor/TFireModule/TFireDatabase/TFireSparseDatabase）",
+    "archive/shelved/bigmek_data/schema/class_schema_all.json → TFireModuleDescriptor（旧数据：10 对象、13 属性、occurrence 与现库一致）",
+    "archive/shelved/projects/editor/zh_labels.json:385–390,1554（旧标签：OverridenSpreadDescriptor=扩散描述符、TimeBeforeSpreadAttempt=时间扩散、TimeBetweenBurns=时间间隔、TFireModuleDescriptor=开火模块描述符）",
+    "外部：WGRD Wiki『コラム』ナパーム活用法 https://wikiwiki.jp/wargame-rd/%E3%82%B3%E3%83%A9%E3%83%A0（web_search 摘要可用；直接 web_fetch 403）——社区一般性描述 Napalm 是持续伤害/压制/遮视；没有逐字段说明。",
+    "外部：ResidentMario · Wargame Internal Values Manual（https://github.com/ResidentMario/wargame；web_search 返回手册 PDF 片段）——只用于对照距离 ÷74.285714 与 FireTriggeringProbability/IgnoreInflammabilityConditions 的旧释义；没找到 TFireModuleDescriptor 字段说明。",
+    "查过但没找到：web_search『TFireModuleDescriptor』『IsNewFireProbability』『TimeBeforeSpreadAttempt』『OverridenSpreadDescriptor』（无 WGRD 相关命中）；archive 全量 grep（除 RTTI/旧 schema/标签外无运行时说明）；WGRD-Mod-Toolkit units.md / effects.md / weapons.md 无本类字段；rd_mod docs 无本类字段说明。"
+  ],
+  "tests": [
+    {
+      "id": "FM-T1",
+      "status": "not_run",
+      "what": "半径三处归因（P0）。在克隆库复制 Fire_Incendie 全链：U′=clone #34434（其 Position #47337→P′ 必 clone、LinkTeam/Fx 也 clone），M′=clone FireModule #47339，B′=clone 燃烧弹 #59028，A′=clone TAmmunition #87906（HE）并把 FireDescriptor→U′、FireTriggeringProbability→1.0，接到 T-34 的克隆挂载 #70664 上（不动原版）。在平坦无遮蔽地形，以落点为中心放 3–4 个静止、有 Inflammable 槽的单位（如轻装甲/卡车）在距中心 20/30/40/60 m（2600=35 m、5200=70 m 两档之间），每 0.2 s 记录 HP/压制变化与火单位可见范围。五臂：A=只 M′.Radius 2600→5200（P′ 仍 2600，B′ 仍 2600）；B=只 P′.Radius→5200；C=只 B′.RadiusSplashPhysicalDamages→5200（另可同改 RadiusSplashSuppressDamages）；D=三处同改 5200；E=基线 2600。",
+      "result": "未执行（not_run）。预期：若只有 C 把 35–70 m 内的单位打出伤害 → 实际伤害范围由 AmmunitionForBurn 的 splash 半径决定，M′/P′ 只是火场/视觉/寻的半径；若 A/B 改后掉血区扩大 → 至少其中一个被伤害逻辑读取；三处同改效果应最大。可同时看火焰贴图/选择圈是否随 A/B 变，以分辨视觉与逻辑。"
+    },
+    {
+      "id": "FM-T2",
+      "status": "not_run",
+      "what": "TimeToLive / TimeBetweenBurns / 燃烧弹数值（P0）。用 FM-T1 的克隆火链 U′/M′/B′ + A′（FireTriggeringProbability=1.0），在 Fire_Incendie 标准火里逐臂：A=基线（TTL60/TTB4/B′=0.5/50）；B=M′.TimeToLive 60→10；C=M′.TimeBetweenBurns 4→1；D=B′.PhysicalDamages 0.5→5.0 且 SuppressDamages 50→500；E=TTL 10 + TTB 1。把 1 个静止且有 Inflammable 槽的轻装甲单位放在距落点 20 m，录 0.2 s tick 的 HP/压制与火单位消失 tick。",
+      "result": "未执行（not_run）。预期：B 火在约 10 模拟秒（50 tick）后消失、掉血跳数 ≈ 2–3；C 跳数约 15 且相邻两次掉血约隔 1 s（DPS≈4×）；D 每跳数值变大；E 约 10 s 内每 1 s 掉一次。若 B 不缩时长 → TTL 不是寿命或别处有计时；若 C 不变节奏 → 节拍另有来源（TAmmunition.TempsEntreDeuxTirs 等）。"
+    },
+    {
+      "id": "FM-T3",
+      "status": "not_run",
+      "what": "延烧三件套语义（P0）。克隆 Fire_Incendie U′/M′ + A′（FireTriggeringProbability=1.0），在 ForetDense（InflammabilityProbability 0.8，或 ForetLegere）空地只造一处火、不追加轰炸；用只读内存采样（如 rd_mod inspect_live 思路，或画面计数）统计 60 s 内新出现的 World7 火单位数与最远距离。臂：A=基线（TBS10/TBSP2/SpP0.25/INFP0.65）；B=SpP 0.25→1.0；C=SpP→0.0；D=TBS 10→1；E=TBSP 2→1（或 0.5）；F=INFP 0.65→0.0；G=INFP→1.0。",
+      "result": "未执行（not_run）。预期：B 火数显著增加、C 为 0（若 SpP 是总开关）；D 首次延烧更早；E 单位时间尝试更多；F/G 若改变新火数量 → 支持 IsNewFireProbability=生成新火的概率；若 F/G 无差异 → 该字段是别的作用（或只影响已有火复燃）。这是判定 SpreadProbability / IsNewFireProbability 精确语义的主实验。"
+    },
+    {
+      "id": "FM-T4",
+      "status": "not_run",
+      "what": "OverridenSpreadDescriptor 语义（P1）。A 臂：克隆 Fire_Napalm #95915 全链（U′、M′=clone #103997、P′、B′=clone #108919、烟 #108802 链）并保留 OverridenSpreadDescriptor→#34434；A′=clone #87906 改 FireDescriptor→U′、FireTriggeringProbability=1.0；草地/森林造一处火，观察延烧产生的新火单位是 #34434 Fire_Incendie（R2600 35m、TTB4）还是同一 Napalm（R13000 175m、TTB2）。B 臂：克隆 M′→M″，把 OverridenSpreadDescriptor 去掉（或指回 U′ 自己/另克隆的 Fire_Napalm）再做 A′→U″；C 臂：把 OverridenSpreadDescriptor→Fire_FireTest1 #113261（无入边测试火）看新火是否变成它。",
+      "result": "未执行（not_run）。预期：A 的新火是 Fire_Incendie（35 m 小范围），而不是 175 m 的 Napalm；B 的新火保持 Napalm 大火；C 的新火是 FireTest1 参数（R2600=35m、TTL40、TTB5）。若 A 的新火也还是 Napalm → OverridenSpreadDescriptor 不是『新火用谁』。"
+    },
+    {
+      "id": "FM-T5",
+      "status": "not_run",
+      "what": "SmokeDescriptor 的烟何时出现/是否影响隐蔽（P1）。A 臂：FM-T1 的 U′/M′ 默认 SmokeDescriptor→#59029；B 臂：克隆 M′ 去掉 SmokeDescriptor；C 臂：把 M′.SmokeDescriptor→#115176（WargameSmokeForTestIA，带 FxModule #102854，肉眼可见）；D 臂：clone 烟幕单位 #59029→S′、clone TSmokeModuleDescriptor #81207→SM′，改 SM′.Radius 2600→10400、TimeToLive 70→20，并同步 S′.Position.Radius、S′.Modules['SmokeModule']→SM′ 与 S′.Modules['Position']→新 P″；M′.SmokeDescriptor→S′。每 0.2 s 只读采样：火生成后什么时刻出现 WorldIndex=8 烟单位/其消失 tick/半径，以及对放在火旁/烟内的敌方单位 spotting 距离或 UI 隐蔽值。",
+      "result": "未执行（not_run）。预期：C 的烟可见出现 → 证明 SmokeDescriptor 真的会派生烟幕单位；比较出现时刻相对火生成/熄灭（spawn、燃烧中、熄灭）判定语义；D 的烟区更大更短 → 半径/TTL 读 TSmoke 字段。若 B 仍出现不可见烟或 D 不生效 → SmokeDescriptor 只作视觉/别的用途或另有计时。"
+    },
+    {
+      "id": "FM-T6",
+      "status": "not_run",
+      "what": "AmmunitionForBurn 到底消费哪些弹药字段（P1）。在 FM-T1 克隆链里逐臂：A=基线 B′（PD0.5/SD50，splash 2600）；B=B′.PhysicalDamages 0.5→5.0；C=B′.SuppressDamages 50→500；D=B′.RadiusSplashPhysicalDamages 2600→5200 且 RadiusSplashSuppressDamages 5200→10400；E=M′.AmmunitionForBurn→#87670（M16，不改）；F=M′.AmmunitionForBurn→clone 的普通 HE #87906（无 FireDescriptor 改动）。每种记录距中心 20/30/40/60 m 处目标的每跳掉血/压制。",
+      "result": "未执行（not_run）。预期：B/C 分别放大物理/压制；D 扩大掉血范围（如果 splash 半径说话）；E 变成 1.0/40 且掉血范围骤降（130=1.75 m 的物理 / 520=7 m 压制）；F 变成普通 HE 的 3.0/98/1664。若都无效 → 燃烧挂的是快照值或另有逻辑（需改 M′ 本身）；若生效 → 明确『燃烧伤害在 TAmmunition 里』。"
+    },
+    {
+      "id": "FM-T7",
+      "status": "not_run",
+      "what": "缺失的 SpreadProbability / IsNewFireProbability（#103291 Fire_NapalmLeger）默认值（P2）。先按 FM-T3 的 A 臂对 Fire_NapalmLeger 全链（U′=clone #94570，M′=clone #103291，A′=clone #87906→U′）观察 60 s 内是否延烧/新火数：A=原样缺两个字段；B=补 SpreadProbability=0.25、IsNewFireProbability=0.65（照 Fire_Incendie）；C=补 0/0；D=补 1.0/1.0。",
+      "result": "未执行（not_run）。预期：若 A 与 C 像 → 缺省按 0 处理（不延烧）；若 A 接近 B/D → 缺省可能是引擎硬编码或 1.0；若 B/C 变化明显 → 能补字段改写行为。缺字段不是 0（Mod Toolkit：Unset≠0），不可直接下结论。"
+    },
+    {
+      "id": "FM-T8",
+      "status": "not_run",
+      "what": "ControllerName / InitStage 是否被消费（P3，低优先）。克隆 #47339→M′：A=ControllerName 'FireController'→'FireModule' 或乱串；B=InitStage 1→2；C=删掉 InitStage（照 TSmoke 里没有？原版所有都写 1）；D=保留原样。用 FM-T1 的 A′ 起火，看火会不会出现/是否报错/消失时间。",
+      "result": "未执行（not_run）。预期：A 大概率模块不被消费或报错；B/C 可能无变化（仅初始化顺序元数据）。低价值，除非 FM-T1/T2 发现读不到字段。"
+    }
+  ],
+  "open_questions": [
+    "TimeBeforeSpreading 与 TimeBeforeSpreadAttempt 的确切计时语义仍只是字面推断：#47339 是 10 / 2，#103291 等 Napalm 是 1 / 1，#115191 HighSpread 是 1 / 0.5。是『首次延迟 + 重复间隔』，还是两个并联的计时器/阈值？计时从生成时起还是最后一次延烧/最后一次燃烧起？单位真是秒吗（所有值都是 0.2 s tick 的整数倍，但不证明）？FM-T3 未跑。",
+    "SpreadProbability 与 IsNewFireProbability 各管哪一段、是否独立掷骰：前者是『这次尝试会否延烧』、后者是『延烧出来的是新火实体还是旧火复燃/增强』，还是其他？为什么标准火是 0.25/0.65（0.25×0.65≈16.25% 每次尝试）而 Napalm 是 1.0/0.5？Fire_NapalmLeger 缺这两个字段是真『不延烧』还是继承默认？Unset 的默认值未知（FM-T7）。",
+    "OverridenSpreadDescriptor 的消费语义：我的主假设是『延烧生成的新火用这个 TUniteDescriptor 的 FireModule』（4 个 Napalm 火 → 普通 Fire_Incendie），但也可以是『火被哪个描述符覆盖来延烧』或只影响提示/动画；没有实测（FM-T4）。它指到非火单位会怎样？指到 TFireModuleDescriptor 会怎样？为什么只有 Napalm 4 个火填、标准火本身不填？为何 prop_id 1406 是后加的（补丁后加）？",
+    "Radius 到底控制哪件事：10/10 与 TPositionModuleDescriptor.Radius 相等、5/5 与专属燃烧弹的 RadiusSplashPhysicalDamages 相等，但有三个候选（火模块自己的作用/延烧搜索半径、Position 半径、弹药溅射半径；此外燃烧弹还带 RayonPinned 7800 与 RadiusSplashSuppressDamages 1.17–4×）。谁决定伤害判定/延烧判定/可见火焰/选择范围未测（FM-T1/FM-T6）。测试火 87670 的 splash 130/520 与火 Radius 1300–5200 不一致，说明三者相等不是硬约束。",
+    "SmokeDescriptor 何时生成烟幕单位？火一出现即在中心生成、燃烧期间反复生成、还是火熄灭时（像 FIREFIGHTER 自制逻辑那样在 disappear 之后）？生成的烟单位是独立寿命（TSmoke.TTL 70 > 火 TTL 60）还是跟随火？默认 4 个火烟单位没有 FxModule（且烟单位的 ApparenceModel 最终是空占位 mesh）——它们很可能只是『不可见的隐蔽地形区』，玩家看到的黑烟来自火自身的 fx_fire；115176 则是带 FxModule 的可见测试烟。是哪种、是否真增加隐蔽，FM-T5 未跑。",
+    "Altitude 控制什么：TSmoke 与 TFire 共有的 5200/13312/26000/5000 数值，÷74.2857 是 70/179.2/350/67.3 m。是烟柱高度、死亡/出生特效高度、还是仅渲染？FireTest2 故意写 26000、Test1 写 13312 是测什么？改它是否影响半径/遮挡/命中？TSmoke 深档的 SM-T3 也未跑。",
+    "AmmunitionForBurn 的逐跳结算细节：是每 TimeBetweenBurns 对半径内每个目标『打一发』吗？它自己的 TempsEntreDeuxTirs=0.5、PorteeMaximale=208000、TirIndirect=True 是否被读取？5 发专属弹是 Arme=3、无 FireTriggeringProbability/FireDescriptor（即燃烧不再触发新火）；HitRollRule #34433（266 发共用）是否真被使用？伤害是否随距离衰减（RadiusSplashPhysicalDamages 内全额？）、是否打友军/自己/建筑、是否吃装甲/掩体/压制抗体？纸面 DPS 数字只是假设。",
+    "燃烧时间/延烧的边界：扩散出来的新火是否拿新的完整 TimeToLive？旧火会被延烧刷新吗？TTL 是固定墙钟还是受燃烧/天气/水/雨影响？10 个火单位都没有 Inflammable 槽——火会不会互相伤害/被自己烧？T-34 等有 Inflammable 的单位被烧时『是否算可着火』与这里的火场参数如何互相作用？TGameplayTerrain.InflammabilityProbability 与 SpreadProbability/IsNewFireProbability 的乘法还是其他合成？",
+    "为什么 5 发在用的燃烧弹 Name/TypeName/TypeArme 都叫 DEPRECATED（hash 3733148，167 发同组）且 0 挂载，却又被 5 个火模块强制使用？它们有 28 个字段（比常规少了 WeaponCursorType/Caliber 等），是不是旧版本遗留、靠火模块复用？如果换成普通 HE 当 AmmunitionForBurn，哪些行为丢失（例如 FX_tir_sans_physic=True 是不是『只结算伤害不射弹』的关键）？",
+    "4 个测试火（Fire_FireTest1–3、WargameFireForTestIA）和 FireWithHighSpreadProba 的设计意图：前 4 个外部入边=0，用 M16 #87670 当燃烧弹（1.0/40，半径 130/520），无 Override、部分无 SmokeDescriptor/LinkTeam/Apparence/Fx；HighSpread 只剩 3 槽却被未挂载的 #115186（Flamethrower）引用。它们是开发者调试残留还是被 scenario/脚本/硬编码使用（非 ObjectReference）？TIntrinsicCall_2Param 里 #113268 与 Fire_FireTest1 相关，但也不构成对 TUniteDescriptor 的入边。",
+    "InitStage=1 与 ControllerName='FireController' 是否硬校验：全库只有火/烟/IAStrat 三类声明 InitStage（1/1/2）。改成别的值/删掉会怎样？无 TModuleSelector 包装，是否意味着永远不可被选择器条件覆盖？这两个对平衡无关，未安排实测（FM-T8 低优先）。",
+    "为什么 TUniteDescriptor 的 10 个火单位里 8 个都是 6 槽而 HighSpread 只剩 3 槽（无 LinkTeam/Apparence/Fx）——它没有可见特效/外观，又只有一个未挂载弹药引用，是否只是一个性能/扩散实验体？会不会被引擎当成没有外观就不渲染但仍生效？",
+    "TSmokeModuleDescriptor 的 4 个火烟单位都没有 FxModule 但 TFireModuleDescriptor 的 SmokeDescriptor 只指向它们（外加带 Fx 的测试烟）——若这些火烟单位只提供隐蔽地形而不产生可见粒子，那么 SmokeDescriptor 的用户可见效果是什么（隐蔽？遮挡？仅统计）？本档案不把『火生烟』当已证视觉效果。"
+  ],
+  "dossier_author": "deep-firemodule",
+  "updated": "2026-12-21"
+}

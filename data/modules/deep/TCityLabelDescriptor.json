@@ -1,0 +1,717 @@
+{
+  "class": "TCityLabelDescriptor",
+  "title_zh": "城市标签描述符（战略地图城市名 3D 标签的 2 套全局风格）",
+  "status": "needs_user",
+  "confidence": "确定",
+  "confidence_note": "结构、数量、全部取值、引用/入边/共享、以及 EXE 的 RTTI/类工厂/构造器/字段注册/vtable/实例创建与 update 字段读取都已只读复算；‘两套描述符分别对应哪类城市/何时选用’、MaxDistance 的坐标单位、FadeTime 的精确单位与曲线未实机，标 needs_test。",
+  "summary": "TCityLabelDescriptor 是战略地图上‘城市名’3D 标签的两套全局风格记录：#113594、#113600 都 top-level、0 入边、无名字、无文本；二者共用 #113595 标签管理器、#113596 绘制器、#113590 CityLabelReferentiel 变换（PostTranslate z=18000）与 #113598 段落样式，各自独有 TextStyle（16 号白字 vs 20 号灰渐变+描边）、TextTypeface（TRAN 199 vs 202）和 MaxDistance（340000 vs 2^31≈无限）；只决定外观/变换/可见距离，不是单位模块，不在 T-34 的 295 对象闭包里。",
+  "what_it_does": "它是旧 TText3D 标签系统里‘城市名’的全局描述符（C++ 基链 TCityLabelDescriptor → TText3DDescriptorAbstract → TBaseClass → …，不是 TGfxDescriptor；实例基链 TCityLabelInstance → TText3DInstanceAbstract → TDeprecatedLabelInstance）。2 个 top-level 实例各是一套城市名风格，每个 9 个字段：LabelManager、LabelDrawer、LabelReferentiel、TextTypeface、TextStyle、ParagraphStyle、Camera、FadeTime、MaxDistance。EXE 的 vtable 末项 0xdedcc0 用它创建 0x100 字节的 TCityLabelInstance（构造器 0xdecba0）：构造器把 desc+0x0c 的 LabelManager 交给基类、把 desc+0x18/+0x1c/+0x20 的 TextTypeface/TextStyle/ParagraphStyle 送文字设置 0xe3d940、把 desc+0x28 的 FadeTime 送 0x7c5640 初始化实例 +0xe0 的平滑计时器；实例 vtable[3] 0xdee630 的 update 从 desc+0x24 Camera 解析的相机对象读位置（+0x188/+0x18c/+0x190），与标签位置求欧氏距离后在 0xdee6eb 与 desc+0x2c MaxDistance 比较，按结果调用两个淡入淡出方向 helper（0x7cd5b0 / 0x7cbe30），通过后调用 desc+0x14 LabelReferentiel 的 vtable+0x28 apply，并经 desc+0x10 LabelDrawer 的绘制路径（0xe63520）。它只负责‘文字外观 / 变换 / 距离淡出’，没有城市名、坐标、国家、人口、本地化 hash 或任何文本字段；两个实例也没有任何 ObjectReference 入边。",
+  "how_to_use": "① 这不是单位模块：Unit_T34_85M #19914 的 295 对象前向闭包与本类交集 0，/unit 的单位模块表里不会出现它；只能按类 TCityLabelDescriptor 或 id #113594/#113600 在全局对象表/按 id 钻取里找。② 两实例本身已是一套完整风格：优先改它们各自独享的槽——TextStyle（#113597 是 16 号白字；#113601 是 20 号 240→120 灰渐变+描边）、TextTypeface（TRAN[199] TIR_Missile / TRAN[202] FX_Tir_bombe）、MaxDistance（340000 / 2147483648）——这几项互不共享（或只共享同一个只读 TRAN token）。③ 共享件动前先隔离：ParagraphStyle #113598 被 7 个对象用（2 城市 + 山 #113604 + 4 条反馈），LabelManager #113595 与 LabelDrawer #113596 各 3 个对象用（2 城市 + 山），LabelReferentiel #113590 被 2 个城市共用；其后代 #113591/#113592/#113494 还被山/调试标签共用。先 clone 新对象并把目标 descriptor 的对应槽重指（示例片段在 JSON 的 clone_recipes 与 MD §6）。④ 调城市标签高度：改 #113590.Transformations[2] → #113593 TLabelTransformPostTranslate.Translation=(0,0,18000)。由于 #113590 两城共用，先 clone composition #113590→g_city_ref、clone #113593→g_post 改 z、把 g_city_ref.Transformations[2] 换成 g_post，再把要改的那个 descriptor.LabelReferentiel 指向 g_city_ref（另一个仍指 #113590 作对照）。⑤ 调可见性：直接改 MaxDistance（#113594 340000→100000 让白字更早淡出；把 #113600 的 2^31 改成 340000 看大号标签是否也变为有限距离）；FadeTime=0.5 是两实例的淡入淡出计时器时长，可改 0.5→3.0 比较过渡速度。⑥ 不要直接 clone/add 这两个 top-level 描述符做隔离实验——引擎如何按类枚举 top-level 未证（T-CITYLABEL-06）；clone 样式叶子（TTextStyle / TParagraphStyle / composition）更安全。⑦ TRAN 不是对象：TextTypeface 与 Camera 写 TRAN 下标，不写 @id；ObjectReference 才写对象 id。严格 schema：本类只能写这 9 个字段，不能加 Translation/Camera 之类子对象字段。",
+  "key_fields": [
+    {
+      "name": "LabelManager",
+      "type": "ObjectReference",
+      "prop_id": 1463,
+      "fill": "2/2",
+      "meaning": "标签管理器引用（native +0x0c）。TCityLabelDescriptor vtable[10] 0xdedcc0 在创建 TCityLabelInstance 时把 desc+0x0c 包成 &LabelManager 传给构造器 0xdecba0，构造器再交给基类 0xe5e7e0；它是这族 3D 标签的管理上下文。目标 #113595 是全库唯一的 TLabelManager（top=True，无名字）：SceneForCallbacks=TRAN[1] M3D、Camera=TRAN[3] DefaultWorld、SortLabelsMode=1。",
+      "typical": "2/2 → #113595。它的 ObjectReference 入边恰 3 条：#113594、#113600（本类）与 TMountainLabelDescriptor #113604。",
+      "edit_tip": "共享单例：改 SortLabelsMode/Camera/SceneForCallbacks 会同时影响两套城市标签和山标签，不能 isolate 单套。要隔离先 clone #113595 再重指目标 descriptor（新增管理器是否会被引擎采用未知）；不要把它当可自由改的每标签字段。"
+    },
+    {
+      "name": "LabelDrawer",
+      "type": "ObjectReference",
+      "prop_id": 1464,
+      "fill": "2/2",
+      "meaning": "标签绘制器引用（native +0x10）。实例 update 0xdee630 在变换后经 desc+0x10 取到绘制器，再取 [drawer+0x14] 传给 0xe63520（绘制路径）。目标 #113596 是全库唯一的 TLabelDrawer（top=True）：RenderLayersManager→#113599 TLabelRenderLayersManager（RenderLayerArray=TRAN[201] PropulsionOff_Missile_Selector、Camera=TRAN[3] DefaultWorld）；ShaderDescriptorTextureColorOverlay=TRAN[200] PropulsionOn_Missile_Selector。",
+      "typical": "2/2 → #113596。入边 3：本类 ×2 + TMountainLabelDescriptor #113604。#113599 又被 TLabelDrawer #113596 与 TUICadreDrawer #113605 共用（2 入边）。",
+      "edit_tip": "共享单例 #113596：改它会波及山标签；字段指向 RenderLayersManager 对象与 shader TRAN，视觉含义未实测。隔离实验先 clone #113596 再重指；不要直接改公共对象。"
+    },
+    {
+      "name": "LabelReferentiel",
+      "type": "ObjectReference",
+      "prop_id": 1465,
+      "fill": "2/2",
+      "meaning": "标签参照系/变换管线（native +0x14，弱类型 ObjectReference）。update 在 0xdee78d 取 desc+0x14，0xdee793 调它的 vtable+0x28（apply）作用在标签矩阵上。数据中 #113590 TLabelTransformationComposition（_ShortDatabaseName=CityLabelReferentiel）的 Transformations 有序 4 项：[0] #113591 TLabelTransformFaceCam(Camera=TRAN[3]) → [1] #113592 TLabelTransformPixelConstant(Camera=TRAN[3], Scene2D=TRAN[192] Fx_Deplacement_Boat_Front) → [2] #113593 TLabelTransformPostTranslate(Translation=(0,0,18000)) → [3] #113494 TLabelTransformScaleAsInterface(0 字段)。",
+      "typical": "2/2 → #113590；入边恰 2（#113594/#113600）。后代入边：#113591/#113592 各 2（另一条属山 #113602）；#113593 只有 1（本 composition）；#113494 共 3（也用于 debug #113489、山 #113602）。",
+      "edit_tip": "两套城市标签共用同一份 #113590：要只改一条，先 clone #113590 + 要改的叶子（#113593 只属城市可 clone），换 g_city_ref.Transformations[2]，再重指目标 descriptor.LabelReferentiel。改 #113591/#113592/#113494 等跨类共享 children 会影响山/调试标签。该字段弱类型，别的 label 类可以指 TModernWarfareLabelTransformation，但数据中本类没有这种用法，不要随意换类型。"
+    },
+    {
+      "name": "TextTypeface",
+      "type": "TransTableReference",
+      "prop_id": 1466,
+      "fill": "2/2",
+      "meaning": "文字字体/字型标识（native +0x18，TRAN 下标，不是对象）。构造器 0xdecc7b–0xdecc89 把 desc+0x18/+0x1c/+0x20 一起传给 0xe3d940（文字设置调用），与 TextStyle、ParagraphStyle 同批生效。注意 TRAN 名称（TIR_Missile、FX_Tir_bombe、ToVector、Scene_2D_Interface）看起来像 FX/材质名，不能按字面找字体文件。",
+      "typical": "#113594=TRAN[199] TIR_Missile（全库仅这一处引用）；#113600=TRAN[202] FX_Tir_bombe（另被 TMountainLabelDescriptor #113604 用作 TextTypeface，共 2 处）。同族 TextTypeface 还用 TRAN[194] ToVector（Debug）、TRAN[204] Scene_2D_Interface（Feedback）。",
+      "edit_tip": "写 TRAN 下标/名，不写 @id。可以试把 199 与 202 互换（两值均已知有效）看字形是否变化，确认字体族语义；不要猜一个不存在的下标。#113600 的 202 与山标签共享 token，改字段只会改本 descriptor 的槽值，不影响另一对象，但两者解析到同一资源。"
+    },
+    {
+      "name": "TextStyle",
+      "type": "ObjectReference",
+      "prop_id": 1467,
+      "fill": "2/2",
+      "meaning": "文字外观叶子 TTextStyle 的指针（native +0x1c）；构造器把它和 TextTypeface、ParagraphStyle 一起传 0xe3d940。TTextStyle 声明 6 字段：FontSize、ColorUp、ColorBottom、ColorStroke、Stroke、AllowSmallFont。#113594→#113597；#113600→#113601。",
+      "typical": "#113597（#113594 独占，1 入边）：FontSize=16.0；ColorUp=ColorBottom=(255,255,255,255)；ColorStroke=(0,0,0,255)；Stroke 与 AllowSmallFont 缺省（native 构造清 0 → 推测 False）→ 白色无描边小字。#113601（#113600 独占，1 入边）：FontSize=20.0；ColorUp=(240,240,240,255)；ColorBottom=(120,120,120,255)；ColorStroke=(0,0,0,255)；Stroke=True；AllowSmallFont 缺省 → 灰渐变描边大字。",
+      "edit_tip": "首选改法：直接改自己那份 TTextStyle（两对象各只被本 descriptor 指向，互不共享）。改 FontSize / ColorUp / ColorBottom / ColorStroke / Stroke 即可；#113597 若要描边必须显式写 Stroke=True。要加新样式先 clone TTextStyle 再把对应 TextStyle 槽重指克隆件。视觉语义（RGBA 通道、上下端、字号像素）沿用 T-TEXTSTYLE 的实验，未实机。"
+    },
+    {
+      "name": "ParagraphStyle",
+      "type": "ObjectReference",
+      "prop_id": 1468,
+      "fill": "2/2",
+      "meaning": "段落布局/对齐叶子 TParagraphStyle 的指针（native +0x20）；构造器把它与 TextStyle、TextTypeface 一起传 0xe3d940。目标 #113598 只有 Alignment=1 一个属性，VerticalAlignment 缺省（native 0）。",
+      "typical": "2/2 → #113598；它共有 7 条入边：本类 ×2 + TMountainLabelDescriptor #113604 + TFeedbackLabelDescriptor #113611/#113613/#113615/#113617。Alignment 全库只出现过 1（T-PARAGRAPHSTYLE 推测 = Center）；VerticalAlignment 缺省推测 0（Left/Top 语义未证）。",
+      "edit_tip": "本类共享面最广的叶子：改 #113598.Alignment 会同时影响 2 套城市标签、山标签和 4 条反馈文字。必须 clone（如 #113598→g_city_para）后把目标 descriptor.ParagraphStyle 重指；写 Int32，不写 bool/字符串。"
+    },
+    {
+      "name": "Camera",
+      "type": "TransTableReference",
+      "prop_id": 1469,
+      "fill": "2/2",
+      "meaning": "相机 TRAN 引用（native +0x24）。update 0xdee67e 用 desc+0x24 找相机对象，在 0xdee681/0xdee689/0xdee691 读 [obj+0x188]/[+0x18c]/[+0x190] 三个 float 当相机位置，再与标签矩阵位置求距离（0xdee6e7 sqrtss）后和 MaxDistance 比较（0xdee6eb）。它是可见距离判定使用的相机。",
+      "typical": "2/2 → TRAN[3] DefaultWorld。全库含 114 个 Camera 属性引用，这个 token 最常见；本类闭包内的 #113595、#113591、#113592、#113599 的 Camera 也都是它。",
+      "edit_tip": "不要动：默认世界相机 token 是全库共享的（114 次 Camera 属性引用）；换成别的 token 会改距离判定用的相机位置，且不同对象会一起变。想调可见距离请改 MaxDistance。"
+    },
+    {
+      "name": "FadeTime",
+      "type": "Float32",
+      "prop_id": 1470,
+      "fill": "2/2",
+      "meaning": "淡入淡出计时器时长（native +0x28）。构造器 0xdecbff 读 [desc+0x28]（movss xmm0,[eax+0x28]）作为第 1 参调 0x7c5640（0xdecc0d）初始化实例 +0xe0 的平滑计时器；该函数存 duration 到 [+4]、1.0/max(duration,0.001) 到 [+8]。update 在距离判定后把计时器方向字节置 1 或 0 并读取其当前值；因此它是渐变时长而不是 alpha。",
+      "typical": "2/2 = 0.5。全库只有 3 个字段名叫 FadeTime 的对象：本类 2 个 + TMountainLabelDescriptor #113604=0.5，没有其他样本。",
+      "edit_tip": "按秒理解是推断，未实测。直接改 Float32，0.5→2.0/3.0 观察过渡是否等比例变慢；0x7c5640 有 max(v,0.001) 底（0 被钳到 0.001，不会除零）。不要与 TFeedbackLabelDescriptor 的 FadeInTime/FadeOutTime 或 TUniteBehaviourDescriptor 的同名字段混淆。"
+    },
+    {
+      "name": "MaxDistance",
+      "type": "Float32",
+      "prop_id": 1471,
+      "fill": "2/2",
+      "meaning": "最大可见距离阈值（native +0x2c）。update 先对相机位置与标签位置差平方求和开方（0xdee6e7 sqrtss），0xdee6eb comiss 与 [desc+0x2c] 比较；距离 > MaxDistance 时走 0x7cd5b0（把计时器方向字节置 1），<= 且 [instance+0xf8]==0 时走 0x7cbe30（置 0）。阈值只控制淡入淡出/可见状态，不做随距离缩放。",
+      "typical": "#113594=340000.0；#113600=2147483648.0（=2^31，float32 可精确表示）。全库只有 3 个 MaxDistance：这两个 + 山 #113604=270000.0（另有 MinDistance=6000.0）。若沿用单位距离的 raw÷74.2857=米（docs/modules/00-overview.md 第 66 行），340000≈4576.9 m≈4.58 km、270000≈3634.6 m、6000≈80.8 m、2^31≈2.89e7 m≈28,908 km；但这是把单位属性的换算借来当候选，标签相机的距离算法是否同一换算未确认。",
+      "edit_tip": "Float32。先试 #113594 340000→100000（若换算成立≈1.35 km）让白字更早淡出；再试 #113600 2^31→340000 确认它现在是否也在相同阈值淡出。#113600 的 2^31 是‘无限远’哨兵候选而非损坏：不要把它当 int 溢出改写，也不要随手把两者改成相等。改 0/负数未测。"
+    }
+  ],
+  "relations": {
+    "references": [
+      "TLabelManager #113595 — LabelManager（2/2）；全库唯一，top=True；SceneForCallbacks=TRAN[1] M3D、Camera=TRAN[3] DefaultWorld、SortLabelsMode=1。",
+      "TLabelDrawer #113596 — LabelDrawer（2/2）；全库唯一，top=True；RenderLayersManager→#113599 TLabelRenderLayersManager（RenderLayerArray=TRAN[201] PropulsionOff_Missile_Selector、Camera=TRAN[3] DefaultWorld）；ShaderDescriptorTextureColorOverlay=TRAN[200] PropulsionOn_Missile_Selector。",
+      "TLabelTransformationComposition #113590 — LabelReferentiel（2/2）；_ShortDatabaseName=CityLabelReferentiel；有序 Transformations[4] = #113591 TLabelTransformFaceCam(Camera TRAN[3]) → #113592 TLabelTransformPixelConstant(Camera TRAN[3], Scene2D TRAN[192] Fx_Deplacement_Boat_Front) → #113593 TLabelTransformPostTranslate(Translation=(0,0,18000)) → #113494 TLabelTransformScaleAsInterface(0 字段)。",
+      "TTextStyle #113597（#113594 独占，1 入边）与 #113601（#113600 独占，1 入边）— TextStyle；值见 key_fields。",
+      "TParagraphStyle #113598 — ParagraphStyle（2/2；Alignment=1，VerticalAlignment 缺省；7 入边）。",
+      "TTextStyle #113597/#113601 无出边（叶子）；TParagraphStyle #113598 也无出边；TLabelTransformationComposition 的 #113591/#113592/#113593/#113494 是 4 个变换子对象（其中 #113494 0 字段）。",
+      "TRAN 引用：TextTypeface 199=TIR_Missile（#113594）/ 202=FX_Tir_bombe（#113600，山也用）；Camera 3=DefaultWorld；后代还消费 1=M3D、192=Fx_Deplacement_Boat_Front、200=PropulsionOn_Missile_Selector、201=PropulsionOff_Missile_Selector。",
+      "native：TCityLabelInstance 由本类 vtable[10] 0xdedcc0（分配 0x100 字节）创建，构造器 0xdecba0。C++ 基类数组（8 项）：TCityLabelDescriptor → TText3DDescriptorAbstract → TBaseClass → TAbstractBaseClass → TWeakAndRefCountableWithVirtualDestructor → TWeakAndRefCountable → TSafeCountable → TClassWithVirtualDestructor。实例（5 项）：TCityLabelInstance → TText3DInstanceAbstract → TDeprecatedLabelInstance → TWeakAndRefCountable → TSafeCountable。"
+    ],
+    "referenced_by": [
+      "无（0 条 ObjectReference 入边）：对全库 126,019 个对象的属性值（ObjectReference / List / MapList / Map）递归扫描，指向 #113594 / #113600 的边 = 0；也不在 T-34 #19914 的 295 对象前向闭包中。",
+      "没有 TList / TGfxDescriptor / TWorld* 容器直接持有它们；两实例都是 ndf top=True，且无 ClassNameForDebug/_ShortDatabaseName。推测引擎按 top-level 的类枚举来实例化（和 TMountainLabelDescriptor #113604、TFeedbackLabelDescriptor 5 个、TRuseChronoLabelDescriptor 4 个一样），具体入口/顺序未证。",
+      "间接共享者（被这两实例引用的对象再被别人指）：#113595 与 #113596 各 3 入边（本类 ×2 + TMountainLabelDescriptor #113604）；#113590 恰 2 入边（本类 ×2）；#113598 7 入边（本类 ×2 + #113604 + 4×TFeedbackLabelDescriptor）。"
+    ],
+    "in_t34": "不在。Unit_T34_85M #19914 的 295 对象前向闭包（420 条 ObjectReference 边）与本类及整个 13 对象闭包交集 0；全库没有 TUnite* / TModule* 指向本类。它不是模块表成员，不能通过 /unit 的单位模块表进入。"
+  },
+  "pitfalls": [
+    "入口不是 /unit：T-34 前向闭包 295 对象与本类交集 0；2 个实例 0 入边、无 ClassNameForDebug、无 _ShortDatabaseName，只能按类 TCityLabelDescriptor 或 id #113594/#113600 找。",
+    "两实例共用 #113595/#113596/#113590/#113598 四个对象；改这些会同时影响两套城市标签；其中 #113595/#113596 还多影响山标签，#113598 还多影响 4 条反馈标签。先 clone 再重指目标 descriptor 的槽。",
+    "MaxDistance=2147483648.0 不是溢出/损坏：2^31 是正常可表示的 Float32 值；它与 340000.0 的差异把两套标签分成有限距离和近无限距离。不要把两者‘修正’成相等。",
+    "FadeTime 不是 alpha、不是延迟；它是平滑计时器的时长，0x7c5640 把它变成 rate=1/max(v,0.001)。全局只有 0.5 一个样本，单位按秒只是推测。",
+    "稀疏字段：#113597 缺 Stroke、#113598 缺 VerticalAlignment 不等于‘没有样式’；native 构造器把 9 个字段全清 0/null/False，缺省从这些默认值起。",
+    "TextTypeface 是 TRAN 下标，不是 ObjectReference；名字像 FX（TIR_Missile/FX_Tir_bombe）不代表字体文件名，不能写 @id。",
+    "LabelReferentiel 是弱类型 ObjectReference；本类两实例都指 TLabelTransformationComposition #113590。其它 label 类可指 TModernWarfareLabelTransformation（反馈浮字 5 条如此），但不要随意把本类槽换成这种类型。",
+    "距离单位未知：若把 00-overview 第 66 行的单位属性换算 raw÷74.2857=米借来用，340000≈4.58 km、270000≈3.63 km；标签 update 中相机位置（camera obj+0x188..）与标签矩阵的坐标系是否同一换算未证，不能当既成事实。",
+    "Camera TRAN[3] 由 update 解析成带位置（+0x188/0x18c/0x190）的相机对象；它和 LabelManager/LabelReferentiel 的 Camera token 是同值共享，不是可随每个标签单独改的字段。",
+    "两实例是 top-level 且大概按类枚举被发现；在不了解发现机制时 clone 第 3 个 descriptor 可能不生效/多出一个标签。隔离实验应 clone 样式叶子或直接用现有 descriptor 的独享槽，不要拿 top-level descriptor 开刀（T-CITYLABEL-06）。",
+    "不要和 TMountainLabelDescriptor（SymbolSize/SymbolBorderSize/MinDistance/UICadreDrawer）或 TFeedbackLabelDescriptor（TotalTime/FadeOutTime/FadeInTime/InitialOffset/FinalOffset/UseInputColor）的字段混用；三者只是共享部分子对象。",
+    "描述符没有任何文本/坐标/国家/人口/本地化 hash 字段：不能在这里改城市名或城市位置；只改得了外观、变换与可见性。",
+    "schema_reference 的 9 条是按名字排序的（Camera…TextTypeface），不是声明顺序；声明顺序见 key_fields（LabelManager … MaxDistance，prop id 1463–1471）。docs/UNIT_SCHEMA.md 的那一行只列了 6 个缩写字段，不代表本类只有 6 个属性。"
+  ],
+  "evidence": [
+    "数据：data/ndf/everything.ndfbin（SHA-256 6B829A65C485346A03117F9074B1772198ACC3FC28195ABE923513B8799DC2C8；375 类 / 126,019 对象 / 1,996 属性 / 30,362 字符串 / 16,219 TRAN）。TCityLabelDescriptor 类索引 255；声明 9 属性（prop id）：1463 LabelManager、1464 LabelDrawer、1465 LabelReferentiel、1466 TextTypeface、1467 TextStyle、1468 ParagraphStyle、1469 Camera、1470 FadeTime、1471 MaxDistance。",
+    "2 个实例 #113594、#113600：均 top=True、无 ClassNameForDebug、无 _ShortDatabaseName；每个恰有 9 个属性 → 18/18 填充，每字段 used=2,total=2,fill=1.0。data/reports/schema_reference.json 的 TCityLabelDescriptor {objects:2, props:9} 与全部 used/fill/samples 一致。",
+    "全部取值：#113594 {LabelManager→#113595, LabelDrawer→#113596, LabelReferentiel→#113590, TextTypeface=TRAN[199] TIR_Missile, TextStyle→#113597, ParagraphStyle→#113598, Camera=TRAN[3] DefaultWorld, FadeTime=0.5, MaxDistance=340000.0}；#113600 {LabelManager→#113595, LabelDrawer→#113596, LabelReferentiel→#113590, TextTypeface=TRAN[202] FX_Tir_bombe, TextStyle→#113601, ParagraphStyle→#113598, Camera=TRAN[3] DefaultWorld, FadeTime=0.5, MaxDistance=2147483648.0}。",
+    "两实例只有 3 个字段不同：TextTypeface（199 vs 202）、TextStyle（#113597 vs #113601；16 白 vs 20 灰渐变+描边）、MaxDistance（340000 vs 2^31）；其余 6 个字段（LabelManager、LabelDrawer、LabelReferentiel、ParagraphStyle、Camera、FadeTime）完全相同。",
+    "直接 ObjectReference 出边：每实例 5 条（LabelManager/LabelDrawer/LabelReferentiel/TextStyle/ParagraphStyle）→ 共 10 条、6 个不同目标（#113595/#113596/#113590/#113597/#113601/#113598）；另有每实例 2 个 TRAN 引用（TextTypeface、Camera）→ 共 4 条。",
+    "闭包：从两 descriptor 沿 ObjectReference 可到 13 个对象（+ #113595/#113596/#113590/#113591/#113592/#113593/#113494/#113597/#113598/#113599/#113601）；15 条 ObjectReference 边（10 直接 + 4 Transformations + 1 RenderLayersManager）。没有别的出边。",
+    "入边：0。对 126,019 个对象的全部属性值递归扫 ObjectReference / List / MapList / Map，命中 #113594/#113600 的边为 0 条；Unit_T34_85M #19914 的 295 对象 / 420 边前向闭包与这两个 id 及整个 13 对象闭包交集为 0。",
+    "共享计数：#113595 入边 3、#113596 入边 3、#113590 入边 2、#113598 入边 7；#113597 与 #113601 各 1；#113591 与 #113592 各 2；#113593 1；#113494 3；#113599 2。",
+    "EXE 静态：类名串 0x19d3020；类描述符全局 0x2051854；类工厂 0xdee170（对象大小 0x30/48 B，构造器 0xdef830，基描述符 [0x2057de8]）；字段注册 0xdf0580 逐条注册 0xc–0x2c 九个偏移（见 exe_evidence.field_table）；构造器把 +0xc..+0x2c 九 dword 全清 0；vtable 0x19d2ff4。无隐藏字段。",
+    "EXE 运行时：vtable[10] 0xdedcc0 分配 0x100 字节并调 0xdecba0 构造 TCityLabelInstance（vtable 0x19d2fc8；实例 ctor 把 desc 存 [inst+0x70]）；ctor 读 desc+0x28 FadeTime 调 0x7c5640（0xdecc0d）、读 desc+0x18/+0x1c/+0x20 调 0xe3d940（0xdecc89）、把 desc+0xc LabelManager 传给基类 0xe5e7e0（0xdecbcd）；update 0xdee630 读 desc+0x24 Camera（0xdee67e）、desc+0x2c MaxDistance（0xdee6eb）、desc+0x14 LabelReferentiel（0xdee78d）、desc+0x10 LabelDrawer（0xdee7a0）。",
+    "对照 TTextStyle：docs/modules/deep/TTextStyle.md §1.4 L87–L88 给出 #113597=16.0 白无描边、#113601=20.0 (240,240,240)→(120,120,120)+Stroke=True。对照 TParagraphStyle：docs/modules/deep/TParagraphStyle.md §1/§3 给出 #113598 Alignment=1、VerticalAlignment 缺省、7 入边。对照 TLabelTransformationComposition：§5 L140/L148 给出 #113590 的 4 步 Pipeline 与两城市共用；TLabelTransformPostTranslate.md 给出 #113593 z=18000。",
+    "docs/UNIT_SCHEMA.md L485 的 TCityLabelDescriptor 行只列 6 个 key 字段（Camera, FadeTime, LabelDrawer, LabelManager, LabelReferentiel, MaxDistance），是缩写；以 NDF/schema_reference 的 9 个声明属性为准（还缺 ParagraphStyle, TextStyle, TextTypeface）。"
+  ],
+  "sources": [
+    "docs/modules/DEEP_PLAN.md §2（深度档案字段标准）",
+    "data/reports/schema_reference.json → TCityLabelDescriptor（objects=2；9 prop，used=2，fill=1.0）",
+    "data/ndf/everything.ndfbin（SHA-256 6B829A65…DC2C8）只读全量复算；%TEMP%\\city_label_probe1.py / city_stats1.py / city_closure.py / city_dis*.py / city_rtti*.py / city_inst*.py / city_timer*.py / city_fieldreg.py / city_bases.py",
+    "docs/NDF_DATA_GRAMMAR.md §1.3–1.4（严格 schema、无继承、稀疏实例、弱类型引用；TRAN 与 ObjectReference 区别）",
+    "docs/UNIT_SCHEMA.md L485（TCityLabelDescriptor 行；只列 6 个 key 字段的缩写）",
+    "docs/modules/00-overview.md §3 第 66 行（距离 raw÷74.2857=米；本档只把它当候选换算，未证标签相机同单位）",
+    "docs/modules/deep/TTextStyle.md L70、L87–88、L231–232（#113597/#113601 值；2 个城市样式）",
+    "docs/modules/deep/TParagraphStyle.md L46、L70、L88（#113598 → Alignment=1、V 缺省、7 入边；1 推测为 Center）",
+    "docs/modules/deep/TLabelTransformationComposition.md §5 L140/L148（#113590 的 4 步管线；两条城市共用）",
+    "docs/modules/deep/TLabelTransformPostTranslate.md L13/L96/L169（#113593 z=18000 被两个城市共用；单位未证）",
+    "docs/modules/deep/TFeedbackLabelDescriptor.md（TFeedbackLabelDescriptor 11 字段与 5 条反馈；共用 #113598；与 FadeTime 对照）",
+    "docs/modules/deep/TDebugLabelDescriptor.md、docs/modules/deep/TRuseChronoLabelDescriptor.md（其它 3D 标签族；均不是本类）",
+    "archive/research/WGRD-Mod-Toolkit-src/Mod-SDK-Public/src/content/docs/parameters/visuals.md — 已通读：只有材质/贴图/模型/动画，无 CityLabel/TextTypeface/TTextStyle 条目；本地搜索 'CityLabel' 0 命中",
+    "archive/research/rd_mod-src/development/docs/DATA_MODEL.md L285 — 只列 3D 浮动标签类 TGfxDescriptorInfoPanelEtiquette3D/TFeedbackLabelDescriptor/TRuseChronoLabelDescriptor/TModernWarfareLabelTransformation；未列 TCityLabelDescriptor 或城市标签",
+    "web_search 2026-12-22（queries: '\"TCityLabelDescriptor\" Wargame Red Dragon' / 'Wargame Red Dragon \"CityLabel\" Mod Toolkit' / 'Eugen NDF \"TCityLabelDescriptor\" city label descriptor'）→ 无直接命中，只有通用 NDF/汉化/Mod 工具页",
+    "data/orig/WarGame3.exe.orig（SHA-256 FE70E785B8961A4F579F49111D3F319863ACE0170395471C984591B50482ECDE，imagebase 0x400000）+ archive/shelved/reverse_engineering/re_xrefs.pkl — 只读 pefile+capstone 静态核对",
+    "docs/UNIT_AUTHORING_GUIDE.md（通读：讲单位/模块装配；无 CityLabel 条目）",
+    "docs/modules/03-visual.md（旧浅层参考；grep CityLabel/City 无本类条目）"
+  ],
+  "tests": [
+    {
+      "id": "T-CITYLABEL-01",
+      "status": "not_run",
+      "what": "两 descriptor 各自对应哪种城市标签（分类/距离档）。备份 everything.ndfbin；只改 #113597（#113594 的 TextStyle）ColorUp/ColorBottom→(255,0,255,255)（品红），只改 #113601（#113600）→(0,255,255,255)（青）；进有多个城市名的战略地图，近/中/远三种镜头各截图。",
+      "result": "not_run（未启动游戏，未改 NDF）。判读：全部城市名同一色→另一套未用或另有选择条件；近远处颜色不同→两套按距离/镜头档；不同城市按大小/首都区分→按城市等级。记录两色各自出现的最远距离并与 MaxDistance(340000 / 2^31) 对照。"
+    },
+    {
+      "id": "T-CITYLABEL-02",
+      "status": "not_run",
+      "what": "MaxDistance 是否真为可见阈值及单位。A) 只改 #113594.MaxDistance 340000→100000（FadeTime 仍 0.5），同一城市由近到远缩放，记录其文字开始淡出的镜头距离/高度并与原版比。B) 恢复 A 后只改 #113600.MaxDistance 2147483648→340000，看它是否也出现同样的截止；再试 →1000。",
+      "result": "not_run。预期：A 阈值变小→#113594 的城市名更早淡出；B 若 #113600 原先无限可见→改 340000 后出现截止；全无变化说明未走该路径或两 descriptor 未被使用。可顺带以镜头坐标/高度估 raw→米，检验 340000 是否≈4.58 km。"
+    },
+    {
+      "id": "T-CITYLABEL-03",
+      "status": "not_run",
+      "what": "FadeTime 是淡入淡出时长。只改 #113594.FadeTime 0.5→3.0（必要时同时把 MaxDistance 降到 100000 让阈值在常用视野出现），跨过阈值前后录屏/计时；再试 0.5→0.0 或 0.05 看是否瞬隐（0x7c5640 有 max(v,0.001) 限底）。",
+      "result": "not_run。预期：3.0 的过渡约 6 倍慢于 0.5 → FadeTime 为时长（单位大概秒）；若无变化→字段/实例未按预期使用。0.0 若立即消失/未除零，与 0x7c5640 的钳制一致。"
+    },
+    {
+      "id": "T-CITYLABEL-04",
+      "status": "not_run",
+      "what": "TextStyle 的数值映射。#113601 上依次单字段改：FontSize 20→40；恢复后 Stroke True→False；恢复后 ColorUp=(255,0,0,255)、ColorBottom=(0,0,255,255)。每步进战略视图看城市名大小/描边/上下渐变方向。",
+      "result": "not_run。预期：字号变大、描边消失、上红下蓝（若相反则修正 ColorUp/ColorBottom 的上下解释）；若全无变化→核对改的是不是当前加载的 descriptor。也可借此确认 #113601 的可见外观。"
+    },
+    {
+      "id": "T-CITYLABEL-05",
+      "status": "not_run",
+      "what": "ParagraphStyle #113598 的共享与 Alignment。记录后把 #113598.Alignment 1→0：观察两城市、山 #113604、4 条反馈浮字是否一起移动。恢复后 clone #113598→g_city_para，只把 #113594.ParagraphStyle 重指 g_city_para，再改 Alignment 1→0，看是否只有 #113594 变化。",
+      "result": "not_run。预期：改共享 #113598 会牵动全部 7 个引用者（验证共享）；clone 隔离后只动 #113594。若都不移动→Alignment 语义不是水平对齐或未在此路径使用。"
+    },
+    {
+      "id": "T-CITYLABEL-06",
+      "status": "not_run",
+      "what": "TextTypeface 的语义与 top-level 发现机制。A) 只交换两 descriptor 的 TextTypeface：199↔202，其余不动，看城市名字形/字重是否改变；可试单个改成 TRAN[206] Typeface3D_Default。B) 另存一份，clone #113594 成 g_city_extra（其余字段不动），观察多出的 descriptor 是否产生额外标签/不生效/崩溃，以验证引擎是否按类枚举 top-level。",
+      "result": "not_run。预期：A 字形变化→确认字体族；无变化但无崩溃→两字体近似或字段未生效。B 多出标签/重复显示→按类枚举；无效果→按索引/固定根引用。若 B 崩溃，回滚并记录为发现机制的负结果。"
+    },
+    {
+      "id": "T-CITYLABEL-07",
+      "status": "not_run",
+      "what": "LabelReferentiel 共享与 PostTranslate z。clone #113590→g_city_ref、clone #113593→g_post（z=18000→0 或 36000），把 g_city_ref.Transformations[2] 换成 g_post，只把 #113594.LabelReferentiel 重指 g_city_ref（#113600 仍指 #113590）；进战略视图比较两套城市名与山标签的垂直位置。",
+      "result": "not_run。预期：只有 #113594 的城市名上下移动，另一套城市名和山不动→证明 PostTranslate z 是上抬偏移且共享隔离成功；若山/两套一起动→误改了共享对象或引擎未区分 descriptor。"
+    }
+  ],
+  "open_questions": [
+    "两个 TCityLabelDescriptor 各自的界面归属/触发条件是什么？按城市规模（首都/小城）、距离档、镜头类型、选中/悬停状态还是地图类型？描述符本身没有分类标识，0 入边，EXE 中未找到调用 vtable[10] 的入口；只能实机（T-CITYLABEL-01）判定。",
+    "为什么 #113600.MaxDistance=2147483648（2^31）？是‘无限远’哨兵、历史遗留，还是与它 20 号灰渐变+描边的大标签定位有关？#113594 的 340000 与它差约 6300 倍，两者 9 字段只差 3 项。",
+    "MaxDistance 的单位和换算：update 用相机对象位置（obj+0x188/+0x18c/+0x190）与标签矩阵位置（inst+0x50..）求欧氏距离。若套用单位属性的 raw÷74.2857=米，340000≈4.58 km、270000≈3.63 km、6000≈80.8 m，但 label 相机是否同坐标系/同单位未证（T-CITYLABEL-02）。",
+    "FadeTime 的单位是否秒，以及 >MaxDistance 时调用的 0x7cd5b0 与 <=时调用的 0x7cbe30 哪个是淡出、哪个是淡入；0x7ca390 的返回值到底是 alpha、剩余量还是进度（本档按‘时长/淡入淡出计时器’描述）？",
+    "TextTypeface 的 TRAN token 如何解析到真实字型？为什么值是 TIR_Missile/FX_Tir_bombe（像 FX 名）而 206 另有 Typeface3D_Default？能否换成 206 或其他有效 token（T-CITYLABEL-06）。",
+    "引擎如何发现、排序并实例化这两个 top-level descriptor？如果 clone 出第三个会怎样？是否每个 top-level 对象都自动创建 TCityLabelInstance（T-CITYLABEL-06 B）？",
+    "TLabelManager.SortLabelsMode=1 的枚举含义；TLabelDrawer / TLabelRenderLayersManager 的内部字段语义；update 中 [drawer+0x14] 对应 TLabelDrawer 的哪个 NDF 字段（未逐一映射 native 偏移）。",
+    "ParagraphStyle #113598 的 VerticalAlignment 缺省=0 的语义，Alignment=1 是否确为居中（T-PARAGRAPHSTYLE-01）；两套城市标签是否都真的用 #113598。",
+    "Camera TRAN[3] 的运行时解析对象是什么、位置字段 +0x188/+0x18c/+0x190 是相机哪个位置（眼点/目标点），换 Camera token 是否安全？",
+    "C++ 类名里的 TText3DDescriptorAbstract / TDeprecatedLabelInstance 提示这是旧的 3D 标签系统：它和 TFeedbackLabelDescriptor 的 TModernWarfareLabelTransformation 新系统是并行、还是只在特定模式下启用？",
+    "native 构造器把缺失的 bool/float 清 0；NDF 加载器是否会在缺失字段时覆盖成这些默认值（稀疏≈0），以及 #113597 省略 Stroke、#113598 省略 VerticalAlignment 的可见后果——未实机。",
+    "把 MaxDistance 设为 0/负数、FadeTime 设为 0/负数、或把 LabelReferentiel 指到 TModernWarfareLabelTransformation 的结果未知（代码有 max(0.001) 但未测）。"
+  ],
+  "dossier_author": "deep-citylabel",
+  "updated": "2026-12-22",
+  "class_id": 255,
+  "declared_property_ids": [
+    1463,
+    1464,
+    1465,
+    1466,
+    1467,
+    1468,
+    1469,
+    1470,
+    1471
+  ],
+  "instance_count": 2,
+  "instances": [
+    {
+      "id": 113594,
+      "top": true,
+      "class_name_for_debug": null,
+      "short_database_name": null,
+      "prop_count": 9,
+      "fields": {
+        "LabelManager": "-> TLabelManager #113595",
+        "LabelDrawer": "-> TLabelDrawer #113596",
+        "LabelReferentiel": "-> TLabelTransformationComposition #113590",
+        "TextTypeface": "TRAN[199] TIR_Missile",
+        "TextStyle": "-> TTextStyle #113597",
+        "ParagraphStyle": "-> TParagraphStyle #113598",
+        "Camera": "TRAN[3] DefaultWorld",
+        "FadeTime": 0.5,
+        "MaxDistance": 340000.0
+      }
+    },
+    {
+      "id": 113600,
+      "top": true,
+      "class_name_for_debug": null,
+      "short_database_name": null,
+      "prop_count": 9,
+      "fields": {
+        "LabelManager": "-> TLabelManager #113595",
+        "LabelDrawer": "-> TLabelDrawer #113596",
+        "LabelReferentiel": "-> TLabelTransformationComposition #113590",
+        "TextTypeface": "TRAN[202] FX_Tir_bombe",
+        "TextStyle": "-> TTextStyle #113601",
+        "ParagraphStyle": "-> TParagraphStyle #113598",
+        "Camera": "TRAN[3] DefaultWorld",
+        "FadeTime": 0.5,
+        "MaxDistance": 2147483648.0
+      }
+    }
+  ],
+  "value_distribution": {
+    "note": "每个声明属性都恰好被两实例写满（used=2,total=2,fill=1.0）；没有缺省、没有超出 schema 的属性。",
+    "LabelManager": [
+      {
+        "value": "#113595 TLabelManager",
+        "count": 2
+      }
+    ],
+    "LabelDrawer": [
+      {
+        "value": "#113596 TLabelDrawer",
+        "count": 2
+      }
+    ],
+    "LabelReferentiel": [
+      {
+        "value": "#113590 TLabelTransformationComposition CityLabelReferentiel",
+        "count": 2
+      }
+    ],
+    "TextTypeface": [
+      {
+        "value": "TRAN[199] TIR_Missile",
+        "count": 1
+      },
+      {
+        "value": "TRAN[202] FX_Tir_bombe",
+        "count": 1
+      }
+    ],
+    "TextStyle": [
+      {
+        "value": "#113597 TTextStyle",
+        "count": 1
+      },
+      {
+        "value": "#113601 TTextStyle",
+        "count": 1
+      }
+    ],
+    "ParagraphStyle": [
+      {
+        "value": "#113598 TParagraphStyle",
+        "count": 2
+      }
+    ],
+    "Camera": [
+      {
+        "value": "TRAN[3] DefaultWorld",
+        "count": 2
+      }
+    ],
+    "FadeTime": [
+      {
+        "value": 0.5,
+        "count": 2
+      }
+    ],
+    "MaxDistance": [
+      {
+        "value": 340000.0,
+        "count": 1
+      },
+      {
+        "value": 2147483648.0,
+        "count": 1
+      }
+    ],
+    "shared_candidates": "#113595 (3 入边), #113596 (3), #113590 (2), #113598 (7), #113591 (2), #113592 (2), #113593 (1), #113494 (3), #113597 (1), #113601 (1), #113599 (2)"
+  },
+  "shared_objects": [
+    {
+      "id": 113595,
+      "class": "TLabelManager",
+      "inbound": 3,
+      "referrers": [
+        "#113594",
+        "#113600",
+        "#113604"
+      ],
+      "used_by_this_class": "LabelManager 2/2"
+    },
+    {
+      "id": 113596,
+      "class": "TLabelDrawer",
+      "inbound": 3,
+      "referrers": [
+        "#113594",
+        "#113600",
+        "#113604"
+      ],
+      "used_by_this_class": "LabelDrawer 2/2"
+    },
+    {
+      "id": 113590,
+      "class": "TLabelTransformationComposition",
+      "inbound": 2,
+      "referrers": [
+        "#113594",
+        "#113600"
+      ],
+      "used_by_this_class": "LabelReferentiel 2/2"
+    },
+    {
+      "id": 113598,
+      "class": "TParagraphStyle",
+      "inbound": 7,
+      "referrers": [
+        "#113594",
+        "#113600",
+        "#113604",
+        "#113611",
+        "#113613",
+        "#113615",
+        "#113617"
+      ],
+      "used_by_this_class": "ParagraphStyle 2/2"
+    },
+    {
+      "id": 113591,
+      "class": "TLabelTransformFaceCam",
+      "inbound": 2,
+      "referrers": [
+        "#113590",
+        "#113602"
+      ],
+      "used_by_this_class": "via #113590.Transformations[0]"
+    },
+    {
+      "id": 113592,
+      "class": "TLabelTransformPixelConstant",
+      "inbound": 2,
+      "referrers": [
+        "#113590",
+        "#113602"
+      ],
+      "used_by_this_class": "via #113590.Transformations[1]"
+    },
+    {
+      "id": 113593,
+      "class": "TLabelTransformPostTranslate",
+      "inbound": 1,
+      "referrers": [
+        "#113590"
+      ],
+      "used_by_this_class": "via #113590.Transformations[2]"
+    },
+    {
+      "id": 113494,
+      "class": "TLabelTransformScaleAsInterface",
+      "inbound": 3,
+      "referrers": [
+        "#113489",
+        "#113590",
+        "#113602"
+      ],
+      "used_by_this_class": "via #113590.Transformations[3]"
+    },
+    {
+      "id": 113597,
+      "class": "TTextStyle",
+      "inbound": 1,
+      "referrers": [
+        "#113594"
+      ],
+      "used_by_this_class": "TextStyle of #113594"
+    },
+    {
+      "id": 113601,
+      "class": "TTextStyle",
+      "inbound": 1,
+      "referrers": [
+        "#113600"
+      ],
+      "used_by_this_class": "TextStyle of #113600"
+    },
+    {
+      "id": 113599,
+      "class": "TLabelRenderLayersManager",
+      "inbound": 2,
+      "referrers": [
+        "#113596",
+        "#113605"
+      ],
+      "used_by_this_class": "via #113596.RenderLayersManager"
+    }
+  ],
+  "closure": {
+    "root_ids": [
+      113594,
+      113600
+    ],
+    "object_count": 13,
+    "object_reference_edge_count": 15,
+    "ids": [
+      113494,
+      113590,
+      113591,
+      113592,
+      113593,
+      113594,
+      113595,
+      113596,
+      113597,
+      113598,
+      113599,
+      113600,
+      113601
+    ],
+    "edges": [
+      "#113594 -LabelManager-> #113595",
+      "#113594 -LabelDrawer-> #113596",
+      "#113594 -LabelReferentiel-> #113590",
+      "#113594 -TextStyle-> #113597",
+      "#113594 -ParagraphStyle-> #113598",
+      "#113600 -LabelManager-> #113595",
+      "#113600 -LabelDrawer-> #113596",
+      "#113600 -LabelReferentiel-> #113590",
+      "#113600 -TextStyle-> #113601",
+      "#113600 -ParagraphStyle-> #113598",
+      "#113596 -RenderLayersManager-> #113599",
+      "#113590 -Transformations[0]-> #113591",
+      "#113590 -Transformations[1]-> #113592",
+      "#113590 -Transformations[2]-> #113593",
+      "#113590 -Transformations[3]-> #113494"
+    ],
+    "other_objects_in_closure": {
+      "113595": "TLabelManager {SceneForCallbacks=TRAN[1] M3D, Camera=TRAN[3] DefaultWorld, SortLabelsMode=1}",
+      "113596": "TLabelDrawer {RenderLayersManager->#113599, ShaderDescriptorTextureColorOverlay=TRAN[200] PropulsionOn_Missile_Selector}",
+      "113599": "TLabelRenderLayersManager {RenderLayerArray=TRAN[201] PropulsionOff_Missile_Selector, Camera=TRAN[3] DefaultWorld}",
+      "113590": "TLabelTransformationComposition {_ShortDatabaseName='CityLabelReferentiel', Transformations=[#113591,#113592,#113593,#113494]}",
+      "113591": "TLabelTransformFaceCam {Camera=TRAN[3] DefaultWorld}",
+      "113592": "TLabelTransformPixelConstant {Camera=TRAN[3] DefaultWorld, Scene2D=TRAN[192] Fx_Deplacement_Boat_Front}",
+      "113593": "TLabelTransformPostTranslate {Translation=(0.0,0.0,18000.0)}",
+      "113494": "TLabelTransformScaleAsInterface {} (0 props)",
+      "113597": "TTextStyle {FontSize=16.0, ColorUp=(255,255,255,255), ColorBottom=(255,255,255,255), ColorStroke=(0,0,0,255)} # Stroke/AllowSmallFont 缺省",
+      "113598": "TParagraphStyle {Alignment=1} # VerticalAlignment 缺省",
+      "113601": "TTextStyle {FontSize=20.0, ColorUp=(240,240,240,255), ColorBottom=(120,120,120,255), ColorStroke=(0,0,0,255), Stroke=True} # AllowSmallFont 缺省"
+    }
+  },
+  "sibling_context": {
+    "note": "同族对比数据只做归类参考；详细见对应深度档案。",
+    "TMountainLabelDescriptor": "1 实例 #113604（top=True）；13 属性；与城市共用 #113595/#113596/#113598；LabelReferentiel→#113602（FaceCam→PixelConstant→PostTranslate z=100→ScaleAsInterface）；TextTypeface=TRAN[202] FX_Tir_bombe（同 #113600）；TextStyle→#113606；Camera=TRAN[3]；FadeTime=0.5；MinDistance=6000.0；MaxDistance=270000.0；SymbolSize=(15,13,0)；SymbolBorderSize=1.0；UICadreDrawer→#113605。",
+    "TFeedbackLabelDescriptor": "5 实例 #113608/#113611/#113613/#113615/#113617（top=True）；LabelReferentiel 全部→TModernWarfareLabelTransformation #113607，不走 TLabelTransformationComposition；TextTypeface=TRAN[204] Scene_2D_Interface 5/5；TextStyle 各自 5 个；ParagraphStyle 1 个→#113610，另 4 个→#113598；有 TotalTime/FadeInTime/FadeOutTime/InitialOffset/FinalOffset/UseInputColor，没有 Camera/MaxDistance/FadeTime。",
+    "TDebugLabelDescriptor": "4 实例（top=False，非顶层）；10 属性；Typeface=TRAN[194] ToVector；LabelReferentiel 3 个 TModernWarfare… + 1 个 composition #113489；各自 TextStyle/ParagraphStyle；无 Camera/FadeTime/MaxDistance。",
+    "TRuseChronoLabelDescriptor": "4 实例（top=True）；12 属性；TextTypefaceName=TRAN[62] AreaFillOpacity / TextTypefaceTimer=TRAN[63] …；LabelReferentiel→TLabelTransformationComposition（#18604 / #18609）；FadeDuration=0.5（不是 FadeTime）；有 VisibilityRange/OpacityControlByFloat；无 Camera/MaxDistance。",
+    "TTextStyle / TParagraphStyle": "城市用的两个 TTextStyle 各不共享；#113598 TParagraphStyle 是共享最广的 7 入边叶子。详见 TTextStyle.md / TParagraphStyle.md。",
+    "TLabelTransformPostTranslate": "#113593 的 z=18000 只被两条城市 descriptor 通过 #113590.Transformations[2] 共用；山 #113603 z=100、debug #113492 z=1000。"
+  },
+  "clone_recipes": [
+    "只改外观（不破坏共享）：clone TTextStyle #113597 或 #113601 → 改副本字段 → 将对应 descriptor.TextStyle 重指。TTextStyle 是叶子，clone 后可自由设置 FontSize/ColorUp/ColorBottom/ColorStroke/Stroke/AllowSmallFont。",
+    "只改一段城市标签的变换：#113590 → clone(g_city_ref)；#113593 → clone(g_post) 并改 Translation.z；g_city_ref.Transformations[2]=g_post；目标 descriptor.LabelReferentiel=g_city_ref。不要把 #113590 的 [0]/[1]/[3] 子对象原地改（共享）。",
+    "改 ParagraphStyle（共享 7 入边）：#113598 → clone(g_city_para)；改 Alignment/VerticalAlignment；目标 descriptor.ParagraphStyle=g_city_para。",
+    "不要为隔离而 clone #113594/#113600 本身：它们 top-level、0 入边，生成副本是否被引擎发现未知（T-CITYLABEL-06）。先改现有 descriptor 的独享 TextStyle / TextTypeface / MaxDistance / FadeTime。",
+    "若必须改 LabelManager/LabelDrawer（共享 3 入边）：clone 目标管理器/绘制器（其内部还指 #113599 等），把目标 descriptor 的槽重指；这会改变 manager/drawer 引用并可能引入引擎未识别的新对象，低优先级。"
+  ],
+  "exe_evidence": {
+    "asset": "data/orig/WarGame3.exe.orig",
+    "sha256": "FE70E785B8961A4F579F49111D3F319863ACE0170395471C984591B50482ECDE",
+    "imagebase": "0x400000",
+    "tools": "只读 pefile + capstone；re_xrefs.pkl；未启动游戏、未改 EXE/NDF",
+    "descriptor_class": {
+      "name_string_va": "0x19d3020",
+      "class_descriptor_global": "0x2051854",
+      "factory_va": "0xdee170",
+      "factory_allocation": "0xac (class descriptor object)",
+      "object_size": "0x30 (48 B)",
+      "constructor_va": "0xdef830",
+      "field_registration_va": "0xdf0580",
+      "base_descriptor_ptr": "[0x2057de8]",
+      "vtable_va": "0x19d2ff4",
+      "vtable_entries": [
+        "0xded960",
+        "0x5690b0",
+        "0xdf0e20",
+        "0x557690",
+        "0x55ab50",
+        "0x55ac80",
+        "0x530b30",
+        "0x5a0f10",
+        "0x55d5d0",
+        "0x563b90",
+        "0xdedcc0"
+      ],
+      "vtable_note": "11 项；最后一项 0xdedcc0 是创建 TCityLabelInstance 的方法。构造器 0xdef830 设 [esi]=0x19d2ff4，并把 +0xc..+0x2c 九个 dword 清 0。"
+    },
+    "descriptor_rtti": {
+      "TD": "0x1f0d560",
+      "COL": "0x1bd8c24",
+      "CHD": "0x1bd8c38",
+      "base_count": 8,
+      "bases": [
+        "TCityLabelDescriptor",
+        "TText3DDescriptorAbstract",
+        "TBaseClass",
+        "TAbstractBaseClass",
+        "TWeakAndRefCountableWithVirtualDestructor",
+        "TWeakAndRefCountable",
+        "TSafeCountable",
+        "TClassWithVirtualDestructor"
+      ]
+    },
+    "instance_rtti": {
+      "TD": "0x1f0d58c",
+      "COL": "0x1bd8c88",
+      "CHD": "0x1bd8c9c",
+      "base_count": 5,
+      "bases": [
+        "TCityLabelInstance",
+        "TText3DInstanceAbstract",
+        "TDeprecatedLabelInstance",
+        "TWeakAndRefCountable",
+        "TSafeCountable"
+      ]
+    },
+    "field_table": [
+      {
+        "offset": "0x0c",
+        "name": "LabelManager",
+        "prop_id": 1463,
+        "registry_helper": "0xdd2b20",
+        "name_string_va": "0x19d1560",
+        "ndf_type": "ObjectReference",
+        "live_read": "0xdedcc0 创建实例时作为 &LabelManager 传 0xdecba0 → 基类 0xe5e7e0；实例 ctor 0xdecbcd"
+      },
+      {
+        "offset": "0x10",
+        "name": "LabelDrawer",
+        "prop_id": 1464,
+        "registry_helper": "0xdd2aa0",
+        "name_string_va": "0x19d1570",
+        "ndf_type": "ObjectReference",
+        "live_read": "update 0xdee7a0 eax=[desc+0x10]; 0xdee7a3 [eax+0x14]; 0xdee7d3/0xdee7d6 取绘制器字段，0xdee7d9 调 0xe63520"
+      },
+      {
+        "offset": "0x14",
+        "name": "LabelReferentiel",
+        "prop_id": 1465,
+        "registry_helper": "0x94ec80",
+        "name_string_va": "0x19903bc",
+        "ndf_type": "ObjectReference",
+        "live_read": "update 0xdee78d ecx=[desc+0x14]; 0xdee793 call [eax+0x28]（apply）"
+      },
+      {
+        "offset": "0x18",
+        "name": "TextTypeface",
+        "prop_id": 1466,
+        "registry_helper": "0x94ed80",
+        "name_string_va": "0x19d157c",
+        "ndf_type": "TransTableReference",
+        "live_read": "ctor 0xdecc7e lea ecx=[desc+0x18] → 0xdecc89 call 0xe3d940"
+      },
+      {
+        "offset": "0x1c",
+        "name": "TextStyle",
+        "prop_id": 1467,
+        "registry_helper": "0x794300",
+        "name_string_va": "0x19903dc",
+        "ndf_type": "ObjectReference",
+        "live_read": "ctor 0xdecc7b lea edx=[desc+0x1c] → 0xdecc89 call 0xe3d940"
+      },
+      {
+        "offset": "0x20",
+        "name": "ParagraphStyle",
+        "prop_id": 1468,
+        "registry_helper": "0x94ed00",
+        "name_string_va": "0x19903e8",
+        "ndf_type": "ObjectReference",
+        "live_read": "ctor 0xdecc81 add eax,0x20 → push eax → 0xdecc89 call 0xe3d940"
+      },
+      {
+        "offset": "0x24",
+        "name": "Camera",
+        "prop_id": 1469,
+        "registry_helper": "0x6e7ec0",
+        "name_string_va": "0x193b5cc",
+        "ndf_type": "TransTableReference",
+        "live_read": "update 0xdee67e eax=[desc+0x24]; 0xdee681/0xdee689/0xdee691 读相机位置 [eax+0x188/0x18c/0x190]"
+      },
+      {
+        "offset": "0x28",
+        "name": "FadeTime",
+        "prop_id": 1470,
+        "registry_helper": "0x544860",
+        "name_string_va": "0x19d15a4",
+        "ndf_type": "Float32",
+        "live_read": "ctor 0xdecbff movss xmm0,[eax+0x28]; 0xdecc0d call 0x7c5640 初始化 [inst+0xe0] 计时器"
+      },
+      {
+        "offset": "0x2c",
+        "name": "MaxDistance",
+        "prop_id": 1471,
+        "registry_helper": "0x544860",
+        "name_string_va": "0x19d3038",
+        "ndf_type": "Float32",
+        "live_read": "update 0xdee6eb comiss xmm0,[edx+0x2c]; 0xdee6ef jbe；> 走 0x7cd5b0，<= 走 0x7cbe30"
+      }
+    ],
+    "instance_class": {
+      "class": "TCityLabelInstance",
+      "descriptor_factory_method": "0xdedcc0 (descriptor vtable[10]; alloc 0x100 B via 0x529070; calls 0xdecba0; ret 0xc)",
+      "vtable_va": "0x19d2fc8",
+      "vtable_entries": [
+        "0xded9e0",
+        "0x671b00",
+        "0xddadd0",
+        "0xdee630",
+        "0xddcfe0",
+        "0xddcc10",
+        "0xdf0810",
+        "0x4d7ea0",
+        "0xdf0c30",
+        "0x4de3b0"
+      ],
+      "update_va": "0xdee630 (vtable[3])",
+      "ctor_va": "0xdecba0",
+      "descriptor_pointer_offset": "[instance+0x70] = descriptor",
+      "ctor_evidence": [
+        "0xdecbca push [ebp+8] (caller's &LabelManager) → call 0xe5e7e0 (base ctor)",
+        "0xdecbe9 mov [esi+0x70], eax (descriptor pointer)",
+        "0xdecbff movss xmm0,[eax+0x28] (FadeTime); 0xdecc0d call 0x7c5640 with [inst+0xe0] timer, mode 2",
+        "0xdecc7b lea edx,[eax+0x1c] (TextStyle), 0xdecc7e lea ecx,[eax+0x18] (TextTypeface), 0xdecc81 add eax,0x20 (ParagraphStyle); 0xdecc89 call 0xe3d940",
+        "0xdecc12 mov eax,[ebp+0x10] (matrix arg); 0xdecc23.. copies 4×4 matrix into xmm regs → [inst+0x20..0x5f]"
+      ]
+    },
+    "update": {
+      "va": "0xdee630",
+      "field_reads": [
+        "0xdee673 edx=[esi+0x70] descriptor",
+        "0xdee67e eax=[edx+0x24] Camera",
+        "0xdee681/0xdee689/0xdee691 camera pos at [eax+0x188]/[+0x18c]/[+0x190]",
+        "0xdee6a9..0xdee6e7 computes sqrt(sum((labelPos-cameraPos)^2)) where labelPos=[esi+0x50..] (matrix translation)",
+        "0xdee6eb comiss xmm0,[edx+0x2c] MaxDistance; jbe 0xdee6fe",
+        "0xdee6f1..0xdee6f7 call 0x7cd5b0 (when > MaxDistance; sets timer direction byte [timer+0xd]=1)",
+        "0xdee6fe..0xdee70d if [esi+0xf8]==0 call 0x7cbe30 (sets timer direction byte =0)",
+        "0xdee712..0xdee71d call 0x7ca390 (timer value), 0xdee75a compare against 0x194be7c=1/255",
+        "0xdee78d ecx=[desc+0x14] LabelReferentiel; 0xdee793 call [eax+0x28] apply(ebp-0x60 matrix)",
+        "0xdee7a0 eax=[desc+0x10] LabelDrawer; 0xdee7a3 eax=[eax+0x14]; 0xdee7d3 ecx=[ecx+0x10]; 0xdee7d6 ecx=[ecx+0x14]; 0xdee7d9 call 0xe63520"
+      ],
+      "fade_helper": "0x7c5640: [ecx+4]=duration(FadeTime), xmm1=max(duration, 0.001), [ecx+8]=1.0/xmm1, [ecx+0x10]=arg3(0), [ecx+0x14]=arg2(2); 0x7cd5b0 sets [ecx+0xd]=1, 0x7cbe30 sets [ecx+0xd]=0 (direction bits used by 0x7ca420 interpolation).",
+      "caveat": "方向位 1/0 与淡出/淡入的精确对应、以及 0x7ca390 返回值的语义没有完全逆透；本档按被调用的距离分支把 0x7cd5b0 描述为 fade-out 候选。"
+    },
+    "class_factory_context": "类工厂 0xdee170 分配 0xac 字节类描述符（call 0x529250），push 0x30 (size) / push 0x19d3020 (name) / push 0xdef830 (ctor) / push [0x2057de8] (base TText3DDescriptorAbstract) / call 0x54f140；结果存 [0x2051854]。0xdf0181 call 0xdee170 是注册调度点。",
+    "tool_notes": "本档用 %TEMP%\\city_* Python 脚本只读解析；未改 EXE、未改 NDF、未启动游戏。"
+  },
+  "lead_errata_2026_12_22": "E-001（docs/modules/DEEP_ERRATA.md）：0x09+0xAAAAAAAA 是 IMPR import 引用，不是 TRAN 下标；本档中由 n.trans[...] 显示的 TRAN 名/语义推断可能无效，请按 IMPR 解析后的路径重核。结构/Oref/EXE 偏移结论不受影响。"
+}

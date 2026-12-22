@@ -1,0 +1,346 @@
+{
+  "class": "TPathGroupManager",
+  "title_zh": "路径组管理器（全局路径分组根：PathDrawingManager + HelperVisibility + 两个屏幕空间拆分阈值）",
+  "status": "needs_user",
+  "confidence": "推测",
+  "confidence_note": "数据层全部是只读全量重算的确定事实：1 个实例 #115102、class_id 314、4/4 字段、入度 0、出度 2、正向闭包 10 对象 / 10 类、反向闭包 1；EXE 的 RTTI、类工厂、构造函数、字段注册（4 个 NDF 字段 + 1 个 NDF 外的类属性 ShowDebug）、四个字段的属性 vtable 类型、类 vtable 槽位均为只读反汇编核实。『它的设计意图是用 0.075 的屏幕空间距离与 36° 的角度阈值来拆分/管理路径组，并复用 TPathDrawingManager 与 THelperVisibility』是根据类名、字段名、字段语义与共享对象的推断；运行时由谁读取、如何计算、是否还在用，本轮没找到任何静态消费者，也未实机测试，故 confidence=推测、status=needs_test。",
+  "summary": "TPathGroupManager（路径组管理器）是全库唯一实例 #115102 的全局顶层配置根（top=True、0 入边、4 字段）：它把共享的 TPathDrawingManager #115032 与 THelperVisibility #18559 接在一起，再加两个屏幕空间拆分阈值 DistanceScreenSpaceSplitCeil = 0.075、AngleScreenSpaceInDegreesSplitCeil = 36.0（名字里都有 SplitCeil）。它自己没有任何业务方法、没有 NDF 入边、没有 EXPR 导出；EXE 里除了类注册/构造/析构/GetClass 之外也没有任何代码引用它 —— 它很可能是一个未被本版本消费的配置根/遗留对象，改值是否可见完全待测。",
+  "what_it_does": "TPathGroupManager 是 everything.ndfbin 里 #115029..#115102 这一簇全局界面/视觉描述符中的顶层数据对象 #115102（class_id 314、top=True、唯一实例、4 字段全填），不是单位模块：没有 ControllerName/InitStage，不进 Modules，T-34-85M #19914 的 295 对象前向闭包不含它。它自身不做计算——EXE 里类的主 vtable（0x19af29c，10 槽）与 TPathDrawingManager 的完全相同（仅 GetClass 槽换成 0xb4cfe0 返回自己的类对象），其余槽都是基类默认；类工厂 0xb48410 的 ctor 0xb4a950 分配的 native 实例 0x24 字节，恰好是 4 字段 +0x14/+0x18/+0x1c/+0x20。4 个 NDF 字段是两枚共享对象指针 + 两个 Float32：PathDrawingManager→TPathDrawingManager #115032（#115032 只有 2 条入边：#115030 TWorldInterface 与本类）、HelperVisibility→THelperVisibility #18559（5 条直接入边之一）、DistanceScreenSpaceSplitCeil=0.075、AngleScreenSpaceInDegreesSplitCeil=36.0。按字段名组合（Path + Group + ScreenSpace Split Ceil）与它挂的两个对象，可推断设计意图是给『路径组』的屏幕空间显示提供按距离 0.075、按角度 36° 拆分的阈值，并复用全局路径模板注册表与 helper 可见性上下文；具体算法未证。数据上它极其孤立：全库 126,019 对象、385,765 条 ObjectReference（含 List/Map/MapList 内层）没有一条指向 #115102；EXPR 的 15,874 个导出绑定里没有它（对比 #115030 → $/GFX/Everything/WorldInterface、#18559 → $/GFX/Everything/HelperVisibility），IMPR 328 条路径里也没有 PathGroup 相关；反向闭包就是它自己。正向闭包 = 10 对象 / 10 类，正好是 #115032 的 9 对象闭包 + 自己（#115032→#115039→#115045/#115046/#18559→#115048/#18548/#18550/#18551→#18559）。EXE 侧同样找不到消费者：对类对象 0x2049fb4 的 8 个引用全是类注册/工厂/构造/析构/GetClass，对类 vtable 的引用只有 ctor/dtor，各字段名字符串都只在注册处出现，没有 `_world.TPathGroupManager` 之类的脚本名。因此它可能是未被使用的遗留/占位根，也可能被某种看不到的泛型反射按属性读取；运行时谁读、改数值有没有画面效果均未测。",
+  "how_to_use": "① 定位：只能按 id/类。`python core\\ndf_explore.py object 115102 --depth 2`；它没有 ClassNameForDebug / _ShortDatabaseName，不在 data/editor/project.json（115102/115032/18559 等全 0 命中），不在 /unit 对象页，也不在 core/deep_clone.py 的 CLONE_CLASSES；它是全局根，别从单位链找。② 先做『它到底有没有用』的筛选：NDF 0 入边、EXE 找不到读点、无 EXPR 导出，所以不要一上来就调数值并期待画面变化；按 T-PGM-05 在实验副本把 4 字段全改成极端值（例如 Distance=10.0、Angle=179.0、PathDrawingManager→颜色改红的 clone、HelperVisibility→换 camera 的 clone），覆盖多选单位下命令/右键移动/选择与生产反馈/AI/回放等场景截图对照。③ 改阈值：两个都是 Float32，直接写小数；Angle 的单位是度（36.0=36°，不要填弧度 0.628——那会被当 0.628°）；Distance=0.075 最像归一化屏幕距离（屏宽的 7.5% 或 NDC 比例），不是像素/米。单变量改，保留 0.075/36.0 原值做对照（T-PGM-01/02）。④ 改共享对象要先 clone：不要就地改 #115032 （TWorldInterface #115030 也指着它；其 PathDrawerBank['direct_path_order']→#115039 下面还有 #18548/#18550/#18551/#18559 分别 47/15/17/5 入边的共享件），也不要就地改 #18559（5 条直接入边）；要隔离就 clone #115032 或 #18559 后只改本对象字段（T-PGM-03/04），但注意本对象是否真被读还不知道。⑤ 没有入边可改：本类没有引用者，clone #115102 只会得到没有 EXPR 的孤儿；改它就是改全局唯一的这个对象，没法按根/按单位隔离（只能靠运行时机制，未知）。⑥ ShowDebug 不在 NDF 的 4 字段里，不能通过 NDF 编辑；它是 EXE 注册的第 5 个类属性（TProperty<bool,TPathGroupManager>，默认真），只能脚本/反射/二进制补丁改，本工具的 NDF 通道不支持（T-PGM-06 仅列规格）。",
+  "key_fields": [
+    {
+      "name": "HelperVisibility",
+      "type": "ObjectReference（NDF 0xBBBBBBBB）→ THelperVisibility",
+      "prop_id": 1742,
+      "exe_offset": "+0x18",
+      "native_property": "TPropertyFastAndDumbReadWriteField<refptr<THelperVisibility>>；属性 vtable 0x19af7f0（COL 0x1bab000；RTTI 0x1EBE488），与 #115039/#115029/#115030/#18551 的 HelperVisibility 同类。",
+      "meaning": "3D helper 的『可见性上下文』（World / Camera / RangeList）：帮助决定 helper 是否在相机视景中可见/被投影。同一份 #18559 还被 TDynamicPathDrawerDescriptor #115039、TPathAndArrowSizeMultiplierHelper #18551、TWorldConstantes #115029、TWorldInterface #115030 直接引用（5 条入边）。在此处的设计角色当是给路径组（helper 类显示）共用同一可见性判定；本类这一支的直接读点未找到。",
+      "typical": "#18559（全库唯一 THelperVisibility；入度 5）。E-001 复核后它的三个字段是 IMPR import：World raw 0 → IMPR[0] $/M3D/Scene/DefaultWorld；Camera raw 3 → IMPR[3] $/M3D/Scene/CameraPrincipale；RangeList raw 53 → IMPR[53] $/GFX/Visibility/AllRanges。旧档把这三个写成 TRAN[0] `$` / TRAN[3] `DefaultWorld` / TRAN[53] `UILayer_3D_Label` 是误读。",
+      "edit_tip": "共享件：不要就地改 #18559。先 clone #18559（只有 3 个 import，克隆成本低）再改 clone 的 IMPR 目标；若走 #18551 还要连 #18551 一起 clone，否则 17 个样式全变。本字段只是本类的指针：本类没有入边，重指向 clone 后是否真被消费仍未知（先做 T-PGM-05/04）。当前 NDF 可用的 import 候选有限，换路径前先按 IMPR 解析类型（World/Camera/RangeList 不是同一类 token，别互换）。"
+    },
+    {
+      "name": "PathDrawingManager",
+      "type": "ObjectReference（NDF 0xBBBBBBBB）→ TPathDrawingManager",
+      "prop_id": 1743,
+      "exe_offset": "+0x14",
+      "native_property": "TPropertyFastAndDumbReadWriteField<refptr<TPathDrawingManager>>；属性 vtable 0x19af828（COL 0x1bab064；RTTI 0x1EBE4F8）。与 TWorldInterface.PathDrawingManager 用同一 builder 0xb45b20、同一属性类型。",
+      "meaning": "指向全局『路径绘制管理器/命名绘图模板注册表』#115032：其唯一字段 PathDrawerBank 是 MapList（名字→TPathDrawerDescriptor），全库只有 'direct_path_order'→TDynamicPathDrawerDescriptor #115039 一条。TPathDrawingManager 的创建入口 0xb48a10 先按名查 bank 再调用 descriptor 的 vtable 造 TDynamicPathDrawer；全 EXE 只有 0xa598b0 用硬编码名 'direct_path_order' 调它。本字段是本类引用该全局 manager 的唯一入口；#115102 与 TWorldInterface #115030 共享同一个 #115032（#115032 只有这两条入边）。",
+      "typical": "#115032（唯一 TPathDrawingManager；top=True、1 字段、1 个 bank entry）。#115032 的 PathDrawerBank 唯一 entry：key 'direct_path_order'（TableString，STRG 索引 29732）→ #115039（9 字段，含 PathStateDescriptor→#115045、GfxPath→#115046、HelperVisibility→#18559、NearClipOffset=2250、FarClipOffset=4000、Opacity=0.5、GrowingDuration=0.1、WaitingDuration=0.5、FadingOffDuration=0.1）。",
+      "edit_tip": "不要就地改 #115032：TWorldInterface #115030 也指着它，改 bank 同时影响两个根的消费者（T-PDM-05 未跑）。要实验先 clone #115032，并把它 PathDrawerBank 的唯一 value 指到 clone 的描述符链（#115039→#115045/#115046/#115048 等，按需继续 clone 共享下游），再把本字段指到新 manager。只把本字段改指 clone 而不 clone 下游，会仍改到共享描述符。本类自身无入边，就算改了指针对画有没有影响也未知。"
+    },
+    {
+      "name": "DistanceScreenSpaceSplitCeil",
+      "type": "Float32",
+      "prop_id": 1744,
+      "exe_offset": "+0x1c",
+      "native_property": "TPropertyFastAndDumbReadWriteField<float>；属性 vtable 0x194f214（COL 0x1b0e6d0；RTTI TPropertyFastAndDumbReadWriteField<M> 0x1DEC598）。",
+      "meaning": "『屏幕空间距离拆分上限』（Distance + ScreenSpace + Split + Ceil）。推测是路径组在屏幕空间里决定拆分（或合并）时使用的距离阈值，0.075 最像归一化屏幕距离（屏幕/NDC 的 7.5%），不是像素、不是世界米；字段名没有给单位。全库仅本类声明/使用这个字段（prop 1744、唯一实例唯一值）。",
+      "typical": "0.07500000298023224（float32 位模式 0x3D99999A，即 0.075f）。所有 126,019 对象里只有 #115102 有此字段使用。EXE 里找不到这个 bit pattern（0x3D99999A 0 次）→ 0.075 只在数据里，没有代码侧默认值可按。",
+      "edit_tip": "Float32 直接写小数（如 0.03 / 0.15）。不要填像素或世界坐标量级的大数；先以 0.075 为基线做单变量（T-PGM-01/02）。『Ceil』是上限、但阈值方向（大于拆还是小于拆）、和角度字段是 AND 还是 OR 都没有证据；改前先确认本对象真的被消费（T-PGM-05）。"
+    },
+    {
+      "name": "AngleScreenSpaceInDegreesSplitCeil",
+      "type": "Float32",
+      "prop_id": 1745,
+      "exe_offset": "+0x20",
+      "native_property": "TPropertyFastAndDumbReadWriteField<float>；属性 vtable 0x194f214（同 Distance 字段的 float 属性类型/ COL 0x1b0e6d0）。",
+      "meaning": "『屏幕空间角度拆分上限（度）』（Angle + ScreenSpace + InDegrees + Split + Ceil）。推测是路径组在屏幕投影上按转角/朝向差决定拆分（或合并）的角度阈值，36.0 即 36°；全库仅本类声明/使用（prop 1745、唯一实例唯一值）。",
+      "typical": "36.0（float32 位模式 0x42100000）。EXE 里 0x42100000 出现 22 次（很多角度的通用常量），不能据此证明本字段的读点。",
+      "edit_tip": "单位是度：36.0 = 36°；不要填弧度 0.628（会被当作 0.628°）。可单变量试 10 / 90，观察路径组是否更碎/更整（T-PGM-01）。字段名带 InDegrees 是唯一单位依据；是否与距离阈值同时满足、是否只看相邻折点，均未证。"
+    }
+  ],
+  "relations": {
+    "references": [
+      "HelperVisibility（prop 1742，ObjectReference）→ THelperVisibility #18559：全库唯一 THelperVisibility（top=True、3 字段、入度 5）；本类是它的 5 个直接入边之一（另 4：TPathAndArrowSizeMultiplierHelper #18551、TWorldConstantes #115029、TWorldInterface #115030、TDynamicPathDrawerDescriptor #115039）。",
+      "PathDrawingManager（prop 1743，ObjectReference）→ TPathDrawingManager #115032：全库唯一 TPathDrawingManager（top=True、1 字段）；#115032 只有 2 条入边：TWorldInterface #115030.PathDrawingManager 与本类 #115102.PathDrawingManager（两者指向同一对象，不是拷贝）。",
+      "两跳（经 #115032）：PathDrawerBank MapList 的唯一 entry key='direct_path_order'（TableString）→ TDynamicPathDrawerDescriptor #115039（top=False，9 字段，入度 1）→ PathStateDescriptor #115045 TPathStateDescriptorStraight（GradientLength=1000.0）、GfxPath #115046 TGfxDescriptorPath（18 字段，top=True，入度 1）、HelperVisibility #18559。",
+      "三跳（经 #115046）：→ TViewVariantDescriptor #115048（RenderLayerName=Calque_Chemins）、TGFxInstanceDirectRenderHandler #18548（Scene→IMPR[1] $/M3D/Scene/JustAfterShadingScene）、TResourceTexture #18550（UsefulnessMask=81920、FileName=VirtualData:/ToutBlanc）、TPathAndArrowSizeMultiplierHelper #18551（LineSizeMultiplierParam=(0.3,7.0,16000.0)、HelperVisibility→#18559）；#18551 → #18559。",
+      "正向闭包（含自身）= 10 个对象 / 10 个类（每类恰 1 个）：#115102 TPathGroupManager、#115032 TPathDrawingManager、#115039 TDynamicPathDrawerDescriptor、#115045 TPathStateDescriptorStraight、#115046 TGfxDescriptorPath、#115048 TViewVariantDescriptor、#18548 TGFxInstanceDirectRenderHandler、#18550 TResourceTexture、#18551 TPathAndArrowSizeMultiplierHelper、#18559 THelperVisibility。边数：出边 2（本类）+ #115032 1 + #115039 3 + #115046 4 + #18551 1 = 11 条。",
+      "没有 List / Vector / MapList / Map 字段；没有 import / TRAN 字段。本类只有 2 条 ObjectReference 出边（直接字段）+ 2 个 Float32。"
+    ],
+    "referenced_by": [
+      "0 条 ObjectReference 入边：全库 126,019 个对象、385,765 条 ObjectReference（含 List/MapList/Map 的 key/value 递归）逐值扫描，没有任何字段/列表/映射指向 #115102。反向闭包（含自身）= 1，只有 #115102 自己。",
+      "没有 EXPR 导出：EXPR 树 15,874 个绑定里 #115102 无条目（#115030 有 $/GFX/Everything/WorldInterface、#18559 有 $/GFX/Everything/HelperVisibility、#115029 有 $/GFX/Everything/World_Constante；#115032/#115039 同样没有）。因此其它 ndfbin 不能按 $/... 路径 import 它。",
+      "IMPR（everything.ndfbin 的 328 个 import slot）逐条解析路径后没有 PathGroup / PathGroupManager 相关项；本类自身没有 import 字段，IMPR 不是它的引用来源。",
+      "不是任何类的字段、模板或容器元素的指向对象；全库 class schema 里没有第二个类声明对 TPathGroupManager 的引用字段（因 0 入边）。",
+      "EXE 静态：没有任何游戏逻辑代码引用本类的类对象/vtable/字段名（详见 exe_evidence 的引用扫描）；对 0x2049fb4 的 8 个引用与对 0x19af29c/0x19af2c8 的引用都属于类工厂/注册/ctor/dtor/GetClass。",
+      "综合：它是『只有出边、没有入边』的全局根；不可从任何其它对象到达（除了直接按 id/类），也不能通过『把引用者改指 clone』来隔离。"
+    ],
+    "in_t34": "0。Unit_T34_85M #19914 的正向 BFS（含自身）= 295 个对象，不含 #115102；本类正向闭包 10 个对象里也没有任何 TUnite*/模块/控制器类。全库 4,846 个单位根都不可能沿 ObjectReference 到达它。data/editor/project.json 搜 115102/115032/18559/PathGroupManager 0 命中；core/deep_clone.py 的 CLONE_CLASSES（12 个模块类）不含本类。"
+  },
+  "distribution": {
+    "class_id": 314,
+    "object_ids": [
+      115102
+    ],
+    "count": 1,
+    "top_true": 1,
+    "has_class_name_for_debug": 0,
+    "has_short_database_name": 0,
+    "property_count_groups": {
+      "4": [
+        115102
+      ]
+    },
+    "by_id": [
+      {
+        "id": 115102,
+        "name": null,
+        "top": true,
+        "props": 4,
+        "in_degree": 0,
+        "out_degree": 2,
+        "object_chunk_offset": 17388137,
+        "note": "全库唯一实例，class_id 314，top=True；无 ClassNameForDebug、无 _ShortDatabaseName；只能按 id/类找。位于 #115029..#115102 全局界面/视觉描述符簇（#115029 TWorldConstantes、#115030 TWorldInterface、#115031 TVisibilityRangeContainer、#115032 TPathDrawingManager、#115039 TDynamicPathDrawerDescriptor、#115045..#115048、#115051、#115093/#115095/#115097 三个孤儿 TGfxDescriptorPath、#115099/#115100 TGFxInstanceDirectRenderHandler、#115101 TInfoAxeRotation 之后一个 id）。"
+      }
+    ],
+    "value_counts": [
+      {
+        "field": "HelperVisibility",
+        "filled": 1,
+        "values": {
+          "-> THelperVisibility #18559": 1
+        }
+      },
+      {
+        "field": "PathDrawingManager",
+        "filled": 1,
+        "values": {
+          "-> TPathDrawingManager #115032": 1
+        }
+      },
+      {
+        "field": "DistanceScreenSpaceSplitCeil",
+        "filled": 1,
+        "values": {
+          "0.07500000298023224 (float32 0x3D99999A)": 1
+        }
+      },
+      {
+        "field": "AngleScreenSpaceInDegreesSplitCeil",
+        "filled": 1,
+        "values": {
+          "36.0 (float32 0x42100000)": 1
+        }
+      }
+    ],
+    "field_fill": {
+      "declared": 4,
+      "filled": 4,
+      "empty": 0
+    },
+    "duplicate_configs": [],
+    "unique_config_count": 1,
+    "forward_closure_size": 10,
+    "forward_closure_object_ids": [
+      18548,
+      18550,
+      18551,
+      18559,
+      115032,
+      115039,
+      115045,
+      115046,
+      115048,
+      115102
+    ],
+    "forward_closure_class_counts": {
+      "TPathGroupManager": 1,
+      "TPathDrawingManager": 1,
+      "TDynamicPathDrawerDescriptor": 1,
+      "TPathStateDescriptorStraight": 1,
+      "TGfxDescriptorPath": 1,
+      "TViewVariantDescriptor": 1,
+      "TGFxInstanceDirectRenderHandler": 1,
+      "TResourceTexture": 1,
+      "TPathAndArrowSizeMultiplierHelper": 1,
+      "THelperVisibility": 1
+    },
+    "forward_closure_in_degrees": {
+      "18548": 47,
+      "18550": 15,
+      "18551": 17,
+      "18559": 5,
+      "115032": 2,
+      "115039": 1,
+      "115045": 1,
+      "115046": 1,
+      "115048": 1,
+      "115102": 0
+    },
+    "reverse_closure_size": 1,
+    "reverse_closure_class_counts": {
+      "TPathGroupManager": 1
+    },
+    "in_degree": 0,
+    "out_degree": 2,
+    "objectref_out_degree": 2,
+    "t34_bfs_size": 295,
+    "t34_contains": false,
+    "expr_exported": false,
+    "expr_tree_bindings": 15874,
+    "impr_slots": 328,
+    "top_zero_indegree_objects_in_db": 5450,
+    "top_objects_total": 30258
+  },
+  "runtime_fields": [
+    {
+      "name": "HelperVisibility",
+      "type": "refptr<THelperVisibility>（native 指针，4 B）",
+      "where": "EXE 字段注册 0xb4ba30：0xb4ba5d push 0x18 / push 0 / push name 0x1993e00 / call 0xb45aa0 → 属性对象 vtable 0x19af7f0、[prop+0xc]=0x18；原生偏移 +0x18。",
+      "used_in_ndf": "有：NDF ObjectReference → #18559。",
+      "note": "TPropertyFastAndDumbReadWriteField<refptr<THelperVisibility>>（COL 0x1bab000，RTTI 0x1EBE488）。"
+    },
+    {
+      "name": "PathDrawingManager",
+      "type": "refptr<TPathDrawingManager>（native 指针，4 B）",
+      "where": "EXE 字段注册 0xb4ba30：0xb4ba76 push 0x14 / push 0 / push name 0x19af3bc / call 0xb45b20 → 属性对象 vtable 0x19af828、[prop+0xc]=0x14；原生偏移 +0x14。",
+      "used_in_ndf": "有：NDF ObjectReference → #115032。",
+      "note": "TPropertyFastAndDumbReadWriteField<refptr<TPathDrawingManager>>（COL 0x1bab064，RTTI 0x1EBE4F8）；与 TWorldInterface 的 PathDrawingManager 同 builder/同类型（0xbb971d 也引用名字串 0x19af3bc）。"
+    },
+    {
+      "name": "DistanceScreenSpaceSplitCeil",
+      "type": "float（4 B）",
+      "where": "EXE 字段注册 0xb4ba30：0xb4ba8f push 0x1c / push 0 / push name 0x19af3d0 / call 0x544860 → 属性对象 vtable 0x194f214、[prop+0xc]=0x1c；原生偏移 +0x1c。",
+      "used_in_ndf": "有：NDF Float32 = 0.07500000298023224。",
+      "note": "TPropertyFastAndDumbReadWriteField<float>（COL 0x1b0e6d0，RTTI 0x1DEC598）。"
+    },
+    {
+      "name": "AngleScreenSpaceInDegreesSplitCeil",
+      "type": "float（4 B）",
+      "where": "EXE 字段注册 0xb4ba30：0xb4baa8 push 0x20 / push 0 / push name 0x19af3f0 / call 0x544860 → 同一 float 属性 vtable 0x194f214、[prop+0xc]=0x20；原生偏移 +0x20。",
+      "used_in_ndf": "有：NDF Float32 = 36.0。",
+      "note": "TPropertyFastAndDumbReadWriteField<float>；与 Distance 字段共用属性类型。"
+    },
+    {
+      "name": "ShowDebug（EXE-only 类属性，不在 NDF 4 字段里）",
+      "type": "TProperty<bool, TPathGroupManager>（类级属性对象，不是实例成员）",
+      "where": "0xb4bac1..0xb4bb40：0x576fe0 分配 0x30 B；0x54ec70 构造（名字 'ShowDebug'，0x19af414）；再写 vtable 0x19af710，+0x10/+0x18/+0x20/+0x28 清 0，之后置 +0x10=4、+0x20=4；最后 0xb4bb40 调 0x5658a0 加进类属性表。无实例偏移（实例大小 0x24，+0x14..+0x20 已被 4 个 NDF 字段占满）。",
+      "used_in_ndf": "无：NDF schema 只有 4 个字段，TOPO/OBJE 里也没有它是第 5 个数据的迹象。",
+      "note": "vtable 0x19af710 → RTTI 0x1ebded0 ?AV?$TProperty@_NVTPathGroupManager@IA@Eugen@@@RTTI@Eugen@@（COL 0x1baab80）。其 +0x20 是 bool 值槽（vtable 里的 0x57b450 读 [ecx+0x20]!=0、0x57e540 写它），初始化置 4 → 默认 true。字符串 'ShowDebug' 全 EXE 只出现 1 次（0x19af414），唯一 dword 引用 0xb4badc 就在本注册里；没有找到读它的代码/脚本名。"
+    }
+  ],
+  "exe_evidence": [
+    "只读对象：data/ndf/everything.ndfbin（1,578,004 B；SHA-256 6b829a65c485346a03117f9074b1772198acc3fc28195abe923513b8799dc2c8；126,019 对象 / 375 类 / 1,996 属性 / 30,362 string / 30,258 top）与 data/orig/WarGame3.exe.orig（30,103,040 B；SHA-256 fe70e785b8961a4f579f49111d3f319863ace0170395471c984591b50482ecde，PE32，ImageBase 0x400000）。本档 VA 都属于这个 EXE；rd_mod 的 EXE hash 不同（不可直接搬地址）。",
+    "RTTI：TD 0x1ebde98（name 0x1ebdea0 '.?AVTPathGroupManager@IA@Eugen@@'）；COL 0x1baab08（pcd 0x1baab1c）；CHD 8 个基类：TPathGroupManager、TBaseClass、TAbstractBaseClass、TWeakAndRefCountableWithVirtualDestructor、TWeakAndRefCountable、TSafeCountable、TClassWithVirtualDestructor，以及额外基类 IExecutor（第 8 项，PMD offset 0xc；COL 0x1b10fb8）。主 vtable 0x19af29c（0x19af298 是 COL 指针；10 槽）；副 vtable 0x19af2c8（COL 0x1baab6c）。基类链由 0x1baab2c 的 BaseClassArray 逐项读出。",
+    "类工厂 0xb48410：检查全局类对象 [0x2049fb4]，0 则 0x529250 分配 0xac 字节，0x54f140(ctor=0xb4a950, name=0x19af3a8, size=0x24, flags=0) 包装并写回 [0x2049fb4]；被注册包装 0xb4b6e0 的唯一 call 0xb4b6e1 调用，包装本身登记在 0x1db52a8（factory 0xb48410）/0x1db52ac（registrar 0xb4b6e0）的注册表项里（同表相邻项 #115032 TPathDrawingManager = 0xb48360/0xb4b6a0）。",
+    "构造函数 0xb4a950：基类 ctor 0x54ec90；+0xc 的次对象 ctor 0x5821e0；写 vtable [edi]=0x19af29c、[edi+0xc]=0x19af2c8；把 [edi+0x14]/+0x18/+0x1c/+0x20 全部清 0。与工厂 size=0x24 及字段偏移吻合（没有给 ShowDebug 留实例槽）。",
+    "字段注册 0xb4ba30（被 0xb4b70d push 为参数，同属 0xb4b6e0 包装）：HelperVisibility → builder 0xb45aa0(name 0x1993e00, offset 0x18, vtable 0x19af7f0)；PathDrawingManager → builder 0xb45b20(name 0x19af3bc, offset 0x14, vtable 0x19af828)；DistanceScreenSpaceSplitCeil → builder 0x544860(name 0x19af3d0, offset 0x1c, vtable 0x194f214)；AngleScreenSpaceInDegreesSplitCeil → builder 0x544860(name 0x19af3f0, offset 0x20, 同一 vtable)；这 4 个都用 0x5658a0 加进类属性表。之后 0xb4bac1→0xb4bb40 又建 TProperty<bool,TPathGroupManager>('ShowDebug', name 0x19af414, vtable 0x19af710, 0x30 B 属性对象，初值 +0x20=4=真) 并同样加入类；所以 EXE 注册的类属性是 5 个，NDF 只有 4 个字段。",
+    "属性类型 vtable：HelperVisibility 0x19af7f0 → TPropertyFastAndDumbReadWriteField<refptr<THelperVisibility>>（RTTI 0x1EBE488 / COL 0x1bab000）；PathDrawingManager 0x19af828 → <refptr<TPathDrawingManager>>（RTTI 0x1EBE4F8 / COL 0x1bab064）；两个 float 的属性都是 0x194f214 → TPropertyFastAndDumbReadWriteField<M>（RTTI 0x1DEC598 / COL 0x1b0e6d0）；ShowDebug 0x19af710 → TProperty<bool,TPathGroupManager>（COL 0x1baab80 / RTTI 0x1ebded0）。除 ShowDebug 外都与同类路径链上的属性相同（#115039.HelperVisibility 是 refptr<const THelperVisibility> 0x19af77c，与 #115102 的 0x19af7f0 有 const 区别）。",
+    "主 vtable 10 槽（0x19af29c）：0xb47600（dtor）、0x5690b0、0xb4cfe0（GetClass：mov eax,[0x2049fb4]; ret）、0x557690、0x55ab50、0x55ac80、0x530b30、0x5a0f10（jmp 0x55d190 的 7 字节 thunk，等价基类默认）、0x55d5d0、0x563b90。除 GetClass 外与 TPathDrawingManager 的 10 槽逐项相同（0x557690/0x55ab50/0x55ac80/0x530b30/0x55d190/0x55d5d0/0x563b90 是 TBaseClass 的默认实现）。副 vtable 0x19af2c8：0x4dc620（只有 ret，空操作）、0xb4708d（sub ecx,0xc; jmp 0xb47600 的析构 thunk）。没有本类自己的业务方法。",
+    "类元数据引用扫描（dword xref）：[0x2049fb4] 全 EXE 仅 8 处 → 0xb46d37（对象销毁 helper）、0xb4769e（dtor 的 operator delete 分支）、0xb48442/0xb4848b/0xb484a1（工厂）、0xb4a977（ctor）、0xb4ba59（字段注册）、0xb4cfe1（GetClass 0xb4cfe0）。类主 vtable 0x19af29c 仅 2 处 → 0xb47629（dtor）、0xb4a9a7（ctor）；副 vtable 0x19af2c8 仅 2 处 → 0xb47630、0xb4a9b0。字段名字符串：0x19af3bc 在 0xb4ba7b 与 0xbb971d（TWorldInterface）两处；0x19af3d0 仅 0xb4ba94；0x19af3f0 仅 0xb4baad；'ShowDebug' 0x19af414 仅 0xb4badc；类名 0x19af3a8 仅 0xb48474。没有发现任何游戏逻辑读这些字段/类。",
+    "脚本绑定：没有 `_world.TPathGroupManager`、`PathGroupManager` 或类似 Python 名字（全 EXE 搜 'PathGroup' 只有类名 0x19af3a8 与两条 RTTI 字符串 0x1ebdea4/0x1ebdee3）；相邻字符串只有 `_world.TPathDrawingManager`（0x19a350c）、`_world.TPathDrawer`（0x19a3528）、`WorldInterfacePathDrawingManager`（0x1db3994）。TProperty<bool,TPathGroupManager> 的 ShowDebug 只作为类属性注册，没看到脚本 API。",
+    "浮点常量扫描：float32 0x3D99999A（0.075）在 EXE 中出现 0 次；0x42100000（36.0）出现 22 次（多为通用角度，不能当本字段读点证据）。说明阈值完全由 NDF 数据给出，不存在同值的硬编码默认值可帮助定位算法。",
+    "导出/导入核对（只读 parse EXPR/IMPR 树，格式：节点 u32 token/u32 slot/u32 childCount，子偏移相对 node+12）：EXPR 共 15,874 个绑定 → #115102 无条目；#115030 = $/GFX/Everything/WorldInterface；#18559 = $/GFX/Everything/HelperVisibility；#115029 = $/GFX/Everything/World_Constante；#115032/#115039 也无条目。IMPR 共 328 slot → 无含 PathGroup 的路径。",
+    "对比版本：archive/builds/pre-restore/everything_live.ndfbin（1,578,005 B）里 TPathGroupManager 同样 1 实例 #115102、class 314、top=True，4 字段值完全相同（0.075/36.0，helper→18559，manager→115032），0 条入边；说明这套值不是本轮改坏的个别现象。",
+    "旧审计：archive/shelved/bigmek_data/schema/component_audit.json:7197（class TPathGroupManager、count 1、sample #115102、prop_count 4、missing_props 4）与 49131-49230（Distance 数值范围 0.075、Angle 36.0、documents 为空）；archive/shelved/projects/editor/zh_labels.json:1710 把类名直译为『群组管理器』（只是标签，不是语义证据）。"
+  ],
+  "pitfalls": [
+    "不是单位模块：没有 ControllerName / InitStage / _ShortDatabaseName / ClassNameForDebug，不进 Modules；Unit_T34_85M #19914 的 295 对象 BFS 不含 #115102，本类正向闭包 10 对象也没有单位/模块类。别在 /unit 或单位编辑器里找它，只能按 id 115102 或类名。",
+    "它是全库少见的『无入边全局根』：全量扫描 126,019 对象的 385,765 条 ObjectReference（含 List/MapList/Map）0 条指向它；EXPR 15,874 绑定无它；IMPR 无 PathGroup 路径。所以没有『引用者』可改指 clone；克隆 #115102 只会多出一个无 EXPR 的孤儿（引擎是否按类找它未知）。改原对象=全局唯一，无法按根/按单位隔离。",
+    "更要紧的是：本轮在 EXE 也找不到任何消费者。类对象 0x2049fb4 的 8 处引用全是注册/工厂/ctor/dtor/GetClass；类 vtable 只被 ctor/dtor 引用；字段名/ShowDebug 字符串只在注册处；无脚本名。它可能根本没有被任何功能使用（遗留/占位），也可能被隐式反射读取。任何『把 0.075 调大就会怎样』的说法都只是假设；先按 T-PGM-05 做『有没有用』的实验。",
+    "NDF 严格 schema 只有 4 个字段（HelperVisibility / PathDrawingManager / DistanceScreenSpaceSplitCeil / AngleScreenSpaceInDegreesSplitCeil），没有第二个配置、没有数组、没有开关/颜色/时长/距离/系数等其它字段。不要发明新属性，也不要以为 `Top=True` 就等于『正在用』（全库 30,258 个 top 中 5,450 个也是 0 入边，它只是其中之一）。",
+    "ShowDebug 不在 NDF 的 4 字段里，而是 EXE 注册的第 5 个类属性（TProperty<bool,TPathGroupManager>，vtable 0x19af710，默认值 +0x20=4=真）。它不是实例成员，不能通过 NDF schema 写入，也没有找到读取它的代码/脚本名；不要把它当 NDF 字段写进去（加载器严格 schema 可能报错）。",
+    "别把共享下游当私有：#115032 还被 TWorldInterface #115030 指着（2 入边）；#18559 有 5 条直接入边；经 #115032→#115039→#115046→#18551 更深到 #18548/#18550/#18551（入度 47/15/17）。就地改任一共享对象会波及直连校验路径、射程圈、3D 标签、世界界面等一大片。要隔离先 clone 整条链（#115032→#115039→#115046/#115045/#115048 等，及共享下游），只把本对象的指针重指过去（T-PGM-03/04）。",
+    "不要照抄旧 THelperVisibility 档的 TRAN 名：E-001 已确认 0x09+0xAAAAAAAA 是 IMPR import，不是 TRAN 索引；#18559 的 World/Camera/RangeList 实际是 IMPR[0] $/M3D/Scene/DefaultWorld、IMPR[3] $/M3D/Scene/CameraPrincipale、IMPR[53] $/GFX/Visibility/AllRanges。旧档的 `$`/`DefaultWorld`/`UILayer_3D_Label` 是工具读 n.trans 的巧合误读。本类 4 字段本身没有 import/TRAN，不受影响；引用 #18559 语义时要用修正后的名字。",
+    "Distance=0.075 是 float32 0x3D99999A、Angle=36.0 是 0x42100000；两个都是全库仅本类使用。不要在没有单位证据时把 0.075 当『米/像素/秒』——屏幕空间更可能是归一化比例（7.5%）。Angle 名字写 InDegrees：写 36.0（度），不要写 0.628（弧度，会被当 0.628°）。两个字段间是 AND/OR、比较方向（Ceil 是 > 还是 <）未证；同理不知道它是否只是『上限』可关掉 Split。",
+    "EXE 没有 0x3D99999A 字面量（0.075 只在 NDF 里）；36.0 的 float 出现 22 次属通用值。说明没有可对照的硬编码默认值，也找不到靠常量交叉定位算法的捷径。修改后如果画面没变，先区分『值没被读』和『场景未触发』。",
+    "类的多继承里有一个 IExecutor（次基类偏移 0xc；副 vtable 0x19af2c8 的第 1 槽 0x4dc620 只有一条 ret = 空操作，第 2 槽 0xb4708d 是 dtor thunk）。这不代表它真会执行什么；主 vtable 也没有任何 override 的业务方法。名字里的 Manager 更像数据描述符，不是『每帧运行的 manager』。",
+    "不要和名字相近的东西混淆：TPathDrawingManager #115032（命名绘图模板注册表，不是本类）、TPathAndArrowSizeMultiplierHelper #18551（路径/箭头缩放助手）、TGfxDescriptorPorteurGroupHelper（载具组 helper，不是路径组）、TGroupModuleDescriptor / TGroupableUnitModuleDescriptor（单位编组模块，不是路径）、THelperVisibility（可见性上下文）。本类的独特字段是那两个 SplitCeil。",
+    "不能只依据『正向闭包含 TPathDrawingManager 的 direct_path_order 链』就断言本类一定作用于 direct_path_order 直连校验路径：闭包只是两个共享指针带来的可达性；#115032 的消费者另有 TWorldInterface 一支（T-PDM-05 未跑）。本类更可能影响的是某种『路径组』功能（成组命令/路径箭头），具体哪个 UI 场景、是否只在特定模式可用都未验证。",
+    "别把 bigmek 的 zh_class『群组管理器』当语义词源：那只是旧编辑器的直译标签（archive/shelved/projects/editor/zh_labels.json:1710）；同样 schema_reference 的 meaning『角度屏幕间距degrees拆分ceil』只是自动直译，不是已验证的算法描述。",
+    "本 EXE 的地址不能和 rd_mod 的 EXE hash（5eaa6d…）互换；rd_mod 文档只提 TPathDrawingManager/PathDrawerBank，没有 TPathGroupManager 的任何说明。别把 #115032 的 fpv 用法（追加 rd_fpv_link）误当成本类已验证的用法。",
+    "本轮所有 tests 都是 not_run 规格；子 Agent 没有启动游戏、没有改 NDF。任何照此实施的实验先在独立副本备份并单变量；改写 import 目标（#18559 的 camera/range）若失配可能空引用或崩溃。"
+  ],
+  "evidence": [
+    "数据重算（data/ndf/everything.ndfbin，SHA-256 6b829a65…，1,578,004 B）：126,019 对象 / 375 类 / 1,996 属性 / 30,362 string / 30,258 top；TPathGroupManager 恰好 1 个实例 #115102、class_id 314、top=True、对象 chunk offset 17388137；4 个声明属性（prop 1742 HelperVisibility、1743 PathDrawingManager、1744 DistanceScreenSpaceSplitCeil、1745 AngleScreenSpaceInDegreesSplitCeil）4/4 填充；无 ClassNameForDebug / _ShortDatabaseName。",
+    "值：HelperVisibility → THelperVisibility #18559；PathDrawingManager → TPathDrawingManager #115032；DistanceScreenSpaceSplitCeil = 0.07500000298023224（float32 0x3D99999A）；AngleScreenSpaceInDegreesSplitCeil = 36.0（0x42100000）。四个字段都是 1/1 使用，全库只有本实例（duplicate_configs=[]）。",
+    "引用图（全量 OREF 递归扫描，385,765 条边）：#115102 出边 2 条（上面两枚对象指针）、入边 0 条。反向闭包（含自身）= 1。正向闭包 = 10 对象/10 类：18548、18550、18551、18559、115032、115039、115045、115046、115048、115102（每类 1 个）。",
+    "闭包内入度：#18548=47、#18550=15、#18551=17、#18559=5、#115032=2、#115039/#115045/#115046/#115048=1、#115102=0。闭包内边：115102→{18559,115032}、115032→115039、115039→{115045,115046,18559}、115046→{115048,18548,18550,18551}、18551→18559（共 11 条）。",
+    "#115102 与 TWorldInterface #115030 的闭包对比：#115030 的正向闭包 18,364 个对象（18,365 含自身），与 #115102 的 10 对象闭包交集 9 个（就是除 #115102 外的 9 个）；115102 不在 F30 内 → 两条根彼此不可达。T-34-85M #19914 的 295 对象闭包不含 115102/115032。",
+    "EXPR/IMPR（只读解析 ReferenceTree）：EXPR 15,874 绑定中 #115102 无导出；#115030→$/GFX/Everything/WorldInterface、#18559→$/GFX/Everything/HelperVisibility、#115029→$/GFX/Everything/World_Constante；#115032/#115039 也无导出。IMPR 328 slot 中没有 PathGroup 路径。",
+    "EXE 静态（data/orig/WarGame3.exe.orig，SHA-256 fe70e785…，PE32，ImageBase 0x400000）：RTTI TD 0x1ebde98 / COL 0x1baab08 / 8 基类（含 IExecutor @0xc）；主 vtable 0x19af29c（与 TPathDrawingManager 同构，仅 GetClass 0xb4cfe0 不同），副 vtable 0x19af2c8；工厂 0xb48410（0xac 类对象、ctor 0xb4a950、size 0x24、name 0x19af3a8、写 [0x2049fb4]）；ctor 0xb4a950 清 +0x14/+0x18/+0x1c/+0x20；字段注册 0xb4ba30 用 builder 0xb45aa0/0xb45b20/0x544860 依次注册 4 个 NDF 字段（+0x18/+0x14/+0x1c/+0x20），并用 0xb4bac1..0xb4bb40 注册第 5 个类属性 ShowDebug（TProperty<bool,TPathGroupManager>，vtable 0x19af710，默认 4=真）。",
+    "EXE 引用扫描：对 [0x2049fb4] 的 dword 引用仅 8 处（0xb46d37、0xb4769e、0xb48442、0xb4848b、0xb484a1、0xb4a977、0xb4ba59、0xb4cfe1），均属类注册/工厂/ctor/dtor/GetClass；类主/副 vtable 各只被 ctor/dtor 引用；字段名字符串仅出现在注册处；'ShowDebug' 仅 0xb4badc；无 `_world.TPathGroupManager`/`PathGroupManager` 脚本名（全 EXE 的 PathGroup 字符串只有类名 + 2 条 RTTI）。无消费者定位。",
+    "浮点：0x3D99999A（0.075f）在 EXE 中 0 次；0x42100000（36.0f）22 次（通用值）。因此两阈值完全来自 NDF，没有硬编码默认可对照。",
+    "旧档案：archive/shelved/reverse_engineering/re_rtti.txt:7474-7475（TPathGroupManager 与 TProperty<bool,TPathGroupManager>）；archive/shelved/bigmek_data/schema/component_audit.json:7197-7213、49131-49230（1 实例、4 props、值 0.075/36.0）；archive/shelved/projects/editor/zh_labels.json:1710（『群组管理器』标签）。",
+    "对照版本：archive/builds/pre-restore/everything_live.ndfbin（1,578,005 B）同样 1 实例 #115102、4 字段同值、0 入边 → 数据稳定。",
+    "单位/编辑器排除：T-34 #19914 BFS 295 不含本类；data/editor/project.json 搜 115102/115032/18559/PathGroupManager 均 0 命中；core/deep_clone.py 的 CLONE_CLASSES 不含；本类不在任何 TUnite*/模块/控制器类可达范围。"
+  ],
+  "sources": [
+    "docs/modules/DEEP_PLAN.md §2–§3（深度档案字段标准；key_fields 覆盖全部声明属性；tests 只写规格、子 Agent 不启动游戏）。",
+    "data/reports/schema_reference.json → TPathGroupManager：objects=1；props 4 条（HelperVisibility ObjectReference、PathDrawingManager ObjectReference、DistanceScreenSpaceSplitCeil Float32、AngleScreenSpaceInDegreesSplitCeil Float32；used=total=1、fill=1.0；samples #18559/#115032/0.07500000298023224/36.0；meaning_source auto-partial；unknown_tokens degrees/ceil/drawing）。",
+    "data/schema/unit_schema/class_schema_all.json:9652-9681（TPathGroupManager objects=1 / property_count=4 / 4 个属性各 occurrences=1）。",
+    "docs/UNIT_SCHEMA.md:602（`TPathGroupManager | 1 | 4 | AngleScreenSpaceInDegreesSplitCeil, DistanceScreenSpaceSplitCeil, HelperVisibility, PathDrawingManager`）。",
+    "docs/NDF_DATA_GRAMMAR.md §0/§1.2/§1.3（126,019 对象 / 375 类；ObjectReference/Float32 值类型；严格 schema 无继承；稀疏实例）。",
+    "docs/modules/DEEP_ERRATA.md E-001/E-004（0x09+0xAAAAAAAA 是 IMPR import，不是 TRAN 下标；#18559 的 World/Camera/RangeList 旧名须按 IMPR 重解；本档已用 IMPR[0]/[3]/[53] 修正）。",
+    "docs/modules/03-visual.md（旧浅层文档；grep TPathGroupManager|PathGroup|ShowDebug|SplitCeil|PathDrawingManager|HelperVisibility 均 0 命中，无本类条目）。",
+    "data/modules/deep/TPathDrawingManager.json 与 docs/modules/deep/TPathDrawingManager.md（#115032：1 字段 PathDrawerBank，唯一 entry 'direct_path_order'→#115039；2 条入边 #115030.PathDrawingManager + #115102.PathDrawingManager；#115102 4 字段值；ShowDebug 留给本档；T-PDM-05 未跑）。",
+    "data/modules/deep/THelperVisibility.json 与 docs/modules/deep/THelperVisibility.md（#18559 3 字段、入度 5，直接入边含 #115102；lead_errata_2026_12_22 的 E-001 提醒）。",
+    "data/modules/deep/TDynamicPathDrawerDescriptor.json / .md、TGfxDescriptorPath.json / .md、TPathStateDescriptorStraight.json / .md、TPathAndArrowSizeMultiplierHelper.json / .md、TGFxInstanceDirectRenderHandler.json / .md、TResourceTexture.json / .md、TViewVariantDescriptor.json / .md（#115039→… 闭包；共享入度 47/15/17/5 的原始记录）。",
+    "data/modules/deep/TFeedbackTextManager.json / .md 与 TCurrentSelectionFeedbackManager.json（同类全局顶层 manager 的深档样板：通常有 1 条入边来自 TWorldInterface；对比本类连入边都没有）。",
+    "archive/shelved/reverse_engineering/re_rtti.txt:7474-7475（类 RTTI 与 TProperty<bool,TPathGroupManager>）；re_xrefs.pkl（0xb48410 的调用者 0xb4b6e1、0xb4ba30 作为 0xb4b70d 的 push 参数等）。",
+    "archive/shelved/bigmek_data/schema/component_audit.json:7197-7213、49131-49230（旧审计 count=1/sample 115102/prop_count=4；Distance 0.075 与 Angle 36.0；documented_props=0）；archive/shelved/projects/editor/zh_labels.json:983-984、1710（属性直译与『群组管理器』标签）。",
+    "archive/research/WGRD-Mod-Toolkit-src/Mod-SDK-Public/src/content/docs/parameters/visuals.md 等参数文档（grep PathGroupManager|PathDrawingManager|HelperVisibility|ShowDebug|SplitCeil|ScreenSpace 均 0 命中）。",
+    "archive/research/rd_mod-src/development/docs/*.md 与源码（grep 到 TPathDrawingManager/PathDrawerBank/'direct_path_order' 的 fpv.md:305,315,323,328、native_link.h、build_data.py，但 PathGroupManager/SplitCeil/ShowDebug 0 命中；rd_mod 的 EXE hash 与本 EXE 不同）。",
+    "data/orig/WarGame3.exe.orig 只读 PE32 + capstone 反汇编（SHA-256 fe70e785…；RTTI 0x1ebde98/COL 0x1baab08、vtable 0x19af29c/0x19af2c8、工厂 0xb48410、ctor 0xb4a950、注册 0xb4ba30、ShowDebug 注册段 0xb4bac1..0xb4bb40、属性 vtable 0x19af7f0/0x19af828/0x194f214/0x19af710、引用扫描与浮点常量扫描）。",
+    "data/ndf/everything.ndfbin 只读全量重算（SHA-256 6b829a65…；对象/引用/闭包/EXPR 15,874 绑定/IMPR 328 slot）；archive/builds/pre-restore/everything_live.ndfbin 对照（#115102 同 4 值、同 0 入边）。",
+    "data/reports/schema_classes.json（375 类名单；仅本类 1 个 TPathGroupManager）、data/modules/deep_state.json（title『路径组管理器』、count 1）、data/editor/project.json（115102/115032/18559/PathGroupManager 0 命中）、core/deep_clone.py:19-32（CLONE_CLASSES 12 类不含本类）。",
+    "web_search 2026-12-22：\"TPathGroupManager\" Wargame / \"DistanceScreenSpaceSplitCeil\" / \"AngleScreenSpaceInDegreesSplitCeil\" / \"ShowDebug\" \"TPathGroupManager\" / \"PathGroupManager\" Eugen / Act of Aggression \"PathGroupManager\" 等 —— 无相关技术命中（只有同名无关页面，不采信）；grep.app 被 Vercel 429 拦截。查过但无结果。"
+  ],
+  "tests": [
+    {
+      "id": "T-PGM-01",
+      "status": "not_run",
+      "what": "实验版 everything：原版在不改任何东西时先建立稳定对比基线（多选单位/单个单位下移动与攻击命令、或任何能看到路径/箭头组的场景，固定镜头与时间）。随后只把 #115102.DistanceScreenSpaceSplitCeil 从 0.075 改为 0.15（Float32），其余 3 字段不动；再单独只把 AngleScreenSpaceInDegreesSplitCeil 从 36.0 改为 10.0。每次进对局，在同样操作/镜头下截图与基线对比路径/箭头的分组/拆分位置。",
+      "result": "not_run（子 Agent 未启动游戏）。判读：画面中路径组的拆分点/组数随阈值改变 → 字段被消费，可由变化方向反推『Ceil』是比较上限还是下限；完全无变化 → 值未被读，或当前场景没有触发『路径组』逻辑（先用 T-PGM-05 确认）。"
+    },
+    {
+      "id": "T-PGM-02",
+      "status": "not_run",
+      "what": "在实验副本分别单变量试极值：Distance = 0.0 / 0.5 / 2.0 / -1.0；Angle = 0 / 5 / 90 / 180 / -10，其它字段保持原值。每轮触发与 T-PGM-01 相同的路径组场景，记录画面、加载日志与是否崩溃。",
+      "result": "not_run。判读：若阈值单调地影响拆分（越大/越小越少/越多拆）→ 可确认方向和大致单位；所有值都不变 → 字段很可能未消费；负值/巨值崩溃或日志报错 → 没有夹紧，改值务必在实验副本。"
+    },
+    {
+      "id": "T-PGM-03",
+      "status": "not_run",
+      "what": "验证 PathDrawingManager 指针：clone #115032 → pgm_mgr（含其 PathDrawerBank['direct_path_order'] 的 descriptor 链：#115039→#115045/#115046/#115048/#18548/#18550/#18551 等，按需继续 clone 共享子对象），把 clone 的 GfxPath 颜色改成高对比色（例如红/紫，改 clone 的 #115046.Color）；只把 #115102.PathDrawingManager 指到 pgm_mgr，保留 TWorldInterface #115030.PathDrawingManager→原 #115032。触发原版会出现的路径场景，对照：『路径组』相关画面是否变色，而直连校验路径（另一支）是否不变。",
+      "result": "not_run。判读：仅『路径组』那一类画面变色 → 本字段被消费且两支可分开；全部都变/全不变 → 指针未被读或共享缓存导致无法分开（与 T-PDM-05 的根归属互证）。"
+    },
+    {
+      "id": "T-PGM-04",
+      "status": "not_run",
+      "what": "验证 HelperVisibility 指针：clone #18559 → hv_pg（三字段按 E-001 的 IMPR 真实语义克隆；若要改，只换一个已确认同为 TVisibilityRangeContainer/TCamera 的有效候选）；只把 #115102.HelperVisibility 指到 hv_pg（#115039/#115029/#115030/#18551 仍指原 #18559）。触发路径组场景，并在可观察时同时看 TWorldConstantes 的 3D 标签等对照。",
+      "result": "not_run。判读：只有『路径组』的可见性/显示范围变化 → 本字段被读；全部不变 → 未消费；崩溃/空显示 → 候选 import 类型不对或该消费者需要其它字段配套。"
+    },
+    {
+      "id": "T-PGM-05",
+      "status": "not_run",
+      "what": "判断这个根到底有没有被使用：A) 实验版把 #115102 的 4 字段全改成极端异值（Distance=10.0、Angle=179.0、PathDrawingManager→颜色改红的 clone、HelperVisibility→换 camera 的 clone）；B) 另一版把 #115102 从 TOPO 里去掉（或设 top=False；只读副本实验）。每次进对局/回放，与 A 的原版逐帧对照，覆盖：多选单位移动/攻击命令、右键路径、选择反馈、生产反馈、AI 对局、重放、3D helper 标签。",
+      "result": "not_run。判读：所有场景无变化且日志无差异 → 本对象在该版本很可能没有消费者（也不能排除未覆盖的模式/平台）；任何一处变化 → 记录具体场景作为第一手证据。B 若加载报错，只能说明加载器会按 TOPO 实例化 top 对象，不证明有消费者。"
+    },
+    {
+      "id": "T-PGM-06",
+      "status": "not_run",
+      "what": "仅规格（NDF 通道不可执行）：ShowDebug 不在 NDF 的 4 字段里。若统一测试通道有脚本/反射或二进制补丁能力，定位 TPathGroupManager 类属性表里的 ShowDebug（vtable 0x19af710，值槽在属性对象 +0x20，默认 4=真），把它改成 0 后再触发路径组相关场景，看看是否关闭某种 debug 绘制；否则记为不可测。",
+      "result": "not_run。NDF 严格 schema 没有这个字段，用 NDF 编辑器写会失败/被忽略；只有脚本/反射/二进制补丁才可能验证。"
+    }
+  ],
+  "open_questions": [
+    "TPathGroupManager 在本版本到底被谁、何时读取？NDF 0 入边、无 EXPR 导出，EXE 对它的类对象/vtable/字段名也找不到任何游戏逻辑读点（只有注册/构造/析构/GetClass），没有脚本名。它是彻底未使用的遗留/占位根，还是被某个通用反射/按类索引的机制读取？T-PGM-05 可给出『改它有没有变化』的第一手证据，但静态上仍可能漏掉泛型读取。",
+    "两个 SplitCeil 的精确语义：DistanceScreenSpaceSplitCeil=0.075 是屏幕宽度/高度的比例、NDC 的哪一维、还是两点屏幕投影的欧氏距离归一化？AngleScreenSpaceInDegreesSplitCeil=36.0 量的是相邻线段转角、起点到终点方向差还是两组路径的朝向差？是否先把度转弧度？『Ceil』究竟是 > 还是 <、距离和角度是 AND 还是 OR、是否还叠加世界距离/裁剪/可见性判断，全无静态证据。",
+    "该管理器对应的玩法/UI 场景是什么：是成组命令的路径合并/分支（多选单位同一个目标的箭头）、同一条长路径按屏幕空间拆成多段箭头、还是 AI/debug 的路径显示？只在何种模式/镜头缩放/是否选中单位时触发？",
+    "ShowDebug（EXE-only TProperty<bool,TPathGroupManager>，默认真）由谁读取、控制什么？有没有编辑器/控制台入口？它在 NDF 里没有，是否意味着所有 build 都默认 true、还是被脚本按需 toggle？它的存在是否暗示一个 debug 路径组显示功能（而正式版可能不打开）？",
+    "为什么 TPathGroupManager 多继承 IExecutor（次基类偏移 0xc）而副 vtable 第 1 槽（0x4dc620）只有一条 ret、第二槽只是析构 thunk？这是历史遗留的空接口、还是某种任务/更新的占位？主 vtable 与 TPathDrawingManager 完全一致（无 override 业务方法）。",
+    "本类与 TPathDrawingManager 共享 #115032：既然本类似乎没有消费者，为什么还需要第二个指向 #115032 的根指针？是否曾在旧版本（或 DLC/其它 Eugen 作品）里有 TPathGroupManager 的消费者，后来数据/代码分离删掉了代码却留下了根对象和字段？",
+    "两个阈值是否曾经被硬编码在 EXE？本 EXE 里 0x3D99999A 0 次、0x42100000 22 次（通用值），没有可确认的硬编码。若有旧版本 EXE，可对比这 2 个常量来验证历史。",
+    "本类在运行时是否真的被实例化（top 对象是否全部实例化），实例由谁持有？是否有一个没被静态引用的全局指针（比如通过 NDF 对象 id / 类索引查表）指向它？没有看到 `TSingleton<TPathGroupManager>` 之类的 RTTI。",
+    "THelperVisibility #18559 的 World/Camera/RangeList 在 E-001 已按 IMPR 修正为 $/M3D/Scene/DefaultWorld、$/M3D/Scene/CameraPrincipale、$/GFX/Visibility/AllRanges（旧档名作废）。本类引用 #18559 的语义是否需要随这个修正重估（例如 RangeList=AllRanges 的可见性过滤究竟如何作用于路径组）？旧 THelperVisibility 深档的 5 个消费者（含 #115102）是否有任何消费结论需重写？",
+    "直接改 #115102 的 4 值是否会影响原版 gameplay（比如多人不同步/存档）？本类没有入边，如果真有隐藏消费者，就是在所有对局全局生效；若没有，改了也不应有影响（均未测）。",
+    "如果把 #115102 从 OBJE/TOPO 删除会怎样？加载器是按 TOPO 实例化所有 top 对象，还是只有被引用/导出的对象才实例化？删除是否报错（可反推加载器是否在意这个对象）。",
+    "0.075 与 36.0 是否是欧根其它游戏/其它数据表里同一『路径组拆分』算法的常用值？本地只有这一份数据，外部社区资料（WGRD-Mod-Toolkit/rd_mod/网络）都查不到这两个字段名，无法对照。",
+    "是否还有未扫到的包/热更层/其它构建（如 archive/builds 之外的原始游戏 pc/ndf/patchable）包含 TPathGroupManager 或引用它的字段？本轮只扫了 everything.ndfbin 与 pre-restore 对照，以及仓库里的 EXE；NDF 解析显示它没有 EXPR，别的包按路径引用它的可能性低，但未扫全 VFS。"
+  ],
+  "dossier_author": "deep-pathgroupmgr",
+  "updated": "2026-12-22",
+  "lead_errata_2026_12_22": "E-001c/E-001d（docs/modules/DEEP_ERRATA.md）：多个旧 TRAN 名是 import 误读，请按 IMPR 重解路径。AreaManagerProxy→$/M3D/Scene/ScriptZoneManagerProxy 或 CommandZoneManagerProxy；#18580.MeshMaterial→Material_AreaFill_Deploiement；THelperVisibility RangeList→$/GFX/Visibility/AllRanges；#94193.Action→Fx_Amphibie_Splash；DeckRulesModifier.Texture→OutgameTexture_DeckBonus*。"
+}

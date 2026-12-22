@@ -1,0 +1,338 @@
+{
+  "class": "TTFSCommand_StyleChange",
+  "title_zh": "TFS 指挥·样式变化（文本格式脚本内嵌样式切换命令）",
+  "status": "needs_user",
+  "confidence": "确定",
+  "confidence_note": "数据事实（2 个实例、1 个声明属性、完整取值、入/出边、闭包、共享、可达性）为 data/ndf/everything.ndfbin 只读重算；EXE 类工厂 / 字段注册 / 构造器 / RTTI 为只读静态反汇编。default 与 DLC2_NOBODY 两个键在运行时如何被选中、StyleChange 具体怎样改变排版/颜色，未启动游戏验证（见 tests 与 open_questions）。",
+  "id_correction": "派工消息把 2 个实例写成 #18621/#18623；实际 TTFSCommand_StyleChange 的实例是 #18614、#18616（class idx 76），#18621/#18623 是它们 Style 指向的 TTextStyle（叶子样式对象）。被 TTextFormatScript #18608 的 default→#18614、DLC2_NOBODY→#18616 引用，不是 #18621/#18623 被引用。",
+  "summary": "TTFSCommand_StyleChange 是文本格式脚本 TTextFormatScript.Commands 里『把文字切成某个 TTextStyle』的命令：全库 2 个实例 #18614/#18616 各只有 1 个 Style 引用，分别指向 TTextStyle #18621（35000 字号、纯黄）与 #18623（35000 字号、灰→浅蓝渐变），被唯一 TTextFormatScript #18608 的 default 与 DLC2_NOBODY 两个键引用。它不存字号/颜色/字体/标签名——外观都在目标 TTextStyle 里；整条脚本经 TRuseChronoLabelDescriptor #18595.TFSName 只挂在 CommandPoint 3D 标签上，由 3 个 ZoneManager 共享，任何单位都不可达。",
+  "what_it_does": "TTFSCommand_StyleChange 是 EXE 的 TTextFormatScriptCommand 直接子类（类工厂 @0x79bb3f：size 0x14、ctor 0x7a0b00；NDF class idx 76），与 TTFSCommand_UISymbol 同属 TFS 指令家族。TTextFormatScript #18608.Commands 是 WideString→TTextFormatScriptCommand 的 MapList（EXE RTTI 的运行时类型是 TFastHashMap<TEugString<wchar_t>, refptr<TTextFormatScriptCommand>>），7 个键里只有 default→#18614、DLC2_NOBODY→#18616 是本类；其余 5 个 command / DLC2_NATO / DLC2_PACT / DLC2_NATO_OPFOR / DLC2_PACT_OPFOR 是嵌入贴图的 UISymbol 命令。每个 StyleChange 只含 1 个 Style(ObjectReference)，指向一个 TTextStyle：#18614→#18621（35000；ColorUp=ColorBottom=(255,255,117,255) 黄；ColorStroke 黑 α255）；#18616→#18623（35000；ColorUp=(128,128,128,255)、ColorBottom=(128,128,255,255)；ColorStroke 黑 α255）；两者都没有 Stroke / AllowSmallFont。按类名、命令结构和社区指南推断，它在文本格式脚本里遇到对应 #标签 时，把命中段落切到所指 TTextStyle 的字号、上下渐变色与描边（作用范围未实测）。#18621 与 #18595 外层 TextStyleName #18606 几乎同色同字号（只差 ColorStroke α 255 vs 128），支持 default≈默认名称文字样式的推断。唯一入边是 #18608 的这两个键（各 1）；唯一上游引用是 #18595.TFSName→#18608；#18595 被 3 个 TGfxDescriptorRuseChrono wrapper 共享，对应命令阶段、部署阶段与脚本战区的 CommandPoint 标签，所以本类只影响 CommandPoint 的富文本外观，不执行玩法逻辑，也不在 T-34 可达闭包内（295∩0）。",
+  "how_to_use": "① 定位（单位页到不了）：在 TTextFormatScript #18608.Commands 里按值找——键 default（第 0 项）→ TTFSCommand_StyleChange #18614 → Style→TTextStyle #18621；键 DLC2_NOBODY（第 2 项）→ #18616 → #18623。也可直接按 id #18614/#18616 找。不要在 T-34 或任何 TUnite* 的对象页找。② 只改外观：改目标 TTextStyle 的标量——FontSize、ColorUp、ColorBottom、ColorStroke（想启用描边再加 Stroke=True，想自动缩字号加 AllowSmallFont）。本类只有 Style 一个字段，写 Color/FontSize 等会违反严格 schema。两个 TTextStyle 入度各 1，只被对应 StyleChange 引用（但整条链经 #18595 共享给 3 个槽）。③ 换某个键应用的样式：set #18614.Style @<TTextStyle>（或 #18616）；只接受 TTextStyle，不要接 TParagraphStyle 或其它类。④ 隔离：整条 #18608→#18595 被 3 个 ZoneManager 共享。要只改一个阶段/一个槽：clone #18595→g_cp；clone #18608→g_tfs，按需 clone #18614/#18616（以及 #18621/#18623 或新建 TTextStyle）；把 g_tfs.Commands 里要动的键改指 clone 的 StyleChange；set g_cp.TFSName=@g_tfs；clone 目标 wrapper（#18582=命令阶段 / #18591=部署阶段 / #115041=脚本战区）→ set wrapper.RuseChronoLabelDescriptor=@g_cp → set 对应 manager.CommandPointFeedbackDescriptor=@wrapper_clone。⑤ 加一条新样式命令：clone 一个 TTextStyle（6 个标量按需填）→ clone #18614 并 set Style→新样式 → 在 clone 的 TFS.Commands 增加一个 WideString 键映射到它；键的词法/大小写/是否被解析器接受未验证，先小步试验。⑥ 想把内嵌图标改成纯样式（或反之）：可替换 #18608.Commands['command'] 的值，但会失去 CommandPoint 图标；#command 是 EXE 模板里唯一出现、强证据被用的标签，慎重。⑦ 验证前先 clone 或用测试副本，别原地改共享的 #18608/#18595。",
+  "key_fields": [
+    {
+      "name": "Style",
+      "prop_id": 422,
+      "type": "ObjectReference（→TTextStyle；NDF type 0xBBBBBBBB；EXE 字段 offset 0x10）",
+      "fill": "2/2 (1.0)",
+      "meaning": "该命令要切换到的文本样式。2 个实例都填、各只有这 1 个属性，2 个 distinct 目标：#18614.Style→#18621（黄，35000）；#18616.Style→#18623（灰→浅蓝渐变，35000）。TTextStyle 是叶子对象（6 个标量），外观不在本类；本类也没有 Name/Key/序号等字段——标签名是父 TTextFormatScript.Commands 的键。",
+      "typical": "#18614→#18621 {FontSize 35000.0; ColorUp=ColorBottom=(255,255,117,255); ColorStroke=(0,0,0,255)}；#18616→#18623 {FontSize 35000.0; ColorUp=(128,128,128,255); ColorBottom=(128,128,255,255); ColorStroke=(0,0,0,255)}。两者都无 Stroke / AllowSmallFont。",
+      "edit_tip": "填 ObjectReference（编辑器里用 @id 或等价的对象引用语法），目标必须是 TTextStyle。改颜色/字号/描边改目标 TTextStyle 的标量，不要在本对象加字段。仅换某个键用的样式时改 Style 指针；仅改一个 zone 时要把 #18608/#18595/目标 wrapper 一起 clone。换错类或置空未测，可能崩溃或跳过。",
+      "targets": [
+        {
+          "command": 18614,
+          "tfs_key": "default",
+          "style": 18621,
+          "font_size": 35000.0,
+          "color_up": [
+            255,
+            255,
+            117,
+            255
+          ],
+          "color_bottom": [
+            255,
+            255,
+            117,
+            255
+          ],
+          "color_stroke": [
+            0,
+            0,
+            0,
+            255
+          ],
+          "stroke": null,
+          "allow_small_font": null
+        },
+        {
+          "command": 18616,
+          "tfs_key": "DLC2_NOBODY",
+          "style": 18623,
+          "font_size": 35000.0,
+          "color_up": [
+            128,
+            128,
+            128,
+            255
+          ],
+          "color_bottom": [
+            128,
+            128,
+            255,
+            255
+          ],
+          "color_stroke": [
+            0,
+            0,
+            0,
+            255
+          ],
+          "stroke": null,
+          "allow_small_font": null
+        }
+      ]
+    }
+  ],
+  "relations": {
+    "references": [
+      "Style → TTextStyle：2/2 填充、2 条边、2 个 distinct 目标 — #18614.Style→#18621、#18616.Style→#18623。全库再无其它 ObjectReference/TRAN/标量属性；2 个对象各只有这 1 个属性。",
+      "前向闭包（含自身）：#18614 = {#18614, #18621}（2 个）；#18616 = {#18616, #18623}（2 个）；沿 Style 到 TTextStyle 后无出边（叶子）。",
+      "同父 TTextFormatScript #18608 的前向闭包 15 个对象 = #18608 + 2 StyleChange (#18614/#18616) + 2 TTextStyle (#18621/#18623) + 5 UISymbol (#18615/#18617–#18620) + 5 TUIResourceTexture (#18622/#18624–#18627)。",
+      "TRuseChronoLabelDescriptor #18595 的前向闭包 22 个对象 = #18595 + #18608 的 15 个 + #18604 (TLabelTransformationComposition) + #18605 (TParagraphStyle) + #18606/#18607 (TTextStyle) + #18612/#18613 (TLabelTransformVerticalQuantizedOrientation / TLabelTransformPostTranslateForArea)。",
+      "两条 Style 边都是单引用、无共享：两个 TTextStyle 入度各 1，只被对应 StyleChange 引用。"
+    ],
+    "referenced_by": [
+      "入边 2 条，全部来自唯一 TTextFormatScript #18608.Commands（MapList，键 WideString）：Commands['default']（第 0 项）→#18614；Commands['DLC2_NOBODY']（第 2 项）→#18616。每个 StyleChange 入度 1，无其它类/字段/List/Map 引用。",
+      "#18608 入边 1 条：TRuseChronoLabelDescriptor #18595.TFSName（全库唯一 TFSName 用法；#18595 有 12 字段、top=True）。",
+      "#18595 入边 3 条（3 个 TGfxDescriptorRuseChrono 单字段 wrapper）：#18582←TCommandementZoneManagerDescriptor #18574.CommandPointFeedbackDescriptor；#18591←TDeploiementZoneManagerDescriptor #18575.CommandPointFeedbackDescriptor；#115041←TScriptZoneManagerDescriptor #115036.CommandPointFeedbackDescriptor。",
+      "更上游：#18574←TWargameGamePhaseDescriptor #18572.ZoneManagerDescriptor←TGamePhaseManagerDescriptor #18571.GamePhaseDescriptorList[0]；#18575←TDeploiementGamePhaseDescriptor #18573.ZoneManagerDescriptor←#18571.GamePhaseDescriptorList[1]；#115036←TWorldInterface #115030.ScriptZoneManagerDescriptor。",
+      "反向闭包（含自身）：#18614 起 13 个对象、#18616 起 13 个对象；两者并集 14 个对象 = #18614/#18616 + #18608 + #18595 + 3 wrapper (#18582/#18591/#115041) + 3 manager (#18574/#18575/#115036) + 2 phase (#18572/#18573) + #18571 + #115030。",
+      "全库 0 个单位可到达：Unit_T34_85M #19914 的前向闭包 295 个对象与本类 14 对象反向闭包交集 0；反向闭包里没有任何 TUnite*/模块类。"
+    ],
+    "in_t34": "0。Unit_T34_85M #19914 的 295 个对象前向闭包不含 #18614/#18616/#18621/#18623，也不含 #18608/#18595；反向 14 对象闭包没有任何 TUnite*。它属于全局 HUD/战区 CommandPoint 标签链，不是单位模块，单位对象页永远点不到。",
+    "shared_objects": [
+      "本层没有共享：2 个 StyleChange 各入度 1；两个 TTextStyle 目标 #18621/#18623 入度各 1（分别只被 #18614/#18616 引用）。",
+      "真正共享在上游：#18595（TRuseChronoLabelDescriptor）入度 3，三个 ZoneManager 的 CommandPoint 槽共用同一 label；因此同一个 #18608、同一套 7 个命令、同两个 StyleChange/TTextStyle 同时服务命令阶段、部署阶段、脚本战区。原地改任一对象会影响 3 个槽。",
+      "要只改一个槽：clone #18595 + #18608（可按需再 clone 两个 StyleChange/TTextStyle）+ clone 目标 wrapper（#18582/#18591/#115041），再重指 manager.CommandPointFeedbackDescriptor。",
+      "同 #18608 的另外 5 个键（command + 4 个 DLC2_*）是 TTFSCommand_UISymbol；本类与 UISymbol 只共享父脚本，彼此无直接引用。"
+    ],
+    "siblings": [
+      "TTFSCommand_UISymbol（5 个实例，#18615/#18617–#18620）：同父 #18608 的另外 5 个键；字段 Texture/BBMin/BBMax/ShaderDescriptor/UseTextColor。",
+      "TTFSCommand_AbstractSymbol、TTFSCommand_AlternativeUISymbol：EXE 有 RTTI/工厂，everything.ndfbin 无 class 也无实例。",
+      "TTextFormatScriptCommand：EXE 基类，NDF 无 class；TTextFormatScript（#18608）是 Commands 的宿主。",
+      "TTextModifier_StyleChange / TTextModifier_RelativeStyleChange / _Color / TTextModifier_Justification / PenPosition / Jump：只见于 RTTI（re_rtti.txt:3368–3374），与 TFS 指令的关系未证，NDF 375 类中没有这些类。"
+    ]
+  },
+  "distribution": {
+    "class_index": 76,
+    "object_count": 2,
+    "object_ids": [
+      18614,
+      18616
+    ],
+    "declared_properties": [
+      "Style"
+    ],
+    "property_ids": {
+      "Style": 422
+    },
+    "property_uses": {
+      "Style": 2
+    },
+    "fill": {
+      "Style": "2/2 (1.0)"
+    },
+    "total_property_uses": 2,
+    "top_level": "0/2（全部 False）",
+    "debug_names": "0/2 ClassNameForDebug；0/2 _ShortDatabaseName（除 Style 外无其它属性）",
+    "keys": {
+      "default": 18614,
+      "DLC2_NOBODY": 18616
+    },
+    "all_tfs_keys_in_order": [
+      {
+        "index": 0,
+        "key": "default",
+        "target": 18614,
+        "class": "TTFSCommand_StyleChange",
+        "style": 18621
+      },
+      {
+        "index": 1,
+        "key": "command",
+        "target": 18615,
+        "class": "TTFSCommand_UISymbol"
+      },
+      {
+        "index": 2,
+        "key": "DLC2_NOBODY",
+        "target": 18616,
+        "class": "TTFSCommand_StyleChange",
+        "style": 18623
+      },
+      {
+        "index": 3,
+        "key": "DLC2_NATO",
+        "target": 18617,
+        "class": "TTFSCommand_UISymbol"
+      },
+      {
+        "index": 4,
+        "key": "DLC2_PACT",
+        "target": 18618,
+        "class": "TTFSCommand_UISymbol"
+      },
+      {
+        "index": 5,
+        "key": "DLC2_NATO_OPFOR",
+        "target": 18619,
+        "class": "TTFSCommand_UISymbol"
+      },
+      {
+        "index": 6,
+        "key": "DLC2_PACT_OPFOR",
+        "target": 18620,
+        "class": "TTFSCommand_UISymbol"
+      }
+    ],
+    "tfs_commands_type": "MapList：7 对；键 WideString（type 0x08，内联 UTF-16），值 ObjectReference；EXE RTTI 显示运行时为 TFastHashMap<TEugString<wchar_t>, refptr<TTextFormatScriptCommand>>，因此 MapList 顺序只是序列化顺序，不是优先级证据",
+    "siblings_in_ndf": {
+      "TTFSCommand_StyleChange": 2,
+      "TTFSCommand_UISymbol": 5,
+      "TTextFormatScript": 1,
+      "TTextFormatScriptCommand": 0,
+      "TTFSCommand_AbstractSymbol": 0,
+      "TTFSCommand_AlternativeUISymbol": 0
+    },
+    "notes": "TTextFormatScriptCommand / TTFSCommand_AbstractSymbol / TTFSCommand_AlternativeUISymbol 在本 everything.ndfbin 无 class、无对象（EXE 仅有 RTTI/工厂）。TTextFormatScript 仅 1 个实例 #18608。"
+  },
+  "samples": [
+    "#18614（键 default）— TTFSCommand_StyleChange；唯一属性 Style→TTextStyle #18621 {FontSize 35000.0; ColorUp=(255,255,117,255); ColorBottom=(255,255,117,255); ColorStroke=(0,0,0,255)}（4 属性，无 Stroke/AllowSmallFont）；入边 #18608.Commands['default']。",
+    "#18616（键 DLC2_NOBODY）— TTFSCommand_StyleChange；唯一属性 Style→TTextStyle #18623 {FontSize 35000.0; ColorUp=(128,128,128,255); ColorBottom=(128,128,255,255); ColorStroke=(0,0,0,255)}（4 属性，无 Stroke/AllowSmallFont）；入边 #18608.Commands['DLC2_NOBODY']。",
+    "父 TFS #18608 共 7 键（NDF MapList 顺序）：default→#18614 (Style)。command→#18615 (UISymbol、com_unit_big.png)。DLC2_NOBODY→#18616 (Style)。DLC2_NATO→#18617、DLC2_PACT→#18618、DLC2_NATO_OPFOR→#18619、DLC2_PACT_OPFOR→#18620（后四者为 UISymbol、Zone_*.png）。",
+    "对照：#18595 的外层 TextStyleName→#18606 {35000; (255,255,117,255) 双黄; ColorStroke=(0,0,0,128)}，与 #18621 除描边 alpha（128→255）外逐值相同；TextStyleTimer→#18607 {40000; 近透明 alpha 0/8/8}。这支持 default 样式≈CommandPoint 名称文字的基准样式（推断，未实测）。"
+  ],
+  "exe_evidence": [
+    "RTTI：archive/shelved/reverse_engineering/re_rtti.txt:3377 `01E3E2B0 .?AVTTFSCommand_StyleChange@Eugen@@`；邻近 3375 TTextFormatScriptCommand、3376 TTextFormatScript、3378 TTFSCommand_AbstractSymbol。",
+    "类工厂 @0x79bb3f–0x79bb5a：push 0；push 0x14（对象大小 20 字节）；push 0x19780cc（类名字符串，file 0x15774cc）；push 0x7a0b00（构造器）；push dword [0x2024bdc]（基类 = TTextFormatScriptCommand，由 @0x79bc40 工厂写入）；call 0x54f140；结果存 [0x2024be4]（TTFSCommand_StyleChange 类描述符）。",
+    "基类 TTextFormatScriptCommand 工厂 @0x79bc40：push 1、push 0x10、push 0x19780b0、push 0x4de3b0、push [0x2011cd4]；结果 [0x2024bdc]。TTextFormatScript 工厂 @0x79bbef：size 0x18、name 0x1978058、ctor 0x7a0b80、结果 [0x2024bd8]。",
+    "构造器 @0x7a0b00：call 0x556f90 分配 0x14；call 0x54ec90（基类初始化）；[esi+0xc]=1；[esi]=vtable 0x1977ff0；[esi+0x10]=0（Style 空指针）；返回。对象只此 1 个数据字段，无未注册字段。",
+    "字段注册 @0x7a6270：push 0x10（offset）；push 0；push 0x19780e4（字符串 'Style'，file 0x15774e4）；call 0x794300（refptr<TTextStyle> 属性创建器，和 TRuseChronoLabelDescriptor.TextStyleName/TextStyleTimer 同一 helper）；mov ecx,[0x2024be4]；call 0x5658a0（注册）。整个类只注册 1 个字段。",
+    "RTTI 属性 traits：re_rtti.txt:3256–3261 是 TFastHashMap<TEugString<wchar_t>, refptr<TTextFormatScriptCommand>> 的 TPropertyTraits/TTypedPropertyTraitsDico；:3382 是 TPropertyFastAndDumbReadWriteField<TFastHashMap<…>>（Commands 字段）。:3262–3265 是 refptr<TTextStyle> 的 traits；:3384 是 TPropertyFastAndDumbReadWriteField<refptr<TTextStyle>>（Style 字段的强类型证据）。",
+    "字符串块 @file 0x15774a0–0x15775e0（VA 0x19780a0–0x19781e0）：Commands / TTextFormatScript / TTextFormatScriptCommand / TTFSCommand_StyleChange / Style / TTFSCommand_AbstractSymbol / TParagraphStyle / … / TTextStyle / …，与 NDF 属性名一一对应。类名 VA 0x19780cc，Style 字符串 VA 0x19780e4。",
+    "CommandPoint 文本模板（复核自 TTFSCommand_UISymbol / TTextStyle 档）：UTF-16 `+%1#command`+LF+`%2` @file 0x15b9b94（VA 0x19ba794；'#command' 在 VA 0x19ba79a），xref 0xbc6ea9。",
+    "全 EXE 搜索 DLC2_NOBODY / DLC2_NATO / #default / styleyellow（ASCII 与 UTF-16LE）均 0 命中；只有 #command 在 UTF-16 模板里出现。说明 default 与 DLC2_NOBODY 这两个 MapList 键只存在于 NDF 的 WideString 数据里，不是 EXE 字面量（可能由文本/本地化或运行态选择）。",
+    "data/orig/WarGame3.exe.orig（30,103,040 B；SHA-256 FE70E785B8961A4F579F49111D3F319863ACE0170395471C984591B50482ECDE）只读 PE/capstone 反汇编；VA 换算 = file offset + 0x400c00（.text/.rdata/.data 的 RVA−raw 都是 0xc00）。"
+  ],
+  "family": [
+    "TTextFormatScriptCommand — RTTI re_rtti.txt:3375（0x1E3E258）；EXE 工厂 @0x79bc40，size 0x10；everything.ndfbin 无 class/实例（基类）。",
+    "TTFSCommand_StyleChange — RTTI :3377（0x1E3E2B0）；工厂 @0x79bb3f；2 个 NDF 对象 #18614/#18616；字段 Style@0x10→TTextStyle。",
+    "TTFSCommand_UISymbol — RTTI :11575（0x1F5B198）；工厂 @0xf8a5af；5 个 NDF 对象 #18615/#18617–#18620。",
+    "TTFSCommand_AbstractSymbol — RTTI :3378（0x1E3E2DC）；工厂 @0x79ba8f；0 个 NDF 对象。",
+    "TTFSCommand_AlternativeUISymbol — RTTI :11576（0x1F5B1C4）；工厂 @0xf8a4ff；0 个 NDF 对象；EXE 字段 SymbolFalse/SymbolTrue/Condition。",
+    "TTextFormatScript — RTTI :3376（0x1E3E288）；工厂 @0x79bbef；1 个 NDF 对象 #18608；唯一字段 Commands（MapList，7 键）。",
+    "TTextModifier_StyleChange / TTextModifier_RelativeStyleChange / TTextModifier_RelativeStyleChange_Color / TTextModifier_Justification / TTextModifier_PenPosition / TTextModifier_Jump — 仅 RTTI :3368–3374；NDF 375 类无对应 class，可能是运行时富文本的另一种样式修饰器，与本类关系未证。"
+  ],
+  "pitfalls": [
+    "ID 别搞错：TTFSCommand_StyleChange 的 2 个实例是 #18614/#18616；#18621/#18623 是它们 Style 指向的 TTextStyle（如果按派工消息直接找 #18621/#18623，会找到 TTextStyle 而不是本类）。",
+    "本类只有 1 个字段 Style（ObjectReference→TTextStyle），不存颜色、字号、字体名、文本、位置或时长；这些全在目标 TTextStyle（或更外层 label/TFS）里。别在本类 set_prop 写 ColorUp/FontSize/Name 等。",
+    "Style 只接受 TTextStyle：不要指到 TParagraphStyle 或 UISymbol。TTextStyle 是叶子（6 个标量），改它只影响引用的本 StyleChange；两个目标 #18621/#18623 入度各 1，但目前共享在 #18595 这条三槽链上。",
+    "共享在上游：#18608→#18595 被 3 个 ZoneManager wrapper 共享（#18582 命令阶段、#18591 部署阶段、#115041 脚本战区）。原地改 #18614/#18616/#18621/#18623 或 #18608.Commands 会同时影响三个槽；要单槽必须 clone #18595 + #18608 + 目标 wrapper 并重指 manager 字段。",
+    "“default”不一定等于 fallback：EXE RTTI 显示 Commands 运行时是 TFastHashMap，MapList 顺序不构成优先级证据；EXE 里也搜不到 default/DLC2_NOBODY 字面量。它们可能是文本里可写的 #标签（Steam 指南的 #styleyellow{...} 机制），也可能是引擎按 DLC2/阵营自动选的槽——未实测。",
+    "DLC2_NOBODY 是样式切换，不是贴图：不存在 Zone_NOBODY.png 的引用（#115140 全库 0 引用）；也不要为了凑“4 个 Zone 对应 4 个阵营”把 DLC2_NOBODY 接到 UISymbol。",
+    "全库只有 TTextFormatScript #18608 这一张（7 键：5 UISymbol + 2 StyleChange）。Steam 指南列举的 #styleyellow/#style1 等许多标签不在本数据库里；不要照搬，也不要把本类当成所有文字样式的入口。",
+    "本类的 2 个 TTextStyle 都写 ColorStroke=(0,0,0,255) 但没有 Stroke=True / AllowSmallFont；按 TTextStyle 档的推断，ColorStroke 可能不生效，改描边颜色前先加 Stroke=True 并用实验确认（T-TEXTSTYLE-03）。",
+    "不要用 TextStyleName 直接指 #18621/#18623 来“测试”——那会改外层基准样式（做对照可以），但不是 TFS 行内切换路径；反之，只改 #18621/#18623 不会影响 #18606/#18607 等其它样式。",
+    "default 的 #18621 与 #18595.TextStyleName 的 #18606 几乎相同（同 35000、同黄、ColorStroke α 255 vs 128）。这提示 default 可能是 CommandPoint 名称文字的默认样式；也可能只是源数据先写了同色。不要据此断言 #18621 是全局默认样式。",
+    "没有 _ShortDatabaseName / ClassNameForDebug；2/2 非 top-level；data/editor/project.json 0 命中（T-34 草稿不含这些 id），core/deep_clone.py 的 CLONE_CLASSES 也不含本类。对象页要靠 id 或由 TFS→StyleChange 逐层进入。",
+    "Style 指针是弱类型/可空：置空、删属性、指错类时的加载行为全部未测（可能跳过/默认样式/崩溃）。测试前先备份。",
+    "加新键（Commands 的新 WideString 项）是否被解析器识别、键是否大小写敏感、`#` 的转义与 `{}` 作用范围都未验证；改键名可能静默无效。",
+    "EXE 的 TTextModifier_StyleChange 等 RTTI 类容易与本类混淆；它们没有 NDF class/实例，别把它们当成本类的字段来源。",
+    "Color32 按 RGBA 读取是 TTextStyle 档的推断（未反编译确认通道顺序）；若通道顺序不同，本文的“黄/灰→蓝”描述会偏色，但字段/数值本身仍准确。"
+  ],
+  "evidence": [
+    "只读重算 data/ndf/everything.ndfbin（1,578,004 B；SHA-256 6B829A65C485346A03117F9074B1772198ACC3FC28195ABE923513B8799DC2C8）：126,019 对象 / 375 类 / 1,996 命名属性 / 30,362 字符串 / 16,219 TRAN。TTFSCommand_StyleChange = class idx 76，objects 2，declared properties 1（pid 422 Style），total uses 2。",
+    "2 个实例全部值：#18614 {Style→#18621 TTextStyle}；#18616 {Style→#18623 TTextStyle}。2/2 非 top-level、0 个 ClassNameForDebug、0 个 _ShortDatabaseName、各恰 1 条属性。",
+    "目标样式全值：#18621 {FontSize 35000.0; ColorUp (255,255,117,255); ColorBottom (255,255,117,255); ColorStroke (0,0,0,255)}；#18623 {FontSize 35000.0; ColorUp (128,128,128,255); ColorBottom (128,128,255,255); ColorStroke (0,0,0,255)}；两者各 4 属性（无 Stroke / AllowSmallFont）。",
+    "引用：#18614 出边 1 →#18621、入边 1 ←#18608.Commands['default']；#18616 出边 1 →#18623、入边 1 ←#18608.Commands['DLC2_NOBODY']。全库递归扫所有对象属性值（含 List/MapList/Map）得这两个类之外 0 条入边、0 条其它出边。",
+    "TTextFormatScript 全库仅 1 个 #18608（class idx 73；top=False；仅 1 字段 Commands，MapList 7 对、键类型 WideString、值 ObjectReference）：按 NDF 顺序 default→#18614 (Style)、command→#18615 (UISymbol)、DLC2_NOBODY→#18616 (Style)、DLC2_NATO→#18617、DLC2_PACT→#18618、DLC2_NATO_OPFOR→#18619、DLC2_PACT_OPFOR→#18620（后 5 为 UISymbol）。",
+    "#18608 入边 1 条 = #18595.TFSName；#18595 入边 3 条 = #18582/#18591/#115041（各唯一字段 RuseChronoLabelDescriptor→#18595）；#18582←#18574.CommandPointFeedbackDescriptor、#18591←#18575.CommandPointFeedbackDescriptor、#115041←#115036.CommandPointFeedbackDescriptor；#18574←#18572、#18575←#18573←#18571.GamePhaseDescriptorList；#115036←#115030.ScriptZoneManagerDescriptor。",
+    "闭包：单个 StyleChange 前向 2 个对象；#18608 前向 15；#18595 前向 22。反向：#18614 起 13、#18616 起 13、二者并集 14 个对象（#18614/#18616,#18608,#18595,#18582,#18591,#115041,#18574,#18575,#115036,#18572,#18573,#18571,#115030）。",
+    "单位可达性：Unit_T34_85M #19914 前向 295 个对象与 14 对象反向闭包交集 0；反向并集无 TUnite*。",
+    "共享层级：2 个 StyleChange 与 2 个 TTextStyle 入度均 1；共享只发生在 #18595（入度 3）→#18608→全部 7 个命令；再往上 #18571/#115030 为 top-level 根（入边 0）。",
+    "与其它样式对照：#18606（#18595.TextStyleName，35000、双黄 (255,255,117,255)、ColorStroke (0,0,0,128)）与 #18621 只差 ColorStroke alpha（255）；#18607（TextStyleTimer，40000，alpha 0/8/8）与 #18621/#18623 无关。",
+    "schema 交叉验证：data/reports/schema_reference.json:6476–6493 → objects 2、1 个 prop（Style，ObjectReference，used 2，total 2，fill 1.0，samples ['-> TTextStyle']）；data/schema/unit_schema/class_schema_all.json:11453 → objects 2 / property_count 1 / Style occurrences 2；docs/UNIT_SCHEMA.md:470 → | TTFSCommand_StyleChange | 2 | 1 | Style |。",
+    "旧浅层：docs/modules/03-visual.md 与 docs/modules/00-overview.md 搜 StyleChange/TFSCommand/TTextStyle/TFS 均 0 命中；docs/modules/DEEP_COVERAGE.md:255 记 TFS指挥·样式变化、:270 记 batch30 派工；docs/modules/deep_state.json 该条 status=researching、agent=batch30。",
+    "既有深档：#TTextStyle 档（18 对象/6 字段）记 #18621/#18623 是 StyleChange 的两个目标；#TRuseChronoLabelDescriptor 档记录 #18595.TFSName→#18608 与 7 键；#TTFSCommand_UISymbol 档记 5 个 UISymbol 键、3 wrapper 共享、40 对象 wrapper 闭包；#TParagraphStyle 档记 TTFSCommand 家族无段落命令。",
+    "EXE：re_rtti.txt:3377 RTTI；工厂 @0x79bb3f（size 0x14、name VA 0x19780cc、ctor 0x7a0b00、base [0x2024bdc]=TTextFormatScriptCommand、结果 [0x2024be4]）；构造器 @0x7a0b00 只初始化 vtable 0x1977ff0 与 [esi+0x10]=0；字段注册 @0x7a6270 只注册 Style@0x10（creator 0x794300）。",
+    "EXE RTTI：:3256–3261 为 TFastHashMap<TEugString<wchar_t>, refptr<TTextFormatScriptCommand>> 的 property traits；:3382 为 Commands 的 ReadWriteField；:3262–3265 / :3384 为 refptr<TTextStyle> 的 traits / Style 的 ReadWriteField。",
+    "EXE 字符串：TTFSCommand_StyleChange @file 0x15774cc→VA 0x19780cc；Style @file 0x15774e4→VA 0x19780e4；类名字符串紧邻 Commands / TTextFormatScript / TTextFormatScriptCommand 字块。",
+    "EXE 字面量检查：ASCII/UTF-16LE 搜 DLC2_NOBODY、DLC2_NATO、#default、styleyellow 0 命中；UTF-16 `#command` 在 file 0x15b9b94 的 `+%1#command`+LF+`%2` 模板中出现（VA 0x19ba794）。",
+    "社区：SteamSolo 镜像全文（2026-12-22 抓取成功）解释 TTextFormatScript 的 hashtag 机制：需要括号 `#YourTextFormatScriptCodeHere{YourTextHere}`、可省略闭括号、多种颜色“stack”、`\\` 转义、`#styleyellow{...}`/`#style1{...}`/`#default{...}` 等；这支持“Commands 的键=#标签名”的通用模型，但没有提到 default/DLC2_NOBODY，且该文是 2014–2021 的其它 TFS，不能直接证明本库 7 键。",
+    "全库 strings 检查：n.strings 中 DLC2 仅 5 条贴图 FileName（Zone_NATO/PACT/NATO_OPFOR/PACT_OPFOR/NOBODY.png）；无 TFS/StyleChange 相关字符串（MapList 键是内联 WideString，不进 STRG）。data/editor/project.json 搜 18614/18616/18621/18623/18608 0 命中。"
+  ],
+  "sources": [
+    "docs/modules/DEEP_PLAN.md §2–§3（深度档案字段标准；key_fields 全覆盖；tests 只写规格）",
+    "docs/modules/DEEP_QA.md（14 必填键、key_fields 全覆盖判据）",
+    "data/reports/schema_reference.json:6476–6493 → TTFSCommand_StyleChange（objects 2；Style ObjectReference used 2 fill 1.0；samples ['-> TTextStyle']）",
+    "data/schema/unit_schema/class_schema_all.json:11453 → TTFSCommand_StyleChange（2 objects / 1 property / Style occurrences 2）",
+    "docs/UNIT_SCHEMA.md:470（2 / 1 / Style）；docs/NDF_DATA_GRAMMAR.md:43,51,56,58–59,77–80（MapList/WideString/ObjectReference/TRAN 值模型）",
+    "data/ndf/everything.ndfbin（SHA-256 6B829A65C485346A03117F9074B1772198ACC3FC28195ABE923513B8799DC2C8）只读重算；core/ndf.py + core/ndf_explore.py（Model）",
+    "docs/modules/deep/TTFSCommand_UISymbol.json + .md（§1.4 七键全表、§3.2 上游链、§3.3 共享、§6 EXE 证据）",
+    "docs/modules/deep/TTextStyle.json + .md（§3.3.1 的 #18621/#18623 全值、与 #18606 对照、T-TEXTSTYLE-07 测试）",
+    "docs/modules/deep/TRuseChronoLabelDescriptor.json + .md（§2.9 TFSName、§3 TFS 与共享、闭包 22/28）",
+    "docs/modules/deep/TGfxDescriptorRuseChrono.json + .md（§3.3 #18608 七键、12 wrapper 共享、40 对象闭包、三阶段 manager）",
+    "docs/modules/deep/TParagraphStyle.json + .md（TTFSCommand 家族无段落切换命令）",
+    "docs/modules/deep/TLabelTransformationComposition.json + .md（#18604 属于 #18595 的参照系链，非本类）",
+    "archive/shelved/reverse_engineering/re_rtti.txt:3375–3378, 3256–3265, 3382, 3384（TFS/StyleChange/相关 property traits）；:11575–11576（UISymbol/AlternativeUISymbol）",
+    "data/orig/WarGame3.exe.orig 只读 PE/capstone 反汇编（工厂 @0x79bb3f、基类 @0x79bc40、TFS @0x79bbef、ctor @0x7a0b00、字段注册 @0x7a6270、字符串块 @file 0x15774a0–0x15775e0）",
+    "archive/research/WGRD-Mod-Toolkit-src/Mod-SDK-Public/src/content/docs/parameters/visuals.md（读过；无 TFS/TTextStyle/StyleChange 内容，只有材质/贴图/动画）；同目录 text-settings.md（翻译/本地化设置，无 TFS 内容）",
+    "archive/research/rd_mod-src/development/docs/DATA_MODEL.md:284（记 TTextStyle 18 / TParagraphStyle 6，字体 import 未定位）；该目录其它 docs 搜 StyleChange/TFSCommand/TTextFormatScript 0 命中",
+    "Archive 其余研究：archive/shelved/bigmek_data/schema/class_schema_all.json 与 component_audit.json（TTFSCommand_StyleChange 的旧审计计数一致）；archive/shelved/projects/editor/zh_labels.json:1760（旧标签名未汉化）",
+    "Steam 指南（2026-12-22 由 SteamSolo 镜像成功抓到全文）：Vaakalintu《Text Format Script: How I Learned to Stop Wargaming and Love the Tag…》 https://steamsolo.com/guide/text-format-script-how-i-learned-to-stop-wargaming-and-love-the-tag-everything-you-need-flags-colours-symbols-and-more-wargame-red-dragon/ （原 https://steamcommunity.com/sharedfiles/filedetails/?id=355698402 ；文中 #styleyellow{#…}/#style1{…}/#default{…} 与括号/堆叠/转义说明；未提 default/DLC2_NOBODY）",
+    "Web 查询 2026-12-22：\"DLC2_NOBODY\" / \"DLC2_NATO\" \"DLC2_PACT\" 等无结果；TTextFormatScript/TTFSCommand_StyleChange 无字段级命中",
+    "docs/modules/03-visual.md、docs/modules/00-overview.md、docs/modules/DEEP_COVERAGE.md:255/270（旧浅层无本类；进度条 research）"
+  ],
+  "tests": [
+    {
+      "id": "T-TFSSTYLE-01",
+      "status": "not_run",
+      "what": "验证 StyleChange 真的作用于 CommandPoint 文本。在测试副本里把 #18621 的 ColorUp/ColorBottom 改成亮红 (255,0,0,255)，#18623 改成亮绿 (0,255,0,255)，其余不改；启动遭遇战进入部署/指挥阶段（NATO/PACT 都有、DLC2 有无各一局更佳），看 #18595 的 CommandPoint Name 文本（+Name → #command 图标 → 换行 → 点数）是否出现红/绿或整段变色；再做只改其中一个的 A/B 对照。",
+      "result": "未执行（未启动游戏）。若出现红/绿 → default/DLC2_NOBODY 的 Style 确实作用于 CommandPoint 文字，颜色还能指出哪段/哪种模式用了哪个键；若完全无变化 → 该 TFS 未在当前模式用或键不是靠文本触发（见 T-TFSSTYLE-03/04）。"
+    },
+    {
+      "id": "T-TFSSTYLE-02",
+      "status": "not_run",
+      "what": "验证 Style 单指针语义：在 T-01 能观测到变化的前提下，set #18614.Style=@18623、#18616.Style=@18621（交换两个 Style 目标），进游戏看 T-01 中受影响的文字段颜色是否对调。",
+      "result": "未执行。预期颜色对调 → Style 指针就是唯一“切到哪个样式”的开关；不变 → 有缓存或该键未被消费。"
+    },
+    {
+      "id": "T-TFSSTYLE-03",
+      "status": "not_run",
+      "what": "验证键=hashtag 及 StyleChange 的解析：clone #18608→g_tfs，把 g_tfs.Commands['command'] 的值从 UISymbol #18615 改成 StyleChange #18614；clone #18595→g_cp，set g_cp.TFSName=@g_tfs；把 g_cp 挂到某一个槽（clone #115041 后重指 #115036.CommandPointFeedbackDescriptor）。进游戏看 CommandPoint 标签：若 #command 图标消失且其后文字按 #18621（黄、35000）显示、或 #command 字样被吞掉 → 键即 hashtag、StyleChange 被解析；若仍显示字面 #command / 图标不变 → 键不按 hashtag 解析。",
+      "result": "未执行。注意：这会替换掉图标，属破坏性测试副本；测试后恢复。"
+    },
+    {
+      "id": "T-TFSSTYLE-04",
+      "status": "not_run",
+      "what": "验证三槽共享与隔离方案：测试副本 clone #18608→g_tfs；clone #18621→g_red 并改 ColorUp/ColorBottom=(255,0,255,255)（洋红）；clone #18614→g_sc 并 set g_sc.Style=@g_red；把 g_tfs.Commands['default'] 改指 @g_sc；clone #18595→g_cp 并 set g_cp.TFSName=@g_tfs；clone #115041→g_w 并 set g_w.RuseChronoLabelDescriptor=@g_cp；set #115036.CommandPointFeedbackDescriptor=@g_w。进脚本战区及另两个阶段，看是否只有该管理器的 CommandPoint 文字变色、其它两槽/其它文本保持。",
+      "result": "未执行。预期只有目标槽变化 → 共享/隔离结论成立；若三槽全变 → clone 链未生效或引擎缓存了原 label；若全不变 → 槽的 TFSName 不是按 label 动态取的。"
+    },
+    {
+      "id": "T-TFSSTYLE-05",
+      "status": "not_run",
+      "what": "验证缺键/删键行为：clone #18608→g_tfs，删除 default（或 DLC2_NOBODY）键；clone #18595→g_cp，set g_cp.TFSName=@g_tfs；按 T-04 的方式只挂一个槽。进游戏看文字：保持外层 #18606 样式、显示字面 #default、回退用另一个 StyleChange、还是丢字/崩溃。另做只删 command 键的对照（见 UISymbol T-UISYMBOL-05）。",
+      "result": "未执行。若删 default 后文本外观无变化 → default 可能不是兜底/未被用；若显示字面标签或整段消失 → 说明它是文本模板里的显式标签。"
+    },
+    {
+      "id": "T-TFSSTYLE-06",
+      "status": "not_run",
+      "what": "验证错类/空 Style 的加载行为：把 #18614.Style 置空（若编辑器允许）或改指 TParagraphStyle #18605、或删掉 Style 属性，跑一局记录是跳过样式、用默认样式还是崩溃；同样测一遍 #18616。",
+      "result": "未执行。低优先级、风险高；严格 schema 下能否写空/错类取决于测试通道。"
+    },
+    {
+      "id": "T-TFSSTYLE-07",
+      "status": "not_run",
+      "what": "（需可改文本/本地化的测试通道）验证新增 inline style 标签：clone #18608→g_tfs；新建/克隆 TTextStyle（35000、洋红 (255,0,255,255)）→ clone #18614 并 set Style→新样式 → 在 g_tfs.Commands 增加 WideString 键 styleMagenta→新 StyleChange；把某槽的 CommandPoint 标签文本改成含 #styleMagenta{ABC}（或用其它能显示该 TFS 的文本），看是否变色、括号/闭包范围如何；再测键名大小写与 \\ 转义。若不能改文本，则本测试只保留为规格。",
+      "result": "未执行。判读：能变色→键就是 hashtag；不能→可能键名受限或 TFS 的消费方式不是文本标签。"
+    }
+  ],
+  "open_questions": [
+    "default 与 DLC2_NOBODY 到底怎么被选中：是文本里可写的 #标签（如 #default{…}、#DLC2_NOBODY{…}），还是引擎按上下文（DLC2/阵营/无阵营）自动用的默认样式槽？已知 CommandPoint 的 EXE 模板只有 `#command`；EXE 无 default/DLC2_NOBODY 字面量。",
+    "DLC2_NOBODY 的语义与命名来源：为什么 4 个 DLC2_* 键是 UISymbol、唯独 DLC2_NOBODY 是 StyleChange？它与 0 引用的 Zone_NOBODY.png #115140 是同源设计（NOBODY=无阵营/中立）还是数据巧合？“DLC2”指哪个 DLC/模式也未证。",
+    "StyleChange 的生效范围与语法：从 #标签处持续到行尾、到 {} 闭合、还是只影响下一段？模板 `+%1#command`+LF+`%2` 里 #command 后紧接换行，若 StyleChange 生效会不会把 %2 也染色？括号能否嵌套/叠加（指南说颜色标签可 stack）？",
+    "与 #18595 外层 TextStyleName (#18606, 35000 黄、ColorStroke α128) 的叠加关系：StyleChange 是整体替换 6 个标量，还是只覆盖它写了的字段？若外层 #18606 的 ColorStroke α128 与 #18621 的 α255 同时存在，谁赢？",
+    "default 是否是隐式的兜底样式（没有 tag 的文本用它）？运行时 Commands 是 TFastHashMap（无序），MapList 第 0 位不构成优先级；如果 default 是 fallback，触发逻辑在哪一层？",
+    "缺键/删键/空 Style/错类（TParagraphStyle 等）时，引擎是跳过、回退、用默认还是崩溃？未测。",
+    "本库只有 TTextFormatScript #18608（7 键）；Steam 指南有大量 #styleyellow/#style1 等标签。那些 TFS 在哪（其它 NDF 包/版本/语言）？本库是否被裁剪/合并，还是指南对应更早版本？",
+    "两个目标样式都写了 ColorStroke=(0,0,0,255) 却没有 Stroke=True / AllowSmallFont：哪条规则决定描边与小字号是否生效？它们没写 Stroke 是原厂省略（继承默认）还是根本不画？",
+    "StyleChange 与 RTTI 里的 TTextModifier_StyleChange/TTextModifier_RelativeStyleChange 等是什么关系？真正的富文本渲染可能走 TTextModifier；NDF 无这些类的实例，是否只由 TFS 命令间接触发？",
+    "TFS 是否也作用于 Timer 文本？NDF 只有 TFSName 挂在 #18595，EXE 另有未导出的 TFSTimer；#18607 的 TextStyleTimer 是否与它并排使用，unknown。",
+    "改写/新增 key（如 styleMagenta）能否被引擎识别？键名大小写、下划线、数字；# 后的转义 `\\`、闭括号省略规则；#18608 的 7 个键是否要与某处文本/本地化 token 同步？",
+    "用 TFSName 指 clone 的 TFS 后，是否需要对 3 个 wrapper 都重指 clone label 才能生效？clone 链在引擎加载后是否被正确绑定（测试 T-04）？",
+    "default 的 #18621 与 #18606 几乎相同（只差描边 α）是否纯属巧合/冗余？若 default 真是默认样式，它的值为什么与 TextStyleName 重复？没有反编译/本地化证据。",
+    "本类是否 100% 只服务 #18595（CommandPoint）？全库引用是；但引擎是否有不经过 NDF 引用的隐式调用（按 class 名/全局表）未知——未找到证据。"
+  ],
+  "dossier_author": "deep-tfsstyle",
+  "updated": "2026-12-22"
+}

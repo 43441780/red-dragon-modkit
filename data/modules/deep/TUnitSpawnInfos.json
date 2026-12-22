@@ -1,0 +1,1196 @@
+{
+  "class": "TUnitSpawnInfos",
+  "title_zh": "AI 测试场景 · 单位生成信息（TUnitSpawnInfos）",
+  "status": "needs_user",
+  "confidence": "确定",
+  "confidence_note": "结构、计数、取值与引用图为 everything.ndfbin 全量只读重算（确定）；字段运行时语义（等级槽顺序、SpawnInCompanies、Position 换算、FuelRatio=-1 等）有邻类/命名/实测数据的强旁证，但未实机（needs_test）。",
+  "summary": "IAStrat 的 AI 反回归测试场景里的一条「单位生成指令」：生成哪种单位、各老兵等级几个、可选坐标/编连/配套运输/初始油弹比例。166 条，只被 TIASkirmishDescriptor 的 *_OnlyForTest 列表和 TEugB 包装/镜像引用；不是单位模块，普通游戏与单位拼装不读它。",
+  "what_it_does": "TUnitSpawnInfos 是 IAStrat 子系统的「AI 测试场景单位生成条目」——不是单位模块，也不出现在任何 TUniteAuSolDescriptor.Modules 里。一条记录描述一件事：在某个 SKIRMISH_TEST_* 反回归场景里，按老兵等级生成哪种单位（Descriptor）、各生成几个（NbUnitByLevel），以及可选的生成坐标（Position）、是否编成连（SpawnInCompanies）、配套运输（TransportDescriptor）、初始油/弹比例（FuelRatio/AmmunitionRatio）。全库 166 条、7 个声明属性；唯一上游是顶层单例 TIASkirmishList #119925 的 IATestAntiRegressionDescriptor → TIASkirmishDescriptor #119948（EXPR 名 IA_Test，NeverMiss=True、NoCrit=True）里的 MissionAndUnitList_OnlyForTest / MissionAndTargetList_OnlyForTest / MissionAndFriendList_OnlyForTest（15 个 key 的 MapList，值为 List<List<TUnitSpawnInfos>>，即「任务 → 若干连/组 → 生成条目」）。同一批数据还被 TEugBDicoPBaseClass #125932（EXPR 名 Test_MissionAndUnitList）与 102 个 TEugBListPBaseClass（EXPR 名 SKIRMISH_TEST_*，Value=1–8 条 spawn）以 generic-value 形式包装/部分镜像。没有任何公司、牌组、单位模块、TShowRoom 或 TLimitationPerUnit 指向本类，所以修改它只影响（如果运行时的确读取）AI 测试场景，不会改变普通单位或军械库行为。",
+  "how_to_use": "【普通单位拼装：不要用本类】它是测试数据，不在 T-34 的对象图里（T-34 既不引用它、也不被它引用）；不要接进 Modules，也不要用它来做空降/运输/预部署的替代。\n【要改 AI 测试布置】① 用 EXPR 名找包装：$/GFX/Everything/SKIRMISH_TEST_<场景名> 是 TEugBListPBaseClass，其 Value 列出 1–8 条本类对象（同一组）。② 单条改：改该对象的 Descriptor / NbUnitByLevel / Position / SpawnInCompanies / TransportDescriptor / FuelRatio / AmmunitionRatio 即可。③ 加一条：克隆一条本类对象，追加到 wrapper.Value，并在 TIASkirmishDescriptor #119948 的 MissionAndUnitList_OnlyForTest[key] 对应内层 group 里追加同一引用；若要维护镜像，还要在 TEugBDicoPBaseClass #125932 对应 key 的 TEugBListPBaseClass 列表里补/换 wrapper——只改一边可能只影响其中一份（运行时读哪份未知）。④ 查共享：144 条老 spawn 被 Mission*List 多次引用（1–13 次，加 wrapper 后总入度 1–14）；改一条前先核对 inbound。\n【不要改的地方】Descriptor / TransportDescriptor 指向的单位描述符是全局共享的；改它们等于改全库单位，与测试无关。\n【怎么找】本类对象没有 ClassNameForDebug，只能靠 #id、Descriptor、所在 wrapper 的 EXPR 名（如 S120110 → SKIRMISH_TEST_AA_LowLvl_Simple）定位。",
+  "key_fields": [
+    {
+      "name": "Descriptor",
+      "type": "ObjectReference → TUniteAuSolDescriptor | TUniteDescriptor",
+      "group": "身份 / 生成对象",
+      "confidence": "确定",
+      "meaning": "要生成哪种单位。166/166 必填；21 个不同目标 = 20 个 TUniteAuSolDescriptor（161 行）+ TUniteDescriptor 的 Building_FOB_OTAN #20848（5 行）。行数：Unit_M1_Abrams #19393 43、Unit_PZRK_Strela_3 #19643 35、Unit_M113A2 #19352 17、Unit_UAZ_469B #20081 12、Unit_Rangers #19733 11、Unit_HEMTT #19075 8、ZSU-23-4V1 Shilka 6、Mi-28A 6、OH-58D Kiowa 6、Building_FOB_OTAN 5、ATGM_Dragon 3、2eme REP FAMAS 3、UH-1D Huey 2、AH-64 Apache 2，其余 7 个各 1。",
+      "typical": "21 个不同目标；US 90 行 / URSS 62 / ANZ 6 / FR 4 / NOR 2 / POL 2；按 UnitMovingType（161 个 AuSol 行）5:55、1:52、3:20、8:18、6:16；Category 3:99、1:29、2:17、5:8、6:8、8:5。",
+      "edit_tip": "换被生成单位就改这个引用。可指 TUniteAuSolDescriptor，也可指 TUniteDescriptor 的 FOB（NDF 里是裸 ObjectReference，无类约束），5 个 FOB 行都指 #20848。别原地改目标单位本身（全局共享）。21 个目标全部在 TAllUnits.PlayableUnits；但 3 个的 ShowInMenu[0]=False：Unit_2eme_REP_FAMAS 与 Unit_T55AM1 的 AliasName='DEPREC'，Unit_ATGM_Dragon 的 AliasName='LIGHT RIFLEMEN 90'（旧笔记标为「内部生成变体」）。"
+    },
+    {
+      "name": "NbUnitByLevel",
+      "type": "List<Int32>（5 项）",
+      "group": "数量 / 老兵等级",
+      "confidence": "结构确定；槽顺序 = 同 TLimitationPerUnit/MaxDeployableAmount 的同名约定（0=Rookie…4=Elite），未实测",
+      "meaning": "在 5 个老兵等级各生成多少个这种单位。166/166、全部长度 5；25 种不同模式。证据：HighLvl 的 18 行全部只在槽 4 有数、LowLvl 的 44 行全部只在槽 0 有数（0 空/4 空零反例）；与 TLimitationPerUnit.NbUnitByLevel 同名，深档/社区把 5 槽读作 [Rookie, Trained, Hardened, Veteran, Elite]。12 行有多个槽非零（MixedLvl）；1 行全零（S120240 Target_Empty：UAZ_469B [0,0,0,0,0]）。",
+      "typical": "总和范围 0–80（均值 3.26）：1×85、2×37、4×19、3×9、6×4、5×3、13×2、80×2、12×2、20×1、10×1、0×1。高频模式：[1,0,0,0,0]×60、[2,0,0,0,0]×21、[0,0,0,0,1]×14、[0,0,0,0,4]×11、[0,1,0,0,0]×11、[0,0,0,0,2]×11、[3,0,0,0,0]×6、[4,0,0,0,0]×5、[0,2,0,0,0]×4；混合例 [6,0,2,0,5]（Tank_MixedLvl ×2）、[40,0,24,0,16]（Heavy ×2）、[0,2,0,1,0]（Transports_Company_MixedLvl）。各槽非零计数 [108,16,6,4,49]，各槽最大 [40,2,24,6,20]。",
+      "edit_tip": "按老兵等级直接改整数；总数 = 5 项之和；0 表示该等级不生成。不要把长度改成 4/6，也不要把它当 TUniteAuSolDescriptor.MaxDeployableAmount（那是每卡可部署数，不是测试生成数）。保持 LowLvl=槽0、HighLvl=槽4 的既有场景含义。"
+    },
+    {
+      "name": "Position",
+      "type": "Vector（Float32 ×3）",
+      "group": "位置 / 生成点",
+      "confidence": "结构确定；换算为推断",
+      "meaning": "该组单位在测试地图上的显式生成坐标 (x, y, z)。93/166 有值（56.0%）；27 个不同坐标；z 全部 = 0.0。x 200000–1150000、y 139000–480000。缺失的 73 行应是「让测试自行选点/默认点」（Forest、Bridge、NextTo… 等场景才给坐标）。",
+      "typical": "(260000,230000,0)×9、(630000,330000,0)×9、(410000,165000,0)×8、(650000,330000,0)×8、(1110000,225000,0)×6、(1120000,150000,0)×5、(660000,330000,0)×5、(665000,330000,0)×4、(640000,330000,0)×4、(660000,345000,0)×4、(345000,220000,0)×4。其余 16 个各 1–3 次。",
+      "edit_tip": "x/y 是引擎距离原始单位。按全库距离换算 ÷74.2857（WGRD Toolkit values-and-ownership；实测 57,372 internal ≈ 772 m）→ x 2.69–15.48 km、y 1.87–6.46 km，像一张 ~20 km 测试图；**这是推断，未对生成位置实测**。z 永远 0，不要填非 0 高度。缺失 = 无显式坐标（不是 (0,0,0) 的原点）。"
+    },
+    {
+      "name": "SpawnInCompanies",
+      "type": "Bool",
+      "group": "编组 / 生成方式",
+      "confidence": "结构确定；语义由命名与配对强旁证",
+      "meaning": "是否把这批单位按「连/公司（company）」生成。67/166 写，**全部 True**，99 个未写，没有 False。证据：5 个名称含 NoCompany 的 spawn 全部未写；同一单位同数量的 Company / NoCompany 成对样本，如 Tank_LowLvl_Company S120194 [5,0,0,0,0] True ↔ Tank_LowLvl_NoCompany S120178 [5,0,0,0,0] 未写；AttackHelo_LowLvl_Company S120112 [2,0,0,0,0] True ↔ NoCompany S120180 同值未写。SeparatedCompany / SeparatedSimple 测验则把运输拆成独立 spawn，不用 TransportDescriptor。",
+      "typical": "True ×67；未写 ×99；False ×0。写它的 67 行里 46 行还带 Position。",
+      "edit_tip": "True = 要求按 company 编组生成。要关掉就删掉该属性（原版没有 False 样本）；不要给 NoCompany 类场景补 True。它和「是否生成配套运输」是两件事：Separated* 用两条独立 spawn（各带/不带 SpawnInCompanies）代替 TransportDescriptor，见 120146/120147 等。"
+    },
+    {
+      "name": "TransportDescriptor",
+      "type": "ObjectReference → TUniteAuSolDescriptor",
+      "group": "运输 / 配套载具",
+      "confidence": "结构确定；语义由命名强旁证；与白名单不匹配",
+      "meaning": "该组单位的配套运输载具（要跟着生成的运输单位）。28/166 有值，只有 2 个目标：Unit_M113A2 #19352（18 行）与 Unit_UH1D_Huey #20526（10 行），都是 TUniteAuSolDescriptor。分布在 19 个 Transport*/Mixed*/Commandement 场景 wrapper。",
+      "typical": "28 行 / 2 目标：M113A2 #19352 ×18、UH-1D Huey #20526 ×10。例：S120115（Strela-3 [3,0,0,0,0], True）→ M113A2；S120116（Rangers [1,0,0,0,0]）→ UH-1D Huey。",
+      "edit_tip": "指一个运输单位的 TUniteAuSolDescriptor。**它不是部署白名单**：0/28 的（cargo → transport）对在该 cargo 自己的 TTransportableModuleDescriptor.TransportListAvailableForSpawn 里（两辆运输车在别家白名单里出现：M113A2 在 3 个、UH-1D 在 10 个白名单），说明测试允许不合法配对（如苏军 Strela-3 配美制 M113A2）。别用本字段做合法运输拼装；也不同于 TLimitationPerUnit.Transporter 和 TShowRoomNdfDeckPack.OptionalTransport。"
+    },
+    {
+      "name": "FuelRatio",
+      "type": "Float32",
+      "group": "初始状态 / 油弹",
+      "confidence": "结构确定；0.1/0.5=比例确定度高，−1 语义为推测",
+      "meaning": "生成时的初始燃油比例（0–1 的小数）。12/166 有值：0.1 ×7、0.5 ×1、−1.0 ×4。8 个 0.1/0.5 行都同时写 AmmunitionRatio（同值），全部是 Supply/Friends 补给场景；4 个 −1.0 行是 HEMTT #19075 ×3 与 Building_FOB_OTAN #20848 ×1，恰好都是**没有 Fuel 模块**的单位（HEMTT、FOB 只有 Supply）。TFuel 深档把 FuelRatio 记作「出生油量」，社区/Toolkit 亦把容量与补给比例挂钩。",
+      "typical": "0.1 ×7（M1_Abrams ×5、AH-64 ×2）、0.5 ×1（M1_Abrams）、−1.0 ×4（HEMTT ×3、FOB ×1）。",
+      "edit_tip": "0.1 = 10%、0.5 = 50%；只该写在有 TFuel 模块的单位上。−1.0 只出现在无 Fuel 的补给车/FOB 上，推测是「无油/无限」哨兵值；**不要把 −1.0 抄给有 Fuel 的单位**，也别把 0.1/0.5 当绝对升数。缺省 = 默认满油（推测）。"
+    },
+    {
+      "name": "AmmunitionRatio",
+      "type": "Float32",
+      "group": "初始状态 / 油弹",
+      "confidence": "结构确定；比例语义确定度高（命名直译）",
+      "meaning": "生成时的初始弹药比例（0–1 的小数）。8/166 有值：0.1 ×7、0.5 ×1；**每一行都与同值的 FuelRatio 成对出现**。分布在 Supply/Friends 场景（M1_Abrams ×6、AH-64 Apache ×2）。",
+      "typical": "0.1 ×7、0.5 ×1（无 −1、无其它值）。",
+      "edit_tip": "0.1 = 10%、0.5 = 50%；用于让 AI 补给/油弹测试有可补的空间（Supply_Simple1/ChooseBestUnit/ChooseNearest 等）。原版没有单独写 AmmunitionRatio 而不写 FuelRatio 的行；要改就成对改。缺省 = 默认满弹（推测）。"
+    }
+  ],
+  "relations": {
+    "references": [
+      "TUniteAuSolDescriptor — Descriptor 161 行 → 20 个不同单位；TransportDescriptor 28 行 → 2 个不同单位（Unit_M113A2 #19352、Unit_UH1D_Huey #20526，二者也都在上面 20 个里）。出边合计 166+28=194 条 ObjectReference。",
+      "TUniteDescriptor — Descriptor 5 行 → 只有 Building_FOB_OTAN #20848（FOB，唯一非 TUniteAuSolDescriptor 目标）。",
+      "没有其它出边：Position 是 Vector、NbUnitByLevel 是 List<Int32>、其余是 Bool/Float，均不指向对象。"
+    ],
+    "referenced_by": [
+      "TEugBListPBaseClass.Value — 166 条 → 102 个 wrapper 对象；每条 TUnitSpawnInfos 恰好属于 1 个 wrapper。wrapper Value 长度：1×70、2×16、3×10、4×3、6×1、8×2；102 个 wrapper 的 EXPR 名 $/GFX/Everything/SKIRMISH_TEST_* 全部唯一（如 SKIRMISH_TEST_AA_LowLvl_Simple、SKIRMISH_TEST_Tank_MixedLvl_HeavyCompanies_NextToForestTop1、SKIRMISH_TEST_FOB_ChooseNotEmpty、SKIRMISH_TEST_Target_Empty）。",
+      "TIASkirmishDescriptor #119948（EXPR 名 $/GFX/Everything/IA_Test）的 3 个 MapList：MissionAndUnitList_OnlyForTest 150 条 / 115 个不同 spawn；MissionAndTargetList_OnlyForTest 61 条 / 26 个不同；MissionAndFriendList_OnlyForTest 3 条 / 3 个不同。三表的并集 144 个不同（全部是老 id 120110–120253）。结构 = MapList<enum, List<List<TUnitSpawnInfos>>>；MissionAndUnitList 有 15 个 key（1..15）、98 个内层 group；按 key 的 group 数（key 1→15 递增）：6,8,5,9,9,18,11,8,5,6,3,3,4,2,1，group 内 spawn 引用数按同序：7,8,5,9,9,18,37,16,8,7,8,8,4,2,4。",
+      "TEugBDicoPBaseClass #125932（EXPR 名 $/GFX/Everything/Test_MissionAndUnitList）的 Value = 15 个 TEugBInteger key（值 1..15）→ 15 个 TEugBListPBaseClass 列表 → 98 个 wrapper 槽 / 66 个不同 wrapper。与 MissionAndUnitList_OnlyForTest 的 15 个 key 逐项比较 group 的 spawn 元组：15/15 相等。dico 只镜像 UnitList，不镜像 Target/Friend；36 个 wrapper 不在 dico（21 个只被 TargetList 引用、2 个只被 FriendList 引用、13 个不在任何列表）。",
+      "顶层根：TIASkirmishList #119925（top=True、0 条 ObjectReference 入边、无 EXPR 路径；3 字段）的 IATestAntiRegressionDescriptor → #119948 是 #119948 的唯一入边。TIASkirmishList 另有 IAStrategyListForSoloCampaign 22 个 TIAGeneralStrategy、IAStrategyConfiguration 3 个 key。",
+      "入边总计 380 条 / 2 个源类（TEugBListPBaseClass.Value 166 + TIASkirmishDescriptor 的 3 字段 150+61+3）。每个 spawn 入度 1–14：1×22、2×114、3×15、4×7、5×5、7×1、11×1、14×1；最大是 S120240 Target_Empty（TargetList 13 次 + wrapper 1 次）、其次 S120228（11）、S120125（7）。22 个新 spawn（125813–125922）只有 wrapper 的 1 条入边。",
+      "没有任何 TUniteAuSolDescriptor.Modules、TCompanyUnitModuleDescriptor、TAllUnits、TShowRoom*、TLimitationPerUnit、TTransportableModuleDescriptor 指向本类（全 126,019 对象、所有属性递归扫描，仅上述 2 个源类）。"
+    ],
+    "in_t34": "无。Unit_T34_85M #19914 不在 21 个 Descriptor 目标之列；从 T-34 出发的 ObjectReference 闭包不含 TUnitSpawnInfos；本类也不引用 T-34。"
+  },
+  "pitfalls": [
+    "不是模块：TUnitSpawnInfos 不在 TUniteAuSolDescriptor.Modules 里，没有 selector/Default/ControllerName；不要尝试把它「接到单位」上。普通单位拼装（T-34、武器、运输、兵牌）不读取它——它是 AI 反回归测试的场景数据。",
+    "「OnlyForTest」不是装饰：三个字段名都带 _OnlyForTest，描述符 EXPR 名是 IA_Test，根字段叫 IATestAntiRegressionDescriptor；唯一上游是顶层 TIASkirmishList #119925（top=True、0 入边）。不要把它当 skirmish AI 的常规配置。",
+    "两套表示并存：TIASkirmishDescriptor 的 Mission*List 直接嵌 List<List<TUnitSpawnInfos>>（150/61/3 条）；TEugB 用 102 个 wrapper 包装（166 条），TEugBDicoPBaseClass #125932 只镜像 UnitList 的 66 个 wrapper（98 槽）。改一边不改另一边可能不一致；运行时读哪边未知（dico 自己 0 入边）。",
+    "22 个新 spawn + 13 个 wrapper 是孤岛：它们只在 wrapper.Value 里，不在任何 Mission*List，也不在 dico；wrapper 只有 EXPR 名、0 条 ObjectReference 入边。别以为 166 条都会被测试读到。",
+    "共享/复用：166 条各只有 1 个 wrapper；但 Mission*List 大量复用同一对象（总入度 1–14；S120240 被引用 14 次、S120228 11 次、S120125 7 次）。改一个对象会同时命中多个 mission。要单场景不同就 clone 出新 TUnitSpawnInfos 再换引用。",
+    "166 条本身没有 ClassNameForDebug / _ShortDatabaseName / DescriptorId，也不是 top 对象；只能靠 #id、Descriptor、所在 wrapper 的 EXPR 名定位。",
+    "属性稀疏：只有 Descriptor 与 NbUnitByLevel 是 166/166；34 行仅这两项、75 行三项、46 行四项、3 行五项、8 行六项。Position 只 93 行、SpawnInCompanies 67 行、TransportDescriptor 28 行、FuelRatio 12 行、AmmunitionRatio 8 行。未写 ≠ 0/False（Eugen 的 Unset 约定）。",
+    "SpawnInCompanies 原版只有 True、没有 False：99 行未写。要关闭语义就删属性（或 clone 后不写）；5 个 NoCompany 场景全部未写。True 只表示「按 company 生成」，不表示「有配套运输」。",
+    "NbUnitByLevel 必须 5 项（166/166 长度=5）；槽 0–4 读作 Rookie/Trained/Hardened/Veteran/Elite。HighLvl 18 行全只在槽 4、LowLvl 44 行全只在槽 0；槽 1–3 没有带旧名字的样本（依据是同名的 TLimitationPerUnit 与 Toolkit decks.md）。全零 1 行（Target_Empty 的 [0,0,0,0,0]）是合法原版数据，不要「修」它。",
+    "Position：x/y 是引擎距离 raw 单位，按 ÷74.2857 才会是米（2.69–15.48 km × 1.87–6.46 km；符合 ~20 km 地图，但生成位置未实测）；z 全部 0。缺失 = 无显式坐标，不是 (0,0,0)。别把它和 UI 像素坐标混。",
+    "TransportDescriptor 不是 TTransportableModuleDescriptor.TransportListAvailableForSpawn 白名单：0/28 的 (cargo, transport) 对不在 cargo 自己的白名单里；两辆运输车只在别家白名单出现（M113A2 3 个、UH-1D 10 个）。测试用了不合法配对（Strela-3→M113A2 等），不要拿它做可部署运输配对。",
+    "TransportDescriptor 也不是 TLimitationPerUnit.Transporter、TShowRoomNdfDeckPack.OptionalTransport：目标集/用途都不同（见 TTransportable 深档）。",
+    "FuelRatio=−1.0 的 4 行全是无 Fuel 模块的 HEMTT/FOB（只有 Supply）；0.1/0.5 才是在有 TFuel 模块的单位上。别给有 Fuel 单位抄 −1。AmmunitionRatio 的 8 行都恰好与同值 FuelRatio 成对，无 −1。",
+    "Descriptor 可指两个类：TUniteAuSolDescriptor（161 行）或 TUniteDescriptor 的 FOB（5 行，全指 Building_FOB_OTAN #20848）。工具若强转 TUniteAuSolDescriptor 会踩空。21 个目标全在 TAllUnits.PlayableUnits，但 3 个 ShowInMenu[0]=False 的 legacy：Unit_2eme_REP_FAMAS、Unit_ATGM_Dragon、Unit_T55AM1；Unit_ATGM_Dragon 还被旧笔记标为内部生成变体。",
+    "EXE 属性表里有 ZoneId（位于 TUnitSpawnInfos 名后、与 TransportDescriptor/SpawnInCompanies/FuelRatio/AmmunitionRatio 同区）但 NDF 类只声明 7 个属性、166 个实例 0 个写它。不要擅自往 NDF 里补。EXE 还出现 TIASkirmishDescriptor 的 LimitationsByMission / IgnoredVersions / NationDeck 与 TIASkirmishList 的 IAStrategyOverrideByMap（NDF 类都未声明）。",
+    "旧 TEugBWideString 深档「102 个 wrapper 共享 / dico 镜像」需校正：dico 只引用 66 个 wrapper（98 槽）；其余 36 个不在 dico（21 target-only、2 friend-only、13 无列表）。166 条 wrapper 入边与 150/61/3 条 sk 入边是两套并行的表示，不是同一组边。",
+    "不要原地改 21 个目标单位描述符；它们被全库共享。要换生成对象只改当前 TUnitSpawnInfos.Descriptor。",
+    "TUnitSpawnInfos ≠ TUniteAuSolDescriptor：本类没有 DescriptorId/Modules/_ShortDatabaseName 等；想克隆单位请找 TUniteAuSolDescriptor，不要克隆本类当单位。"
+  ],
+  "evidence": [
+    "数据源：data/ndf/everything.ndfbin（1,578,004 B；SHA-256 6b829a65c485346a03117f9074b1772198acc3fc28195abe923513b8799dc2c8；375 类 / 126,019 对象；Build 131544）。core/ndf.py 只读加载；class_id 332=TUnitSpawnInfos，166 个实例，全部 top=False、0 个 ClassNameForDebug；7 个声明属性 id 1827–1833：Descriptor, NbUnitByLevel, SpawnInCompanies, TransportDescriptor, Position, FuelRatio, AmmunitionRatio。",
+    "填充（与 schema_reference 一致）：Descriptor 166/166=100%、NbUnitByLevel 166=100%、Position 93=56.0%、SpawnInCompanies 67=40.4%、TransportDescriptor 28=16.9%、FuelRatio 12=7.2%、AmmunitionRatio 8=4.8%。不同值个数：Descriptor 21、TransportDescriptor 2、NbUnitByLevel 25 种 5 元组、Position 27、FuelRatio 3、AmmunitionRatio 2、SpawnInCompanies 1(True)。",
+    "nprops 分布：2项 34、3项 75、4项 46、5项 3、6项 8；9 种属性组合：{Descriptor,NbUnitByLevel}×34、（+Position）×46、（+Position,SpawnInCompanies）×35、（+TransportDescriptor）×18、（+SpawnInCompanies）×11、（+SpawnInCompanies,TransportDescriptor）×10、6 项完整 ×8、{Descriptor,FuelRatio,NbUnitByLevel,Position,SpawnInCompanies}×3、{Descriptor,FuelRatio,NbUnitByLevel,Position}×1。",
+    "id 分布：120110–120253 连续 144 个 + 22 个散落新 id：125813,125819,125821,125836,125856,125859,125872,125873,125894–125899,125908,125910–125912,125917,125919,125920,125922。新 22 个都不在 Mission*List。",
+    "Descriptor 目标（21 个不同 = 20 TUniteAuSolDescriptor + 1 TUniteDescriptor）：M1_Abrams 43、PZRK_Strela_3 35、M113A2 17、UAZ_469B 12、Rangers 11、HEMTT 8、ZSU_23_4V1_Shilka 6、MI28A_Havoc 6、OH58D_Kiowa 6、Building_FOB_OTAN 5、ATGM_Dragon 3、2eme_REP_FAMAS 3、UH1D_Huey 2、AH64_Apache 2、TOS1_Buratino 1、AMX_AuF1 1、M110_Howitzer 1、2K22_Tunguska 1、ZSU_57_2 1、BRM1K 1、T55AM1 1。国别：US 90、URSS 62、ANZ 6、FR 4、NOR 2、POL 2。",
+    "NbUnitByLevel：166×5；25 种模式；总和分布 0:1,1:85,2:37,3:9,4:19,5:3,6:4,10:1,12:2,13:2,20:1,80:2（合计 541，均值 3.26，最大 80）；各槽非零 108/16/6/4/49，各槽最大 40/2/24/6/20；多槽非零 12 行；HighLvl（18 行）槽 4 全非 0 且槽 0–3 全 0；LowLvl（44 行）槽 0 全非 0 且槽 1–4 全 0；全零 1 行 S120240。",
+    "SpawnInCompanies：True 67、未写 99、False 0；名称含 NoCompany 的 5 行全部未写；成对例子 Tank_LowLvl_Company S120194 [5,0,0,0,0] True vs Tank_LowLvl_NoCompany S120178 同值未写；AttackHelo_LowLvl_Company S120112 [2,0,0,0,0] True vs NoCompany S120180 同值未写；TransportAAInfantry_HighLvl_Company S125856 True vs NoCompany S125859 未写（两者都带 M113A2 TransportDescriptor）。",
+    "TransportDescriptor：28 行 → 2 个目标（Unit_M113A2 #19352 18 行、Unit_UH1D_Huey #20526 10 行）；19 个 wrapper 带 Transport。逐对核对：0/28 在 cargo 自己的 Transportable.TransportListAvailableForSpawn 里；M113A2 出现在 3 个、UH1D 出现在 10 个其它单位的白名单。例：S120115 Strela-3 [3,0,0,0,0] True→M113A2；S120116 Rangers [1,0,0,0,0]→UH1D；S120184 Strela-3→M113A2、S120185 同单位→UH1D（SameInfantryDifferentTransport）。",
+    "Position：93 行、27 种；x 200000..1150000、y 139000..480000、z 恒 0.0；按 ÷74.2857 换算 x 2,692–15,481 m、y 1,871–6,462 m；最常见 (260000,230000,0)×9、(630000,330000,0)×9、(410000,165000,0)×8、(650000,330000,0)×8。rd_mod combat_map_creation.md §39 实测 57,372 internal ≈ 772 m（≈74.3 internal/m），与通用距离换算一致，但只用于单位移动、不是本字段直接实测。",
+    "FuelRatio 12 行：0.1×7（120204,120206,120209,120210,120225,120226,120227）、0.5×1（120207）、−1.0×4（120214,120217,120220=HEMTT；120219=FOB）。AmmunitionRatio 8 行：0.1×7、0.5×1，且与 FuelRatio 逐行同值。Fuel=−1 的 4 行单位在 Modules 里无 Fuel（HEMTT 有 Supply #23157、FOB 有 Supply #34308）；8 个 0.1/0.5 行单位都有 TFuel：M1_Abrams Fuel #38785（1900 L/440 s）、AH-64 Fuel #34649（1000 L/500 s）、HEMTT 的 Fuel 不存在。",
+    "入边扫描（126,019 对象全属性/List/MapList/Map 递归）：380 条 = TEugBListPBaseClass.Value 166 + TIASkirmishDescriptor.MissionAndUnitList_OnlyForTest 150 + MissionAndTargetList_OnlyForTest 61 + MissionAndFriendList_OnlyForTest 3；源类只有这两个。每 spawn 入度 1–14（1:22,2:114,3:15,4:7,5:5,7:1,11:1,14:1）；最大 S120240 Target_Empty=14（TargetList 13+wrapper 1）、S120228=11、S120125=7；166 个都至少有 wrapper 1 条入边。",
+    "15 个 Mission key 结构（MissionAndUnitList）：key 1..15 的 group 数 6,8,5,9,9,18,11,8,5,6,3,3,4,2,1（和为 98）；每 key spawn 引用数 7,8,5,9,9,18,37,16,8,7,8,8,4,2,4（和为 150）；group 去重后 66 种元组、115 个不同 spawn。MissionAndTargetList 7 个 key（2,3,4,5,6,13,14）61 条/26 不同；FriendList 仅 key 14、2 group、3 条/3 不同（120225,120226,120227）。三表并集 144；与 22 个新 spawn 互补。",
+    "102 个 TEugBListPBaseClass wrapper：Value→spawn 共 166 条 = 166 个不同 spawn（每 spawn 恰一次）；长度分布 1×70、2×16、3×10、4×3、6×1、8×2；102 个 EXPR 名全部唯一；按名前缀：Tank 23、Target 21、TransportAAInfantry 14、AttackHelo 5、TransportHeloRecon 5、Supply 5、MoveSafely 4、AA 3、ATInfantry_NoTransport 3、FOB 3、Friends 2、其余 Singletons 14（Buratino/Artillery/Howitzer/TransportHeloAT/TransportATInfantry/TransportMixed/AttackHeloAndAA/Transports/MixedCompanies/MixedNoCompanies/SameTransportDifferentInfantry/SameInfantryDifferentTransport/MixedTransports/CommandementList01）。",
+    "Dico 镜像：TEugBDicoPBaseClass #125932.Value = 15 个 TEugBInteger key（#123122=1, #123123=2, #123130=3, #123131=4, #123132=5, #125938=6, #125940=7, #125942=8, #125944=9, #125801=10, #125947=11, #125949=14, #125951=12, #125953=13, #125955=15）→ 15 个 TEugBListPBaseClass 列表；列表长度和 98、不同 wrapper 66；与 MissionAndUnitList 的 15 个 key 逐 key 比较 group 元组 15/15 相等。102−66=36 个 wrapper 被 dico 漏掉：Target-only 21、Friend-only 2、无列表 13。",
+    "上游根：TIASkirmishList #119925 是 top=True、无入边、无 EXPR 路径的对象（3 属性）；IATestAntiRegressionDescriptor → #119948 TIASkirmishDescriptor（EXPR 名 $/GFX/Everything/IA_Test；唯一入边）；#119948 设了 NeverMiss=True、NoCrit=True、GeneralStrategy→TIAGeneralStrategy #120254（StrategyName 776944135737，FirstGenerator→TSequenceGeneratorDescriptor_Wargame #120500）。TIASkirmishList 另有 IAStrategyListForSoloCampaign 22 个 TIAGeneralStrategy（#119926…）与 IAStrategyConfiguration 3 个 key(0/1/2)。",
+    "RTTI 证据（archive/shelved/reverse_engineering/re_rtti.txt 行 11847–11858、12001）：类名 TUnitSpawnInfos@IAStrat@IA@Eugen；MissionAndUnitList 字段类型 TPropertyTraits<TFastHashMap<TEnumTestType@IAStrat@IA@Eugen, evector<evector<refptr<TUnitSpawnInfos>>>>>，另有 TPropertyTraits<evector<evector<refptr<TUnitSpawnInfos>>>> / evector<refptr<TUnitSpawnInfos>> / refptr<TUnitSpawnInfos> 与 TFastHashMap 的读写 trait。→ 证实结构是 enum key → vector<vector<refptr<spawn>>> 且 key 是 TEnumTestType。",
+    "EXE 字符串表（data/orig/WarGame3.exe.orig，偏移 23014700–23014792）：TUnitSpawnInfos 后紧跟 TransportDescriptor、SpawnInCompanies、ZoneId、FuelRatio、AmmunitionRatio。NDF 的 CLAS 里 TUnitSpawnInfos 只有 7 属性（没有 ZoneId），166 实例 0 个写 ZoneId。相邻处还有 TIASkirmishDescriptor 的额外名 LimitationsByMission、IgnoredVersions、NationDeck 与 TIASkirmishList 的 IAStrategyOverrideByMap（NDF 均未声明）。",
+    "一致性/校正：TUniteAuSolDescriptor 深档已记 161+28 条入边；本轮 166 行中 Descriptor→TUniteAuSolDescriptor 161 行（20 个不同）+5 行 FOB；transport→TUniteAuSolDescriptor 28 行（2 个不同）。TUniteAuSolDescriptor 深档的 161/28 与此一致。TEugBWideString 深档称 dico 镜像 15/15 相等并提到 102 wrapper——本轮复算：15/15 按 group 元组相等；102 是有 Value→spawn 的 wrapper 总数，dico 实际引用 66 个；其余 36 个不在 dico。",
+    "社区检索：web_search 查过 \"TUnitSpawnInfos\"、\"UnitSpawnInfos\"、\"SpawnInCompanies\"、\"MissionAndUnitList_OnlyForTest\"、\"IATestAntiRegressionDescriptor\"、\"TUnitSpawnInfos\" OR \"UnitSpawnInfos\" \"IAStrat\" → 无相关公开资料（仅落在其它游戏/无关噪声）。本地 archive/research 的 WGRD-Mod-Toolkit、rd_mod、WRG-Patcher、WGRD-Mod-Manager、WGR-Patcher 对 TUnitSpawnInfos/SpawnInCompanies/MissionAndUnitList 均 0 命中。"
+  ],
+  "sources": [
+    "docs/modules/DEEP_PLAN.md §2（深度档案结构/验收标准）",
+    "data/reports/schema_reference.json → TUnitSpawnInfos（objects=166；Descriptor 166、NbUnitByLevel 166、Position 93、SpawnInCompanies 67、TransportDescriptor 28、FuelRatio 12、AmmunitionRatio 8；本轮逐项重算一致）",
+    "data/ndf/everything.ndfbin（1,578,004 B；375 类 / 126,019 对象；class_id 332；本轮全量只读重算，未改 NDF）",
+    "docs/modules/deep/TUniteAuSolDescriptor.json/.md（入边 TUnitSpawnInfos 161+28；§上下文提到 166 个 spawn，21 个不同描述符 20 AuSol+1 FOB）",
+    "docs/modules/deep/TEugBWideString.json/.md（TEugB wrapper / dico / MissionAndUnitList 镜像；EXPR 名 SKIRMISH_TEST_*；102 wrapper、166 条）",
+    "docs/modules/deep/TFuelModuleDescriptor.json/.md（FuelRatio 出生油量；1,730 个有 Fuel 的单位；HEMTT/FOB 无 Fuel；FuelCapacity/FuelMoveDuration 数值）",
+    "docs/modules/deep/TTransportableModuleDescriptor.json/.md（TransportDescriptor 28 条、0/28 在白名单；与 TransportListAvailableForSpawn 区别）",
+    "docs/modules/deep/TLimitationPerUnit.json/.md（同名 NbUnitByLevel 的 5 槽=[Rookie,Trained,Hardened,Veteran,Elite] 先例）",
+    "docs/modules/deep/TIAStratModuleDescriptor.json/.md（AI 策略上下文）",
+    "docs/modules/deep/TUniteDescriptor.json/.md（FOB 5 行均 Building_FOB_OTAN；TUniteDescriptor 与 AuSol 的区别）",
+    "docs/UNIT_SCHEMA.md L320（TUnitSpawnInfos 166 对象 / 7 属性行）；docs/NDF_DATA_GRAMMAR.md L404–407（28 个无 token 单位只作战役/教程/AI 变体，TUnitSpawnInfos 有引用）；docs/UNIT_AUTHORING_GUIDE.md §显示换算（距离 ÷74.2857、速度 ÷52）",
+    "docs/modules/05-identity-logic.md、docs/modules/06-misc.md（旧浅层参考中的单位/运输上下文；未专述本类）",
+    "archive/research/WGRD-Mod-Toolkit-src/Mod-SDK-Public/src/content/docs/parameters/decks.md（MaxDeployableAmount：Rookie, Trained, Hardened, Veteran, Elite）与 values-and-ownership.md（÷74.2857142857；Unset≠0）",
+    "archive/research/rd_mod-src/development/docs/combat_map_creation.md L268–269（实测 57,372 internal ≈ 772 m ≈ 74.3 internal/m，用作 Position 换算旁证）",
+    "archive/shelved/reverse_engineering/re_rtti.txt 行 11847–11858、12001（TUnitSpawnInfos@IAStrat@IA@Eugen；MissionAndUnitList 的 TFastHashMap<TEnumTestType, evector<evector<refptr<TUnitSpawnInfos>>>> 类型）",
+    "archive/shelved/docs/PLAN_UNIT_OVERVIEW_UI.md（Unit_ATGM_Dragon 是内部生成变体、无 ShowRoom pack）",
+    "archive/shelved/bigmek_data/schema/class_schema_all.json（旧 schema：TUnitSpawnInfos 166 objects / 7 properties）",
+    "data/orig/WarGame3.exe.orig（EXE 字符串表偏移 23014700–23014792：TUnitSpawnInfos、TransportDescriptor、SpawnInCompanies、ZoneId、FuelRatio、AmmunitionRatio；邻近 TIASkirmish* 额外字段名）",
+    "Web 搜索（查过无相关结果）：\"TUnitSpawnInfos\"、\"UnitSpawnInfos\"、\"SpawnInCompanies\"、\"MissionAndUnitList_OnlyForTest\"、\"IATestAntiRegressionDescriptor\"；社区通用参考 https://github.com/ResidentMario/wargame-data（无本类字段）"
+  ],
+  "tests": [
+    {
+      "id": "SPAWN-T1-scope",
+      "status": "not_run",
+      "what": "作用域：在副本里改 S120110（SKIRMISH_TEST_AA_LowLvl_Simple，Shilka [1,0,0,0,0]）的 Descriptor→Unit_M1_Abrams，再克隆一份改 NbUnitByLevel [1,0,0,0,0]→[0,0,0,0,3]。分别运行 (a) 普通 AI vs AI skirmish（固定图/种子）；(b) 若可触发 IATestAntiRegressionDescriptor（IA_Test）测试流程/开发命令，则运行它。看普通对局是否完全不变、测试场景首波单位是否变。",
+      "result": "未执行。判读：只有 (b) 变→确认仅测试数据；若 (a) 也变→存在未发现的常规消费者。"
+    },
+    {
+      "id": "SPAWN-T2-level-slots",
+      "status": "not_run",
+      "what": "NbUnitByLevel 槽顺序：克隆 S120194（Tank_LowLvl_Company，M1_Abrams [5,0,0,0,0]，SpawnInCompanies=True）5 份，分别把 5 只放到槽 0..4（其余 0），在可运行 IA_Test 的场景里观察生成单位的经验等级。",
+      "result": "未执行。预期：槽 0=Rookie、1=Trained、2=Hardened、3=Veteran、4=Elite（同 TLimitationPerUnit/Toolkit decks.md 的约定）。"
+    },
+    {
+      "id": "SPAWN-T3-spawn-in-companies",
+      "status": "not_run",
+      "what": "SpawnInCompanies：比较 S120194（Tank_LowLvl_Company，[5,0,0,0,0]，True）与 S120178（Tank_LowLvl_NoCompany，[5,0,0,0,0]，未写）；再克隆 S120178 补 True。观察生成时是否编成 company/连、队形/分组/运输匹配是否变化。",
+      "result": "未执行。预期：True→按 company 生成（成组）；未写→逐个/不编 company；补 True 应复现 company 行为。"
+    },
+    {
+      "id": "SPAWN-T4-position",
+      "status": "not_run",
+      "what": "Position 单位：运行含 S120131（Tank_LowLvl_Simple_InForestTop1，Position 1120000,150000,0）与 S120134（…Bridge，200000,480000,0）的场景，记录生成点在地图上的实际位置、地图边界；验证 ÷74.2857→米（15,077 m/2,019 m 与 2,692 m/6,462 m）及 z=0 的贴地。",
+      "result": "未执行。预期：x/y 为引擎距离 raw 单位（÷74.2857），z=0；若实际距离与 ÷74.2857 差 100 倍量级，则改用其它换算并在本档更正。"
+    },
+    {
+      "id": "SPAWN-T5-transport-descriptor",
+      "status": "not_run",
+      "what": "TransportDescriptor：在副本中把 S120200（TransportAAInfantry_LowLvl_Simple：Strela-3 + TransportDescriptor=M113A2）的 TransportDescriptor 删除做对照；再运行。观察是否额外生成/绑定一辆 M113A2、是否校验白名单（该对 0/28 在白名单里）。",
+      "result": "未执行。预期：TransportDescriptor 触发对应运输；带它才出现 M113A2；白名单校验可能被测试模式跳过（合成测试配对）。"
+    },
+    {
+      "id": "SPAWN-T6-fuel-ammo",
+      "status": "not_run",
+      "what": "FuelRatio / AmmunitionRatio：运行 Supply_ChooseBestUnit（S120206/120207 同图 M1_Abrams，0.1/0.1 与 0.5/0.5）与 FOB_Simple1（S120214 HEMTT FuelRatio=−1.0）、Friends_DispatchSupply（S120225 AH-64 0.1/0.1），读开局油条/弹药量、补给需求，确认比例与 −1 行为。",
+      "result": "未执行。预期：0.1/0.5→初始 10%/50%；−1.0 在无 Fuel 结构单位上为无限/不适用哨兵。"
+    },
+    {
+      "id": "SPAWN-T7-dual-representation",
+      "status": "not_run",
+      "what": "两套表示：在副本里只改 wrapper #125810.Value 的第一个元素（S120110→别的 spawn），保持 TIASkirmishDescriptor.MissionAndUnitList_OnlyForTest[key=1] 的直接引用不变；运行 IA_Test，观察哪份生效。另把 13 个孤儿 wrapper 中的 #125812 挂入 dico key 1 名单，看是否被读。",
+      "result": "未执行。判读：改 dico/wrapper 生效→TEugB 镜像被读；只改 sk 列表生效→wrapper 是死数据；两边互不生效→可能只读 prebuilt/另一份拷贝。"
+    }
+  ],
+  "open_questions": [
+    "运行时是否真的只用于 AI 反回归测试？OnlyForTest 后缀、EXPR 名 IA_Test、IATestAntiRegressionDescriptor 都指向测试；但没有源码/官方说明，且本次未启动游戏。普通 skirmish 是否完全忽略本类未知（SPAWN-T1）。",
+    "Mission key 1..15（TEnumTestType 枚举）各代表什么？按 key 的 group 数 6,8,5,9,9,18,11,8,5,6,3,3,4,2,1；NDF 里没有把 key 联到地图/难度/任务的字段。是否对应 15 张测试图或 15 个 scenario？",
+    "13 个孤儿 wrapper（125812,125818,125820,125835,125855,125858,125871,125893,125907,125909,125916,125918,125921）覆盖 22 个新 spawn（125813…125922）：为何只出现在 wrapper.Value 与 EXPR 名里，不在任何 Mission*List、dico 或别处？是后加未接线、还是运行时按 EXPR 名另取？",
+    "TIASkirmishDescriptor 的 Mission*List 直接引用与 TEugB dico/wrapper 镜像谁在运行时被读？dico #125932 自身 0 入边；两套 15/15 key 的 group 元组一致，但 dico 只覆盖 66/102 wrapper（漏 Target/Friend 的 23 个 + 13 个孤儿）。",
+    "EXE 属性名表里的 ZoneId（TUnitSpawnInfos 的疑似第 8 属性）类型/语义/是否上线；NDF 的 CLAS 只声明 7 属性、数据 0 使用。它是否才是‘生成区域/部署区’的开关（与 Position 并存）？",
+    "EXE 还列出 TIASkirmishDescriptor 的 LimitationsByMission / IgnoredVersions / NationDeck 与 TIASkirmishList 的 IAStrategyOverrideByMap，但 NDF 类均未声明；是残留名、未来字段还是另一版本 schema？",
+    "SpawnInCompanies 的确切语义：是「生成成 company 编组」还是涉及 AI 的 company 分配/生成流程？True 之外没有 False 样本，缺少反例（SPAWN-T3 可解）。",
+    "Position 的坐标系：x/y 是否地图世界坐标、原点在哪、×1/74.2857 是否就是米、z=0 是否地面；所有 93 行 z 恒 0（无高度样本）。",
+    "FuelRatio −1.0 是否等于「无限/不可消耗」；为什么 HEMTT/FOB 这类无 Fuel 单位要写；0.1 是 FuelCapacity 的 10% 还是 FuelMoveDuration 的 10%（前者更可能）？AmmunitionRatio 是否按每种武器的初始量统一缩放？",
+    "NbUnitByLevel 槽 1–3 的确切名字顺序：0=Rookie、4=Elite 有 HighLvl/LowLvl 命名直证；1–3 按同名字段 TLimitationPerUnit 与 Toolkit 推断（Trained/Hardened/Veteran），未实测。",
+    "TransportDescriptor 为什么有 0/28 的（cargo→transport）白名单失配？测试模式故意绕过白名单，还是该字段语义不是‘给这组单位配运输’而是别的（例如从该运输生成）？3 个互不相同的货/运输组合（Strela-3↔M113A2 / UH1D，Rangers↔UH1D / M113A2，Dragon↔M113A2 / UH1D）提示是为测试‘选择运输’逻辑的合成输入。",
+    "5 个 FOB 行只指 Building_FOB_OTAN #20848，从不用 NK/Varsovie；为什么？FOB 测试（SelectNearest/NotEmpty）是否只需要 OTAN 版？",
+    "166 个 id 分两段（120110–120253 老 144 个 + 125813–125922 新 22 个）说明后加过一批测试；版本/补丁来源未知。",
+    "为什么选 Unit_ATGM_Dragon、Unit_2eme_REP_FAMAS、Unit_T55AM1 等 ShowInMenu[0]=False 的 legacy/内部变体进测试？与 Test 里‘LowLvl’或抗回归的历史样本有关吗？",
+    "TIASkirmishList #119925 为 top=True 却无 EXPR 路径，TIASkirmishDescriptor #119948 有路径 IA_Test；实际启动/选择测试的入口在哪（命令行、开发菜单、hidden scenario 名）？"
+  ],
+  "dossier_author": "deep-spawninfos",
+  "updated": "2026-12-21",
+  "stats": {
+    "class_id": 332,
+    "instances": 166,
+    "declared_props": 7,
+    "file": "data/ndf/everything.ndfbin (1,578,004 B, SHA-256 6b829a65c485346a03117f9074b1772198acc3fc28195abe923513b8799dc2c8, 126,019 objects / 375 classes)",
+    "fill": {
+      "Descriptor": 166,
+      "NbUnitByLevel": 166,
+      "Position": 93,
+      "SpawnInCompanies": 67,
+      "TransportDescriptor": 28,
+      "FuelRatio": 12,
+      "AmmunitionRatio": 8
+    },
+    "distinct": {
+      "Descriptor": 21,
+      "NbUnitByLevel": 25,
+      "Position": 27,
+      "SpawnInCompanies": 1,
+      "TransportDescriptor": 2,
+      "FuelRatio": 3,
+      "AmmunitionRatio": 2
+    },
+    "nprops_dist": {
+      "2": 34,
+      "3": 75,
+      "4": 46,
+      "5": 3,
+      "6": 8
+    },
+    "id_ranges": [
+      {
+        "from": 120110,
+        "to": 120253,
+        "count": 144
+      },
+      {
+        "ids": [
+          125813,
+          125819,
+          125821,
+          125836,
+          125856,
+          125859,
+          125872,
+          125873,
+          125894,
+          125895,
+          125896,
+          125897,
+          125898,
+          125899,
+          125908,
+          125910,
+          125911,
+          125912,
+          125917,
+          125919,
+          125920,
+          125922
+        ],
+        "count": 22
+      }
+    ],
+    "descriptor_targets": [
+      {
+        "id": 19393,
+        "name": "Unit_M1_Abrams",
+        "class": "TUniteAuSolDescriptor",
+        "rows": 43
+      },
+      {
+        "id": 19643,
+        "name": "Unit_PZRK_Strela_3",
+        "class": "TUniteAuSolDescriptor",
+        "rows": 35
+      },
+      {
+        "id": 19352,
+        "name": "Unit_M113A2",
+        "class": "TUniteAuSolDescriptor",
+        "rows": 17
+      },
+      {
+        "id": 20081,
+        "name": "Unit_UAZ_469B",
+        "class": "TUniteAuSolDescriptor",
+        "rows": 12
+      },
+      {
+        "id": 19733,
+        "name": "Unit_Rangers",
+        "class": "TUniteAuSolDescriptor",
+        "rows": 11
+      },
+      {
+        "id": 19075,
+        "name": "Unit_HEMTT",
+        "class": "TUniteAuSolDescriptor",
+        "rows": 8
+      },
+      {
+        "id": 20198,
+        "name": "Unit_ZSU_23_4V1_Shilka",
+        "class": "TUniteAuSolDescriptor",
+        "rows": 6
+      },
+      {
+        "id": 20420,
+        "name": "Unit_MI28A_Havoc",
+        "class": "TUniteAuSolDescriptor",
+        "rows": 6
+      },
+      {
+        "id": 20483,
+        "name": "Unit_OH58D_Kiowa",
+        "class": "TUniteAuSolDescriptor",
+        "rows": 6
+      },
+      {
+        "id": 20848,
+        "name": "Building_FOB_OTAN",
+        "class": "TUniteDescriptor",
+        "rows": 5
+      },
+      {
+        "id": 18717,
+        "name": "Unit_ATGM_Dragon",
+        "class": "TUniteAuSolDescriptor",
+        "rows": 3
+      },
+      {
+        "id": 18649,
+        "name": "Unit_2eme_REP_FAMAS",
+        "class": "TUniteAuSolDescriptor",
+        "rows": 3
+      },
+      {
+        "id": 20526,
+        "name": "Unit_UH1D_Huey",
+        "class": "TUniteAuSolDescriptor",
+        "rows": 2
+      },
+      {
+        "id": 20315,
+        "name": "Unit_AH64_Apache",
+        "class": "TUniteAuSolDescriptor",
+        "rows": 2
+      },
+      {
+        "id": 19991,
+        "name": "Unit_TOS1_Buratino",
+        "class": "TUniteAuSolDescriptor",
+        "rows": 1
+      },
+      {
+        "id": 18682,
+        "name": "Unit_AMX_AuF1",
+        "class": "TUniteAuSolDescriptor",
+        "rows": 1
+      },
+      {
+        "id": 19337,
+        "name": "Unit_M110_Howitzer",
+        "class": "TUniteAuSolDescriptor",
+        "rows": 1
+      },
+      {
+        "id": 18636,
+        "name": "Unit_2K22_Tunguska",
+        "class": "TUniteAuSolDescriptor",
+        "rows": 1
+      },
+      {
+        "id": 20200,
+        "name": "Unit_ZSU_57_2",
+        "class": "TUniteAuSolDescriptor",
+        "rows": 1
+      },
+      {
+        "id": 18799,
+        "name": "Unit_BRM1K",
+        "class": "TUniteAuSolDescriptor",
+        "rows": 1
+      },
+      {
+        "id": 19922,
+        "name": "Unit_T55AM1",
+        "class": "TUniteAuSolDescriptor",
+        "rows": 1
+      }
+    ],
+    "by_country": {
+      "US": 90,
+      "URSS": 62,
+      "ANZ": 6,
+      "FR": 4,
+      "NOR": 2,
+      "POL": 2
+    },
+    "by_class": {
+      "TUniteAuSolDescriptor": 161,
+      "TUniteDescriptor": 5
+    },
+    "by_category": {
+      "3": 99,
+      "1": 29,
+      "2": 17,
+      "5": 8,
+      "6": 8,
+      "8": 5
+    },
+    "by_moving_type": {
+      "5": 55,
+      "1": 52,
+      "3": 20,
+      "8": 18,
+      "6": 16,
+      "unset_fob": 5
+    },
+    "nbunitbylevel": {
+      "patterns": [
+        [
+          [
+            1,
+            0,
+            0,
+            0,
+            0
+          ],
+          60
+        ],
+        [
+          [
+            2,
+            0,
+            0,
+            0,
+            0
+          ],
+          21
+        ],
+        [
+          [
+            0,
+            0,
+            0,
+            0,
+            1
+          ],
+          14
+        ],
+        [
+          [
+            0,
+            0,
+            0,
+            0,
+            4
+          ],
+          11
+        ],
+        [
+          [
+            0,
+            1,
+            0,
+            0,
+            0
+          ],
+          11
+        ],
+        [
+          [
+            0,
+            0,
+            0,
+            0,
+            2
+          ],
+          11
+        ],
+        [
+          [
+            3,
+            0,
+            0,
+            0,
+            0
+          ],
+          6
+        ],
+        [
+          [
+            4,
+            0,
+            0,
+            0,
+            0
+          ],
+          5
+        ],
+        [
+          [
+            0,
+            2,
+            0,
+            0,
+            0
+          ],
+          4
+        ],
+        [
+          [
+            6,
+            0,
+            2,
+            0,
+            5
+          ],
+          2
+        ],
+        [
+          [
+            40,
+            0,
+            24,
+            0,
+            16
+          ],
+          2
+        ],
+        [
+          [
+            5,
+            0,
+            0,
+            0,
+            0
+          ],
+          2
+        ],
+        [
+          [
+            2,
+            0,
+            0,
+            0,
+            4
+          ],
+          2
+        ],
+        [
+          [
+            0,
+            0,
+            0,
+            6,
+            0
+          ],
+          2
+        ],
+        [
+          [
+            3,
+            0,
+            0,
+            0,
+            1
+          ],
+          2
+        ],
+        [
+          [
+            12,
+            0,
+            0,
+            0,
+            0
+          ],
+          2
+        ],
+        [
+          [
+            1,
+            0,
+            2,
+            0,
+            1
+          ],
+          1
+        ],
+        [
+          [
+            0,
+            0,
+            0,
+            3,
+            0
+          ],
+          1
+        ],
+        [
+          [
+            1,
+            0,
+            3,
+            0,
+            1
+          ],
+          1
+        ],
+        [
+          [
+            1,
+            0,
+            0,
+            0,
+            1
+          ],
+          1
+        ],
+        [
+          [
+            0,
+            2,
+            0,
+            1,
+            0
+          ],
+          1
+        ],
+        [
+          [
+            0,
+            0,
+            0,
+            0,
+            20
+          ],
+          1
+        ],
+        [
+          [
+            0,
+            0,
+            0,
+            0,
+            3
+          ],
+          1
+        ],
+        [
+          [
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          1
+        ],
+        [
+          [
+            10,
+            0,
+            0,
+            0,
+            0
+          ],
+          1
+        ]
+      ],
+      "sum_distribution": {
+        "0": 1,
+        "1": 85,
+        "2": 37,
+        "3": 9,
+        "4": 19,
+        "5": 3,
+        "6": 4,
+        "10": 1,
+        "12": 2,
+        "13": 2,
+        "20": 1,
+        "80": 2
+      },
+      "sum_total": 541,
+      "mean": 3.258,
+      "max": 80,
+      "nonzero_per_slot": [
+        108,
+        16,
+        6,
+        4,
+        49
+      ],
+      "max_per_slot": [
+        40,
+        2,
+        24,
+        6,
+        20
+      ],
+      "multi_level_rows": 12,
+      "all_zero_rows": 1
+    },
+    "position": {
+      "rows": 93,
+      "distinct": 27,
+      "z_values": [
+        0.0
+      ],
+      "x_range": [
+        200000.0,
+        1150000.0
+      ],
+      "y_range": [
+        139000.0,
+        480000.0
+      ],
+      "meters_if_div_74_2857": {
+        "x": [
+          2692,
+          15481
+        ],
+        "y": [
+          1871,
+          6462
+        ]
+      },
+      "top": [
+        [
+          [
+            260000.0,
+            230000.0,
+            0.0
+          ],
+          9
+        ],
+        [
+          [
+            630000.0,
+            330000.0,
+            0.0
+          ],
+          9
+        ],
+        [
+          [
+            410000.0,
+            165000.0,
+            0.0
+          ],
+          8
+        ],
+        [
+          [
+            650000.0,
+            330000.0,
+            0.0
+          ],
+          8
+        ],
+        [
+          [
+            1110000.0,
+            225000.0,
+            0.0
+          ],
+          6
+        ],
+        [
+          [
+            1120000.0,
+            150000.0,
+            0.0
+          ],
+          5
+        ],
+        [
+          [
+            660000.0,
+            330000.0,
+            0.0
+          ],
+          5
+        ],
+        [
+          [
+            665000.0,
+            330000.0,
+            0.0
+          ],
+          4
+        ],
+        [
+          [
+            640000.0,
+            330000.0,
+            0.0
+          ],
+          4
+        ],
+        [
+          [
+            660000.0,
+            345000.0,
+            0.0
+          ],
+          4
+        ],
+        [
+          [
+            345000.0,
+            220000.0,
+            0.0
+          ],
+          4
+        ]
+      ]
+    },
+    "spawn_in_companies": {
+      "True": 67,
+      "unset": 99,
+      "False": 0
+    },
+    "transport": {
+      "rows": 28,
+      "targets": [
+        {
+          "id": 19352,
+          "name": "Unit_M113A2",
+          "rows": 18
+        },
+        {
+          "id": 20526,
+          "name": "Unit_UH1D_Huey",
+          "rows": 10
+        }
+      ],
+      "pairwise_in_cargo_whitelist": 0,
+      "distinct_wrappers_with_transport": 19
+    },
+    "fuel_ammo": {
+      "FuelRatio": {
+        "0.1": 7,
+        "0.5": 1,
+        "-1.0": 4
+      },
+      "AmmunitionRatio": {
+        "0.1": 7,
+        "0.5": 1
+      },
+      "paired_equal": 8,
+      "fuel_neg1_units": [
+        "Unit_HEMTT #19075 (x3)",
+        "Building_FOB_OTAN #20848 (x1)"
+      ],
+      "fuel_neg1_have_fuel_module": false
+    },
+    "inbound": {
+      "edges": 380,
+      "by_source": {
+        "TEugBListPBaseClass.Value": 166,
+        "TIASkirmishDescriptor.MissionAndUnitList_OnlyForTest": 150,
+        "TIASkirmishDescriptor.MissionAndTargetList_OnlyForTest": 61,
+        "TIASkirmishDescriptor.MissionAndFriendList_OnlyForTest": 3
+      },
+      "indegree_dist": {
+        "1": 22,
+        "2": 114,
+        "3": 15,
+        "4": 7,
+        "5": 5,
+        "7": 1,
+        "11": 1,
+        "14": 1
+      },
+      "top": [
+        {
+          "id": 120240,
+          "name": "SKIRMISH_TEST_Target_Empty",
+          "indeg": 14
+        },
+        {
+          "id": 120228,
+          "name": "SKIRMISH_TEST_Target_NoWeaponGround",
+          "indeg": 11
+        },
+        {
+          "id": 120125,
+          "name": "SKIRMISH_TEST_Target_NoWeaponGround_Solo",
+          "indeg": 7
+        }
+      ]
+    },
+    "wrappers": {
+      "count": 102,
+      "edges": 166,
+      "distinct_spawns": 166,
+      "unique_names": 102,
+      "length_dist": {
+        "1": 70,
+        "2": 16,
+        "3": 10,
+        "4": 3,
+        "6": 1,
+        "8": 2
+      },
+      "inbound_edges": 98,
+      "referenced_by_dico_distinct": 66,
+      "not_in_dico": 36,
+      "not_in_dico_breakdown": {
+        "target_only": 21,
+        "friend_only": 2,
+        "no_sk_list": 13
+      },
+      "name_families": {
+        "Tank": 23,
+        "Target": 21,
+        "TransportAAInfantry": 14,
+        "AttackHelo": 5,
+        "TransportHeloRecon": 5,
+        "Supply": 5,
+        "MoveSafely": 4,
+        "AA": 3,
+        "ATInfantry_NoTransport": 3,
+        "FOB": 3,
+        "Friends": 2,
+        "singletons": 14
+      }
+    },
+    "mission_lists": {
+      "unit_keys": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15
+      ],
+      "unit_group_counts_in_key_order": [
+        6,
+        8,
+        5,
+        9,
+        9,
+        18,
+        11,
+        8,
+        5,
+        6,
+        3,
+        3,
+        4,
+        2,
+        1
+      ],
+      "unit_ref_counts_in_key_order": [
+        7,
+        8,
+        5,
+        9,
+        9,
+        18,
+        37,
+        16,
+        8,
+        7,
+        8,
+        8,
+        4,
+        2,
+        4
+      ],
+      "unit_groups_total": 98,
+      "unit_distinct_group_tuples": 66,
+      "unit_refs": 150,
+      "unit_distinct_spawns": 115,
+      "target_keys": [
+        2,
+        3,
+        4,
+        5,
+        6,
+        13,
+        14
+      ],
+      "target_refs": 61,
+      "target_distinct_spawns": 26,
+      "friend_keys": [
+        14
+      ],
+      "friend_refs": 3,
+      "friend_distinct_spawns": 3,
+      "all_lists_union_distinct": 144,
+      "wrapper_only_new_spawns": 22,
+      "dico_mirror_keys_equal": "15/15"
+    }
+  },
+  "example_rows": [
+    {
+      "id": 120110,
+      "wrapper": "SKIRMISH_TEST_AA_LowLvl_Simple",
+      "Descriptor": "Unit_ZSU_23_4V1_Shilka #20198",
+      "NbUnitByLevel": [
+        1,
+        0,
+        0,
+        0,
+        0
+      ],
+      "Position": null,
+      "SpawnInCompanies": null,
+      "TransportDescriptor": null,
+      "FuelRatio": null,
+      "AmmunitionRatio": null,
+      "unitlist_missions": [
+        1,
+        7,
+        10
+      ]
+    },
+    {
+      "id": 120115,
+      "wrapper": "SKIRMISH_TEST_TransportAAInfantry_LowLvl_Company",
+      "Descriptor": "Unit_PZRK_Strela_3 #19643",
+      "NbUnitByLevel": [
+        3,
+        0,
+        0,
+        0,
+        0
+      ],
+      "Position": null,
+      "SpawnInCompanies": true,
+      "TransportDescriptor": "Unit_M113A2 #19352",
+      "FuelRatio": null,
+      "AmmunitionRatio": null,
+      "unitlist_missions": [
+        1,
+        9,
+        10
+      ]
+    },
+    {
+      "id": 120207,
+      "wrapper": "SKIRMISH_TEST_Supply_ChooseBestUnit",
+      "Descriptor": "Unit_M1_Abrams #19393",
+      "NbUnitByLevel": [
+        0,
+        1,
+        0,
+        0,
+        0
+      ],
+      "Position": [
+        410000.0,
+        165000.0,
+        0.0
+      ],
+      "SpawnInCompanies": true,
+      "TransportDescriptor": null,
+      "FuelRatio": 0.5,
+      "AmmunitionRatio": 0.5,
+      "unitlist_missions": [
+        11
+      ]
+    },
+    {
+      "id": 120214,
+      "wrapper": "SKIRMISH_TEST_FOB_Simple1",
+      "Descriptor": "Unit_HEMTT #19075",
+      "NbUnitByLevel": [
+        0,
+        1,
+        0,
+        0,
+        0
+      ],
+      "Position": [
+        410000.0,
+        165000.0,
+        0.0
+      ],
+      "SpawnInCompanies": true,
+      "TransportDescriptor": null,
+      "FuelRatio": -1.0,
+      "AmmunitionRatio": null,
+      "unitlist_missions": [
+        12
+      ]
+    },
+    {
+      "id": 120240,
+      "wrapper": "SKIRMISH_TEST_Target_Empty",
+      "Descriptor": "Unit_UAZ_469B #20081",
+      "NbUnitByLevel": [
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "Position": null,
+      "SpawnInCompanies": null,
+      "TransportDescriptor": null,
+      "FuelRatio": null,
+      "AmmunitionRatio": null,
+      "targetlist_missions": [
+        6
+      ],
+      "targetlist_refs": 13,
+      "indeg": 14
+    },
+    {
+      "id": 125813,
+      "wrapper": "SKIRMISH_TEST_AA_HighLvl_Company",
+      "Descriptor": "Unit_ZSU_23_4V1_Shilka #20198",
+      "NbUnitByLevel": [
+        0,
+        0,
+        0,
+        0,
+        4
+      ],
+      "Position": null,
+      "SpawnInCompanies": true,
+      "TransportDescriptor": null,
+      "FuelRatio": null,
+      "AmmunitionRatio": null,
+      "sk_list": "none (wrapper-only, new id)"
+    },
+    {
+      "id": 125908,
+      "wrapper": "SKIRMISH_TEST_Target_NoWeaponAir_CloseToSpawn",
+      "Descriptor": "Unit_OH58D_Kiowa #20483",
+      "NbUnitByLevel": [
+        0,
+        0,
+        0,
+        0,
+        1
+      ],
+      "Position": [
+        660000.0,
+        345000.0,
+        0.0
+      ],
+      "SpawnInCompanies": null,
+      "TransportDescriptor": null,
+      "FuelRatio": null,
+      "AmmunitionRatio": null,
+      "sk_list": "none (wrapper-only, new id)"
+    }
+  ],
+  "exe_schema_extra": {
+    "TUnitSpawnInfos": [
+      "ZoneId"
+    ],
+    "TIASkirmishDescriptor": [
+      "LimitationsByMission",
+      "IgnoredVersions",
+      "NationDeck"
+    ],
+    "TIASkirmishList": [
+      "IAStrategyOverrideByMap"
+    ],
+    "note": "这些名字出现在 data/orig/WarGame3.exe.orig 的反射字符串区，但不在 NDF 的 CLAS 声明里（本轮 7 属性），166 个实例也没写 ZoneId。类型/语义未知，未实测。"
+  }
+}

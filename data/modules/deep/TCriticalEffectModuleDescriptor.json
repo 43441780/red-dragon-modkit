@@ -1,0 +1,210 @@
+{
+  "class": "TCriticalEffectModuleDescriptor",
+  "title_zh": "致命伤模块表（车型级暴击结果表）",
+  "status": "needs_user",
+  "confidence": "确定",
+  "confidence_note": "对象数/属性/填充/引用/共享/9 个实例的逐项内容、T-34 链、133 个效果、Token、地形概率字段均已从 everything.ndfbin 回库重算，确定。Roll 的掷骰与选取规则（空洞、重叠、Bounds 的运行时作用）、TerrainCriticalEffectTimer 的计时方向、两条入边各自在什么时机被读，是推测/未验证；实验全部 not_run。",
+  "summary": "每个单位 Modules['CriticModule'] 最终指向的车型级“暴击后果表”：按受击方向 Front/Sides/Rear 与地形 EffectsFromTerrain 各挂一串 TCriticalEffect_*（每个效果自带 Roll 区间、TimeOut、倍率/Damages 等）。全库只有 9 个对象、覆盖全部 2,204 个单位；既被 9 个 TModuleSelector.Default 引用，也被单位的 MouvementHandler.CriticalEffectModule 直指同一个对象。",
+  "what_it_does": "1) 定位：每个 TUniteAuSolDescriptor 的 Modules['CriticModule'] 槽 → TModuleSelector（ControllerName='CriticalEffectController'，Selection=[#34410]）→ Default → 本类对象；同时该单位的移动处理器描述符还有 CriticalEffectModule 字段直指**同一个**本类对象（全库 2,204/2,204 一致）。2) 角色：它是暴击发生后的“后果查找表”，本身不掷概率——武器暴击概率在 TAmmunition→TModernWarfareHitRollRule（MinimalCritProbability，T-34 两条规则都 0.01）里，地形暴击概率在 TGameplayTerrain.CriticalEffectProbability（全库仅 5/31 个地形有，0.01–0.02）里。3) 命中/地形事件触发后，按受击方向（Front/Sides/Rear）或地形取 EffectsOnFront / EffectsOnSides / EffectsOnRear / EffectsFromTerrain，在列表里按每个 TCriticalEffect_* 自带的 Roll（Int32→Int32 的 {lo:hi} 单对 Map，1–10）找效果；效果可以是减速、漏油、停火、行进间停火、移除弹药、追加伤害、限制视野/精度、降低识别、断履带、直升机操控下降、直接击毁（DieDieDie）等。4) 9 个实例按 _ShortDatabaseName 分车型：ToutTerrain/Chenilles/Roues 三份陆上表带 EffectsFromTerrain（各 3 条），BoatMedium/BoatSmall/BoatHeavy、Helico、Airplane 有战斗暴击表，Infanterie 四个 Effects 列表全部缺省（空 = 没有暴击效果；社区资料称步兵免疫暴击）。5) 本类只声明 8 个属性：4 个效果列表 + Bounds + TerrainCriticalEffectTimer + ControllerName + _ShortDatabaseName；所有倍率/时长/阈值都在被引用的 TCriticalEffect_* 对象上。6) 结果表是静态数据：全库 8 个有表的 CE 共引用 133 个 TCriticalEffect_*（Front 44、Sides 46、Rear 34、Terrain 9），133 个对象正好是全部 15 个 TCriticalEffect_* 类的全部实例，每个被恰好 1 个 CE 引用 1 次。",
+  "how_to_use": "【模板选择】按车型/移动类型选 9 份之一：履带 #34437 CriticalEffectModule_Chenilles（T-34，5/6/5/3 条效果，Timer 5.0）、全地形 #34411 ToutTerrain（436 单位）、轮式 #35338 Roues（49）、步兵空表 #34537 Infanterie（372）、中型船 #43388 BoatMedium（10）、小型船 #43401 BoatSmall（12）、重型船 #43434 BoatHeavy（10）、直升机 #43694 Helico（262）、飞机 #45192 Airplane（279）。模板都共用同一套结构；新单位照搬相应车型的 CE 即可。\n【T-34 的实际链】Unit_T34_85M #19914 → Modules['CriticModule'] → TModuleSelector #20888（ControllerName='CriticalEffectController'，Selection=[#34410]，Default=#34437）；同单位 Modules['MouvementHandler'] → selector #22640 → TMouvementHandlerLandVehicleDescriptor #36088（83 单位共用）→ CriticalEffectModule=#34437。全库 2,204 个单位这两条路径 0 mismatch。\n【只改一个单位】① clone #34437 得 CE'（保留 ControllerName / _ShortDatabaseName）；② 要改哪个效果就 clone 哪个 TCriticalEffect_*（如 #47348），在 CE' 对应 EffectsOn* 列表里把引用换成克隆体；③ clone TModuleSelector #20888，Default→CE'，把 unit.Modules['CriticModule'] 换成克隆 selector；④ 另一条入边也要同步：clone #36088（共享 83 单位）与其 selector #22640（共享 83 单位），把克隆 MH.CriticalEffectModule 指 CE'，把 unit.Modules['MouvementHandler'] 换成克隆 selector；⑤ 不要把共享的 #20888、#36088、#34410、#34437 原地改。#34437 和 #20888 各服务 774 单位。\n【当前扁平 project.json / 对象页】project 里没有 TModuleSelector 对象：T-34 的模块表以 controller 名直挂（CriticalEffectController → tcriticaleffectmoduledescriptor_34437；MouvementHandlerController → tmouvementhandlerlandvehicledescriptor_36088），而 #36088 的 props.CriticalEffectModule 也 ref tcriticaleffectmoduledescriptor_34437。在这个模型里改表要同步两处引用：unit 的 CriticalEffectController link 的 default，以及 MouvementHandler 对象的 CriticalEffectModule；要只改本单位还要先 clone MovementHandler 模块，否则共享它的其它 82 个单位一起变。project.json 的 CE 是完整副本（8 属性、4 个列表、Bounds {$map:[[1,10]]}、Timer 5.0），可先 clone-module 再 set 属性；效果对象（例如 tcriticaleffect_reducespeed_47348）也在 project.json 的 modules 里。\n【新增/删除条目】在克隆 CE 的列表里加/减 ObjectReference 即可；新增效果先 clone 一个所需 TCriticalEffect_* 类对象（如要停火就 clone #47347），设好 Roll/TimeOut 等再加进去。Roll 建议落在 Bounds {1:10} 内，并参考原版区间分布（前 1–4、侧 1–3、后 1–2 在原版空着；也可以填）。不要保留空列表——原版 Infanterie 是**省略**四个 Effects 属性。\n【地形】只有 ToutTerrain/Chenilles/Roues 三份有 EffectsFromTerrain；要让某个陆地车有地形暴击，克隆这三份之一并保留/改写地形列表；原始触发概率不在本类，在 TGameplayTerrain.CriticalEffectProbability（仅 BocageLourd #115225 0.02、BocageMoyen #115226 0.01、ChampFriche #115230 0.01、ForetDense #115233 0.02、ForetLegere #115234 0.02 五个地形有值），要调频率就克隆对应地形对象（注意是全地图共享）。TerrainCriticalEffectTimer 是秒（陆/直/机 5.0，船 1.0），倾向“地形暴击检查间隔/冷却”，未验证。\n【不要做】不要把 ControllerName 改成 CriticalEffectModule（字段名）或 CriticModule（槽名）；不要给 Infanterie 补空列表/补选项后就以为步兵能被暴击；不要把 Bounds 当概率；不要替换共享效果对象（133 个效果 1:1，但一个 CE 被上百单位共用）。",
+  "key_fields": [
+    {
+      "name": "_ShortDatabaseName",
+      "type": "TableString",
+      "meaning": "车型级模板的内部短名。9 个 CE 各有一个唯一值，用来区分 9 种车型模板；不是 ObjectReference、不参与 controller 分派。",
+      "typical": "9/9 填，全库 9 个值：CriticalEffectModule_ToutTerrain (#34411)、CriticalEffectModule_Chenilles (#34437)、CriticalEffectModule_Infanterie (#34537)、CriticalEffectModule_Roues (#35338)、CriticalEffectModule_BoatMedium (#43388)、CriticalEffectModule_BoatSmall (#43401)、CriticalEffectModule_BoatHeavy (#43434)、CriticalEffectModule_Helico (#43694)、CriticalEffectModule_Airplane (#45192)。T-34 是 CriticalEffectModule_Chenilles。",
+      "edit_tip": "克隆后可原样保留或改名作备注，不影响行为（推断）；它既不匹配单位类型，也不参与选择，别用它来“切车型”。真正决定分派的是 ControllerName，实际挂到哪个单位由 unit.Modules['CriticModule'] 的 selector Default 决定。"
+    },
+    {
+      "name": "ControllerName",
+      "type": "TableString",
+      "meaning": "模块分派键：与 unit.Modules['CriticModule'] 的 TModuleSelector.ControllerName（以及 unit 的槽键不同）配套，9 个 CE 与 9 个 critical selector 全部写 'CriticalEffectController'。",
+      "typical": "9/9 恒为 \"CriticalEffectController\"。对应的槽键是 'CriticModule'；对应 selector 是 #20860/#20888/#20992/#21839/#30483/#30496/#30532/#30794/#32296（9 个）。",
+      "edit_tip": "保持 'CriticalEffectController' 原样。不要写成类名 TCriticalEffectModuleDescriptor、字段名 CriticalEffectModule 或槽键 CriticModule；复制 selector 时同步这个值。"
+    },
+    {
+      "name": "EffectsOnFront",
+      "type": "List<ObjectReference → TCriticalEffect_*>",
+      "meaning": "正面受击触发暴击时的效果表（有序列表）。列表项是 TCriticalEffect_* 对象；每项自己的 Roll Map {lo:hi} 决定被选中的区间，TimeOut/倍率/Token 等也在效果对象上。",
+      "typical": "8/9 有（Infanterie 缺省）；8 份长度 5/5/5/7/7/7/4/4 = 44 条（9 类 TCriticalEffect_*）。T-34 5 条：#47343 ReduceIdentification Roll{5:5} TimeOut 120 Token 'Optical failure'；#47344 LimitVision {5:5} 120s MaxRange 6000；#47345 DisableShootInMotion {6:7} 120s 'Stabilization malfunctioning'；#47346 LimitPrecision {8:9} 60s Limitation 0.05 'Firing computer reset'；#47347 DisableShoot {10:10} 60s 'Weapons jammed'。T-34 的 1–4 段为空；5 段有两条并列。",
+      "edit_tip": "新效果先 clone 一个 TCriticalEffect_* 再改 Roll/TimeOut 等，然后加进克隆 CE 的列表（不要改共享 #34437 里的效果）。Roll 是 {lo:hi} Map（不是概率、不是单值），须在 Bounds {1:10} 内。原版允许同区间多条（T-34 的 5 有两条）也允许留空（1–4）；哪种语义见 open_questions，别为了填满 1–10 乱改。"
+    },
+    {
+      "name": "EffectsOnSides",
+      "type": "List<ObjectReference → TCriticalEffect_*>",
+      "meaning": "侧面受击触发暴击时的效果表；同 EffectsOnFront，按 Roll 区间选效果。",
+      "typical": "8/9 有；8 份长度 6/6/6/7/7/7/4/3 = 46 条（9 类）。T-34 6 条：#47348 ReduceSpeed {4:6} 60s Multiplier 0.5 'Track / transaxial hit'；#47349 ReduceRotation {4:6} 60s 0.5（无 Token）；#47350 LoseFuel {7:8} 60s LossRatio 0.25 'Fuel leak'；#47351 ReduceSpeed {9:9} 60s（无 Multiplier→≈0）'Lost track / transaxial broke'；#47352 RemoveAmmo {10:10} LossRatio 1.0 'Ammo internal explosion'；#47353 AddDamages {10:10} Damages 2.0（无 Token）。1–3 空；4–6 与 10 各两条重叠。",
+      "edit_tip": "改某一条就 clone 对应效果对象（如 #47348）并替换列表项引用；整张表改法同 EffectsOnFront。T-34 侧面 4–6 的两条（减速+转向）与 10 的两条（清弹药+追加伤害）是原版“同区间多条”的样本，先别删。"
+    },
+    {
+      "name": "EffectsOnRear",
+      "type": "List<ObjectReference → TCriticalEffect_*>",
+      "meaning": "后面受击触发暴击时的效果表；同 EffectsOnFront。",
+      "typical": "8/9 有；8 份长度 5/5/5/4/4/4/3/4 = 34 条（8 类）。T-34 5 条：#47354 ReduceSpeed {3:5} 120s Multiplier 0.25 'Gearbox hit'；#47355 LoseFuel {6:7} 60s LossRatio 0.5 'Major fuel leak'；#47356 ReduceSpeed {8:9} 120s（无 Multiplier→≈0）'Engine stall'；#47357 LoseFuel {10:10} LossRatio 1.0（无 TimeOut）'Fuel tank explosion'；#47358 AddDamages {10:10} Damages 1.0。1–2 空；10 两条重叠。",
+      "edit_tip": "同 EffectsOnFront。后表通常最重（10 段是油箱爆炸+追加伤害）；别把 10 改成“无效果”。注意没有 EffectsOnTop——顶部命中归哪张表未验证。"
+    },
+    {
+      "name": "EffectsFromTerrain",
+      "type": "List<ObjectReference → TCriticalEffect_*>",
+      "meaning": "走地形触发的暴击效果表（非受击）：行驶在带 TGameplayTerrain.CriticalEffectProbability 的地形上时，按本表 Roll 选效果；不是战斗暴击，也没有方向。",
+      "typical": "仅 3/9 有：ToutTerrain #34411、Chenilles #34437、Roues #35338，各 3 条（9 类中的 2 类：IncreaseFuelConsumption×3 + ReduceSpeed×6）。T-34 3 条：#47359 IncreaseFuelConsumption {1:5} 30s Multiplier 2.0 'Rough ground'；#47360 ReduceSpeed {8:9} 15s 0.5 'Track in the mud'；#47361 ReduceSpeed {10:10} 60s（无 Multiplier）'Detracked'。6–7 段为空。Infanterie/三船/Helico/Airplane 均无此属性。",
+      "edit_tip": "只有陆地三表有；要新表就 clone #34437/#34411/#35338 并保留此属性。触发概率在 TGameplayTerrain.CriticalEffectProbability（全库 5/31 地形有值，0.01–0.02：BocageLourd 0.02、BocageMoyen 0.01、ChampFriche 0.01、ForetDense 0.02、ForetLegere 0.02）；要调频率优先改那个字段，别无脑改本列表。给 Helico/Airplane/Boat/Infanterie 加这张表是否生效未验证（它们的 timer 仍存在）。"
+    },
+    {
+      "name": "Bounds",
+      "type": "Map<Int32, Int32>（单对 lo→hi）",
+      "meaning": "Roll 的取值域/上下界。9/9 都是 {1:10}。全库只有本类声明 Bounds；不是概率、不是计数器；较像“掷骰的上下界”或校验范围。",
+      "typical": "9/9 全为 Map{1:10}（Int32→Int32），没有任何实例不同。与所有 133 个效果 Roll 的 1–10 范围一致，没有越界。",
+      "edit_tip": "原版无其它样本可参照，建议保持 {1:10}。若把某效果 Roll 改超出它，可能永远抽不到（推测）。是否改 Bounds 会改变随机范围/行为未知（CM-T4）；不要把 Bounds 与效果对象上的 Roll 搞混：Bounds 是整张表的界，Roll 是每条效果的区间。"
+    },
+    {
+      "name": "TerrainCriticalEffectTimer",
+      "type": "Float32",
+      "meaning": "地形暴击的计时器/间隔（秒）。按名字与配对关系，最像是“每 N 秒做一次地形暴击检查”或两次地形暴击的最小间隔/冷却；也可能是一次地形暴击的持续上限。未实测。",
+      "typical": "9/9 填：5.0×6（ToutTerrain、Chenilles、Infanterie、Roues、Helico、Airplane）与 1.0×3（BoatMedium、BoatSmall、BoatHeavy）。T-34 = 5.0。船没有 EffectsFromTerrain 也写 1.0，说明该字段独立于列表存在。",
+      "edit_tip": "只在 EffectsFromTerrain 非空时才有可见作用（推测）。D12 思路：克隆 CE 后 5.0→0.1，同路线地形暴击应更频繁；5.0→50.0 对照。船/机/直/步兵虽然也有这个字段，但没有地形表，改了多半无效果。"
+    }
+  ],
+  "relations": {
+    "references": [
+      "TCriticalEffect_AddDamages",
+      "TCriticalEffect_DieDieDie",
+      "TCriticalEffect_DisableShoot",
+      "TCriticalEffect_DisableShootInMotion",
+      "TCriticalEffect_Disrupt",
+      "TCriticalEffect_EvacuateAirplane",
+      "TCriticalEffect_IncreaseFuelConsumption",
+      "TCriticalEffect_LimitPrecision",
+      "TCriticalEffect_LimitVision",
+      "TCriticalEffect_LoseFuel",
+      "TCriticalEffect_ReduceHelicoManiability",
+      "TCriticalEffect_ReduceIdentification",
+      "TCriticalEffect_ReduceRotation",
+      "TCriticalEffect_ReduceSpeed",
+      "TCriticalEffect_RemoveAmmo"
+    ],
+    "referenced_by": [
+      "TModuleSelector.Default — 9 条，每 CE 恰 1 条；9 个 selector（#20860→#34411、#20888→#34437、#20992→#34537、#21839→#35338、#30483→#43388、#30496→#43401、#30532→#43434、#30794→#43694、#32296→#45192）ControllerName 全为 CriticalEffectController，Selection 全为 [#34410]（无 Descriptor）。覆盖 2,204 个 TUniteAuSolDescriptor 的 Modules['CriticModule'] 槽。",
+      "TMouvementHandlerLandVehicleDescriptor.CriticalEffectModule — 211 个处理器对象 → 7 个 CE：ToutTerrain 73、Chenilles 98、Infanterie 4、Roues 8、BoatMedium 9、BoatSmall 9、BoatHeavy 10。",
+      "TMouvementHandlerHelicopterDescriptor.CriticalEffectModule — 69 个处理器对象，全部 → #43694 Helico。",
+      "TMouvementHandlerAirplaneDescriptor.CriticalEffectModule — 279 个处理器对象，全部 → #45192 Airplane。"
+    ],
+    "in_t34": "Unit_T34_85M #19914 → Modules['CriticModule'] → TModuleSelector #20888（ControllerName=CriticalEffectController，Selection=[#34410]）→ Default → TCriticalEffectModuleDescriptor #34437 CriticalEffectModule_Chenilles（Bounds {1:10}，TerrainCriticalEffectTimer 5.0；前 5 / 侧 6 / 后 5 / 地形 3）。同单位 Modules['MouvementHandler'] → selector #22640 → TMouvementHandlerLandVehicleDescriptor #36088 → CriticalEffectModule → #34437。两路同目标，全库 2,204 个单位 0 mismatch。#34437 被 774 单位 / 98 个 LandVehicle 处理器引用，#20888 也被 774 单位引用，#36088 与 #22640 各 83 单位。T-34 效果 id：前 [#47343,#47344,#47345,#47346,#47347]；侧 [#47348,#47349,#47350,#47351,#47352,#47353]；后 [#47354,#47355,#47356,#47357,#47358]；地形 [#47359,#47360,#47361]。"
+  },
+  "pitfalls": [
+    "共享极重：#34437 服务 774 个单位（#20888 也 774；MH #36088/#22640 各 83）；ToutTerrain #34411 436、Infanterie #34537 372、Airplane #45192 279、Helico #43694 262、Roues #35338 49、三船 10/12/10。原地改 CE（或原地改它列表里的 TCriticalEffect_*）会波及整类车型。",
+    "两条入边必须一起改：unit.Modules['CriticModule'] 的 selector Default 与 MouvementHandler.CriticalEffectModule 在 2,204/2,204 单位上都指同一 CE；只改一处可能“表没换到”或两套效果混用。到底哪条驱动受击暴击、哪条驱动地形，未验证（CM-T1）。",
+    "别混四个名字：槽键='CriticModule'；controller='CriticalEffectController'；MH 字段='CriticalEffectModule'；类='TCriticalEffectModuleDescriptor'。也写成 CriticalEffectModule 槽或 CriticEffectController 是错的。",
+    "不要原地改 9 个 selector 里的任何一个（#20888 等）或共享 filter #34410（3,741 条 Selection 边）；要改就克隆 selector/filter，再把 unit.Modules['CriticModule'] 换到克隆 selector。当前扁平 project 没有 selector，要同时改 unit 的 CriticalEffectController link 和 MH 的 CriticalEffectModule 引用。",
+    "133 个 TCriticalEffect_* 恰好 1:1 被 CE 引用（无共享、无孤儿），但那是“跨 CE”不共享；一个 CE 被 774 个单位共享，所以改只要 clone CE + 要改的那个效果对象，其余效果可保持共享引用。",
+    "Infanterie 的四个 Effects 属性是**省略**（不是空 List）。这是步兵没有暴击效果的原貌；不要补成 []，也不要补条目。",
+    "Roll 有空洞也有重叠：T-34 前 1–4 空、5 重叠；侧 1–3 空、4–6 与 10 重叠；后 1–2 空、10 重叠；地形 6–7 空。原版显然不要求填满 1–10。重叠时是全部生效还是选一条未知；别以“区间必须互斥”去改坏原表。",
+    "Bounds 9/9 为 Map<Int32,Int32>{1:10}，不是概率/计数；全库仅本类声明 Bounds。Roll 必须在界内。改 Bounds 是否改变随机域未知（CM-T4）。",
+    "TerrainCriticalEffectTimer 全 9 有值（5.0×6、船 1.0×3）；只有 3 个陆地 CE 有 EffectsFromTerrain。给船/机/直/步兵加地形表是否会生效未知；船写 1.0 但无地形表，说明 timer 是通用字段。",
+    "触发概率不在本类：战斗暴击看 TAmmunition→TModernWarfareHitRollRule.MinimalCritProbability（T-34 0.01；社区手册说每次命中基础 1%、步兵免疫、未击穿也能暴击）；地形看 TGameplayTerrain.CriticalEffectProbability（全库 5/31 地形，0.01–0.02）。本类只是结果表。",
+    "所有倍率/时长/阈值都在 TCriticalEffect_* 上（TimeOut/Multiplier/LossRatio/Damages/Limitation/MaxRange/LimitOnMG），本类除 Bounds/Timer 外没有数值型 gameplay 属性；想改“多严重/持续多久”改效果对象而不是 CE。",
+    "Token 只是 UI 文本（LocalisationHash）；112/133 个效果有 Token、21 个没有（LimitVision 4、ReduceRotation 3、AddDamages 7、RemoveAmmo 6、LimitPrecision 1）。不能用 Token 判效果类型；同一文本也可哈希不同（e.g. 'Fuel leak' 两处）。",
+    "没有 EffectsOnTop：官方 Damage 页说顶部也是装甲面，但本类只有 Front/Sides/Rear + Terrain；顶部命中归哪张表或是否走暴击未验证。",
+    "_ShortDatabaseName 只是内部标签（9 个唯一）；不是引用、不会决定 Controller 分派。真正按车型分表的是“哪个单位的 CriticModule selector Default 指到哪个 CE”。"
+  ],
+  "evidence": [
+    "全库重算（data/ndf/everything.ndfbin，Build 131544，375 类 / 126,019 对象 / 2,204 个 TUniteAuSolDescriptor）：TCriticalEffectModuleDescriptor 9 个（#34411/#34437/#34537/#35338/#43388/#43401/#43434/#43694/#45192），类声明属性 id 577–584 共 8 个：_ShortDatabaseName 577、ControllerName 578、EffectsOnFront 579、EffectsOnSides 580、EffectsOnRear 581、EffectsFromTerrain 582、Bounds 583、TerrainCriticalEffectTimer 584。填充：_ShortDatabaseName 9/9、ControllerName 9/9、Bounds 9/9、TerrainCriticalEffectTimer 9/9、EffectsOnFront 8/9、EffectsOnSides 8/9、EffectsOnRear 8/9、EffectsFromTerrain 3/9（与 schema_reference.json 一致）。",
+    "逐对象递归扫全库 ObjectReference：入边只有两类 — TModuleSelector.Default 9 条（每 CE 恰 1；selector #20860→#34411、#20888→#34437、#20992→#34537、#21839→#35338、#30483→#43388、#30496→#43401、#30532→#43434、#30794→#43694、#32296→#45192；9 个 selector 的 ControllerName 均 CriticalEffectController、Selection 均 [#34410]），以及 MouvementHandler 的 CriticalEffectModule 共 559 条（LandVehicle 211：ToutTerrain 73 / Chenilles 98 / Infanterie 4 / Roues 8 / BoatMedium 9 / BoatSmall 9 / BoatHeavy 10；Helicopter 69 全 #43694；Airplane 279 全 #45192）。没有其它类/属性的入边；两组合计 568 条边。",
+    "单位级覆盖：2,204/2,204 个 TUniteAuSolDescriptor 都有 Modules['CriticModule']（全库只有这个类有 CriticModule 槽，2,204 条）；经 9 个 selector.Default 得 CE 计数 ToutTerrain 436、Chenilles 774、Infanterie 372、Roues 49、BoatMedium 10、BoatSmall 12、BoatHeavy 10、Helico 262、Airplane 279，合计 2,204；9 个 selector 分别被 436/774/372/49/10/12/10/262/279 个单位引用。",
+    "两条路径一致性：逐单位走 Modules['MouvementHandler']→selector→Default→CriticalEffectModule，得到 2,204 个 CE 目标；与 CriticModule 路径逐个比较，0 mismatch、0 无法解析。#34437 被 774 单位 / 98 个 MH 对象用；#36088 被 83 单位用；#22640 也 83 单位。",
+    "效果图：4 个列表共 133 条引用 → 133 个互不相同的 TCriticalEffect_* 对象，每个恰被 1 个 CE 引用 1 次；133 个正是全库全部 TCriticalEffect_* 类对象（15 类），无未引用，也无跨 CE 共享。分方向：Front 44（9 类）、Sides 46（9 类）、Rear 34（8 类）、Terrain 9（2 类）。总数与旧 02-defense 的 133 一致。",
+    "Roll / Bounds / Timer：133 个效果全部有 Roll，类型为 Int32→Int32 单对 Map，值全在 1–10；9 个 CE 的 Bounds 全为 Map{1:10}（int→int）。同向区间有空洞与重叠：T-34 前 {5},{5},{6–7},{8–9},{10}；侧 {4–6},{4–6},{7–8},{9},{10},{10}；后 {3–5},{6–7},{8–9},{10},{10}；地形 {1–5},{8–9},{10}。TerrainCriticalEffectTimer：5.0×6（ToutTerrain/Chenilles/Infanterie/Roues/Helico/Airplane）、1.0×3（三船）。",
+    "T-34 具体：#34437 的 4 个列表长度 5/6/5/3；前 #47343 ReduceIdentification{5:5}/120s/'Optical failure'、#47344 LimitVision{5:5}/120s/MaxRange 6000、#47345 DisableShootInMotion{6:7}/120s/'Stabilization malfunctioning'、#47346 LimitPrecision{8:9}/60s/Limitation 0.05/'Firing computer reset'、#47347 DisableShoot{10:10}/60s/'Weapons jammed'；侧 #47348 ReduceSpeed{4:6}/60s/×0.5/'Track / transaxial hit'、#47349 ReduceRotation{4:6}/60s/×0.5、#47350 LoseFuel{7:8}/60s/0.25/'Fuel leak'、#47351 ReduceSpeed{9:9}/60s/无Multiplier/'Lost track / transaxial broke'、#47352 RemoveAmmo{10:10}/1.0/'Ammo internal explosion'、#47353 AddDamages{10:10}/2.0；后 #47354 ReduceSpeed{3:5}/120s/×0.25/'Gearbox hit'、#47355 LoseFuel{6:7}/60s/0.5/'Major fuel leak'、#47356 ReduceSpeed{8:9}/120s/无Multiplier/'Engine stall'、#47357 LoseFuel{10:10}/1.0 无Timeout/'Fuel tank explosion'、#47358 AddDamages{10:10}/1.0；地形 #47359 IncreaseFuelConsumption{1:5}/30s/×2.0/'Rough ground'、#47360 ReduceSpeed{8:9}/15s/×0.5/'Track in the mud'、#47361 ReduceSpeed{10:10}/60s/无Multiplier/'Detracked'。",
+    "地形侧：TGameplayTerrain 共 31 个对象，只有 5 个有 CriticalEffectProbability（0.01–0.02）且全为植被/田地地形：BocageLourd #115225=0.02、BocageMoyen #115226=0.01、ChampFriche #115230=0.01、ForetDense #115233=0.02、ForetLegere #115234=0.02；其余 26 个（含水域/建筑/道路/泥地，TGameplayTerrain 无 'Mud' 名对象）无该字段。只有 ToutTerrain/Chenilles/Roues 的 EffectsFromTerrain 非空。",
+    "Token 解码：用游戏 en 字典（core/schema_reference.py 的 load_dic_index，11,992 条）把 52 个哈希解成 50 个文本；112/133 个效果有 Token、21 个无（LimitVision 4、ReduceRotation 3、AddDamages 7、RemoveAmmo 6、LimitPrecision 1）。例：923744678722='Optical failure'、923744678723='Stabilization malfunctioning'、923744678726='Track / transaxial hit'、923744678728='Lost track / transaxial broke'、59119659438275='Rough ground'、59119659438277='Detracked'、59119659438273='Tail rotor damage'。旧 02-defense 的 Token 英文与解出的基本一致。",
+    "交叉核对：data/reports/schema_reference.json 的 9 objects、8 props 与全库一致；docs/modules/02-defense.md 旧浅层计数（9 实例、774/436/372/262/279/49/10/12/10、559 条 MH 边、133 效果）本轮全部复算通过。新增发现：地形 CriticalEffectProbability（5/31）、Roll 空洞/重叠分布、9 个 CE 的 fill 与 Bounds/Timer 全表、两条入边 0 mismatch。"
+  ],
+  "sources": [
+    "docs/UNIT_AUTHORING_GUIDE.md §3.2（T-34 模块表第 3 行 CriticModule → CriticalEffectController → TCriticalEffectModuleDescriptor）、§3.3（2,204 单位全勤含 CriticalEffect）、§3.6（T-34 的 EffectsOn*/Bounds/Timer 关键值）",
+    "docs/NDF_DATA_GRAMMAR.md §4.2（全勤 2,204 含 CriticalEffect；T-34 链 CriticModule → TCriticalEffectModuleDescriptor）",
+    "docs/modules/02-defense.md §TCriticalEffectModuleDescriptor（旧浅层；本轮复算并补全）、§TCriticalEffect_* 各节（效果语义与限制）",
+    "docs/modules/00-overview.md §3（共享 #34437 774 单位、#36088 83 等）",
+    "docs/modules/deep/TModuleSelector.json / .md（selector 机制、Selection=[#34410] 属 3,741 条共享、ControllerName 列表、T-34 20 selector）",
+    "docs/modules/deep/TModernWarfareHitRollRule.json / .md（MinimalCritProbability=0.01、基础暴击率 1% 的社区说法、暴击效果表交接）",
+    "docs/modules/deep/TModernWarfareDamageModuleDescriptor.json / .md（MaxDamages 与 AddDamages 扣血、T-34 Damage 链）",
+    "archive/research/WGRD-Mod-Toolkit-src/Mod-SDK-Public/src/content/docs/parameters/movement-sensors.md §Fuel（LossRatio/TimeOut 语义）；同目录 units.md 本构建没有 critical effects 段（仅 health/armor/experience/morale），无更细的 CriticalEffect 字段说明",
+    "archive/research/rd_mod-src/development/docs/DATA_MODEL.md:93（CriticModule → TCriticalEffectModuleDescriptor，2,204）",
+    "Eugen 官方 Damage 页面：https://www.wargame-rd.com/en/rd-gameplay-damage.html（critical blows 的非穷举列表：Stabilizer hit、Fuel leak、Critical hit、Restart firing computer、Ammunition hit、Faulty optics、Jammed weapon、Crew KO、Turbine hit、Ammunition compartment hit、Muddy/Arduous ground、Track/Transaxial stuck、Gearbox hit、Detracked、Engine stall；无 Roll/Bounds 公式）",
+    "Wargame: Red Dragon Values Manual §6.6 Critical Hits（ResidentMario/wargame，https://github.com/ResidentMario/wargame/blob/master/Wargame_Values_Manual.pdf）：每次命中基础 1% 暴击；除步兵外 vehicle/tank/plane/helicopter/ship 皆可；未能造成伤害的武器也可暴击；准确率超过 85% 的部分加到暴击率（作者标 POSSIBLY WRONG）",
+    "Wargame Fandom Damage 页（https://wargame.fandom.com/wiki/Damage，本次 fetch 超时，仅用搜索摘要）：List of Critical Hits 里环境型 Rough Ground / Mud / Detracked 等；未作为数值依据",
+    "archive/shelved/bigmek_data/schema/loc_tc_unites.json（TC 本地化表，仅用于交叉核对 Token；最终以游戏 en 字典解码为准）",
+    "data/ndf/everything.ndfbin + core/ndf_explore.py / core/schema_reference.py（本轮 %TEMP% 只读脚本全库重算）：对象/属性/入边/单位计数/Roll/Bounds/Timer/Token/地形概率",
+    "搜索关键词（未找到更多）：EffectsOnFront、EffectsOnSides、EffectsOnRear、EffectsFromTerrain、TerrainCriticalEffectTimer、TCriticalEffectModuleDescriptor、CriticalEffectModule、Roll 1-10、Critical Effects — 无专门讲解本类/ Roll 机制的社区整页文档"
+  ],
+  "tests": [
+    {
+      "id": "CM-T1-two-incoming-edges-which-wins",
+      "status": "not_run",
+      "what": "两条入边谁驱动受击暴击：复制 Unit_T34_85M。A 组：clone selector #20888 与 CE #34437→CE'，把 CE' 的 EffectsOnFront 换成单个可区分效果（clone #47347，Roll {1:10}，TimeOut 120，保留 'Weapons jammed'；删该方向其余条目），clone selector.Default→CE'，把 unit.Modules['CriticModule'] 指克隆 selector；MouvementHandler 链保持原样（#22640→#36088→#34437）。B 组镜像：clone #22640/#36088，只把 MH.CriticalEffectModule 指 CE'，CriticModule 保持原链。分别用正面机炮打至出暴击，看出现的是克隆表的 120s Weapons jammed 还是原表（Optical failure 等）。",
+      "result": "未运行（not_run）。预期：A 生效→受击暴击读 CriticModule.Selector.Default；B 生效→读 MH.CriticalEffectModule；两者都生效→可能同一模块被两条路径共同使用；都不生效→另有来源。"
+    },
+    {
+      "id": "CM-T2-roll-full-range-vs-original",
+      "status": "not_run",
+      "what": "Roll 是否区间掷骰：clone #34437→CE' 与 #47347（DisableShoot），把 #47347.Roll 从 {10:10} 改成 {1:10}，CE' 的 EffectsOnFront 只留这一条（或至少含它）；两条入边都接 CE'。对照臂保持原 {10:10}。正面机炮各累计 ≥20 次暴击，统计 'Weapons jammed' 的出现率：{1:10} 若每次暴击都触发→Roll 是覆盖区间；对照应约 1/10。",
+      "result": "未运行（not_run）。预期：{1:10}→100% 触发、{10:10}→约 10%，支持 Roll 为 1–10 区间的掷骰基准；若比例异常，Roll 可能是别的权重。"
+    },
+    {
+      "id": "CM-T3-roll-gaps-and-overlap",
+      "status": "not_run",
+      "what": "空洞与重叠语义：clone CE #34437 做两张侧表实验。(a) 只留一条 Roll {5:5} 的可辨认效果，侧击累计 ≥30 次暴击，记录有多少次“暴击了却什么也没发生” → 判断 1–3 类空洞是空效果还是仍走默认。(b) 侧表留 #47348 ReduceSpeed {4:6}（0.5/60s）与 clone #47353 AddDamages {4:6}（2.0）；侧击记录同一次暴击内是否同时出现掉血与减速 → 判断同区间多条是全部生效还是只挑一条/加权。可另设两条 #47353 不同 Damages 来查概率权重。",
+      "result": "未运行（not_run）。预期：若空洞无效果、4–6 每次既掉血又减速→区间命中全部条目；若只出现一种→同区间是随机择一/互斥。"
+    },
+    {
+      "id": "CM-T4-bounds-role",
+      "status": "not_run",
+      "what": "Bounds 的运行时作用：clone #34437→CE' 承接两条入边，把 Bounds {1:10} 改成 {5:5}（其它不动），正面机炮打 ≥30 次暴击，统计是否只剩 Roll 5 的 Optical failure / LimitVision，还是依旧见 6–7、8–9、10 段的效果；再试 Bounds→{1:5}。对照不 clone。",
+      "result": "未运行（not_run）。预期：若只出现 5 段→Bounds 是随机/校验范围；若结果完全不变→Bounds 只是编辑器元数据或限制不生效。"
+    },
+    {
+      "id": "CM-T5-clear-terrain-list",
+      "status": "not_run",
+      "what": "EffectsFromTerrain 是否是地形暴击的唯一效果来源：clone #34437→CE'（两条入边都接克隆），把 EffectsFromTerrain 省略/清空，其它不变。用 T-34 在 ForetDense/ForetLegere（有 CriticalEffectProbability）行驶 3–5 分钟，分别记录 Rough ground / Track in the mud / Detracked 提示、速度变化与断履带是否消失；对照用原版跑同一路线。可加“原地停在森林”臂判断是否必须移动才触发。",
+      "result": "未运行（not_run）。预期：清空后地形提示与地形暴击效果不再出现，证明地形表的来源就是它；原版应约每 5 秒有一次检查机会。"
+    },
+    {
+      "id": "CM-T6-terrain-timer-direction",
+      "status": "not_run",
+      "what": "TerrainCriticalEffectTimer 的方向：clone #34437（两条入边接克隆），EffectsFromTerrain 保留原表（或只留 #47361 Detracked Roll {1:10}），Timer 5.0→0.1（A）/→50.0（B）/原 5.0（C）。同路线同车速各行驶 60 s，统计地形暴击（或 Detracked）次数。",
+      "result": "未运行（not_run）。预期：0.1 明显多于原版、50.0 几乎不出现→它是检查间隔/冷却（秒）；若频率与 Timer 无关则否。"
+    },
+    {
+      "id": "CM-T7-infantry-empty-and-swap-table",
+      "status": "not_run",
+      "what": "空表=无暴击表且目标读 CriticModule：A 复制步兵（如 Unit_2eme_REP），clone #20992→S'，S'.Default→clone #34437（或仅把 clone CE 的列表缩短做可辨认效果），把 unit.Modules['CriticModule'] 换成 S'；B 复制 Unit_T34_85M，clone #20888→S''，S''.Default→#34537，unit.Modules['CriticModule'] 换成 S''。分别让敌方机炮正面/侧面打，观察 A 方步兵是否开始出车辆效果、B 方 T-34 是否停止出暴击故障（注意 A 改动了 MH 链与否要固定）。",
+      "result": "未运行（not_run）。预期：A 若出现车辆暴击效果、B 若不再有暴击→空的 Effects 列表表示“没有暴击效果”，且 CriticModule 是受击暴击读的入口；若 A/B 不随表变→可能 MH 边才是主入口（回 CM-T1）。"
+    },
+    {
+      "id": "CM-T8-top-hit-facing",
+      "status": "not_run",
+      "what": "没有 EffectsOnTop 时顶部命中走哪张表：用迫击炮/榴弹/航空炸弹等从上方命中 T-34（或通过俯冲飞机/炮射仰角造成 top 命中），记录是否出现前/侧/后哪张表的特征 Token/效果，或完全没有暴击故障；与平原正/侧/后射击的对照。",
+      "result": "未运行（not_run）。预期：若出现后表效果→顶部归 Rear；若什么故障都没有→top 不进本类（只吃装甲）；若随机→另说。"
+    },
+    {
+      "id": "CM-T9-terrain-probability-cross-class",
+      "status": "not_run",
+      "what": "跨类验证地形概率来源：clone TGameplayTerrain.ForetDense #115233（CriticalEffectProbability 0.02→0.5 或 1.0），保留 T-34 原 CE；在同一片森林按 CM-T6 统计地形暴击频率。反向把 ForetDense 的该值设 0 作对照。注意这是改全地图森林，需另开地图测试。",
+      "result": "未运行（not_run）。预期：频率随字段近似线性升高→TGameplayTerrain.CriticalEffectProbability 是地形暴击概率；设 0 后完全无地形暴击。"
+    }
+  ],
+  "open_questions": [
+    "Roll 的精确语义：所有 Roll 都是 1–10 内的 {lo:hi}，Bounds 也是 {1:10}；但同向存在空洞（T-34 前 1–4、侧 1–3、后 1–2、地形 6–7）与重叠（前 5；侧 4–6、10；后 10）。是引擎均匀掷 d10 后“没条目=无效果”，还是另有分布/权重？重叠时是全部匹配项一起生效还是随机择一？数据不能定论，需 CM-T2/T3。",
+    "Bounds 的运行时作用：全库只有本类声明 Bounds，9/9 都是 {1:10}；它是引擎的随机上下界、越界校验范围，还是仅编辑器/数据标注？改它会不会改变随机域或滚出不同区间？需 CM-T4。",
+    "TerrainCriticalEffectTimer 到底是什么：每 N 秒一次的地形暴击检查间隔、两次地形暴击的最小间隔/冷却，还是一次地形效果的最长持续？为什么船=1.0 而船没有 EffectsFromTerrain，陆/直/机=5.0？需 CM-T6。",
+    "地形暴击的完整触发公式：与 TGameplayTerrain.CriticalEffectProbability（仅 BocageLourd/BocageMoyen/ChampFriche/ForetDense/ForetLegere 五个，0.01–0.02）怎样结合——每次 timer tick 掷一次？是否还要移动/速度/地形掩码？为什么没有 CriticalEffectProbability 的“泥地”地形却存在 'Track in the mud'/'Stuck in the mud' Token？是否还有别的触发路径（或仅 UI 文案复用）？",
+    "两条入边在运行时分什么工：2,204/2,204 个单位 CriticModule→selector→Default 与 MH.CriticalEffectModule 指向同一 CE；究竟是受击暴击读 CriticModule、地形读 MH，还是两条都读同一处？不同步时哪边生效？需 CM-T1。",
+    "顶部命中：本类没有 EffectsOnTop，官方 Damage 页把 top 算作装甲分区；顶部命中是归入 EffectsOnRear、归入另一张表，还是不触发本类的暴击效果？需 CM-T8。",
+    "暴击的触发条件不在本类：社区手册称每次命中基础 1%、步兵免疫、未造成伤害也能暴击、accuracy>85% 的溢出加暴击率（标 POSSIBLY WRONG）；NDF 只有 MinimalCritProbability（106/107=0.01）。MinimalCritProbability 是“底限”还是“基础暴击率”、与命中/穿透/伤害的关系未定（详 TModernWarfareHitRollRule 档案）。它如何把“触发暴击”与 Roll 表连接也未知。",
+    "_ShortDatabaseName 是否纯标识：9 个唯一文本（CriticalEffectModule_*）看起来只用于人读/编辑器；引擎是否按它找模板？未验证（改它是否影响行为）。",
+    "给本来没有地形表的车型（Helico/Airplane/Boat/Infanterie）添上 EffectsFromTerrain 是否会被执行？它们仍写着 TerrainCriticalEffectTimer 5.0/1.0；该字段是否被忽略？",
+    "效果对象可否跨表/跨 CE 共享：原版 133 个效果严格 1:1（每个只被 1 个 CE 引用 1 次）；如果克隆后让两个方向或两个 CE 共享同一个效果对象，引擎是否正常（还是按引用计数/一次性消耗）未知。",
+    "为什么 Infantry 的四个 Effects 属性是缺省而不是空 List、能否显式写空 List？删除 EffectsOn* 属性与保留空 List 在加载/行为上是否等价？原版只有缺省样本。"
+  ],
+  "dossier_author": "deep-criticalmodule",
+  "updated": "2026-12-21"
+}

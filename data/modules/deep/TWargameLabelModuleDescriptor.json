@@ -1,0 +1,1701 @@
+{
+  "class": "TWargameLabelModuleDescriptor",
+  "title_zh": "战争游戏标签模块描述符（公司兵牌名 / 兵种图标 / Is* 能力标记）",
+  "status": "needs_user",
+  "confidence": "确定",
+  "confidence_note": "静态结构、计数、集合等式、T-34 链、字典解码、EXE/RTTI 符号均确定；6 个 Is* 的运行时消费者/开关效果、DisplayDescriptor 实际用途、NATOTextureName 是否被读未实测。",
+  "summary": "公司 TUniteDescriptor.Modules['Label'] 的终点：全库 2,196 个（2,195 个公司标签 + 1 个 BatimentGhost 直挂）。它不存战斗数值，只保存公司显示名 CompanyName、职能提示 HintToken、NATO/RTS 两套兵种图标与两张未识别图标、图标名 NATOTextureName，以及 6 个 Is* 能力标记（指挥/运输/补给/飞机/建筑/空中）。兵牌的名字、图标和 UI 能力分类其实挂在公司上，单位仅能经 CompanyUnit → 公司 → Label 读到它。",
+  "what_it_does": "它挂在**公司**上，不在单位上：2,227 家 Company_*（TUniteDescriptor）的 Modules['Label'] 都是 TModuleSelector（ControllerName=LabelController）→ Default = 本类；共 2,195 个 selector / 2,195 个不同 label 对象。另有 1 个同类直挂实例 #114235：TUniteDescriptor BatimentGhost #114233 的 Modules['Label'] 直接指向它（不经 selector）。所以 2,195 + 1 = 全库 2,196 个本类实例，15 个声明属性；全部入边 2,196 = 2,195 条 Default + 1 条直挂，无孤儿、无其它来源。\n字段只是 UI/身份 metadata：CompanyName（显示名 LocalisationHash）与单位 NameInMenuToken 2,227/2,227 全等；HintToken（兵种提示文本 LocalisationHash）与单位的 TypeUnit 模块 TypeUnitHintToken 2,227/2,227 全等；NATOTexture/RTSTexture 是两套阵营兵种图标，UnidentifiedNATO/UnidentifiedRTS 是“未识别”态图标（全库同指 #94112 / #94113）；NATOTextureName 是图标名字符串。没有任何数值、费用或战斗参数。\n6 个 Bool 是能力分类标记（全库只有 True，没有 False；未写=缺省 false）。按**对象**：IsCommandementUnit 163、IsTransporter 286、IsSupply 71、IsAltitudeDependent 534、IsPlane 275、IsBuilding 2。按**公司行**（共享 label 展开，2,227 家）：163 / 287 / 92 / 541 / 279 / 23；差异来自 11 个共享 label（#94085 FOB 被 23 家共用；另 10 个各被 2 家共用）。\n把这些公司经 CompanyUnit → CompanyDescriptor 反查单位后，六个集合与单位侧判据**逐项完全相等（对称差 0）**：IsCommandementUnit = 有 CommandManager 槽 163；IsTransporter = 有 Transporter 槽 287；IsSupply = 有 Supply 槽 92（也 = Capturable 92）；IsPlane = 有 AttacheAeroport 槽 279；IsBuilding = 有 Building 槽 23；IsAltitudeDependent = UnitMovingType=6 541（279 固定翼 + 262 直升机；IsPlane 的 275 个对象全在其内）。这证明公司 Label 的 Is* 是单位能力套件在公司的镜像（同集还有 Flags 108、Position.MustUpdateZoneIndice、Orderable.Can* 等）；是纯 UI 展示还是行为门控，未测。\n运行时证据：EXE RTTI 有 TWargameLabelModule@IA@Eugen、TWargameLabelModuleDescriptor@IA@Eugen、TCommonGameplayUnitModuleIATo3D<TWargameUnitLogicLabelModuleData>、TWargameUnitLogicLabelModuleData（re_rtti.txt L8242–8244、L13999），并有 LabelControllerName（0x19a5b0c）、LabelModuleName（0x19ac9d0）、15 字段名连续块（0x19bc2ec–0x19bc3d9）和 TUIWargame2InGameCompanyLabel* 一组 UI 类；说明存在专门的局内 CompanyLabel 运行时模型。EXE 只证实类/字段名登记，未定位到读取字段的消费者。\n一个显眼反差：DisplayDescriptor 全库 2,196 个一律是 TRAN[98] MultiRenderTypeMaterialPack_Damage_CampWithDistAttenuation，而 rd_mod 旧版 WSD 源文本里它是 $/UI/Components/UIInGameCompanyLabelResources（=当前 TRAN[109]）。是旧工具版本差异、批量替换还是无效占位未明。",
+  "how_to_use": "【读链 / /unit 对象页】Unit_T34_85M #19914 → Modules['CompanyUnit']（0 基第 8 项）→ TModuleSelector #28610 → Default TCompanyUnitModuleDescriptor #41577 → CompanyDescriptor #53657 Company_T34_85M → company Modules['Label']（0 基第 1 项）→ TModuleSelector #70656 → Default #87907 本类。要点：**兵牌名字/图标在 company.Modules['Label']，不在 unit**；/unit 的对象视图从单位点 CompanyUnit 链到公司，再点 Label 即可。\n【克隆顺序】对已有公司改 Label：先查共享——全库 11 个 label 被多家公司用（#94085 FOB ×23；另 10 个 ×2，见 shared_labels）。要改只能 clone：新建 TModuleSelector（ControllerName=LabelController，Selection 照抄/保留共享 filter 引用）→ 新 Default TWargameLabelModuleDescriptor → 把公司的 Modules['Label'] 改指新 selector。rd_mod 的 e.selector(old_label_selector, tag, CompanyName=...) 会一次克隆 selector + Default 并 patch；只 clone 描述符而不换 selector 无效（原 selector 仍指旧对象）。克隆整个公司（rd_mod e.clone）时也必须把 Label 链换成私有副本，否则和原公司共享名字/图标/标记。T-34 的 #70656/#87907 是私有（入边各 1），但新建变体时仍建议整套克隆。\n【改显示名】CompanyName 是 LocalisationHash u64，不是文本。① 在 pc/localisation/<lang>/localisation/unites.dic 新增 hash→UTF-16LE 文本（rd_mod 的 token() 做法：sha256(标签串)[:8] 按 little-endian 取 u64 再 & ((1<<60)-1)，把新条目写进 .dic；hash 不是校验和，可任选未占用的 u64）。② 新 label.CompanyName = 新 hash。③ 同步 unit.NameInMenuToken、TypeUnit 模块（主件与瘦身件）的 NameInMenuToken。原版 2,227/2,227 三处全等；只改 Label 时到底哪个 UI 读它未实测（WL-T1 / UD-T1）。\n【改兵种提示】HintToken 必须与 TypeUnit 模块 TypeUnitHintToken 成对（原版 2,227/2,227 全等；本类 55 种、TypeUnit 58 种）。换兵种请从同原型整对抄（主件+瘦身件都改），不要只改其中一处。\n【换图标】NATOTexture / RTSTexture 指向共享的 TUIResourceTexture（47 / 48 个目标分别被 2,195 个标签使用）。最稳：把引用换成另一组原版 icon（T-34 的 #94390/#94391 → 例如 #100905/#100906 的 NATO_Air_Sup 对），并把 NATOTextureName 改成对应名（原版 48 个名字大多=文件名主名，但有 12 个旧缩写）。不要就地改 TUIResourceTexture（#94391 被 271 个标签用；#94112/#94113 各被 2,194 个标签用）；要改贴图必须 clone TUI 对象。Unidentified* 是全库共享的未识别图标，通常不要动。\n【加/删 Is* 能力标记】原版 6 个标记 100% 与单位侧能力同现，不是独立开关。加能力要按原型补全套（并克隆共享对象）：指挥 = 单位 CommandManager + Label.IsCommandementUnit + Flags 108 + Position.MustUpdateZoneIndice；运输 = Transporter + Label.IsTransporter + 公司 TransporterCompany（+ Damage.Transporter='Transporter'）；补给 = Supply + Capturable + Label.IsSupply + 公司 Orderable.CanSupplyUnit；固定翼 = AttacheAeroport + Label.IsPlane + 公司 Airplane 槽（+ 飞机移动/Flare 等）；建筑/FOB = Building + Supply + Capturable + Label.IsSupply+IsBuilding（23 家 FOB 只有 7 个公司槽）；空中 = UnitMovingType=6 ↔ Label.IsAltitudeDependent（279 固定翼 + 262 直升机）。不要给 T-34 只写 IsPlane=True 就期望它变成飞机。原版 Bool 只写 True（缺省=false，没有显式 False 样本）；关闭能力应删除该字段并同步删单位侧能力。\n【验证】Label.ControllerName == selector.ControllerName == 'LabelController'；companies[].Modules['Label'] 指新 selector；selector.Default 指新 label；CompanyName == unit.NameInMenuToken；HintToken == TypeUnit.TypeUnitHintToken；Is* 与单位侧能力同集；NATOTexture/RTSTexture 与 NATOTextureName 配对。",
+  "key_fields": [
+    {
+      "name": "CompanyName",
+      "type": "LocalisationHash",
+      "group": "文本 / 身份（本地化 hash）",
+      "confidence": "确定",
+      "meaning": "公司/兵牌的显示名，指向 .dic 文本的 u64 hash；与单位 NameInMenuToken 2,227/2,227 全等。不是字符串，也不是唯一键。",
+      "typical": "2196/2196 填；2195 个不同 hash（'Su-7B'=7840268 在 #93841/#93846 重复）。T-34 = 32280711575 'KPz T-34/85M'；FOB = 67148 'FOB'；#113256 = 3733148 'DEPRECATED'；#114235 = 25981062837（21 个语言 .dic 都查不到）。",
+      "edit_tip": "改名字要新 .dic 条目 + 同步 unit.NameInMenuToken 与 TypeUnit.NameInMenuToken（主/瘦身）。不是必须唯一；不要直接写文本。LocalisationHash 是 u64（NDF 0x1D），rd_mod 用 sha256 派生新 token 并写 UTF-16LE .dic。"
+    },
+    {
+      "name": "ControllerName",
+      "type": "TableString",
+      "group": "接线 / 分派",
+      "confidence": "确定（结构）；改值未测",
+      "meaning": "模块控制器分派键。本类 2,196/2,196 = 'LabelController'；2195 个使用它的 TModuleSelector 也全是 'LabelController'。",
+      "typical": "唯一值 'LabelController'（对象 2196/2196，selector 2195/2195）。EXE 有 LabelControllerName @VA 0x19a5b0c 与 LabelModuleName @VA 0x19ac9d0。",
+      "edit_tip": "保持 'LabelController'，selector 与描述符必须同名；不要改。"
+    },
+    {
+      "name": "DisplayDescriptor",
+      "type": "TransTableReference",
+      "group": "接线 / 显示（未明）",
+      "confidence": "数据确定；语义不确定",
+      "meaning": "“显示描述符”资源引用。当前全库唯一值 TRAN[98] 'MultiRenderTypeMaterialPack_Damage_CampWithDistAttenuation'；旧 rd_mod WSD 源文本里是 $/UI/Components/UIInGameCompanyLabelResources（当前 TRAN[109]）。是否被引擎读取、应取哪个值未知。",
+      "typical": "2196/2196 = TRAN[98]；0 个例外；2195 个公司行同样。",
+      "edit_tip": "不是可调参数（无样本方差）。不要按当前值推断语义；若要试，先 clone label，把它改成 109（旧 WSD）或 99/108 并观察显示（WL-T6）。TransTableReference 不是 ObjectReference。"
+    },
+    {
+      "name": "HintToken",
+      "type": "LocalisationHash",
+      "group": "文本 / 职能提示",
+      "confidence": "确定",
+      "meaning": "兵种/职能提示文本（hover/分类说明），不是显示名；与单位 TypeUnit 模块的 TypeUnitHintToken 2,227/2,227 全等。",
+      "typical": "2195/2196 填（唯一缺 #114235）；55 个不同文本。T-34 = 935153265904 'Cavalry Tank'；top：95006 'Main Battle Tank' 197、30781029611 'Rifle Team' 139、46733 'Armored Personnel Carrier' 120。FOB = 8421560901233333 'F.O.B.'。",
+      "edit_tip": "换兵种要同步 TypeUnit 主/瘦身件的 TypeUnitHintToken；改文本需 .dic 新条目。不要与 NameInMenuToken 互换——一个是职能（55 种），一个是名字（2195 种）。"
+    },
+    {
+      "name": "RTSTexture",
+      "type": "ObjectReference → TUIResourceTexture",
+      "group": "图标（RTS / 华约式一套）",
+      "confidence": "结构确定；'阵营选择'为推断",
+      "meaning": "RTS（苏式/华约）一侧的公司兵种图标贴图。T-34（RDA=PACT）用它；与 NATOTexture 成对。字段名说 RTS；文件名一律 NATO_*.png，只是内部命名。",
+      "typical": "2195/2196 填（缺 #114235）；48 个不同 TUIResourceTexture；T-34 #94390 = LabelIcons/RTS/NATO_Armored.png（271 个标签共用）；高频 #94287×137、#94378×107、#100159×95。",
+      "edit_tip": "换图标只需把引用改成另一组原版 TUIResourceTexture（不要改 TUI 对象本体；共享度极高）。与 NATOTexture 配对更换并同步 NATOTextureName。缺失合法，不要给 #114235 硬补。"
+    },
+    {
+      "name": "NATOTexture",
+      "type": "ObjectReference → TUIResourceTexture",
+      "group": "图标（NATO 式一套）",
+      "confidence": "结构确定；'阵营选择'为推断",
+      "meaning": "NATO 一侧的公司兵种图标贴图。T-34 的 #94391 = LabelIcons/NATO/NATO_Armored.png；与 RTSTexture 成对。",
+      "typical": "2195/2196 填（缺 #114235）；47 个不同对象（比 RTS 少 1 个：NATO #94399 被两个 RTS 值 #94398、#99972 共用）；#94391×271、#94288×137。",
+      "edit_tip": "同 RTSTexture：选另一组原版 icon，不要 clone/改共享贴图对象；与 RTSTexture 成对；47 vs 48 的差异来自合法复用，不是漏填。"
+    },
+    {
+      "name": "UnidentifiedNATO",
+      "type": "ObjectReference → TUIResourceTexture",
+      "group": "图标（未识别态）",
+      "confidence": "数据确定；'未识别态'为推断",
+      "meaning": "未识别/未侦察时的 NATO 侧图标。全库 2194 个全指 #94112 = LabelIcons/RTS/NATO_Unidentified.png——注意目录是 RTS（与字段名交叉）。",
+      "typical": "2194/2196 填；缺 #94085（FOB）与 #114235（BatimentGhost）；1 个目标 #94112、2,194 条边。",
+      "edit_tip": "几乎全员共用同一张，不要就地改；缺失合法。若换图先 clone TUIResourceTexture 并只改目标 label。字段名与目录相反，以 FileName 为准。"
+    },
+    {
+      "name": "UnidentifiedRTS",
+      "type": "ObjectReference → TUIResourceTexture",
+      "group": "图标（未识别态）",
+      "confidence": "数据确定；'未识别态'为推断",
+      "meaning": "未识别/未侦察时的 RTS 侧图标。全库 2194 个全指 #94113 = LabelIcons/NATO/NATO_Unidentified.png——目录也是交叉的。",
+      "typical": "2194/2196 填；缺 #94085、#114235；1 个目标 #94113、2,194 条边。",
+      "edit_tip": "同 UnidentifiedNATO；字段名≠目录，按 FileName。"
+    },
+    {
+      "name": "NATOTextureName",
+      "type": "TableString",
+      "group": "图标名（调试/筛选？）",
+      "confidence": "数据确定；消费者未知",
+      "meaning": "图标名字串，通常等于 icon 文件名（去扩展名）；可能给 UI/调试/筛选引用。48 个不同值。全库 48 种 name 与 48 个纹理对一一对应。",
+      "typical": "2194/2196 填（缺 #94085、#114235）；48 种。'NATO_Armored' 271、'NATO_Infantry' 137、'NATO_Recon_Armored' 107。12 个 label 是旧缩写不等于实际文件名（CorvetAA/Destroy/Gunboat/GunboaAA/Amphibious_Vehicle_RAD_armed 等，见 texture_summary）。T-34 = 'NATO_Armored'。",
+      "edit_tip": "换图标时顺手改成与所换 icon 对应的名字；不要把它当加载路径用。是否被读未知；不要用它反推纹理（有 12 个不匹配）。"
+    },
+    {
+      "name": "IsCommandementUnit",
+      "type": "Bool",
+      "group": "Is* 能力标记",
+      "confidence": "集合相等确定；语义/开关未测",
+      "meaning": "公司是否指挥单位（Toolkit: 'Command-unit capability'）。仅 True。",
+      "typical": "对象 163 / 公司行 163（无共享，全部 label 唯一）；= 单位有 CommandManager 槽 163（也 = Flags 108、Position.MustUpdateZoneIndice）。100% 逐集合相等。",
+      "edit_tip": "要造指挥单位按整组补：单位 CommandManager selector + 本标记 + Flags 108 + Position MUZI（+ Factory 排布）；不要只在本类写 True。原版没有 False，关掉就删除字段。"
+    },
+    {
+      "name": "IsTransporter",
+      "type": "Bool",
+      "group": "Is* 能力标记",
+      "confidence": "集合相等确定；语义/开关未测",
+      "meaning": "公司是否运输载具（能装载他人）。仅 True；TK3600 速查表 'change unit to transport' 明列 Label > IsTransporter = True。",
+      "typical": "对象 286 / 公司行 287；= 单位有 Transporter 槽 287；其中 #90994（SA330H Puma）被 2 家公司共用；286 个 ≠ 287 是对象口径坑。",
+      "edit_tip": "整套：Transporter 槽 + 本标记 + 公司 TransporterCompany 槽（287 家）+ Damage.Transporter='Transporter'。只写标记不够。"
+    },
+    {
+      "name": "IsSupply",
+      "type": "Bool",
+      "group": "Is* 能力标记",
+      "confidence": "集合相等确定；语义/开关未测",
+      "meaning": "公司是否补给单元。仅 True。",
+      "typical": "对象 71 / 公司行 92；公司行 = 有 Supply 槽 92（=Capturable 92 = Orderable.CanSupplyUnit 92）。71 个对象含 #94085（FOB，被 23 家共用）与 #114235（BatimentGhost，无公司）；其余 69 个 = 69 家。",
+      "edit_tip": "整套：Supply + Capturable + 本标记 + 公司 Orderable.CanSupplyUnit=True（+ 其它补给相关）。FOB 另有 IsBuilding。不要只用对象数 71 当补给单位数（应为 92）。"
+    },
+    {
+      "name": "IsAltitudeDependent",
+      "type": "Bool",
+      "group": "Is* 能力标记（空中）",
+      "confidence": "集合相等确定；精确语义推测",
+      "meaning": "标签是否随高度（空中单位）。数据上 = UnitMovingType=6 的全部空中单位（固定翼+直升机）；推测用于标签的高度相关投影/缩放/显隐。不是 'is plane'。",
+      "typical": "对象 534 / 公司行 541（7 个共享对象行）；= UnitMovingType=6 541 = 279 固定翼 + 262 直升机。IsPlane 的 275 个对象全在其中；与指挥 16、运输 71、补给 26 重叠。",
+      "edit_tip": "不要给地面单位写 True 期待飞起来；造空中单位要 copy 整架飞机/直升机的全套（UnitMovingType=6 等）。可给 T-34 克隆单独加它做 WL-T5 的对照实验。"
+    },
+    {
+      "name": "IsPlane",
+      "type": "Bool",
+      "group": "Is* 能力标记",
+      "confidence": "集合相等确定；开关未测",
+      "meaning": "公司是否固定翼飞机（不含直升机）。仅 True。",
+      "typical": "对象 275 / 公司行 279；= 单位有 AttacheAeroport 槽 279；275 个对象中 4 个共享（#91588/#91868/#92984/#93243，各 2 家）。全部 275 也是 IsAltitudeDependent=True。",
+      "edit_tip": "固定翼整套：AttacheAeroport + 本标记 + 公司 Airplane 槽 + 飞机移动/Flare/Scanner 等。不要用本标记判直升机（直升机只有 IsAltitudeDependent，无 IsPlane）。口径：对象 275≠公司 279。"
+    },
+    {
+      "name": "IsBuilding",
+      "type": "Bool",
+      "group": "Is* 能力标记",
+      "confidence": "集合相等确定；开关未测",
+      "meaning": "是否建筑（FOB / 建筑幽灵）。仅 True；原版只出现在 #94085(FOB) 与 #114235(BatimentGhost)。",
+      "typical": "对象 2 / 公司行 23；= 有 Building 槽的 23 个 FOB 单位。两个对象都同时 IsSupply=True。",
+      "edit_tip": "FOB 整套：Building + Supply + Capturable + IsSupply + IsBuilding（23 家 FOB 只有 7 个公司槽、无 TargetManager/UnitMovingType）。不要给普通建筑/普通单位随意加。"
+    }
+  ],
+  "relations": {
+    "references": [
+      "TUIResourceTexture（ObjectReference）：共 8,778 条边 → 97 个不同对象。NATOTexture 2,195→47 个；RTSTexture 2,195→48 个；UnidentifiedNATO 2,194→#94112（唯一）；UnidentifiedRTS 2,194→#94113（唯一）。",
+      "（非对象引用）DisplayDescriptor: TransTableReference → TRAN[98]×2,196；ControllerName: TableString → 'LabelController'×2,196。无其它字段出边。"
+    ],
+    "referenced_by": [
+      "TModuleSelector.Default：2,195 条 → 2,195 个 label（一一对应，每个 label 恰好 1 条入边）。这些 selector 全部 ControllerName='LabelController'；被 2,227 家 Company_* 的 Modules['Label'] 引用（2,184 个×1、10 个×2、#81100×23 家 FOB）；selector↔label 1:1。",
+      "TUniteDescriptor.Modules['Label'] 直挂（不经 selector）：1 条：#114233 BatimentGhost → #114235（唯一的非公司标签）。总入边 2,196，孤儿 0，其它来源 0。",
+      "间接（公司链）：单位 Modules['CompanyUnit'] → TModuleSelector → TCompanyUnitModuleDescriptor.CompanyDescriptor → 公司 TUniteDescriptor → 公司 Modules['Label'] → 本类。2,227 家单位（2,204 TUniteAuSolDescriptor + 23 FOB TUniteDescriptor）各 1 家、2,227 个目标全部不同。",
+      "同集/联动（无直接引用）：TModernWarfareOrderableModuleDescriptor 的 CanSupplyUnit / CanLoadUnit / 8 个 CanAirplane* 等能力 Bool 与相应 Is* 集合相等；TCommandManagerModuleDescriptor 163、TAttacheAeroportModuleDescriptor 279、TTransporterModuleDescriptor 287、TModuleModernWarfareSupplyDescriptor 92、TBuildingModuleDescriptor 23 分别与 IsCommandementUnit / IsPlane / IsTransporter / IsSupply / IsBuilding 同集。",
+      "无：TModuleSelectorFilter.Descriptor 0 条（所有 label filter 无 Descriptor 覆盖，永远落 Default）；TUniteAuSolDescriptor.Modules 直挂 0 条；其它 NDF 对象 0 条。"
+    ],
+    "in_t34": "Unit_T34_85M #19914（TUniteAuSolDescriptor）→ Modules['CompanyUnit']（0 基第 8 项）→ TModuleSelector #28610（CompanyUnitController）→ Default TCompanyUnitModuleDescriptor #41577 → CompanyDescriptor #53657 Company_T34_85M → Modules['Label']（0 基第 1 项）→ TModuleSelector #70656（LabelController；Selection=[#81169: OR(AND(#47303 P11=2,#108459 Bool23),#47302 P11=1)]；无 Descriptor 覆盖）→ Default TWargameLabelModuleDescriptor #87907：ControllerName='LabelController'、DisplayDescriptor=TRAN[98] MultiRenderTypeMaterialPack_Damage_CampWithDistAttenuation、CompanyName=32280711575 'KPz T-34/85M'、HintToken=935153265904 'Cavalry Tank'、RTSTexture=#94390（LabelIcons/RTS/NATO_Armored.png）、NATOTexture=#94391（LabelIcons/NATO/NATO_Armored.png）、UnidentifiedNATO=#94112（LabelIcons/RTS/NATO_Unidentified.png）、UnidentifiedRTS=#94113（LabelIcons/NATO/NATO_Unidentified.png）、NATOTextureName='NATO_Armored'。**9 个字段、无任何 Is***（T-34 不在六个 Is* 集合中的任何一个）。#70656 与 #87907 的入边各 1 条，T-34 私有链。"
+  },
+  "pitfalls": [
+    "不是单位模块：T-34 的 25 条 Modules 里没有 Label，也没有任何 TWargameLabelModuleDescriptor 挂在 TUniteAuSolDescriptor 上。必须走 Unit → CompanyUnit → CompanyDescriptor → Company → Modules['Label'] → selector → 本类。",
+    "#20882 不是本类：它是全库 4,454 次（公司+单位）共用的 TModuleSelector（ControllerName='SelectionController'，Default=TSelectionModuleDescriptor #34432）。T-34 的标签是 #87907（经 #70656）；不要拿 #20882 当标签对象/标签选择器。",
+    "对象数 ≠ 公司行数：2,196 个对象 = 2,195 个公司标签（2,227 家公司引用；11 个共享：1×23+10×2）+ 1 个 BatimentGhost 直挂 #114235。Is* 的对象/公司行分别是 163/163、286/287、71/92、534/541、275/279、2/23。TCompanyUnit 深档里的 541/287/279/163/92/23 是公司行口径；本档两套都给，不要互相说错。",
+    "缺失字段合法：HintToken/RTSTexture/NATOTexture 缺 #114235；UnidentifiedNATO/UnidentifiedRTS/NATOTextureName 缺 #94085(FOB) 与 #114235。不要给它们硬补，也不要以为所有标签都有 15 个属性（多数只有 9–11 个）。",
+    "Bool 只有 True：全库 6 个 Is* 无任何显式 False。省略=缺省 false；关能力删字段。不要写 False（无样本）。",
+    "Is* 不是独立开关：六个集合与单位侧能力 100% 同现，但 '只改 Label 就赋予能力' 未测。只写 IsPlane=True 不会让坦克飞，只写 IsSupply=True 不会让 T-34 能补给。照原型全套改；若只想改 UI，后果亦未知。",
+    "IsAltitudeDependent ≠ IsPlane：534 对象/541 行 vs 275/279；后者只是固定翼，前者是全空中（279 固定翼+262 直升机）。别拿 IsAltitudeDependent 判断是否固定翼；也别把 541 当 '飞机数'。",
+    "共享标签 11 个：FOB #94085 被 23 家共用（其 selector #81100 也共用）；#83481/#87227/#89715/#90034/#90059/#90994/#91588/#91868/#92984/#93243 各被 2 家共用。就地改名会同时改多家；必须 clone selector+descriptor（或整条公司链）。T-34 的 #70656/#87907 私有，但克隆公司仍要复制。",
+    "TUIResourceTexture 高度共享：NATO #94391 用 271 次、RTS #94390 271 次；#94112/#94113 各 2,194 次。不要在 TUI 上原地换 FileName；换图用另一组原版 icon 引用，或 clone TUI。",
+    "未识别图标目录是交叉的：UnidentifiedNATO → LabelIcons/RTS/NATO_Unidentified.png（#94112），UnidentifiedRTS → LabelIcons/NATO/NATO_Unidentified.png（#94113）；全库 2,194 个一致。按字段名换目录会选错；以 FileName 为准。",
+    "NATOTextureName 不可当路径：48 种名字，通常等于文件名，但 12 个标签是旧缩写（CorvetAA、Destroy、Gunboat、GunboaAA、Amphibious_Vehicle_RAD_armed 等）与真实基名不同；另有 #94399 被两个 RTS 值共用（#94398 RTS/NATO_Transport_IFV、#99972 RTS/Amphibious_Vehicle_RAD_armed），存在 48 种名/48 对但 NATO 只有 47 个对象。换图别用 name 找文件。",
+    "CompanyName 不唯一：7840268 'Su-7B' 同时用于 #93841（Su7B_CZ → SEAD）和 #93846（Su7_B → Ground Attack Aircraft），Hint/图标不同；#113256 的 CompanyName 是 'DEPRECATED'。不要拿 CompanyName 当主键，也不要把 'DEPRECATED' 当占位删掉。",
+    "DisplayDescriptor 全员 TRAN[98] MultiRenderTypeMaterialPack_Damage_CampWithDistAttenuation；旧 WSD 是 UIInGameCompanyLabelResources（TRAN[109]）。这不是一项目录明确的行为参数，改前先测（WL-T6）。",
+    "LocalisationHash 不是文本：CompanyName/HintToken 必须 .dic 有对应 hash 才能显示；#114235 的 25981062837 在 21 个语言 .dic 里都查不到。新 hash 需自己写 .dic（UTF-16LE）；不能只改 NDF 数值。",
+    "CompanyName 与单位 NameInMenuToken、HintToken 与 TypeUnit.TypeUnitHintToken 的 2,227/2,227 全等是原版事实；改一处可能被另一份覆盖（UI 优先级未测）。T-34 的公司名其实是 'KPz T-34/85M'（不是文件夹名 T34_85M）。",
+    "用公司行统计能力数：IsSupply 对象 71 里有 #114235 无公司、#94085 算 23 行，所以真正补给单位=92；不要按对象数说 71。",
+    "IsMultiRole 不存在：schema/NDF 全库查无此字段。别把 'Multirole combat aircraft' 这个 HintToken 文本或任何“多用途”概念当成 Bool；本类只有列出的 15 个属性（严格 schema）。"
+  ],
+  "evidence": [
+    "数据：data/ndf/everything.ndfbin（126,019 对象 / 375 类）中 TWargameLabelModuleDescriptor = 2,196 对象 / 15 声明属性（schema_reference.json 与 data/schema/unit_schema/class_schema_all.json 一致）；id 范围 81170–114235；1683 个 <90000、510 个 [90000,100000)、3 个 ≥100000（113256/113260/114235）。",
+    "填充（对象）：ControllerName 2196、DisplayDescriptor 2196、CompanyName 2196、HintToken 2195、RTSTexture 2195、NATOTexture 2195、UnidentifiedNATO 2194、UnidentifiedRTS 2194、NATOTextureName 2194；IsCommandementUnit 163、IsTransporter 286、IsSupply 71、IsAltitudeDependent 534、IsPlane 275、IsBuilding 2。属性个数分布 9×1255、10×551、11×388、8×1(#94085)、5×1(#114235)；无声明外属性、无声明未用属性。",
+    "入边：总数 2,196 = TModuleSelector.Default 2,195 + TUniteDescriptor.Modules['Label'] 1（#114233 BatimentGhost → #114235）；无孤儿、无其它来源。2,195 个 label selector：ControllerName 全 LabelController；filter #81169×2,194、#34407×1(#81100 FOB)；0 个 filter 有 Descriptor 覆盖。",
+    "公司侧：2,227 家 Company_* 每家 1 个 Label；2,195 个不同 label = 2,195 个不同 selector（1:1），2184×1、10×2、#94085×23；额外 32 行=10×1+22。全库 label 唯一率 2184/2195。",
+    "共享：FOB #94085/#81100 ×23；#83481/#62796 ×2（Ferret_Entac_ANZ/SA）、#87227/#69409 ×2（Rover_ANZ/Recon_SA）、#89715/#74240 ×2（ProtoBatal_OTAN/PACT）、#90034/#74859 ×2（AS350B_A22_Squirrel_ANZ/AS350_NOR）、#90059/#74900 ×2（Alouette_III ×2）、#90994/#76554 ×2（SA330H_Puma ×2）、#91588/#77531 ×2（CL13B_Mk6_Sabre_SA/F86F_ROK）、#91868/#77939 ×2（F14_Tomcat ×2）、#92984/#79521 ×2（Mig21Bis ×2）、#93243/#79910 ×2（Mig29_POL/RDA）。",
+    "身份镜像（重算）：CompanyName == unit.NameInMenuToken 2,227/2,227（含 23 FOB）；HintToken == TypeUnit.TypeUnitHintToken 2,227/2,227。CompanyName 2196 填/2195 不同（7840268 'Su-7B' 重复；#113256 'DEPRECATED'）；HintToken 55 种；NATOTextureName 48 种。",
+    "Is* 与单位侧判据逐集合相等（对称差 0）：IsCommandementUnit 163=CommandManager 163；IsTransporter 287=Transporter 287；IsSupply 92=Supply 92；IsPlane 279=AttacheAeroport 279；IsBuilding 23=Building 23；IsAltitudeDependent 541=UnitMovingType=6 541。单位池含 2,204 TUniteAuSolDescriptor + 23 FOB TUniteDescriptor。",
+    "空中分解：UnitMovingType=6 541 = 279 固定翼（AttacheAeroport）+ 262 直升机；IsAltitudeDependent 单位集合 == IsPlane 279 ∪ 直升机 262（用 HeliApparence 槽判直升机，集合相等）；交集 0。275 个 IsPlane label 全部 IsAltitudeDependent。",
+    "对象 vs 公司行：Transporter 286/287；Supply 71/92（#94085 23 FOB + #114235 不入公司 = 71）；Plane 275/279（4 个共享）；AltitudeDependent 534/541；Building 2/23；Commandement 163/163。公司行 flag 组合计数见 flag_matrix。",
+    "图标：NATOTexture 47 个不同对象/2,195 边；RTSTexture 48/2,195；四字段合计 8,778 边 → 97 个不同 TUIResourceTexture。NATO #94399 被 RTS #94398 和 #99972 共用；UnidentifiedNATO 全 #94112（RTS 目录）/UnidentifiedRTS 全 #94113（NATO 目录），2,194 个一致。",
+    "NATOTextureName：2,194 填、48 种、48 个纹理对唯一；通常=文件名主名；12 个 label 不一致（旧缩写），缺失 #94085/#114235。完整列表见 natotexturename_distribution 与 texture_summary。",
+    "缺失合法：#114235 仅 5 字段（缺 HintToken/ RTSTexture/NATOTexture/ UnidentifiedNATO/UnidentifiedRTS/NATOTextureName；CompanyName 25981062837 在 21 个语言 .dic 都查不到）；#94085 8 字段（缺 UnidentifiedNATO/UnidentifiedRTS/NATOTextureName；CompanyName 67148 'FOB'，HintToken 8421560901233333 'F.O.B.'）。",
+    "T-34 链（重算）：#19914 → [CompanyUnit]#28610 → #41577 → #53657 → [Label]#70656 → #87907。入边：#70656←#53657 1、#87907←#70656 1；#41577←#28610 1、#53657←#41577 1、#28610←#19914 1。值见 t34_snapshot（9 字段、无 Is*）。",
+    "EXE（只读扫描 WarGame3.exe，30,103,040 B，SHA-256 FE70E785B8961A4F579F49111D3F319863ACE0170395471C984591B50482ECDE，未启动）：RTTI TWargameLabelModule/TWargameLabelModuleDescriptor（re_rtti.txt L8242–8243）、TCommonGameplayUnitModuleIATo3D<TWargameUnitLogicLabelModuleData>（L8244）、TWargameUnitLogicLabelModuleData（L13999）；串 LabelControllerName 0x15a5b0c、LabelModuleName 0x15ac9d0；字段名块 0x15bc2ec–0x15bc3db；TUIWargame2InGameCompanyLabel* UI 类群。xref 只命中字段名登记表构建（mov dword ptr [esi], imm），未定位消费者。",
+    "社区/代码：WGRD-Mod-Toolkit units.md §Command and company 只列 IsCommandementUnit='Command-unit capability'（L97）；TK3600 cheat sheet 的 'change unit to transport' 要求 'Label > IsTransporter = True'；rd_mod 的 fpv/fpv_variants/equipment_polish 构建脚本真实克隆 company Label selector 并只改 CompanyName，verify_data 断言图标字段与 Apache 原版相同；equipment_polish 注释 'Company labels are a separate localization consumer.'。",
+    "旧档校正/对照：TCompanyUnitModuleDescriptor 的 Label 数字 541/287/279/163/92/23 是 2,227 公司行口径，本档重算一致；**对象口径 2,196** 及 163/286/71/534/275/2 需单独报。旧浅档 06-misc 只把 IsCommandementUnit 用于 163 配对（L94–135），本档补全 6 个 Is*。旧 schema_reference meaning 表里的 'RSTextureName' 不是声明属性（0 实例），不要写。",
+    "字典：从安装的 325 个 .dic / 21 个语言加载（us 索引 11,992 条），解出 CompanyName 与 HintToken；55 个 HintToken 文本全部可读。",
+    "查询 IsMultiRole：schema_reference.json、class_schema_all.json、everything.ndfbin 字节中 0 次；本类 15 个声明属性没有它，全部 375 类也没有该属性。多用途只是 TypeUnitHintToken 文本 'Multirole combat aircraft'（83 个 label），不是字段。"
+  ],
+  "sources": [
+    "docs/modules/DEEP_PLAN.md §2（L27–63，深度档案规格）",
+    "data/reports/schema_reference.json — TWargameLabelModuleDescriptor（objects=2196，15 props）; data/schema/unit_schema/class_schema_all.json 同名条目",
+    "docs/UNIT_SCHEMA.md L287（TWargameLabelModuleDescriptor 2196 / 15）；docs/NDF_DATA_GRAMMAR.md §1.2–1.4（L40–84，稀疏实例、LocalisationHash、ObjectReference）",
+    "docs/UNIT_AUTHORING_GUIDE.md §3.2/§3.3（模块表与公司槽；T-34 25 槽）",
+    "docs/modules/05-identity-logic.md §TCompanyUnitModuleDescriptor（公司 8 槽、Label #70656→#87907；L79 附近）",
+    "docs/modules/06-misc.md L28–29（Label filter #81169/#81100）、L120–135（CommandManager 与 163 个 IsCommandementUnit 配对）、L257（ParamId 11）",
+    "docs/modules/00-overview.md（T-34 25 槽/公司 8 槽总表）",
+    "docs/modules/deep/TCompanyUnitModuleDescriptor.json + .md（L145–215 公司 8 槽与 Label 值；L273–281 Label 细节；L454 运行时未测）",
+    "docs/modules/deep/TUniteDescriptor.md L155、L246、L342、L428（Label→TWargameLabel；FOB #94085；T-34 链）",
+    "docs/modules/deep/TModernWarfareOrderableModuleDescriptor.json + .md L18、L153–163、L184–205（CanSupplyUnit/CanLoadUnit/CanAirplane*/CanLand 等 28 Bool 与 Is* 同集）",
+    "docs/modules/deep/TModuleSelector.md L51、L206（T-34 公司 Label selector）、L301；docs/modules/deep/TModuleSelectorFilter.md L72、L93、L109、L133–135、L206、L229（#81169/#81100 与条件链）",
+    "docs/modules/deep/TUIResourceTexture.md L21–25、L122–125、L205–212、L273、L318（标签四贴图链、NATO/RTS 目录、交叉 Unidentified、缺失 #114235/#94085）",
+    "docs/modules/deep/TAttacheAeroportModuleDescriptor.md L84–97（IsPlane 275 对象 vs 279 公司行口径坑；UnitMovingType=6 541 含 262 直升机）",
+    "docs/modules/deep/TCommandManagerModuleDescriptor.md L94–129（163 配对、Flags 108、MUZI）",
+    "docs/modules/deep/TTransporterModuleDescriptor.md L198、TTransportableModuleDescriptor.md L247、L343；TModuleModernWarfareSupplyDescriptor.md L50、L236；THeliApparenceModuleDescriptor.md L154；TMouvementHandlerHelicopterDescriptor.md L20（各同集集合）",
+    "archive/research/WGRD-Mod-Toolkit-src/Mod-SDK-Public/src/content/docs/parameters/units.md L93–101（Command and company：IsCommandementUnit = Command-unit capability）；同目录 decks.md / text-settings.md / units.md grep Label/CompanyName/HintToken/Is*/NATOTexture 未找到其它字段说明",
+    "https://github.com/TK3600/Wargame-Red-Dragon-modding-wiki/wiki/TK3600's-cheat-sheets （web_search 摘要；'change unit to transport … Label > IsTransporter = True'，全页抓取超时）",
+    "archive/research/rd_mod-src/development/tools/runtime/fpv/build_data.py L199–203、fpv/verify_data.py L71–75（clone Apache company Label selector、CompanyName 改新 token、图标沿用 Apache）；fpv_variants/build_data.py L24；equipment_polish/build_data.py L124–136（Company labels are a separate localization consumer）",
+    "archive/research/rd_mod-src/development/docs/DATA_MODEL.md L90（Label / CompanyUnit / UnitListCompany = 地图标签、编成，2,227）",
+    "archive/research/rd_mod-src/development/mod/model_sources/ztz99a_chi/source/units/XJU9_KJ2000_CHI.unit.wsd L1540–1589（旧 WSD：DisplayDescriptor=$/UI/Components/UIInGameCompanyLabelResources；IsAltitudeDependent/IsPlane/CompanyName/HintToken/四贴图/NATOTextureName）",
+    "archive/shelved/reverse_engineering/re_rtti.txt L8242–8244、L13999；re_xrefs.pkl（字段名登记的 xref）",
+    "data/ndf/everything.ndfbin 全量重算（core/ndf.py, core/ndf_explore.py 只读；临时脚本在 %TEMP%）；安装 .dic 解码（core/game_data.py + core/schema_audit.load_dic_index）",
+    "web_search 关键词 '\"IsAltitudeDependent\" Wargame Red Dragon'、'\"TWargameLabelModuleDescriptor\"'、'Wargame Red Dragon \"IsCommandementUnit\" OR \"NATOTextureName\" OR \"WargameLabel\"'、'Wargame Red Dragon mod label module CompanyName HintToken'：未找到字段级权威说明（除 TK3600 摘要）。"
+  ],
+  "tests": [
+    {
+      "id": "WL-T1",
+      "status": "not_run",
+      "what": "名字来源仲裁：克隆 Unit_T34_85M #19914 + 公司 + 私有 CompanyUnit/TypeUnit/Label 链（一次性 NDF 副本）。A 只改 company.Label.CompanyName 为新 hash（.dic 新增条目），保留 unit.NameInMenuToken 与 TypeUnit.NameInMenuToken 原值；B 只改 unit.NameInMenuToken；C 只改 TypeUnit 主/瘦身 NameInMenuToken；D 三处同改。分别记录军械库卡面/单位详情、部署栏、战斗内公司标签、tooltip 显示哪个名字。",
+      "result": "未执行（不启动游戏）。判据：A 变 B 不变 → 卡面读公司 Label；B 变 A 不变 → 卡面读 unit；只有 D 全变 → 需三处同步；同时记录哪一处控制哪个 UI。"
+    },
+    {
+      "id": "WL-T2",
+      "status": "not_run",
+      "what": "只加 Label Is* 是否赋予能力：克隆 T-34 公司及 Label selector/descriptor，逐组只在 label 写 IsCommandementUnit / IsTransporter / IsSupply / IsPlane / IsBuilding / IsAltitudeDependent = True（不改任何单位模块、公司槽或 UnitMovingType）。看军械库卡面/部署过滤是否变，部署后测补给菜单、指挥光环/点数、装载、飞行等行为。",
+      "result": "未执行。判据：只有 UI 变而无行为 → 本类 Is* 只是 UI 标记；若行为也变 → 这些 bool 有玩法门控（记录最低充分字段）。"
+    },
+    {
+      "id": "WL-T3",
+      "status": "not_run",
+      "what": "只删真实能力者的 Label Is*：克隆 Unit_Alvis_Stalwart #18726（Supply 92 之一）及其公司，仅从公司 Label 删除 IsSupply=True，保留 Supply/Capturable/Orderable.CanSupplyUnit；另做运输者（如任选 IsTransporter 287 单位）只删 IsTransporter、指挥单位（如 Unit_2eme_REP）只删 IsCommandementUnit。对照 UI 标记与真实行为（补给/装载/指挥）。",
+      "result": "未执行。判据：行为不变而 UI 丢 → label flag 非行为门；行为失效 → label flag 参与玩法门控。"
+    },
+    {
+      "id": "WL-T4",
+      "status": "not_run",
+      "what": "图标字段与阵营：克隆 T-34 公司 label，把 RTSTexture #94390→#100905、NATOTexture #94391→#100906（NATO_Air_Sup 对）并改 NATOTextureName='NATO_Air_Sup'；令一组只改 NATOTextureName（不改图）。用 PACT 的 T-34 与 NATO 单位（如克隆一个 NATO 单位并换其 Label）比较军械库与地图标签实际显示的图。",
+      "result": "未执行。判据：RDA 显示 RTS 图、NATO 单位显示 NATO 图 → 字段名对应阵营；只改 name 无可见变化 → name 非渲染输入。"
+    },
+    {
+      "id": "WL-T5",
+      "status": "not_run",
+      "what": "IsAltitudeDependent 行为：克隆直升机 Unit_A109_CM_ITOW_ITA #20295 + 公司，只删 label.IsAltitudeDependent（保留其它字段）；观察低空/高空下地图标签的位置/缩放/显隐是否改变。另给 T-34 克隆 label 加 IsAltitudeDependent=True（不改 UnitMovingType）做反向对照。",
+      "result": "未执行。判据：删除后标签不再随高度变化 → 该 flag 是标签高度相关显示开关；无变化 → flag 另有用途或未被本版消费。"
+    },
+    {
+      "id": "WL-T6",
+      "status": "not_run",
+      "what": "DisplayDescriptor 用途：克隆 T-34 label，A 把 DisplayDescriptor 98→109（旧 WSD 的 UIInGameCompanyLabelResources）、B→99/108/115、C 删除该字段；观察军械库/局内标签正常、字体、消失、崩溃与否。",
+      "result": "未执行。判据：改后无任何差别 → 该字段本版未用/占位；109 恢复旧行为 → 98 是版本回归。"
+    },
+    {
+      "id": "WL-T7",
+      "status": "not_run",
+      "what": "共享验证（一次性副本）：对 #94085（23 FOB 共用）只改原 label 的 CompanyName（不 clone selector/descriptor），看 23 家 FOB 是否全部变；再 clone selector+descriptor 只改一份，看是否只 1 家变。对照 #90994（2 家 Puma）复验。",
+      "result": "未执行。判据：原 #94085 改动同时影响 23 家 → 共享事实；克隆链只影响 1 家 → 正确做法。"
+    },
+    {
+      "id": "WL-T8",
+      "status": "not_run",
+      "what": "HintToken / 兵种提示来源：克隆 T-34 标签，只把 HintToken 935153265904('Cavalry Tank') 改成 95006('Main Battle Tank')，保留 TypeUnitHintToken；观察军械库兵种 tooltip/筛选文本是否随 Label 变；再反向只改 TypeUnit.TypeUnitHintToken。",
+      "result": "未执行。判据：确定兵种提示以哪个字段为准；是否与 CompanyName 一样存在双读。"
+    }
+  ],
+  "open_questions": [
+    "6 个 Is* 的运行时消费者/门控作用：EXE 只找到类/字段名登记，没定位到读取字段的 xref；数据 100% 与单位能力同现。是纯 UI 展示标记还是行为门（例如 IsSupply 参与补给菜单、IsTransporter 参与 Load）？待 WL-T2/T3。",
+    "只改 label.Is*（不补单位/公司模块）会不会有副作用或直接赋予能力？未测。",
+    "DisplayDescriptor：当前全 TRAN[98] MultiRenderTypeMaterialPack_Damage_CampWithDistAttenuation，旧 WSD 为 UIInGameCompanyLabelResources（当前 TRAN[109]）。是旧工具导出差异、本版批量替换、还是该字段根本未被读？待 WL-T6。",
+    "IsAltitudeDependent 的精确语义：数据上=UnitMovingType=6（541 空中单位），但无法从数据区分它是高度投影、缩放、显隐还是别的；web_search 未找到字段级说明。待 WL-T5。",
+    "NATOTexture vs RTSTexture 的选择是否按阵营：目前只是字段名 + 两套目录/命名的推断，未实测（WL-T4）。",
+    "#114235 的 CompanyName hash 25981062837 在 21 个语言 .dic 中都查不到；它是什么文本？为何 BatimentGhost 标签同时 IsSupply+IsBuilding 且没有 Hint/贴图？",
+    "FOB 共享标签 #94085 缺 UnidentifiedNATO/UnidentifiedRTS/NATOTextureName；UI 对未识别态/图标名是否 fallback？",
+    "NATOTextureName 被谁读：48 种，12 个旧缩写不等于文件主名；是调试名、筛选键还是纯冗余？",
+    "为何 10 个 label 被两家公司共用（同为同型变体）：有意共享还是导出遗漏？T-34 这类 2184 个唯一标签是标准做法。",
+    "T-34 等名字/图标在军械库/战斗标签里到底读公司 Label.CompanyName 还是 unit/TypeUnit.NameInMenuToken（原版全等，无法区分）；UD-T1 未执行。"
+  ],
+  "dossier_author": "deep-label",
+  "updated": "2026-12-21",
+  "coverage": {
+    "instances": 2196,
+    "declared_properties": 15,
+    "property_count_histogram": {
+      "5": 1,
+      "8": 1,
+      "9": 1255,
+      "10": 551,
+      "11": 388
+    },
+    "id_range": [
+      81170,
+      114235
+    ],
+    "fill": {
+      "CompanyName": 2196,
+      "ControllerName": 2196,
+      "DisplayDescriptor": 2196,
+      "HintToken": 2195,
+      "IsAltitudeDependent": 534,
+      "IsBuilding": 2,
+      "IsCommandementUnit": 163,
+      "IsPlane": 275,
+      "IsSupply": 71,
+      "IsTransporter": 286,
+      "NATOTexture": 2195,
+      "NATOTextureName": 2194,
+      "RTSTexture": 2195,
+      "UnidentifiedNATO": 2194,
+      "UnidentifiedRTS": 2194
+    },
+    "distinct": {
+      "ControllerName": 1,
+      "DisplayDescriptor": 1,
+      "CompanyName": 2195,
+      "HintToken": 55,
+      "RTSTexture": 48,
+      "NATOTexture": 47,
+      "UnidentifiedNATO": 1,
+      "UnidentifiedRTS": 1,
+      "NATOTextureName": 48
+    },
+    "owner_kind": {
+      "company_Modules_Label_via_TModuleSelector_Default": 2195,
+      "TUniteDescriptor_BatimentGhost_direct_Modules_Label": 1
+    },
+    "companies_using_label": 2227,
+    "distinct_label_selectors": 2195,
+    "incoming_total": 2196,
+    "incoming_breakdown": {
+      "TModuleSelector.Default": 2195,
+      "TUniteDescriptor.Modules['Label'] direct": 1
+    }
+  },
+  "selector_wiring": {
+    "company_selectors": 2195,
+    "company_rows": 2227,
+    "controllers": {
+      "LabelController": 2195
+    },
+    "filters": {
+      "81169": 2194,
+      "34407": 1
+    },
+    "filter_descriptor_overrides": 0,
+    "selector_to_label": "1:1 (2195 selectors, 2195 labels)",
+    "non_fob_filter": "#81169 = Condition #94109 = OR(AND(#47303 P11=2, #108459 Bool23), #47302 P11=1)（2,194 个 selector）",
+    "fob_filter": "#34407 = Condition #47302 = P11=1；唯一 selector #81100（被 23 家 FOB 共用）→ #94085",
+    "notes": "所有 label selector 的 Selection 只有 1 个 TModuleSelectorFilter，且该 filter 都没有 Descriptor 字段覆盖（永远落 Default）。"
+  },
+  "flag_matrix": [
+    {
+      "flags": [],
+      "label_objects": 1255,
+      "company_rows": 1258
+    },
+    {
+      "flags": [
+        "IsAltitudeDependent",
+        "IsPlane"
+      ],
+      "label_objects": 275,
+      "company_rows": 279
+    },
+    {
+      "flags": [
+        "IsTransporter"
+      ],
+      "label_objects": 215,
+      "company_rows": 215
+    },
+    {
+      "flags": [
+        "IsCommandementUnit"
+      ],
+      "label_objects": 147,
+      "company_rows": 147
+    },
+    {
+      "flags": [
+        "IsAltitudeDependent"
+      ],
+      "label_objects": 146,
+      "company_rows": 148
+    },
+    {
+      "flags": [
+        "IsTransporter",
+        "IsAltitudeDependent"
+      ],
+      "label_objects": 71,
+      "company_rows": 72
+    },
+    {
+      "flags": [
+        "IsSupply"
+      ],
+      "label_objects": 43,
+      "company_rows": 43
+    },
+    {
+      "flags": [
+        "IsSupply",
+        "IsAltitudeDependent"
+      ],
+      "label_objects": 26,
+      "company_rows": 26
+    },
+    {
+      "flags": [
+        "IsCommandementUnit",
+        "IsAltitudeDependent"
+      ],
+      "label_objects": 16,
+      "company_rows": 16
+    },
+    {
+      "flags": [
+        "IsSupply",
+        "IsBuilding"
+      ],
+      "label_objects": 2,
+      "company_rows": 23
+    }
+  ],
+  "set_equalities": [
+    {
+      "flag": "IsCommandementUnit",
+      "label_objects": 163,
+      "company_rows": 163,
+      "unit_criterion": "Modules['CommandManager']",
+      "units": 163,
+      "equal": true,
+      "symmetric_difference": 0
+    },
+    {
+      "flag": "IsTransporter",
+      "label_objects": 286,
+      "company_rows": 287,
+      "unit_criterion": "Modules['Transporter']",
+      "units": 287,
+      "equal": true,
+      "symmetric_difference": 0
+    },
+    {
+      "flag": "IsSupply",
+      "label_objects": 71,
+      "company_rows": 92,
+      "unit_criterion": "Modules['Supply']",
+      "units": 92,
+      "equal": true,
+      "symmetric_difference": 0
+    },
+    {
+      "flag": "IsPlane",
+      "label_objects": 275,
+      "company_rows": 279,
+      "unit_criterion": "Modules['AttacheAeroport']",
+      "units": 279,
+      "equal": true,
+      "symmetric_difference": 0
+    },
+    {
+      "flag": "IsBuilding",
+      "label_objects": 2,
+      "company_rows": 23,
+      "unit_criterion": "Modules['Building']",
+      "units": 23,
+      "equal": true,
+      "symmetric_difference": 0
+    },
+    {
+      "flag": "IsAltitudeDependent",
+      "label_objects": 534,
+      "company_rows": 541,
+      "unit_criterion": "UnitMovingType=6",
+      "units": 541,
+      "equal": true,
+      "symmetric_difference": 0
+    }
+  ],
+  "flag_overlaps": [
+    {
+      "a": "IsCommandementUnit",
+      "b": "IsAltitudeDependent",
+      "label_objects": 16
+    },
+    {
+      "a": "IsTransporter",
+      "b": "IsAltitudeDependent",
+      "label_objects": 71
+    },
+    {
+      "a": "IsSupply",
+      "b": "IsAltitudeDependent",
+      "label_objects": 26
+    },
+    {
+      "a": "IsSupply",
+      "b": "IsBuilding",
+      "label_objects": 2
+    },
+    {
+      "a": "IsAltitudeDependent",
+      "b": "IsPlane",
+      "label_objects": 275
+    }
+  ],
+  "text_cross_checks": {
+    "CompanyName_equals_unit_NameInMenuToken": "2227/2227（含 23 FOB）",
+    "HintToken_equals_TypeUnit_TypeUnitHintToken": "2227/2227",
+    "CompanyName_filled": 2196,
+    "CompanyName_distinct": 2195,
+    "HintToken_filled": 2195,
+    "HintToken_distinct": 55,
+    "duplicate_company_name": {
+      "hash": 7840268,
+      "text": "Su-7B",
+      "labels": [
+        93841,
+        93846
+      ],
+      "companies": [
+        "Company_Su7B_CZ",
+        "Company_Su7_B"
+      ],
+      "hints": [
+        "SEAD",
+        "Ground Attack Aircraft"
+      ]
+    },
+    "name_deprecated": {
+      "label": 113256,
+      "hash": 3733148,
+      "text": "DEPRECATED",
+      "company": "Company_HEMTT_E3"
+    },
+    "name_unresolved": {
+      "label": 114235,
+      "hash": 25981062837,
+      "dic_us": null,
+      "note": "21 个语言 .dic 都没有这个 hash"
+    },
+    "company_name_text_examples": {
+      "T34": {
+        "hash": 32280711575,
+        "text": "KPz T-34/85M"
+      },
+      "FOB": {
+        "hash": 67148,
+        "text": "FOB"
+      }
+    },
+    "hint_token_text_examples": {
+      "T34": {
+        "hash": 935153265904,
+        "text": "Cavalry Tank"
+      },
+      "FOB": {
+        "hash": 8421560901233333,
+        "text": "F.O.B."
+      }
+    }
+  },
+  "texture_summary": {
+    "fields": {
+      "NATOTexture": {
+        "edges": 2195,
+        "distinct_targets": 47,
+        "targets_sample": [
+          {
+            "id": 94111,
+            "file": "GameData:/Assets/2D/Interface/UseInGame/LabelIcons/NATO/NATO_Howitzer_Vehicle.png"
+          },
+          {
+            "id": 94142,
+            "file": "GameData:/Assets/2D/Interface/UseInGame/LabelIcons/NATO/NATO_AA_SAM_Vehicle_RAD.png"
+          },
+          {
+            "id": 94170,
+            "file": "GameData:/Assets/2D/Interface/UseInGame/LabelIcons/NATO/NATO_AA_Flak_Vehicle_RAD.png"
+          }
+        ]
+      },
+      "RTSTexture": {
+        "edges": 2195,
+        "distinct_targets": 48,
+        "targets_sample": [
+          {
+            "id": 94110,
+            "file": "GameData:/Assets/2D/Interface/UseInGame/LabelIcons/RTS/NATO_Howitzer_Vehicle.png"
+          },
+          {
+            "id": 94141,
+            "file": "GameData:/Assets/2D/Interface/UseInGame/LabelIcons/RTS/NATO_AA_SAM_Vehicle_RAD.png"
+          },
+          {
+            "id": 94169,
+            "file": "GameData:/Assets/2D/Interface/UseInGame/LabelIcons/RTS/NATO_AA_Flak_Vehicle_RAD.png"
+          }
+        ]
+      },
+      "UnidentifiedNATO": {
+        "edges": 2194,
+        "distinct_targets": 1,
+        "targets_sample": [
+          {
+            "id": 94112,
+            "file": "GameData:/Assets/2D/Interface/UseInGame/LabelIcons/RTS/NATO_Unidentified.png"
+          }
+        ]
+      },
+      "UnidentifiedRTS": {
+        "edges": 2194,
+        "distinct_targets": 1,
+        "targets_sample": [
+          {
+            "id": 94113,
+            "file": "GameData:/Assets/2D/Interface/UseInGame/LabelIcons/NATO/NATO_Unidentified.png"
+          }
+        ]
+      }
+    },
+    "all_four_union_targets": 97,
+    "all_four_total_edges": 8778,
+    "nato_texture_reused_by_two_rts": {
+      "nato_ref": 94399,
+      "nato_file": "GameData:/Assets/2D/Interface/UseInGame/LabelIcons/NATO/NATO_Transport_IFV.png",
+      "rts_refs": [
+        94398,
+        99972
+      ],
+      "rts_files": [
+        "GameData:/Assets/2D/Interface/UseInGame/LabelIcons/RTS/NATO_Transport_IFV.png",
+        "GameData:/Assets/2D/Interface/UseInGame/LabelIcons/RTS/Amphibious_Vehicle_RAD_armed.png"
+      ]
+    },
+    "unidentified_crossed": {
+      "UnidentifiedNATO": {
+        "ref": 94112,
+        "file": "GameData:/Assets/2D/Interface/UseInGame/LabelIcons/RTS/NATO_Unidentified.png"
+      },
+      "UnidentifiedRTS": {
+        "ref": 94113,
+        "file": "GameData:/Assets/2D/Interface/UseInGame/LabelIcons/NATO/NATO_Unidentified.png"
+      }
+    },
+    "top_textures": {
+      "RTSTexture": [
+        [
+          94390,
+          271
+        ],
+        [
+          94287,
+          137
+        ],
+        [
+          94378,
+          107
+        ],
+        [
+          100159,
+          95
+        ],
+        [
+          100739,
+          87
+        ],
+        [
+          94398,
+          86
+        ],
+        [
+          94394,
+          85
+        ],
+        [
+          100905,
+          81
+        ],
+        [
+          94183,
+          79
+        ],
+        [
+          94672,
+          79
+        ]
+      ],
+      "NATOTexture": [
+        [
+          94391,
+          271
+        ],
+        [
+          94288,
+          137
+        ],
+        [
+          94379,
+          107
+        ],
+        [
+          100160,
+          95
+        ],
+        [
+          94399,
+          89
+        ],
+        [
+          100740,
+          87
+        ],
+        [
+          94395,
+          85
+        ],
+        [
+          100906,
+          81
+        ],
+        [
+          94184,
+          79
+        ],
+        [
+          94673,
+          79
+        ]
+      ]
+    },
+    "natotexturename_mismatches_count": 12,
+    "natotexturename_mismatches": [
+      {
+        "label": 89533,
+        "name": "Amphibious_Vehicle_RAD_armed",
+        "nato": "GameData:/Assets/2D/Interface/UseInGame/LabelIcons/NATO/NATO_Transport_IFV.png",
+        "rts": "GameData:/Assets/2D/Interface/UseInGame/LabelIcons/RTS/Amphibious_Vehicle_RAD_armed.png"
+      },
+      {
+        "label": 89538,
+        "name": "Amphibious_Vehicle_RAD_armed",
+        "nato": "GameData:/Assets/2D/Interface/UseInGame/LabelIcons/NATO/NATO_Transport_IFV.png",
+        "rts": "GameData:/Assets/2D/Interface/UseInGame/LabelIcons/RTS/Amphibious_Vehicle_RAD_armed.png"
+      },
+      {
+        "label": 89542,
+        "name": "CorvetAA",
+        "nato": "GameData:/Assets/2D/Interface/UseInGame/LabelIcons/NATO/Corvette_AA.png",
+        "rts": "GameData:/Assets/2D/Interface/UseInGame/LabelIcons/RTS/Corvette_AA.png"
+      },
+      {
+        "label": 89573,
+        "name": "CorvetAA",
+        "nato": "GameData:/Assets/2D/Interface/UseInGame/LabelIcons/NATO/Corvette_AA.png",
+        "rts": "GameData:/Assets/2D/Interface/UseInGame/LabelIcons/RTS/Corvette_AA.png"
+      },
+      {
+        "label": 89603,
+        "name": "Destroy",
+        "nato": "GameData:/Assets/2D/Interface/UseInGame/LabelIcons/NATO/destroy.png",
+        "rts": "GameData:/Assets/2D/Interface/UseInGame/LabelIcons/RTS/destroy.png"
+      },
+      {
+        "label": 89626,
+        "name": "Destroy",
+        "nato": "GameData:/Assets/2D/Interface/UseInGame/LabelIcons/NATO/destroy.png",
+        "rts": "GameData:/Assets/2D/Interface/UseInGame/LabelIcons/RTS/destroy.png"
+      },
+      {
+        "label": 89701,
+        "name": "CorvetAA",
+        "nato": "GameData:/Assets/2D/Interface/UseInGame/LabelIcons/NATO/Corvette_AA.png",
+        "rts": "GameData:/Assets/2D/Interface/UseInGame/LabelIcons/RTS/Corvette_AA.png"
+      },
+      {
+        "label": 89715,
+        "name": "Amphibious_Vehicle_RAD_armed",
+        "nato": "GameData:/Assets/2D/Interface/UseInGame/LabelIcons/NATO/NATO_Transport_IFV.png",
+        "rts": "GameData:/Assets/2D/Interface/UseInGame/LabelIcons/RTS/Amphibious_Vehicle_RAD_armed.png"
+      },
+      {
+        "label": 89741,
+        "name": "Destroy",
+        "nato": "GameData:/Assets/2D/Interface/UseInGame/LabelIcons/NATO/destroy.png",
+        "rts": "GameData:/Assets/2D/Interface/UseInGame/LabelIcons/RTS/destroy.png"
+      },
+      {
+        "label": 89766,
+        "name": "Destroy",
+        "nato": "GameData:/Assets/2D/Interface/UseInGame/LabelIcons/NATO/destroy.png",
+        "rts": "GameData:/Assets/2D/Interface/UseInGame/LabelIcons/RTS/destroy.png"
+      },
+      {
+        "label": 89796,
+        "name": "GunboaAA",
+        "nato": "GameData:/Assets/2D/Interface/UseInGame/LabelIcons/NATO/Gunboat_AA.png",
+        "rts": "GameData:/Assets/2D/Interface/UseInGame/LabelIcons/RTS/Gunboat_AA.png"
+      },
+      {
+        "label": 89800,
+        "name": "Destroy",
+        "nato": "GameData:/Assets/2D/Interface/UseInGame/LabelIcons/NATO/destroy.png",
+        "rts": "GameData:/Assets/2D/Interface/UseInGame/LabelIcons/RTS/destroy.png"
+      }
+    ]
+  },
+  "missing_fields": [
+    {
+      "label": 114235,
+      "fields_missing": [
+        "HintToken",
+        "RTSTexture",
+        "NATOTexture",
+        "UnidentifiedNATO",
+        "UnidentifiedRTS",
+        "NATOTextureName"
+      ],
+      "owner": "TUniteDescriptor BatimentGhost #114233 → Modules['Label'] 直挂（不是公司）",
+      "company_rows_affected": 0,
+      "full_values": "见 batiment_ghost_snapshot"
+    },
+    {
+      "label": 94085,
+      "fields_missing": [
+        "UnidentifiedNATO",
+        "UnidentifiedRTS",
+        "NATOTextureName"
+      ],
+      "owner": "23 家 Company_FOB_* 共用（selector #81100）",
+      "company_rows_affected": 23
+    }
+  ],
+  "shared_labels": [
+    {
+      "label": 94085,
+      "selector": 81100,
+      "n": 23,
+      "companies": [
+        "Company_FOB_ANZ",
+        "Company_FOB_CAN",
+        "Company_FOB_CHINE",
+        "Company_FOB_CZ",
+        "Company_FOB_DK",
+        "Company_FOB_FIN",
+        "Company_FOB_FR",
+        "Company_FOB_HOL",
+        "Company_FOB_ISR",
+        "Company_FOB_ITA",
+        "Company_FOB_JAP",
+        "Company_FOB_NK",
+        "Company_FOB_NOR",
+        "Company_FOB_OTAN",
+        "Company_FOB_POL",
+        "Company_FOB_RDA",
+        "Company_FOB_RFA",
+        "Company_FOB_ROK",
+        "Company_FOB_SA",
+        "Company_FOB_SWE",
+        "Company_FOB_UK",
+        "Company_FOB_Varsovie",
+        "Company_FOB_YUG"
+      ],
+      "flags": [
+        "IsSupply",
+        "IsBuilding"
+      ],
+      "name": "FOB",
+      "hint": "F.O.B.",
+      "nato_name": null
+    },
+    {
+      "label": 83481,
+      "selector": 62796,
+      "n": 2,
+      "companies": [
+        "Company_Ferret_Entac_ANZ",
+        "Company_Ferret_Entac_SA"
+      ],
+      "flags": [],
+      "name": "FERRET ENTAC",
+      "hint": "Tank Destroyer",
+      "nato_name": "NATO_AT_Armored"
+    },
+    {
+      "label": 87227,
+      "selector": 69409,
+      "n": 2,
+      "companies": [
+        "Company_Rover_ANZ",
+        "Company_Rover_Recon_SA"
+      ],
+      "flags": [],
+      "name": "ROVER #reco2",
+      "hint": "recon",
+      "nato_name": "NATO_Recon_Vehicle"
+    },
+    {
+      "label": 89715,
+      "selector": 74240,
+      "n": 2,
+      "companies": [
+        "Company_ProtoBatal_OTAN",
+        "Company_ProtoBatal_PACT"
+      ],
+      "flags": [],
+      "name": "PETIT BATO",
+      "hint": "Infantry Fighting Vehicle",
+      "nato_name": "Amphibious_Vehicle_RAD_armed"
+    },
+    {
+      "label": 90034,
+      "selector": 74859,
+      "n": 2,
+      "companies": [
+        "Company_AS350B_A22_Squirrel_ANZ",
+        "Company_AS350_NOR"
+      ],
+      "flags": [
+        "IsAltitudeDependent"
+      ],
+      "name": "AS.350 #reco2",
+      "hint": "Recon Helicopter",
+      "nato_name": "NATO_Recon_Helico"
+    },
+    {
+      "label": 90059,
+      "selector": 74900,
+      "n": 2,
+      "companies": [
+        "Company_Alouette_III",
+        "Company_Alouette_III_SA"
+      ],
+      "flags": [
+        "IsAltitudeDependent"
+      ],
+      "name": "ALOUETTE III  #reco2",
+      "hint": "Recon Helicopter",
+      "nato_name": "NATO_Recon_Helico"
+    },
+    {
+      "label": 90994,
+      "selector": 76554,
+      "n": 2,
+      "companies": [
+        "Company_SA_330H_Puma",
+        "Company_SA_330H_Puma_SA"
+      ],
+      "flags": [
+        "IsTransporter",
+        "IsAltitudeDependent"
+      ],
+      "name": "PUMA 330H",
+      "hint": "Transport Helicopter",
+      "nato_name": "NATO_Transport_Helico"
+    },
+    {
+      "label": 91588,
+      "selector": 77531,
+      "n": 2,
+      "companies": [
+        "Company_CL_13B_Mk_6_Sabre_SA",
+        "Company_F86F_ROK"
+      ],
+      "flags": [
+        "IsAltitudeDependent",
+        "IsPlane"
+      ],
+      "name": "CL.13B SABRE Mk 6",
+      "hint": "Ground Attack Aircraft",
+      "nato_name": "NATO_CAS"
+    },
+    {
+      "label": 91868,
+      "selector": 77939,
+      "n": 2,
+      "companies": [
+        "Company_F14_Tomcat",
+        "Company_F14_Tomcat_Army"
+      ],
+      "flags": [
+        "IsAltitudeDependent",
+        "IsPlane"
+      ],
+      "name": "F-14 TOMCAT",
+      "hint": "Air Superiority fighter",
+      "nato_name": "NATO_Air_Sup"
+    },
+    {
+      "label": 92984,
+      "selector": 79521,
+      "n": 2,
+      "companies": [
+        "Company_Mig21Bis_Fin",
+        "Company_Mig21Bis_Fishbed"
+      ],
+      "flags": [
+        "IsAltitudeDependent",
+        "IsPlane"
+      ],
+      "name": "MiG-21Bis",
+      "hint": "Air Superiority fighter",
+      "nato_name": "NATO_Air_Sup"
+    },
+    {
+      "label": 93243,
+      "selector": 79910,
+      "n": 2,
+      "companies": [
+        "Company_Mig29_POL",
+        "Company_Mig29_RDA"
+      ],
+      "flags": [
+        "IsAltitudeDependent",
+        "IsPlane"
+      ],
+      "name": "MiG-29 9-13S",
+      "hint": "Air Superiority fighter",
+      "nato_name": "NATO_Air_Sup"
+    }
+  ],
+  "hint_token_distribution": [
+    {
+      "count": 197,
+      "hash": 95006,
+      "text": "Main Battle Tank"
+    },
+    {
+      "count": 139,
+      "hash": 30781029611,
+      "text": "Rifle Team"
+    },
+    {
+      "count": 120,
+      "hash": 46733,
+      "text": "Armored Personnel Carrier"
+    },
+    {
+      "count": 106,
+      "hash": 52212649863732,
+      "text": "Armored recon"
+    },
+    {
+      "count": 94,
+      "hash": 12461993528,
+      "text": "Anti-Aircraft Missile"
+    },
+    {
+      "count": 93,
+      "hash": 78880,
+      "text": "Infantry Fighting Vehicle"
+    },
+    {
+      "count": 92,
+      "hash": 70347,
+      "text": "Ground Attack Aircraft"
+    },
+    {
+      "count": 89,
+      "hash": 52359589194289,
+      "text": "Tank Destroyer"
+    },
+    {
+      "count": 83,
+      "hash": 105194373442349,
+      "text": "Multirole combat aircraft"
+    },
+    {
+      "count": 81,
+      "hash": 12597452469,
+      "text": "Air Superiority fighter"
+    },
+    {
+      "count": 76,
+      "hash": 52219601996729,
+      "text": "Self-Propelled Artillery"
+    },
+    {
+      "count": 71,
+      "hash": 556083770487909486,
+      "text": "Transport Helicopter"
+    },
+    {
+      "count": 66,
+      "hash": 332313310,
+      "text": "Anti-Tank Team"
+    },
+    {
+      "count": 62,
+      "hash": 51053919136305,
+      "text": "Anti-Aircraft Artillery"
+    },
+    {
+      "count": 52,
+      "hash": 76923499895733,
+      "text": "Gunship Helicopter"
+    },
+    {
+      "count": 49,
+      "hash": 332313291,
+      "text": "Anti-Aircraft Team"
+    },
+    {
+      "count": 49,
+      "hash": 12747070633,
+      "text": "Command Armor"
+    },
+    {
+      "count": 46,
+      "hash": 6706464309509358,
+      "text": "Mortar Carrier"
+    },
+    {
+      "count": 43,
+      "hash": 6121245,
+      "text": "Multiple Rocket Launcher Vehicle"
+    },
+    {
+      "count": 42,
+      "hash": 124190484507758,
+      "text": "Recon Helicopter"
+    },
+    {
+      "count": 41,
+      "hash": 2056045153785,
+      "text": "Fire Support Vehicle"
+    },
+    {
+      "count": 35,
+      "hash": 480939315,
+      "text": "recon"
+    },
+    {
+      "count": 33,
+      "hash": 32125705342,
+      "text": "Supply Truck"
+    },
+    {
+      "count": 33,
+      "hash": 32038880885,
+      "text": "Commando Squad"
+    },
+    {
+      "count": 33,
+      "hash": 950039899369,
+      "text": "Command Vehicle"
+    },
+    {
+      "count": 31,
+      "hash": 199174064,
+      "text": "Command Tank"
+    },
+    {
+      "count": 31,
+      "hash": 50458747382894,
+      "text": "ATGM Helicopter"
+    },
+    {
+      "count": 30,
+      "hash": 1361159825972,
+      "text": "Recon Squad"
+    },
+    {
+      "count": 27,
+      "hash": 935153265904,
+      "text": "Cavalry Tank"
+    },
+    {
+      "count": 27,
+      "hash": 87099702631849,
+      "text": "Fire Support Squad"
+    },
+    {
+      "count": 26,
+      "hash": 538979897679981678,
+      "text": "Supply Helicopter"
+    },
+    {
+      "count": 25,
+      "hash": 69359220148904,
+      "text": "Recon team"
+    },
+    {
+      "count": 23,
+      "hash": 14844288425,
+      "text": "Command Squad"
+    },
+    {
+      "count": 19,
+      "hash": 7664334,
+      "text": "SEAD"
+    },
+    {
+      "count": 17,
+      "hash": 3216582327086,
+      "text": "Engineers Squad"
+    },
+    {
+      "count": 16,
+      "hash": 60802346953838,
+      "text": "Command Helicopter"
+    },
+    {
+      "count": 15,
+      "hash": 76923487960621,
+      "text": "Anti-aircraft Helicopter"
+    },
+    {
+      "count": 9,
+      "hash": 73777650834295,
+      "text": "Flamethrower Vehicle"
+    },
+    {
+      "count": 8,
+      "hash": 3341585401470078,
+      "text": "Armored Supply Truck"
+    },
+    {
+      "count": 7,
+      "hash": 102012366573172,
+      "text": "Main Battle Tank Prototype"
+    },
+    {
+      "count": 7,
+      "hash": 1231374207417,
+      "text": "Gunboat"
+    },
+    {
+      "count": 6,
+      "hash": 514285044,
+      "text": "Tank Destroyer Prototype"
+    },
+    {
+      "count": 6,
+      "hash": 3115863,
+      "text": "Anti-Ship Missile Launcher"
+    },
+    {
+      "count": 6,
+      "hash": 1159350873706,
+      "text": "Frigate"
+    },
+    {
+      "count": 6,
+      "hash": 60808074337898,
+      "text": "Corvette"
+    },
+    {
+      "count": 6,
+      "hash": 50458973223786,
+      "text": "ATGM / AA Helicopter"
+    },
+    {
+      "count": 5,
+      "hash": 818118579996,
+      "text": "Anti-Tank Team (RR)"
+    },
+    {
+      "count": 5,
+      "hash": 1008124525886,
+      "text": "Destroyer"
+    },
+    {
+      "count": 3,
+      "hash": 60808074334923,
+      "text": "Air-Defense Corvette"
+    },
+    {
+      "count": 2,
+      "hash": 126075356012020,
+      "text": "Armored recon Prototype"
+    },
+    {
+      "count": 2,
+      "hash": 211516202,
+      "text": "Landing Craft Mechanized"
+    },
+    {
+      "count": 2,
+      "hash": 211355212,
+      "text": "Logisitic support vessel"
+    },
+    {
+      "count": 1,
+      "hash": 49352906619565,
+      "text": "Air Defense Anti-Tank System"
+    },
+    {
+      "count": 1,
+      "hash": 78807949271755,
+      "text": "Air-Defense Gunboat"
+    },
+    {
+      "count": 1,
+      "hash": 8421560901233333,
+      "text": "F.O.B."
+    }
+  ],
+  "natotexturename_distribution": [
+    {
+      "count": 271,
+      "name": "NATO_Armored"
+    },
+    {
+      "count": 137,
+      "name": "NATO_Infantry"
+    },
+    {
+      "count": 107,
+      "name": "NATO_Recon_Armored"
+    },
+    {
+      "count": 95,
+      "name": "NATO_Attack_Helico"
+    },
+    {
+      "count": 87,
+      "name": "NATO_CAS"
+    },
+    {
+      "count": 86,
+      "name": "NATO_Transport_IFV"
+    },
+    {
+      "count": 85,
+      "name": "NATO_Transport_APC"
+    },
+    {
+      "count": 81,
+      "name": "NATO_Air_Sup"
+    },
+    {
+      "count": 79,
+      "name": "NATO_AT_Armored"
+    },
+    {
+      "count": 79,
+      "name": "NATO_Command_Armored"
+    },
+    {
+      "count": 76,
+      "name": "NATO_Howitzer_Vehicle"
+    },
+    {
+      "count": 74,
+      "name": "NATO_Multi"
+    },
+    {
+      "count": 71,
+      "name": "NATO_Transport_Helico"
+    },
+    {
+      "count": 58,
+      "name": "NATO_AT_Infantry"
+    },
+    {
+      "count": 56,
+      "name": "NATO_Special_force"
+    },
+    {
+      "count": 56,
+      "name": "NATO_AT_Vehicle"
+    },
+    {
+      "count": 50,
+      "name": "NATO_AA_SAM_Vehicle_RAD"
+    },
+    {
+      "count": 49,
+      "name": "NATO_AA_SAM_Infantry"
+    },
+    {
+      "count": 46,
+      "name": "NATO_Mortar_Vehicle"
+    },
+    {
+      "count": 44,
+      "name": "NATO_AA_SAM_Vehicle"
+    },
+    {
+      "count": 43,
+      "name": "NATO_MLRS_Vehicle"
+    },
+    {
+      "count": 43,
+      "name": "NATO_Recon_Helico"
+    },
+    {
+      "count": 41,
+      "name": "NATO_Recon_Vehicle"
+    },
+    {
+      "count": 37,
+      "name": "NATO_AA_Flak_Vehicle"
+    },
+    {
+      "count": 33,
+      "name": "NATO_AA_Flak_Vehicle_RAD"
+    },
+    {
+      "count": 33,
+      "name": "NATO_Supply_Vehicle"
+    },
+    {
+      "count": 33,
+      "name": "NATO_Command_Vehicle"
+    },
+    {
+      "count": 32,
+      "name": "NATO_Recon_Infantry"
+    },
+    {
+      "count": 31,
+      "name": "NATO_Camion"
+    },
+    {
+      "count": 26,
+      "name": "NATO_Supply_Helico"
+    },
+    {
+      "count": 23,
+      "name": "NATO_Command_Squad"
+    },
+    {
+      "count": 19,
+      "name": "NATO_SEAD"
+    },
+    {
+      "count": 17,
+      "name": "NATO_Flame_Infantry"
+    },
+    {
+      "count": 16,
+      "name": "NATO_Command_Helico"
+    },
+    {
+      "count": 14,
+      "name": "NATO_Antiship"
+    },
+    {
+      "count": 9,
+      "name": "NATO_Flame_Vehicle"
+    },
+    {
+      "count": 8,
+      "name": "NATO_Supply_Armored"
+    },
+    {
+      "count": 8,
+      "name": "NATO_Antiship_Helico"
+    },
+    {
+      "count": 7,
+      "name": "Gunboat"
+    },
+    {
+      "count": 6,
+      "name": "NATO_SSM_Vehic"
+    },
+    {
+      "count": 6,
+      "name": "Frigate"
+    },
+    {
+      "count": 6,
+      "name": "Corvette"
+    },
+    {
+      "count": 5,
+      "name": "Destroy"
+    },
+    {
+      "count": 3,
+      "name": "Amphibious_Vehicle_RAD_armed"
+    },
+    {
+      "count": 3,
+      "name": "CorvetAA"
+    },
+    {
+      "count": 2,
+      "name": "Barge"
+    },
+    {
+      "count": 2,
+      "name": "NATO_Supply_FOB"
+    },
+    {
+      "count": 1,
+      "name": "GunboaAA"
+    }
+  ],
+  "t34_snapshot": {
+    "unit": {
+      "id": 19914,
+      "class": "TUniteAuSolDescriptor",
+      "debug": "Unit_T34_85M",
+      "NameInMenuToken": 32280711575,
+      "NameInMenuToken_text": "KPz T-34/85M",
+      "MotherCountry": 346,
+      "UnitMovingType": 5
+    },
+    "chain": [
+      {
+        "step": "unit.Modules['CompanyUnit']",
+        "selector": 28610,
+        "selector_class": "TModuleSelector",
+        "controller": "CompanyUnitController",
+        "default": 41577,
+        "default_class": "TCompanyUnitModuleDescriptor"
+      },
+      {
+        "step": "TCompanyUnitModuleDescriptor.CompanyDescriptor",
+        "company": 53657,
+        "company_class": "TUniteDescriptor",
+        "company_debug": "Company_T34_85M"
+      },
+      {
+        "step": "company.Modules['Label']",
+        "selector": 70656,
+        "selector_class": "TModuleSelector",
+        "controller": "LabelController",
+        "default": 87907,
+        "default_class": "TWargameLabelModuleDescriptor"
+      }
+    ],
+    "company": {
+      "id": 53657,
+      "debug": "Company_T34_85M",
+      "UnitMovingType": 5,
+      "module_slots": [
+        "UnitListCompany",
+        "Label",
+        "TargetManager",
+        "StateEngine",
+        "ModernWarfareOrderable",
+        "GroupableUnit",
+        "IAStratModule",
+        "Selection"
+      ]
+    },
+    "label_selector": {
+      "id": 70656,
+      "controller": "LabelController",
+      "filter": 81169,
+      "condition": 94109,
+      "condition_expr": "OR(AND(#47303 P11=2, #108459 Bool23), #47302 P11=1)",
+      "descriptor_overrides": 0,
+      "incoming_count": 1
+    },
+    "label": {
+      "id": 87907,
+      "incoming_count": 1,
+      "property_count": 9,
+      "props": [
+        {
+          "name": "ControllerName",
+          "type": "TableString",
+          "value": "LabelController"
+        },
+        {
+          "name": "DisplayDescriptor",
+          "type": "TransTableReference",
+          "value": {
+            "TRAN": 98,
+            "text": "MultiRenderTypeMaterialPack_Damage_CampWithDistAttenuation"
+          }
+        },
+        {
+          "name": "CompanyName",
+          "type": "LocalisationHash",
+          "value": {
+            "hash": 32280711575,
+            "text": "KPz T-34/85M"
+          }
+        },
+        {
+          "name": "HintToken",
+          "type": "LocalisationHash",
+          "value": {
+            "hash": 935153265904,
+            "text": "Cavalry Tank"
+          }
+        },
+        {
+          "name": "RTSTexture",
+          "type": "ObjectReference",
+          "value": {
+            "ref": 94390,
+            "class": "TUIResourceTexture",
+            "file": "GameData:/Assets/2D/Interface/UseInGame/LabelIcons/RTS/NATO_Armored.png"
+          }
+        },
+        {
+          "name": "NATOTexture",
+          "type": "ObjectReference",
+          "value": {
+            "ref": 94391,
+            "class": "TUIResourceTexture",
+            "file": "GameData:/Assets/2D/Interface/UseInGame/LabelIcons/NATO/NATO_Armored.png"
+          }
+        },
+        {
+          "name": "UnidentifiedNATO",
+          "type": "ObjectReference",
+          "value": {
+            "ref": 94112,
+            "class": "TUIResourceTexture",
+            "file": "GameData:/Assets/2D/Interface/UseInGame/LabelIcons/RTS/NATO_Unidentified.png"
+          }
+        },
+        {
+          "name": "UnidentifiedRTS",
+          "type": "ObjectReference",
+          "value": {
+            "ref": 94113,
+            "class": "TUIResourceTexture",
+            "file": "GameData:/Assets/2D/Interface/UseInGame/LabelIcons/NATO/NATO_Unidentified.png"
+          }
+        },
+        {
+          "name": "NATOTextureName",
+          "type": "TableString",
+          "value": "NATO_Armored"
+        }
+      ]
+    },
+    "has_any_Is_flag": [],
+    "label_private": true
+  },
+  "batiment_ghost_snapshot": {
+    "ghost": {
+      "id": 114233,
+      "class": "TUniteDescriptor",
+      "debug": "BatimentGhost",
+      "path": "Modules['Label'] → #114235（直挂，不经 TModuleSelector）"
+    },
+    "label": {
+      "id": 114235,
+      "property_count": 5,
+      "props": [
+        {
+          "name": "ControllerName",
+          "type": "TableString",
+          "value": "LabelController"
+        },
+        {
+          "name": "DisplayDescriptor",
+          "type": "TransTableReference",
+          "value": {
+            "TRAN": 98,
+            "text": "MultiRenderTypeMaterialPack_Damage_CampWithDistAttenuation"
+          }
+        },
+        {
+          "name": "IsSupply",
+          "type": "Bool",
+          "value": true
+        },
+        {
+          "name": "IsBuilding",
+          "type": "Bool",
+          "value": true
+        },
+        {
+          "name": "CompanyName",
+          "type": "LocalisationHash",
+          "value": {
+            "hash": 25981062837,
+            "text": null
+          }
+        }
+      ]
+    },
+    "note": "全库唯一非公司标签；没有 HintToken、四张贴图和 NATOTextureName；CompanyName 的 25981062837 在 21 个语言 .dic 都查不到。"
+  },
+  "exe_evidence": [
+    "WarGame3.exe 30,103,040 B，SHA-256 FE70E785B8961A4F579F49111D3F319863ACE0170395471C984591B50482ECDE（只读字符串扫描，未启动游戏）。",
+    "字段名块（文件偏移 0x15bc2ec–0x15bc3db，VA=+0x400000）：TWargameLabelModuleDescriptor、DisplayDescriptor、IsAltitudeDependent、IsSupply、IsBuilding、IsTransporter、IsCommandementUnit、IsPlane、CompanyName、HintToken、RTSTexture、NATOTexture、UnidentifiedNATO、UnidentifiedRTS、NATOTextureName（ControllerName 共用别处）。",
+    "字符串 LabelControllerName @0x15a5b0c（VA 0x19a5b0c）与 LabelModuleName @0x15ac9d0（VA 0x19ac9d0）存在；RTTI：TWargameLabelModule@IA@Eugen、TWargameLabelModuleDescriptor@IA@Eugen（re_rtti.txt L8242–8243）、TCommonGameplayUnitModuleIATo3D<TWargameUnitLogicLabelModuleData>（L8244）、TWargameUnitLogicLabelModuleData（L13999）。",
+    "UI 相关 RTTI：TUIWargame2InGameCompanyLabelContainer / Component / ContainerAggregation / Operator 等（re_rtti.txt 01F86378 起），与 LabelUpdaterService@Labels@IA@Eugen。",
+    "re_xrefs.pkl：字段名地址的 xref 只有 `mov dword ptr [esi], imm` 的属性登记样式（如 IsAltitudeDependent 0x19bc320 ← 0xbe6553），未定位到读取字段值的运行时消费者；EXE 证据只能证名字/类存在。",
+    "TUIWargame2InGameCompanyLabel* 的 RTTI 提示运行时存在局内 CompanyLabel UI；TWargameUnitLogicLabelModuleData 说明逻辑侧也拿到 Label 数据，但消费细节未定位。"
+  ],
+  "legacy_corrections": [
+    "TCompanyUnitModuleDescriptor 深档的 Label 填充数字（ControllerName 2227 / HintToken 2227 / Unidentified 2204 / IsAltitudeDependent 541 / IsTransporter 287 / IsPlane 279 / IsCommandementUnit 163 / IsSupply 92 / IsBuilding 23）是 2,227 公司行口径；本轮重算一致。本类对象口径是 2,196 / 2195 / 2194 / 534 / 286 / 275 / 163 / 71 / 2。两套都对，引用时必须写清口径。",
+    "旧浅档 06-misc.md 只把 IsCommandementUnit 用于 163 配对；本档补全 6 个 Is* 的全量集合等式与对象/公司行差异。",
+    "schema_reference.py 的 curated meaning 表里还有 ('TWargameLabelModuleDescriptor','RSTextureName')，但类声明里没有该属性（0 个实例写）；严格 schema 下不要添加。",
+    "旧 TCompanyUnit 深档的 'Is* 标记与单位能力集合 100% 相等' 本轮独立重算通过（含 FOB 时 IsSupply/IsBuilding 集合才完整）。"
+  ]
+}

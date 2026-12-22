@@ -1,0 +1,229 @@
+{
+  "class": "TDepictionTemplate",
+  "title_zh": "外观模板表（depiction template）",
+  "status": "needs_user",
+  "confidence": "确定",
+  "confidence_note": "全库计数、字段填充、引用拓扑、共享统计与 T-34 #53658 全量清单均为 data/ndf/everything.ndfbin 只读重算（确定）；游戏内消费细节（LOD 阈值单位、缺失 SelectorId 的回退、Constants.missile_lod 的语义、DisabledOperators 名称解析）没有实机验证，见 open_questions 与 tests（全部 not_run）。",
+  "summary": "一个可见对象（单位/武器/步兵造型/导弹/乘员/挂架/光环）的整套「外观程序」：Selector 按距离或物理状态选 LOD/显示状态，DepictionAlternatives 给每个 SelectorId 一条 TDepictionDescriptor→Mesh；Operators 是骨骼/炮塔/履带/移动音效等外观算子，Actions 用固定字符串键（weapon_effet_tagN / weapon,N / Stress_n / Fx_Cadavre_* / fx_deplacement 等）派发 Happening；另有可选的 SubDepictions、SubDepictionGenerators、Constants。",
+  "what_it_does": "5,175 个实例、7 个声明属性，是 NDF 里唯一的「整套外观」容器。它被四类对象直接引用：TTimelyReceiverFactoryCarrier（2,968 条→2,964 个模板）、TMissileCarriageSubDepictionMissileInfo（1,824 条→1,824 个）、TSubDepiction（382 条→365 个）、TDepictionPylonSet（22 条→22 个）；全库 385,763 条 ObjectReference 中指向它的 5,196 条，5,175 个模板全部有入边（0 孤立；5,158 个 1 条、14 个 2 条、2 个 3 条、1 个 4 条）。\n固定搭配是 DepictionAlternatives + Selector（5,175/5,175，必填）；其余 5 个按用途选配：Actions 3,017（58.3%）、Operators 2,606（50.4%）、SubDepictions 737（14.2%）、SubDepictionGenerators 389（7.5%）、Constants 41（0.8%）。\nSelector 的具体类几乎决定模板的用途（交叉表）：TWreckageAndLodSelector 1,832——6 条 LOD（high/mid/low + wrecked 三档），一般是单位主外观；TLodSelector 828——4 条 LOD（high/mid/low/none），无残骸，主要是步兵/乘员；TDepictionMissileSelector 2,103——high/none 两条，按 PhysicalProperty 显隐（导弹弹体与起落架）；TDebugDepictionSelector 390——只有 high 一条，多为 Missile_/Smoke_Fumi_/Fire_ 特效实体与光环；TDepictionPylonSelector 22——high/none，挂架。\nActions 的键不是任意字符串：三键 [weapon_effet_tagN, tir|tir_c, 槽 1..NbFX] 与挂载 TMountedWeaponDescriptor.EffectTag 配合（3,660/3,660 命中），两键 [weapon,N] 是步兵四类开火效果（N=1..5），另有 [Stress_n, fumee_bateau|fumee_noire]、[Fx_Cadavre_OnCrash/Fire/Sticker]、[fx_deplacement] 等固定词表。\n引擎不直接读 TDepictionDescriptor 的阈值：阈值/Key 在 Selector 对象上；DisabledOperators（该档要压掉的算子名）与 RequireOthersSkeleton 在 descriptor 上；真正把「哪条 LOD / 哪些算子生效 / 哪些事件发生」串起来的是本类这张总表。",
+  "how_to_use": "【入口】单位主外观：TUniteAuSolDescriptor.Modules['ApparenceModel'] → TApparenceModelModuleDescriptor #28611.Depiction → TTimelyReceiverFactoryCarrier #41578.DepictionTemplate → TDepictionTemplate #53658。步兵/武器模型走 TGroupeCombatModuleDescriptor.GfxWeaponModels(TWeaponModelHolder).GfxWeaponModel / GfxSecondaryWeaponModel → carrier → template；导弹弹体走主模板.SubDepictionGenerators → TMissileCarriageSubDepictionGenerator.Missiles[] → TMissileCarriageSubDepictionMissileInfo.Depiction → 每枚弹体一张 TDepictionTemplate；乘员/起落架走 TSubDepiction.Depiction；挂架走 TDepictionPylonSet.Pylons。\n【整套换外观】不要原地改共享对象。依次克隆 carrier（#41578）→ template（#53658）→ 需要的 6 个 TDepictionDescriptor（#70657..#70662）→ 3 个 TResourceMultiMaterialMesh（#87908/#87909/#87910；live 与 wrecked 三对共用同一 mesh），再按需克隆 selector(#58999)/8 个 operators/11 条 actions 的目标 happening；最后只把 TTimelyReceiverFactoryCarrier.DepictionTemplate 指向新 template（或把 TApparenceModelModuleDescriptor.Depiction 指向新 carrier）。用 /unit 的克隆/接引用，或 core/unit_editor.py clone-module + set；不要用 core/deep_clone.py 的整单位深克隆——它的 CLONE_CLASSES 不含 carrier/template/descriptor/mesh。\n【只换模型】克隆 template + 6 个 descriptor，改 descriptor.MeshDescriptor 指向新的 TResourceMultiMaterialMesh（FileName=.ase2ndfbin，需进包）。只改 high 是常见错误：mid/low/wrecked* 仍指旧 mesh；live 三件与 wrecked 三件共用同一 mesh，改一个 mesh 连残骸一起变。\n【改 LOD 阈值】clone #58999（1,832 个模板共用，绝不能原地改）→ HighMidLimit / MidLowLimit / WreckedHighMidLimit / WreckedMidLowLimit；若模板是 TLod 族则 clone #94256 并改 HighMidLimit / MidLowLimit / LowNoneLimit。Key 字段（HighKey 等）必须与各 descriptor 的 SelectorId 对上。\n【加/改武器动作】保持挂载 EffectTag = Actions 三键第一段；普通开火用 tir，TirContinu=True 用 tir_c；槽号 ≤ 炮塔 NbFX，1..NbFX 连续。没有就克隆 template 并追加/克隆 [tag, tir|tir_c, 槽] → TCompositeHappening 链；共享 happening（#59003..#59009 各 1,833、#59045 1,383、#59046 776 等）必须克隆后再改。步兵不是三键：Actions 用 [weapon,N]，N = EffectTag 的数字后缀（社区释义 1 主步枪 / 2 AT / 3 CQC 主武器 / 4 MG；5 只 Unit_Senke）。\n【挂件】SubDepictions 追加 TSubDepiction 引用（Anchor 写模型骨骼名；起落架用 IdName='Landing Gear'、Anchor 空，指向 TDepictionMissileSelector PhysicalProperty='InShowRoom' 的模板）；SubDepictionGenerators 只用于有 MissileCarriage 的宿主，必须恰好 1 条，且与 TMissileCarriageModuleDescriptor.Connoisseur/PylonSet 对齐；Constants 只有 41 个 SAM/导弹车类模板有 {missile_lod: 1}，不要乱加。\n【不要】不要原地改 #58999/#94256/#18562、共享 descriptor（#100742/#94254 等）、共享 operator（#58991 1,832 等）或共享 happening；它们的共享计数见 §7 / pitfalls。",
+  "key_fields": [
+    {
+      "name": "DepictionAlternatives",
+      "type": "List<ObjectReference → TDepictionDescriptor>",
+      "meaning": "整套 LOD/状态备选。每项一条 TDepictionDescriptor：其 SelectorId 对应 Selector 发出的状态键，MeshDescriptor→TResourceMultiMaterialMesh 给网格，另带 DisabledOperators/AdditionalMaterialTags/RequireOthersSkeleton。模板的必填主体。",
+      "typical": "5,175/5,175；18,939 条引用 → 15,909 个不同 TDepictionDescriptor（全库该类实例全部被用上）。长度 6:1,831 / 4:828 / 2:2,125 / 1:391。组合：high+mid+low+wreckedhigh+wreckedmid+wreckedlow ×1,831（TWreckage）；high+mid+low+none ×828（TLod）；high+none ×2,125（2,103 导弹 + 22 挂架）；high ×390（Debug）+ 1 个异常 #114918（TWreckage 选择器但只有 high）。按引用次数统计 SelectorId：high 5,175 / none 2,953 / mid 2,659 / low 2,659 / wrecked* 各 1,831；15,909 个 descriptor 对象自身的口径另是 high 5,143 / mid 2,648 / low 2,631 / wreckedhigh 1,831 / wreckedmid 1,827 / wreckedlow 1,827 / none 2（差额来自共享哨兵）。",
+      "edit_tip": "加/删状态改这个 List，并让 SelectorId 与 Selector 的 *Key 一致（2,660 个 TWreckage/TLod 模板中仅 #114918 1 例不一致）。列表顺序是否有意义未验证，按 SelectorId 匹配。先 clone TDepictionDescriptor 再改 MeshDescriptor；4 个共享哨兵（#100742 none×2,103、#94254 none×850、#81200 high×26、#94633 low×25）不要原地改。T-34 的 6 个 descriptor 引用数都是 1（独享）。"
+    },
+    {
+      "name": "Selector",
+      "type": "ObjectReference → TWreckageAndLodSelector | TLodSelector | TDepictionMissileSelector | TDebugDepictionSelector | TDepictionPylonSelector",
+      "meaning": "LOD/状态选择器：决定当前显示 DepictionAlternatives 的哪一条，以及是否进入 wrecked 档。五类的字段不同：TWreckageAndLodSelector 有距离阈值 + 6 个 Key（含 Wrecked 三档）；TLodSelector 有 High/Mid/Low/None 四 Key + LowNoneLimit；TDepictionMissileSelector 按 PhysicalProperty（tourelleN_missile_M 或 InShowRoom）在 high/none 间切；TDebugDepictionSelector 无字段（只 high）；TDepictionPylonSelector 只有 HighLimit/HighLimitFar。",
+      "typical": "5,175/5,175；59 个不同 selector 对象。TWreckageAndLodSelector #58999 ×1,832；TLodSelector #94256 ×828；TDebugDepictionSelector #18562 ×390；TDepictionMissileSelector 55 个对象共 ×2,103（全部 55 个被用；#100743 PhysicalProperty=InShowRoom ×279、#105065 253、#105067 246、#103499 195、#103501 193、#105069 137、#105071 135…）；TDepictionPylonSelector #102871 ×22。T-34 #58999：HighMidLimit 20000 / MidLowLimit 45000 / WreckedHighMidLimit 10000 / WreckedMidLowLimit 25000；HighKey high、MidKey mid、LowKey low、WreckedHighKey wreckedhigh、WreckedMidKey wreckedmid、WreckedLowKey wreckedlow；另含 Camera/CameraMoverManagerModernWarfare/OptionalLimit（TRAN）与 CommandNameWhenOptionChanges='DepictionDistanceToCameraBasedSelector::OnOptionChange'。TLod #94256：20000 / 125000 / 250000（HighMidLimit/MidLowLimit/LowNoneLimit）；Missile 54 个导弹用 selectors 全 20000/60000，#100743 为 1000000/1000001；Pylon #102871 20000/60000。",
+      "edit_tip": "改阈值/键名必须 clone selector。#58999 被 1,832 个模板共用，#94256 828，#18562 390；55 个 missile selector 也全被用。不要跨族换 Selector：换族必须同时换 alternatives 的 SelectorId 集合（TWreckage 6 键、Lod 4 键、Missile/Pylon 2 键、Debug 1 键）并确认用途。TDepictionMissileSelector.PhysicalProperty 必须对应模型侧同名物理状态（tourelleN_missile_M 只是出现在这 55 个 selector 上的字符串；InShowRoom 已是 279 个起落架 TSubDepiction 的约定）。阈值单位未实测。"
+    },
+    {
+      "name": "Actions",
+      "type": "MapList< List<TableString> → ObjectReference (TSequencingActionHappening | TCompositeHappening | TSoundHappening) >",
+      "meaning": "事件→Happening 的派发表。键是 1–3 段 TableString 的 List（不是字符串标量）：三键 [EffectTag, tir|tir_c, 槽号] 对应 TMountedWeaponDescriptor 开火；两键 [weapon,N] 是步兵 4 类开火效果；[Stress_n, fumee_bateau|fumee_noire] 是压力/损伤烟；单键 Fx_Cadavre_*、fx_deplacement、fx_propulsion_*、fx_flare、vortex、reactor、chaleur 等。值是动作图入口（TSequencingActionHappening/TCompositeHappening/TSoundHappening）。",
+      "typical": "3,017/5,175（58.3%）；25,775 对；146 个不同键元组；881 个不同目标对象；同模板内重复键 0。键长 1:10,520 / 2:9,973 / 3:5,282。值类 TSequencingActionHappening 18,131 / TCompositeHappening 5,959 / TSoundHappening 1,685。三键全部是 [weapon_effet_tag1..14, tir|tir_c, 1..24]：tir 3,587、tir_c 1,695、槽 1 3,669 次（共 5,282）。两键：[weapon,1..5] 2,363（全部在 TLod 步兵模板；1:696、2:485、3:733、4:447、5:2）；[Stress_1..10, fumee_bateau|fumee_noire] 7,610（Stress_1/2 各 1,833，3–5 各 23，6–10 各 14）。单键：Fx_Cadavre_OnCrash/Fire/Sticker 各 1,833；fx_deplacement 1,259；fx_deplacement_Amphibious 436；fx_Amphibious_Splash 404；fx_fire 369；fx_propulsion_on/off 各 360；fx_flare 307；leftVortex/rightVortex/reactor 各 281；FX_Helice_1/2 各 262；chaleur1 82、chaleur2 54。按 Selector 族：TWreckage 22,261 对（含所有 Stress/Cadavre/三键武器），TLod 2,363（全是 weapon,N），Debug 1,151，Missile/Pylon 0。",
+      "edit_tip": "键必须写成 TableString 的 List（新键要用直接编辑草稿；/assemble 只方便追加值）。新增开火效果：在目标模板 Actions 追加/克隆 [EffectTag,'tir'|'tir_c',槽号] 与目标 happening 链；槽号 ≤ 炮塔 NbFX，1..NbFX 连续；改挂载 EffectTag 必须同步首段。TirContinu=True→tir_c，未写→tir（3,657/3,660；3 个 ProtoBatal 例外）。步兵用 [weapon,N] 而不是三键，N = EffectTag 数字后缀。共享值先克隆（#59003–#59009 各 1,833；#59045 1,383；#59046 776；#59858 73；#59859 70；#59002 220）。不要给 Missile 模板硬加 Actions（2,103 个原版一条都没有）。"
+    },
+    {
+      "name": "Operators",
+      "type": "List<ObjectReference → TCosmetic*OperatorDesc | TPointCloudProviderOperatorDesc>",
+      "meaning": "骨骼/车体表现算子的列表：每个对象是一种自描述 operator（有 OperatorId 的按名、没有的按类），控制炮塔轴、履带/车轮、悬挂、乘员骨架动画、旋翼、移动烟尘/声音、损伤烟、光环等。其中部分 OperatorId 与 TDepictionDescriptor.DisabledOperators 的名字同名（Chassis/Tracks/Wheels/chaleur1..3/fx_deplacement/tourelle*）。",
+      "typical": "2,606/5,175（50.4%）；14,168 项；196 个不同对象；16 类：TCosmeticTurretOperatorDesc 1,876（106 个对象）、TCosmeticMovementSoundOperatorDesc 1,833、TCosmeticSetToPoseOperatorDesc 1,832（只 1 个对象 #58991，被 1,832 个模板共用）、TCosmeticMovementFXOperatorDesc 1,696、TCosmeticHingeOperatorDesc 1,439、TCosmeticChassisPortingDesc 1,260、TCosmeticStateDBWriterOperatorDesc 1,259、TCosmeticCaterpillarTrackOperatorDesc 776、TCosmeticSkeletalAnimationOperatorDesc 767、TCosmeticWheelsOperatorDesc 487、TPointCloudProviderOperatorDesc 433、TCosmeticRotorPortingDesc 263、TCosmeticLaunchActionDesc 163、TCosmeticMvtCarouselOperatorDesc 38、TCosmeticDegatFXOperatorDesc 32、TCosmeticHaloDesc 14。长度 1:768（其中 767 个 TLod 全为长度 1 的骨骼动画）、2:1、3:102、4:95、5:40、6:138、7:602、8:431、9:307、10:102、11:13、12:3、13:2、15:1、19:1。T-34 8 个：#58991 SetToPose（0 字段）、#59082 炮塔 tourelle1、#58993 炮塔 tourelle2、#59334 StateDBWriter、#59083 ChassisPorting、#59042 CaterpillarTrack、#58997 MovementFX、#59203 MovementSound。",
+      "edit_tip": "改炮塔/轴线：克隆对应 TCosmeticTurretOperatorDesc 并改 ZAxisNode/YAxisNode/MinYAngle/MaxYAngle（弧度；T-34 tourelle1 -10°..25°、tourelle2 -10°..45°）等；OperatorId 要与 TTurretTwoAxisDescriptor.Tag 一致（1,874/1,874 唯一匹配）。加/删 operator 是 List 操作；要禁某档的算子，改该 descriptor 的 DisabledOperators，别删 Operators。共享极重（196 个对象被 14,168 次引用：#58991 1,832、#58997 1,263、#59042 776、#59083 500、#59082 479、#58993 409、#59334 384、#59203 51）→ 改前先克隆。"
+    },
+    {
+      "name": "SubDepictions",
+      "type": "List<ObjectReference → TSubDepiction>",
+      "meaning": "附加子外观（乘员/武器手/飞行员绑定、固定翼起落架）。每个 TSubDepiction 用 Anchor（模型骨骼名，可选）或 IdName 定位，再 Depiction→另一个 TDepictionTemplate（自己的 Selector/alternatives 等）。",
+      "typical": "737/5,175（14.2%）；1,209 条引用；378 个不同 TSubDepiction（全库 382 个实例，4 个未被模板引用）；长度 1:334 / 2:334 / 3:69。只出现在 TWreckage（678）与 TLod（59）模板上。279 个是固定翼起落架：IdName='Landing Gear'、Anchor 空、Depiction→TDepictionMissileSelector（PhysicalProperty=InShowRoom）的模板；另 103 个有 Anchor：Arme_1 60、Driver 17、Driver_2 7、Tireur_1 7、Tireur_Debout 7、Tireur_2 2、Pilot 1、Pilot2 1、Arme_2 1（全部走 TLodSelector 模板）。共享：#74519(Pilot) 被 392 个模板项用、#74520(Pilot2) 163、#59980(Driver) 58、#60086(Driver) 31、#61112 26。",
+      "edit_tip": "加乘员/挂件：在 SubDepictions 追加一个 TSubDepiction（可复用原版；要改 Anchor/Depiction 就先 clone 它，需要改目标表现也要 clone 它指向的 template）。Anchor 必须匹配模型骨骼（Driver/Arme_1/Pilot… 拼写以模型骨架为准）；起落架照抄 IdName='Landing Gear' + InShowRoom 模板，不要删掉 Anchor 为空的约定（只在军械库显示是 rd_mod 的记录）。T-34 没有 SubDepictions。"
+    },
+    {
+      "name": "SubDepictionGenerators",
+      "type": "List<ObjectReference → TMissileCarriageSubDepictionGenerator>",
+      "meaning": "导弹载具的程序化子外观生成器：每个 generator 绑 Pylons→TMultiPylonSet、Missiles[]→逐枚 TMissileCarriageSubDepictionMissileInfo（WeaponIndex/MissileIndex/Depiction→弹体 template）、MissileCarriageConnoisseur→与 MissileCarriageModuleDescriptor.Connoisseur 同一对象；由它生成挂架与逐枚弹体显隐。",
+      "typical": "389/5,175（7.5%）；全部恰好 1 项；389 项→382 个不同 generator（#63625 被 8 个 HAWK 家族模板共用，其余 381 个各 1）；只在 TWreckage 族。389 个宿主全有 TMissileCarriageModuleDescriptor（382/382 generator 的 conn 能对上 module）；全库 489 个 MissileCarriage 单位中仅 389 个宿主有 generator。generator 的 Pylons == conn.PylonSet 389/389；346/382 generator 的 Missiles 非空（36 空，多为 MountingType=1 火箭巢）。每个 MissileInfo.Depiction 指 1,824 个互不相同的弹体模板。",
+      "edit_tip": "加/换导弹载具外观：必须在主模板加/换 SubDepictionGenerators[0]，与 MissileCarriage 模块的 Connoisseur/PylonSet 对齐（clone module→conn→WeaponInfos→generator→MissileInfo→弹体模板整链，见 TMissileCarriageModuleDescriptor 深档）。不是所有 MissileCarriage 单位都有（100 个没有，多与 MountingType=1 火箭巢有关）。T-34 没有（无 MissileCarriage）。"
+    },
+    {
+      "name": "Constants",
+      "type": "MapList<TableString → Int32>",
+      "meaning": "通用常量表。原版只有一种键 `missile_lod` → Int32 1。只出现在用 TWreckageAndLodSelector 的 41 个模板上（全是 SAM/导弹类载具），语义与消费者未明——疑与导弹子外观的 LOD 开关有关。",
+      "typical": "41/5,175（0.8%）；41 张表各 1 对；键全是 TableString 'missile_lod'，值全是 Int32 1。41 个模板全是 TWreckage 族；对应 40/41 个宿主有 MissileCarriage 模块（Unit_2K12_Kub #18634、Unit_9K37_Buk、Unit_M727_Hawk、Unit_Patriot、Unit_M48_Chaparral、Unit_S125_Neva 等 SAM/导弹车；唯一例外 Unit_M752_Lance_NL 没有），其中 33 个也带 SubDepictionGenerators。",
+      "edit_tip": "没有第二取值/别的键先例。克隆带 Constants 的模板时原样复制；不要给普通坦克/步兵加。语义验证见 DPT-T6（not_run）。"
+    }
+  ],
+  "relations": {
+    "references": [
+      "TDepictionDescriptor ← DepictionAlternatives（18,939 条；15,909 个不同对象；全库 15,909 个 descriptor 全部被用上）",
+      "TWreckageAndLodSelector #58999 ← Selector（1,832）；TLodSelector #94256（828）；TDebugDepictionSelector #18562（390）；55 个 TDepictionMissileSelector（2,103）；TDepictionPylonSelector #102871（22）",
+      "16 个 operator 类 ← Operators（14,168 条；196 个不同对象；TCosmeticTurretOperatorDesc 1,876 / MovementSound 1,833 / SetToPose 1,832 / MovementFX 1,696 / Hinge 1,439 / ChassisPorting 1,260 / StateDBWriter 1,259 / CaterpillarTrack 776 / SkeletalAnimation 767 / Wheels 487 / PointCloudProvider 433 / RotorPorting 263 / LaunchAction 163 / MvtCarousel 38 / DegatFX 32 / Halo 14）",
+      "TSequencingActionHappening 18,131 + TCompositeHappening 5,959 + TSoundHappening 1,685 ← Actions（25,775 对；881 个不同对象）",
+      "TSubDepiction ← SubDepictions（1,209 条；378 个不同对象）",
+      "TMissileCarriageSubDepictionGenerator ← SubDepictionGenerators（389 条；382 个不同对象）",
+      "Constants 是内联 MapList（TableString 'missile_lod' → Int32 1），无对象引用",
+      "间接：DepictionAlternatives → TDepictionDescriptor → TResourceMultiMaterialMesh / TAdditionalMaterialTags；Selector → 阈值/Key；Actions → Happening → TActionCall/TActionDescriptorLaunchEffetOnSousMobile/TFiringHappening 等（03-visual.md）"
+    ],
+    "referenced_by": [
+      "TTimelyReceiverFactoryCarrier.DepictionTemplate 2,968 条 → 2,964 个不同模板（4 个模板各被 2 个 carrier 用）",
+      "TMissileCarriageSubDepictionMissileInfo.Depiction 1,824 条 → 1,824 个不同模板（逐枚弹体各一张）",
+      "TSubDepiction.Depiction 382 条 → 365 个不同模板（279 个导弹族起落架 + 86 个 TLod 族乘员模板；17 条重复引用）",
+      "TDepictionPylonSet.Pylons 22 条 → 22 个不同模板",
+      "仅此 4 个直接引用类；5,196 条边 / 5,175 个模板全部被引用（0 孤立）；入度 1:5,158、2:14、3:2、4:1。同模板不被多个引用类混用（0 例）",
+      "上游入口（再往上）：TTimelyReceiverFactoryCarrier 被 TApparenceModelModuleDescriptor 2,216（单位主外观）、TWeaponModelHolder 1,114（GfxWeaponModel 372/GroupDepiction 372/GfxSecondaryWeaponModel 370；步兵武器模型）、THaloModuleDescriptor 5（光环）、TBaseUniteConstantes 1（GfxFumigene）引用；另有一批 carrier 供 MissileInfo/SubDepiction/PylonSet 链使用"
+    ],
+    "in_t34": "Unit_T34_85M #19914（TUniteAuSolDescriptor）→ Modules['ApparenceModel'] → TApparenceModelModuleDescriptor #28611（ControllerName MainApparenceController, Depiction #41578, PickableObject True, GameplayBBoxBoneName Chassis）→ TTimelyReceiverFactoryCarrier #41578 → DepictionTemplate #53658（TDepictionTemplate）。#53658 入边仅此 1 条。它只设 4/7 个字段：DepictionAlternatives[6]（#70657 high→mesh #87908 T-34.Ase2NdfBin；#70658 mid→#87909 T-34_MID；#70659 low→#87910 LODS/T-34_LOW；#70660–#70662 wreckedhigh/mid/low 复用 #87908/#87909/#87910；三 mesh UsefulnessMask 262146；6 条都指向 AdditionalMaterialTags #18565 空标签；DisabledOperators 分别 0/11/14/14/14/14）、Selector #58999、Operators[8]、Actions[11]；无 SubDepictions/SubDepictionGenerators/Constants。T-34 的 Actions 11 键 = [weapon_effet_tag1,tir,1]→#59858、[weapon_effet_tag2,tir,1]→#59859、[weapon_effet_tag3,tir_c,1]→#59002、[Fx_Cadavre_OnCrash]→#59003、[Fx_Cadavre_Fire]→#59004、[Fx_Cadavre_Sticker]→#59005、[Stress_1,fumee_bateau]→#59006、[Stress_1,fumee_noire]→#59007、[Stress_2,fumee_bateau]→#59008、[Stress_2,fumee_noire]→#59009、[fx_deplacement]→#59046。"
+  },
+  "pitfalls": [
+    "共享选择器别原地改：#58999 被 1,832 个模板共用（#94256 828、#18562 390、#100743 279、#105065 253、#105067 246…）。改一个阈值会改 1,832 个坦克/飞机的 LOD 与残骸切换；先 clone #58999。",
+    "共享 descriptor：15,909 个里 26 个被多模板共用——#100742（none，2,103 父）、#94254（none，850）、#81200（high，26）、#94633（low，25）以及 18 个 ×2 / 4 个 ×4 的小对；其中 #94254/#94633 的 RequireOthersSkeleton=True、无 MeshDescriptor。先 clone 再改 SelectorId/MeshDescriptor/DisabledOperators。",
+    "live 与 wrecked 共用 mesh：T-34 #70657 high 与 #70660 wreckedhigh 都→#87908，#70658/#70661→#87909，#70659/#70662→#87910。只换 high 的 MeshDescriptor 不会换 mid/low/wrecked，改 mesh 对象会让残骸和正常外观一起变。全库 mesh 复用：high↔wreckedhigh 1,831、mid↔wreckedmid 1,827、low↔wreckedlow 1,827、high=mid 18。",
+    "共享 operator 极多：196 个 operator 对象被 14,168 次引用；#58991 SetToPose 1,832、#58997 MovementFX 1,263、#59042 Tracks 776、#59083 Chassis 500、#59082 炮塔1 479、#58993 炮塔2 409、#59334 384、#59203 51。T-34 的 8 个 operator 全部共享，改一个会波及一批模板。",
+    "共享 happening：T-34 的 #59003–#59009 各被 1,833 个模板引用（所有残骸/压力烟事件共用），#59046 776、#59002 220、#59858 73、#59859 70。改任何一条的子树都会改大批单位；先 clone。全库 881 个不同 action 目标，只有 287 个只被 1 个模板用。",
+    "Actions 的键是 List<TableString> 而不是字符串：必须写 1–3 项的列表（[EffectTag, tir, 1] / [weapon, 2] / [Stress_1, fumee_bateau] / [Fx_Cadavre_OnCrash]）。写成裸字符串、写错段数、或把 tir 写成 tir_c 都会对不上号。同模板重复键 0 例。",
+    "EffectTag↔Actions 是硬匹配：3,660 个挂载的 EffectTag 第一段 3,660/3,660 在本单位模板 Actions 命中；TirContinu=True→tir_c，未写→tir（3,657/3,660，3 个 ProtoBatal 例外）；槽号 1..NbFX。改挂载或新加武器要同步改模板；只改挂载不会生成新 FX。",
+    "步兵 ≠ 车辆：步兵模板（TLodSelector，828 个）的 Actions 是两段 [weapon,N]（2,363 对，全部在 TLod 族），不是三键 weapon_effet_tag。N 与挂载 EffectTag 的数字后缀对应（社区：1 主步枪/2 AT/3 CQC/4 MG；N=5 只 Unit_Senke）。不要套 T-34 的规则。",
+    "TDepictionMissileSelector 不只给导弹用：#100743（PhysicalProperty='InShowRoom'）被 279 个固定翼起落架 TSubDepiction 引用；只把它当「导弹」会误判它未使用。其余 54 个 missile selector 才对应 1,824 条 MissileInfo。",
+    "SubDepictions 的两种形态：279 个 Anchor 空 + IdName='Landing Gear'（起落架，Depiction→MissileSelector InShowRoom 模板，只军械库显示，实战隐藏）；103 个有 Anchor（Arme_1/Driver/Tireur/Pilot…，Depiction→TLodSelector 乘员模板）。别把二者混为一谈；Anchor 写错（或骨骼不存在）预期不显示。",
+    "SubDepictionGenerators 不是普通可选字段：只有 389 个有 MissileCarriage 的宿主有（恰好 1 项），与 MissileCarriageModuleDescriptor.Connoisseur/PylonSet 强绑定（389/389、382/382）；389 项→382 个对象，#63625 被 8 个 HAWK 家族共用。错挂/漏挂会与 489 个 MissileCarriage 单位里的另 100 个混淆。",
+    "Constants 只有一个键值（missile_lod=1，41 个模板，全是 SAM/导弹车）：不要给普通坦克/步兵加，不要臆造别的键；语义和消费者未验证（DPT-T6）。",
+    "DisabledOperators 不是 Operators 的完整镜像：全库 123,257 条中只有 20,558 条（16.7%）能在同模板 OperatorId 里找到同名（Chassis/Tracks/Wheels/chaleur1..3/fx_deplacement/tourelle*/…）；102,699 条是 physic_impact_effect、weapon_effet_tagN_physic_fire_effect 等没有 Operator 对象的引擎名。别据此倒推 Operators 列表；拼错名称或删掉是否报错未知。",
+    "Selector 与 alternatives 必须同族：TWreckageAndLodSelector 要 6 个 key（1,832 中 1,831 是 6 条，#114918 只有 high）；TLodSelector 要 4 个 key（828 全对）；Missile/Pylon 是 high+none（2,125）；Debug 是 high 一条（390）。拿 TWreckage selector 配 only-high 的唯一先例 #114918 是孤立死链（carrier #114917 无入引用），不应照抄。",
+    "两个无 Operators 的 TWreckage 模板 #114997、#115008（6 alt、3 actions）也是孤立边界样本；不要把「Operators 可省」当常规。",
+    "别用 core/deep_clone.py 的整单位深克隆换外观：CLONE_CLASSES 不含 TTimelyReceiverFactoryCarrier / TDepictionTemplate / TDepictionDescriptor / TResourceMultiMaterialMesh（TApparenceModel 深档 §7 实据）。编辑器 clone-module 只深拷自身 props，引用仍指原对象；要逐层 clone 并改指针。",
+    "#53658 只设 4/7 个字段是正常（无 SubDepictions/Generators/Constants）；加这些字段前先确认用途。TDepictionTemplate 只是入口：阈值在 Selector、网格在 Descriptor→Mesh、算子/动作目标还有自己的对象图。只改 template 本身而不克隆下游无效/会波及他人。"
+  ],
+  "evidence": [
+    "数据全量只读重算（data/ndf/everything.ndfbin，126,019 对象 / 375 类；Python core/ndf.py + core/ndf_explore.Model）：TDepictionTemplate 5,175 个、7 个声明属性（PROP id 325 DepictionAlternatives、326 Selector、327 Actions、761 Operators、818 Constants、819 SubDepictionGenerators、885 SubDepictions）。与 schema_reference.json objects=5175 一致。",
+    "填充：DepictionAlternatives 5,175 / Selector 5,175 / Actions 3,017（58.3%）/ Operators 2,606（50.4%）/ SubDepictions 737（14.2%）/ SubDepictionGenerators 389（7.5%）/ Constants 41（0.8%）。字段组合 13 种：仅 DA+Selector 2,125；+Actions+Operators 1,775；+Actions 444；+Sub 401；+Sub+Gen 309；+Gen 47；+Operators 31；+Sub+Gen+Constants 20；+Gen+Constants 13；+Sub+Constants 5；+Constants 3；+Operators+Sub 2。",
+    "Selector：5 类、59 个不同对象：TWreckageAndLodSelector #58999 →1,832 模板；TLodSelector #94256 →828；TDebugDepictionSelector #18562 →390；TDepictionMissileSelector 55 个→2,103；TDepictionPylonSelector #102871 →22。按引用排行：58999 1,832 / 94256 828 / 18562 390 / 100743 279 / 105065 253 / 105067 246 / 103499 195 / 103501 193 / 105069 137 / 105071 135 / 103503 96 / 103505 94 / 102858 49 / 102860 49 / 105073 47 / 105075 43 / 102862 40 / 105077 25 / 105079 25 / 103172 24。",
+    "DepictionAlternatives：5,175/5,175；18,939 条 → 15,909 个不同 TDepictionDescriptor；长度 1:391 / 2:2,125 / 4:828 / 6:1,831。Selector 族×SelectorId 组合：TDepictionMissileSelector 2,103×(high,none)；TWreckageAndLodSelector 1,831×(high,mid,low,wreckedhigh,wreckedmid,wreckedlow)+1×(high，模板 #114918)；TLodSelector 828×(high,mid,low,none)；TDebugDepictionSelector 390×(high)；TDepictionPylonSelector 22×(high,none)。无模板重复 SelectorId。",
+    "SelectorId 两种口径别混：按 18,939 条引用统计 high 5,175 / none 2,953 / mid 2,659 / low 2,659 / wreckedhigh、wreckedmid、wreckedlow 各 1,831；按 15,909 个 descriptor 对象自身统计 high 5,143 / mid 2,648 / low 2,631 / wreckedhigh 1,831 / wreckedmid 1,827 / wreckedlow 1,827 / none 2（差在 #100742/#94254 等共享 none 与 #81200/#94633 等共享哨兵）。",
+    "选择器键一致性：对 2,660 个有 Key 字段的模板（TWreckage 1,832 + TLod 828）核对 SelectorId 集合：2,659/2,660 完全一致；唯一例外 #114918（selector 有 6 个 key，alternatives 只有 high；其 carrier #114917 全库无入引用）。其余 2,515 个模板（Missile/Debug/Pylon）的 selector 无 Key 字段。",
+    "入边（全库 385,763 条 ObjectReference 扫描）：只有 4 个直接引用类及其字段——TTimelyReceiverFactoryCarrier.DepictionTemplate 2,968（→2,964 个模板）、TMissileCarriageSubDepictionMissileInfo.Depiction 1,824（→1,824）、TSubDepiction.Depiction 382（→365）、TDepictionPylonSet.Pylons 22（→22）。合计 5,196 条；5,175 个模板全被引用（0 孤立）；入度 1:5,158、2:14、3:2、4:1。被多类引用的模板 0 个。",
+    "入边 top：模板 #81902 4 条（全部 TSubDepiction）、#83625 3、#86758 3、#81681/#81831/#81867/#82249/#82459/#82476/#83251/#83604/#84224/#89825/#111212/#111225/#111269/#111366 各 2；其余 5,158 个各 1。",
+    "上游 carrier：2,968 个 TTimelyReceiverFactoryCarrier 的入引用（均指向 carrier 而非模板）= TApparenceModelModuleDescriptor 2,216 / TWeaponModelHolder 1,114（GfxWeaponModel 372、GroupDepiction 372、GfxSecondaryWeaponModel 370）/ THaloModuleDescriptor 5 / TBaseUniteConstantes 1；3 个 carrier 无入引用（含 #114917）。",
+    "Selector 族×字段交叉（该族模板数）：TWreckage 1,832（Actions 1,832、Operators 1,830、SubDep 678、Gen 389、Constants 41）；TLod 828（Actions 801、Operators 767〔全部恰好 1 项〕、SubDep 59）；Missile 2,103（只 DA+Selector）；Debug 390（Actions 384、Operators 9）；Pylon 22（只 DA+Selector）。",
+    "Actions：3,017 模板、25,775 对、146 个不同键元组、881 个不同目标、同模板重复键 0；值类 TSequencingActionHappening 18,131 / TCompositeHappening 5,959 / TSoundHappening 1,685。键长 1:10,520 / 2:9,973 / 3:5,282。三键全 = weapon_effet_tag1..14 × tir(3,587)|tir_c(1,695) × 1..24；两键 [weapon,1..5] 2,363（全部在 TLod 模板）+ [Stress_1..10, fumee_bateau|fumee_noire] 7,610；单键 top：Fx_Cadavre_OnCrash/Fire/Sticker 各 1,833、fx_deplacement 1,259、fx_deplacement_Amphibious 436、fx_Amphibious_Splash 404、fx_fire 369、fx_propulsion_on/off 各 360、fx_flare 307、leftVortex/rightVortex/reactor 各 281、FX_Helice_1/2 各 262、chaleur1 82、chaleur2 54。",
+    "Actions 族×Selector：TWreckage 22,261 对（Stress 7,598、Cadavre 5,490、weapon_effet 5,269、other 3,904）；TLod 2,363（全 weapon,N）；Debug 1,151（other 1,117、weapon_effet 13、Stress 12、Cadavre 9）；Missile/Pylon 0。Actions 目标共享 top：#59003–#59009 各 1,833、#59045 1,383、#59046 776、#59010 483、#59088/#59089 各 404、#73876 300、#77139/#77140 各 281。",
+    "Operators：2,606 模板 / 14,168 项 / 196 个不同对象 / 16 类。各类次数：Turret 1,876、MovementSound 1,833、SetToPose 1,832、MovementFX 1,696、Hinge 1,439、ChassisPorting 1,260、StateDBWriter 1,259、CaterpillarTrack 776、SkeletalAnimation 767、Wheels 487、PointCloudProvider 433、RotorPorting 263、LaunchAction 163、MvtCarousel 38、DegatFX 32、Halo 14。共享 top：#58991 1,832、#58997 1,263、#59042 776、#59316 545、#59083 500、#58996 487、#59082 479、#59084 433、#59085 433、#58993 409、#59334 384。",
+    "SubDepictions：737 模板/1,209 条/378 个不同 TSubDepiction（全库 382 个实例，4 个未被引用）；只 TWreckage(678) 与 TLod(59)。长度 1:334/2:334/3:69。279 个起落架（IdName='Landing Gear'、Anchor 空、Depiction→TDepictionMissileSelector PhysicalProperty=InShowRoom 的模板）；103 个有 Anchor（Arme_1 60、Driver 17、Driver_2 7、Tireur_1 7、Tireur_Debout 7、Tireur_2 2、Pilot 1、Pilot2 1、Arme_2 1）→ TLodSelector 模板。共享 #74519 392、#74520 163、#59980 58。",
+    "SubDepictionGenerators：389 模板（仅 TWreckage）全为 1 项；382 个不同 generator，#63625 被 8 个 HAWK 家族共用、其余 381 个各 1；389 个宿主全有 TMissileCarriageModuleDescriptor；generator.Pylons == conn.PylonSet 389/389；346/382 的 Missiles 非空（36 空）。全库 489 个 MissileCarriage 单位，389 个宿主有 generator。",
+    "Constants：41 模板，全部 TWreckage；41 对，键全为 TableString 'missile_lod'，值全为 Int32 1。41 个宿主 40 个有 MissileCarriage（全是 SAM/导弹车：2K12 Kub/Buk/Hawk/Patriot/Chaparral/Neva/Shenav 等；唯一无的是 Unit_M752_Lance_NL）；33 个同时有 SubDepictionGenerators。",
+    "T-34 #53658：仅 4 props——DA 6、Operators 8、Selector #58999、Actions 11；无 SubDepictions/SubDepictionGenerators/Constants。入边只有 TTimelyReceiverFactoryCarrier #41578；入口 Unit_T34_85M #19914 → #28611（TApparenceModelModuleDescriptor）→ #41578 → #53658。",
+    "T-34 6 个 descriptor：#70657 high→#87908 T-34.Ase2NdfBin；#70658 mid→#87909 T-34_MID；#70659 low→#87910 LODS/T-34_LOW；#70660/61/62 wreckedhigh/mid/low 复用 #87908/87909/87910；3 个 mesh 的 UsefulnessMask=262146；6 条的 AdditionalMaterialTags 都=#18565（空）；DisabledOperators 0/11/14/14/14/14（#70658 的 11 个 = physic_impact_effect + weapon_effet_tag1..4_physic_fire_effect + Chassis/Tracks/Wheels + chaleur1..3；#70659 及 3 个 wrecked 再加 radar/fx_deplacement/fx_deplacement_Amphibious）。",
+    "T-34 Selector #58999（TWreckageAndLodSelector）：HighMidLimit 20000.0、MidLowLimit 45000.0、WreckedHighMidLimit 10000.0、WreckedMidLowLimit 25000.0；HighKey=high、MidKey=mid、LowKey=low、WreckedHighKey=wreckedhigh、WreckedMidKey=wreckedmid、WreckedLowKey=wreckedlow；另有 Camera/CameraMoverManagerModernWarfare/OptionalLimit（TRAN）与 CommandNameWhenOptionChanges。",
+    "T-34 Operators 8 个：#58991 TCosmeticSetToPoseOperatorDesc（0 props，1,832 模板共用）、#59082 TCosmeticTurretOperatorDesc（tourelle1；ZAxisNode Tourelle_01、YAxisNode Axe_Canon_01；MinYAngle -0.1745329 rad=-10°、MaxYAngle 0.4363323=25°）、#58993 炮塔 tourelle2（Tourelle_02/Axe_Canon_02；-10°..45°）、#59334 TCosmeticStateDBWriterOperatorDesc（Radius 780、Value 32、Mask 32、LevelBuildStateGeoDatabaseProxy TRAN[92]）、#59083 TCosmeticChassisPortingDesc（OperatorId Chassis、ChassisDescriptor #81244）、#59042 TCosmeticCaterpillarTrackOperatorDesc（OperatorId Tracks）、#58997 TCosmeticMovementFXOperatorDesc（OperatorId/FXName fx_deplacement）、#59203 TCosmeticMovementSoundOperatorDesc（RunSound #18460、IdleAndStopSound #18462、RunInFadeVelocity 2.0、RunOutFadeVelocity 4.0、RunOutPitchToGo 0.8、RunOutPitchVelocity 0.4、IdleAndStopOutFadeVelocity 2.0、IdleAndStopTime 1.0）。",
+    "T-34 Actions 11 条（值引用次数）：[weapon_effet_tag1,tir,1]→TCompositeHappening #59858（73）、[weapon_effet_tag2,tir,1]→#59859（70）、[weapon_effet_tag3,tir_c,1]→#59002（220）、单键 Fx_Cadavre_OnCrash→#59003、Fx_Cadavre_Fire→#59004、Fx_Cadavre_Sticker→#59005、[Stress_1,fumee_bateau]→#59006、[Stress_1,fumee_noire]→#59007、[Stress_2,fumee_bateau]→#59008、[Stress_2,fumee_noire]→#59009、[fx_deplacement]→#59046（776）；#59003–#59009 各 1,833 模板共用。",
+    "异常/边界：#114918（TWreckage selector，6 key，但 DA 只有 high）、#114997、#115008（全部 1,832 个 TWreckage 模板里唯二没有 Operators；仍有 6 alt + 3 Actions）分别被 carrier #114917、#114996、#115007 指向，而这三个 carrier 在全库没有任何入引用（已扫描核实）——是孤立死链；#114918 是 2,660 个有 Key 族里唯一键集合失配者。不要当作模板规范。",
+    "DisabledOperators 口径：9,139 个 descriptor 有值，合计 123,257 条、20 个不同名字；仅 20,558 条（16.7%）能在同模板 Operators 的 OperatorId 里找到同名，102,699 条不能（physic_impact_effect 9,139、weapon_effet_tag1..4_physic_fire_effect 各 9,139 等引擎名；tourelle1/1axe 158 等少量）；说明 DisabledOperators 不是 Operators 的简单镜像。",
+    "TDepictionMissileSelector 55 个全被引用：#100743（PhysicalProperty=InShowRoom）279 条来自固定翼起落架 TSubDepiction；其余 54 个的高限/远限均为 20000/60000，共 1,824 条 MissileInfo（1,824 个不同弹体模板）。#100743 是 1000000/1000001。TDepictionPylonSelector #102871：20000/60000。",
+    "字段组合、族与入边的交叉都做了全量重算（Python 只读，未改 everything.ndfbin）。同族模板入边：TWreckage 全部 1,832 从 TTimelyReceiverFactoryCarrier；TLod 742 从 carrier + 86 从 TSubDepiction；Debug 383 从 TApparenceModelModuleDescriptor 的 carrier（另有 5 从 THaloModuleDescriptor、1 从 TBaseUniteConstantes、1 从 TWeaponModelHolder 的空模板 #81340）；Missile 1,824 从 MissileInfo + 279 从 TSubDepiction；Pylon 22 从 TDepictionPylonSet。"
+  ],
+  "sources": [
+    "docs/modules/DEEP_PLAN.md §2（深度档案格式）",
+    "docs/modules/03-visual.md §TDepictionTemplate / T-34 实测链（浅层底稿；本档按 5175 全量重算后把 SelectorId 的「引用次数」与「对象数」两种口径分开，并纠正其 none=2 的读法）",
+    "docs/modules/deep/TApparenceModelModuleDescriptor.md（T-34 入口链 #28611→#41578→#53658；共享/深克隆坑）",
+    "docs/modules/deep/TMissileCarriageModuleDescriptor.md §3.3–3.4（generator→MissileInfo→导弹模板；共享清单；#100743 被起落架用）",
+    "docs/modules/deep/TDepictionDescriptor.md（T-34 6 个 descriptor、SelectorId、DisabledOperators 的完整统计，本次交叉核对一致）",
+    "docs/modules/deep/TTurretInfanterieDescriptor.md §2.1C（[weapon,N] 两段键、EffectTag 数字后缀、N=1..5）",
+    "docs/modules/deep/TTurretTwoAxisDescriptor.md（[EffectTag,tir|tir_c,槽] 与 NbFX、Tag↔OperatorId）",
+    "docs/modules/deep/TMountedWeaponDescriptor.md §5（EffectTag↔Actions 3,660/3,660；TirContinu→tir_c；3 例外）",
+    "docs/UNIT_AUTHORING_GUIDE.md §3.7、§4.4–§4.5（T-34 链；改 EffectTag 须补 Actions）",
+    "docs/NDF_DATA_GRAMMAR.md §3.2（Actions→Happening）、§5.1（模型链）；docs/SCRIPTING.md §2（Happening/Action 声明式动作图）；docs/UNIT_SCHEMA.md（TDepictionTemplate 5175/7 属性）",
+    "archive/research/WGRD-Mod-Toolkit-src/Mod-SDK-Public/src/content/docs/parameters/visuals.md（Models and LODs：Importing on a LOD row replaces that LOD；Animation；未给本类字段）",
+    "archive/research/rd_mod-src/development/docs/DATA_MODEL.md §10（TDepictionTemplate 结构；Operator/Actions/SubDepiction 分层；骨骼命名）",
+    "archive/research/rd_mod-src/development/logs/2026-12-08-model-refinement.md（TDepictionMissileSelector 读 PhysicalProperty；Anchor=Pilot 的 TSubDepiction；保留原版起落架）",
+    "archive/research/rd_mod-src/AGENTS.md（固定翼起落架用独立子外观、军械库正常显示、实战飞行隐藏、保留 InShowRoom 条件）",
+    "archive/research/rd_mod-src/tank_model_creation.md（TCosmeticTurretOperatorDesc 的 ZAxisNode/YAxisNode；weapon_effet_tag 与 SousMobile）",
+    "archive/research/rd_mod-src/model.md（同 EffectTag 多挂载触发构建拒绝；给额外挂载分配 weapon_effet_tag4/5 并把 Actions 别名指回原 tag3 事件）",
+    "https://github-wiki-see.page/m/TK3600/Wargame-Red-Dragon-modding-wiki/wiki/TK3600's-cheat-sheets（社区：GroupeCombat>GfxWeaponModels；Actions 4 effects = 1 primary rifle, 2 AT, 3 CQC primary, 4 MG；all missile types don't have TCompositeHappening in appearancemodel actions；MLRS 外观须匹配 CompositeAction）",
+    "https://steamcommunity.com/app/251060/discussions/0/558752450924292432 （help for modding：ApparenceModel > Depiction > DepictionTemplate > SubDepictionGenerators > TMissileCarriageSubDepictionGenerator；MissileInfo.Depiction > DepictionAlternatives[0] > MeshDescriptor；MissileIndex 顺序 — 本机直连超时，仅得搜索摘要，旧档亦有引用）",
+    "web_search 2026-12-21 关键词：TDepictionTemplate / DepictionAlternatives / TWreckageAndLodSelector / TLodSelector / TMissileCarriageSubDepictionGenerator / WGRD modding DepictionTemplate Actions Operators — 只返回 Steam 帖、TK3600 wiki、rd_mod/DATA_MODEL 等；未找到引擎级字段文档。",
+    "data/ndf/everything.ndfbin 只读全量重算（core/ndf.py + core/ndf_explore.Model；126,019 对象，385,763 条 ObjectReference）；data/reports/schema_reference.json（TDepictionTemplate objects=5175，7 props）。"
+  ],
+  "tests": [
+    {
+      "id": "DPT-T1",
+      "status": "not_run",
+      "what": "克隆 #53658→新 template；把 DepictionAlternatives 改为只有一条克隆的 #70657(high)（其余 5 条移除），接回 T-34 克隆的 carrier；对照保留 6 条。另一组只删 low 一条。",
+      "result": "未执行（不启动游戏）。预期：只剩 high 时远处仍画 high（回退）或远近都错；用它验证 selector 找不到 key 时的行为——原版 #114918 是 TWreckage selector+只有 high 的孤立真实样本，可作旁证。"
+    },
+    {
+      "id": "DPT-T2",
+      "status": "not_run",
+      "what": "clone selector #58999→新 selector（勿改共享）；HighMidLimit 20000→5000、MidLowLimit 45000→10000；接到 T-34 克隆。另一组 clone #94256（TLod）改 LowNoneLimit。",
+      "result": "未执行。预期 LOD 切换距离大幅提前/消失；同时验证阈值单位（20000 是 cm/米/引擎单位）、比较方向与是否含等号；若不生效则说明 LOD 距离来自相机/引擎而非这里。"
+    },
+    {
+      "id": "DPT-T3",
+      "status": "not_run",
+      "what": "clone #53658；把 Actions 键 [weapon_effet_tag1,tir,1] 改名（如第三段改 2 或改首段）但挂载 #70663.EffectTag 保持 weapon_effet_tag1；或克隆 #70663 把 EffectTag 改成模板里不存在的 weapon_effet_tag9。",
+      "result": "未执行。预期主炮开火 FX/声音丢失（或错槽），伤害/弹道不变；改回/补齐同键恢复 = 证明 EffectTag 第一段与槽号是 Actions 硬匹配。"
+    },
+    {
+      "id": "DPT-T4",
+      "status": "not_run",
+      "what": "clone #53658；clone 它的两个 TCosmeticTurretOperatorDesc（#59082/#58993）并把 OperatorId/ZAxisNode/YAxisNode 改错或从 Operators 列表删除；保留 Actions/DA。",
+      "result": "未执行。预期对应炮塔不转/俯仰错位或绑定失败；改回副本（勿改共享对象）恢复。用来验证 OperatorId ↔ TTurretTwoAxisDescriptor.Tag 与骨骼名（Tourelle_01/Axe_Canon_01）是硬约束。"
+    },
+    {
+      "id": "DPT-T5",
+      "status": "not_run",
+      "what": "clone #70659(low) 为低模 descriptor，从 DisabledOperators 删 radar、fx_deplacement、fx_deplacement_Amphibious，其余 11 个保留；接到 T-34 克隆。",
+      "result": "未执行。预期远距离低模上雷达/移动尘重新出现（验证 DisabledOperators 是该 LOD 的算子开关）；同时看 11 个基线名里没有 OperatorId 的 physic_impact_effect 等是否影响效果。"
+    },
+    {
+      "id": "DPT-T6",
+      "status": "not_run",
+      "what": "选带 Constants 的 Unit_2K12_Kub #18634（模板 #47363）克隆整链；A 组删掉 Constants（或把 missile_lod 0→1）；B 组把 {missile_lod:1} 加到无 Constants 的同类导弹车模板（如另一个 MissileCarriage 单位）；C 组加到 T-34（无 MissileCarriage）。",
+      "result": "未执行。预期只有在含导弹子外观的宿主机上可能改变导弹/发射架的远近显示或 LOD；若完全无效果，则 missile_lod 是未用遗留/仅特定条件生效。"
+    },
+    {
+      "id": "DPT-T7",
+      "status": "not_run",
+      "what": "clone 固定翼的起落架 TSubDepiction #77137 及其 template（其 Selector #100743 PhysicalProperty='InShowRoom'）；把 selector 的 PhysicalProperty 改为 'tourelle1_missile_1'（或改 HighLimit/HighLimitFar）。",
+      "result": "未执行。预期军械库显示/实战飞行隐藏的规则被打破（起落架始终显示/始终不显示），证明 InShowRoom 是 TDepictionMissileSelector 读的物理状态名、TSubDepiction 与 Landing Gear 的约定；也验证 HighLimit/HighLimitFar 的距离语义。"
+    },
+    {
+      "id": "DPT-T8",
+      "status": "not_run",
+      "what": "在 T-34 克隆的 template 上追加一个 SubDepictions 项（clone 一个 Anchor='Driver' 的 TSubDepiction，如 #59980，并接一个 TLodSelector 的乘员 template）；复用原 T-34 骨架（它有该骨吗由模型侧先查）。",
+      "result": "未执行。预期指定骨点上有乘员模型、随 LOD 切；若骨骼不存在则不显示或报错。验证 SubDepiction.Anchor 的语义与复用共享子外观的规则。"
+    },
+    {
+      "id": "DPT-T9",
+      "status": "not_run",
+      "what": "克隆一个 MissileCarriage 宿主及其整链，改 SubDepictionGenerators[0].Missiles 少一项或换 Pylons（不同 PylonSet）；观察可见弹体数与挂架。",
+      "result": "未执行。预期少一项就少一枚可见弹体（对应 MissileIndex 顺序）、换 Pylons 换挂架；验证 generator 与 MissileCarriage 模块 conn/PylonSet 的同步要求（数据 389/389）。"
+    },
+    {
+      "id": "DPT-T10",
+      "status": "not_run",
+      "what": "对某个带武器的步兵班克隆其 GfxWeaponModel 模板（TLodSelector 族），删 Actions 键 [weapon,2]（AT）但保留挂载/EffectTag；或把 EffectTag 后缀 2→5 改到无键。",
+      "result": "未执行。预期 AT 开火的特效/动画/声音消失，其它武器不受影响；验证步兵 [weapon,N] 与 EffectTag 数字后缀的对应（N=1..5）。"
+    }
+  ],
+  "open_questions": [
+    "LOD 阈值单位/比较方式：HighMidLimit 20000 / MidLowLimit 45000 / WreckedHighMidLimit 10000 / WreckedMidLowLimit 25000、TLod 的 20000/125000/250000、Missile/Pylon 的 20000/60000 是米、厘米还是引擎距离单位？范围是 < 还是 ≤？残骸阈值在死亡后独立套用还是叠加？全部未实测。",
+    "Selector 找不到对应 SelectorId 的 alternative 时怎么回退：原版有 1 个真实样本 #114918（TWreckage selector 6 key 但只有 high）+ 390 个 Debug 模板（只有 high）；是回退最近档还是消失、wrecked 找不到时会否用 high，未知。",
+    "Constants.missile_lod=1 的语义和消费者未知：41 个模板全是 SAM/导弹车（40/41 有 MissileCarriage、33/41 有 generator），但没有代码/文档；是否控制导弹/发射装置 LOD、是否只在某状态生效、0/缺省差异为何，都要 DPT-T6。",
+    "TDepictionMissileSelector.PhysicalProperty 的字符串（tourelleN_missile_M / InShowRoom）由谁赋值/消费？只在 55 个 selector 上出现过（数据）；是骨架物理属性还是 gameplay 属性、写入时机（发射后隐藏?）未验证。为何 InShowRoom 这个非 tourelle 名也在此类里，也只能从起落架配置旁证。",
+    "TDebugDepictionSelector 是零字段空对象 #18562（390 个模板共用），只有 high 一条：引擎怎么选、是否真的只看 high、为什么叫 Debug（是不是调试遗留/默认选择器），未知；它被 383 个 TApparenceModel（多为 Missile_/Smoke_/Fire_ 实体、少数直升机）和 5 个 Halo、1 个 GfxPorteur、1 个空 GroupDepiction 使用。",
+    "DisabledOperators 的解析机制：123,257 条里仅 20,558 条能和同模板 Operators 的 OperatorId 对上；physic_impact_effect、weapon_effet_tag1..4_physic_fire_effect 等 102,699 条无对应 Operator 对象（全库也无这些 OperatorId）。引擎按什么名字表/全局注册表禁用？拼错是否报错？缺省与空 List 是否等价？未测。",
+    "Actions 的 Stress_n 编号（1..10）与 fumee_bateau/fumee_noire 两种烟在引擎里的事件/阈值是什么？T-34 用 Stress_1/2×两种烟，而大模板最多到 10；bateau（船）为何用于车辆？fumee_bateau 是白烟、fumee_noire 黑烟吗？未见引擎文档。",
+    "Actions 其它单键（fx_propulsion_on/off、fx_flare、leftVortex/rightVortex、reactor、FX_Helice_1/2、chaleur1..3、fx_fire、fx_Amphibious_Splash…）的触发时机与命名规则（哪些是 Operator 名、哪些是 Action 名）未逐个验证；它们没有三键的 [tag,tir,槽] 结构。",
+    "带 Constants 的 41 个模板之外，是否还有别处读 missile_lod（例如仅对所有导弹模板生效的全局默认）？以及为什么 8 个没有 generator 的 Constants 宿主也存在（5 个有 SubDep、3 个两者都没有）。",
+    "TDepictionTemplate 的 5,196 条入边里，TTimelyReceiverFactoryCarrier 的 2,968 条只代表 carrier 数量；carrier 自身还被 4 类对象 4,336 条引用（TApparenceModel 2,216、TWeaponModelHolder 1,114、THalo 5、TBaseUniteConstantes 1）。carrier 的共享与本类模板的共享不是一回事，文档别混；但 carrier 共享的精确语义/去重（3 个 carrier 无入引用）未进一步展开。",
+    "三个异常模板（#114918 只有 high；#114997/#115008 无 Operators）与 3 个无入引用的 carrier（含 #114917）是开发遗留吗？它们是否可被引擎以其它路径使用？全库入边扫描说它们无引用，但无法证明引擎不会按 id 直读。",
+    "SubDepictions 的 279 个起落架在军械库正常显示、实战隐藏（rd_mod 记录）未在本轮实测；103 个有 Anchor 的乘员模板为何全部落在 TLodSelector 族、是否被步兵 GfxWeaponModel 与载具共用，未逐个解（只给了总数）。",
+    "TSubDepiction 全库 382 个里有 4 个未被任何 TDepictionTemplate 引用（378 被引用）——这 4 个是什么、是否死数据，没查。"
+  ],
+  "dossier_author": "deep-depictiontemplate",
+  "updated": "2026-12-21"
+}

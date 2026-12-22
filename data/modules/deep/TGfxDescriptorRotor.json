@@ -1,0 +1,582 @@
+{
+  "class": "TGfxDescriptorRotor",
+  "title_zh": "图形描述符·旋翼（旋翼叶片 / 转速 / 旋转轴 / 模糊 FX）",
+  "status": "needs_user",
+  "confidence": "确定",
+  "confidence_note": "结构/计数/引用/共享/模板-单位映射 = 全量只读重算，确定。RotationSpeed 的 RPM 单位与旋转实现 = EXE 静态反汇编（2π/60 换算常数、角度 mod 2π、按轴分量构造旋转矩阵），高置信。正负号方向、NbBlade 阈值的实际画面、失配后果、BlurActionId 的触发时机 = 未实测，详见 open_questions。",
+  "summary": "旋翼“叶片节点”配置：每项声明转速(RPM)、旋转轴、被转的叶片骨、桨毂骨与模糊动作键。全库仅 10 个节点，按 5 个 TGfxDescriptorRotorPack 两两成对，经 5 个 TCosmeticRotorPortingDesc（OperatorId='Rotors'）挂进 262 架直升机的 TDepictionTemplate.Operators；节点本身零出边、零共享（每节点入度 1），共享发生在上一层 operator。",
+  "what_it_does": "TGfxDescriptorRotor 是外观算子 TCosmeticRotorPorting 的叶参数，不是模块：没有 ControllerName、不进 Modules、没有任何 ObjectReference 出边，全部 10 个实例 top=False、无 ClassNameForDebug。引擎由模板 Operators 中 OperatorId='Rotors' 的 TCosmeticRotorPortingDesc 实例化运行时算子，按 RotorPack.ListeRotor 的每一项取一个本类对象，把 BladesBoneName 骨骼相对 RotorBoneName（桨毂/父参考系）绕 RotationAxis 旋转，角度按 RotationSpeed（RPM→rad/s：×2π/60）累加并对 2π 取模。BlurActionId 是一组字符串键，对应同一 TDepictionTemplate.Actions 的键（原版 262/262 模板都有 ['FX_Helice_1']/['FX_Helice_2']），触发挂在 SousMobile='Bloc_Moteur_1/2'（=RotorBoneName）上的 FX_Helice_n 模糊/旋翼盘特效。NbBlade 不是真实桨叶数（原版恒 5/2，实际模糊参数 parPaleCount 为 2–11）；EXE 里它只在本帧角增量×叶数超过 π/2 时切换一个矩阵分支（推测=高速时隐藏真实叶片、改显示模糊盘）。10 个节点组成 5 个 pack，经 5 个 operator（62/177/8/15/1 个模板）覆盖全库 262 架直升机（另有 1 条无单位的孤儿链 #114917→#114918）。",
+  "how_to_use": "定位：单位 → Modules['ApparenceModel'] → TApparenceModelModuleDescriptor.Depiction → TTimelyReceiverFactoryCarrier → DepictionTemplate → Operators[i] 里的 TCosmeticRotorPortingDesc（OperatorId='Rotors'）→ RotorPack → ListeRotor[0]/[1]。全链除模板外都共享：operator #74534 被 176 架、#74518 被 62 架、#75132 被 15 架、#74560 被 8 架、#75770 只给 Mi-28A 1 架。只改一架时逐层 clone：2× rotor → clone pack（ListeRotor 指过去）→ clone operator（RotorPack 指过去）→ 模板 Operators[i] 改指 clone operator；不要动共享原件。只改速度：旋转速度用 RotationSpeed（RPM，改符号翻方向；原版主旋翼 242、尾旋翼 968，串列双旋翼 242/−242），轴维持 (0,0,1)；改骨骼名必须与模型骨架真实节点一致，改 RotorBoneName 时还要同步模板 Actions 对应动作的 SousMobile；改/删 BlurActionId 的键必须在同一模板 Actions 里有同名键（原版写法是单元素列表）。要关掉模糊（不改模板 Actions）可以把 BlurActionId 设为 []（rd_mod FPV 四轴先例）。要加旋翼（如四轴）照 rd_mod FPV：克隆 4 个 rotor（NbBlade=3、RotationSpeed=±1200 交替、唯一骨骼名 BladesBoneName/RotorBoneName、BlurActionId=[]）、一个 4 项 pack、一个 OperatorId='Rotors' 的 operator；同时保留单位普通 ApparenceModel 与 HeliApparence。",
+  "key_fields": [
+    {
+      "name": "NbBlade",
+      "type": "UInt32",
+      "meaning": "名义“叶片数”（schema 直译：数量桨叶）。10/10 填入，但值全部固定：ListeRotor[0] 的 5 个节点全是 5，ListeRotor[1] 的 5 个节点全是 2。EXE 更新函数 0xE11AF0 只把它从 uint 转 double，乘上本帧角增量后取绝对值与 π/2 比较，来控制 [item+0x11] 标志并用「零矩阵」或「算出的旋转矩阵」写叶片骨——推测是高速时隐藏真实叶片、让 BlurActionId 的 FX 接管；不用于生成桨叶几何。它与实际模糊贴图的 parPaleCount（524 次调用分布 2–11；5 只出现 87 次、2 出现 123 次）不对应，不能当真实叶片数。",
+      "typical": "5（5 个 rotor[0] 节点）/ 2（5 个 rotor[1] 节点）；无其它值（10/10）",
+      "edit_tip": "改它不会把模型桨叶数量改成 N；可能只改变“快速旋转→模糊切换”的阈值（|NbBlade×本帧角增量|>π/2）。想改真正的桨叶外观应改模型骨骼和模板 Actions['FX_Helice_n'] 的 parPaleCount，而不是本字段。改前 clone 整套 operator→pack→rotors；0/1/大值的后果未测。"
+    },
+    {
+      "name": "RotationAxis",
+      "type": "Vector",
+      "meaning": "旋转轴向量（3×float，x/y/z）。10/10 都是 (0.0, 0.0, 1.0)，即局部 Z 轴（竖轴）。EXE 0xE11AF0 依次读 z(+0x3C)/y(+0x38)/x(+0x34)：非 0 分量会调用对应的绕 Z(0x541130)/Y(0x541090)/X(0x540FF0) 旋转矩阵函数，是逐分量组合而不是任意轴角；所以原版只用单轴 (0,0,1)。",
+      "typical": "(0.0, 0.0, 1.0) — 10/10 完全相同",
+      "edit_tip": "保持 (0,0,1)；改成 (1,0,0)/(0,1,0) 是换旋转平面（未测）；不要写角度、不要写非单位向量，也不要以为它是度。掉头/翻滚的轴向问题先怀疑这里。"
+    },
+    {
+      "name": "RotationSpeed",
+      "type": "Float32",
+      "meaning": "旋翼角速度，单位为 RPM（每分钟转数）——本轮 EXE 反汇编证据：0xE11AF0 把该 float 乘 2π/60=0.104719758（VA 0x19D7D50）得到 rad/s，再按 2π=6.283185482（VA 0x194B4EC）取模累加；本帧角增量 = spinState³ × RotationSpeed × 2π/60 × (帧步长因子/24)。正负号=旋转方向（负为反向），不是转速大小。原版主旋翼 242 RPM≈4.03 圈/秒；尾旋翼 968 RPM≈16.13 圈/秒（恰 4 倍）。",
+      "typical": "全库 10 节点：−242.0×3、242.0×3、968.0×4。成对（rotor[0], rotor[1]）：(−242, 968) 70 架（#74518 62 + #74560 8）；(242, 968) 177 架（#74534 176 + #75770 1）；(242, −242) 15 架（#75132，串列双旋翼）。rd_mod FPV 四轴用 ±1200 交替。",
+      "edit_tip": "只改大小=改转速；改符号=翻方向（未实测）。主/尾桨与串列双旋翼要保持配对关系（原版 1:4 或 ±等值）。0 预期停转（未测）。这是外观参数，不是机动/极速；机动在 TMouvementHandlerHelicopterDescriptor。"
+    },
+    {
+      "name": "BladesBoneName",
+      "type": "TableString",
+      "meaning": "被旋转的“桨叶/旋翼叶片”骨骼名。EXE 的 0xE143D0 从描述符 +0x42 取 16-bit TableString id，经 0x146DBE0 解析为骨骼索引存入运行项 [item+4]；0xE11AF0 最后把旋转矩阵写给该骨骼（0x6A5B50）。10/10：rotor[0] 全是 'Helice_LS_1'，rotor[1] 全是 'Helice_LS_2'。",
+      "typical": "'Helice_LS_1' ×5（rotor[0]）/ 'Helice_LS_2' ×5（rotor[1]）",
+      "edit_tip": "必须等于模型骨架（FBX/Ase2NdfBin）里真实存在的骨骼名；拼错/改名不会自动生成骨骼，预期停转或报错（未测）。不要与 RotorBoneName 对调：一个是叶片（被转），一个是桨毂（父参考系）。"
+    },
+    {
+      "name": "RotorBoneName",
+      "type": "TableString",
+      "meaning": "桨毂/旋翼基座骨骼（父参考系）名。0xE143D0 从 +0x40 取字符串 id 解析到 [item+8]；0xE11AF0 先取它的矩阵（0x6A4D60）作底，叠加 RotationAxis 的旋转后写到叶片骨。模板 Actions 中 FX_Helice_n 的 SousMobile 也写这个名字（262/262 全等）。10/10：rotor[0]='Bloc_Moteur_1'、rotor[1]='Bloc_Moteur_2'。",
+      "typical": "'Bloc_Moteur_1' ×5 / 'Bloc_Moteur_2' ×5",
+      "edit_tip": "必须与模型骨架一致；改名时同步 TDepictionTemplate.Actions 中 FX_Helice_n 的 SousMobile（原版两者逐条相等，共 524 条）。不要把 Helm 当轴心：真正决定旋转轴的是 RotationAxis，这个骨只是父框/挂点。"
+    },
+    {
+      "name": "BlurActionId",
+      "type": "List",
+      "meaning": "模糊/旋翼盘特效的“动作键”列表（List<TableString>，不是 ObjectReference）。10/10 都是长度 1：rotor[0]=['FX_Helice_1']、rotor[1]=['FX_Helice_2']。它对应同一模板 TDepictionTemplate.Actions 的键（键本身也是单元素列表）：262/262 个直升机模板都有 ['FX_Helice_1'] 与 ['FX_Helice_2']。该键 → TSequencingActionHappening（28 个 H1 / 32 个 H2 不同目标，最多被 40/41 个模板共用）→ TActionDescriptorLaunchEffetOnSousMobile → TActionCall：Action=TRAN[122] 'SFX_Tir_CanonAP_3_Instant_02_LR'，NamedParams {parPaleLength, parPaleCount}（TConstantInteger），SousMobile='Bloc_Moteur_1'/'Bloc_Moteur_2'（262/262=RotorBoneName）。",
+      "typical": "['FX_Helice_1'] ×5 / ['FX_Helice_2'] ×5；全部列表长度 1。262 个模板 Actions 都有这两个键（唯一写法）。",
+      "edit_tip": "改键名就要在模板 Actions 里加/改同名键，否则查不到（失配后果未测）。把整表设 []（或删模板 Actions 对应键）可关模糊——rd_mod FPV 四轴把 4 个 rotor 的 BlurActionId 设为 []，静态回读通过。别原地改共享的 FX happening（28/32 个目标里大目标被 40+ 模板共用）；改 RotorBoneName 要同步 SousMobile。"
+    }
+  ],
+  "instance_stats": {
+    "objects": 10,
+    "declared_props": 6,
+    "all_filled": true,
+    "packs": 5,
+    "operators": 5,
+    "templates": 263,
+    "units": 262,
+    "orphan_templates": 1,
+    "incoming_objectref_edges": 10,
+    "outgoing_objectref_edges": 0,
+    "rotor_in_degree": "每个恰 1（全部来自 TGfxDescriptorRotorPack.ListeRotor 的 [0]/[1]）",
+    "operator_fanout_templates": {
+      "74518": 62,
+      "74534": 177,
+      "74560": 8,
+      "75132": 15,
+      "75770": 1
+    },
+    "operator_fanout_units": {
+      "74518": 62,
+      "74534": 176,
+      "74560": 8,
+      "75132": 15,
+      "75770": 1
+    },
+    "speed_tuple_units": {
+      "(-242, 968)": 70,
+      "(242, 968)": 177,
+      "(242, -242)": 15
+    },
+    "distinct_full_node_signatures": 2,
+    "distinct_full_pair_signatures": 3
+  },
+  "instances": [
+    {
+      "id": 100161,
+      "slot": 0,
+      "pack": 89824,
+      "operator": 74518,
+      "NbBlade": 5,
+      "RotationAxis": [
+        0.0,
+        0.0,
+        1.0
+      ],
+      "RotationSpeed": -242.0,
+      "BladesBoneName": "Helice_LS_1",
+      "RotorBoneName": "Bloc_Moteur_1",
+      "BlurActionId": [
+        "FX_Helice_1"
+      ],
+      "templates_through_operator": 62,
+      "units": 62
+    },
+    {
+      "id": 100162,
+      "slot": 1,
+      "pack": 89824,
+      "operator": 74518,
+      "NbBlade": 2,
+      "RotationAxis": [
+        0.0,
+        0.0,
+        1.0
+      ],
+      "RotationSpeed": 968.0,
+      "BladesBoneName": "Helice_LS_2",
+      "RotorBoneName": "Bloc_Moteur_2",
+      "BlurActionId": [
+        "FX_Helice_2"
+      ],
+      "templates_through_operator": 62,
+      "units": 62
+    },
+    {
+      "id": 100172,
+      "slot": 0,
+      "pack": 89837,
+      "operator": 74534,
+      "NbBlade": 5,
+      "RotationAxis": [
+        0.0,
+        0.0,
+        1.0
+      ],
+      "RotationSpeed": 242.0,
+      "BladesBoneName": "Helice_LS_1",
+      "RotorBoneName": "Bloc_Moteur_1",
+      "BlurActionId": [
+        "FX_Helice_1"
+      ],
+      "templates_through_operator": 177,
+      "units": 176
+    },
+    {
+      "id": 100173,
+      "slot": 1,
+      "pack": 89837,
+      "operator": 74534,
+      "NbBlade": 2,
+      "RotationAxis": [
+        0.0,
+        0.0,
+        1.0
+      ],
+      "RotationSpeed": 968.0,
+      "BladesBoneName": "Helice_LS_2",
+      "RotorBoneName": "Bloc_Moteur_2",
+      "BlurActionId": [
+        "FX_Helice_2"
+      ],
+      "templates_through_operator": 177,
+      "units": 176
+    },
+    {
+      "id": 100181,
+      "slot": 0,
+      "pack": 89851,
+      "operator": 74560,
+      "NbBlade": 5,
+      "RotationAxis": [
+        0.0,
+        0.0,
+        1.0
+      ],
+      "RotationSpeed": -242.0,
+      "BladesBoneName": "Helice_LS_1",
+      "RotorBoneName": "Bloc_Moteur_1",
+      "BlurActionId": [
+        "FX_Helice_1"
+      ],
+      "templates_through_operator": 8,
+      "units": 8
+    },
+    {
+      "id": 100182,
+      "slot": 1,
+      "pack": 89851,
+      "operator": 74560,
+      "NbBlade": 2,
+      "RotationAxis": [
+        0.0,
+        0.0,
+        1.0
+      ],
+      "RotationSpeed": 968.0,
+      "BladesBoneName": "Helice_LS_2",
+      "RotorBoneName": "Bloc_Moteur_2",
+      "BlurActionId": [
+        "FX_Helice_2"
+      ],
+      "templates_through_operator": 8,
+      "units": 8
+    },
+    {
+      "id": 100338,
+      "slot": 0,
+      "pack": 90191,
+      "operator": 75132,
+      "NbBlade": 5,
+      "RotationAxis": [
+        0.0,
+        0.0,
+        1.0
+      ],
+      "RotationSpeed": 242.0,
+      "BladesBoneName": "Helice_LS_1",
+      "RotorBoneName": "Bloc_Moteur_1",
+      "BlurActionId": [
+        "FX_Helice_1"
+      ],
+      "templates_through_operator": 15,
+      "units": 15
+    },
+    {
+      "id": 100339,
+      "slot": 1,
+      "pack": 90191,
+      "operator": 75132,
+      "NbBlade": 2,
+      "RotationAxis": [
+        0.0,
+        0.0,
+        1.0
+      ],
+      "RotationSpeed": -242.0,
+      "BladesBoneName": "Helice_LS_2",
+      "RotorBoneName": "Bloc_Moteur_2",
+      "BlurActionId": [
+        "FX_Helice_2"
+      ],
+      "templates_through_operator": 15,
+      "units": 15
+    },
+    {
+      "id": 100483,
+      "slot": 0,
+      "pack": 90563,
+      "operator": 75770,
+      "NbBlade": 5,
+      "RotationAxis": [
+        0.0,
+        0.0,
+        1.0
+      ],
+      "RotationSpeed": 242.0,
+      "BladesBoneName": "Helice_LS_1",
+      "RotorBoneName": "Bloc_Moteur_1",
+      "BlurActionId": [
+        "FX_Helice_1"
+      ],
+      "templates_through_operator": 1,
+      "units": 1
+    },
+    {
+      "id": 100484,
+      "slot": 1,
+      "pack": 90563,
+      "operator": 75770,
+      "NbBlade": 2,
+      "RotationAxis": [
+        0.0,
+        0.0,
+        1.0
+      ],
+      "RotationSpeed": 968.0,
+      "BladesBoneName": "Helice_LS_2",
+      "RotorBoneName": "Bloc_Moteur_2",
+      "BlurActionId": [
+        "FX_Helice_2"
+      ],
+      "templates_through_operator": 1,
+      "units": 1
+    }
+  ],
+  "distribution": [
+    {
+      "pack": 89824,
+      "operator": 74518,
+      "rotor0": 100161,
+      "speed0": -242.0,
+      "rotor1": 100162,
+      "speed1": 968.0,
+      "templates": 62,
+      "units": 62,
+      "sample_units": [
+        "Unit_A109_CM_ITOW_ITA",
+        "Unit_AB204B_NL",
+        "Unit_UH1H_Huey",
+        "Unit_MI_17",
+        "Unit_Lynx_AH1",
+        "Unit_OH58D_Kiowa"
+      ]
+    },
+    {
+      "pack": 89837,
+      "operator": 74534,
+      "rotor0": 100172,
+      "speed0": 242.0,
+      "rotor1": 100173,
+      "speed1": 968.0,
+      "templates": 177,
+      "units": 176,
+      "note": "含唯一孤儿模板 #114918",
+      "sample_units": [
+        "Unit_A109_EOA_1_ITA",
+        "Unit_AH1_Cobra",
+        "Unit_MI24_Hind",
+        "Unit_MI_8T",
+        "Unit_Ka_50",
+        "Unit_MI26",
+        "Unit_Tigre_HAD_FR"
+      ]
+    },
+    {
+      "pack": 89851,
+      "operator": 74560,
+      "rotor0": 100181,
+      "speed0": -242.0,
+      "rotor1": 100182,
+      "speed1": 968.0,
+      "templates": 8,
+      "units": 8,
+      "sample_units": [
+        "Unit_AH64_Apache",
+        "Unit_AH64D_Longbow",
+        "Unit_A129_Mangusta_CBT_ITA",
+        "Unit_MH60_DAP_US",
+        "Unit_Rooivalk_SA",
+        "Unit_Peten"
+      ]
+    },
+    {
+      "pack": 90191,
+      "operator": 75132,
+      "rotor0": 100338,
+      "speed0": 242.0,
+      "rotor1": 100339,
+      "speed1": -242.0,
+      "templates": 15,
+      "units": 15,
+      "note": "15 架全是串列双旋翼（CH-46/CH-47/CH-147/Hkp 4A/KV-107 等），两槽都是主旋翼",
+      "sample_units": [
+        "Unit_CH47_Chinook",
+        "Unit_CH46",
+        "Unit_CH147",
+        "Unit_CH_47C_ITA",
+        "Unit_KV_107_JAP",
+        "Unit_Hkp_4A"
+      ]
+    },
+    {
+      "pack": 90563,
+      "operator": 75770,
+      "rotor0": 100483,
+      "speed0": 242.0,
+      "rotor1": 100484,
+      "speed1": 968.0,
+      "templates": 1,
+      "units": 1,
+      "note": "Mi-28A 专用私有链；取值与 #74534 组完全相同",
+      "sample_units": [
+        "Unit_MI28A_Havoc"
+      ]
+    }
+  ],
+  "relations": {
+    "references": [
+      "0 条 ObjectReference 出边。6 个属性全部是标量/Vector/TableString/List<TableString>，无对象指针。",
+      "间接（字符串）：BlurActionId 的值 ['FX_Helice_1']/['FX_Helice_2'] 按名匹配 TDepictionTemplate.Actions 的键（不是 ObjectReference）；模板 262/262 命中。"
+    ],
+    "referenced_by": [
+      "TGfxDescriptorRotorPack.ListeRotor[0]/[1]：10 条 / 5 个 pack。每个 rotor 恰 1 条入边（无共享）；每个 pack 恰好 2 项。",
+      "上游一级：TCosmeticRotorPortingDesc.RotorPack ×5 — #74518→#89824、#74534→#89837、#74560→#89851、#75132→#90191、#75770→#90563；5 个 OperatorId 全是 'Rotors'。",
+      "上游二级：TDepictionTemplate.Operators ×263（逐 operator 62/177/8/15/1）；每个模板恰 1 个 rotor operator（263/263），在 Operators 列表里的下标为 2（159 个）/3（103 个）/4（1 个），不是固定位置。",
+      "上游三级：TTimelyReceiverFactoryCarrier.DepictionTemplate ×263 → TApparenceModelModuleDescriptor.Depiction ×262（每单位 1 个私有模板）→ TUniteAuSolDescriptor.Modules['ApparenceModel'] ×262；另有 1 条孤儿链 carrier #114917（0 入边）→ template #114918 → operator #74534。",
+      "不是本类的引用方：TViewVariantDescriptor 只有 RenderLayerName（28/28）、与本类无关；TMouvementHandlerHelicopterDescriptor.RotorArea 是气动面积（69/69，85–800），与本类无 NDF 边；THeliApparenceModuleDescriptor 只有 ControllerName='HeliApparenceController'（1 对象，262 单位直挂），与本类无 NDF 边；TDepictionDescriptor.DisabledOperators 里从未出现 'Rotors'（全库 'Rotors' 字符串只出现在 5 个 OperatorId）。"
+    ],
+    "upstream_chain": "TUniteAuSolDescriptor.Modules['ApparenceModel']（262 个直升机）→ TApparenceModelModuleDescriptor.Depiction → TTimelyReceiverFactoryCarrier.DepictionTemplate → TDepictionTemplate.Operators[i] → TCosmeticRotorPortingDesc(OperatorId='Rotors').RotorPack → TGfxDescriptorRotorPack.ListeRotor[0..1] → TGfxDescriptorRotor ×2",
+    "shared_objects": [
+      "5 个 operator 覆盖 262 架：共享重心在 operator，不在本类。",
+      "#74534 的包/两个 rotor 被 176 个单位（177 个模板，含孤儿）共用；#74518 62 架；#75132 15 架；#74560 8 架；#75770 1 架（Mi-28A）。",
+      "本类 10 个对象自身 0 共享（入度全为 1）；5 个 pack 也各只被 1 个 operator 引用。",
+      "5 个 operator 只有 3 种取值组合：#74518 与 #74560 都是 (−242,968)；#74534 与 #75770 都是 (242,968)；#75132 是 (242,−242)。"
+    ],
+    "clone_policy": "改一架：clone 2× rotor → clone pack 指过去 → clone operator 指过去 → 只改该单位 TDepictionTemplate（每单位本来就私有）的 Operators[i]。不要原地改 operator/pack/rotor；要改 FX 时另 clone TSequencingActionHappening/TActionDescriptorLaunchEffetOnSousMobile/TActionCall（28/32 个 happening 目标共享）。",
+    "similar_classes": [
+      "TCosmeticRotorPortingDesc（5 实例）：同族 operator 入口，OperatorId='Rotors' + RotorPack；本类的直接上游。",
+      "TGfxDescriptorRotorPack（5 实例）：只有一个 ListeRotor 列表（全 2 项）。",
+      "TGfxDescriptor（25 实例，RTTI 基类）：3D GFx 反馈标签族的基类，只有 SousElements/_ShortDatabaseName；本类 NDF 上不填基类属性（不要被同名基类误导）。",
+      "TCosmeticTurretOperatorDesc / TCosmeticHingeOperatorDesc：其他骨骼驱动 operator，同样没有 ObjectReference 出边（靠 OperatorId/字符串），但本类查无任何由 operator 名驱动的属性（OperatorId 只在 TCosmeticRotorPortingDesc 上）。"
+    ],
+    "in_t34": "不适用。Unit_T34_85M #19914 的 25 个模块、295 个可达对象里没有 TGfxDescriptorRotor / TCosmeticRotorPortingDesc / TGfxDescriptorRotorPack（0 命中）；其 TDepictionTemplate #53658 的 8 个 Operators 也没有 Rotor operator；data/editor/project.json 里无任何 rotor 对象。T-34 是陆上履带单位，本类只用于直升机外观。"
+  },
+  "sample_chains": [
+    "A109_CM_ITOW_ITA #20295（74518 组，62 架）→ Modules['ApparenceModel'] #30797（TApparenceModelModuleDescriptor, MainApparenceController）→ Depiction #43698（TTimelyReceiverFactoryCarrier）→ DepictionTemplate #55619 → Operators[2] TCosmeticRotorPortingDesc #74518 → RotorPack #89824 → ListeRotor[0] #100161（5, −242, Helice_LS_1/Bloc_Moteur_1, FX_Helice_1）/ [1] #100162（2, 968, Helice_LS_2/Bloc_Moteur_2, FX_Helice_2）。模板 Actions：['FX_Helice_1']→#74521、['FX_Helice_2']→#74522。",
+    "Unit_MI28A_Havoc #20420（75770 组，1 架）→ ApparenceModel #31561 → carrier #44458 → template #56192 → Operators[3] #75770 → pack #90563 → #100483(242)/#100484(968)。该 operator/pack/rotor 全是 Mi-28A 私有；模板 Actions：FX_Helice_1→#75515、FX_Helice_2→#75772。",
+    "Unit_CH47_Chinook #20358（75132 组，15 架串列双旋翼）→ ApparenceModel #31213 → carrier #44110 → template #55921 → Operators[3] #75132 → pack #90191 → #100338(242)/#100339(−242)。模板 Actions：FX_Helice_1→#75133、FX_Helice_2→#75134。",
+    "Unit_AH64_Apache #20315（74560 组，8 架）→ ApparenceModel #30953 → carrier #43852 → template #55739 → Operators[3] #74560 → pack #89851 → #100181(−242)/#100182(968)。模板 Actions：FX_Helice_1→#74769。",
+    "孤儿（不可达单位）：TTimelyReceiverFactoryCarrier #114917（0 入边）→ DepictionTemplate #114918 → Operators[3] #74534 → pack #89837 → #100172/#100173；#114918 有 4 个运算符、1 条 alt、16 条 Actions，但没有任何 FX_Helice 键 —— 它的 rotor BlurActionId 在本模板 Actions 里查不到（死数据/开发遗留，别当模板）。"
+  ],
+  "exe_evidence": [
+    "RTTI（re_rtti.txt:5779 等 + 文件扫描）：'.?AVTGfxDescriptorRotor@Eugen@@' 在 VA 0x1E8EF60（TypeDescriptor+8）；继承链 TGfxDescriptorRotor : TGfxDescriptor : TBaseClass@RTTI : TAbstractBaseClass : TWeakAndRefCountableWithVirtualDestructor : TWeakAndRefCountable : TSafeCountable : TClassWithVirtualDestructor（COL 0x1B844AC，CHD 0x1B844C0；vtable 的 COL 槽 VA 0x19918D4、首个方法 VA 0x19918D8、共 14 个方法）。",
+    "字段注册：函数 0x970990 起依次为 NbBlade（属性名 @VA 0x1991960，偏移 +0x2C，UInt32 helper 0x5447E0）、RotationAxis（0x1991968，+0x34，0x544C60）、RotationSpeed（0x19895B8，+0x30，0x544860）、BladesBoneName（0x1991978，+0x42，0x94E600）、RotorBoneName（0x1991988，+0x40，0x94E600）、BlurActionId（0x1991998，+0x44，0x964350）。类名/属性名块在 VA 0x199194C 起；EXE 该块的属性名序列缺 RotationSpeed（它在别处复用同名串 0x19895B8）。",
+    "TCosmeticRotorPortingDesc：RTTI 名 VA 0x1F157D8，TDR 0x1F157D0，COL 0x1BDEF7C；vtable COL 槽 0x19D7B44、首个方法 0x19D7B48（13 方法）。TCosmeticRotorPorting：RTTI 名 VA 0x1F15808，TDR 0x1F15800，COL 0x1BDEFE0；vtable COL 槽 0x19D7B7C、首个方法 0x19D7B80（6 方法）。",
+    "更新函数（TCosmeticRotorPorting vtable slot 3 = 0xE11AF0，ret 0xC）：遍历 this+0x10 的数组（元素 0x14 字节；count=this+0x14；[item+0]=TGfxDescriptorRotor*、+4=blades 骨索引、+8=rotor 骨索引、+0xC=累计角 float、+0x10/+0x11 字节状态）。读 desc +0x30=RotationSpeed、+0x34/38/3C=RotationAxis、+0x2C=NbBlade。",
+    "角度数学：xmm 累积 [item+0xC] += spinState³ × RotationSpeed × 0x19D7D50(0.104719758=2π/60) × (dt/24)；除以 0x194B4EC(6.283185482=2π) 取整取余，把角规约到 [0,2π)。→ 0.10472 正是 RPM→rad/s 的换算因子，支持 RotationSpeed 的单位是 RPM。",
+    "轴处理：读 desc+0x34/38/3C 后按 z→y→x 依次判断非零：z≠0 调 0x541130，y≠0 调 0x541090，x≠0 调 0x540FF0（各生成绕该轴的旋转矩阵）。原版轴恒 (0,0,1)，只走 z 分支。",
+    "骨骼解析（0xE143D0）：word [desc+0x42]（BladesBoneName）→ 0x146DBE0 → [item+4]；word [desc+0x40]（RotorBoneName）→ 同上 → [item+8]。更新时以 [item+8] 的矩阵（0x6A4D60）为基准，把旋转叠加后写给 [item+4]（0x6A5B50）。",
+    "NbBlade 分支：0xE11EF4 读 [desc+0x2C]，uint→double→×本帧角增量→取绝对值，与 0x194B4C4=1.5707964(π/2) 比较；超过且另一全局字节为 0 时置 [item+0x11]=1，并给叶片骨写全零矩阵（否则走 0x6A4D60 取矩阵）。推测=高速（多叶）时隐藏真实叶片、由模糊 FX 表现；[item+0x11] 与 [obj+0x18] 的确切含义未定。",
+    "常量：0x194B4EC=2π；0x19D7D50=π/30=2π/60；0x19D7D4C=1/24；0x194A07C=0.5；0x19407B8=1.0；0x19631CC=1e-5；0x194B460=0.0；0x194B4C4=π/2；0x194B630=abs 掩码(0x7FFFFFFF)；0x194B2D0/E0/F0 为单位矩阵列。",
+    "EXE 字符串扫描（WarGame3.exe 30,103,040 B，D:/Program Files/Epic Games/WargameRedDragon/）：TGfxDescriptorRotor / TGfxDescriptorRotorPack / 属性名 / Helice_LS_1/2（0x1537DB4 附近的通用骨名池）/ Bloc_Moteur_1/2（0x1536520 附近）存在；FX_Helice / parPaleLength / parPaleCount 在 EXE 中不存在（来自 NDF 数据/动作参数）。",
+    "其他：TGfxDescriptorRotor 在 re_rtti.txt 的 26 处出现主要是类型套用的 RTTI 模板（TPropertyTraits<refptr<…>>、evector<refptr<…>> 等）；未见任何带 'Rotor' 的普通导出函数名。"
+  ],
+  "pitfalls": [
+    "共享面在 operator/pack 层：5 个 operator 覆盖 262 架（#74534 176、#74518 62、#75132 15、#74560 8、#75770 1）。直接改 #74534 的 pack/rotor 会让 176 架一起变。先逐层 clone（2 rotor → pack → operator → template.Operators[i]）。",
+    "本类 10 个 rotor 自身 0 共享（入度 1）、5 个 pack 也各 1 入边——不要把它们当成共享对象；但也不能只 clone 一个 rotor 就以为隔离完成：pack/operator 仍指回共享对象。",
+    "#75770（Mi-28A 专用）与 #74534 的 (242,968) 取值完全一样；#74518 与 #74560 都是 (−242,968)。看数值不能反推 operator 对象就是同一个；5 个 operator 只有 3 种取值。",
+    "不要按“尾桨”处理 rotor[1]：CH-46/CH-47/CH-147/Hkp 4A/KV-107 等 15 架串列双旋翼用 (242,−242)，ListeRotor[0]/[1] 是两个主旋翼（前/后），不是主/尾。",
+    "NbBlade=5/2 是全部 10 个节点的常量，但实际模型的桨叶数并不都是 5/2（例：UH-1 2 叶、CH-47 3 叶、Ka-50 共轴）；模板 FX 的 parPaleCount 也不是 5/2（524 次分布 2–11）。别把 NbBlade 当真实叶片数，也别期待改它能改桨叶几何。",
+    "RotationSpeed 不是“度/秒”也不是任意倍率：EXE 的换算因子是 2π/60（RPM→rad/s），角度按 2π 取模。改 magnitude=改 RPM；负号=反向（未实测）；0 预期停转。不要乘 180/π 换算（那是角度→弧度的错用）。",
+    "RotationAxis 原版恒 (0,0,1)。EXE 是按 z/y/x 分量分别套旋转，不是构造任意轴旋转；写任意向量可能得到组合旋转/意外方向（未测）。",
+    "BladesBoneName / RotorBoneName 是名字字符串，指向模型骨架（NDF 里查不到骨骼对象）：必须与 Ase2NdfBin 的骨骼名逐字一致；大小写/下划线错 → 找不到骨（预期无动画或报错，未测）。不要把它与同时存在的节点名（Chassis/Stress_1 等）混。",
+    "BladesBoneName 与 RotorBoneName 的偏移是 +0x42 / +0x40（后者在前）；别按 NDF 字段顺序推内存顺序。二者含义不能对调：被转的是 Blades，父框是 Rotor。",
+    "BlurActionId 不是 ObjectReference，而是字符串键：必须与同一模板 TDepictionTemplate.Actions 的键逐项一致（原版是单元素列表 ['FX_Helice_1']/['FX_Helice_2']）。改键名不改 Actions → 静默失配（未测）；反之只在 Actions 加键而不改 BlurActionId 也无用。",
+    "BlurActionId 对应的 FX 动作链也共享（H1 仅 28 个目标、H2 32 个；#75369×40、#74596×30、#74521×22；#74625×41、#74597×30、#75740×17）。要改 parPaleLength/parPaleCount 等必须先 clone 整条 TSequencingActionHappening→TActionDescriptorLaunchEffetOnSousMobile→TActionCall→TConstantInteger，否则一批机型一起变。",
+    "FX 的 SousMobile 必须等于 RotorBoneName（原版 524/524 条 = 'Bloc_Moteur_1/2'）；改了 RotorBoneName 而忘了改 Actions 的 SousMobile，模糊盘会挂到不存在的挂点（未测）。",
+    "孤儿模板 #114918（carrier #114917 无入边）用 #74534 + 4 Operators + 1 alt + 16 Actions，但 Actions 里完全没有 FX_Helice_1/2（尽管 BlurActionId 有值）；它是死链，不要照它复制“可省 FX 键”。",
+    "只有 262 个正常模板有 FX_Helice 键（263−孤儿）；262/262 都齐全（每个模板各 2 条）。不要被 263 vs 262 的差误导成“有一个正常单位缺 FX”。",
+    "不要把 TMouvementHandlerHelicopterDescriptor.RotorArea（69 个，85–800，气动面积）当旋翼外观参数；也不要期待改它会让旋翼变快。它和本类无 NDF 引用。",
+    "不要把 THeliApparenceModuleDescriptor #30805 拿掉/当成外观数据源：它是 262 架直挂的单字段壳（ControllerName='HeliApparenceController'），不含旋翼参数；本类挂在普通 ApparenceModel→Depiction 的模板 Operators 里。二者无 NDF 边，但推测 HeliApparence 是驱动旋翼 operator 的原生控制器（见 THeliApparence 档案 T-HELI-01..）。",
+    "TViewVariantDescriptor 与本类无关（字段只有 RenderLayerName）；TDepictionTemplate 的其它类（Turret/SkeletalAnimation/Hinge…）也不同族，不要串。",
+    "无 ClassNameForDebug、全部 top=False：按名字 find 不到；只能按 id（100161…100484）或顺着引用找。NDF 属性文件里类的顺序是 NbBlade, RotationAxis, RotationSpeed, BladesBoneName, RotorBoneName, BlurActionId，但 EXE 内存顺序不同（见上）。",
+    "不要拿本类改固定翼/车辆的螺旋桨：全库 263 个含 rotor operator 的模板都是直升机侧（262 单位 + 1 孤儿），279 个固定翼单位模板里没有；rd_mod 的固定翼文档原则是控制面静态、涡桨另做。本类加给非直升机是否生效未测。",
+    "不要原地改共享 FX / 模板 Actions 里的目标，也不要在无备份的原版 NDF 上做实验；所有实验先 clone 新对象，并一次只动一个字段。",
+    "EXE 的 [desc+0x14] 浮点（未声明于 6 属性）参与起转状态累加；NDF 改不到它。另有起转状态 [this+0x1C]（0..1，按三次方进入角速度）与 [this+0x24]=1/max(param,1e-5) 等，来源未完全解析 —— 别以为 RotationSpeed 是瞬间生效的。",
+    "EXE 的 NbBlade 分支里还有全局字节 [obj+0x18] 可关掉那条分支（含义未知）。如果实验发现改了 NbBlade 无变化，先怀疑这个开关。[this+0x11] 标志的意义也未实测。",
+    "旧文档/rd_mod 的 DATA_MODEL 写“−242/968 rpm”是对的；但 rd_mod 的 fpv README 明确说未擅称 RPM。本轮找到 2π/60 的换算常量，才把单位从推测升为“EXE 静态支持”；仍应在游戏内量一圈时间验证。",
+    "5 个 operator 中有 2 对数值完全重复（#74518/#74560、#74534/#75770）——不要试图找它们之间的功能差异；当前数据没有差异。"
+  ],
+  "evidence": [
+    "数据全量重算：everything.ndfbin 126,019 对象 / 375 类 / 385,763 ObjectReference；TGfxDescriptorRotor 10 实例（#100161,#100162,#100172,#100173,#100181,#100182,#100338,#100339,#100483,#100484），每实例恰好 6/6 声明属性、无缺省、无 ClassNameForDebug、top=False；schema_reference.json 的 6 属性 used=10/10、fill=1.0。",
+    "属性取值全量分布：NbBlade 5×5（slot 0）+2×5（slot 1）；RotationAxis 全 (0.0,0.0,1.0)；RotationSpeed −242×3、+242×3、968×4；BladesBoneName Helice_LS_1×5 / Helice_LS_2×5；RotorBoneName Bloc_Moteur_1×5 / Bloc_Moteur_2×5；BlurActionId 全为长 1 列表，['FX_Helice_1']×5 / ['FX_Helice_2']×5。",
+    "入/出边全库扫描：10 条入边全部来自 5 个 TGfxDescriptorRotorPack 的 ListeRotor[0]/[1]（每个 rotor 恰 1）；0 条出边；5 个 pack 各 ListeRotor 长度 2；5 个 pack 各恰被 1 个 TCosmeticRotorPortingDesc.RotorPack 引用。",
+    "5 个 operator（#74518,#74534,#74560,#75132,#75770）的 OperatorId 全为 'Rotors'；被 TDepictionTemplate.Operators 引用 62/177/8/15/1 次 = 263 模板；全部恰 1 个 rotor operator；下标 2/3/4 = 159/103/1。",
+    "单位可达性：263 模板 → 262 个 TUniteAuSolDescriptor（= 全库 262 架 TMouvementHandlerHelicopterDescriptor 单位，100% 对应；262/262 同时有 ApparenceModel 与 HeliApparence #30805）；1 模板=1 单位，无模板共享；唯一无单位模板 #114918（carrier #114917 无入边，使用 #74534）。",
+    "速度组合 → 单位数：(−242,968) 70 架（74518 的 62 + 74560 的 8）；(242,968) 177 架（74534 的 176 + 75770 的 1）；(242,−242) 15 架（75132，全串列双旋翼）。5 个 operator 仅 3 种组合。",
+    "FX 键：262 个直升机模板的 Actions 都有 ['FX_Helice_1'] 与 ['FX_Helice_2']（唯一键写法）；共 28 个 H1 / 32 个 H2 不同 TSequencingActionHappening 目标（最多 #75369 40 模板、#74596 30、#74521 22；#74625 41、#74597 30、#75740 17）；每条 → TActionDescriptorLaunchEffetOnSousMobile → TActionCall，Action=TRAN[122] SFX_Tir_CanonAP_3_Instant_02_LR，NamedParams={parPaleLength:TConstantInteger, parPaleCount:TConstantInteger}，SousMobile 262/262 = 'Bloc_Moteur_1'/'Bloc_Moteur_2'。",
+    "FX 参数统计（524 次调用 = 262×2）：parPaleLength 100..3548，50 个不同值；parPaleCount 2×123、3×187、4×114、5×87、6×2、7×5、8×1、11×5 —— 与 NbBlade 的 5/2 不一致。",
+    "T-34：Unit_T34_85M #19914 的 25 模块 / 295 个可达对象无本类；模板 #53658 的 8 Operators 无 rotor operator；data/editor/project.json 无任何 rotor 对象/字符串。",
+    "EXE 静态：RTTI TGfxDescriptorRotor@Eugen@@（VA 0x1E8EF60）、vtable COL 槽 0x19918D4（首个方法 0x19918D8）、COL 0x1B844AC；类名/属性名块 0x199194C；0x970990 的注册函数；偏移 NbBlade +0x2C / RotationSpeed +0x30 / RotationAxis +0x34 / RotorBoneName +0x40 / BladesBoneName +0x42 / BlurActionId +0x44。",
+    "EXE 静态：TCosmeticRotorPorting RTTI 0x1F15808；vtable COL 槽 0x19D7B7C、首个方法 0x19D7B80（6 槽），slot 3=0xE11AF0 为旋转更新；0xE143D0 按 +0x42/+0x40 解析两骨；0xE11AF0 用 0x19D7D50=2π/60 与 0x194B4EC=2π；RotationAxis 分 z→y→x；NbBlade 参与 |NbBlade×本帧角增量|>π/2 分支。",
+    "rd_mod 先例：build_data.py:333-345 对 #100161 克隆 4 份，设置 NbBlade=3 / RotationAxis=[0,0,1] / RotationSpeed=±1200 交替 / BladesBoneName='FPV_Rotor_1..4' / RotorBoneName='FPV_Motor_1..4' / BlurActionId=[]，克隆 pack #89824 与 operator #74518，模板 Operators 只放一个四轴 operator，并恢复 HeliApparence #30805；verify_data.py:112-120 有对应断言。fpv.md:141 记录；fpv.md:409 明确“四个旋翼……持续匀速转动仍由用户验收”，未把静态回读当旋转实测。",
+    "文档交叉：THeliApparenceModuleDescriptor.md §5.2 的 5 operator / 5 pack / 2 rotor / 3 组 speed 表与本次全量重算一致；TDepictionTemplate.md L126 的 Operators 统计（RotorPorting 263 条）一致；TConstantInteger.md L148/L319/L334 记录了 parPaleLength/parPaleCount 的未定语义与 rd_mod FX_Binder_Rotor 用法。"
+  ],
+  "sources": [
+    "docs/modules/DEEP_PLAN.md §2（深度档案格式与验收标准）",
+    "docs/modules/00-overview.md §2–§3（外观链：TTimelyReceiverFactoryCarrier→TDepictionTemplate→…；跨组共享结论）",
+    "docs/modules/03-visual.md §TDepictionTemplate（L93–127；Operators/Actions；无旋翼专节）",
+    "docs/UNIT_SCHEMA.md L405（TGfxDescriptorRotor | 10 | 6 | 六属性）、L431（TCosmeticRotorPortingDesc）、L432（TGfxDescriptorRotorPack）",
+    "docs/UNIT_AUTHORING_GUIDE.md §3.7 / §4（L363–370, L485–493）：DepictionTemplate→Actions/Operators 的调用；未给旋翼字段说明",
+    "docs/NDF_DATA_GRAMMAR.md L183/L194/L503（TDepictionTemplate.Actions / 外观链）",
+    "docs/modules/deep/THeliApparenceModuleDescriptor.md §5.2–§5.3（L126–146）：5 个 operator 表、3 组 speed、262 单位、孤儿 #114917/#114918；同目录 JSON 的 L-级证据",
+    "docs/modules/deep/TDepictionTemplate.md L126/L238（Operators 16 类统计 RotorPorting 263 条；OperatorId 与 Actions 键关系）",
+    "docs/modules/deep/TConstantInteger.md L148/L319/L334（parPaleLength/parPaleCount 无文档、rd_mod 用在 FX_Binder_Rotor 的 FX_Helice_1/2、原版 57 个调用）",
+    "docs/modules/deep/TGfxDescriptor.md（同名基类 TGfxDescriptor 属 GFx 反馈标签族，与本类只在 RTTI 有继承关系）",
+    "archive/research/WGRD-Mod-Toolkit-src/Mod-SDK-Public/src/content/docs/parameters/visuals.md（Models/LODs/Animation；grep Rotor/Helice/RotationSpeed/NbBlade 0 命中，无本类字段文档）",
+    "archive/research/rd_mod-src/fpv.md L133–142（§2.11 FPV 四轴外观：4 个原生 rotor、NbBlade=3、±1200、BlurActionId 关闭）、L409（旋转持续匀速仍待用户验收）、L419",
+    "archive/research/rd_mod-src/development/docs/DATA_MODEL.md L266–273（把 TCosmeticRotorPortingDesc+TGfxDescriptorRotor 描述为“叶片数、转轴、转速（−242/968 rpm）、模糊 FX”；骨骼命名硬约束 Helice_LS_1）",
+    "archive/research/rd_mod-src/development/tools/runtime/fpv/build_data.py L333–345（克隆 #100161 ×4、#89824、#74518 的精确字段写法）",
+    "archive/research/rd_mod-src/development/tools/runtime/fpv/verify_data.py L112–120（断言 NbBlade=3、BladesBoneName/RotorBoneName、±1200、RotationAxis、BlurActionId=[]）",
+    "archive/research/rd_mod-src/development/mod/assets/fpv/README.md L3/L11（“旋翼速度是原生 TGfxDescriptorRotor.RotationSpeed 参数，未将其单位擅称为 RPM”）",
+    "archive/research/rd_mod-src/development/mod/model_sources/ztz99a_chi/source/units/XJU9_FPV_Visual_CHI.unit.wsd L326–349（原始文本 NDF：OperatorId='Rotors'→RotorPack→ListeRotor[2]→TGfxDescriptorRotor，属性类型 t03/t0b/t05/t07/t11）",
+    "archive/shelved/reverse_engineering/re_rtti.txt L5779–5781/L9799–9800 等（TGfxDescriptorRotor/Pack、TCosmeticRotorPorting 的 RTTI）；re_xrefs.pkl（字符串 xref）",
+    "WarGame3.exe（D:/Program Files/Epic Games/WargameRedDragon/WarGame3.exe，30,103,040 B）只读静态：RTTI/COL/vtable/注册函数/更新函数反汇编（capstone + pefile）；VA 见 exe_evidence",
+    "data/ndf/everything.ndfbin + core/ndf_explore.Model（126,019 对象 / 375 类）：本轮全量计数/引用/取值/模板-单位映射；data/reports/schema_reference.json",
+    "web_search（2026-12-21）关键词：TGfxDescriptorRotor NbBlade / BlurActionId NbBlade / Wargame Red Dragon Helice_LS_1 OR Bloc_Moteur_1 / Eugen NDF TGfxDescriptorRotor —— 无相关社区结果（只返回风力机 NbBlades、WGRD 攻略等无关项）"
+  ],
+  "tests": [
+    {
+      "id": "ROTOR-T1",
+      "status": "not_run",
+      "what": "停转/槽位：克隆 Unit_A109_CM_ITOW_ITA #20295 的链：clone 操作符 #74518→pack #89824→两个rotor #100161/#100162；只把新 rotor0 的 RotationSpeed 从 −242 改为 0（其余不动），把模板 #55619 的 Operators[2] 指向新 operator（单位、其余模块不变）。进遭遇战看静止/悬停/飞行时主旋翼与尾旋翼。",
+      "result": "not_run（未启动游戏）。判读：只有主旋翼停、尾旋翼仍转 → slot0=主旋翼且 RotationSpeed 直接控制转速；若停的是尾旋翼 → 槽位语义与预期相反；都不停 → 可能被单独缓存/或该字段不生效（需查日志）。"
+    },
+    {
+      "id": "ROTOR-T2",
+      "status": "not_run",
+      "what": "符号=方向：同 T1 的克隆链，只把新 rotor0 的 RotationSpeed 从 −242 改为 +242（尾旋翼仍 968）；对比 A109 原版（−242）与 #74534 组（+242）的观察。",
+      "result": "not_run（未启动游戏）。判读：旋翼反向转 → 负号就是方向、绝对值才是转速；若方向不变而速度变 → 符号不是方向（与 EXE 静态推测冲突，需重审）。"
+    },
+    {
+      "id": "ROTOR-T3",
+      "status": "not_run",
+      "what": "RPM 量级与起转：克隆 A109，只把 rotor0 的 RotationSpeed 从 −242 改为 −2420（10×）；录屏/慢放数主旋翼每秒圈数并观察从静止到满速的起转曲线；另做一个 −242→−121 的对照。",
+      "result": "not_run（未启动游戏）。判读：满速应约 RotationSpeed/60 圈/秒（242→4.03 rps，968→16.13 rps；−2420→40.3 rps）→ 证实 RPM＋单位；若为 1/24 或其它倍数则 EXE 的帧步长理解有误，记录实测倍率。观察起转是否渐加速（state³ 曲线）。"
+    },
+    {
+      "id": "ROTOR-T4",
+      "status": "not_run",
+      "what": "NbBlade 语义：克隆 A109，只把 rotor0 的 NbBlade 从 5 依次改为 1、2、3，观察外观（桨叶几何/叶片是否消失/何时切模糊）与原版差异。",
+      "result": "not_run（未启动游戏）。判读：若实际网格的桨叶数量不变，但“何时看不见真实叶片/出现模糊盘”的转速阈值改变 → 支持 EXE 的 |NbBlade×本帧角增量|>π/2 阈值分支；若完全无视觉差异 → NbBlade 可能是未使用/仅历史字段。"
+    },
+    {
+      "id": "ROTOR-T5",
+      "status": "not_run",
+      "what": "BlurActionId 开关：克隆 A109 的 operator/pack/两个 rotor，只把 BlurActionId 都设为 []（模板 Actions 不动）；在另一个克隆里只把 rotor0 的 BlurActionId 改成 ['FX_Helice_1X']（模板里不存在的键）；第三个克隆保留 BlurActionId 但从模板 Actions 删去 ['FX_Helice_1']（先 clone 模板/动作避免影响原版，或整单位深克隆）。",
+      "result": "not_run（未启动游戏）。判读：[] → 高速旋转时不再出现模糊盘而真实桨叶继续转（rd_mod FPV 写法）；不存在的键→静默无模糊（或报错）；删 Actions 键→失配。可确认 BlurActionId 与 Actions 键的匹配关系与 [] 的可用性。"
+    },
+    {
+      "id": "ROTOR-T6",
+      "status": "not_run",
+      "what": "骨骼名硬约束：克隆 A109 链；实验 A 把新 rotor0 的 BladesBoneName 改成 'Helice_LS_1X'（不存在）；实验 B 只把 BladesBoneName 与 RotorBoneName 对调；实验 C 只把 RotorBoneName 改成 'Bloc_Moteur_1X' 并把 Actions 里 FX_Helice_1 的 SousMobile 也同步改。观察旋翼是否还转、模糊盘挂哪、是否报错。",
+      "result": "not_run（未启动游戏）。判读：A/B 若停止旋转/模糊消失 → 证实骨骼名必须存在且两骨角色不同；C 若模糊盘跟着新名挂点消失但主旋转还在 → SousMobile 是独立挂点名。记录是否有崩溃/日志。"
+    },
+    {
+      "id": "ROTOR-T7",
+      "status": "not_run",
+      "what": "RotationAxis：克隆 A109 链，依次把新 rotor0 的 RotationAxis 改成 (1,0,0)、(0,1,0)、(−1,0,0) 三次实验（一次只改一个）。",
+      "result": "not_run（未启动游戏）。判读：旋翼绕不同局部轴转（可能翻到别的平面/看起来不转）→ 证实轴语义，并验证 EXE 的 z→y→x 分量旋转模型；若模型错位/消失，记录为不支持非 Z 轴。"
+    },
+    {
+      "id": "ROTOR-T8",
+      "status": "not_run",
+      "what": "共享与隔离：先只改共享 #74534.RotationSpeed（242→0，不 clone），观察其 176 架里抽样的 Unit_AH1_Cobra、Unit_MI_8T、Unit_Ka_50 是否一起停转（实验后还原）；再做“逐层 clone 只回接一架”的对照。",
+      "result": "not_run（未启动游戏）。判读：多架一起变 → 实证 operator/pack/rotor 共享面；clone 只回接一架后仅该机变 → 证实 clone 流程正确；也确认“改共享原件会波及大批单位”。"
+    },
+    {
+      "id": "ROTOR-T9",
+      "status": "not_run",
+      "what": "串列双旋翼：克隆 Unit_CH47_Chinook #20358 链，模板 #55921→Operators[3] #75132→pack #90191→#100338/#100339；只把 rotor1 的 RotationSpeed 从 −242 改成 +242（两槽都正），观察前后旋翼是否同向转/外观是否明显错误。",
+      "result": "not_run（未启动游戏）。判读：若原版 (242,−242) 是前后反转、改成同向后明显不自然/两个转盘方向一致 → 证实 rotor[1] 在这组是第二主旋翼（不是尾桨），且符号控制方向。"
+    },
+    {
+      "id": "ROTOR-T10",
+      "status": "not_run",
+      "what": "HeliApparence 依赖（与 THeliApparence 档案 T-HELI-01 共用）：克隆 Unit_A109_CM_ITOW_ITA，A 原样；B 只删 Modules['HeliApparence']（保留 ApparenceModel #30797、carrier/template/rotor operator 全链）；同场对比旋翼是否仍转/模糊盘是否还在。",
+      "result": "not_run（未启动游戏）。判读：B 旋翼停转但模型/静止桨叶仍在 → 证明本类只是数据叶，需 THeliApparenceModule 的原生旋翼控制器驱动（虽无 NDF 边）；B 仍有旋翼动画 → HeliApparence 非必需或本代另有驱动。"
+    },
+    {
+      "id": "ROTOR-T11",
+      "status": "not_run",
+      "what": "四轴/多 rotor 可行性（rd_mod 已静态验证，游戏内旋转未验收）：按 build_data.py:333-345 给一个直升机克隆 4 个 rotor（NbBlade=3、±1200 交替、FPV_Rotor_n/FPV_Motor_n 骨骼、BlurActionId=[]）+ 4 项 pack + OperatorId='Rotors' 的 operator，模板 Operators 只放该 operator；观察四轴是否各自绕自身轴转、交替方向是否正确。",
+      "result": "not_run（未启动游戏；rd_mod 记录首版模型用户确认正常，但 fpv.md:409 说旋转匀速仍待用户验收）。判读：四轴能转且方向交替 → ListeRotor 可任意长度、多 rotor 支持（EXE 的 count 循环也支持）；否则说明模型骨架/挂点也有约束。"
+    }
+  ],
+  "open_questions": [
+    "NbBlade 的确切语义：EXE 只显示它参与 |NbBlade×本帧角增量|>π/2 的矩阵分支（推测=高速切模糊/隐藏真实叶片），但为何全库恒 5/2（连 2 叶 UH-1、3 叶 CH-47、共轴 Ka-50 都是 5/2）？是遗留常量、提示用值，还是还影响其它渲染（叶片重影数等）？需 ROTOR-T4。",
+    "RotationSpeed 单位：EXE 的 2π/60 常数支持 RPM；但还有 /24（0x19D7D4C）与全局 [0x1FDDDB8] 帧因子、spinState³ 起转状态。满速是否精确等于 RotationSpeed/60 圈/秒，起转多久、受什么信号控制（0x1492EC0/0x1492C50 读的 +0x84/+0x88/+0x8C 字段属于谁）未定；需 ROTOR-T3。",
+    "负号是否就是反向（模型局部坐标下顺时针/逆时针哪个为正）、0 是否停转、会不会有倒转特效未实测（ROTOR-T2）。",
+    "NbBlade 分支里的两个开关：[item+0x11] 标志与 [obj+0x18] 字节能关掉该分支；它们分别是什么（暂停/画质/LOD？）未知。",
+    "描述符 +0x14 的 float（不在 6 个声明属性里，可能来自基类/引擎内存）在 0xE11AF0 里参与起转累加（乘 1/max(param,1e-5)）；NDF 无法改它，其身份未知。",
+    "BlurActionId 的运行时读取点未定位（+0x44 的读取未在已反汇编的 TCosmeticRotorPorting 方法中确认）；模糊盘何时启动（常开？仅高速？由谁触发 TActions 查找）未定。T5 可验证。",
+    "TCosmeticRotorPortingDesc.OperatorId='Rotors' 是否被引擎消费（按名索引/调试开关）？全库 'Rotors' 只出现在 5 个 OperatorId；DisabledOperators 从未含它；OTOH 单位删除 HeliApparence 时由引擎另外驱动——OperatorId 的可能用途未知。",
+    "为何 5 个 operator 分 3 组 speed：(−242,968) 与 (242,968) 的区别是模型资源朝向/旋翼转向？为什么 #75770 与 #74534 值完全一样却给 Mi-28A 单独一份？#74518 与 #74560 也完全等值。是历史遗留还是为了以后单独调？",
+    "共轴双旋翼（Ka-27/29/50/52）在 #74534 组用 (242, 968)+5/2 叶模板；模型里到底是两根轴（Helice_LS_1/2）还是只画一层？为何不是反向同速？未查模型/未测。",
+    "串列双旋翼（#75132，15 架）的 NbBlade 仍是 5/2 而真实 CH-46/47 是 3 叶；这是否只是无意义的阈值参数、真实叶片数在模型里？未查 spk。",
+    "孤儿 #114917/#114918（Mi-24 Hind 重复外观）的来源/用途：4 Operators、16 Actions、1 alt、Selectors #58999，但缺 FX_Helice 键；是否可被引擎按 id 直读？疑似删掉的重复 Hind 外观。",
+    "BlurActionId 能否含多个键？原版全为长度 1；[ ] 是否等价于「关闭」已由 rd_mod 先例静态支持但未在游戏内验收（T5）。",
+    "对固定翼/陆上单位/非直升机模板加 rotor operator 是否生效/崩溃？279 个固定翼单位数据上都没有；rd_mod AGENTS 只提“涡桨分开匀速旋转，参考直升机转速”，没给可行的 NDF 样例。",
+    "两个异常直升机 Unit_AH1_Cobra_Sidewinder #20305、Unit_MI24_Hind #20417 用 TDebugDepictionSelector #18562、只有 1 条 LOD alt；它们仍在 #74534 组（有 2 个 rotor/模板 FX）。它们是否可玩/显示是否正常未测（THeliApparence 档案有 T-HELI-07）。",
+    "`RotationAxis` 非轴对齐向量：EXE 是 z→y→x 逐分量旋转，不是任意轴四元数；用 (1,1,0) 会得到两个旋转的复合（顺序 z→y→x），实际视觉/是否归一化均未测。",
+    "本类 10 个实例 top=False、无 ClassNameForDebug；这些是嵌套参数对象（不是顶层面板）。为何 NDF 文件里只能按 id 找；是否还有别的引用方（引擎硬编码路径）不在这 385,763 条 ObjectReference 里？本轮仅能证明 NDF 引用图。",
+    "模型骨架（Ase2NdfBin/spk）未在本轮解析：所有 262 架都引用同一组骨名 'Helice_LS_1/2'、'Bloc_Moteur_1/2'，但模型是否全部真有这四根骨、其父子关系如何，只能从“游戏能显示”推断。若换模型/自建模型，如何核对骨骼名与朝向未知。"
+  ],
+  "dossier_author": "deep-gfxrotor",
+  "updated": "2026-12-21"
+}

@@ -1,0 +1,509 @@
+{
+  "class": "TModernWarfareResourcesAccesser",
+  "title_zh": "现代战争资源访问器（资源编号单例）",
+  "status": "needs_user",
+  "confidence": "推测",
+  "confidence_note": "数据面（1 实例、1/1 两属性、UInt32、值 1/2、class 索引 7、#19、top=True、0 入/0 出、EXPR 0 条、VFS 唯一、11 个历史层同值）与 EXE 只读静态（TSingleton RTTI、类注册 0xCAD2A3、工厂 0xCAEE70、属性注册偏移 +0x1C/+0x20、实例指针 0x0204CBE8、22 处引用里 17 处字段读取、哈希表查询 helper 0xB80580/0xB805B0）均已只读复核，属确定。把 1/2 读作资源编号（1=Resource_PoliticPoints、2=Resource_MoralPoints；0=Resource_CommandPoints）是字段名 + TEnumResourceList/TEugBInteger/TPiggyBankDescriptor 的同值同序对齐 + EXE 把字段当 key 使用三条强证据的推断；没有 OREF 边，未实机，因此整档记 推测 / needs_test。",
+  "summary": "TModernWarfareResourcesAccesser 是 Army General（现代战争）模式的一个全局单例资源访问器：全库仅 1 个对象 #19，仅 2 个 UInt32 属性 —— PoliticalPointResource = 1、MoralPointResource = 2。它不是数值池，而是「政治点 / 士气点 → 资源编号」的映射：与 TEnumResourceList #123124.Values=[Resource_CommandPoints, Resource_PoliticPoints, Resource_MoralPoints]（0/1/2）及 TEugBInteger #123121–#123123（0 缺省/1/2）同序对齐。EXE 中它是 TSingleton（实例指针 0x0204CBE8，工厂 0xCAEE70，native 字段 +0x1C/+0x20），17 处读取把 +0x1C/+0x20 的整数当资源 key 传给哈希查询 0xB80580/0xB805B0，而不是直接读余额。NDF 侧 0 条 ObjectReference 入边、0 条出边、无 EXPR 名、不在 T-34 闭包，不能挂进单位；11 个历史 NDF 层始终是 1/2。",
+  "what_it_does": "它不是可挂到单位上的模块，而是 Army General（现代战争）战略层用的一个全局资源编号访问器单例：全库唯一对象 #19 只声明两个 UInt32 —— PoliticalPointResource=1、MoralPointResource=2；没有金额/余额/上限/速率/名称字段。NDF 侧它不参与任何对象图：对 126,019 个对象、385,812 个 ObjectReference 槽位递归扫描得 0 入 / 0 出，15,874 条 EXPR 导出里 0 条指向它，只靠 top=True 与 C++ 的 TSingleton<TModernWarfareResourcesAccesser>::Meta 类单例存在；因此 /unit 单位页、T-34 闭包与表间引用导航都到不了它。EXE 静态：类注册用字符串 VA 0x19C5844（xref 0xCAD2A3）与工厂 0xCAEE70 建 0x24 B 对象，属性注册（0xCB161B / 0xCB1634）把 PoliticalPointResource 绑到 native +0x1C、MoralPointResource 绑到 +0x20；工厂把两个字段先清 0，并把实例指针写入 0x0204CBE8。全 .text 有 22 处该实例指针引用，其中 17 处是字段读取（13 处读 +0x1C 的 Political，4 处读 +0x20 的 Moral）：例如 0xC3C8D9 把 Political 的 1 push 后调用 0xB80580、0xC0D089 把 Moral 的 2 push 后调用 0xB805B0，两者都是「(map 对象, int key) → int」的查询 helper（返回后 0xB4AE00 解码）。这说明字段是被当资源 key 使用的，而不是资源余额：读作「政治点 / 士气点对应的资源种类编号」有字段名 + EXE 消费方式的直接依据；具体 1=政治、2=士气则与 TEnumResourceList #123124 及 TEugBInteger #123121–#123123 同序对齐。全库 11 个历史 NDF 层始终同 class 索引 7、同 #19、同 top、同值 1/2。",
+  "how_to_use": "【定位】不是模块、不在 T-34 闭包、没有 ControllerName / _ShortDatabaseName / ClassNameForDebug，也不在 EXPR 导出里。入口：表编辑器按类 TModernWarfareResourcesAccesser（class 索引 7，仅 1 行 #19），或 `python core/ndf_explore.py object 19` / `python core/ndf.py data/ndf/everything.ndfbin objects TModernWarfareResourcesAccesser`。\n【修改】两个字段都是已存在的 UInt32 标量。在隔离副本里用 core/ndf_edit.py 的 NdfEditor 直接 set_scalar(obj19, 'PoliticalPointResource', x) / set_scalar(obj19, 'MoralPointResource', y)：记录 32 B 不变，解压后 Ndf.data 取值偏移 2853 / 2865；改后回读确认 class_id 7、prop 43/44、type 0x03。data/ndf/everything.ndfbin 是 40 B 头 + zlib 体（解压后 21,188,634 B），NdfEditor 经 ndf_container 已处理压缩，不要按外部文件偏移直接 patch。\n【语义】改这两个字段 = 改「代码从哪一类资源取数」，不是改数值。要改初始政治点 / 士气阈值，去战役场景的 TStrategicMapInitialisationParameters（InitialPoliticalPoints / MoralPointsToReach 等），不是这里。\n【建议】先只做实验：A 把 1↔2 对调验证语义；B 把 Political 1→0；C 改成 3 / 0xFFFFFFFF 测越界。一次只改一个变量，先备份 everything.ndfbin，不改正式档。\n【不要】克隆 #19 当第二实例（无 OREF、无 EXPR；C++ 单例只构造一个实例，clone 不会自动绑定）；不要给 class 7 加 CommandPointResource（NDF schema 没声明它；EXE 的 CommandPointResource 注册属于 class 8 TWargameResourcesAccesser）；不要拿相邻的 TModernWarfareSupplyDescriptor #21/#22 代替。\n【共享】对象级 0 共享 / 0 引用，但这是全局单例值：按单例结构强推断，改它会影响所有 Army General 战役 / 所有队伍（未实测）。",
+  "key_fields": [
+    {
+      "name": "PoliticalPointResource",
+      "prop_id": 43,
+      "type": "UInt32（NDF value type 0x03，4 字节小端；schema_reference 标 UInt32）",
+      "native_offset": "0x1C",
+      "fill": "1/1（100%；schema_reference used=1 / total=1 / fill=1.0 / samples=['1']）",
+      "value": 1,
+      "meaning": "政治点对应的资源种类编号 / 资源 key。字段名直译「政治点资源」；EXE 消费者把它作为整数 key 传入资源查询 helper（例：0xC3C8D9 mov eax,[0x0204CBE8]; mov eax,[eax+0x1C]; push eax; call 0xB80580 → 0xB4AE00），不是直接余额。按 TEnumResourceList #123124.Values[1]=Resource_PoliticPoints、TEugBInteger #123122.Value=1=Resource_PoliticPoints、TPiggyBankDescriptor #114275.CurrencyType=1（战略队政治点池）对齐，强推断该 1 = Resource_PoliticPoints（政治点）。",
+      "typical": "1（唯一实例 #19，全库仅此一值；11 个历史层均为 1）。",
+      "edit_tip": "只是 UInt32 资源索引，不是点数、金额或位标志。要改「用哪种资源」就把值改成另一资源编号（同库相关枚举 0=CommandPoints、1=PoliticPoints、2=MoralPoints）；写 0/3/0xFFFFFFFF 的后果未实测。要改「有多少政治点」不要改这里（去战役场景/规则）。用 NdfEditor.set_scalar 写 4 字节小端；改前备份 isolated 副本，改后核对 class 7 / prop 43 / type 0x03。",
+      "static_use": "工厂 0xCAEE70 把 [edi+0x1C] 清 0；属性注册 0xCB161B 以 offset 0x1C 绑定 PoliticalPointResource；实例指针 0x0204CBE8 的 17 处字段读取中 13 处读 +0x1C（0xC3C8DA、0xC3DD27、0xD0017D、0xD0A140、0xD515ED、0xD79311、0xD80055、0xD80201、0x12FB5DC、0x12FC4F4、0x12FE7AD、0x1359D4E、0x135B576）。",
+      "stats": {
+        "fill_all": 1,
+        "fill_inuse": 1,
+        "distinct_all": 1,
+        "distinct_inuse": 1,
+        "min_all": 1,
+        "max_all": 1,
+        "top_all": [
+          [
+            "1",
+            1
+          ]
+        ]
+      },
+      "confidence": "字段存在 / 类型 / native 偏移 / 读取点 确定（data + EXE 静态）；『资源编号 1=政治点』为强推断，未实机"
+    },
+    {
+      "name": "MoralPointResource",
+      "prop_id": 44,
+      "type": "UInt32（NDF value type 0x03，4 字节小端；schema_reference 标 UInt32）",
+      "native_offset": "0x20",
+      "fill": "1/1（100%；schema_reference used=1 / total=1 / fill=1.0 / samples=['2']）",
+      "value": 2,
+      "meaning": "士气点对应的资源种类编号 / 资源 key。注意拼写是 Moral（不是 Morale）；字段名直译「士气点资源」。EXE 消费者把它作为整数 key 传入资源查询 helper（例：0xC0D089 mov eax,[0x0204CBE8]; push dword ptr [eax+0x20]; call 0xB805B0 → 0xB4AE00）。按 TEnumResourceList #123124.Values[2]=Resource_MoralPoints、TEugBInteger #123123.Value=2=Resource_MoralPoints、TPiggyBankDescriptor #114276.CurrencyType=2（战略队士气点池）对齐，强推断该 2 = Resource_MoralPoints（士气点）。",
+      "typical": "2（唯一实例 #19，全库仅此一值；11 个历史层均为 2）。",
+      "edit_tip": "只是 UInt32 资源索引，不是士气值、点数或修订后的士气阈值。改它影响的是代码取哪个资源 key（+0x20）；要改士气胜负阈值去战役的 MoralPointsToReach。字段名别写成 MoralePointResource（会找不到属性）；用 NdfEditor.set_scalar 写 4 字节小端；改前备份、改后回读 type 0x03。",
+      "static_use": "工厂 0xCAEE70 把 [edi+0x20] 清 0；属性注册 0xCB1634 以 offset 0x20 绑定 MoralPointResource；17 处字段读取中 4 处读 +0x20（0xC0D08A、0xC1028B、0xD79201、0xD828D3）。",
+      "stats": {
+        "fill_all": 1,
+        "fill_inuse": 1,
+        "distinct_all": 1,
+        "distinct_inuse": 1,
+        "min_all": 2,
+        "max_all": 2,
+        "top_all": [
+          [
+            "2",
+            1
+          ]
+        ]
+      },
+      "confidence": "字段存在 / 类型 / native 偏移 / 读取点 确定（data + EXE 静态）；『资源编号 2=士气点』为强推断，未实机"
+    }
+  ],
+  "instance_stats": {
+    "object_count": 1,
+    "object_ids": [
+      19
+    ],
+    "class_id": 7,
+    "class_index_in_ndf_classes": 7,
+    "declared_property_count": 2,
+    "filled_slots": "2/2（100%；schema used=1/total=1、fill=1.0 对两属性皆然）",
+    "properties": {
+      "PoliticalPointResource": {
+        "prop_id": 43,
+        "type": "UInt32 (T_UINT32=0x03)",
+        "value": 1,
+        "native_offset": "0x1C"
+      },
+      "MoralPointResource": {
+        "prop_id": 44,
+        "type": "UInt32 (T_UINT32=0x03)",
+        "value": 2,
+        "native_offset": "0x20"
+      }
+    },
+    "property_ids": {
+      "PoliticalPointResource": 43,
+      "MoralPointResource": 44
+    },
+    "values": {
+      "PoliticalPointResource": 1,
+      "MoralPointResource": 2
+    },
+    "types": {
+      "PoliticalPointResource": "UInt32 (0x03)",
+      "MoralPointResource": "UInt32 (0x03)"
+    },
+    "top_level": true,
+    "top_objects_total": 30258,
+    "object_offset_decompressed_data": 2841,
+    "object_offset_hex": "0x0B19",
+    "object_offset_nfdeditor_body": 2801,
+    "object_size_bytes": 32,
+    "value_offsets_decompressed_data": {
+      "PoliticalPointResource": 2853,
+      "MoralPointResource": 2865
+    },
+    "value_offsets_hex": {
+      "PoliticalPointResource": "0x0B25",
+      "MoralPointResource": "0x0B31"
+    },
+    "value_offsets_nfdeditor_body": {
+      "PoliticalPointResource": 2813,
+      "MoralPointResource": 2825
+    },
+    "expr_export_paths_total": 15874,
+    "expr_paths_pointing_to_19": 0,
+    "objectreference_outbound_edges": 0,
+    "objectreference_inbound_edges": 0,
+    "objectreference_slots_scanned": 385812,
+    "all_ndfbin_files_scanned": 12093,
+    "ndfbin_files_with_class": 1,
+    "ndfbin_files_with_field_names": 1,
+    "everything_size_bytes": 1578004,
+    "everything_sha256": "6b829a65c485346a03117f9074b1772198acc3fc28195abe923513b8799dc2c8",
+    "decompressed_data_bytes": 21188634,
+    "history_layers_scanned": 11,
+    "history_layers_same_values": 11,
+    "t34_closure_objects": 295,
+    "t34_closure_classes": 107,
+    "target_in_t34_closure": false,
+    "rank_by_instance_count": "232/375（231 个类实例更多；144 个类同样只有 1 个实例）",
+    "everything_totals": "375 类 / 1,996 属性 / 126,019 对象 / 30,258 top-level / 30,362 STRG / 16,219 TRAN / 15,874 EXPR 唯一导出",
+    "value_distribution": {
+      "PoliticalPointResource": {
+        "1": 1
+      },
+      "MoralPointResource": {
+        "2": 1
+      }
+    },
+    "class_id_neighbors": {
+      "6": "TEvaluationMenaceConstantesDescriptor #18（前一个对象）",
+      "7": "TModernWarfareResourcesAccesser #19（本类）",
+      "8": "TWargameResourcesAccesser #20（NFD 0 属性，同排单例）",
+      "9": "TModernWarfareSupplyDescriptor（对象 #21/#22 紧随 #20，无关）"
+    }
+  },
+  "all_instances": [
+    {
+      "id": 19,
+      "class": "TModernWarfareResourcesAccesser",
+      "class_id": 7,
+      "top": true,
+      "offset": 2841,
+      "offset_hex": "0x0B19",
+      "size_bytes": 32,
+      "value_type": "0x03 (UInt32) × 2",
+      "props": {
+        "PoliticalPointResource": 1,
+        "MoralPointResource": 2
+      },
+      "prop_offsets": {
+        "PoliticalPointResource": {
+          "record_field": 2845,
+          "type": 2849,
+          "value": 2853
+        },
+        "MoralPointResource": {
+          "record_field": 2857,
+          "type": 2861,
+          "value": 2865
+        }
+      },
+      "raw_record_hex": "07000000 2b000000 03000000 01000000 2c000000 03000000 02000000 abababab",
+      "expr_export": null,
+      "interpretation": "唯一实例，top=True，两个 UInt32 标量。NDF 顺序是 Political(prop 43)=1 在前、Moral(prop 44)=2 在后（schema_reference 按字母序把 Moral 排在前面，别被顺序误导）。"
+    }
+  ],
+  "field_matrix": [
+    {
+      "prop_id": 43,
+      "name": "PoliticalPointResource",
+      "type": "UInt32",
+      "value": 1,
+      "raw_record_offset": 2845,
+      "value_offset": 2853,
+      "native_offset": "0x1C",
+      "read_sites": 13,
+      "meaning": "政治点资源编号"
+    },
+    {
+      "prop_id": 44,
+      "name": "MoralPointResource",
+      "type": "UInt32",
+      "value": 2,
+      "raw_record_offset": 2857,
+      "value_offset": 2865,
+      "native_offset": "0x20",
+      "read_sites": 4,
+      "meaning": "士气点资源编号"
+    }
+  ],
+  "relations": {
+    "references": [
+      "0 条 ObjectReference 出边：两个属性都是 UInt32 标量，没有 List / MapList / Map / ObjectReference / TableString / 名字字段。",
+      "语义对齐（不是引用）：Political=1 与 Moral=2 对齐 TEnumResourceList #123124.Values[1]/[2] 的三串资源名；同值对齐 TEugBInteger #123122/#123123；TPiggyBankDescriptor #114275/#114276.CurrencyType 也是 1/2。TModernWarfareResourcesAccesser 不指向这些对象，它们也不指向 #19。"
+    ],
+    "referenced_by": [
+      "0 条 ObjectReference 入边：对 everything.ndfbin 的 126,019 个对象、全部属性递归扫描（含 List/MapList/Map 的 key 与 value，共 385,812 个 ObjectReference 槽位），没有任何对象指向 #19。",
+      "0 条 EXPR 导出：EXPR 树 15,874 条唯一路径 / 15,874 个不同 oid 中，没有一条指向 #19（#19 也从未作为导出叶出现）；与许多同排全局常量不同，它没有 `$/GFX/Everything/...` 名字。",
+      "没有 TModuleSelector / TUniteDescriptor / TUniteAuSolDescriptor / 公司 / 容器指向它；/unit 的 T-34 闭包里也没有它。"
+    ],
+    "in_t34": "不在 T-34-85M #19914 的单位对象图：从 #19914 起 ObjectReference BFS 重算 = 295 个对象 / 107 个类（420 条出边），不含 #19；本类 0 入边，/unit 与 nest_graph 从任何单位都走不到。注意这不是『对 T-34 无影响』：它是全局单例，所有 Army General 战役里的政治/士气资源读取都可能走这些字段（见静态读取点），只是不通过 NDF 引用边。",
+    "objectreference_edges": {
+      "outbound": 0,
+      "inbound": 0,
+      "scope": "data/ndf/everything.ndfbin 全部 126,019 个对象、全部属性递归 ObjectReference（含 List/MapList/Map 的 key 与 value）；共 385,812 个槽位；命中 #19 = 0"
+    },
+    "how_the_engine_finds_it": "NDF：top=True（30,258 个顶层对象之一），但 EXPR 0 条、没有名字字段；不是靠名字字符串查的。EXE：RTTI 有 TModernWarfareResourcesAccesser 与 TSingleton<TModernWarfareResourcesAccesser>::Meta（re_rtti L8682–8683）；类注册块 0xCAD253 附近以 `push 0x19C5844`（0xCAD2A3）注册，工厂回调 0xCAEE70 分配 0x24 B 单例、写入实例指针 0x0204CBE8；还有 vtable 0x19C5814（slot 2 = 0xCB4DD0，mov eax,[0x0204DD28]; ret）。引擎何时把 NDF #19 的两个值灌进 0x0204CBE8 的实例、以及 #19 与运行时实例的绑定细节，未在指令级定位（见 open_questions）。",
+    "native_global": "实例指针 0x0204CBE8（.text 共 22 处引用）；0x0204DD28 是类元数据/描述符指针（类注册与属性注册在用，不要与实例指针混）。",
+    "static_consumers": [
+      "17 处字段读取（按 0x0204CBE8 后 24 B 的指令判定）：13 处读 +0x1C（Political） @ 0xC3C8DA、0xC3DD27、0xD0017D、0xD0A140、0xD515ED、0xD79311、0xD80055、0xD80201、0x12FB5DC、0x12FC4F4、0x12FE7AD、0x1359D4E、0x135B576；4 处读 +0x20（Moral） @ 0xC0D08A、0xC1028B、0xD79201、0xD828D3。",
+      "示例链 1（Political）：0xC3C8D9 `mov eax,[0x0204CBE8]; mov ecx,esi; mov eax,[eax+0x1C]; push eax; mov [ebp+0x18],eax; call 0xB80580` → `mov ecx,eax; call 0xB4AE00`，返回的 int 再参与比较/后续逻辑。",
+      "示例链 2（Moral）：0xC0D089 `mov eax,[0x0204CBE8]; push dword ptr [eax+0x20]; call 0xB805B0` → `mov ecx,eax; call 0xB4AE00`；0xC1028B 同型（+0x20 → 0xB805B0 → 0xB4AE00 → 转 float）。",
+      "helper：0xB805B0 读 ecx+0x14 的哈希结构、以 int 参数作 key 做散列后查表并返回 int（0xB80580 是另一形态的查表；0xB4AE00 对返回值做解码）。这两个 helper 接收的第一个业务参数就是 +0x1C 或 +0x20 读出的值 —— 字段作为资源 key 的直接静态证据。",
+      "其余 5 处 0x0204CBE8 引用在构造/析构/清理路径（0xCA9B5C、0xCA9B7D、0xCAA003、0xCAA024、0xCAEEE0），不算业务读取。"
+    ],
+    "sharing": "NDF 对象级不共享（0 入边、且全类唯一 1 实例）；但运行时是全局 TSingleton 实例，所有读 0x0204CBE8 的调用者共享同一份 +0x1C/+0x20。改一次 = 对所有 Army General 相关战局生效（按单例结构强推断；精确影响范围未实测）。",
+    "related_not_referenced": [
+      "TWargameResourcesAccesser（class 8，对象 #20，top=True，NFD 0 属性）：经典 Wargame 侧的同排资源访问器。EXE 的 RTTI 也是 TSingleton（re_rtti L8274–8275），属性注册 0xC122DB 把 CommandPointResource 绑到 +0x1C，工厂 0xC11B30 建 0x20 B 对象、实例指针 0x0204BC78、[edi+0x1C] 默认清 0；但 NDF 没有该属性（PROP 无 class 8 行，OBJECT #20 只有 8 B：08000000 abababab）。两条访问器之间 0 条 OREF，不能互相替代。",
+      "TEnumResourceList #123124：资源名字的有序词表（Values[0..2] 为 Resource_CommandPoints / Resource_PoliticPoints / Resource_MoralPoints），0 入边/0 出边；与本类只是同值同序对齐，无 OREF。",
+      "TEugBInteger #123121（空对象，强推断 0）/ #123122=1 / #123123=2：EXPR 名分别为 Resource_CommandPoints / Resource_PoliticPoints / Resource_MoralPoints；与本类无 OREF。",
+      "TPiggyBankDescriptor #114258/#114275/#114276（CurrencyType 缺失/1/2）；TTeamCurrencyManagerModuleDescriptor 的 PiggyBanks 列表：同值对齐，无 OREF。",
+      "TModernWarfareSupplyDescriptor #21/#22（与 #19/#20 紧邻的顶层对象）、TEvaluationMenaceConstantesDescriptor #18：只是相邻/同排，无引用、无同名语义。",
+      "TResourceTexture / TResourceMultiMaterialMesh / TResourceAnimationMapHolder / TUIResourceTexture / TWargameIALogicAccesser 等名字带 Resource/Accesser 的类：无关系。"
+    ]
+  },
+  "resource_index_semantics": {
+    "confidence": "强推断（未实测）",
+    "claim": "PoliticalPointResource=1 → 资源枚举下标 1 的 Resource_PoliticPoints；MoralPointResource=2 → 下标 2 的 Resource_MoralPoints；0 → Resource_CommandPoints（本类没有 0 号字段；是 0 号资源的补集推断，不是本类字段）。",
+    "mapping_table": [
+      {
+        "value": 0,
+        "resource": "Resource_CommandPoints",
+        "ui_term": "Command points（经典 Wargame 界面也可能叫 deployment points，未实测）",
+        "evidence": "TEnumResourceList #123124.Values[0]=Resource_CommandPoints；TEugBInteger #123121 是 Resource_CommandPoints 的命名导出但它无 Value（强推断读 0）；TModernWarfareResourcesAccesser #19 没有 Command 字段；TWargameResourcesAccesser（class 8）在 EXE 注册了 CommandPointResource 但 NDF 无该属性。"
+      },
+      {
+        "value": 1,
+        "resource": "Resource_PoliticPoints",
+        "ui_term": "Political points",
+        "evidence": "TEnumResourceList #123124.Values[1]=Resource_PoliticPoints；TEugBInteger #123122.Value=1 导出 Resource_PoliticPoints；TModernWarfareResourcesAccesser #19.PoliticalPointResource=1；TPiggyBankDescriptor #114275.CurrencyType=1（战略队）；EXE 读取点把 +0x1C 的值当 key。"
+      },
+      {
+        "value": 2,
+        "resource": "Resource_MoralPoints",
+        "ui_term": "Morale Points",
+        "evidence": "TEnumResourceList #123124.Values[2]=Resource_MoralPoints；TEugBInteger #123123.Value=2 导出 Resource_MoralPoints；TModernWarfareResourcesAccesser #19.MoralPointResource=2；TPiggyBankDescriptor #114276.CurrencyType=2（战略队）；EXE 读取点把 +0x20 的值当 key。"
+      }
+    ],
+    "supporting_evidence": [
+      "TEnumResourceList #123124（class 368，top=True，1 个实例，0 入边）：Values=[Resource_CommandPoints, Resource_PoliticPoints, Resource_MoralPoints]（STRG 30273/30274/30275）；EXPR 导出名 $/GFX/Everything/ResourceList_Enum。",
+      "TEugBInteger #123121 的 props=[]（top=True，EXPR Resource_CommandPoints，强推断值 0）；#123122 Value=1（EXPR Resource_PoliticPoints）；#123123 Value=2（EXPR Resource_MoralPoints）。",
+      "TPiggyBankDescriptor 战略队两个池：战略队 #114271.PiggyBanks[0]=#114275.CurrencyType=1、[1]=#114276.CurrencyType=2；TStrategicMapInitialisationParameters 的 InitialPoliticalPoints / MoralPointsToReach 对应两个战略资源量（见 TPiggyBankDescriptor 深档 §3.1）。",
+      "EXE 读取方式：字段值被 push 给 0xB80580/0xB805B0 做哈希查表 key（见 relations.static_consumers），而不是拿来当数值直接加减，支持『资源种类编号』而非『余额』。"
+    ],
+    "caveat": "以上全是同值、同序、同名（Political/Politic、Moral/Morale 拼写差）对齐和静态消费方式，没有任何 ObjectReference 把字段连到 TEnumResourceList / TEugBInteger / TPiggyBank；未进游戏。不排除另一套 1-based 编号或运行时用其它路径解析。判别实验：MWRA-T1 / T2 / T3。"
+  },
+  "consumer_sites": {
+    "singleton_instance_pointer": "0x0204CBE8",
+    "field_offset_map": {
+      "PoliticalPointResource": "+0x1C（值 1）",
+      "MoralPointResource": "+0x20（值 2）"
+    },
+    "reference_counts_in_text": {
+      "total": 22,
+      "field_reads": 17,
+      "Political_reads": 13,
+      "Moral_reads": 4,
+      "lifecycle_or_registration": 5
+    },
+    "political_read_sites": [
+      "0xC3C8DA",
+      "0xC3DD27",
+      "0xD0017D",
+      "0xD0A140",
+      "0xD515ED",
+      "0xD79311",
+      "0xD80055",
+      "0xD80201",
+      "0x12FB5DC",
+      "0x12FC4F4",
+      "0x12FE7AD",
+      "0x1359D4E",
+      "0x135B576"
+    ],
+    "moral_read_sites": [
+      "0xC0D08A",
+      "0xC1028B",
+      "0xD79201",
+      "0xD828D3"
+    ],
+    "lifecycle_sites": [
+      "0xCA9B5C",
+      "0xCA9B7D",
+      "0xCAA003",
+      "0xCAA024",
+      "0xCAEEE0"
+    ],
+    "helpers": {
+      "0xB80580": "以 ecx 为容器（ecx+0x14 处有哈希结构）的查表；在某处 0xC3C8D9 的调用中 key = PoliticalPointResource（+0x1C）。",
+      "0xB805B0": "同类的另一形态查表；0xC0D08A / 0xC1028B 两处调用 key = MoralPointResource（+0x20）。",
+      "0x1316740": "另一个以 int key 在 ecx+0x24.. 的结构中找条目的查询 helper（按 8 B 项比较 key）；0x12FB5E5、0x12FE7B6、0x1359D58 等读取点会调用它，同样把 +0x1C/+0x20 的值作为 key push。",
+      "0xB4AE00": "对查表返回的编码 int 做解码（按 ecx+0xC 的分支），调用者再比较/转 float。"
+    },
+    "caveat": "这些是静态反汇编的读取点（地址是 VA）；没有逐函数命名/调用链跑进 UI，具体界面/结算路径仍未实测。"
+  },
+  "exe_static_evidence": [
+    {
+      "topic": "RTTI 类型名与单例元数据",
+      "where": "archive/shelved/reverse_engineering/re_rtti.txt L8682–8683；RTTI name VA 0x1EEC5AC / 0x1EEC5E8（TypeDescriptor 0x1EEC5A4 / 0x1EEC5E0）；类名串 VA 0x19C5844（re_xrefs）",
+      "finding": ".?AVTModernWarfareResourcesAccesser@IA@Eugen@@ 与 .?AV?$TSingleton@VTModernWarfareResourcesAccesser@IA@Eugen@@$0A@@Meta@Eugen@@ 都存在 → 它是 C++ 的 TSingleton<T> 类；re_rtti 行号在 TModernWarfarePlayerXPCalculatorDescriptor 之后、TModernWarfareScannerModuleDescriptor 之前。"
+    },
+    {
+      "topic": "类名 / 属性名的字符串与 xref",
+      "where": "TModernWarfareResourcesAccesser VA 0x19C5844（file 0x15C4C44，xref 0xCAD2A3）；PoliticalPointResource VA 0x19C5864（file 0x15C4C64，xref 0xCB161B）；MoralPointResource VA 0x19C587C（file 0x15C4C7C，xref 0xCB1634）",
+      "finding": "三个字符串在 .rdata 各 1 次被 push；xref 都在注册函数里。类名之后紧接两个属性名（0x19C5844 / 0x19C5864 / 0x19C587C），再往后才是其它字符。"
+    },
+    {
+      "topic": "类注册 / 工厂",
+      "where": "0xCAD253–0xCAD2E2 类注册块；push 0x19C5844 @0xCAD2A3；工厂回调 0xCAEE70；大小 0x24；存储 [0x0204DD28]",
+      "finding": "块中 cmp [0x2011CD4],0 → jne；call 0x557E30；mov eax,[0x0204DD28]; test；若空则 push 0; push 0x24; push 0x19C5844; push 0xCAEE70; push [0x2011CD4]; call 0x54F140 → 存 [0x0204DD28]。工厂 0xCAEE70 里 push 0x24; call 0x556F90 分配对象（0x24 B），写 vtable 0x19C5814（+0xC 槽 0x19C5840 等）、写 [0x0204CBE8]=edi，并把 [edi+0x1C]、[edi+0x20] 都清 0。"
+    },
+    {
+      "topic": "属性绑定（native 偏移）",
+      "where": "0xCB1610–0xCB164A 属性注册函数；0xCB161B push 0x19C5864；0xCB1634 push 0x19C587C；call 0x5447E0 / 0x5658A0",
+      "finding": "0xCB1610 先 mov esi,[0x0204DD28]，然后 push 0x1C; push 0; push 'PoliticalPointResource'; call 0x5447E0; ... call 0x5658A0；再 push 0x20; push 0; push 'MoralPointResource'; ... 同调。即 Political → native +0x1C、Moral → +0x20；工厂中这两个 dword 默认都是 0。"
+    },
+    {
+      "topic": "主 vtable 与类元数据 getter",
+      "where": "vtable 0x19C5814（10 项）：0xCA9FD0, 0x5690B0, 0xCB4DD0, 0x557690, 0x55AB50, 0x55AC80, 0x530B30, 0x55D190, 0x55D5D0, 0x563B90；0xCB4DD0: mov eax,[0x0204DD28]; ret",
+      "finding": "0xCA9FD0 是删除析构；0xCB4DD0 返回类元数据指针 0x0204DD28（不是 0x0204CBE8 的实例指针）；其余为共同基类槽。0x19C5814 的 slot 2 = 0xCB4DD0 被 .rdata 0x19C581C 引用，与 TSingleton 类元数据模式一致。"
+    },
+    {
+      "topic": "单例实例指针与构造默认值",
+      "where": "0x0204CBE8（写于 0xCAEEE0；全 .text 22 处引用）；0xCAEE70 末尾 mov [edi+0x1C],0 / mov [edi+0x20],0",
+      "finding": "工厂把 0x24 B 对象指针存全局 0x0204CBE8，两字段先清 0；NDF 载入再写 1 / 2。22 处引用全在 .text：17 处字段读取、5 处构造/析构/清理；没有 .rdata/.data 里的额外指针表引用。"
+    },
+    {
+      "topic": "17 处字段读取点",
+      "where": "Political(+0x1C) 13 处：0xC3C8DA, 0xC3DD27, 0xD0017D, 0xD0A140, 0xD515ED, 0xD79311, 0xD80055, 0xD80201, 0x12FB5DC, 0x12FC4F4, 0x12FE7AD, 0x1359D4E, 0x135B576；Moral(+0x20) 4 处：0xC0D08A, 0xC1028B, 0xD79201, 0xD828D3",
+      "finding": "读取方式有 `mov reg,[eax+0x1C/0x20]`、`mov reg,[ecx+0x1C/0x20]`、`push dword ptr [eax/ecx+0x1C/0x20]`；均以 0x0204CBE8 为基址加载后紧接着取字段。全部按 VA 列在 consumer_sites。"
+    },
+    {
+      "topic": "资源查询 helper（字段值作 key，而非金额）",
+      "where": "0xB805B0（test [ecx+0x14],0x7ffffff → 散列 → 查表）；0xB80580（ecx+0x14 的哈希结构查表）；0xB4AE00 解码；示例 0xC3C8D9 / 0xC0D089 / 0xC1028B / 0x135B576",
+      "finding": "0xB805B0 读 [esp+0xc] 处的 int key，经 xor 0xdeadbeef / 移位 / imul 0x81 哈希，在 ecx+0x14 处查表，返回 [found+4]（未找到返回 0）。0xC0D089 把 [0x0204CBE8]+0x20 的值当这个 key push；0xC3C8D9 用 0xB80580 同法把 +0x1C 当 key。0xB4AE00 其后按 ecx+0xC 的分支解码整数。→ 字段是『资源 ID/key』的直接静态证据。"
+    },
+    {
+      "topic": "同排对应类 TWargameResourcesAccesser（class 8）",
+      "where": "RTTI L8274–8275；类名 VA 0x19BD46C、CommandPointResource VA 0x19BD488；类注册 0xC0E1F3；工厂 0xC11B30（0x20 B、实例指针 0x0204BC78、+0x1C 清 0）；属性注册 0xC122DB（offset 0x1C）",
+      "finding": "NDF 类 8 有 0 个声明属性、对象 #20 只有 8 B（08000000 abababab）且 top=True、0 入/0 出、无 EXPR；EXE 却在 +0x1C 绑定了 CommandPointResource 并把实例指针存 0x0204BC78。这是『0=CommandPoints』的旁证，也是不能把 CommandPointResource 安到 class 7 的说明（class 7 只有 43/44 两个 PROP）。该类的字段读取点未本轮逐条统计；只说清其存在与默认 0。"
+    }
+  ],
+  "wargame_sibling": {
+    "class": "TWargameResourcesAccesser",
+    "class_id": 8,
+    "object_id": 20,
+    "ndf_declared_properties": 0,
+    "ndf_top": true,
+    "ndf_object_size_bytes": 8,
+    "ndf_raw_record_hex": "08000000abababab",
+    "ndf_inbound_edges": 0,
+    "ndf_outbound_edges": 0,
+    "ndf_expr_export": null,
+    "exe_rtti": "TWargameResourcesAccesser + TSingleton<TWargameResourcesAccesser>::Meta（re_rtti L8274–8275）",
+    "exe_field_registration": "CommandPointResource 在 0xC122DB 被 push，绑定 offset 0x1C（属性注册 0xC122D0 起）；字符串 VA 0x19BD488 / file 0x15BC888",
+    "exe_factory": "0xC11B30：分配 0x20 B，vtable 0x19BD43C，实例指针 0x0204BC78，mov [edi+0x1C],0（默认 0）",
+    "interpretation": "NDF 不声明也不序列化该字段（所以表编辑器/工具不能编辑它）；运行时类仍有 +0x1C 字段并默认 0。两个访问器都 TSingleton、都无 OREF/EXPR。若 0=Resource_CommandPoints，则经典 Wargame 访问器只提供 0 号资源，ModernWarfare 访问器只提供 1/2 号——两者是不同模式的互补资源视图（强推断，未实测）。"
+  },
+  "pitfalls": [
+    "这两个字段是资源种类编号/key，不是资源余额、点数、收入或上限。改 PoliticalPointResource 1→2 不会让你的政治点数变 2，只会把「政治点角色」读到的资源种类换掉；要改初始政治点/士气阈值去 TStrategicMapInitialisationParameters（InitialPoliticalPoints / MoralPointsToReach 等）或相应规则。",
+    "字段名是 MoralPointResource，不是 MoralePointResource（少一个 e）。schema_reference 中因为按字母排序出现 Moral... 在 Political... 前，但 NDF 对象物理顺序与 prop_id 顺序是 Political(43)=1 在前、Moral(44)=2 在后；不要按显示顺序对应偏移。",
+    "NDF 侧 0 条 ObjectReference 入/出、0 条 EXPR 导出：不要指望在单位页/引用树里点到它，也不要按名字去搜；它不是任何 TUniteDescriptor/TModuleSelector 的字段。要按类或按 id #19 定位。",
+    "它是 TSingleton 全局单例（RTTI TSingleton<...>::Meta、实例指针 0x0204CBE8、17 处读取点）：任何一个值改动都是全局的；没有 per-unit / per-faction 切换入口。若你只是想改一个特定单位的数值，这里不是正确的地方。",
+    "不要克隆 #19 作为第二实例：clone 不会自动带 EXPR 名/引用，NDF 侧没有任何对象会指向克隆；而 C++ 单例由 0xCAEE70 工厂构造且只有 1 个 0x0204CBE8 实例，多出来的 top-level 对象谁被采用未证。要测试绑定机制用隔离副本的 MWRA-T7，不要接进正式档。",
+    "不要给 class 7 添加 CommandPointResource：它在 NDF 的 PROP 表里没有声明（class 7 只声明 43/44），表编辑器里也不存在这一列；EXE 的 CommandPointResource 属性注册（0xC122DB）属于 class 8 TWargameResourcesAccesser。给对象手写未声明属性会得到不可预期行为。",
+    "EXE 的 0x0204DD28 是类元数据指针（类注册存、属性注册读），0x0204CBE8 才是实例指针（工厂写、17 处业务读）。不要因为 getter 0xCB4DD0 返回 [0x0204DD28] 就把两者混为一谈。",
+    "修改时用解压后的 NDF 缓冲/ NdfEditor（读 2853 / 2865；NdfEditor body 偏移 2813 / 2825），不要直接按外部文件偏移 patch 压缩容器；data/ndf/everything.ndfbin 是 40 B 头 + zlib 解压后 21,188,634 B 的数据（原始文件 1,578,004 B）。",
+    "default 值是 0 不是 1/2：EXE 工厂 0xCAEE70 在 NDF 填值前先把 +0x1C/+0x20 清 0。若删除某个属性或不写它，运行时字段会落回 0（按资源枚举 0=CommandPoints；此语义未实测）。不要无意中通过缺属性改变资源映射（MWRA-T4 才能确认）。",
+    "不要改 TEnumResourceList / TEugBInteger / TPiggyBankDescriptor 来『同步』本类：它们之间 0 条 OREF；本类只是数值/名字对齐。同样，TEnumResourceList 的 3 项顺序变化也不保证会改变这里的 1/2。",
+    "TWargameResourcesAccesser #20 和本类 #19 很容易混淆：两者同排（class 7/8）、都是 TSingleton、都 top=True、都无 EXPR/OREF；差别是 class 7 有 2 个 NDF UInt32 属性(1/2)、class 8 在 NDF 是 0 属性空对象（EXE 另有 CommandPointResource 默认 0）。不要把 #20 当本类，也不要试图在 NDF 里改它的 CommandPointResource（没有 PROP）。",
+    "11 个历史层（48574…131544）全部同值 1/2；若你的改动看似没效果，先确认改的是生效的 layer/副本、改完确实写了 everything.ndfbin，而不是只改了 overlay/表编辑器的临时显示。",
+    "字段类型是 UInt32（0x03）；不要写 float（1.0 的位模式 0x3F800000 是错的）、字符串或负数；NdfEditor.set_scalar 会对 int(new) 做 pack。越界值（0、3、0xFFFFFFFF）的运行时行为未知（MWRA-T2/T3）。",
+    "0 号资源是 CommandPoints 的推断来自 TEnumResourceList/TEugBInteger/EXE 命名，不是本类字段。TModernWarfareResourcesAccesser 没有 CommandPoint 字段；不要声称它有。经典模式 'deployment points' 与 Army General 'command points' 是否同一资源，仍未知。",
+    "不要把 schema_reference 的自动释义当成独立证据：它只是把 PoliticalPointResource 直译为「政治点资源」、MoralPointResource 直译为「士气点资源」；本档的增强来自资源枚举对齐与 EXE 消费链，但都未实机。",
+    "`everything.ndfbin` 的 0 入边不表示它没被使用：EXE 有 17 个字段读取点、字段值被当 key 传入哈希查找。反过来，top=True + TSingleton 也不证明它在本版本 UI 一定有用（可能只被某分支使用）；要以实测为准。"
+  ],
+  "evidence": [
+    "schema_reference.json:609–639 → TModernWarfareResourcesAccesser：objects=1；MoralPointResource UInt32 used=1/total=1/fill=1.0/samples=['2']；PoliticalPointResource UInt32 used=1/total=1/fill=1.0/samples=['1']；两者 meaning_source='auto-full'、unknown_tokens=[]。",
+    "docs/UNIT_SCHEMA.md:495 → `| TModernWarfareResourcesAccesser | 1 | 2 | MoralPointResource, PoliticalPointResource |`；docs/modules/DEEP_COVERAGE.md:327 标题「现代战争资源访问器」、L342 为 batch39 派工名单；data/modules/deep_state.json → classes 里状态 researching。",
+    "data/ndf/everything.ndfbin 只读解析：1,578,004 B（sha256 6b829a65c485346a03117f9074b1772198acc3fc28195abe923513b8799dc2c8），解压后 data 21,188,634 B；375 类 / 1,996 属性 / 126,019 对象 / 30,258 top / 30,362 STRG / 16,219 TRAN / 15,874 EXPR 导出。",
+    "类：n.classes[7]='TModernWarfareResourcesAccesser'；n.properties class_id 7 仅两行：43 PoliticalPointResource、44 MoralPointResource；class 7 只有对象 #19（按类计数 1；与 144 个类并列 1 实例，降序排名 232/375）。",
+    "对象 #19：top=True，OBJE 解压 data 偏移 2841（0x0B19），32 B；原始字节 `07000000 2b000000 03000000 01000000 2c000000 03000000 02000000 abababab` = class 7 + prop 43 UInt32=1 + prop 44 UInt32=2 + END 0xABABABAB。取值 data 偏移 2853（0xB25）与 2865（0xB31）；NdfEditor body 偏移 2813/2825。",
+    "引用边：全 126,019 个对象、所有属性递归（含 T_LIST/T_MAPLIST/T_MAP 的 key/value）共 385,812 个 ObjectReference 槽位，指向 #19 的边 0；#19 出边 0（只有两个 UInt32）。",
+    "EXPR：自写遍历 EXPR 树（(u32 token, u32 oid, u32 child_count, child_count×u32 rel_off)）得 15,874 条唯一路径 / 15,874 个不同 oid；指向 #19 的路径 0 条（oid 19 不在导出集合）。#19 属 top=True 的 30,258 个对象之一（非导出 top）。",
+    "VFS：core/game_data.GameData 读 12,093 个 .ndfbin 全部用 core/ndf.Ndf 解析（0 错误）；只有 pc/ndf/patchable/gfx/everything.ndfbin 的 classes 含 TModernWarfareResourcesAccesser（1 实例）和 TWargameResourcesAccesser（1 实例）；PoliticalPointResource / MoralPointResource 两个 PROP 名也只在该文件出现（CommandPointResource 在 12,093 个文件的 PROP 中 0 次）。",
+    "T-34 闭包：从 Unit_T34_85M #19914 做 ObjectReference BFS = 295 对象 / 107 类 / 420 条出边，不含 #19；#19 入边 0，故单位页 / nest_graph 不可达。",
+    "历史层：data/orig/_ndfL_{48574,49125,49964,58710,59095,59638,68335,72352,116084,130278,131544}.orig（EDAT 抽 everything.ndfbin）11/11 都是 class 索引 7、对象数 1、#19、top=True、Political=1 / Moral=2；EXPR 导出数从 14,756 增到 15,874 但 0 条指向 #19；对象总数从 115,093 增到 126,019。",
+    "其它 NDF 值旁证（本轮只读复核）：TEnumResourceList #123124 Values 元素 STRG=[Resource_CommandPoints, Resource_PoliticPoints, Resource_MoralPoints]；TEugBInteger #123122 Value=1（EXPR Resource_PoliticPoints）、#123123 Value=2（EXPR Resource_MoralPoints）、#123121 props=[]（EXPR Resource_CommandPoints，强推断 0）；TPiggyBankDescriptor #114275 CurrencyType=1、#114276 CurrencyType=2。",
+    "EXE 只读：data/orig/WarGame3.exe.orig 30,103,040 B，sha256 fe70e785b8961a4f579f49111d3f319863ace0170395471c984591b50482ecde。字符串 TModernWarfareResourcesAccesser 的 VA 0x19C5844 被 0xCAD2A3 push；PoliticalPointResource VA 0x19C5864 被 0xCB161B push；MoralPointResource VA 0x19C587C 被 0xCB1634 push；RTTI re_rtti.txt L8682–8683 含 TModernWarfareResourcesAccesser 与 TSingleton<...>::Meta。",
+    "EXE 类注册/工厂：0xCAD253 附近块用 push 0x24 / push 0xCAEE70 创建类描述符（0x54F140）并存 [0x0204DD28]；工厂 0xCAEE70 分配 0x24 B（0x556F90）、写 vtable 0x19C5814、写 [0x0204CBE8]=实例、[edi+0x1C]=0、[edi+0x20]=0；属性注册 0xCB161B/0xCB1634 把 Political/Moral 绑到 +0x1C/+0x20。",
+    "EXE 消费：0x0204CBE8 在 .text 共 22 处引用 — 17 处字段读取（13× +0x1C = Political，4× +0x20 = Moral）、5 处构造/析构/清理；例 0xC3C8D9 读 +0x1C push → 0xB80580；0xC0D089 读 +0x20 push → 0xB805B0；helper 返回值 → 0xB4AE00。全部 22 处都在 .text，无 .data/.rdata 额外引用。",
+    "EXE 兄弟类 TWargameResourcesAccesser：class 8、对象 #20（size 8、0 属性、top=True、0 入/0 出、无 EXPR）；EXE RTTI L8274–8275 有 TSingleton；0xC0E1F3 注册类名，工厂 0xC11B30 分配 0x20 B、写实例指针 0x0204BC78、+0x1C 清 0；0xC122DB 的 CommandPointResource 属性注册绑 +0x1C，但 NDF 无 class 8 PROP。",
+    "TBaseClass 深档 §4.5 列出的 10 个 0 声明属性类里含 TWargameResourcesAccesser（class 8、对象 20、top 1 个）；本类 class 7 不属该类（有 2 个声明属性）。",
+    "旧工具：archive/shelved/bigmek_data/schema/class_schema_all.json:7936 及 component_audit.json → objects 1、property_count 2、样本 #19、值 1/2、missing_props 2、zh_class「现代战争」；zh_labels.json:1668 旧显示名「现代战争」；这些旧资料没有字段语义。",
+    "社区/仓库检索：archive/research/WGRD-Mod-Toolkit-src、archive/research/rd_mod-src、archive/shelved/docs 全仓 grep TModernWarfareResourcesAccesser / PoliticalPointResource / MoralPointResource / ResourcesAccesser 0 命中；web_search 对精确类名/字段名无 WGRD 结果（返回通用网页/修改器），只有一般性的 Army General 攻略提到政治点是战役货币（非字段级资料）。"
+  ],
+  "sources": [
+    "data/reports/schema_reference.json L609–639（TModernWarfareResourcesAccesser：objects=1、两 UInt32 属性、samples 2/1、fill 1.0、auto-full 直译）。",
+    "docs/UNIT_SCHEMA.md L495；docs/modules/DEEP_COVERAGE.md L327、L342；data/modules/deep_state.json → classes.TModernWarfareResourcesAccesser（researching）。",
+    "data/ndf/everything.ndfbin（sha256 6b829a65c485346a03117f9074b1772198acc3fc28195abe923513b8799dc2c8）只用 core/ndf.py 解析：class 7、prop 43/44、#19、raw record、0 入/0 出、EXPR 0。",
+    "core/ndf_explore.py（object 19 输出）、core/ndf_edit.py（NdfEditor.set_scalar 支持 T_UINT32）、core/ndf_container.py（解压）、core/ndf_build.py（rebuild / clone_object 的一般约束）。",
+    "docs/modules/deep/TEnumResourceList.json / .md（§2 三资源名、§3 对齐、§5 pitfalls 第 8 条、§7 的 ERL-T5）；docs/modules/deep/TEugBInteger.md §2.1–2.2（#123121 缺值强推断 0、#123122=1、#123123=2）。",
+    "docs/modules/deep/TPiggyBankDescriptor.json / .md §3.1（CurrencyType 0/1/2 ↔ Command/Politic/Moral 强推断）；docs/modules/deep/TTeamCurrencyManagerModuleDescriptor.md L132。",
+    "docs/modules/deep/TBaseClass.md L228–241（0 属性类清单含 TWargameResourcesAccesser class 8 / #20）。",
+    "data/orig/_ndfL_*.orig（11 个历史层）EDAT 抽 everything.ndfbin 的只读复核；data/orig/WarGame3.exe.orig（30,103,040 B，sha256 fe70e785…ecde）只读反汇编/字符串/xref 复核。",
+    "archive/shelved/reverse_engineering/re_rtti.txt L8274–8275（TWargameResourcesAccesser / TSingleton Meta）、L8682–8683（本类 / TSingleton Meta）；archive/shelved/reverse_engineering/re_xrefs.pkl（类名/字段名 xref）；archive/shelved/tools_legacy/re_pe.py 的 PE 映射思路（自写 PE 映射：imagebase 0x400000，.text file 0x400 → VA +0x1000 等）。",
+    "archive/shelved/bigmek_data/schema/class_schema_all.json:7936、component_audit.json:5121/8681（旧计数/旧标签）；archive/shelved/projects/editor/zh_labels.json:1668（旧名「现代战争」）。",
+    "archive/research/WGRD-Mod-Toolkit-src/Mod-SDK-Public/src/content/docs/parameters/*.md、archive/research/rd_mod-src/development/docs/*、archive/shelved/docs（grep 精确类名/字段名 0 命中）。",
+    "docs/NDF_DATA_GRAMMAR.md §1.1–1.4（对象/值、UInt32=0x03、ObjectReference 8B 等宽指针、无继承/稀疏实例）；docs/UNIT_AUTHORING_GUIDE.md §1.3–1.4（六种标识）；docs/modules/DEEP_PLAN.md §2；docs/modules/DEEP_QA.md（必填键与 key_fields 全覆盖）。",
+    "web_search 2026-12-22：\"TModernWarfareResourcesAccesser\"、\"PoliticalPointResource\" \"MoralPointResource\"、\"TWargameResourcesAccesser\" Wargame Red Dragon、\"ResourcesAccesser\" Wargame 等 → 无类/字段级 WGRD 社区结果；一般背景（非字段证据）：Army General 中政治点作为战役货币的攻略 https://www.dajingyu.com.cn/gonglue/238745.html ；Steam 讨论 Campaign Political Points hack https://steamcommunity.com/app/251060/discussions/0/7252559325158242070/ 。",
+    "docs/modules/deep/TEvaluationMenaceConstantesDescriptor.md §2.4/§3.4（相邻顶层常量 #18 的登记模式和 T-34 闭包数据）；docs/modules/deep/TAirplaneConstantesModernWarfareDescriptor.md（同排 top-level 单例的一般背景）。"
+  ],
+  "tests": [
+    {
+      "id": "MWRA-T1-swap-political-moral",
+      "status": "not_run",
+      "what": "验证 1=政治点、2=士气点的运行语义（最优先）。备份 everything.ndfbin 的独立一次性副本；用 NdfEditor 对 #19 只做 set_scalar('PoliticalPointResource',2) 与 set_scalar('MoralPointResource',1)（两值对调；记录仍 32 B、type UInt32）。回读确认后进入 Army General 战役（可选 2nd Korean War / Busan Pocket 等同时有政治点与士气点的），记录政治点/士气点 HUD、购买战斗群/Refit 的扣费与士气相关胜负阈值显示；与未改副本 A/B。",
+      "result": "未执行（not_run）。判读：政治点与士气点栏目/功能整体对调 → 这两个字段就是按资源编号选资源的 key，1=政治、2=士气得到实证；若只有一栏异常/归零 → key 语义成立但有一侧约束；若完全无变化 → 可能本版本字段不由这两个模式路径消费（但 EXE 有读取点，需进一步排查）。"
+    },
+    {
+      "id": "MWRA-T2-political-to-zero",
+      "status": "not_run",
+      "what": "验证 0 号资源（推断 Resource_CommandPoints）以及字段的 key 性质。独立副本只把 PoliticalPointResource 1→0（Moral 留 2）；进入 Army General 战役，观察政治点 HUD 数值/图标、购买战斗群、是否有 command point/deployment point 相关行为或加载错误。另有对照：只把 Moral 2→0。",
+      "result": "未执行（not_run）。判读：政治点功能变成指挥点/部署点或与 0 号资源表现一致 → 0=CommandPoints，支持下标 0/1/2 词表；政治点栏消失/报错 → 0 不被该访问器接受；完全不变 → 本字段不直接决定 UI。"
+    },
+    {
+      "id": "MWRA-T3-invalid-index-3",
+      "status": "not_run",
+      "what": "探越界。副本 A 只把 PoliticalPointResource 1→3；副本 B 只把 MoralPointResource 2→0xFFFFFFFF；副本 C 把两字段设成相同值（都 2，测重复/冲突是否允许）。分别启动到 Army General 战役菜单和一场战斗，记录加载日志、HUD、购买/结算是否报错、崩溃。",
+      "result": "未执行（not_run）。判读：3/0xFFFFFFFF 被忽略或安全回落 → 资源查表对未知 key 有容错；崩溃/断言 → 资源 key 必须落在合法枚举内（不能当任意整数）；相同值导致两资源串流或功能异常 → 两个逻辑角色共享同一 key 会冲突。"
+    },
+    {
+      "id": "MWRA-T4-missing-property-default-zero",
+      "status": "not_run",
+      "what": "验证工厂先清 0 的默认值与缺属性的含义。独立副本从 #19 记录中删掉 prop 43（把 32 B 记录重写成 class 7 + prop 44 UInt32=2 + END 共 20 B，再 core/ndf_build.rebuild 重排/TOC；不可用 NdfEditor 的 set_scalar，因为它只能改已有标量）。回读对象 #19 只有 1 属性且 top 仍真；进入 Army General，看政治点表现是否符合『下标 0 / CommandPoints』。若担心删属性破坏 loader，可先只做反汇编/静态推断记录，不实机。",
+      "result": "未执行（not_run）。判读：无属性后政治点行为变成 0 号资源或异常 → C++ 工厂默认 0 被采用；加载失败/缺属性报错 → 属性缺失不是等价于 0（工厂默认只在实例创建阶段，loader 或校验可能要求两属性存在）。"
+    },
+    {
+      "id": "MWRA-T5-global-scope-two-sides",
+      "status": "not_run",
+      "what": "验证 TSingleton 的全局作用域。独立副本只把 PoliticalPointResource 1→2（或按 T1 对调）；用 2 人热座或两个不同阵营的 Army General 战役，观察双方的政治/士气 HUD 是否同时受影响；再在另一个战役存档（不同战役）重复观察；最后恢复原值对照。",
+      "result": "未执行（not_run）。判读：所有阵营与所有战役同时变化 → 全局单例（与 RTTI TSingleton、0x0204CBE8 结构一致）；仅某一方/某一战役变化 → 存在每局/每队拷贝或该字段不参与所有路径（与单例推断冲突，需要重查）。"
+    },
+    {
+      "id": "MWRA-T6-clone-binding",
+      "status": "not_run",
+      "what": "验证引擎如何绑定 NDF #19 与 C++ 单例，以及 clone 是否有用。独立副本保持 #19 原值，用 core.ndf_build.clone_object(#19) 生成新对象 X（会追加 TOPO，成为新的 top=True；无 EXPR 名），只把 X 的两字段改成异常值（如 0x101/0x102）——不要把 #19 改掉；启动并观察行为是否变化/加载是否报错。另做对照：只改 #19 原对象（预期生效，按 T1）。",
+      "result": "未执行（not_run）。判读：行为跟随 X 的异常值 → 引擎按某规则采用后一个/新对象（clone 可影响）；行为仍跟 #19 → 引擎按固定 id/顺序/首个选 #19，clone 无用；加载失败/多实例报错 → 该类必须是唯一实例。无论结果，不要把 clone 接进正式档。"
+    },
+    {
+      "id": "MWRA-T7-wargame-sibling-commandpoint",
+      "status": "not_run",
+      "what": "验证兄弟类 TWargameResourcesAccesser（class 8）在 NDF 没有属性但 EXE 有 CommandPointResource(+0x1C) 的缺口。仅做静态规格：在不改动正式 NDF 的前提下，用调试器/只读方式在经典 Wargame 模式观察 [0x0204BC78]+0x1C 是否为 0；或在隔离副本里手写 class 8 的 PROP/对象属性（非标准路径，先做备份与 rebuild）再观察 CommandPoint 是否改变。不要把它和 class 7 混改。",
+      "result": "未执行（not_run）。判读：运行时 [0x0204BC78]+0x1C 确为 0 → 默认 0=CommandPoint 的推断成立，NDF 只是没有序列化该值；手写属性后生效 → class 8 的 NDF schema 可能缺一条但运行时支持；若无效/报错 → 不要通过给 class 8 加字段来改 command points。"
+    },
+    {
+      "id": "MWRA-T8-reader-path-cross-check",
+      "status": "not_run",
+      "what": "静态/动态交叉核对 17 个读取点。用内存断点（或只读调试器）在 Army General 的政治点买入/士气结算流程中命中 0xC3C8D9（+0x1C → 0xB80580）与 0xC0D089（+0x20 → 0xB805B0），确认实际命中哪些函数、key 传入后 0xB4AE00 返回的数值与 HUD 何时一致；顺带记录 0xB80580/0xB805B0 的 ecx 对象类型。",
+      "result": "未执行（not_run）。判读：命中这些地址且 push 的值等于字段 1/2 → 静态消费链被运行证实；只在部分流程命中 → 可列出真正用这两个字段的子系统（剩余读取点可能属废弃/其他分支）；完全不命中 → 字段可能只在编辑器/加载时被使用，需重新评估。"
+    }
+  ],
+  "open_questions": [
+    "1/2 是否真的等于 TEnumResourceList 的 1=Resource_PoliticPoints、2=Resource_MoralPoints（以及 0=CommandPoints）？目前只有同值/同序/同名对齐 + 字段名 + EXE 把字段当哈希查询 key；没有 OREF，未实机。MWRA-T1/T2/T3 才能判。",
+    "0x0204CBE8 的实例是何时、由谁从 NDF #19 的两个 UInt32 填充的？能看到工厂 0xCAEE70 清 0、17 处读取点，但未定位『把 NDF 对象 #19 的值写入实例』的那段指令/序列化路径（推测走通用 NDF 属性 loader + 属性 offset 绑定）。是否只按 top-level 加载？是否必须有 EXPR 名？",
+    "为什么本类没有 EXPR 导出名（15,874 条导出里没有 #19），而同排很多 top-level 常量有（#18 的 EvaluationMenaceConstantes 等）？是没有导出名也能靠 TSingleton 取，还是名字在某处另有登记（例如 0x19C5844 类名串的注册）？",
+    "TWargameResourcesAccesser（class 8）在 NDF 是 0 属性、对象 #20 只有 8 B，但 EXE 在 0xC122DB 注册了 CommandPointResource 并绑定 +0x1C、工厂默认清 0。为什么 NDF 不序列化它？是『缺省 0 被省略』还是历史遗留？运行时 [0x0204BC78]+0x1C 真的为 0 吗？能否给 class 8 加 NDF 属性（当前 PROP 无 class 8 行）？",
+    "为什么有 TModernWarfareResourcesAccesser 与 TWargameResourcesAccesser 两个资源访问器？它们分别对应 Army General 与经典 Wargame 模式吗（命名上如此、但本类只看到 ModernWarfare）？两者是否会同时被实例化/使用，还是按模式二选一？",
+    "TModernWarfareResourcesAccesser 没有 CommandPointResource：Army General 战场的 command points 是真的不存在，还是由另外的每战斗群/战场层对象管理？0=CommandPoints 的推断若成立，本类为何只列 1/2 两个资源？",
+    "17 个读取点各自属于哪些具体功能（U/I 购买、Refit、战役结算、AI 评估）？本轮只到『读取 + 哈希表查询 helper』，未逐一命中/命名函数。MWRA-T8 可加动态证据。",
+    "资源查表 0xB80580 / 0xB805B0 的 ecx 对象是什么类？它存的是余额、上限还是配置？字段作为 key 的容器是否固定在 ecx+0x14？若 key 越界（3/0xFFFFFFFF），查表是返回 0 还是崩溃？MWRA-T3。",
+    "两个字段在 C++ 中的默认值都是 0（工厂清 0），而 NDF 总是写 1/2。缺属性/不写属性的等价性、以及是否会把资源角色静默切到 CommandPoints，未测；删属性需要重建 32 B→20 B 的记录（MWRA-T4）。",
+    "这些值的名称为什么有拼写差：字段叫 PoliticalPointResource / MoralPointResource，TEnumResourceList 里是 Resource_PoliticPoints / Resource_MoralPoints，UI 是 Political points / Morale Points，TEugBInteger 的导出是 Resource_PoliticPoints / Resource_MoralPoints。它们是否只是同义拼写、是否存在另一套 'Moral' 与 'Morale' 运行期变量？",
+    "为什么 11 个历史层里值从未变化（一直 1/2）？是设计常量，还是从 AirLand Battle / European Escalation 沿用？未来官方补丁若改变资源编号，这两字段会同步变吗？",
+    "TModernWarfare 前缀在此处指什么：Army General 的现代战役，还是更一般的现代战争规则组？本类是否只被 Army General 模式加载，经典遭遇战是否仍构造这个单例？",
+    "没有找到任何 TModernWarfareResourcesAccesser 的社区/文档资料：是否在 WGRD 的 Army General 更新 patch note 或 mod 教程里以别的名字（如 ResourceAccesser / resource accessor）提过？",
+    "本类是否被脚本 DSL / 控制台暴露（例如按名取 TSingleton）？未在 EXE 里发现以类名字符串做脚本绑定/反射查表的 xref（只有类注册 0xCAD2A3 一条）。如果有人通过 Lua 脚本读/写这个单例，可能绕过 NDF。",
+    "两个字段之外还有没有同类隐藏字段（C++ 侧未注册进 NDF 的 offset）？厂工厂对象 0x24 B、+0x1C/+0x20 是已知两字段；其余 0x0..0x1B 是基类/管理结构，未发现其它业务字段。"
+  ],
+  "coverage": "覆盖：schema 条目两属性 2/2（PoliticalPointResource=1、MoralPointResource=2）；唯一实例 #19 的完整 32 B 记录与逐字段偏移；0 入/0 出（126,019 对象、385,812 ObjectReference 槽位）；TOPO/无 EXPR（15,874 导出于 0 命中）；VFS 12,093 个 .ndfbin（唯一 everything）；11 个历史层；T-34 闭包 295/107（不含）；EXE 的 RTTI、类注册、工厂、属性注册(+0x1C/+0x20)、0x0204CBE8 实例、17 处字段读取、哈希查询 helper；兄弟类 TWargameResourcesAccesser 的 NDF/EXE 对照；相关资源枚举（TEnumResourceList、TEugBInteger、TPiggyBankDescriptor）逐项对齐；旧工具计数与标签；社区/仓库检索。未做：启动游戏（全部 tests=not_run）；运行时 key→资源名映射的实证；逐函数命名；NDF→运行时实例的赋值路径；Mod/自定义 NDF 的兼容性。",
+  "dossier_author": "deep-resourcesaccesser",
+  "updated": "2026-12-22"
+}

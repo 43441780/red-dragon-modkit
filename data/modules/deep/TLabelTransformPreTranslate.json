@@ -1,0 +1,319 @@
+{
+  "class": "TLabelTransformPreTranslate",
+  "title_zh": "标签变换·预平移",
+  "status": "needs_user",
+  "confidence": "确定",
+  "confidence_note": "结构、数量、全部字段值、入/出边、祖先闭包、T-34 交集：data/ndf/everything.ndfbin（SHA-256 6B829A65…DC2C8）全量只读复算，并与 schema_reference.json / UNIT_SCHEMA.md / class_schema_all.json 交叉核对；类注册、字段注册、ctor、vtable、apply 指令与相邻 apply：data/orig/WarGame3.exe.orig（SHA-256 FE70E785…ECDE，Build 131544）只读 pefile+capstone 反汇编。视觉方向/单位、与 FakePerspective/ScaleAsInterface 的实际叠加量、DebugIA 标签是否/何时显示均未实机，故 status=needs_test，tests 全部 not_run。",
+  "summary": "TLabelTransformPreTranslate 是 3D 浮动标签变换管线里的『局部前平移』叶子节点：只声明一个 Translation (Vector) 字段，apply 0xe66ad0 用当前矩阵 row0..2 把 (x,y,z) 线性组合后加到平移行（不改方向/缩放行）。全库唯一实例 #113493 的 Translation=(0,-50,0)，只挂在 DebugIA 的 DebugLabelReferentiel #113489.Transformations[3]（列表 5 项；前有 VerticalFollowView/FakePerspective/PostTranslate，后有 ScaleAsInterface）。",
+  "what_it_does": "它不是独立的标签描述符，也不是单位模块，而是 TLabelTransformationComposition.Transformations 列表里的一个 TLabelTransformation 子类元素（native 基类不在 NDF 375 类里；本对象 top=False）。容器 apply 0xe67080 按列表顺序把同一个 4×4 矩阵传给每个元素的 vtable+0x28；本类 apply 0xe66ad0 读 this+0x10..0x18 的 Translation=(x,y,z)，构造 [x,y,z,0]（第 4 lane 为 0），再算 row3' = row3 + x·row0 + y·row1 + z·row2（row0..2 原样不动；直线代码、无分支、不读相机/场景、ret 4）。所以这是『在当前矩阵基里』的局部平移：方向和长度取决于此前步骤（本链的 VerticalFollowView 定基、FakePerspective 把 row0..2 同乘 s）留下的 row0..2；与 PostTranslate 直接加常量到平移行不同。全库只有 #113493 一个实例，值 (0,-50,0)，位于 DebugIA 的 #113489 DebugLabelReferentiel.Transformations[3]（index 3/5）；该链是 TWorldConstantes #115029.GfxTextDebugIA→TGfxDescriptorDebugLabel #113495→TDebugLabelDescriptor #113496→#113489，链外没有其它使用者。DebugIA 链里它之前还有 PostTranslate（z=1000），之后是 ScaleAsInterface（会把含本类贡献的 4 行再同乘界面系数）；因此静态上本类贡献 = −50·row1（row1 已含 FakePerspective 的 s），再整体经 ScaleAsInterface 缩放，不能直接当作固定像素偏移。",
+  "how_to_use": "① 入口不是 /unit：Unit_T34_85M #19914 的前向闭包 295 对象与它交集 0；从全局 DebugIA 链按 id 进：TWorldConstantes #115029.GfxTextDebugIA → TGfxDescriptorDebugLabel #113495 → TDebugLabelDescriptor #113496 → LabelReferentiel #113489（DebugLabelReferentiel）→ Transformations[3] → #113493。② 只改 Translation 一个 Vector 的 3 个 float；先动 y（-50→-150/0），再试 x、z 探轴，固定镜头、分辨率、UI 缩放和画质；建议加大（如 y=-500）确认可见。③ #113493 入边恰 1、父 composition 也只有 #113496 一个消费者：原地改理论上只影响 DebugIA；要做 A/B 就备份后 clone #113489→g_dbg、clone #113493→g_pre，g_dbg.Transformations[3]=g_pre，再把 #113496.LabelReferentiel 重指 g_dbg（保留其它 4 项引用）。④ 不建议为调位移去动前序/后续节点：FakePerspective #113491 的 s 会把本类位移一起缩放；后面的 #113494 ScaleAsInterface 被 Debug/City/Mountain 三个 composition 共享，原地改会波及三条链。⑤ 想停用：最小改法是 Translation=(0,0,0)（native ctor 默认也是 0）；或从克隆 composition 的列表里删掉 index 3；不要靠把别的字段设 0 或重排来『调小』。⑥ 严格 schema：不要往本对象加 Camera、Scene2D、ConstnessFactor、_ShortDatabaseName、PreTranslate、PostTranslate 等字段；不要把 Transformations 按字母排序。⑦ 回归：其余 3 个调试标签、城市、山、反馈浮字不经本类，应不变（若变，说明改到了 #113494 等共享件或别处）。",
+  "key_fields": [
+    {
+      "name": "Translation",
+      "type": "Vector",
+      "prop_id": 1451,
+      "offset": "0x10（3 个 float，+0x10..+0x1b；EXE 字段注册 0xe65940 用 class desc [0x2053ea0]、name string 0x19ddff4、helper 0x544c60；NDF 值类型 0x0B Vector，12 B）",
+      "fill": "1/1（100%）；唯一对象写满",
+      "meaning": "局部前平移向量 (x,y,z)。apply 0xe66ad0 构造 [x,y,z,0]，执行 state.row3 += x·row0 + y·row1 + z·row2（row0..2 不改）；向量在『当前矩阵基』里解释，所以会随此前朝向/缩放行变化。不是 world/屏幕常量，不同于 PostTranslate 的直接加平移行。",
+      "typical": "(0.0, -50.0, 0.0)，唯一值（#113493）。同族 TModernWarfareLabelTransformation.PreTranslate 的 3 个 debug 实例也全是 (0,-50,0)（prop 1428；#113607 无该字段=0），所以 -50 像是调试标签的统一 y 预偏移；本类无其它样本。",
+      "edit_tip": "3 个 float，不能写 @id/字符串/列表；x,z 在全库样本里均为 0、无实测；先改 y（如 -50→-150，或用 y=-500 放大看效果），一次只动一个分量。数值是局部坐标量，最终位移 = x·row0+y·row1+z·row2，会被前面的 FakePerspective 与后面的 ScaleAsInterface 缩放，不要当像素。改前备份 everything.ndfbin；唯一对象不共享，但若克隆请连 #113489 一起 clone。缺字段时 ctor 清零为 (0,0,0)（静态），游戏内是否完全等价未测（T-PRE-04）。"
+    }
+  ],
+  "relations": {
+    "references": [
+      "ObjectReference 出边 0 条 / 1 对象；前向闭包=自身（#113493）。无 List/Map 子对象、无子节点。",
+      "TransTableReference 出边 0 条：唯一字段 Translation 是纯 Vector（0x0B），本行为没有 TRAN/import 值；不受 E-001 的 TRAN→IMPR 误读影响。",
+      "native 基类 TLabelTransformation（不在 NDF 375 类里；由 0xe61e00 注册，类描述符 [0x2053e6c]）。本类由 0xe61880 注册，父描述符 [0x2053e6c]，类描述符 [0x2053ea0]，factory 0xe63f50，size 0x1c，vtable 0x19ddc38。",
+      "容器：TLabelTransformationComposition #113489.DebugLabelReferentiel.Transformations[3]（列表长度 5）→ #113493。列表是弱类型 ObjectReference 列表，native 元素静态类型是 TLabelTransformation 子类；不是本类的字段。",
+      "同列表兄弟（不是本类字段）：#113490 TLabelTransformVerticalFollowView（index 0）、#113491 TLabelTransformFakePerspective（index 1）、#113492 TLabelTransformPostTranslate（index 2）、#113494 TLabelTransformScaleAsInterface（index 4）。",
+      "同名字段（不同类、不同 prop_id）：TLabelTransformPostTranslate.Translation（prop 1450，3 个实例 #113492/#113593/#113603，z=1000/18000/100）；TModernWarfareLabelTransformation.PreTranslate（prop 1428，3 个实例 #113478/#113484/#113498 都是 (0,-50,0)，#113607 缺字段）。它们不是本类实例。",
+      "RTTI 里还有一批 native 同类名但不在 NDF 375 类里的类（PreRotate/PreScale/LerpScale/TieToFloor/YRatioConstant/VerticalFollowCam/ScaleFromZCamera 等），本数据没有这些类的对象，也没有引用。"
+    ],
+    "referenced_by": [
+      "全库 126,019 对象、385,812 条 ObjectReference（含 List/MapList/Map 的 key+value）递归扫描：本类唯一对象 #113493 入边恰好 1 条，来自 TLabelTransformationComposition #113489.Transformations[3]；无其它入边、无 Map key 入边。",
+      "#113489 DebugLabelReferentiel（top=True，2 属性）的唯一入边是 TDebugLabelDescriptor #113496.LabelReferentiel（#113496 是 10 属性、top=False）。#113496 的唯一入边是 TGfxDescriptorDebugLabel #113495.DebugLabelDescriptor（4 属性、top=True）。#113495 的唯一入边是 TWorldConstantes #115029.GfxTextDebugIA（5 属性、top=True、0 入边）。",
+      "反向 BFS（含自身）合并 5 个对象 / 5 个类：113493 TLabelTransformPreTranslate（top=False）、113489 TLabelTransformationComposition（top=True）、113496 TDebugLabelDescriptor（top=False）、113495 TGfxDescriptorDebugLabel（top=True）、115029 TWorldConstantes（top=True，根，0 入边）。",
+      "没有其它类引用 #113493：不是 TCityLabelDescriptor / TMountainLabelDescriptor / TRuseChronoLabelDescriptor / TFeedbackLabelDescriptor / 单位模块 / TGfxDescriptor 的直接子对象。全库 5 个 composition 中只有 #113489 含本类。",
+      "DebugIA 之外：其余 3 个 TDebugLabelDescriptor（#113480/#113486/#113500）用 TModernWarfareLabelTransformation #113478/#113484/#113498；5 个 TFeedbackLabelDescriptor 用 #113607；City/Mountain 用 #113590/#113602；RuseChrono/Reinforcement 用 #18604/#18609。全部不经过本类。"
+    ],
+    "in_t34": "不可达。Unit_T34_85M #19914（TUniteAuSolDescriptor，ClassNameForDebug）的前向闭包（递归展开 List/MapList/Map）295 个对象，与本类 #113493 的交集是 0；与 5 个 TLabelTransformationComposition 及 9 类 TLabelTransform* 也全部交集 0。全库入边只到 label 链；core/deep_clone.py 的 CLONE_CLASSES（12 个类）不含任何 TLabel* 类。不能也不应该把它挂进单位 Modules。",
+    "ancestor_closure": "5 个对象 / 5 个类（反向 BFS 含自身）：113493 TLabelTransformPreTranslate(top=False) ← 113489 TLabelTransformationComposition(top=True) ← 113496 TDebugLabelDescriptor(top=False) ← 113495 TGfxDescriptorDebugLabel(top=True) ← 115029 TWorldConstantes(top=True, 0 入边)。"
+  },
+  "pitfalls": [
+    "不是单位模块：不在 T-34 闭包（交集 0），也不在任何 unit/module/Depiction/TGfxDescriptor 的引用链里；只能从全局 DebugIA 标签链进入。/unit 找不到它。",
+    "严格 schema 只有 Translation 一个属性（prop_id 1451）。不要给它加 Camera、Scene2D、ConstnessFactor、_ShortDatabaseName、PreTranslate、PostTranslate、RefResolution 等；那些属于别的类/别的节点。native 侧也只有 1 个字段注册 + 基类 +0xc 槽；对象 size 0x1c。",
+    "不要与 TLabelTransformPostTranslate 混淆：它也叫 Translation 但 prop_id 是 1450，apply 是 0xe66950（直接加常量到 row3），实例是 #113492/#113593/#113603，在三条链里都是 index 2。本类 #113493 是 prop 1451、apply 0xe66ad0、只出现在 DebugIA 链的 index 3。",
+    "不要把 TModernWarfareLabelTransformation.PreTranslate（prop 1428，4 个对象；3 个为 (0,-50,0)、#113607 缺）当成本类字段或本类实例：那是另一个单体类的字段，不在任何 composition 列表里。",
+    "名字带『Pre』不代表它是第一步：本链实际执行顺序是 [0] VerticalFollowView → [1] FakePerspective → [2] PostTranslate → [3] PreTranslate → [4] ScaleAsInterface（0xe67080 按数组顺序调用）。Pre 的局部基是 VerticalFollowView 定下、FakePerspective 缩放过的 row0..2；把它挪到 FakePerspective 之前，偏移就不再被 s 缩放。",
+    "Pre 与 Post 在本链里的先后顺序在数学上可交换：两者都只写 state.row3，Pre 只读 row0..2、不读 row3（0xe66ad0 的 addps 直接加原 row3）。所以交换 [2]/[3] 预计无差异；不要靠交换来调位移。真正敏感的是在它前面的定基/缩放步骤。",
+    "位移会被前置 FakePerspective 的 s 缩放，又被后面的 ScaleAsInterface 把 4 行同乘界面系数：最终不是一个固定像素数。静态上本链的贡献是 −50·row1（row1 已含 s），整行还受 ScaleAsInterface 系数影响。",
+    "所有样本（仅 1 个）x=z=0，只有 y 被用过。x、z 的效果/方向在游戏中没有样本可参考；按公式 x 乘 row0、z 乘 row2，但未实测。",
+    "y=-50 的符号/方向未实测：若 row1 与 FaceCam 一样是屏幕向下的轴（FaceCam 写 row1=−up），则负 y 是向上抬。仅按 row0..2 的读法是『局部位移』，实际是上/下/像素量都无法从数据单独断定。",
+    "不要把 #113494 ScaleAsInterface 原地改来观察本类：它是 3 个 composition（Debug/City/Mountain）共享的尾步，改了会波及城市/山；要对照请 clone #113489 并从副本列表移除或保留 #113494。",
+    "本类对象本身不共享（入度 1），父 composition #113489 也只有 #113496 一个消费者；不要因为它在 top=True 的 composition 下、top=False 就认为可删除。",
+    "core/deep_clone.py 的 CLONE_CLASSES 不含 TLabel*；它的自动深克隆不覆盖本类。要 clone 必须手工按 NDF 对象复制：clone #113489（两个字段）与 #113493（一个 Vector），再改 g_dbg.Transformations[3] 和 #113496.LabelReferentiel；其它 4 个元素保留原引用即可。",
+    "不要依赖 Translation 缺省/缺字段的行为：ctor 0xe63f50 会把 +0x10..+0x18 清零（静态默认 (0,0,0)），但『移除字段』或『移除列表项』在加载器/引擎里是否被接受没有实测（T-PRE-04）。显式写 (0,0,0) 最保守。",
+    "schema_reference 里 Translation 的 meaning 是 auto-full 的『平移（直译）』，只说明字面，不代表世界坐标平移；要按 apply 的『局部基』解释。",
+    "前档 TLabelTransformPostTranslate 的 apply 注解称 shufps 0x44 得到 [x,y,z,z]、lane4 也 +z：按实际 SSE 语义复核应为 [x,y,z,0]（movlhps 只复制低 64 位 [z,0]，shufps lane3 取 src[1]=0）。本类也是 [x,y,z,0]。详见 corrections_to_prior_dossiers；不要据此改数据。",
+    "本类只服务于 DebugIA 一条链；该标签何时显示/是否要打开调试开关未知。若测试看不到标签，不等于 Translation 无效；先确认 DebugIA 标签的可见条件（见 TDebugLabelDescriptor 档）。"
+  ],
+  "evidence": [
+    "数据只读复算（data/ndf/everything.ndfbin，1,578,004 B，SHA-256 6B829A65C485346A03117F9074B1772198ACC3FC28195ABE923513B8799DC2C8）：375 类 / 126,019 对象 / 1,996 属性 / 30,362 字符串 / 16,219 TRAN / 30,258 top。",
+    "类 #246 TLabelTransformPreTranslate 只声明 1 个属性：prop 1451 Translation，Vector（0x0B，12 B）；恰好 1 个实例 #113493（top=False，对象 offset 0x1079a5c，nprops=1）。值是 (0.0, -50.0, 0.0)；原始 12 字节 00 00 00 00 00 00 48 c2 00 00 00 00（value offset 0x1079a68）。",
+    "类填充：1/1=100%；#113493 没有 _ShortDatabaseName、没有 ClassNameForDebug、没有 List/Map/TRAN 子对象；ObjectReference 出边 0；前向闭包=自身（1 个对象）。",
+    "全库 126,019 对象 / 385,812 条 ObjectReference 递归扫描（含 List/MapList 的 key+value、Map）：#113493 入边恰 1 条：#113489 TLabelTransformationComposition.Transformations[3]（该列表长度 5，全序列 [113490, 113491, 113492, 113493, 113494]）。",
+    "归属链逐字段入边：#113489 ← #113496 TDebugLabelDescriptor.LabelReferentiel；#113496 ← #113495 TGfxDescriptorDebugLabel.DebugLabelDescriptor；#113495 ← #115029 TWorldConstantes.GfxTextDebugIA；#115029 入边 0。反向闭包 5 对象 / 5 类（113493/113489/113496/113495/115029）。",
+    "#113489 的 _ShortDatabaseName = DebugLabelReferentiel（string 29407）；top=True；2 属性（_ShortDatabaseName、Transformations）。#115029 的 GfxTextDebugIA 指向 #113495；没有其它对象引用 #113493。",
+    "5 个 TLabelTransformationComposition（#18604/#18609/#113489/#113590/#113602）的 Transformations 共 16 条 → 11 个不同对象 / 9 个类；本类只贡献 #113489 的 1 条（1 个对象，1/16=6.25%）。其它 4 个 composition 不含本类。",
+    "T-34 复核：Unit_T34_85M #19914 前向闭包 295 对象 ∩ 本类 = 0；本类祖先闭包全部在 Debug 标签链上。core/deep_clone.py CLONE_CLASSES 不含本类。",
+    "schema_reference.json 条目：objects=1，props=[{prop:Translation, type:Vector, used:1, total:1, fill:1.0, samples:[(0.0,-50.0,0.0)], meaning:'平移（直译）', meaning_source:'auto-full'}]；data/schema/unit_schema/class_schema_all.json：objects=1、property_count=1、Translation Vector occurrences=1；docs/UNIT_SCHEMA.md L555：TLabelTransformPreTranslate | 1 | 1 | Translation。三处一致。",
+    "同名字段全库检查：n.properties 中名为 Translation 的只有 prop 1450（TLabelTransformPostTranslate，3 实例）和 prop 1451（本类，1 实例）；MW 的 PreTranslate 是另一字段 prop 1428。",
+    "同族典型：TModernWarfareLabelTransformation 的 4 个实例中 #113478/#113484/#113498 的 PreTranslate 都是 (0,-50,0)，#113607 没有该字段；印证 -50 是调试标签的常见 y 预偏移（但两条实现路线不同）。",
+    "EXE 只读证据：类注册 0xe61880 见 name VA 0x19de024、size 0x1c、ctor 0xe63f50、parent [0x2053e6c]（TLabelTransformation），写 [0x2053ea0]；vtable 0x19ddc38 第 10 项 = 0xe66ad0；RTTI COL 0x1be993c → descriptor 0x1f24084 → name 0x1f2408c '.?AVTLabelTransformPreTranslate@Eugen@@'（re_rtti.txt L10252）。",
+    "EXE 字段/ctor：0xe65940 用 [0x2053ea0] 注册 name 'Translation' @+0x10、helper 0x544c60；ctor 0xe63f50 将 [esi+0xc]、+0x10/+0x14/+0x18 清零并写入 vtable 0x19ddc38，对象 size 0x1c——只有一个数据字段。",
+    "EXE apply 0xe66ad0 逐条算得 row3' = row3 + x·row0 + y·row1 + z·row2，构造向量为 [x,y,z,0]；0xe66b10 ret 4；无分支/无 call/不读相机。composition apply 0xe67080 按 [ecx+0x1c]+count 的数组顺序 call [elem_vtable+0x28]。",
+    "相邻步骤：FakePerspective 0xe665c0 将 row0..2 同乘 s（row3 不动）；ScaleAsInterface 0xe66b20 在 [0x204b150] 非空且 [eax+0x118] 浮点非 0 时把 4 行同乘该值；PostTranslate 0xe66950 把 [x,y,z,0] 加到 row3（与旧档不同的 lane 读法见 corrections_to_prior_dossiers）。"
+  ],
+  "sources": [
+    "docs/modules/DEEP_PLAN.md §2（深度档案格式/验收标准）",
+    "data/reports/schema_reference.json — TLabelTransformPreTranslate 条目（objects=1；Translation fill=1.0；sample (0,-50,0)）",
+    "docs/UNIT_SCHEMA.md L555；data/schema/unit_schema/class_schema_all.json（TLabelTransformPreTranslate，objects=1、property_count=1）",
+    "docs/NDF_DATA_GRAMMAR.md §1.2（0x0B Vector3；0xBB ObjectReference）、§1.3（严格 schema、无继承、稀疏实例、弱类型引用）",
+    "docs/modules/deep/TLabelTransformationComposition.md / .json（5 个 composition、16 条变换项、apply 0xe67080 列表顺序、DebugIA 5 步、共享 #113494）",
+    "docs/modules/deep/TLabelTransformPostTranslate.md / .json（同名字段对比、0xe66950、三条链的 index 2、T-34 0）",
+    "docs/modules/deep/TLabelTransformFakePerspective.md / .json（#113491 的 s 缩放 row0..2；明确指出 Pre 会被 s 缩放；Debug 链顺序）",
+    "docs/modules/deep/TLabelTransformFaceCam.md / .json（FaceCam 的行语义：row1=−up、row2=−forward；City/Mountain 链不经过本类）",
+    "docs/modules/deep/TModernWarfareLabelTransformation.md / .json（PreTranslate 字段/prop 1428、3 个 (0,-50,0)、#113607 缺字段、0xe670b0 的 Pre 数学）",
+    "docs/modules/deep/TDebugLabelDescriptor.md / .json、TGfxDescriptorDebugLabel.md（DebugIA = TWorldConstantes #115029.GfxTextDebugIA → #113495 → #113496 → #113489；另 3 个 Debug 用 MW）",
+    "docs/modules/deep/TLabelTransformPostTranslate.md L37/L51/L94/L208/L314/L358 —— lane4 的旧读法，本档在 corrections_to_prior_dossiers 更正",
+    "archive/research/rd_mod-src/development/docs/DATA_MODEL.md L285（社区 DATA_MODEL 只在 3D 浮动标签一行点名 TModernWarfareLabelTransformation 等；未点名本类）",
+    "archive/research/WGRD-Mod-Toolkit-src/Mod-SDK-Public/src/content/docs/parameters/*.md（通读；grep PreTranslate/LabelTransform/LabelReferentiel：0 命中）",
+    "archive/shelved/reverse_engineering/re_rtti.txt L10252（.?AVTLabelTransformPreTranslate@Eugen@@；相邻 L10239–L10261 列同族 native 类）",
+    "data/orig/WarGame3.exe.orig（30,103,040 B；SHA-256 FE70E785B8961A4F579F49111D3F319863ACE0170395471C984591B50482ECDE；imagebase 0x400000，Build 131544；pefile+capstone 只读静态分析，未运行/未改）",
+    "docs/modules/03-visual.md、docs/modules/00-overview.md（grep PreTranslate/LabelTransform：0 命中，旧浅层未覆盖本类）",
+    "web_search（2026-12-22）：queries=['TLabelTransformPreTranslate WarGame', 'LabelTransformPreTranslate Wargame Red Dragon', 'TLabelTransformationComposition', 'LabelReferentiel Wargame NDF', 'TLabelTransformPreTranslate github'] — 返回结果均为无关内容，无 NDF 文档/源码命中（查无）。"
+  ],
+  "tests": [
+    {
+      "id": "T-PRE-01",
+      "status": "not_run",
+      "what": "验证 Translation.y 的位移方向/幅度（主值 -50）。备份 everything.ndfbin；clone #113489→g_dbg，clone #113493→g_pre，g_dbg.Transformations[3]=g_pre，#113496.LabelReferentiel→g_dbg。分次设 g_pre.Translation：A=(0,-150,0)、B=(0,0,0)、C=(0,-50,0) 原值；也可把 y 放大到 -500。固定镜头/分辨率/UI/画质，进入能显示 DebugIA 标签的战场截图。",
+      "result": "not_run（未启动游戏；本档只写实验规格）。判读：C→A 与 C→B 的位移应沿 row1 方向、倍率与 y 差对应（B 差异约 50·s，A 差异约 100·s）；若都不动 → DebugIA 标签未显示/该链没被 update 调用/偏移太小，先用 y=-500 与确认标签可见再判；同时记录 +y 的方向。"
+    },
+    {
+      "id": "T-PRE-02",
+      "status": "not_run",
+      "what": "验证 Pre 用的是『当前矩阵基』而非输出空间常量，并会被前面的 FakePerspective 缩放。clone #113489→g_dbg2、#113493→g_pre2（y=-500 放大）、#113491→g_fp2、#113492→g_post2。A 组保留原顺序 [V, Fake, Post, Pre, Scale]；B 组把 g_pre2 移到 g_fp2 之前 [V, Pre, Fake, Post, Scale]；#113496.LabelReferentiel→g_dbg2，固定镜头/UI 截图；再分次改 g_fp2.ScalePerAltitudeConstReso 1.5→3.0（或 ConstnessFactor）重复。",
+      "result": "not_run。判读：若 A 组的偏移随 s（Fake 缩放）变大、B 组不随 s 变（只随其执行时的 row1）→ Pre 的局部基读法成立；若两组完全一致 → 要么当前 s≈1、要么 Fake 并未先缩放 row0..2（需重读 Fake/顺序）；若都无偏移 → 标签不可见或不在 update 路径。"
+    },
+    {
+      "id": "T-PRE-03",
+      "status": "not_run",
+      "what": "验证后续 ScaleAsInterface #113494 是否把本类的行3 贡献一起缩放。clone #113489→g_dbg3，clone #113493→g_pre3（y=-500 放大）。A 组保留完整 5 项；B 组从 g_dbg3.Transformations 删除 #113494。分次用不同 UI 缩放/分辨率进入 DebugIA 标签并截图（不要原地改共享的 #113494）。",
+      "result": "not_run。判读：若 A 组的偏移随 UI 缩放/分辨率同比例变、B 组不随之变 → #113494 把含本类贡献的 4 行同乘；若两组都随 UI 变 → 另有界面缩放路径；若 A 组不随 UI 变 → 该系数可能当前为 1 或未生效。"
+    },
+    {
+      "id": "T-PRE-04",
+      "status": "not_run",
+      "what": "验证零值/缺字段/移除列表项等价性。clone #113489→g_dbg4。A 组 clone #113493→g_pre4a 写 (0,0,0) 并替换 [3]；B 组 clone #113493→g_pre4b 删除 Translation 字段（稀疏）并替换 [3]；C 组从 g_dbg4.Transformations 删除 index 3（变 4 项）；D 组保留原 (0,-50,0)。#113496.LabelReferentiel→g_dbg4，分次固定镜头/UI 截图。",
+      "result": "not_run。判读：A≈B≈C 且与 D 有 50·s 偏移差 → 缺省/零值/删项都等价于关步；若缺字段加载失败或验证报错 → 不能删字段（改 (0,0,0)）；若 C≠A/B → index 3 需要某个占位变换，不要删项。"
+    },
+    {
+      "id": "T-PRE-05",
+      "status": "not_run",
+      "what": "验证原地改只影响 DebugIA、并检验 clone 隔离。备份后把 #113493.Translation.y -50→-150（不 clone），进战略地图/战场同时触发 DebugIA 标签、城市名、山名、Critic/Stun/AdjustedArtilleryShot 调试字、反馈浮字并截图；恢复后再 clone #113489→g_dbg5、#113493→g_pre5(y=-150)，仅 #113496.LabelReferentiel→g_dbg5。",
+      "result": "not_run。判读：原地改后只有 DebugIA 标签变化 → 无其它入边、隔离成立；若城市/山/其它 debug/反馈一起动 → 改到了共享对象或别处；clone 后只有 DebugIA 变 → 隔离流程可用。若这些标签不同屏显示，按 TDebugLabelDescriptor 档先确定各自的显示条件。"
+    },
+    {
+      "id": "T-PRE-06",
+      "status": "not_run",
+      "what": "验证 [2] PostTranslate 与 [3] PreTranslate 的顺序是否影响结果。clone #113489→g_dbg6、#113492→g_post6、#113493→g_pre6；A 组顺序 [...Post(g_post6,(0,0,1000)), Pre(g_pre6,(0,-500,0))]，B 组交换为 [...Pre, Post]；#113496.LabelReferentiel→g_dbg6，固定镜头/UI 截图。",
+      "result": "not_run。静态预期：两组应完全一致（两者都只写 row3；Pre 只读 row0..2）。若不一致 → apply 读法或状态使用有遗漏，需重核；不要用交换顺序来调位移（要停用请用零值/删项）。"
+    },
+    {
+      "id": "T-PRE-07",
+      "status": "not_run",
+      "what": "探 x、z 的方向/是否有效。clone #113489→g_dbg7、#113493→g_pre7；g_pre7.Translation 依次设 (500,0,0)、(0,0,500)、(0,0,0)（y=0），替换 g_dbg7.Transformations[3]，#113496.LabelReferentiel→g_dbg7；固定镜头/UI 截图。",
+      "result": "not_run。按公式 x 乘 row0、z 乘 row2；判读是否分别沿当前矩阵的局部第 1/第 3 轴移动。若改了不动 → 可能 x/z 被别处覆盖或标签太小；记录方向与量级（应约 500·s）。"
+    }
+  ],
+  "open_questions": [
+    "Translation 的单位/坐标系/符号：唯一值 (0,-50,0) 的 y=-50 是世界单位、厘米、像素还是相对基线的系数？row1 在本链（VerticalFollowView ZOrientation=-9）里指向屏幕哪边？推测与 FaceCam 同惯例（row1=−up）→ 负 y 向上抬，但未实机。",
+    "为什么 DebugIA 用独立的 PreTranslate 叶子而另外 3 个 debug 用 TModernWarfareLabelTransformation.PreTranslate，且 4 个 debug 的 y 都是 -50、反馈浮字 #113607 没有 PreTranslate？是统一的标签基线偏移、历史遗留还是只为 debug 标签做的？无文档/代码注释。",
+    "为什么它叫 Pre 却在 composition 里位于 PostTranslate 之后（index 3）？MW 里也是先 Pre 后 Post 的计算，但这里是 Post 后 Pre；代数上两者可交换且静态预测无差，是否有视觉/历史原因未知。",
+    "DebugIA 标签的真实更新/绘制路径是否一定调用 LabelReferentiel.apply（以及何时/如何启用 GfxTextDebugIA 标签）未定位。城市链有 update→vtable+0x28 的静态调用点；DebugIA 链（TDebugLabelInstance update 0x973230）未追到调用 apply 的位置。",
+    "前置 FakePerspective 的 s 与后续 ScaleAsInterface 的系数在运行时的典型值未知；本类贡献最终是多少像素、对相机高度/距离/UI 缩放有多敏感未实测（T-PRE-02/03）。",
+    "state 的 4×4 矩阵消费点/投影流程未定位；本类按 [x,y,z,0] 计算不改 lane4，但输入 row3[3] 是谁设的、是否真为齐次 1、下游是否把它当 w 未知。",
+    "x=z=0 在全库是样本事实；x、z 是否有独立作用、其轴向（局部 x/前向）在游戏里如何表现未实测（T-PRE-07）。",
+    "移除 Translation 字段或从 Transformations 删掉 index 3 是否会被加载器/引擎接受、缺省是否真等于 (0,0,0) 未实测（T-PRE-04）；不能仅凭 ctor 清零断言所有加载路径都生效。",
+    "其它构建/其它 ndfbin 是否有第二个 TLabelTransformPreTranslate 实例：本轮只以 data/ndf/everything.ndfbin 为准（全库仅 1 个）；native RTTI 还有 7 个未出现在 NDF 375 类的 TLabelTransform* 类，说明引擎的标签变换族比本数据大，是否会在其它版本启用未知。",
+    "为什么 #113493 的 Translation 只有 y 且为 -50（恰好与 MW debug 的 PreTranslate 相同）？是否是所有 debug label 的公共基线（如把文字上移 50）没有证据，未实测。"
+  ],
+  "dossier_author": "deep-pretranslate",
+  "updated": "2026-12-22",
+  "instances": [
+    {
+      "id": 113493,
+      "class": "TLabelTransformPreTranslate",
+      "top": false,
+      "prop_count": 1,
+      "fields": {
+        "Translation": [
+          0.0,
+          -50.0,
+          0.0
+        ]
+      },
+      "inbound": [
+        {
+          "id": 113489,
+          "class": "TLabelTransformationComposition",
+          "field": "Transformations[3]"
+        }
+      ],
+      "composition": {
+        "id": 113489,
+        "name": "DebugLabelReferentiel",
+        "index": 3,
+        "length": 5,
+        "order": [
+          {
+            "index": 0,
+            "id": 113490,
+            "class": "TLabelTransformVerticalFollowView",
+            "note": "Camera=import slot 3；ZOrientation=-9.0"
+          },
+          {
+            "index": 1,
+            "id": 113491,
+            "class": "TLabelTransformFakePerspective",
+            "note": "ScalePerAltitudeConstReso=1.5；ConstnessFactor=0.5；s 乘 row0..2"
+          },
+          {
+            "index": 2,
+            "id": 113492,
+            "class": "TLabelTransformPostTranslate",
+            "note": "Translation=(0,0,1000)"
+          },
+          {
+            "index": 3,
+            "id": 113493,
+            "class": "TLabelTransformPreTranslate",
+            "note": "Translation=(0,-50,0)（本类）"
+          },
+          {
+            "index": 4,
+            "id": 113494,
+            "class": "TLabelTransformScaleAsInterface",
+            "note": "0 属性；被 Debug/City/Mountain 3 个 composition 共享"
+          }
+        ]
+      },
+      "root_chain": "TWorldConstantes #115029.GfxTextDebugIA → TGfxDescriptorDebugLabel #113495.DebugLabelDescriptor → TDebugLabelDescriptor #113496.LabelReferentiel → TLabelTransformationComposition #113489 → Transformations[3] #113493",
+      "context": "DebugIA 标签（TDebugLabelDescriptor #113496，top=False）：#113496 的 LabelReferentiel→#113489。根 TWorldConstantes #115029 是 top=True、入边 0。此节点是 5 项列表的第 4 项（index 3）；[4] ScaleAsInterface #113494 在它之后执行，所以本类不是最后一步。"
+    }
+  ],
+  "distribution": {
+    "instances": 1,
+    "class_id": 246,
+    "declared_props": 1,
+    "total_field_fills": 1,
+    "fill_ratio": 1.0,
+    "field_fill": [
+      {
+        "prop": "Translation",
+        "type": "Vector",
+        "prop_id": 1451,
+        "used": 1,
+        "fill": 1.0,
+        "distinct_values": 1
+      }
+    ],
+    "values": {
+      "113493": [
+        0.0,
+        -50.0,
+        0.0
+      ]
+    },
+    "nonzero_component_counts": {
+      "x": 0,
+      "y": 1,
+      "z": 0
+    },
+    "in_edges": 1,
+    "in_edge_source_classes": {
+      "TLabelTransformationComposition": 1
+    },
+    "out_edges_objectref": 0,
+    "out_edges_trans": 0,
+    "all_top": false,
+    "all_have_short_database_name": false,
+    "leaf_objects_shared": false,
+    "positions_in_list": {
+      "113489": 3
+    },
+    "list_lengths": {
+      "113489": 5
+    },
+    "composition_family": {
+      "compositions": 5,
+      "transformations_items": 16,
+      "distinct_target_objects": 11,
+      "distinct_target_classes": 9,
+      "this_class_items": 1,
+      "this_class_objects": 1,
+      "this_class_share_of_items": "1/16 = 6.25%"
+    },
+    "ancestor_closure_objects": 5,
+    "ancestor_closure_classes": 5,
+    "t34_closure_objects": 295,
+    "t34_closure_intersection": 0
+  },
+  "apply_model": {
+    "apply_va": "0xe66ad0",
+    "vtable": "0x19ddc38",
+    "vtable_slot": "+0x28（vtable 索引 10，最后一项）",
+    "ret": "4",
+    "pseudocode": [
+      "x = this+0x10; y = this+0x14; z = this+0x18",
+      "v = [x, y, z, 0]   # movss z / movsd x,y / movlhps xmm2,xmm2 / shufps 0x44",
+      "row3' = row3 + x*row0 + y*row1 + z*row2   # 依次 shufps 广播 + mulps + addps",
+      "rows0..2 不变；写回 state+0x30；ret 4"
+    ],
+    "notes": [
+      "0xe66ad0–0xe66b10 是直线代码：无分支、无 call、不读相机/场景/全局，不写 row0..2。",
+      "第 4 lane：movss 清高 96 位后 xmm2=[z,0,0,0]；movlhps xmm2,xmm2 → [z,0,z,0]；shufps xmm3,xmm2,0x44 取 src[1]=0 → 最终 [x,y,z,0]。所以 row3 第 4 分量不被本类改变。",
+      "最终 row3 = row3_原 + x·row0 + y·row1 + z·row2。若前一节点已把 row0..2 缩放 s，则位移含 s 因子；本链随后整个矩阵被 ScaleAsInterface 同乘界面系数。",
+      "与 TModernWarfareLabelTransformation::apply 末尾的 PreTranslate 块同数学（0xe67328–0xe67364：从 +0x2c/+0x30/+0x34 读，广播后乘 row0..2 再加 row3）。"
+    ],
+    "verified": "data/orig/WarGame3.exe.orig 只读 pefile+capstone；未运行、未实测。"
+  },
+  "exe_evidence": [
+    "data/orig/WarGame3.exe.orig（30,103,040 B，Build 131544，imagebase 0x400000，SHA-256 FE70E785B8961A4F579F49111D3F319863ACE0170395471C984591B50482ECDE）；只读 pefile+capstone，未运行、未改。",
+    "类注册函数 0xe61880（块 0xe61880–0xe61923）：若 [0x2053e6c]==0 则 call 0xe61e00；创建类对象后 push 0, 0x1c, name VA 0x19de024 ('TLabelTransformPreTranslate'), ctor 0xe63f50, parent [0x2053e6c]；mov ecx,eax; call 0x54f140；结果写 [0x2053ea0]（类描述符）。",
+    "父类：TLabelTransformation 注册函数 0xe61e00；名字 0x19ddda4；写 [0x2053e6c]；因此 [0x2053e6c] 是 native TLabelTransformation 类描述符。",
+    "RTTI：vtable[-1] COL 0x1be993c → TypeDescriptor 0x1f24084 → name 0x1f2408c '.?AVTLabelTransformPreTranslate@Eugen@@'，与 archive/shelved/reverse_engineering/re_rtti.txt L10252 一致。",
+    "字段注册 0xe65940：mov esi,[0x2053ea0]; push 0x10; push 0; push 0x19ddff4 ('Translation'); call 0x544c60（Vector helper）; mov ecx,esi; push eax; call 0x5658a0。类只注册这一个字段：offset 0x10。",
+    "ctor 0xe63f50：call 0x556f90（分配，push 0x1c）→ call 0x54ec90（基类）；[esi+0xc]=0；[esi]=0x19ddc38；[esi+0x10]=[esi+0x14]=[esi+0x18]=0 → 缺省 Translation=(0,0,0)。对象大小 0x1c。",
+    "vtable 0x19ddc38：11 个函数指针 [0xe60080, 0x5690b0, 0xe67950, 0x557690, 0x55ab50, 0x55ac80, 0x530b30, 0x55d190, 0x55d5d0, 0x563b90, 0xe66ad0]；索引 10（+0x28）= apply 0xe66ad0。RTTI COL 0x1be993c。",
+    "apply 0xe66ad0 完整指令：movss xmm2,[ecx+0x18]; movsd xmm3,[ecx+0x10]; mov eax,[esp+4]; movlhps xmm2,xmm2; shufps xmm3,xmm2,0x44; movaps xmm1,xmm3; movaps xmm0,xmm3; shufps xmm1,xmm3,0x55; mulps xmm1,[eax+0x10]; shufps xmm0,xmm3,0; mulps xmm0,[eax]; shufps xmm3,xmm3,0xaa; mulps xmm3,[eax+0x20]; addps xmm1,xmm0; addps xmm3,[eax+0x30]; addps xmm1,xmm3; movups [eax+0x30],xmm1; ret 4。",
+    "composition apply 0xe67080：eax=[ecx+0x20]（count），esi=[ecx+0x1c]（数组）；lea edi,[esi+eax*4]；循环 push ebx; mov ecx,[esi]; push ebx; mov eax,[ecx]; call [eax+0x28]; add esi,4; cmp esi,edi; jne → 确认按 Transformations 数组顺序调用各元素 apply。",
+    "相邻 apply：FakePerspective 0xe665c0 把 state 的 row0..2 同乘 s（row3 不动）；ScaleAsInterface 0xe66b20 当 [0x204b150]!=0 且 [eax+0x118]!=0.0 时把 state 的 4 行同乘该 float；PostTranslate 0xe66950 把 [x,y,z,0] 直接加 state+0x30。",
+    "TModernWarfareLabelTransformation apply 0xe670b0 尾部同样以 row0..2 的线性组合实现 PreTranslate（读取 [esi+0x2c/+0x30/+0x34]），与 0xe66ad0 同数学；说明『Pre=局部基平移』的命名/语义在两条实现路线一致。",
+    "RTTI（re_rtti.txt L10239–L10261）还列出 native 类 TLabelTransformPreRotate、PreScale、LerpScale、TieToFloor、YRatioConstant、VerticalFollowCam、ScaleFromZCamera 等；它们不在 NDF 375 类列表，本数据里无可引用对象。"
+  ],
+  "sibling_comparison": [
+    "TLabelTransformPostTranslate（class_id 245，3 实例 #113492/#113593/#113603，prop 1450）：同名字段 Translation，但 apply 0xe66950 直接 row3 += [x,y,z,0]（不读 row0..2）。本链中它与本类相邻（index 2 vs 3）。因为两者都只写 row3 且本类不读 row3，代数上可交换。",
+    "TModernWarfareLabelTransformation（class_id 240，4 实例）：单体参照系，自带 PreTranslate（prop 1428）/PostTranslate（prop 1429）+ Camera 朝向 + 伪透视数学；3 个 debug 实例的 PreTranslate 都是 (0,-50,0)，#113607（反馈）没有该字段。0xe670b0 的 Pre 块同数学，但对象/字段不是本类。",
+    "TLabelTransformFakePerspective（class_id 244，#113491，本链 index 1）：0xe665c0 把 row0..2 乘 s、row3 不动；本类在其后，因此 y=−50 的局部位移乘了 s。",
+    "TLabelTransformVerticalFollowView（class_id 243，#113490，本链 index 0）：0xe66ee0 先 call 0xe67690 再重写 row0..2（保留 row3）；本类使用的『当前基』由它决定（ZOrientation=-9.0）。",
+    "TLabelTransformScaleAsInterface（class_id 247，#113494，本链 index 4，并同时是 #113590[3] 与 #113602[3]）：0xe66b20 把 4 行同乘界面系数；本类加的 row3 也会被乘。它是跨测共享件。",
+    "City (#113590)/Mountain (#113602) 链 = FaceCam→PixelConstant→PostTranslate→ScaleAsInterface，无本类；RuseChrono/Reinforcement (#18604/#18609) = VerticalQuantizedOrientation/ForArea，无本类；反馈 5 条与其它 3 个 debug 全走 MW，无本类。",
+    "native RTTI 同族（未在 NDF 375 类中）：TLabelTransformVerticalFollowCam、TLabelTransformScaleFromZCamera、TLabelTransformYRatioConstant、TLabelTransformTieToFloor、TLabelTransformPreRotate、TLabelTransformPreScale、TLabelTransformLerpScale 等；本数据 0 实例/0 引用。"
+  ],
+  "corrections_to_prior_dossiers": [
+    "TLabelTransformPostTranslate.md L37/L51/L94/L208/L314/L358（及其 JSON）把 0xe66950 的 shufps 0x44 结果写成 [x,y,z,z]、并说 lane4 也会 +z：按同一段 movss→movsd→movlhps xmm3,xmm3→shufps xmm2,xmm3,0x44 复核，movss 清高 96 位得 [z,0,0,0]，movlhps 只把低 64 位 [z,0] 复制到高 64 位得 [z,0,z,0]，shufps lane3 取 src[1]=0 → 结果应是 [x,y,z,0]；Post 只改 row3 的 x/y/z，lane4 不变。本类 0xe66ad0 同样构造 [x,y,z,0]。（另用等价的 x64 SSE 指令序列在 CPU 上执行 movss+movsd+movlhps+shufps 0x44，输入 (3,-50,7) 实测输出 [3,-50,7,0]，验证 lane4=0。）建议 lead 在 DEEP_ERRATA 或 PostTranslate 档更正这条注意条；该档的计数/引用关系/Post 直接加 row3 的主结论不受影响。",
+    "TLabelTransformationComposition.md 的 T-LTC-02 设想交换 Post(#113492)/Pre(#113493) 看顺序差异：按 0xe66ad0 与 0xe66950 的读法，两者都只写 state.row3，Pre 只读 row0..2（不读 row3），因此两者代数上可交换，交换应无差异。真正的顺序敏感点是 VerticalFollowView 定基、FakePerspective 缩放必须先于本类；建议把 T-LTC-02 的判读改成『无差异符合可交换预期』。"
+  ]
+}

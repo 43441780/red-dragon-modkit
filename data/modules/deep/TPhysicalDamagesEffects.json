@@ -1,0 +1,170 @@
+{
+  "class": "TPhysicalDamagesEffects",
+  "title_zh": "掉血档位减益（掉血效果表）",
+  "status": "needs_user",
+  "confidence": "确定",
+  "summary": "掉血档位的载具减益包：全库只有 3 个共享对象 #59021/#59022/#59023，由全部 152 个 Common 按 PaliersPhysicalDamages=[0.0,0.5,0.75] 的下标取用；原版三档为车速/车体转向/炮塔转向 1.0→0.9→0.8（已损失 HP 50%/75% 起），两个射速倍率三档全为 1.0（不改射速）。",
+  "what_it_does": "它是 TModernWarfareCommonDamageDescriptor.PhysicalDamagesEffects（List<ObjectRef>）按位置引用的纯数值叶子：5 个 Float32，没有任何对象引用；不是模块，也没有控制器。每个 Common 同时有等长的 PaliersPhysicalDamages（152/152 = [0.0, 0.5, 0.75]）：WGRD Toolkit 写 “Select penalties from the fraction of health lost”，即按 已损失 HP / MaxDamages 选档（下标 i ↔ 效果表第 i 项）；下标 0 为全 1.0 的无伤档，1、2 档把 VehiculeSpeedModifier、VehiculeChassisRotationSpeedModifier、VehiculeTurretRotationSpeedModifier 乘 0.9 / 0.8，两个射速乘数三档恒 1.0，所以按字段名读，原版掉血会让车辆慢 10% / 20%、转向变钝 10% / 20%，不降射速（是否只对地面载具生效未测）全库 3 个实例（#59021–#59023）被 152 个 Common 以固定 [59021,59022,59023] 顺序引用（456 条直接入边、无其它类入边），经 209 个 Damage 模块覆盖 2,259 个宿主（2,204 个 TUniteAuSolDescriptor + 23 个 FOB + 32 个反舰导弹 TUniteDescriptor）；它们没有 debug 名/短名。WGRD Toolkit 的射速公式是 firingDelay = baseDelay / (suppressionFiringFactor * damageFiringFactor)，三个 *FiringRateMultiplier 按武器类别选 damageFiringFactor；本类两个字段原版均为 1.0，属于有引擎入口却无原版样例的改装位。阈值边界（恰好 50%/75% 是否触发）、是否逐档叠乘、以及哪些兵种真的吃 Vehicule* 倍率均未实测，见 open_questions。",
+  "how_to_use": "① 先定位（从单位反查）：Unit.Modules[\"Damage\"] → TModuleSelector.Default → TModernWarfareDamageModuleDescriptor.CommonDamageDescriptor → TModernWarfareCommonDamageDescriptor.PhysicalDamagesEffects[i] → 本类。T-34：Unit_T34_85M #19914 → selector #21116 → Damage #34656 → Common #47511 → [i=0 #59021, i=1 #59022, i=2 #59023]，与 PaliersPhysicalDamages [0.0, 0.5, 0.75] 同下标。② 改某档：先克隆效果对象，再克隆它所属的 Common（列表在 Common 上），最后把 Damage 模块的 CommonDamageDescriptor 换到新 Common；三项都要在，顺序不能错。用默认项目（data/editor/project.json，含 T-34 链）改第 3 档车速 0.8→0.2 的示例：`python core\\unit_editor.py new-unit Unit_PE1 --clone Unit_T34_85M` → `python core\\unit_editor.py clone-module tphysicaldamageseffects_59023 --id g_pde` → `python core\\unit_editor.py set g_pde VehiculeSpeedModifier 0.2` → `python core\\unit_editor.py clone-module tmodernwarfarecommondamagedescriptor_47511 --id g_common` → `python core\\unit_editor.py set g_common PhysicalDamagesEffects refs:tphysicaldamageseffects_59021,tphysicaldamageseffects_59022,g_pde` → `python core\\unit_editor.py clone-module tmodernwarfaredamagemoduledescriptor_34656 --id g_dmg` → `python core\\unit_editor.py set g_dmg CommonDamageDescriptor '@g_common'` → `python core\\unit_editor.py link Unit_PE1 DamageController g_dmg` → `python core\\unit_editor.py check`。⚠ clone-module 只复制对象自身属性，被引用对象仍共享：只克隆 Common 不改列表项，或只克隆效果不换 Common 列表，都不生效或仍改到共享对象。③ 值都是乘数（1.0=不变；0.9=×0.9=-10%；要 -50% 写 0.5，不是写 50）。3 个对象各被 152 个 Common 引用、间接 2,259 个宿主共用，直接改原对象/原 Common 会全库生效。④ 要改阈值就克隆 Common 后改 PaliersPhysicalDamages 的同下标项（与 PhysicalDamagesEffects 等长、按升序；只有长度 3 的原版样例，换长度见 PE-LEN）。⑤ 想调射速先按 D8 判定坦克炮属于 Canon 还是 Vehicule 类别，或两列写同值；原版这两列从未启用（恒 1.0）。⑥ 改完 `check` 必须 errors: 0。",
+  "key_fields": [
+    {
+      "name": "VehiculeSpeedModifier",
+      "type": "Float32",
+      "meaning": "车辆移动速度乘数：与基础速度相乘。1.0=无减益，0.9=×0.9（-10%），0.8=×0.8（-20%）。是乘数不是百分比/加法；名字里的 Vehicule 是法语拼法（不是 Vehicle）。最可能作用于 MouvementHandler 的速度字段（T-34 的 Maxspeed=2600 → 50 km/h），是否也乘公路加成/加速度/单位级 VitesseCombat 未实测。",
+      "typical": "3/3 都填；#59021=1.0、#59022=0.8999999761581421、#59023=0.800000011920929（即 Float32 的 0.9 与 0.8）。152 个 Common 的这组值完全相同，没有其它取值。",
+      "edit_tip": "改哪一档就克隆哪个效果对象 + 克隆所属 Common，再换 Common 的列表项与 Damage 模块引用；原对象全库共享。0.8→0.2 = 只保留 20% 速度（旧 D7）。0、负数、>1 的行为未知，先按 0–1 倍率用。"
+    },
+    {
+      "name": "VehiculeChassisRotationSpeedModifier",
+      "type": "Float32",
+      "meaning": "车体（底盘）旋转速度乘数，不是平移速度。原版三档 1.0→0.9→0.8。最可能作用在 TMouvementHandlerLandVehicleDescriptor.TempsDemiTour（半转时间）或同级转速上：T-34 的 TempsDemiTour=5.0 s，若按转速×0.8=转得慢 20%（半转约 6.25 s）；乘的是转速还是转时、以及是否影响行进间转向未实测。",
+      "typical": "3/3：1.0 / 0.8999999761581421 / 0.800000011920929，全库一致。T-34 车体 TempsDemiTour=5.0 s 作基准。",
+      "edit_tip": "先用 D7 确认车速，再用 PE-ROT 单独测这个字段（把 0.8→0.2，别同时动炮塔/射速），量车体原地转 180° 用时。Chassis 是车体不是炮塔；字段名不是 VehicleChassisRotationSpeedModifier。"
+    },
+    {
+      "name": "VehiculeTurretRotationSpeedModifier",
+      "type": "Float32",
+      "meaning": "炮塔水平旋转速度乘数（炮塔转速）。最可能乘 TTurretTwoAxisDescriptor.VitesseRotation（rad/s）：T-34 主炮 0.523599 rad/s=30°/s、副塔 2.617994=150°/s；0.8 即 24°/s、120°/s（若线性）。本类没有俯仰速度字段，不涉及俯仰。",
+      "typical": "3/3：1.0 / 0.8999999761581421 / 0.800000011920929，全库一致。",
+      "edit_tip": "要炮塔变迟钝就改它；同样克隆效果 + Common。TTurretUnitDescriptor 没有 VitesseRotation（无转速炮座），该字段对它们很可能无效；多炮塔是否统一乘同一个倍率未实测（PE-ROT 看主/副塔）。"
+    },
+    {
+      "name": "VehiculeFiringRateMultiplier",
+      "type": "Float32",
+      "meaning": "车辆类武器的射速倍率（damageFiringFactor 的一个武器类别）。Toolkit：三个 FiringRateMultiplier（Inf / Canon / Vehicule）“select the relevant weapon category's firing factor”；firingDelay = baseDelay / (suppressionFiringFactor * damageFiringFactor)。原版三档均为 1.0 → 不改变射速；具体哪些武器归 Vehicule 未写明（与 Canon 是两个不同类别：TSuppressDamagesEffects 里两者取值不同）。",
+      "typical": "#59021/#59022/#59023 全部 = 1.0；全库无任何非 1.0 样本。",
+      "edit_tip": "原版没启用过它；改前先跑 D8：0.2 时应只剩 20% 射速（间隔 ×5，如果按 Toolkit 公式）。分别记录坦克主炮与并列机枪/机炮，判定谁属于 Vehicule 列。不要假定它一定生效或一定不生效。"
+    },
+    {
+      "name": "CanonFiringRateMultiplier",
+      "type": "Float32",
+      "meaning": "火炮（Canon）类武器的射速倍率；与 VehiculeFiringRateMultiplier 是两个独立武器类别（TSuppressDamagesEffects 里 Canon=0.66/0.5、Vehicule=0.83/0.625/0.33，可见不同）。schema_reference 的译文“火炮射速倍率”来自字段名直译；具体覆盖坦克主炮、机炮、舰炮中的哪些未证实。",
+      "typical": "3/3 全部 = 1.0，全库无任何非 1.0 样本。",
+      "edit_tip": "和 Vehicule 列分开测（D8）：先只把 Canon 设 0.2 看主炮是否变慢，再只把 Vehicule 设 0.2。两列都设同一值最保险，但分不出类别。改它属于实验性玩法，原版没有样例。"
+    }
+  ],
+  "relations": {
+    "references": [],
+    "referenced_by": [
+      "TModernWarfareCommonDamageDescriptor.PhysicalDamagesEffects（List<ObjectRef>）：152 个 Common × 3 项 = 456 条直接入边；每个效果对象各 152 条，全库仅此一种入边（全部 126,019 个对象反查）",
+      "（间接）209 个 TModernWarfareDamageModuleDescriptor → 152 个 Common → 2,259 个宿主：2,204 个 TUniteAuSolDescriptor + 23 个 Building_FOB_* + 32 个反舰导弹 TUniteDescriptor"
+    ],
+    "in_t34": "Unit_T34_85M #19914 → Modules[\"Damage\"] → TModuleSelector #21116 → Default → TModernWarfareDamageModuleDescriptor #34656 → CommonDamageDescriptor #47511 → PhysicalDamagesEffects = [#59021, #59022, #59023]，对应 PaliersPhysicalDamages = [0.0, 0.5, 0.75]。T-34 MaxDamages=10.0：按“已损失 HP 比例≥阈值取最高档”读法，损伤 5.0 起第 1 档（0.9）、7.5 起第 2 档（0.8）。#47511 被 #34656（28 台）和 #34677（5 台）2 个 Damage 模块 / 33 台 AuSol 单位引用；T-34 车体 Maxspeed=2600（50 km/h）、TempsDemiTour=5.0 s，主炮 VitesseRotation=0.523599 rad/s=30°/s、副塔 2.617994=150°/s。"
+  },
+  "pitfalls": [
+    "别直接改 #59021/#59022/#59023 或 Common #47511：3 个效果对象各被 152 个 Common 引用（合计 456 条入边），经 209 个 Damage 模块覆盖 2,259 个宿主。要改就连 Common 一起克隆。",
+    "clone-module 不深克隆被引用对象：克隆 #47511 后 PhysicalDamagesEffects 仍指原 3 个对象；克隆 #59023 又不会自动进入新 Common 的列表。必须两端都克隆，再手工 set PhysicalDamagesEffects 列表。",
+    "列表顺序 = 阈值下标，不能按 id/大小重排：152/152 是 [0.0,0.5,0.75] ↔ [#59021,#59022,#59023]。只改一档也必须写满 3 项；漏项/错位会让档位与效果对应错。",
+    "值是乘数不是百分数：0.9 = -10%，0.8 = -20%；写 90 或 80 是错的；1.0 = 不减。0 与 >1 未实测。",
+    "下标 0 的 1.0 是“无伤档”；把它改成 <1 等于满血就吃减益（按语义如此，未实测）。",
+    "两个射速字段原版恒 1.0：不能据原版数据说“掉血会降射速”。要让它们生效还须先判清 Canon 与 Vehicule 的武器类别（D8）；值可能在 TSuppressDamagesEffects 中才有真实样例。",
+    "“Vehicule”是法语拼写，不是 Vehicle：写 VehicleSpeedModifier 之类未声明字段会被严格 schema 拒（全库 602,046 次属性使用、越界 0 次）。",
+    "别和 TSuppressDamagesEffects 混：压制是 4 档 [0,.25,.5,.75] → #59016–#59019，另有 InfFiringRateMultiplier 等；本类没有 Inf*。也不同于 TGameplayTerrain.SpeedModifier*、TUnitIdleManager*.TurretRotationSpeedMultiplier、TCriticalEffect_ReduceRotation。",
+    "旧说“152 个 Common 只有 150 在用、2 个未用”只是 2,204 个 AuSol 的口径：加上 55 个 TUniteDescriptor 宿主（23 FOB + 32 反舰弹）后 152/152 个 Common 都有引用、合计 2,259 宿主；#58906/#111318 不是未用对象。",
+    "paliers 是“已损失 HP 比例”不是“剩余 HP”（否则满血反而 0.8、快死反而 1.0）；也不是 HP 绝对值。T-34 MaxDamages=10 → 阈值对应受伤 5.0 / 7.5 点。",
+    "“取最高不超过已损失比例的档位、只取一个、不叠加”只是按 Toolkit “select” 措辞的推定；恰好 50%/75% 的边界（>= 还是 >）与 75% 时是 0.8 还是 0.9×0.8=0.72 均未实测（D7b）。",
+    "全 5 个字段 3/3 都填，没有缺省样本；删字段后 fallback 是 1.0 还是 0（不生效 / 卡死）未知（Unset ≠ 0；values-and-ownership.md）。",
+    "本类不是单位直接引用的对象：路径是 Damage → CommonDamageDescriptor → Common → PhysicalDamagesEffects[i]；在 unit.Modules 里找不到它。漏改 Damage 模块的 Common 引用等于没改。",
+    "本类被所有兵种共用（包括 372 个步行单位（move1）的 #47434、飞机为主的 #56854、空中混合的 #55621、舰的 #55284），但字段全是 Vehicule*、没有 Inf*；对非地面载具是否 no-op 未实测（PE-INF）。"
+  ],
+  "evidence": [
+    "数据计数（data/ndf/everything.ndfbin，2026-12-21 只读重算，126,019 对象 / 375 类）：TPhysicalDamagesEffects=3，对象 #59021/#59022/#59023；5 个声明属性全部 3/3 填充，类型全是 Float32；无 ClassNameForDebug/_ShortDatabaseName。与 data/reports/schema_reference.json（3 objects、5 props each 3/3 fill=1.0）和 UNIT_SCHEMA L456（3 | 5）一致。",
+    "完整原值：#59021 = {CanonFiringRateMultiplier 1.0, VehiculeSpeedModifier 1.0, VehiculeChassisRotationSpeedModifier 1.0, VehiculeTurretRotationSpeedModifier 1.0, VehiculeFiringRateMultiplier 1.0}；#59022 的 3 个移动/转向字段 = 0.8999999761581421，2 个射速字段 = 1.0；#59023 的 3 个移动/转向字段 = 0.800000011920929，2 个射速字段 = 1.0。",
+    "全库直接入边反查：指向 #59021、#59022、#59023 的 ObjectReference 各 152 条，合计 456 条；来源 100% 是 TModernWarfareCommonDamageDescriptor.PhysicalDamagesEffects，且分别固定在下标 0 / 1 / 2（各 152）；152 个来源对象互不相同；无其它类或其它字段的入边。三对象 outgoing 引用 = 0（5 个标量字段）。",
+    "152/152 个 Common 的 PaliersPhysicalDamages 全为 Float32 [0.0, 0.5, 0.75]（每个值出现 152 次，无其它取值）；PhysicalDamagesEffects 152/152 恰为 [59021, 59022, 59023]；两列表长度均 3、100% 位置对应，无缺项、重复或其它长度。",
+    "可达性（全库正向遍历 Modules→selector→Default→CommonDamageDescriptor）：209 个 TModernWarfareDamageModuleDescriptor 引用 152 个不同 Common（209 条，每 Common 1–8 个模块）。2,204 个 TUniteAuSolDescriptor → 205 selector → 205 Damage 模块 → 150 个 Common；55 个 TUniteDescriptor（23 个 Building_FOB_* → Common #58906；32 个反舰导弹 → Common #111318）→ 4 selector → 4 模块 → 另 2 个 Common。并集 152/152 个 Common、2,259 个宿主。",
+    "宿主 UnitMovingType 分布（2,259）：6=541、5=516、1=372、3=293、8=258、7=143、None=55（FOB/导弹）、2=49、9=32。Factory：8=398、13=323、6=294、7=264、10=243、3=241、9=232、11=167、12=65、None=32。→ 经 Common 被所有兵种引用，不只坦克。",
+    "全库唯一“只服务 move1”的 Common 是 #47434：372 台全为 UnitMovingType=1（=全部 372 个步行单位；Factory 6=294、10=55、3=23），同样引用 #59021–#59023。其它示例：空中混合 #55621（226 台，全 move6；含 Unit_UH1H_Huey #20527→#43757→#55621）、飞机为主 #56854（273 台，全 move6；含 Unit_A37B_ROK）、舰 #55284（5 台，全 move9；含 Unit_Osa #20276→#43545→#55284）、T-80BV #19977→#41917→#53989（仅 1 台）。这证明“Vehicule*”是否只对地面载具生效需要实验（PE-INF）。",
+    "T-34 链：Unit_T34_85M #19914 → TModuleSelector #21116（ControllerName=DamageController）→ Default TModernWarfareDamageModuleDescriptor #34656（MaxDamages 10.0、MaxHPForHUD 10、CommonDamageDescriptor → #47511）→ PhysicalDamagesEffects [#59021,#59022,#59023]，PaliersPhysicalDamages [0.0,0.5,0.75]。#47511 被 #34656（28 台）与 #34677（5 台）共 2 个 Damage 模块 / 33 台 AuSol 单位引用；两模块均 MaxDamages=10.0。",
+    "T-34 的关联基准值：TMouvementHandlerLandVehicleDescriptor #36088（selector #22640）Maxspeed=2600.0（÷52=50 km/h）、SpeedBonusOnRoad=1.2000000476837158、TempsDemiTour=5.0、MaxAcceleration=1300.0、MaxDeceleration=2600.0；WeaponManager #41579 → 炮塔 #53659（VitesseRotation=0.5235987901687622 rad/s≈30°/s；挂载 #70663/#70664 → 弹药 #87905/#87906）和 #53660（2.6179938316345215≈150°/s；挂载 #70665 → #81197）。主炮弹药 TempsEntreDeuxSalves=10.0、TempsEntreDeuxTirs=1.0、NbTirParSalves=1；并列机枪 TempsEntreDeuxTirs=0.8、TempsEntreDeuxSalves=2.0、NbTirParSalves=10。",
+    "共享热度（按 2,259 宿主）：最多 Common 为 #47434 372、#56854 273、#47463 241、#55621 226、#47365 220、#47331 111、#47751 83、#48058 82；T-34 的 #47511 33（并列第 9）。152 个 Common 中 62 个只服务 1 台宿主，但 152/152 个 Common 的列表都相同 → 三个对象间接被全部 2,259 个宿主引用（每个对象 2,259 条间接到达）。",
+    "社区文档（WGRD Mod Toolkit units.md / 在线版）：“Damage bands (PaliersPhysicalDamages, PhysicalDamagesEffects) | Select penalties from the fraction of health lost”；“Firing-rate multipliers (InfFiringRateMultiplier, CanonFiringRateMultiplier, VehiculeFiringRateMultiplier) select the relevant weapon category's firing factor.” 以及 firingDelay = baseDelay / (suppressionFiringFactor * damageFiringFactor)。",
+    "Wargame Internal Values Manual（ResidentMario，GitHub）：PaliersPhysicalDamages “Always the list [0, 0.5, 0.75]. Controls the percentage of the physical health total at which physical damage effects kick in.”；PhysicalDamagesEffects “…values at which these levels kick in are set by PaliersPhysicalDamages… effects here are not as extreme as the ones for suppression damage”。该手册没有 TPhysicalDamagesEffects 的单独字段节。",
+    "rd_mod DATA_MODEL.md §5（166–178 行）：PaliersPhysicalDamages [0,.5,.75] 毁伤分级 → PhysicalDamagesEffects[3] 分级特效；数据模型与本次重算一致。",
+    "对比证据：全库只有本类声明 Vehicule* 的 3 个移动/转向字段；同样的 CanonFiringRateMultiplier/VehiculeFiringRateMultiplier 字段另见 TSuppressDamagesEffects（8 实例，原版非 1.0 值：Canon 0.66/0.5、Vehicule 0.83/0.625/0.33、Inf 0.83/0.625/0.33；第 4 档 #59019 缺 Canon 字段）。说明两列是不同武器类别而非别名，且本类两个射速字段确实从未在原版被启用。",
+    "旧浅层 02-defense.md（88–94 行）逐条复核：#59021–#59023 三对象、152 Common 共用、T-34 下标映射、车速/车体转向/炮塔转向 1.0→0.9→0.8、两射速恒 1.0，均与重算一致；仅“152 个 Common 只有 150 个在用”需按全库口径修正为 152/152（2,259 宿主）。",
+    "拼装命令干跑（仅 %TEMP% 的项目副本，未改 data/editor/project.json、未启动游戏）：按 how_to_use 的步骤实跑成功——new-unit → clone 59023/set 0.2 → clone 47511/set refs:[59021,59022,g_pde] → clone 34656/set CommonDamageDescriptor=@g_common → link Unit_PE1 DamageController g_dmg；回读 g_common.PhysicalDamagesEffects=[tphysicaldamageseffects_59021,tphysicaldamageseffects_59022,g_pde]、g_pde.VehiculeSpeedModifier=0.2；check 输出 errors: 0 / warnings: 4（仅原版就有的 GhostManager、Cadavre 两条 Unset × 2 单位）。"
+  ],
+  "sources": [
+    "docs/modules/DEEP_PLAN.md §2（深度档案字段规格）",
+    "data/reports/schema_reference.json › TPhysicalDamagesEffects（L16439 起；objects 3、5 个 Float32 属性 3/3）与 TModernWarfareCommonDamageDescriptor（L12486 起）",
+    "docs/modules/02-defense.md › TPhysicalDamagesEffects（L88–94）、TModernWarfareCommonDamageDescriptor（L63–70）、主链总览（L34–53）",
+    "docs/modules/deep/TModernWarfareDamageModuleDescriptor.md（T-34 链、2,259 宿主、152/152 Common 口径；本档案独立重算一致）",
+    "docs/UNIT_SCHEMA.md L456（3 实例 / 5 属性）、L323（Common 的 11 属性与 152 实例）",
+    "docs/UNIT_AUTHORING_GUIDE.md §3.5（L316–339 伤害与护甲）、§4.4（L455–475 clone-module/set/link 命令）、§4.6（L499–519 check）",
+    "docs/NDF_DATA_GRAMMAR.md §1.3（L61–69 严格 schema / 弱类型 ObjectReference）、§4.2（L229–245 Modules 的两类形态）",
+    "docs/modules/00-overview.md L54（Common 下游对象列表）",
+    "archive/research/WGRD-Mod-Toolkit-src/Mod-SDK-Public/src/content/docs/parameters/units.md（L25 Damage bands；L69–75 Applied effect fields 与 firingDelay 公式）",
+    "https://blacktearemos.github.io/WGRD-Mod-Toolkit/parameters/units/（WGRD Mod Toolkit 在线版，2026-12-21 抓取；与本地 units.md 一致）",
+    "archive/research/WGRD-Mod-Toolkit-src/Mod-SDK-Public/src/content/docs/parameters/movement-sensors.md（L9–17 Maxspeed / TempsDemiTour 字段语义）",
+    "archive/research/WGRD-Mod-Toolkit-src/Mod-SDK-Public/src/content/docs/parameters/values-and-ownership.md（L30–34：Unset 与 0/False 不同）",
+    "archive/research/rd_mod-src/development/docs/DATA_MODEL.md §5（L166–178）",
+    "https://github.com/ResidentMario/wargame/blob/master/Wargame_Internal_Values_Manual.tex（TModernWarfareCommonDamageDescriptor：PaliersPhysicalDamages / PhysicalDamagesEffects 节）",
+    "archive/shelved/bigmek_data/schema/class_schema_all.json、component_audit.json（TPhysicalDamagesEffects：3 objects、5 个 Float32；仅作计数互证）",
+    "docs/modules/deep/TTurretTwoAxisDescriptor.md（VitesseRotation=rad/s；T-34 主 30°/s、副 150°/s）",
+    "docs/modules/04-move-sense.md（TempsDemiTour=转向/半转时间；Maxspeed；T-34 5.0 s / 50 km/h）",
+    "http://www.wargame-rd.com/en/rd-gameplay-damage.html（Eugen 官方 Damage 页；只讲装甲/暴击，未提掉血档倍率）",
+    "web_search 关键词：\"TPhysicalDamagesEffects\"、\"PaliersPhysicalDamages\"、\"VehiculeSpeedModifier\"、\"VehiculeFiringRateMultiplier\"、\"CanonFiringRateMultiplier\"、\"InfAndCanonSpeedModifier\"、\"WARNO PhysicalDamagesEffects\"：未找到专门拆解；GitHub code search 需登录、grep.app 429、Sourcegraph 403。WGRD 侧唯一直接文字是 WGRD Mod Toolkit units.md 的两句（已列）"
+  ],
+  "tests": [
+    {
+      "id": "D7",
+      "status": "not_run",
+      "what": "复制 Unit_T34_85M；clone #47511→g_common、clone #59023→g_pde，g_pde.VehiculeSpeedModifier 0.8→0.2；g_common.PhysicalDamagesEffects=[#59021,#59022,g_pde]；clone #34656→g_dmg，CommonDamageDescriptor=@g_common，link 回。对照组=克隆未改的 Common/效果（排除克隆链本身的副作用）。同路线测 满血 / 已损 40% / 50% / 74% / 75% / 90% 的固定距离用时（或录像计速），公路与越野各一次。",
+      "result": "not_run。预期：<50% = 基线；50–<75% = 0.9×（慢 10%）；≥75% = 0.2×（只剩 20% 速）。若是 0.72× 说明逐档叠乘；若仍是 0.8× 说明克隆链未接通或第 3 档未取。"
+    },
+    {
+      "id": "D7b",
+      "status": "not_run",
+      "what": "边界与叠加：clone #47511 与 #59022/#59023，g_pde1.VehiculeSpeedModifier 0.5、g_pde2.VehiculeSpeedModifier 0.1（区分明显），列表依次换上。借 TCriticalEffect_AddDamages 固定追加伤害 / 调整 MaxDamages / 暂停控制，把已损失比例停在 恰好 50%、50%+ε、75%、75%+ε、90%，量速。再在 ≥75% 时看是 0.1×（只取最高档）还是 0.05×（0.5×0.1 叠加）。另把克隆 Common 的阈值改成 [0.0,0.25,0.75] 复测，确认读的是阈值表不是写死。",
+      "result": "not_run。预期（若下界含等号）：=50% →0.5×，=75% →0.1×；若恰好边界仍取上一档，则是严格大于。是否排除低档叠加待测。"
+    },
+    {
+      "id": "D8",
+      "status": "not_run",
+      "what": "射速（旧 D8）：clone #47511 与 #59023；第 1 轮 g_pde.VehiculeFiringRateMultiplier 1.0→0.2，第 2 轮单独把 g_pde.CanonFiringRateMultiplier 1.0→0.2（每轮只动一列）。把 T-34 打到 ≥75% 损失（MaxDamages 10 → 受伤 7.5+），分别测主炮 #87905/#87906（原 TempsEntreDeuxSalves=10.0 s、NbTirParSalves=1）两发间隔/装填与并列机枪 #81197（原 TempsEntreDeuxTirs=0.8、TempsEntreDeuxSalves=2.0、10 发/轮）的节奏；同时看 TempsDeVisee 与首发是否受影响。",
+      "result": "not_run。若武器属于该列且 damageFiringFactor=0.2，按 Toolkit 公式间隔×5（主炮 10 s→50 s）。2×2（Vehicule / Canon × 主炮 / 机枪）判定分类；若两列都不变，说明该入口在本作未接或另有类别条件。"
+    },
+    {
+      "id": "PE-ROT",
+      "status": "not_run",
+      "what": "转向：clone #47511、#59023、#34656。① 只把 g_pde.VehiculeChassisRotationSpeedModifier 0.8→0.2：量 T-34 车体原地转 180° 用时（原 TempsDemiTour=5.0 s 对照），也看行进中急转/倒车转向。② 另起一轮只把 g_pde.VehiculeTurretRotationSpeedModifier 0.8→0.2：量主炮塔转 90° 用时（原 VitesseRotation=0.523599 rad/s=30°/s，约 3.0 s），并量副塔 #53660（150°/s）。两轮都打到 ≥75% 损失，并在 50% 档复测；同时看炮塔单向跟踪与俯仰是否受影响。",
+      "result": "not_run。预期：若乘在转速上，车体 180° 5.0 s→25 s、主炮 90° 3.0 s→15 s（0.2）；若只改 20% 则说明还是用原值 0.8。炮塔不变=不乘 VitesseRotation；副塔不慢=只作用主炮塔。"
+    },
+    {
+      "id": "PE-INF",
+      "status": "not_run",
+      "what": "适用对象：clone 对应 Common 与第 3 档 #59023，把 3 个 Vehicule* 全改 0.2（或先只改 VehiculeSpeedModifier），对比满血与 ≥75% 损失的速度：① 步行单位（全部 372 个 move1 共用 #47434，如 Unit_2eme_REP）；② 空中混合 #55621（如 Unit_UH1H_Huey #20527→#43757→#55621）；③ 飞机为主 #56854（如 Unit_A37B_ROK）；④ 舰（#55284，如 Unit_Osa #20276→#43545→#55284）；可选 FOB（#58906）/反舰弹（#111318）。",
+      "result": "not_run。预期：只有地面载具生效；步兵/飞机/舰/FOB/导弹可能 no-op（字段名 Vehicule*、本类无 Inf*）。若步兵也减速，则这些字段是“全单位通用”的历史命名。"
+    },
+    {
+      "id": "PE-LEN",
+      "status": "not_run",
+      "what": "列表契约：clone #47511 后试 (a) PaliersPhysicalDamages=[0.0,0.5] + 效果表 2 项；(b) 4 项阈值 [0.0,0.25,0.5,0.75] + 4 项效果（第 4 项可重复引用 #59023）；(c) 阈值乱序 [0.0,0.75,0.5] 或阈值长度≠效果长度。接 T-34，测不同血量档是否仍换挡/加载是否报错。",
+      "result": "not_run。原版只有长度 3 且升序。预期：等长 2/4 可能照常按最高不超过已损失比例的档位工作；长度不等/乱序可能被忽略、错取或加载崩溃。"
+    },
+    {
+      "id": "PE-CORE",
+      "status": "not_run",
+      "what": "缺省/越界（仅隔离副本）：clone #59023 + Common，分别 (a) 删掉 VehiculeSpeedModifier 或 VehiculeFiringRateMultiplier，看 fallback 是 1.0 还是 0/不生效；(b) VehiculeSpeedModifier=0（是否停住）；(c) =1.5/2.0（是否加速或被 clamp 到 1）；(d) 删/清空 Common 的两条列表（可能加载 crash，最后做）。每次只动一项。",
+      "result": "not_run。原版 3/3 全填、无 0/>1 样例；values-and-ownership 只说明 Unset ≠ 0。"
+    }
+  ],
+  "open_questions": [
+    "阈值边界：恰好已损失 50% / 75% 时是否立刻换到 1/2 档（>= 还是 >）？“最高不超过已损失比例的档位”是据 Toolkit 的 select 措辞推断，未实测（D7b）。",
+    "是否逐档叠加：≥75% 损失时是只取第 3 个对象（0.8），还是 0.9×0.8=0.72？WGRD Toolkit 用一个 damageFiringFactor 且说 select，倾向不叠加，但未证实（D7b）。",
+    "VehiculeSpeedModifier 具体乘哪些字段：只乘 MouvementHandler.Maxspeed，还是也乘公路速度/加速度/单位级 VitesseCombat（T-34 三者均为 2600）？0.8 时公路 110→88 还是只有越野 50→40？（D7）",
+    "VehiculeChassisRotationSpeedModifier 是乘转速（1/TempsDemiTour）还是除 TempsDemiTour？是否同时影响履带/轮式转向、倒车转向与炮塔之外的炮座转向？T-34 的 TempsDemiTour=5.0 s 是半转还是整转的定义也未在本档实测（PE-ROT）。",
+    "VehiculeTurretRotationSpeedModifier 是否只乘 TTurretTwoAxisDescriptor.VitesseRotation（水平）？是否统一作用于所有炮塔（T-34 主 30°/s 与副 150°/s）、是否影响俯仰/瞄准时间？对没有 VitesseRotation 的 TTurretUnitDescriptor 应该无效，未测。",
+    "CanonFiringRateMultiplier 与 VehiculeFiringRateMultiplier 的武器类别划分：坦克主炮、并列机枪、机炮、导弹、舰炮各归哪列？Toolkit 只说“select the relevant weapon category's firing factor”，没有枚举；两者在 TSuppressDamagesEffects 中取值不同，说明不是别名（D8）。",
+    "damageFiringFactor 作用在哪个延迟：TempsEntreDeuxSalves（轮/装填）还是 TempsEntreDeuxTirs（齐射内间隔）或两者？Toolkit 只给 firingDelay = baseDelay / (suppressionFiringFactor * damageFiringFactor)；与士气/经验系数怎么复合、是否有下限未知。",
+    "“Vehicule*”是否只对地面载具生效？全部 152 个 Common（含 372 个步兵的 #47434、飞机/直升机/舰/FOB/导弹）都引用同一套对象；本类没有任何 Inf* 字段（TSuppressDamagesEffects 才有）。步兵等是否 no-op 未实测（PE-INF）。",
+    "缺省语义：5 个字段 3/3 全填，没有 Unset 样本。删字段 fallback 是 1.0 还是 0（若 0 即速度/射速=0 或停转），0 或 >1 是否 clamp/崩溃？values-and-ownership 只提醒 Unset ≠ 0（PE-CORE）。",
+    "两列表契约：长度必须都是 3 吗？2/4 项是否可用？是否必须等长且升序？只有 152/152 的 [0,.5,.75]↔[59021,59022,59023] 一份样例（PE-LEN）。",
+    "档位按 已损失 HP / MaxDamages 还是按 MaxHPForHUD 取？T-34 两者都是 10 无法区分；舰船有 MaxDamages≠MaxHPForHUD（如 300/20）时若受影响会分叉。",
+    "2 个特殊 Common（#58906 FOB 23 台、#111318 反舰弹 32 台）同样用这 3 个对象，但它们缺 MaxSuppressionDamages/TestMoralRollRule；引擎对非 AuSol 宿主是否真的执行掉血档（或掉血档对建筑/导弹是否生效）未知。",
+    "游戏内表现层的“实际观感”完全没有实机资料：卡面不显示这些动态倍率（推测）；Wargame 官方 Damage 页与 Internal Values Manual 都只说这些档位存在、效果不如压制强；未找到任何拆包/实测文章给出 0.9/0.8 的实际观感。"
+  ],
+  "dossier_author": "deep-physicaleffects",
+  "updated": "2026-12-21"
+}

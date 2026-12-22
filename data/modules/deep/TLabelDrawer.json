@@ -1,0 +1,568 @@
+{
+  "class": "TLabelDrawer",
+  "title_zh": "标签绘制器（旧 TText3D 地图标签的绘制配置 / RenderLayersManager 桥）",
+  "status": "needs_user",
+  "confidence": "确定",
+  "confidence_note": "结构、数量、全部取值、入边/出边/共享、前向与反向闭包，以及 EXE 的类注册/工厂/构造器/字段注册/vtable/RTTI、城市与山标签 update 的 [drawer+0x14] 读取链、析构与 IExecutor 字典 tick 都已只读复算；ShaderDescriptorTextureColorOverlay 的运行时消费点未找到、各改动的画面效果、克隆对象是否会被引擎初始化未实机，另：2,664 个解包 NDF 全扫发现 46 个地图局部 mapconstante 实例（top=False，由 TCursorDrawerForStereo.Drawer 引用），故 everything 的『1 实例』仅是本库；全 NDF 共 47 实例。画面效果与克隆初始化未实机，故 status=needs_test。",
+  "summary": "TLabelDrawer 是旧 TText3D 地图标签系统（城市名 #113594/#113600 + 山名 #113604）共用的全局绘制配置对象：everything 里唯一实例 #113596（top=True、无名字），只有 2 个字段——RenderLayersManager → TLabelRenderLayersManager #113599，ShaderDescriptorTextureColorOverlay = TRAN[200] PropulsionOn_Missile_Selector。它被三个描述符的 LabelDrawer 字段共用（3 条入边）。两个标签实例的 update 都只经它取 [drawer+0x14] 的 RenderLayersManager 才真正绘制；它自己还是 IExecutor，持有一份 TUIDrawerTexturedMaterialDico_Deprecated 材质字典，回调时以 30 为阈值做字典计数/重哈希维护。另：2,664 个解包 NDF 里本类共 47 个实例——除 everything 的 #113596 外，46 个 mapconstante.ndfbin 各有 1 个 top=False 的地图局部实例（被该图 top-level TCursorDrawerForStereo.Drawer 引用；值分别是 MapWind / LevelBuildGeoDatabaseProxy）。",
+  "what_it_does": "它不是单位模块，而是旧 TText3D 地图标签（城市 #113594/#113600 两套风格 + 山 #113604）共用的绘制配置对象：三个描述符的 LabelDrawer 槽（TCityLabelDescriptor native +0x10；TMountainLabelDescriptor 同一槽）都指向 everything 的唯一实例 #113596。运行时的实际用法只有一条：TCityLabelInstance.update 0xdee630 在 0xdee7a0 做 [desc+0x10]→LabelDrawer、[drawer+0x14]→TLabelRenderLayersManager #113599，随后以 RLM 为 this 调 0xe63130（层/变换计算）和 0xe63520（0xf7ef20 组绘制数据）；TMountainLabelInstance.update 0xe7f9e0 在 0xe7fc56–0xe7fc7b 走同一读法。也就是说数据路径上 TLabelDrawer 是描述符通往真正绘制者 RenderLayersManager 的桥，它自己不用 +0x18 的 shader 字段直接画字；两个 update 里都没有读 [drawer+0x18]。native 上它还有第二重身份：+0xc 实现 IExecutor（副 vtable 0x19dd904）；主 vtable[7] 0xe62be0 把自己注册进全局执行器表 [0x20217cc]+0xa4 并置 +0x38 标志，副 vtable[0] 0xe630b0 每次回调都 push 0x1e(30) 调 0xf7efb0，对 +0x1c 的 TUIDrawerTexturedMaterialDico_Deprecated 字典做带阈值的计数/重哈希维护。+0x1c 字典（0x1c 字节，vtable 0x19ee768）与 +0x38 标志是 NDF 不可见的 native 状态。 另在全部 2,664 个解包 NDF 中，本类还在 46 个地图文件（mapconstante.ndfbin）里各有 1 个 top=False 的局部实例：它们只被该图 top-level 的 TCursorDrawerForStereo.Drawer 引用（46 条入边），RenderLayersManager 指向同图的 TLabelRenderLayersManager（#63/#64），ShaderDescriptorTextureColorOverlay 的值是本地 TRAN[13] MapWind（5 个 campdyn 图）或 TRAN[15] LevelBuildGeoDatabaseProxy（41 图），字段名/结构与 everything 的 #113596 相同但 class_id(27/28)、prop id、对象 id 和 TRAN 下标都是各文件局部的，不能跨文件互指。",
+  "how_to_use": "① 不是单位模块：Unit_T34_85M #19914 的 295 对象前向闭包与本类交集 0，/unit 的模块表里没有它；按类 TLabelDrawer 或 id #113596 在全局对象表/对象页打开，通常从 TCityLabelDescriptor #113594/#113600 或 TMountainLabelDescriptor #113604 的 LabelDrawer 链接点进来。② 对象页只有 2 个直属字段：RenderLayersManager（可点进 #113599 TLabelRenderLayersManager）与 ShaderDescriptorTextureColorOverlay（TRAN[200] 值，不是对象链接）。③ 共享面：直接改 #113596 会影响 2 套城市标签 + 山标签；其目标 #113599 还被 TUICadreDrawer #113605（山标签方框）的 RenderLayersManager 共用（2 入边），所以改 #113599 的 RenderLayerArray/Camera 会同时动山名方框。要隔离：用 core/ndf_build.py 的 clone_object 复制 #113596→g_drawer、#113599→g_rlm（core/deep_clone.py 的 CLONE_CLASSES 不含本类，不能直接用），g_drawer.RenderLayersManager=g_rlm，再把目标描述符.LabelDrawer 重指 g_drawer；克隆体是否会被引擎做 vtable[7] 注册/初始化未知（T-LABELDRAWER-01）。④ 只改外观时优先改各描述符自己的 TextStyle/TextTypeface/MaxDistance（见 TCityLabelDescriptor.json/.md），不要靠本类语义不明的 shader 字段；本类只决定用哪个 RLM、哪个 shader。⑤ ShaderDescriptorTextureColorOverlay 写 TRAN 下标（200），不是 @对象 id；全库 16,219 个 TRAN 里该 token 只此 1 次使用，没有第二个样本。想试只在 clone/备份上换同簇 token（199/201/202/204），语义与消费点未证（T-LABELDRAWER-02）。⑥ 严格 schema：本类只有这 2 个字段，不能加 TextStyle/FadeTime/Camera/RenderLayerArray 等（各在描述符或子对象上）；也不能给 RenderLayersManager 写 TRAN、给 shader 字段写对象 id。⑦ 隐藏 native 状态（+0xc IExecutor、+0x1c 材质字典、+0x38 registered bool）不在 NDF，对象页看不到也改不了。 ⑧ 地图局部实例：46 个 mapconstante.ndfbin 里各有一个 top=False 的 TLabelDrawer（被该图 TCursorDrawerForStereo.Drawer 引用）；它们在各自的地图 NDF 里，class_id/prop id/对象 id/TRAN 下标与 everything 不同，要在对应 mapconstante 里改，不要把 #113596 的 id 写进地图文件；这些实例的 ShaderDescriptorTextureColorOverlay 是 MapWind/LevelBuildGeoDatabaseProxy 等地图 token。",
+  "key_fields": [
+    {
+      "name": "RenderLayersManager",
+      "type": "ObjectReference",
+      "prop_id": 1475,
+      "native_offset": "0x14",
+      "fill": "1/1",
+      "meaning": "渲染层管理器引用（native +0x14；字段注册 helper 0xdd2ba0；native 属性 RTTI 是 TPropertyFastAndDumbReadWriteField<refptr<TLabelRenderLayersManager>>，vtable 0x19d1770，名字串 VA 0x19d15c0）。它是本对象唯一被标签 update 实际读取的 NDF 字段：TCityLabelInstance.update 0xdee7a0 取 desc+0x10→drawer，再 [drawer+0x14]→RLM，随后 0xdee7b9 以 RLM 为 this 调 0xe63130，0xdee7d9 再调 0xe63520；TMountainLabelInstance.update 0xe7f9e0 同样。目标 #113599 是唯一 TLabelRenderLayersManager（top=True）：RenderLayerArray=TRAN[201] PropulsionOff_Missile_Selector、Camera=TRAN[3] DefaultWorld；类描述符 [0x2053ebc]、工厂 0xe63a10、对象 0x70 B、RTTI 基类 TLabelRenderLayersManager→TUIRenderLayersManager_Deprecated→…→TTextTextureCleanUpListener。",
+      "typical": "1/1 → #113599 TLabelRenderLayersManager。#113599 入边 2：#113596（本字段）与 #113605 TUICadreDrawer.RenderLayersManager；#113605 的入边只有 #113604.UICadreDrawer。两个城市描述符与山的 LabelDrawer 都指向本对象 #113596（3 入边）。",
+      "edit_tip": "共享两跳：改这个槽（#113596）会同时影响 2 套城市标签 + 山；改 #113599 的字段更会连山名方框 #113605 一起动。要隔离先 clone #113596→g_drawer 和 #113599→g_rlm 并重指目标描述符，克隆体是否会被初始化未证（T-LABELDRAWER-01/03）。写 ObjectReference（对象 id / @引用），不要把 TRAN[201]/TRAN[3] 填进来；改前备份 everything.ndfbin。"
+    },
+    {
+      "name": "ShaderDescriptorTextureColorOverlay",
+      "type": "TransTableReference",
+      "prop_id": 1476,
+      "native_offset": "0x18",
+      "fill": "1/1",
+      "meaning": "着色器描述符 TRAN 引用（native +0x18）。NDF 类型是 TransTableReference，但 native 属性是 refptr<TShaderDescriptor>（helper 0x593150 → 属性 RTTI TPropertyFastAndDumbReadWriteField<refptr<TShaderDescriptor>>，vtable 0x1953050，名字串 VA 0x19dd938）：加载时把 TRAN[200] 解析成 TShaderDescriptor 指针，构造器清 0，析构按 refptr 引用计数释放。名字里的 TextureColorOverlay 与 TUIDrawer_Deprecated 的 4 个 shader 字段（MeshMaterialUniform@0x14、ShaderDescriptorTexture@0x18、ShaderDescriptorTextureColorOverlay@0x1c、ShaderDescriptorTextureColorBWMultiply@0x20）同族，推断它控制标签材质/贴图叠色的 shader 变体。未定位读取该 offset 的绘制/消费代码：城市/山 update 都只读 [drawer+0x14]（RLM）；全 .text 候选搜索也未找到 [desc+0x10]→[drawer+0x18] 的直接读取（见 open_questions）。",
+      "typical": "1/1 → TRAN[200] PropulsionOn_Missile_Selector（全库只此 1 次使用）。同簇 token：199 TIR_Missile=#113594.TextTypeface；201 PropulsionOff_Missile_Selector=#113599.RenderLayerArray；202 FX_Tir_bombe=#113600/#113604.TextTypeface；203 SFX_Tir_CanonAP_1_Instant_01=#113605.CartoucheMaterial；204 Scene_2D_Interface=5 个 TFeedbackLabelDescriptor.TextTypeface。名字像导弹 FX 但确被标签 UI 类使用，不能按字面解释。",
+      "edit_tip": "写 TRAN 下标（200），不是 @id。全库无第二样本；换 token 只在 clone/备份上试并逐 token（199/201/202/204）。换错可能解析不到 TShaderDescriptor（加载失败/材质缺失），也可能完全无可见变化——因为消费点未定位（T-LABELDRAWER-02）。schema_reference 的 meaning 是 auto-partial（overlay 未确认）。"
+    }
+  ],
+  "relations": {
+    "references": [
+      "ObjectReference 出边恰 1 条：RenderLayersManager → TLabelRenderLayersManager #113599（prop 1475；native +0x14）。",
+      "TRAN 出边恰 1 条：ShaderDescriptorTextureColorOverlay=TRAN[200] PropulsionOn_Missile_Selector（全库 16,219 个 TRAN 中唯一一次使用）。",
+      "#113599 再无 ObjectReference 出边，只有 2 个 TRAN 值字段：RenderLayerArray=TRAN[201] PropulsionOff_Missile_Selector、Camera=TRAN[3] DefaultWorld。",
+      "前向闭包（含自身）2 对象 / 1 条 OR 边：{#113596,#113599}；3 个 TRAN 字段（200/201/3）；无 List/Map/MapList、无标量。",
+      "同族背景：TLabelRenderLayersManager #113599 也被 TUICadreDrawer #113605.RenderLayersManager 引用（#113605 的唯一入边是 #113604.UICadreDrawer）。TUIDrawer_Deprecated（native-only，非 NDF 类）有同名 shader 字段家族与同款 TUIDrawerTexturedMaterialDico_Deprecated 成员，但本类不是它的子类（RTTI 基链不含它）。"
+    ],
+    "referenced_by": [
+      "TCityLabelDescriptor #113594 — LabelDrawer（prop 1464；native +0x10）→ #113596",
+      "TCityLabelDescriptor #113600 — LabelDrawer（prop 1464；native +0x10）→ #113596",
+      "TMountainLabelDescriptor #113604 — LabelDrawer（prop 1481）→ #113596",
+      "全库递归扫描 126,019 个对象的 ObjectReference / List / MapList / Map：指向 #113596 的入边恰 3 条，全部来自直接字段 LabelDrawer；LabelDrawer 这个字段名只在 TCityLabelDescriptor(1464) 与 TMountainLabelDescriptor(1481) 声明。无 List/Map 容器入边。",
+      "反向闭包（含自身）4 对象 / 3 条边：{#113594,#113596,#113600,#113604}；三个描述符皆 top=True、入边 0。",
+      "间接：任何引用 #113599 的对象也通过它间接依赖本对象（另一个是 #113605 TUICadreDrawer）。",
+      "全 NDF（2,664 文件）另见：46 个 mapconstante.ndfbin 的 top=False TLabelDrawer（id 61/62）各有 1 条入边来自同图 top-level TCursorDrawerForStereo.Drawer（46 条）；全类入边合计 49 条。"
+    ],
+    "in_t34": "不在 Unit_T34_85M #19914 的 295 对象前向闭包（420 条 OR 边）里，交集 0；不是模块，也不在 /unit 的模块表中，没有 TUnite*/TModule* 指向本类。本类只被 3 个 top-level 描述符引用；三个描述符本身入边 0，无法从 TWorldInterface 等根对象到达。"
+  },
+  "pitfalls": [
+    "不是单位模块：T-34 #19914 前向闭包 295 对象 / 420 条 OR 边 ∩ 本类 2 对象 = 0；/unit 的模块表里找不到它。只能在全局对象表按类 TLabelDrawer 或 id #113596 打开，或从 LabelDrawer 字段点入。",
+    "三处共享：#113594、#113600（TCityLabelDescriptor）与 #113604（TMountainLabelDescriptor）的 LabelDrawer 字段都指向 #113596。直接改本对象任一字段都会同时影响 2 套城市标签 + 山标签；它没有 ClassNameForDebug/_ShortDatabaseName，对象页标题只有类名 + id。",
+    "共享第二跳：#113596.RenderLayersManager → #113599，而 #113599 的另一个引用者是 TUICadreDrawer #113605（来自山描述符 UICadreDrawer，只被 #113604 引用）。改 #113599 的 RenderLayerArray/Camera 还会影响山标签的方框（CartoucheMaterial=TRAN[203]）。",
+    "严格 schema 只有 2 个字段（prop_id 1475/1476）：不能加 TextStyle、TextTypeface、Camera、FadeTime、RenderLayerArray、Transformations 等；这些分别属于 TCityLabelDescriptor / TTextStyle / TLabelRenderLayersManager 等。",
+    "RenderLayersManager 是 ObjectReference（写对象引用 id），ShaderDescriptorTextureColorOverlay 是 TransTableReference（写 TRAN 下标）；两者不能互换写法。native 上后者实际是 refptr<TShaderDescriptor>（加载器解析），不是字符串/整数。",
+    "schema_reference 的 meaning『着色器描述符贴图颜色overlay（直译）』是 auto-partial（overlay 未确认），不能当权威语义。字段名与 TUIDrawer_Deprecated 的 ShaderDescriptorTextureColorOverlay 同名，但本类只有这一个 shader 字段。",
+    "TLabelDrawer 自己不画字：城市与山标签的 update 都只取 [drawer+0x14] 的 RenderLayersManager 调 0xe63130 / 0xe63520。若期待『改 ShaderDescriptorTextureColorOverlay 马上看到文字变化』——没有找到读取它的代码路径，可能是材质预载/别处消费/已废弃字段（T-LABELDRAWER-02 才能判断）。",
+    "TRAN[200] PropulsionOn_Missile_Selector 虽然名字像导弹特效，但与 199 TIR_Missile、201 PropulsionOff_Missile_Selector、202 FX_Tir_bombe、203 SFX_Tir_CanonAP_1_Instant_01、204 Scene_2D_Interface 同属标签 UI 资源簇（分别被 TextTypeface / RenderLayerArray / CartoucheMaterial 用）。TRAN 是全库 16,219 项的公共名字表，不能按字面把它当导弹。",
+    "隐藏 native 字段不在 NDF：+0xc IExecutor 副对象 vptr（副 vtable 0x19dd904）、+0x1c TUIDrawerTexturedMaterialDico_Deprecated（0x1c 字节、vtable 0x19ee768）、+0x38 registered bool。对象页看不到、改不了；构造器/析构会清理它们。",
+    "IExecutor 注册/回调：主 vtable[7] 0xe62be0 把 [this+0xc] 注册进 [0x20217cc]+0xa4 并置 +0x38=1；析构 0xe5f7f0 在 +0x38!=0 时用 0x586790 注销；副 vtable[0] 0xe630b0 → 0xf7efb0(字典, 0x1e=30)。谁调用 vtable[7]、回调频率、0x1e 的量纲都未证；clone 出来的对象可能根本不被注册。",
+    "core/deep_clone.py 的 CLONE_CLASSES 不含 TLabelDrawer 也不含 TLabelRenderLayersManager（只有单位模块类）；要 clone 必须用 core/ndf_build.py 的 clone_object 或 lead 的通用 clone 流程。",
+    "本对象 top=True、无入边之外的持有者；但它有 3 条入边，不是死数据。不要因为『只有 1 个实例、无名字』就删掉它：三个描述符都还指着它。",
+    "不要和 TLabelManager #113595 / TLabelRenderLayersManager #113599 / TUICadreDrawer #113605 混淆：前者管标签列表排序与 update 调度，后者是真正的绘制层管理器，第三个是山方框；本类只是描述符的 LabelDrawer 槽所指的绘制配置。",
+    "RenderLayersManager 这个字段名也被 TUICadreDrawer 声明（pid 1494）；它是不同类上的另一个字段。两处都指向同一个共享对象 #113599，这是对象级共享不是字段级共享。",
+    "TFeedbackLabelDescriptor（5）/ TDebugLabelDescriptor（4）/ TRuseChronoLabelDescriptor（4）没有 LabelDrawer 字段，不使用本对象（它们走 TModernWarfareLabelTransformation 等）。",
+    "本类 2/2 字段都有已用值，但 native 构造器把 +0x14/+0x18 清零、+0x38=0：缺省=空指针，不是安全默认配置。删字段后的加载行为未测。",
+    "『唯一实例』只在 everything.ndfbin 里成立（schema_reference objects=1）：全部 2,664 个解包 NDF 中本类共 47 实例——46 个 mapconstante.ndfbin 各 1 个 top=False 的局部实例（被同图 TCursorDrawerForStereo.Drawer 引用），class_id 27/28、prop id、对象 id（61/62）和 RLM id（63/64）乃至 TRAN 下标都是文件局部的；不要跨文件混用，也不要把 everything 的 #113596 当作唯一存在。",
+    "地图局部实例的 ShaderDescriptorTextureColorOverlay 分别是 TRAN[13] MapWind（5 个 campdyn 图）与 TRAN[15] LevelBuildGeoDatabaseProxy（41 图）——与 everything 的 TRAN[200] PropulsionOn_Missile_Selector 不同。字段名相同，但语义仍未证；两张地图局部实例的 RLM 值也不同（MapDustColor / LevelBuildStateGeoDatabaseProxy）。"
+  ],
+  "evidence": [
+    "数据：data/ndf/everything.ndfbin（1,578,004 B，SHA-256 6B829A65C485346A03117F9074B1772198ACC3FC28195ABE923513B8799DC2C8）：375 类 / 126,019 对象 / 1,996 属性 / 30,362 字符串 / 16,219 TRAN / 30,258 top。",
+    "类：TLabelDrawer 类索引 257（0-based；TCityLabelDescriptor=255、TLabelManager=256、TLabelRenderLayersManager=258、TMountainLabelDescriptor=259、TUICadreDrawer=260）；声明 2 属性（NDF 顺序）：1475 RenderLayersManager、1476 ShaderDescriptorTextureColorOverlay（schema_reference 按字母序为 RenderLayersManager, ShaderDescriptorTextureColorOverlay）。",
+    "everything 唯一实例 #113596：top=True、无 ClassNameForDebug、无 _ShortDatabaseName、恰 2 个属性 → 2/2 填充（schema_reference：objects=1，每字段 used=1,total=1,fill=1.0）；对象偏移 0x107b53b；top 顺序索引 23992/30258（相邻 top：113590,113594,113595,113596,113599,113600,113602）。",
+    "全值：#113596 {RenderLayersManager=→#113599 TLabelRenderLayersManager, ShaderDescriptorTextureColorOverlay=TRAN[200] PropulsionOn_Missile_Selector}。schema_reference samples 分别为 '→ TLabelRenderLayersManager' 与 'TRAN PropulsionOn_Missile_Selector'。",
+    "入边 3 条（对 126,019 对象全部属性值递归扫描 ObjectReference / List / MapList / Map）：#113594.LabelDrawer、#113600.LabelDrawer（TCityLabelDescriptor，pid 1464）、#113604.LabelDrawer（TMountainLabelDescriptor，pid 1481）。字段名 LabelDrawer 只在这两个类声明。",
+    "出边：#113596 有 1 条 OR（RenderLayersManager→#113599，pid 1475）与 1 条 TRAN（ShaderDescriptorTextureColorOverlay→TRAN[200]，pid 1476）。#113599 有 0 条 OR 出边，2 条 TRAN：RenderLayerArray=TRAN[201] PropulsionOff_Missile_Selector、Camera=TRAN[3] DefaultWorld。",
+    "前向闭包（含自身）= 2 对象 {#113596,#113599} / 1 条 OR 边 / 3 个 TRAN 字段；反向闭包（含自身）= 4 对象 {#113594,#113596,#113600,#113604} / 3 条 OR 边；三个描述符皆 top=True、入边 0。",
+    "#113599 入边 2：#113596.RenderLayersManager（pid 1475）与 #113605.RenderLayersManager（TUICadreDrawer，pid 1494）。#113605 是 top=False、class 260、2 字段 {CartoucheMaterial=TRAN[203] SFX_Tir_CanonAP_1_Instant_01, RenderLayersManager=→#113599}，唯一入边来自 #113604.UICadreDrawer（pid 1483）。",
+    "共享：本对象 #113596 入边 3；目标 #113599 入边 2；TRAN[200] 全库使用 1 次（唯一）；TRAN[201] 使用 1 次；TRAN[3] DefaultWorld 使用 114 次（24 个类的 Camera 字段）；TRAN[199] 1 次、TRAN[202] 2 次（#113600 与 #113604 的 TextTypeface）、TRAN[203] 1 次。",
+    "同库同名字段：RenderLayersManager 只在 TLabelDrawer(1475) 与 TUICadreDrawer(1494) 声明；ShaderDescriptorTextureColorOverlay 只在 TLabelDrawer 声明；LabelDrawer 只在 TCityLabelDescriptor(1464) 与 TMountainLabelDescriptor(1481) 声明。",
+    "T-34：Unit_T34_85M #19914 前向闭包 295 对象 / 420 条 OR 边；与本类 2 对象 {#113596,#113599} 交集 0。",
+    "TMountainLabelInstance/TCityLabelInstance 的 vtable[3] update 分别为 0xe7f9e0 与 0xdee630（vtable 0x19dfbbc / 0x19d2fc8）；城市 update 0xdee7a0 与山 update 0xe7fc56 都用 [desc+0x10]→(drawer)→[+0x14]→RLM 的读法；两者都不读 drawer+0x18。",
+    "EXE 类注册 0xe61040：以 [0x2011cd4]（TBaseClass 类描述符）为父、名称串 0x19dd928 ('TLabelDrawer')、工厂 0xe63820、对象大小 0x3c(60 B)、类描述符对象 0xac；结果存 [0x2053ec0]。0x2053ec0 的 8 处代码 xref：0xdd2861(getter)、0xe5edb7、0xe5f8c0、0xe61072/0xe610bb/0xe610d1(工厂)、0xe63847(构造器)、0xe65663(字段注册)。",
+    "EXE 构造器 0xe63820：call 0x54ec90 基类构造 → lea ecx,[edi+0xc]; call 0x5821e0（IExecutor 子对象构造）→ [edi]=0x19dd8d8（主 vtable）、[edi+0xc]=0x19dd904（IExecutor 副 vtable）→ 清零 +0x14、+0x18 → lea ecx,[edi+0x1c]; call 0xf7ba00（TUIDrawerTexturedMaterialDico_Deprecated ctor：vtable 0x19ee768、+0x14/+0x18 清零，占 0x1c 字节）→ byte [edi+0x38]=0。",
+    "EXE 字段注册 0xe65660（esi=[0x2053ec0]）：push 0x14/0/0x19d15c0('RenderLayersManager')/call 0xdd2ba0 → 属性 vtable 0x19d1770 = TPropertyFastAndDumbReadWriteField<refptr<TLabelRenderLayersManager>>；push 0x18/0/0x19dd938('ShaderDescriptorTextureColorOverlay')/call 0x593150 → 属性 vtable 0x1953050 = TPropertyFastAndDumbReadWriteField<refptr<TShaderDescriptor>>；两者各 push eax; call 0x5658a0 注册。没有第 3 个字段。",
+    "EXE RTTI：type descriptor 0x1f23d98（名串 0x1f23da0 '.?AVTLabelDrawer@Eugen@@'）；主 COL 0x1be9310、副 COL 0x1be9374（offset 0xc）、CHD 0x1be9324；基类 8 项：TLabelDrawer, TBaseClass, TAbstractBaseClass, TWeakAndRefCountableWithVirtualDestructor, TWeakAndRefCountable, TSafeCountable, TClassWithVirtualDestructor, IExecutor（mdisp 0xc）；无 TUIDrawer_Deprecated 基类。",
+    "EXE 主 vtable 0x19dd8d8（10 项）：[0]0xe5f7f0 [1]0x5690b0 [2]0xdd2860 [3]0x557690 [4]0x55ab50 [5]0x55ac80 [6]0x530b30 [7]0xe62be0 [8]0x55d5d0 [9]0x563b90；[2] 是 `mov eax,[0x2053ec0]; ret` 类描述符 getter；[7] 0xe62be0 是本类覆写。vtable 之后紧跟 IExecutor 副 vtable 的 COL。副 vtable 0x19dd904（2 项）：[0]0xe630b0、[1]0xe5f3df（sub ecx,0xc; jmp 0xe5f7f0 析构 thunk）。",
+    "EXE 注册 0xe62be0：先 push arg; call 0x55d190（`or byte [ecx+8],1; ret 4`），再 `mov ecx,[0x20217cc]; lea eax,[esi+0xc]; ... lea ecx,[ecx+0xa4]; push edx; call 0x584ed0; mov byte [esi+0x38],1; ret 4`。这与 TLabelManager 的槽 7（0xe62c20，注册进 [this+0x28]+0x38 并置 [ this+0x30]=1）同型，是『把 IExecutor 子对象挂进执行器容器』。",
+    "EXE 执行入口（IExecutor 副 vtable[0]）0xe630b0：`push 0x1e; add ecx,0x10; call 0xf7efb0; ret`（进入时 ecx=drawer+0xc；+0x10→drawer+0x1c 字典）。0xf7efb0 是 TUIDrawerTexturedMaterialDico_Deprecated 的方法：遍历每项 0x14 字节的表，按 [项+0xc] 与参 0x1e 比较——小于则计数+1，大于等于则拷出并重哈希；末尾销毁临时副本。推定为材质字典的访问计数/整理，量纲未证。",
+    "EXE 析构 0xe5f7f0：若 byte [esi+0x38]!=0 则从 [0x20217cc]+0xa4 调 0x586790 注销 [esi+0xc]；call 0xf7bed0 析构 +0x1c 的字典（vtbl 0x19ee768）；随后分别对 [esi+0x18]（shader）与 [esi+0x14]（RLM）做 refptr 引用计数递减/释放；再走基类析构。＝证实 +0x18 是 refptr<TShaderDescriptor> 一类的引用计数对象。",
+    "EXE 字段偏移 0x18 消费点搜索：对 .text 全量 capstone 扫描（skipdata；7,343,277 条指令）找 `mov R,[R2+0x10]` 之后 200 字节内 `mov R,[同R+0x18]` 的候选 953 处；限定标签代码区 0xdd0000–0xe70000 的 27 处逐一查看，皆为其它类（读 3D 文本/矩阵/排序），没有 [desc+0x10]→[drawer+0x18] 的读取。两个 update 只用 +0x14。故 +0x18 的运行时消费者未定位（只有 ctor 清零、加载写入、析构释放）。",
+    "同族 native 对照：TUIDrawer_Deprecated（class desc [0x205830c]、工厂 0xf7f4c0、大小 0x44、vtable 0x19ee778、基类 TBaseClass）在 0xf80490 处的字段注册为 MeshMaterialUniform@0x14、ShaderDescriptorTexture@0x18、ShaderDescriptorTextureColorOverlay@0x1c、ShaderDescriptorTextureColorBWMultiply@0x20（+0x24 的 TUIDrawerTexturedMaterialDico_Deprecated、+0x40 RenderLayersManager）；TLabelDrawer 的 +0x18 字段名正是这一家族中的一个。TUIDrawer_Deprecated 不在 NDF 375 类里。",
+    "同族数据：TLabelRenderLayersManager #113599 的类注册 = 0xe61250（类描述符 [0x2053ebc]、工厂 0xe63a10、大小 0x70、父描述符 [0x2058308]=TUIRenderLayersManager_Deprecated）；Camera 在 0xe65700 注册 @0x6c；RenderLayerArray 在 0xf80520 注册 @0x28（父类 [0x2058308] 的字段）。RTTI 基类 9 项含 TUIRenderLayersManager_Deprecated、TTextTextureCleanUpListener。",
+    "文档/旧档：docs/UNIT_SCHEMA.md L561 有浅层行 `| TLabelDrawer | 1 | 2 | RenderLayersManager, ShaderDescriptorTextureColorOverlay |`；旧 docs/modules/03-visual.md、00-overview.md 无 TLabelDrawer 条目；archive/shelved/bigmek_data/schema/class_schema_all.json 的 TLabelDrawer：objects=1, property_count=2，属性/types/occurrences 与本档一致；archive/shelved/projects/editor/zh_labels.json 把 TLabelDrawer 译为『标签』（不准确，本档用 DEEP 计划里的『标签绘制器』）。",
+    "全 NDF 扫描（复用 %TEMP%/tlrm_ndf_all 的 2,664 个 *.ndfbin）：含 TLabelDrawer 类的文件 47 个，实例 47 个：everything #113596（class 257, top=True）+ 41 个普通图 mapconstante 的 class 28 / id 62（top=False, RLM→#64, shader=TRAN[15] LevelBuildGeoDatabaseProxy）+ 5 个 campdyn 图 mapconstante 的 class 27 / id 61（top=False, RLM→#63, shader=TRAN[13] MapWind）。",
+    "全 NDF 入边（同一扫描）：47 个实例共 49 条——everything #113596 的 3 条 LabelDrawer + 46 个地图实例各 1 条来自同图 TCursorDrawerForStereo.Drawer（其 top-level 实例：普通图 #61、campdyn 图 #60）；无其它入边。map 文件也有 46 个 TLabelRenderLayersManager（每文件 1 个）。",
+    "map 局部上下文（campdyn_2nd_korean_war）：TCursorDrawerForStereo #60（top=True）：Drawer→#61 TLabelDrawer、Transformation→#62、WorldFloor→#23、InputLayer=11、Color=(220,220,220,255)、ZBiasIfVertical=2500.0、ZBiasCosAngleLimit=0.25、DoNotAllowCursorToBeNearerThan=12、DoNotAllowCursorToBeNearerThanMultiplier=1.3；RLM #63={RenderLayerArray=MapDustColor, Camera=DefaultWorld}。普通 41 图：#61→#62→#63(#64) 的同型链，InputLayer=13、DoNotAllowCursorToBeNearerThan=14。"
+  ],
+  "sources": [
+    "docs/modules/DEEP_PLAN.md §2（深度档案字段标准）",
+    "data/reports/schema_reference.json → TLabelDrawer（objects=1；2 prop；used=1,total=1,fill=1.0；meanings 见 key_fields）",
+    "data/ndf/everything.ndfbin（SHA-256 6B829A65C485346A03117F9074B1772198ACC3FC28195ABE923513B8799DC2C8）只读全量复算；%TEMP%/tld_work 下的本轮脚本（build_tld_json.py 等）",
+    "docs/NDF_DATA_GRAMMAR.md §1.2–1.4（ObjectReference / TransTableReference / 严格 schema / 稀疏实例）",
+    "docs/UNIT_SCHEMA.md L561（TLabelDrawer 行；只列 key 字段）",
+    "docs/modules/deep/TCityLabelDescriptor.json + .md（LabelDrawer 字段、3 入边 #113594/#113600/#113604、TCityLabelInstance update 0xdee630 的 +0x10→+0x14 读法、3 套共享面）",
+    "docs/modules/deep/TLabelManager.json + .md（batch37 已交；LabelDrawer 描述、IExecutor 同型注册 0xe62c20、共享 3 入边）",
+    "docs/modules/deep/TLabelTransformPostTranslate.md L122/L124（#113594/#113604 的 LabelDrawer → #113596）",
+    "docs/modules/deep/TLabelTransformationComposition.md L44（TLabelManager/TLabelDrawer 是 city/mountain 描述符上的同级字段，与本 composition 无直接引用）",
+    "docs/modules/deep/TLabelTransformFaceCam.md L141–142（城市/山描述符共用 LabelDrawer #113596）",
+    "archive/research/WGRD-Mod-Toolkit-src/Mod-SDK-Public/src/content/docs/parameters/visuals.md — grep LabelDrawer/TLabelDrawer/ShaderDescriptorTextureColorOverlay：0 命中（只讲材质/贴图/模型/动画）",
+    "archive/research/rd_mod-src/development/docs/DATA_MODEL.md L90/L285 — 只列 3D 浮动标签（TFeedbackLabelDescriptor/TRuseChronoLabelDescriptor/TModernWarfareLabelTransformation 等），无 TLabelDrawer；该仓库 grep LabelDrawer 0 命中",
+    "archive/shelved/bigmek_data/schema/class_schema_all.json（TLabelDrawer objects=1, property_count=2）；archive/shelved/projects/editor/zh_labels.json（TLabelDrawer → 标签）",
+    "archive/shelved/reverse_engineering/re_rtti.txt L9372–9375/L9400/L10237（TLabelDrawer RTTI 名、refptr<TLabelDrawer> traits）；re_xrefs.pkl",
+    "data/orig/WarGame3.exe.orig（30,103,040 B，SHA-256 FE70E785B8961A4F579F49111D3F319863ACE0170395471C984591B50482ECDE，imagebase 0x400000，Build 131544）只读 pefile+capstone 静态分析；未启动游戏、未改 EXE/NDF",
+    "web_search 2026-12-22：`\"TLabelDrawer\" \"Wargame Red Dragon\"`、`\"ShaderDescriptorTextureColorOverlay\" \"Wargame\"`、`Wargame Red Dragon NDF LabelDrawer RenderLayersManager` → 无直接命中（只有通用 Wargame/NDF 页面）",
+    "docs/modules/03-visual.md、docs/modules/00-overview.md、docs/UNIT_AUTHORING_GUIDE.md — grep LabelDrawer/TLabelDrawer 0 命中（旧浅层未覆盖本类）",
+    "data/orig/NDF_Win_131544.orig 解包的 2,664 个 *.ndfbin（%TEMP%/tlrm_ndf_all，复用 batch37 TLabelRenderLayersManager agent 的解包；本轮只读扫描 46 个 mapconstante）",
+    "data/modules/deep/TLabelRenderLayersManager.json（batch37 同批交付；all_ndf_instances：47 个 RLM 实例、46 个 map 局部实例、TCursorDrawerForStereo→TLabelDrawer→RLM 链）"
+  ],
+  "tests": [
+    {
+      "id": "T-LABELDRAWER-01",
+      "status": "not_run",
+      "what": "克隆隔离是否可行：备份 everything.ndfbin；用 core/ndf_build.py 的 clone_object 复制 #113596→g_drawer（2 个字段原样保留），把 #113594.LabelDrawer 改为 g_drawer（#113600 仍指 #113596，#113604 不动）；进战略地图观察 2 套城市标签和山名是否仍显示、#113594 那套是否异常。",
+      "result": "not_run（未启动游戏、未改 NDF）。判读：三套仍显示且 #113594 外观不变 → 克隆体至少被 draw 路径使用（但 IExecutor 注册未必发生）；#113594 对应的城市标签消失/不更新/加载失败 → 克隆体未被引擎初始化（主 vtable[7] 0xe62be0 的注册）；三套一起异常 → 引擎发现/使用描述符不是单纯按字段替换，或改坏了共享对象。"
+    },
+    {
+      "id": "T-LABELDRAWER-02",
+      "status": "not_run",
+      "what": "ShaderDescriptorTextureColorOverlay 的语义：备份；在 T-LABELDRAWER-01 的 g_drawer 上（若克隆不可行，则短暂改 #113596 后立即恢复）把 ShaderDescriptorTextureColorOverlay 由 TRAN[200] 依次改为 201、202、199（每次只改一个，重启游戏；必要时再试 204）。进战略地图看两套城市标签、山标签的文字材质（颜色叠加/描边）是否变化、消失或崩溃。",
+      "result": "not_run（未启动游戏）。判读：出现可见材质变化 → 该字段确实控制标签文字/贴图的 shader；完全无变化 → 绘制路径未消费它（或仅预载/已废弃）；标签消失或崩溃 → token 不是有效 TShaderDescriptor，或该材质对绘制是必需的。对照必须用同一镜头/同一标签并先确认原版可见。"
+    },
+    {
+      "id": "T-LABELDRAWER-03",
+      "status": "not_run",
+      "what": "RenderLayersManager 是真正的绘制路径且与 TUICadreDrawer 共享：备份。A 组不改本类，直接改 #113599.RenderLayerArray（201→候选 214 LayerArray_Labels，仅按名字猜）或 Camera（3→候选 7 CameraPrincipale），看 2 套城市名+山名+山名方框(TUICadreDrawer #113605 共用 #113599) 是否一起变化；恢复。B 组 clone #113599→g_rlm、#113596→g_drawer，g_drawer.RenderLayersManager=g_rlm，仅 #113594.LabelDrawer=g_drawer，再改 g_rlm 同字段，看是否只有 #113594 的标签变，而 #113600/山/山方框不变。",
+      "result": "not_run（未启动游戏）。判读：A 组多项一起变 → #113599 的共享面成立（城市×2、山、山方框）；B 组只有 #113594 那一套变 → clone 隔离流程成立；B 组全不变 → 克隆对象未被引擎采用（或被 #113605 等其它引用遮住）。若改 token 后崩溃/空白，说明 RenderLayerArray/Camera 还必须是有效资源。"
+    },
+    {
+      "id": "T-LABELDRAWER-04",
+      "status": "not_run",
+      "what": "缺省/稀疏字段的加载默认：备份；clone #113596→g_drawer 并删除它的 ShaderDescriptorTextureColorOverlay 属性（只剩 RenderLayersManager），#113594.LabelDrawer=g_drawer。触发 #113594 对应的城市标签，和保留原字段的版本对照。",
+      "result": "not_run（未启动游戏）。判读：仍正常 → 该字段可缺省（native ctor 清零、null shader 可能被容忍或本来就没用）；该套标签消失/材质缺失/加载崩溃 → 该字段对绘制必需，缺省 0 指针不安全。可再对 RenderLayersManager 做同样缺省试验（预期会崩或标签消失，因为 update 直接解引用它）。"
+    },
+    {
+      "id": "T-LABELDRAWER-05",
+      "status": "not_run",
+      "what": "（低优先、间接）IExecutor Tick 是否在运行：把 #113594 指向 clone g_drawer（其 IExecutor 可能没被主 vtable[7] 注册），#113600/#113604 仍用 #113596；在战略地图反复缩放/平移/开关视图 2–3 分钟，并反复触发城市标签材质，比较两组标签的纹理内存/卡顿/闪烁是否不同。",
+      "result": "not_run（未启动游戏）。判读：clone 一侧出现随时间增长的纹理缓存不回收或卡顿 → clone 没被注册，0xe630b0→0xf7efb0(字典,30) 的 tick 未运行；两者无差异 → tick 影响不可见，或 clone 也被初始化。该实验不能直接确认 0x1e 的量纲，只给旁证。"
+    },
+    {
+      "id": "T-LABELDRAWER-06",
+      "status": "not_run",
+      "what": "地图局部实例：备份一个 campdyn 图（如 campdyn_2nd_korean_war）的 mapconstante.ndfbin；只改该图 TLabelDrawer #61 的 ShaderDescriptorTextureColorOverlay（本地 TRAN[13] MapWind→另一本地 token）或 RenderLayersManager（→本地 clone 的 RLM）；进该图（部署/战略视图），观察部署光标（TCursorDrawerForStereo）或其 3D 标签/层是否变化。另一个 41 图组（class 28 / #62 / TRAN[15] LevelBuildGeoDatabaseProxy）作对照。",
+      "result": "not_run（未启动游戏）。判读：光标相关画面变化 → map 局部 TLabelDrawer 确被 TCursorDrawerForStereo 使用；无变化 → 该字段未消费/地图实例仅数据。注意 map 文件的 class/prop/object id 与 everything 不同，不能跨文件写 id；先确认该图可进且光标标签可见。"
+    }
+  ],
+  "open_questions": [
+    "ShaderDescriptorTextureColorOverlay (+0x18) 的运行时消费者在哪？已确认：构造器清零、NDF/属性加载写入、析构按 refptr<TShaderDescriptor> 释放；两个标签 update 只读 +0x14；全 .text 的候选模式搜索没有找到 [desc+0x10]→[drawer+0x18] 的直接读取。它可能在材质字典构建、renderer、或早已废弃（T-LABELDRAWER-02）。",
+    "TShaderDescriptor 是什么/TRAN[200] 如何解析成它：值名 PropulsionOn_Missile_Selector 像特效名，但它被标签类当作 shader 字段；为什么标签文字 shader 选用这一 token，未查资产定义。",
+    "0xf7efb0 的 0x1e（30）到底是什么量纲（帧数？引用计数阈值？容量？），以及字典条目 0x14 字节各字段的含义：只从反汇编确认按 [entry+0xc] 比较、<30 时计数+1、≥30 时拷出重哈希；未符号名、未实机。",
+    "IExecutor 执行入口 0xe630b0 的调用者/频率：主 vtable[7] 0xe62be0 由谁/何时调用（加载完成？），全局 [0x20217cc]+0xa4 是什么单例的什么容器（0x20217cc 有 144 处 xref，未识别类名），均未定位。",
+    "clone 出来的 TLabelDrawer 会不会被引擎注册/执行 vtable[7]（决定 T-LABELDRAWER-01 能否成功隔离；与 TLabelManager 的 clone 问题同型）。",
+    "为什么 2 个城市描符 + 1 个山描述符共用一个 LabelDrawer（统一渲染层/shader？）以及 2 个城市描述符在数据上完全共用绘制器，却在 TextTypeface/TextStyle/MaxDistance 上分家——设计意图未知。",
+    "TLabelRenderLayersManager #113599 的 RenderLayerArray/Camera 与 0xe63130 / 0xe63520 的内部语义（谁按什么顺序画、这两函数是否真属于 TLabelRenderLayersManager 的 vtable/非虚方法）由 TLabelRenderLayersManager 档案负责；本档只确认了从 drawer+0x14 取 RLM 并把它当 this 调用。",
+    "TUIDrawerTexturedMaterialDico_Deprecated 字典的完整结构（+0x14 计数、+0x18 数据；条目 0x14 B）与 TUIDrawer_Deprecated 的 shader 字段家族在 label 场景下如何被使用，未解。",
+    "TArmyLabelInstance（EXE 有 vtable 0x19d14bc，也走 TDeprecatedLabelInstance 基类）没有 NDF descriptor；若将来出现 army 标签，是否也用本 LabelDrawer/RLM，数据里看不到。",
+    "改写 TRAN[200] 为别的合法 token 会不会导致加载失败/画面变化，未实机（T-LABELDRAWER-02）。",
+    "缺省（删字段）时 loader 是否保留 native ctor 的 0 指针、null 是否安全，未测（T-LABELDRAWER-04）。",
+    "46 个 mapconstante 的 top-level TCursorDrawerForStereo.Drawer→TLabelDrawer（top=False）链是干什么的：光标相关的 3D 绘制？它的 shader token 是 MapWind / LevelBuildGeoDatabaseProxy，与 everything 的 PropulsionOn_Missile_Selector 完全不同；未实机。",
+    "全 NDF 47 个 TLabelDrawer（1 everything + 46 map）的 field 名完全相同但 class_id/prop id/对象 id/TRAN 下标都是文件局部的；『TLabelDrawer 唯一实例』只在 everything 的 schema 视野成立。",
+    "同批 TLabelRenderLayersManager.json 指出：按名字在 2,664 个 NDF 中找不到与 #113599.RenderLayerArray 的 TRAN[201] PropulsionOff_Missile_Selector 同名的 TRenderLayerArray（scene.ndfbin 的候选 LayerArray_Labels 等另有其对象），TRAN 下标→具体资源对象的解析方式未证（旧字段可能失效/遗留）。本类 ShaderDescriptorTextureColorOverlay 的 TRAN[200] 是否也按同样方式解析未证。"
+  ],
+  "dossier_author": "deep-labeldrawer",
+  "updated": "2026-12-22",
+  "class_id": 257,
+  "declared_property_ids": [
+    1475,
+    1476
+  ],
+  "instance_count": 1,
+  "instances": [
+    {
+      "id": 113596,
+      "top": true,
+      "class_name_for_debug": null,
+      "short_database_name": null,
+      "prop_count": 2,
+      "offset": "0x107b53b",
+      "top_index": 23992,
+      "fields": {
+        "RenderLayersManager": "-> TLabelRenderLayersManager #113599",
+        "ShaderDescriptorTextureColorOverlay": "TRAN[200] PropulsionOn_Missile_Selector"
+      },
+      "scope": "everything.ndfbin"
+    }
+  ],
+  "value_distribution": {
+    "note": "everything 唯一实例；#113596 恰好 2 个属性 → 2/2 填充（每字段 used=1,total=1,fill=1.0）；无缺省、无超出 schema 的属性；单实例无类内共享。",
+    "RenderLayersManager": [
+      {
+        "value": "#113599 TLabelRenderLayersManager",
+        "count": 1
+      }
+    ],
+    "ShaderDescriptorTextureColorOverlay": [
+      {
+        "value": "TRAN[200] PropulsionOn_Missile_Selector",
+        "count": 1
+      }
+    ],
+    "shared_candidates": "#113596 自身 3 入边；#113599 2 入边（#113596、#113605）；TRAN[200] 全库 1 次；TRAN[201] 1 次；TRAN[3] 114 次。"
+  },
+  "shared_objects": [
+    {
+      "id": 113596,
+      "class": "TLabelDrawer",
+      "inbound": 3,
+      "referrers": [
+        "#113594",
+        "#113600",
+        "#113604"
+      ],
+      "used_by_this_class": "everything 唯一实例；3 个描述符的 LabelDrawer 字段共用"
+    },
+    {
+      "id": 113599,
+      "class": "TLabelRenderLayersManager",
+      "inbound": 2,
+      "referrers": [
+        "#113596",
+        "#113605"
+      ],
+      "used_by_this_class": "RenderLayersManager 1/1；#113605 TUICadreDrawer 也引用它（山方框）"
+    },
+    {
+      "id": 113605,
+      "class": "TUICadreDrawer",
+      "inbound": 1,
+      "referrers": [
+        "#113604"
+      ],
+      "used_by_this_class": "非本类字段；#113599 的另一引用者，改 #113599 会波及"
+    }
+  ],
+  "inbound_edges": [
+    {
+      "from": 113594,
+      "class": "TCityLabelDescriptor",
+      "prop": "LabelDrawer",
+      "prop_id": 1464
+    },
+    {
+      "from": 113600,
+      "class": "TCityLabelDescriptor",
+      "prop": "LabelDrawer",
+      "prop_id": 1464
+    },
+    {
+      "from": 113604,
+      "class": "TMountainLabelDescriptor",
+      "prop": "LabelDrawer",
+      "prop_id": 1481
+    }
+  ],
+  "out_edges": {
+    "object_reference": [
+      {
+        "prop": "RenderLayersManager",
+        "prop_id": 1475,
+        "target": 113599,
+        "target_class": "TLabelRenderLayersManager"
+      }
+    ],
+    "trans": [
+      {
+        "prop": "ShaderDescriptorTextureColorOverlay",
+        "prop_id": 1476,
+        "tran": 200,
+        "token": "PropulsionOn_Missile_Selector"
+      }
+    ],
+    "scalar": []
+  },
+  "closure": {
+    "root_ids": [
+      113596
+    ],
+    "object_count": 2,
+    "object_reference_edge_count": 1,
+    "ids": [
+      113596,
+      113599
+    ],
+    "edges": [
+      "#113596 -RenderLayersManager-> #113599"
+    ],
+    "other_objects_in_closure": {
+      "113599": "TLabelRenderLayersManager {RenderLayerArray=TRAN[201] PropulsionOff_Missile_Selector, Camera=TRAN[3] DefaultWorld}"
+    },
+    "trans_refs_in_closure": [
+      {
+        "holder": 113596,
+        "prop": "ShaderDescriptorTextureColorOverlay",
+        "tran": 200,
+        "token": "PropulsionOn_Missile_Selector"
+      },
+      {
+        "holder": 113599,
+        "prop": "RenderLayerArray",
+        "tran": 201,
+        "token": "PropulsionOff_Missile_Selector"
+      },
+      {
+        "holder": 113599,
+        "prop": "Camera",
+        "tran": 3,
+        "token": "DefaultWorld"
+      }
+    ],
+    "reverse_closure": {
+      "object_count": 4,
+      "ids": [
+        113594,
+        113596,
+        113600,
+        113604
+      ],
+      "edges": [
+        "#113594 -LabelDrawer-> #113596",
+        "#113600 -LabelDrawer-> #113596",
+        "#113604 -LabelDrawer-> #113596"
+      ]
+    }
+  },
+  "trans_references": {
+    "200": {
+      "token": "PropulsionOn_Missile_Selector",
+      "global_uses": 1,
+      "by_prop": {
+        "ShaderDescriptorTextureColorOverlay": 1
+      },
+      "note": "全库唯一使用，就是本字段。"
+    },
+    "201": {
+      "token": "PropulsionOff_Missile_Selector",
+      "global_uses": 1,
+      "by_prop": {
+        "RenderLayerArray": 1
+      },
+      "note": "在闭包内：TLabelRenderLayersManager #113599.RenderLayerArray。"
+    },
+    "3": {
+      "token": "DefaultWorld",
+      "global_uses": 114,
+      "by_prop": {
+        "Camera": 114
+      },
+      "note": "全库所有 Camera 字段都是它；闭包内是 #113599.Camera。"
+    }
+  },
+  "sibling_context": {
+    "TCityLabelDescriptor": "2 个实例 #113594/#113600（各 9 字段，top=True、0 入边）；LabelDrawer→#113596 各 1 条；二者仅在 TextTypeface/TextStyle/MaxDistance 不同，其余 6 字段同值。",
+    "TMountainLabelDescriptor": "1 个实例 #113604（13 字段、top=True、0 入边）；LabelDrawer→#113596；另有 UICadreDrawer→#113605（CartoucheMaterial=TRAN[203]、RenderLayersManager→#113599）。",
+    "TLabelManager": "1 个实例 #113595；与 TLabelDrawer 入边来源相同的 3 个描述符（LabelManager 字段）；同为 IExecutor（副 vtable），执行入口 0xe630c0：清理→排序→逐 label update。详见 TLabelManager.json。",
+    "TLabelRenderLayersManager": "1 个实例 #113599（top=True）；2 字段 RenderLayerArray=TRAN[201]、Camera=TRAN[3]；入边 2（#113596、#113605）；类描述符 [0x2053ebc]、工厂 0xe63a10、大小 0x70；RTTI 基类含 TUIRenderLayersManager_Deprecated、TTextTextureCleanUpListener。同批 TLabelRenderLayersManager.json 已交付（all_ndf_instances：47 个 RLM 实例、map 链）；本档只确认从 drawer+0x14 取它并作为 this 调 0xe63130/0xe63520。",
+    "TUICadreDrawer": "1 个实例 #113605（top=False，class 260）；CartoucheMaterial=TRAN[203] SFX_Tir_CanonAP_1_Instant_01、RenderLayersManager→#113599；唯一入边 #113604.UICadreDrawer（pid 1483）。",
+    "TFeedbackLabelDescriptor": "5 个实例（top=True）；11 字段；没有 LabelDrawer 字段，不走本类（走 TModernWarfareLabelTransformation #113607）。",
+    "TDebugLabelDescriptor": "4 个实例（top=False）；10 字段；没有 LabelDrawer 字段。",
+    "TRuseChronoLabelDescriptor": "4 个实例（top=True）；12 字段；没有 LabelDrawer 字段。",
+    "TUIDrawer_Deprecated": "native-only（不在 NDF 375 类）：有同名的 ShaderDescriptorTextureColorOverlay 字段（+0x1c）与同款 TUIDrawerTexturedMaterialDico_Deprecated 成员（+0x24），但本类不是它的子类、且字段布局只是缩减版。",
+    "TWargameLabelModuleDescriptor": "2,196 个实例、15 字段；单位 UI 标签模块，名字带 Label 但与本类无关。",
+    "TCursorDrawerForStereo (map NDF)": "46 个 mapconstante.ndfbin 各 1 个 top=True 实例（campdyn 图 id 60、普通图 id 61）；字段 Drawer→本图 TLabelDrawer、Transformation→#62/#63、WorldFloor→#23、InputLayer=11/13、Color=(220,220,220,255)、ZBiasIfVertical=2500.0、ZBiasCosAngleLimit=0.25、DoNotAllowCursorToBeNearerThan=12/14、DoNotAllowCursorToBeNearerThanMultiplier=1.3；其 Drawer 是本类 46 个 map 实例的唯一入边来源。"
+  },
+  "runtime_call_chain": [
+    "TCityLabelInstance ctor 0xdecba0 把 descriptor 指针存到 [inst+0x70]；update = vtable[3] 0xdee630（vtable 0x19d2fc8）。TMountainLabelInstance ctor 0xe7cbb0、update = 0xe7f9e0（vtable 0x19dfbbc）。",
+    "TCityLabelInstance.update 0xdee7a0: eax=[inst+0x70]（desc）→ eax=[eax+0x10]（LabelDrawer #113596）→ eax=[eax+0x14]（RenderLayersManager #113599）→ 存 [ebp-0x18]。",
+    "0xdee7b3–0xdee7c3: `push 1; lea ecx,[ebp-0x60]; push ecx; lea eax,[esi+0xa0]; push eax; mov ecx,[ebp-0x18]; call 0xe63130`（this=RLM）。0xdee7c8–0xdee7d9: 再次 desc+0x10→[+0x14] 得 RLM 为 ecx；`push eax`(结果) `lea eax,[ebp-0xe0]; push eax; call 0xe63520`。",
+    "TMountainLabelInstance.update 0xe7f9e0 同法：0xe7fc56 desc+0x10→drawer；0xe7fc5a [eax+0x14]→RLM；0xe7fc5d call 0xe63130；0xe7fc72–0xe7fc7b 再得 RLM 并 call 0xe63520。",
+    "TLabelDrawer 主 vtable[7] 0xe62be0：call 0x55d190（or byte [esi+8],1）→ ecx=[0x20217cc]+0xa4 → push (esi+0xc) → call 0x584ed0 → byte [esi+0x38]=1（注册 IExecutor）。",
+    "IExecutor 副 vtable[0] 0xe630b0：push 0x1e; add ecx,0x10（→drawer+0x1c 字典）; call 0xf7efb0 → 字典按 30 阈值做计数/重哈希维护（每次 Tick）。",
+    "析构 0xe5f7f0：byte [esi+0x38]!=0 → 0x586790 从 [0x20217cc]+0xa4 注销 [esi+0xc]；0xf7bed0 析构 +0x1c 字典；refptr 释放 +0x18 shader 与 +0x14 RLM；基类析构。"
+  ],
+  "clone_recipes": [
+    "隔离一份描述符的绘制器：core/ndf_build.py 的 clone_object(#113596)→g_drawer；把目标 descriptor.LabelDrawer→g_drawer（另两个仍指 #113596）。是否生效见 T-LABELDRAWER-01。core/deep_clone.py 的 CLONE_CLASSES 不含本类，不能直接用。",
+    "要改 RenderLayersManager 的字段（#113599 的 RenderLayerArray/Camera）又不想影响 TUICadreDrawer #113605：clone #113599→g_rlm、clone #113596→g_drawer、g_drawer.RenderLayersManager=g_rlm、目标 descriptor.LabelDrawer=g_drawer；再改 g_rlm。",
+    "只调外观（字号/颜色/字体/淡出距离）优先改各描述符自己的 TextStyle/FontSize/ColorUp/ColorBottom/Stroke/TextTypeface/MaxDistance/FadeTime，不要动本类。",
+    "不要为『隔离』去改 #113596.ShaderDescriptorTextureColorOverlay：语义/消费者未证；先做 T-LABELDRAWER-02 并准备回滚。"
+  ],
+  "exe_evidence": {
+    "asset": "data/orig/WarGame3.exe.orig",
+    "sha256": "FE70E785B8961A4F579F49111D3F319863ACE0170395471C984591B50482ECDE",
+    "imagebase": "0x400000",
+    "tools": "只读 pefile + capstone；未启动游戏、未改 EXE/NDF",
+    "class_name_string_va": "0x19dd928",
+    "class_descriptor_global": "0x2053ec0",
+    "registration_va": "0xe61040",
+    "factory_va": "0xe63820",
+    "factory_allocation": "0xac (class descriptor object)",
+    "object_size": "0x3c (60 B)",
+    "constructor_va": "0xe63820",
+    "field_registration_va": "0xe65660",
+    "base_descriptor_ptr": "[0x2011cd4] (TBaseClass)",
+    "rtti": {
+      "TD": "0x1f23d98",
+      "name_string": "0x1f23da0 (.?AVTLabelDrawer@Eugen@@)",
+      "COL_primary": "0x1be9310",
+      "COL_secondary": "0x1be9374",
+      "CHD": "0x1be9324",
+      "base_count": 8,
+      "bases": [
+        "TLabelDrawer",
+        "TBaseClass",
+        "TAbstractBaseClass",
+        "TWeakAndRefCountableWithVirtualDestructor",
+        "TWeakAndRefCountable",
+        "TSafeCountable",
+        "TClassWithVirtualDestructor",
+        "IExecutor (mdisp 0xc)"
+      ]
+    },
+    "vtable_primary": {
+      "va": "0x19dd8d8",
+      "entries": [
+        "0xe5f7f0",
+        "0x5690b0",
+        "0xdd2860",
+        "0x557690",
+        "0x55ab50",
+        "0x55ac80",
+        "0x530b30",
+        "0xe62be0",
+        "0x55d5d0",
+        "0x563b90"
+      ],
+      "note": "[0]=析构 0xe5f7f0；[2]=0xdd2860 `mov eax,[0x2053ec0]; ret` 类描述符 getter；[7]=0xe62be0 覆写（注册 IExecutor 到 [0x20217cc]+0xa4）。vtable 之后的第 10 个 dword 是 IExecutor 副 vtable 的 COL 0x1be9374，不能当方法。"
+    },
+    "vtable_secondary": {
+      "va": "0x19dd904",
+      "entries": [
+        "0xe630b0",
+        "0xe5f3df"
+      ],
+      "note": "IExecutor 子对象（this+0xc）的 vtable：[0]=0xe630b0（push 0x1e; add ecx,0x10; call 0xf7efb0 → 字典计数/重哈希 tick）；[1]=0xe5f3df（sub ecx,0xc; jmp 0xe5f7f0 析构 thunk）。"
+    },
+    "field_table": [
+      {
+        "offset": "0x14",
+        "name": "RenderLayersManager",
+        "prop_id": 1475,
+        "registry_helper": "0xdd2ba0",
+        "name_string_va": "0x19d15c0",
+        "ndf_type": "ObjectReference",
+        "property_rtti": "TPropertyFastAndDumbReadWriteField<refptr<TLabelRenderLayersManager>> (vtable 0x19d1770)",
+        "live_read": "0xdee7a0 [desc+0x10]→[drawer+0x14]→0xe63130/0xe63520；0xe7fc56 同（山）"
+      },
+      {
+        "offset": "0x18",
+        "name": "ShaderDescriptorTextureColorOverlay",
+        "prop_id": 1476,
+        "registry_helper": "0x593150",
+        "name_string_va": "0x19dd938",
+        "ndf_type": "TransTableReference",
+        "property_rtti": "TPropertyFastAndDumbReadWriteField<refptr<TShaderDescriptor>> (vtable 0x1953050)",
+        "live_read": "未定位消费者；构造器 0xe63889 清零，析构 0xe5f850 起 refptr 释放"
+      }
+    ],
+    "hidden_native_fields": {
+      "+0x0c": "IExecutor 子对象 vptr（副 vtable 0x19dd904；ctor 0x5821e0 后 `mov [edi+0xc],0x19dd904`）",
+      "+0x1c": "TUIDrawerTexturedMaterialDico_Deprecated 成员（0x1c 字节，vtable 0x19ee768；ctor 0xf7ba00，析构 0xf7bed0；IExecutor Tick 0xf7efb0 操作它）",
+      "+0x38": "byte registered？标记：ctor 清 0，vtable[7] 0xe62be0 置 1，析构据此注销（不在 NDF）",
+      "+0x04/+0x08": "TBaseClass 基类状态（0x55d190 置 +0x08 位；不在 NDF）"
+    },
+    "class_descriptor_xrefs": [
+      "0xdd2861 (getter)",
+      "0xe5edb7",
+      "0xe5f8c0",
+      "0xe61072/0xe610bb/0xe610d1 (factory)",
+      "0xe63847 (ctor)",
+      "0xe65663 (field registration)"
+    ],
+    "registration": {
+      "primary_slot7": "0xe62be0: 0x55d190(this,arg) → [0x20217cc]+0xa4 容器 ← 0x584ed0(this+0xc) → byte [this+0x38]=1",
+      "destructor": "0xe5f7f0: [this+0x38]!=0 → 0x586790([0x20217cc]+0xa4, this+0xc)；0xf7bed0(this+0x1c)；refptr 释放 +0x18、+0x14",
+      "executor_tick": "0xe630b0: push 0x1e; ecx += 0x10 (this=drawer+0xc → drawer+0x1c); call 0xf7efb0"
+    },
+    "consumer_scan": "全 .text capstone（skipdata；7,343,277 指令）搜 `mov R,[R2+0x10]` 后 200 字节内 `mov R,[同R+0x18]`：953 候选；标签代码区 0xdd0000–0xe70000 27 候选逐条看过，均非 [desc+0x10]→[drawer+0x18] 读取。两个 update 只用 drawer+0x14。+0x18 用户未定位。",
+    "neighbor_context": {
+      "TUIDrawer_Deprecated": "native-only 类（class desc [0x205830c]、factory 0xf7f4c0、size 0x44、vtable 0x19ee778、基类 TBaseClass）。0xf80490 字段：MeshMaterialUniform@0x14、ShaderDescriptorTexture@0x18、ShaderDescriptorTextureColorOverlay@0x1c、ShaderDescriptorTextureColorBWMultiply@0x20、TUIDrawerTexturedMaterialDico_Deprecated@0x24(0x1c B)、RenderLayersManager@0x40。本类 +0x18 是该家族的缩减版字段。",
+      "TLabelRenderLayersManager": "class desc [0x2053ebc]、registration 0xe61250、factory 0xe63a10、size 0x70、父 [0x2058308]=TUIRenderLayersManager_Deprecated；Camera 注册 0xe65700@0x6c；RenderLayerArray 注册 0xf80520@0x28（父类字段）。",
+      "TLabelManager": "同批 batch37；主 vtable 0x19dd9c0/副 vtable 0x19dd9ec、IExecutor tick 0xe630c0、槽7 0xe62c20。见 TLabelManager.json。"
+    }
+  },
+  "instance_scope": "data/ndf/everything.ndfbin（375 类主库的 schema_reference 统计：1 实例 #113596）；全 NDF 另见 all_ndf_instances（2,664 个解包文件中共 47 实例）。",
+  "all_ndf_instances": {
+    "scope": "data/orig/NDF_Win_131544.orig 解包的 2,664 个 *.ndfbin（everything、scene、gamefx、userinterface、vfx_bank、46 个 mapconstante 等；本轮复用 %TEMP%/tlrm_ndf_all 的同一份解包）",
+    "files_with_class": 47,
+    "instances": 47,
+    "breakdown": [
+      {
+        "file": "pc/ndf/patchable/gfx/everything.ndfbin",
+        "class_id": 257,
+        "instances": 1,
+        "top": true,
+        "id": 113596,
+        "values": "RenderLayersManager=-> TLabelRenderLayersManager #113599；ShaderDescriptorTextureColorOverlay=TRAN[200] PropulsionOn_Missile_Selector",
+        "referrers": "TCityLabelDescriptor #113594/#113600.LabelDrawer、TMountainLabelDescriptor #113604.LabelDrawer（3 入边）",
+        "note": "本档主角；schema_reference 的 objects=1 就是它"
+      },
+      {
+        "file": "pc/ndf/patchable/map/<41 maps>/mapconstante.ndfbin",
+        "class_id": 28,
+        "instances": 41,
+        "top": false,
+        "id": 62,
+        "values": "RenderLayersManager=-> #64 TLabelRenderLayersManager；ShaderDescriptorTextureColorOverlay=TRAN[15] LevelBuildGeoDatabaseProxy",
+        "referrers": "TCursorDrawerForStereo #61（top=True）.Drawer（每图 1 条）",
+        "note": "每图 1 个；local prop id RenderLayersManager=118 / Shader...=119（这些局部 id 只在该文件有效）"
+      },
+      {
+        "file": "pc/ndf/patchable/map/campdyn_*/mapconstante.ndfbin (5 maps)",
+        "class_id": 27,
+        "instances": 5,
+        "top": false,
+        "id": 61,
+        "values": "RenderLayersManager=-> #63 TLabelRenderLayersManager；ShaderDescriptorTextureColorOverlay=TRAN[13] MapWind",
+        "referrers": "TCursorDrawerForStereo #60（top=True）.Drawer（每图 1 条）",
+        "maps": [
+          "campdyn_2nd_korean_war",
+          "campdyn_climbnarodnaia",
+          "campdyn_crown_jewel",
+          "campdyn_proto1",
+          "campdyn_pusan_pocket"
+        ],
+        "note": "local prop id RenderLayersManager=113 / Shader...=114"
+      }
+    ],
+    "inbound_total": "全 47 实例入边 49 条：everything #113596 的 3 条 LabelDrawer + 46 个地图实例各 1 条 TCursorDrawerForStereo.Drawer；无其它入边。",
+    "map_chain_example": "campdyn_2nd_korean_war/mapconstante.ndfbin：TCursorDrawerForStereo #60（top=True）.Drawer→TLabelDrawer #61→RenderLayersManager→TLabelRenderLayersManager #63 {RenderLayerArray=MapDustColor, Camera=DefaultWorld}；#60.Transformation→#62；InputLayer=11、Color=(220,220,220,255)、ZBiasIfVertical=2500.0、ZBiasCosAngleLimit=0.25、DoNotAllowCursorToBeNearerThan=12。另一类图（41 个）对应 #61 与 #62，InputLayer=13、DoNotAllowCursorToBeNearerThan=14。",
+    "value_combos": [
+      {
+        "count": 1,
+        "top": true,
+        "file_group": "everything",
+        "RenderLayersManager": "-> #113599",
+        "ShaderDescriptorTextureColorOverlay": "TRAN[200] PropulsionOn_Missile_Selector"
+      },
+      {
+        "count": 41,
+        "top": false,
+        "file_group": "map (class 28 / id 62)",
+        "RenderLayersManager": "-> #64",
+        "ShaderDescriptorTextureColorOverlay": "TRAN[15] LevelBuildGeoDatabaseProxy"
+      },
+      {
+        "count": 5,
+        "top": false,
+        "file_group": "map campdyn (class 27 / id 61)",
+        "RenderLayersManager": "-> #63",
+        "ShaderDescriptorTextureColorOverlay": "TRAN[13] MapWind"
+      }
+    ],
+    "same_files_RLM": "这 47 个文件里也各有 1 个 TLabelRenderLayersManager（共 47 个）；本类在 46 个地图文件里均为 top=False 的局部对象。",
+    "note": "不要跨文件混用对象 id / class_id / prop id / TRAN 下标。map 的这两个 token 名（MapWind、LevelBuildGeoDatabaseProxy）与 everything 的 PropulsionOn_Missile_Selector 完全不同——字段的语义/消费点仍未知。"
+  },
+  "lead_errata_2026_12_22": "E-001（docs/modules/DEEP_ERRATA.md）：0x09+0xAAAAAAAA 是 IMPR import 引用，不是 TRAN 下标；本档中由 n.trans[...] 显示的 TRAN 名/语义推断可能无效，请按 IMPR 解析后的路径重核。结构/Oref/EXE 偏移结论不受影响。"
+}

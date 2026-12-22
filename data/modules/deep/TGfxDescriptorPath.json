@@ -1,0 +1,963 @@
+{
+  "class": "TGfxDescriptorPath",
+  "title_zh": "图形描述符路径（3D 路径/箭头样式描述符）",
+  "status": "needs_user",
+  "confidence": "确定",
+  "confidence_note": "13 实例、20 个 NDF 字段、16 条入边/7 个源、52 条出边/17 个目标、可达性、分层与重复配置均为对整个 everything.ndfbin 的只读重算，并与 schema_reference 完全一致；EXE 的 RTTI 继承链、字段注册函数与字段名单已反汇编核对。字段的视觉/玩法语义（Width 换算、曲率字段、EndPathShapeMode 枚举、材质异常等）仍有推测成分，且全部运行效果未实测，故 status=needs_test。",
+  "summary": "TGfxDescriptorPath 是 13 个『3D 路径/箭头』的纯样式描述符：没有路径点、没有时间轴，只有颜色、线宽、箭头尺寸、材质/贴图、可见层、渲染层、曲率与若干引用。它服务三组画面——全局移动路径 GfxChemin/GfxCheminGhost（2）、部署/命令区的增援点与空中/海上走廊、生产/选择的生成路径（7）、以及 TPathDrawingManager 的 direct_path_order 直连校验路径（4，其中 3 个是无入边孤儿）。全库 16 条入边来自 7 个全局管理器/常量对象，T-34 与全部单位都不引用它。",
+  "what_it_does": "TGfxDescriptorPath 不是模块、不进单位 Modules，也不携带几何：13 个对象 20 个 NDF 字段里没有一个 List/Map/Vector，没有任何路径点、Bezier 控制点、采样点或时间字段（『路径点』由运行时 TPathDrawingManager / TPathShapeCommand* / TDynamicPathDrawerDescriptor 一侧提供）。它是 GFx 3D 视觉族 TGfxDescriptor → TGfxDescriptorWithGFxInstanceDirectRenderHandler → TGfxDescriptorPathBase → TGfxDescriptorPath 的最末一代（RTTI 已解出完整 10 级链），NDF 把继承来的字段扁平地重复声明在类上，共 20 个：VisibilityRange/_ShortDatabaseName 来自 TGfxDescriptor，GFxInstanceDirectRenderHandler 来自中间基类，其余 17 个来自 TGfxDescriptorPathBase（另有 8 个 PathBase 字段在 EXE 有注册但 13 个实例 0 填充、schema 里也没有）。它被三种运行时消费者读取：① TBaseUniteConstantes #18529 的 GfxChemin/GfxCheminGhost 两个全局单例字段指向 #18542/#18543，是移动/命令路径与幽灵预览的样式；② TWorldInterface #115030 的 SelectionFeedbackManager(#115034).SpawnLocationFeedback→#113505、ProductionFeedbackManager(#115035).SpawnLocationFeedback→#113502、ScriptZoneManagerDescriptor(#115036).ReinforcementLocationFeedbackDescriptor→#18583，以及 TGamePhaseManagerDescriptor #18571→TWargameGamePhaseDescriptor #18572/TDeploiementGamePhaseDescriptor #18573→#18574/#18575 两套 ZoneManager 的 5 个 feedback 字段（#18583–#18587），共同构成增援点/空中走廊/海上走廊箭头；③ TWorldInterface #115030→TPathDrawingManager #115032 的 PathDrawerBank['direct_path_order']→TDynamicPathDrawerDescriptor #115039→GfxPath→#115046，是直连命令校验的弯曲路径（唯一在用的曲率实例）。出边只有 4 类引用：全部共享 #18548 渲染处理器(13)、#18551 尺寸助手(13)、#18550 白贴图(11)或 #113504 绿贴图(2)、以及 13 个各自独占的 TViewVariantDescriptor（层名 Calque_Chemins / Calque_Fleche_GD / Calque_Chemins_Avion）。另外 3 个 #115093/#115095/#115097 是零入边孤儿（与 #115046 逐字段相同，只是名字/VVD 不同），4 个曲率描述符中只有 #115046 可达；13 个对象实际只有 7 种配置。",
+  "how_to_use": "① 先定位，不要在单位里找：从 TWorldInterface #115030 或 TBaseUniteConstantes #18529 看起（BFS 可达 #18542/#18543、#18583–#18587、#113502、#113505、#115046）；只读查看用 python core/ndf_explore.py object 18542 --depth 2（按 id，不按名：13 个都没有 ClassNameForDebug）。data/editor/project.json 目前没有导入任何 TGfxDescriptorPath（0 次命中），所以 /unit 页面从 T-34 走不到它，需要直接用 ndf 工具或另行导入。② 主路径样式：#18542(GfxChemin) 与 #18543(GfxCheminGhost) 挂在全局单例 TBaseUniteConstantes #18529 上。克隆路径后把 #18529 的同名字段指向克隆件（先查 T-GFXPATH-01 确认哪个字段对应哪种显示），再改 clone 的字段。③ 区域/部署反馈：#18583 被 3 个源共用（#18574、#18575、#115036），#18584–#18587 各被 2 个源共用（#18574、#18575）；改一处会同时改部署阶段与战斗阶段。要只改一个反馈，clone 路径并对相应的 ZoneManager 字段重接（可对比 T-GFXPATH-08）。④ 走 draw 管线的新样式（rd_mod 实际采用的原生骨架，见 build_data.py：315-325 / datalink 16-19；其原生连线已能返回有效绘制句柄，但线宽/透明度等画面细节未完全验收）：clone TPathStateDescriptorStraight #115045、clone TGfxDescriptorPath #115046、clone TDynamicPathDrawerDescriptor #115039；给 path 设 UseCurvature=False、Width=125(世界单位)、ArrowLength=ArrowWidth=0、EndPathShapeMode=0；给 drawer 设 PathStateDescriptor/GfxPath、NearClipOffset=0、FarClipOffset=0、Opacity=0.22、GrowingDuration=0、WaitingDuration=-2、FadingOffDuration=0；最后把 ['rd_fpv_link', 克隆 drawer] 追加到 TPathDrawingManager #115032.PathDrawerBank（不要覆盖原来的 direct_path_order）。WaitingDuration=-2 = 无限等待；GrowingDuration=0 = 立即出现。⑤ 单改字段：Color 是 RGBA（4 字节，A 是透明度）；Width/ArrowLength/ArrowWidth 是 3D 世界单位；ArrowLength 与 ArrowWidth 同时置 0 可去箭头（rd_mod 做法）；VisibilityRange 是 TRAN token 不是距离；ViewVariantDescriptor 要改的是它那一层 VVD 的 RenderLayerName（TableString，用 str: 写，目标名须在 scene.ndfbin 的 TRenderLayer 中存在）；4 个曲率字段（UseCurvature/CurvatureRatio/CurvatureCutOffRatio/AutoScaleArrowPathRatio）只在这组出现。⑥ 共享件先 clone：#18548(47 入边)、#18551(17 入边)、#18550(15 入边)、#18559(5 入边) 都是全族共享；#18559 是 #18551 的 HelperVisibility，还被 TWorldInterface/#115039/#115102/TWorldConstantes 用。想试未用的渲染处理器可指 #115099（Scene 同为 M3D）。⑦ 3 个孤儿 #115093/#115095/#115097 不要白改：零入边、不可达；除非先把 #115039.GfxPath 或 PathDrawerBank 指向它们（实验 T-GFXPATH-06）。⑧ 改完要进游戏看；本轮 tests 全为 not_run。",
+  "key_fields": [
+    {
+      "name": "VisibilityRange",
+      "type": "TransTableReference",
+      "meaning": "渲染可见性 / 渲染 pass token（TRAN 共享名字池下标；不是距离、不是射程）。EXE 字段注册证据：基类 TGfxDescriptor 的字段注册函数内以字符串 @VA 0x196dde8（VisibilityRange，@file 0x156d1e8）push @VA 0x95f85a。本类 13 个只用两个 token：TRAN[4] JustAfterShadingScene（主场景阴影后叠加，主路径/直连校验组）与 TRAN[58] CommandZoneManagerProxy（区域/部署反馈组）。",
+      "typical": "TRAN[4] JustAfterShadingScene ×6 = #18542、#18543、#115046、#115093、#115095、#115097；TRAN[58] CommandZoneManagerProxy ×7 = #18583、#18584、#18585、#18586、#18587、#113502、#113505。全库 TRAN[4] 共 33 次使用、TRAN[58] 共 10 次（另 3 次为 TRuseChronoLabelDescriptor.VisibilityRange）。",
+      "edit_tip": "只在真实存在的 TRAN token 间改并先做对照实验；本组从 4 换 58 或从 58 换 4 可能让路径只在别的阶段/别处出现或消失（未测）。不要写成距离/像素值，不要自造 TRAN 项。"
+    },
+    {
+      "name": "_ShortDatabaseName",
+      "type": "TableString",
+      "meaning": "NDF 短名（描述符名，非屏显文字、非本地化 key）。13/13 全有、13 个互不相同；本类没有 ClassNameForDebug。EXE 全文件扫描不到这些名字（GfxChemin/GfxCheminGhost 两个串只出现在 TBaseUniteConstantes 的字段名表 0x15a4014 附近，不是对这些对象的引用）；无任何对象引用这些字符串，倾向是名字元数据。",
+      "typical": "13 个：GfxChemin、GfxCheminGhost、GfxReinforcementLocation、GfxAerialCorridorLocation、EnemyGfxAerialCorridorLocation、GfxMaritimeCorridorLocation、EnemyGfxMaritimeCorridorLocation、GfxReinforcementPath、GfxAirplaneMissionPath、GfxCheminDirectValidationOrdre_PathDescriptor、GfxCheminDirectValidationOrdreAttack_PathDescriptor、GfxCheminDirectValidationOrdreMoveAvion_PathDescriptor、GfxCheminDirectValidationOrdreAttackAvion_PathDescriptor（每个 1 次）。",
+      "edit_tip": "当名字/注释读；改它是否影响加载未验证（推测无影响）。克隆后沿用 Gfx… 命名便于对照。不要拿它当查找键：ndf_explore 的 object 找的是 ClassNameForDebug（本类全没有），要按 id 找。"
+    },
+    {
+      "name": "GFxInstanceDirectRenderHandler",
+      "type": "ObjectReference → TGFxInstanceDirectRenderHandler",
+      "meaning": "GFx 实例直连渲染处理器；由中间基类 TGfxDescriptorWithGFxInstanceDirectRenderHandler 引入（RTTI 链 + EXE 独立字段注册 @VA 0x970c60，对类全局 0x202d468 push 该字段名）。目标 #18548 只有 1 个字段 Scene=TRAN[1] M3D：把路径实例注册到 M3D 场景直连渲染。",
+      "typical": "13/13 → #18548（全部同一个）。#18548 全库入边 47 = TGfxDescriptorPath 13 + TGfxDescriptorPathZonePortee 4 + TGfxDescriptorInfoPanelEtiquette3D 25 + TGfxDescriptorDebugLabel 4 + TGfxDescriptorTexte 1。全库 TGFxInstanceDirectRenderHandler 共 3 个：#18548（47 入边）、#115099（0 入边，Scene=M3D）、#115100（0 入边，Scene=TRAN[192] Fx_Deplacement_Boat_Front）。",
+      "edit_tip": "不要就地改 #18548（5 类 47 描述符共用；Scene 改错会一起动）。想换就 clone #18548，或把测试路径指到没被引用的 #115099（Scene 同为 M3D，最干净的对照组）。"
+    },
+    {
+      "name": "PlaqueSurLeSol",
+      "type": "Bool",
+      "meaning": "『地面贴片』(法文：在地上的板/面片)。EXE TGfxDescriptorPathBase 字段注册（字段名串 @file 0x15906f4；@VA 0x96fd85）。9/13 显式 True；4 个曲率实例完全没有此字段（稀疏实例，按类默认，推测默认 False）。作用推测=把路径/箭头贴合地面（投影）；准确行为未实测。",
+      "typical": "True ×9 = #18542、#18543、#18583、#18584、#18585、#18586、#18587、#113502、#113505；缺失 ×4 = #115046、#115093、#115095、#115097。无 False 样本。",
+      "edit_tip": "仿 4 个曲率路径可省略（缺省）。要测贴地/悬浮就在 clone 上 True→False 或反过来（T-GFXPATH-08 未跑）。不要与 TGfxDescriptorPorteur 的同名字段混：那是别的类、别的用途路径。"
+    },
+    {
+      "name": "Color",
+      "type": "Color32",
+      "meaning": "路径/箭头的基础颜色 RGBA（4 字节，十进制 0–255；A=alpha）。大概与 Texture（纯白/纯绿）、可选 OpacityControlByFloat 共同决定最终颜色；是否再乘队伍显示色未证。13/13 填充，3 种值。",
+      "typical": "(66,120,107,50) ×6 = #18542、#18543、#115046、#115093、#115095、#115097（青绿，A≈20%）；(0,255,0,64) ×4 = #18584、#18585、#18586、#18587（绿，A≈25%）；(0,255,0,1) ×3 = #18583、#113502、#113505（绿，A≈0.4%）。",
+      "edit_tip": "4 分量一起改，A 是透明度（不是强度）。3 个 A=1 的描述符都有 OpacityControlByFloat，推测静态几乎透明、靠运行时浮点显形：不要因为它们 A 小就认为无效。改色前 clone 路径；若上游共用，要先把上游指针改到 clone。"
+    },
+    {
+      "name": "AngularPrecision",
+      "type": "Float32",
+      "meaning": "角度精度。EXE PathBase 字段注册 @VA 0x96ff3a（既有颜色之后、VertexCountPerSection 之前）。13/13 全 20.0；推测为路径折线/曲线细分或转角判定的角度阈值（可能以度为单位），未证。",
+      "typical": "13/13 = 20.0（全库唯一值）。",
+      "edit_tip": "无特殊需求保持 20.0。改小可能更平滑/顶点更多、改大可能更折（推测，T-GFXPATH-03 可试）。不要把它当弧度或顶点数；顶点截面数是 VertexCountPerSection。"
+    },
+    {
+      "name": "VertexCountPerSection",
+      "type": "Int32",
+      "meaning": "路径每段横截面的顶点数。EXE PathBase 字段注册 @VA 0x96ff53。3=三角截面（常规，省顶点），4=四边截面（只出现在 4 个曲率实例）。",
+      "typical": "3 ×9 = 除曲率组外的 9 个；4 ×4 = #115046、#115093、#115095、#115097。",
+      "edit_tip": "与 UseCurvature 完全同组：常规=3，曲率=4（可能曲率条带需要四边形截面，推测）。不要填 <3 或 >4（未测，可能破面/加重顶点数）。"
+    },
+    {
+      "name": "ViewVariantDescriptor",
+      "type": "ObjectReference → TViewVariantDescriptor",
+      "meaning": "渲染层选择器引用。13/13 各指 1 个不同的 TViewVariantDescriptor（13 个目标入度均 1）；VVD 只有 1 字段 RenderLayerName:TableString。引擎按这个层名在 scene.ndfbin 的 TScene3D.RenderLayers → TRenderLayer 里查找，缓存 RenderLayerArrayName/RenderLayerIndex（详见 TViewVariantDescriptor 深档）。决定路径画在哪条层以及和其它 overlay 的前后关系。",
+      "typical": "13 条：#18542→#18555、#18543→#18556、#115046→#115048（3 个 Calque_Chemins）；#18583→#18596、#18584→#18597、#18585→#18598、#18586→#18599、#18587→#18600、#113502→#113503、#113505→#113506（7 个 Calque_Fleche_GD）；#115093→#115094、#115095→#115096、#115097→#115098（3 个 Calque_Chemins_Avion）。",
+      "edit_tip": "要改画面层：clone 该 VVD、改它的 RenderLayerName（TableString，写 str:Calque_…），再让 clone 的路径指过去；目标名必须在 scene.ndfbin 的 TRenderLayer._ShortDatabaseName 中存在（本组只用 3 个名）。不要把这个字段写成 TRAN/字符串，它是一个对象引用。"
+    },
+    {
+      "name": "Material",
+      "type": "TransTableReference",
+      "meaning": "材质 token（TRAN 通用名字池的下标）。EXE PathBase 字段注册 @VA 0x96ff85。TRAN 是跨类型共享的名字池（同表还有 IntrinsicOperator*、层名、cursor 名等），实际材质定义在别的资源/NDF（未扫到）。13/13，3 种值，其中一种异常。",
+      "typical": "TRAN[49] Zoom34_Infanterie_Low ×7 = #18542、#18543、#18583、#18584、#18585、#113502、#113505；TRAN[60] Material_AreaFill_zonebloquee ×2 = #18586、#18587；TRAN[281] IntrinsicOperatorGreaterEqual ×4 = #115046、#115093、#115095、#115097。全库只有这 4 个曲率路径把 TRAN[281] 当 Material 使用。",
+      "edit_tip": "TRAN[281]=\"IntrinsicOperatorGreaterEqual\" 是表达式算子名（相邻 280=IntrinsicOperatorAnd、282=IntrinsicOperatorOr），不是材质名；疑似错误索引/占位。别照抄 281 到新路径；若曲率路径渲染异常先怀疑它（T-GFXPATH-05）。新材质参考用 49 或 60。"
+    },
+    {
+      "name": "Texture",
+      "type": "ObjectReference → TResourceTexture",
+      "meaning": "路径贴图。只有两个 TResourceTexture 实例：#18550（UsefulnessMask=81920，FileName='VirtualData:/ToutBlanc'，法文『全白』）；#113504（UsefulnessMask=81920，FileName='VirtualData:/ToutVert'，『全绿』）。都是纯色虚拟贴图，应该是颜色/透明度的乘子。",
+      "typical": "#18550 ×11（除 #113502、#113505 外的 11 个）；#113504 ×2 = #113502、#113505。",
+      "edit_tip": "#18550 被 4 个 ZonePortee 共用（全库 15 入边：11 Path + 4 ZonePortee）、不要直接改；要换就 clone TResourceTexture。#113504 只被这两个 spawn path 用。调色优先改 Color，不要先换贴图；UsefulnessMask 保持 81920。"
+    },
+    {
+      "name": "Width",
+      "type": "Float32",
+      "meaning": "路径条带的线宽（3D 世界单位；rd_mod 的 FPV 连线路实测把克隆 #115046 的 Width 设为 125，注释为『宽125世界单位』）。EXE PathBase 字段注册 @VA 0x96ffb7。",
+      "typical": "1500 ×5 = #18583、#18586、#18587、#113502、#113505；1250 ×4 = 曲率组；200 ×2 = #18542、#18543；1000 ×1 = #18584；2400 ×1 = #18585。",
+      "edit_tip": "数值大更粗；细线/连线参考 rd_mod 的 85/125。Width 是线宽，不是箭头宽（ArrowWidth 是另一个字段）。置 0 可能完全看不到（未测）。"
+    },
+    {
+      "name": "ArrowLength",
+      "type": "Float32",
+      "meaning": "箭头头部长度（世界单位）。rd_mod 的 FPV / datalink 构建克隆 #115046 时把 ArrowLength=0.0、ArrowWidth=0.0（并 EndPathShapeMode=0、UseCurvature=False），用来画『无箭头』路径。",
+      "typical": "2500 ×5 = #18583、#18586、#18587、#113502、#113505；2200 ×4 = 曲率组；100 ×2 = #18542、#18543；1000 ×1 = #18584；2400 ×1 = #18585。",
+      "edit_tip": "与 ArrowWidth 一起置 0 = 无箭头（rd_mod 的做法）；只改一个会改变箭头比例。原厂 13 个没有 0 值样本，0 是 mod 代码用值而不是本库统计。"
+    },
+    {
+      "name": "ArrowWidth",
+      "type": "Float32",
+      "meaning": "箭头头部宽度（世界单位）。与 ArrowLength 成对。",
+      "typical": "2500 ×5 = #18583、#18586、#18587、#113502、#113505；3200 ×4 = 曲率组；200 ×2 = #18542、#18543；500 ×1 = #18584；2400 ×1 = #18585。",
+      "edit_tip": "去箭头：ArrowLength=0 且 ArrowWidth=0（rd_mod 的 #115046 克隆做法）。不要只把 ArrowWidth 置 0 而留 ArrowLength（几何是否退化未测）。"
+    },
+    {
+      "name": "EndPathShapeMode",
+      "type": "UInt32",
+      "meaning": "末端形状模式。NDF 13/13 取值 1（8 个）或 2（5 个）；rd_mod 的 FPV/datalink 构建把克隆 #115046 设为 0 并与 ArrowLength/ArrowWidth=0 合用作『无箭头』。推测枚举 0=无末端形状、1/2=两类端形/箭头；哪个对应 Simple/Typed/AvecRebord 未证。EXE 里 EndPathShapeMode 也是 TArrowDescription 的字段（该类在 everything 无实例）、并有 TGFXArrowShape_Simple/Typed/AvecRebord RTTI，但不能证明映射。",
+      "typical": "1 ×8 = #18542、#18543、#18584、#18585、#115046、#115093、#115095、#115097；2 ×5 = #18583、#18586、#18587、#113502、#113505；0 只在 rd_mod 代码（无 NDF 实例）。",
+      "edit_tip": "先 clone 再试 0/1/2 对比（T-GFXPATH-02/05）。不要把它与 TArrowDescription.PathIsArrow 混（本类没有 PathIsArrow）。"
+    },
+    {
+      "name": "SizeMultiplierHelper",
+      "type": "ObjectReference → TPathAndArrowSizeMultiplierHelper",
+      "meaning": "路径/箭头尺寸缩放助手。13/13 → #18551（全库唯一实例）。#18551 有 2 个字段：LineSizeMultiplierParam=(0.3, 7.0, 16000.0)（三个 float，具体含义/单位未知，可能与线宽、箭头、相机距离/缩放三档有关）；HelperVisibility→THelperVisibility #18559（World=TRAN[0] $、Camera=TRAN[3] DefaultWorld、RangeList=TRAN[53] UILayer_3D_Label）。",
+      "typical": "13/13 → #18551；#18551 全库 17 条入边 = 13 个 Path + 4 个 ZonePortee。#18559 共 5 条入边 = #18551、TWorldConstantes、TWorldInterface、#115039、#115102。",
+      "edit_tip": "全族共享：直接改 #18551/#18559 会同时改 17 个路径/圈。要调缩放就 clone #18551（并按需 clone #18559），三项 float 一次只动一项（T-GFXPATH-07）。"
+    },
+    {
+      "name": "OpacityControlByFloat",
+      "type": "TransTableReference",
+      "meaning": "『由浮点控制透明度』(token)。7/13 有，全为 TRAN[59] Material_AreaFill_Deploiement；这 7 个也恰好是 VisibilityRange=TRAN[58] 的区域/部署反馈组。推测启用后 alpha 由运行时 float 驱动（或它是相关材质名）；机制未证。TRuseChronoLabelDescriptor 的 OpacityControlByFloat 也用同一 token（4 处）。",
+      "typical": "TRAN[59] ×7 = #18583、#18584、#18585、#18586、#18587、#113502、#113505；其余 6 个无该字段。",
+      "edit_tip": "这 7 个里 #18583、#113502、#113505 的 Color A=1（静态极透明），疑似靠它/运行时渐变显形。删字段或换 token 的效果未知；先 clone（T-GFXPATH-08）。"
+    },
+    {
+      "name": "UseCurvature",
+      "type": "Bool",
+      "meaning": "是否启用曲率（弯曲路径）。只出现在 4 个 direct validation order 路径（#115046 + 3 个孤儿），4/4=True。rd_mod 克隆 #115046 时显式置 UseCurvature=False 来画直线。",
+      "typical": "True ×4 = #115046、#115093、#115095、#115097；其余 9 个无此字段。",
+      "edit_tip": "False 或省掉=直线；True 时配套 3 个曲率数值（CurvatureRatio/CurvatureCutOffRatio/AutoScaleArrowPathRatio）。改 False 后曲率相关字段是否还有意义未证。"
+    },
+    {
+      "name": "CurvatureRatio",
+      "type": "Float32",
+      "meaning": "曲率比率。4/4 全 1.0；只与 UseCurvature 同组出现；推测控制弯曲量/曲率系数，未证。",
+      "typical": "1.0 ×4 = #115046、#115093、#115095、#115097。",
+      "edit_tip": "先保持 1.0，再试 0.5/2.0 作对照（T-GFXPATH-03）。"
+    },
+    {
+      "name": "CurvatureCutOffRatio",
+      "type": "Float32",
+      "meaning": "曲率截断比（直译）。4/4 全 1.0；只在曲率组；含义/单位未证（可能是弯曲达到某阈值后截断/拉直的比率）。",
+      "typical": "1.0 ×4 = #115046、#115093、#115095、#115097。",
+      "edit_tip": "先保持 1.0；与 CurvatureRatio 的交互未测。"
+    },
+    {
+      "name": "AutoScaleArrowPathRatio",
+      "type": "Float32",
+      "meaning": "箭头/路径自动缩放比（直译）。4/4 全 0.33000001311302185（Float32 的 0.33）；只在曲率组；确切含义未证。",
+      "typical": "0.33（float32 显示 0.33000001311302185）×4 = #115046、#115093、#115095、#115097。",
+      "edit_tip": "先保持 0.33；是否影响箭头相对线宽或长度未测（T-GFXPATH-03）。"
+    }
+  ],
+  "runtime_fields": [
+    {
+      "name": "GlobalBlipping",
+      "type": "Bool（推断）",
+      "where": "EXE TGfxDescriptorPathBase 字段注册函数 @VA 0x96fbc0 起（字段名串 @file 0x15906c0）；NDF schema 无。",
+      "used_in_ndf": "TGfxDescriptorPath 0/13；全库 0 处（schema_reference 无任何类使用）",
+      "note": "名字直译『全局闪烁』；与 GENFS_GetBlippingGlobal/None/Directional 三个串相邻。是否默认 False 未知。"
+    },
+    {
+      "name": "DirectionalBlipping",
+      "type": "Bool（推断）",
+      "where": "同上 @VA 0x96fc75（@file 0x15906d0）",
+      "used_in_ndf": "TGfxDescriptorPath 0/13；但兄弟类 TGfxDescriptorPathZonePortee 3/4 有该字段（True），证明继承可用",
+      "note": "『定向闪烁』。在 PathBase 注册，被 ZonePortee 实例填用；Path 实例未填。"
+    },
+    {
+      "name": "RelatifPorteur",
+      "type": "Bool（推断）",
+      "where": "同上 @VA 0x96fcfd（@file 0x15906e4）",
+      "used_in_ndf": "0/13；全库 0 处",
+      "note": "『相对载体』，推测控制路径位置是否相对单位/载体。"
+    },
+    {
+      "name": "LinearGrowing",
+      "type": "Bool（推断）",
+      "where": "同上 @VA 0x96fe0d（@file 0x1590704）",
+      "used_in_ndf": "0/13；全库 0 处",
+      "note": "『线性生长』，推测控制路径出现动画是否线性。字段名串 @file 0x1590704。"
+    },
+    {
+      "name": "GrowingDuration",
+      "type": "Float32（推断）",
+      "where": "同上 @VA 0x970002（@file 0x158eac0，与 TArrowDescription 共享同名串）",
+      "used_in_ndf": "TGfxDescriptorPath 0/13；另有 TDynamicPathDrawerDescriptor.GrowingDuration 1 处（不同类，值 0.1）",
+      "note": "生长时长（可能是秒）。路径实例若读取 PathBase 默认值未知；动画时长还可在消费者 TDynamicPathDrawerDescriptor 上设。"
+    },
+    {
+      "name": "FadeOffDuration",
+      "type": "Float32（推断）",
+      "where": "同上 @VA 0x97001b（@file 0x1590768）",
+      "used_in_ndf": "0/13；全库 0 处",
+      "note": "淡出时长。"
+    },
+    {
+      "name": "GrowingSpeed",
+      "type": "Float32（推断）",
+      "where": "同上 @VA 0x970034（@file 0x158eae4，与 TArrowDescription 同名串）",
+      "used_in_ndf": "0/13；全库 0 处",
+      "note": "生长速度。"
+    },
+    {
+      "name": "StartPathShapeMode",
+      "type": "UInt32（推断）",
+      "where": "同上 @VA 0x970066（@file 0x1590778）",
+      "used_in_ndf": "0/13；全库 0 处",
+      "note": "起点形状模式，和 EndPathShapeMode 成对；枚举含义未知。"
+    }
+  ],
+  "relations": {
+    "references": [
+      "GFxInstanceDirectRenderHandler → TGFxInstanceDirectRenderHandler #18548：13/13（每对象 1 条，共 13 条，1 个 distinct 目标；入度 47，被 5 类共享；#18548 只有 Scene=TRAN[1] M3D）。",
+      "ViewVariantDescriptor → TViewVariantDescriptor：13/13（每对象 1 条，共 13 条，13 个 distinct 目标，每个目标入度 1）：#18542→#18555、#18543→#18556、#115046→#115048、#18583→#18596、#18584→#18597、#18585→#18598、#18586→#18599、#18587→#18600、#113502→#113503、#113505→#113506、#115093→#115094、#115095→#115096、#115097→#115098。层名分布：Calque_Chemins 3 个（#18555、#18556、#115048）、Calque_Fleche_GD 7 个（#18596–#18600、#113503、#113506）、Calque_Chemins_Avion 3 个（#115094、#115096、#115098）。VVD 自身 0 条 ObjectReference 出边，只有 1 个 TableString。",
+      "Texture → TResourceTexture：13/13，2 个目标——#18550 ×11（UsefulnessMask=81920，FileName='VirtualData:/ToutBlanc'；全库入边 15 = 11 Path + 4 ZonePortee）、#113504 ×2（UsefulnessMask=81920，FileName='VirtualData:/ToutVert'；全库入边 2 = #113502、#113505）。",
+      "SizeMultiplierHelper → TPathAndArrowSizeMultiplierHelper #18551：13/13（1 个 distinct 目标；#18551 全库入边 17 = 13 Path + 4 ZonePortee）。#18551 的字段：LineSizeMultiplierParam=(0.3,7.0,16000.0)、HelperVisibility→THelperVisibility #18559（5 入边）。",
+      "出边合计 52 条 ObjectReference、17 个 distinct 目标（1 handler + 1 helper + 2 texture + 13 VVD）。本类没有 List/Map/MapList/Vector 字段，也就没有嵌套出边或 T_REFERENCE。"
+    ],
+    "referenced_by": [
+      "入边共 16 条、来自 7 个不同源对象（每源 1–5 个字段；无其它类/字段入边）：TBaseUniteConstantes #18529 → 2 条：#18542 via GfxChemin、#18543 via GfxCheminGhost。#18529 是 top=True 全局单例（0 入边，19 字段，BFS 41 对象）。",
+      "TGamePhaseManagerDescriptor #18571（top=True，0 入边）→ GamePhaseDescriptorList=[TWargameGamePhaseDescriptor #18572, TDeploiementGamePhaseDescriptor #18573]；#18572.ZoneManagerDescriptor→TCommandementZoneManagerDescriptor #18574（20 字段）；#18573.ZoneManagerDescriptor→TDeploiementZoneManagerDescriptor #18575（19 字段）。#18574 与 #18575 同时指向同样的 5 个路径：#18583 ReinforcementLocationFeedbackDescriptor、#18584 AerialCorridorLocationFeedbackDescriptor、#18585 EnemyAerialCorridorLocationFeedbackDescriptor、#18586 MaritimeCorridorLocationFeedbackDescriptor、#18587 EnemyMaritimeCorridorLocationFeedbackDescriptor。所以 #18583 入度 3（#18574、#18575、#115036），#18584–#18587 入度各 2（#18574、#18575）。",
+      "TWorldInterface #115030（top=True，0 入边）→ SelectionFeedbackManager TCurrentSelectionFeedbackManager #115034.SpawnLocationFeedback → #113505；ProductionFeedbackManager TCurrentProductionFeedbackManager #115035.SpawnLocationFeedback → #113502；ScriptZoneManagerDescriptor TScriptZoneManagerDescriptor #115036.ReinforcementLocationFeedbackDescriptor → #18583；PathDrawingManager TPathDrawingManager #115032.PathDrawerBank{'direct_path_order' → TDynamicPathDrawerDescriptor #115039}.GfxPath → #115046。",
+      "TPathDrawingManager #115032（2 入边：#115030、TPathGroupManager #115102）→ PathDrawerBank MapList 只有 1 项 {'direct_path_order' → #115039}。TDynamicPathDrawerDescriptor #115039（top=False，9 字段）：PathStateDescriptor→TPathStateDescriptorStraight #115045（GradientLength=1000.0）、GfxPath→#115046、NearClipOffset=2250.0、FarClipOffset=4000.0、Opacity=0.5、GrowingDuration=0.1、WaitingDuration=0.5、FadingOffDuration=0.1、HelperVisibility→#18559。",
+      "TPathGroupManager #115102（top=True，0 入边；4 字段：HelperVisibility→#18559、PathDrawingManager→#115032、DistanceScreenSpaceSplitCeil=0.075、AngleScreenSpaceInDegreesSplitCeil=36.0）也指向 #115032。",
+      "入度逐对象：18542=1、18543=1、18583=3、18584=2、18585=2、18586=2、18587=2、113502=1、113505=1、115046=1、115093=0、115095=0、115097=0。合计 16。",
+      "全库反向 BFS 的全部祖先（除 13 个路径自身）是 13 个对象：TGamePhaseManagerDescriptor #18571、TWargameGamePhaseDescriptor #18572、TDeploiementGamePhaseDescriptor #18573、TCommandementZoneManagerDescriptor #18574、TDeploiementZoneManagerDescriptor #18575、TPathGroupManager #115102、TWorldInterface #115030、TPathDrawingManager #115032、TCurrentSelectionFeedbackManager #115034、TCurrentProductionFeedbackManager #115035、TScriptZoneManagerDescriptor #115036、TDynamicPathDrawerDescriptor #115039、TBaseUniteConstantes #18529。零入边的根是 #18571、#115102、#115030、#18529。无单位/模块类。"
+    ],
+    "in_t34": "0。Unit_T34_85M #19914 BFS 295 个对象中 TGfxDescriptorPath=0（TGfxBuilder/TGfxDescriptorInfoPanelEtiquette3D 也为 0）。反向 BFS 的祖先里没有任何 TUniteAuSolDescriptor/TUniteDescriptor（4,845 个单位根全部覆盖检查：0 个能到本类）。它不是单位模块，普通单位外观/命令反馈在全局另取。",
+    "shared_objects": [
+      "#18548 TGFxInstanceDirectRenderHandler：13/13 共享，全库 47 条入边（Path 13 + ZonePortee 4 + InfoPanel 25 + DebugLabel 4 + Texte 1）；只有 Scene=TRAN[1] M3D。改它=同时改 5 类 47 个描述符。",
+      "#18551 TPathAndArrowSizeMultiplierHelper：13/13 共享（另有 ZonePortee 4 = 17 条入边）；全库唯一实例。它又共享 #18559 THelperVisibility（5 入边）。",
+      "#18550 TResourceTexture（VirtualData:/ToutBlanc）：11 个 Path + 4 个 ZonePortee 共用（15 入边）。#113504 TResourceTexture（VirtualData:/ToutVert）只被 #113502、#113505 两个 Path 用（2 入边）。",
+      "13 个 ViewVariantDescriptor 不共享：每对象 1 条入边、1 个父对象，各自独立（但层名只有 3 种：Calque_Chemins×3、Calque_Fleche_GD×7、Calque_Chemins_Avion×3；同名层在 scene.ndfbin 中按名字解析）。",
+      "上游共享：#18583 有 3 个源（#18574、#18575、#115036）；#18584/#18585/#18586/#18587 各 2 个源（#18574、#18575）；其余入度为 1。改上游共享路径请 clone。",
+      "重复配置：除 _ShortDatabaseName 与 ViewVariantDescriptor 外，13 个仅 7 种配置——[18542,18543]、[18586,18587]、[113502,113505]、[115046,115093,115095,115097] 四组逐字段相同，其余 18583、18584、18585 各自一种。"
+    ],
+    "upstream_chain": [
+      "root TGamePhaseManagerDescriptor #18571 → [0]TWargameGamePhaseDescriptor #18572 → TCommandementZoneManagerDescriptor #18574 → 5 条（#18583–#18587）；→ [1]TDeploiementGamePhaseDescriptor #18573 → TDeploiementZoneManagerDescriptor #18575 → 同一批 5 条。",
+      "root TWorldInterface #115030 → TCurrentSelectionFeedbackManager #115034 → #113505；→ TCurrentProductionFeedbackManager #115035 → #113502；→ TScriptZoneManagerDescriptor #115036 → #18583；→ TPathDrawingManager #115032 → #115039 → #115046。",
+      "root TBaseUniteConstantes #18529 → GfxChemin #18542 / GfxCheminGhost #18543（同级还有 GfxCercleZoneVision #18539、GfxCercleCheminPorteeMax #18540、GfxCercleCheminPorteeMaxRaytrace #18541、GfxCercleDispersion #18546 四个 ZonePortee；GfxPorteur_* 等）。",
+      "root TPathGroupManager #115102 → TPathDrawingManager #115032 → #115039 → #115046。"
+    ],
+    "similar_classes": [
+      "TGfxDescriptorPathZonePortee：4 个（#18539、#18540、#18541、#18546），是 TGfxDescriptorPathBase 的另一子类（与 TGfxDescriptorPath 同级，RTTI 已证）。同样是 PathBase 字段 + 同样共享 #18548/#18551/#18550 + 各自 VVD；但 NDF 35 个字段（本类 20 + ZoneVision/RayTrace/AlphaMax/AlphaMin/VitesseCroissance…），是本类的『圆形/区域』兄弟。ZonePortee 也填了 PathBase 的 DirectionalBlipping（3/4，True）——本类 13 个没填。",
+      "TGfxDescriptor（25，基类）：本类 RTTI 链最上面的 NDF 有实例祖先（本类 13 个都间接是它的子类）。TGfxDescriptor 的 NDF 对象只有 SousElements/_ShortDatabaseName 两种字段；EXE 在 TGfxDescriptor 上注册 SousElements、VisibilityRange、InvisibleAtStart、_ShortDatabaseName（本类继承 VisibilityRange、_ShortDatabaseName）。它服务 3D 浮动标签/info panel（24 builder + UnitBarycentre），和路径不是同一用途。",
+      "TGfxDescriptorWithGFxInstanceDirectRenderHandler 与 TGfxDescriptorPathBase：EXE RTTI 链上的两个中间基类，NDF 实例数 0（不单独实例化）；PathBase 是真正放路径字段的类（EXE 字段注册 25 个，17 个被本类用）。",
+      "同 TGfxDescriptor 家族的兄弟（NDF 实例数）：TGfxDescriptorAnimation 309（步兵/乘员 GDC 动画，名字相近但无引用，不要混）、TGfxDescriptorInfoPanelEtiquette3D 25（3D 标签）、TGfxDescriptorRuseChrono 12、TGfxDescriptorDebugLabel 4、TGfxDescriptorTexte 1、TGfxDescriptorPorteur 14 等。它们与本类没有 ObjectReference 关系。",
+      "辅助/消费者类：TPathAndArrowSizeMultiplierHelper #18551（唯一实例）、THelperVisibility #18559（唯一实例）、TGFxInstanceDirectRenderHandler（3 实例，本类用 #18548）、TPathDrawingManager #115032、TDynamicPathDrawerDescriptor #115039（唯一实例）、TPathStateDescriptorStraight #115045（唯一实例）、TPathGroupManager #115102（唯一实例）。",
+      "无关近名：TArrowDescription（EXE 有类、everything 无实例；有 Width/FillColor/OutlineColor/GrowingDuration/GrowingAcceleration/GrowingSpeed/EndPathShapeMode/PathIsArrow，与本类共用 3 个字段名，不共享对象）；TDepictionDescriptor/TResourceMultiMaterialMesh（网格 LOD 链）；TCosmeticHaloDesc/TMetaCircleDrawer（光环圈）。"
+    ],
+    "clone_policy": "本类的 NDF 实例无共享入边（每对象入度 ≤1），但出边对象多共享。要单独改一条路径：clone 该 path，并 clone 所有要改的下游（#18548/#18551/#18559/#18550/#113504/VVD）后在 clone 上重接；再把上游字段（如 #18529.GfxChemin、#115039.GfxPath）指到 clone。core/deep_clone.py 的 CLONE_CLASSES 不含本类及路径链（TPathDrawingManager/TDynamicPathDrawerDescriptor/VVD 也没有），不能指望深克隆单位自动复制；core/unit_editor.py 的 clone-module 是通用浅克隆。data/editor/project.json 当前完全没有 TGfxDescriptorPath（0 命中），/unit 无法从此入口改它。"
+  },
+  "distribution": {
+    "object_ids": [
+      18542,
+      18543,
+      18583,
+      18584,
+      18585,
+      18586,
+      18587,
+      113502,
+      113505,
+      115046,
+      115093,
+      115095,
+      115097
+    ],
+    "top_true": 13,
+    "has_class_name_for_debug": 0,
+    "property_count_groups": {
+      "15": [
+        18542,
+        18543
+      ],
+      "16": [
+        18583,
+        18584,
+        18585,
+        18586,
+        18587,
+        113502,
+        113505
+      ],
+      "18": [
+        115046,
+        115093,
+        115095,
+        115097
+      ]
+    },
+    "groups": [
+      {
+        "group": "A · 全局移动路径 / 幽灵路径（TBaseUniteConstantes #18529 的 GfxChemin / GfxCheminGhost）",
+        "ids": [
+          18542,
+          18543
+        ],
+        "count": 2,
+        "props": 15,
+        "values": "VisibilityRange=TRAN[4]；PlaqueSurLeSol=True；Color=(66,120,107,50)；Material=TRAN[49]；Texture=#18550；Width=200；ArrowLength=100；ArrowWidth=200；EndPathShapeMode=1；VertexCountPerSection=3；VVD=#18555/#18556→Calque_Chemins；无 OpacityControlByFloat、无曲率字段。",
+        "note": "两者逐字段相同（除名字/VVD）。"
+      },
+      {
+        "group": "B · 区域/部署反馈的增援点、空中走廊、海上走廊、生成路径（7）",
+        "ids": [
+          18583,
+          18584,
+          18585,
+          18586,
+          18587,
+          113502,
+          113505
+        ],
+        "count": 7,
+        "props": 16,
+        "values": "VisibilityRange=TRAN[58]；PlaqueSurLeSol=True；OpacityControlByFloat=TRAN[59]；VertexCountPerSection=3；VVD→Calque_Fleche_GD；Texture=#18550（除 113502/113505 用 #113504）；无曲率字段。Color/Width/Arrow/材质见 by_id。",
+        "note": "其中 #18583 入度 3；#18586≡#18587、#113502≡#113505；#18583 的 A=1 与另两个 A=1 一致性见 by_id。"
+      },
+      {
+        "group": "C · direct validation order 曲率路径（TPathDrawingManager 的 direct_path_order + 3 个孤儿）",
+        "ids": [
+          115046,
+          115093,
+          115095,
+          115097
+        ],
+        "count": 4,
+        "props": 18,
+        "values": "VisibilityRange=TRAN[4]；UseCurvature=True；CurvatureRatio=1.0；CurvatureCutOffRatio=1.0；AutoScaleArrowPathRatio=0.33；VertexCountPerSection=4；无 PlaqueSurLeSol、无 OpacityControlByFloat；Color=(66,120,107,50)；Material=TRAN[281]；Texture=#18550；Width=1250；ArrowLength=2200；ArrowWidth=3200；EndPathShapeMode=1；VVD：115046→#115048 Calque_Chemins，其余 3 个→Calque_Chemins_Avion。",
+        "note": "4 个逐字段相同（除名字/VVD）。仅 #115046 有入边（来自 #115039.GfxPath）；#115093/#115095/#115097 零入边不可达。"
+      }
+    ],
+    "by_id": [
+      {
+        "id": 18542,
+        "name": "GfxChemin",
+        "group": "A",
+        "props": 15,
+        "in_degree": 1,
+        "vvd": 18555,
+        "layer": "Calque_Chemins",
+        "color": [
+          66,
+          120,
+          107,
+          50
+        ],
+        "width": 200.0,
+        "arrow_length": 100.0,
+        "arrow_width": 200.0,
+        "end_mode": 1,
+        "material": "TRAN[49] Zoom34_Infanterie_Low",
+        "texture": 18550,
+        "visibility": "TRAN[4] JustAfterShadingScene",
+        "reachable": "root TBaseUniteConstantes #18529"
+      },
+      {
+        "id": 18543,
+        "name": "GfxCheminGhost",
+        "group": "A",
+        "props": 15,
+        "in_degree": 1,
+        "vvd": 18556,
+        "layer": "Calque_Chemins",
+        "color": [
+          66,
+          120,
+          107,
+          50
+        ],
+        "width": 200.0,
+        "arrow_length": 100.0,
+        "arrow_width": 200.0,
+        "end_mode": 1,
+        "material": "TRAN[49] Zoom34_Infanterie_Low",
+        "texture": 18550,
+        "visibility": "TRAN[4] JustAfterShadingScene",
+        "reachable": "root TBaseUniteConstantes #18529"
+      },
+      {
+        "id": 18583,
+        "name": "GfxReinforcementLocation",
+        "group": "B",
+        "props": 16,
+        "in_degree": 3,
+        "vvd": 18596,
+        "layer": "Calque_Fleche_GD",
+        "color": [
+          0,
+          255,
+          0,
+          1
+        ],
+        "width": 1500.0,
+        "arrow_length": 2500.0,
+        "arrow_width": 2500.0,
+        "end_mode": 2,
+        "material": "TRAN[49] Zoom34_Infanterie_Low",
+        "texture": 18550,
+        "visibility": "TRAN[58] CommandZoneManagerProxy",
+        "reachable": "root TGamePhaseManagerDescriptor #18571 / TWorldInterface #115030 (via #115036)"
+      },
+      {
+        "id": 18584,
+        "name": "GfxAerialCorridorLocation",
+        "group": "B",
+        "props": 16,
+        "in_degree": 2,
+        "vvd": 18597,
+        "layer": "Calque_Fleche_GD",
+        "color": [
+          0,
+          255,
+          0,
+          64
+        ],
+        "width": 1000.0,
+        "arrow_length": 1000.0,
+        "arrow_width": 500.0,
+        "end_mode": 1,
+        "material": "TRAN[49] Zoom34_Infanterie_Low",
+        "texture": 18550,
+        "visibility": "TRAN[58] CommandZoneManagerProxy",
+        "reachable": "root TGamePhaseManagerDescriptor #18571"
+      },
+      {
+        "id": 18585,
+        "name": "EnemyGfxAerialCorridorLocation",
+        "group": "B",
+        "props": 16,
+        "in_degree": 2,
+        "vvd": 18598,
+        "layer": "Calque_Fleche_GD",
+        "color": [
+          0,
+          255,
+          0,
+          64
+        ],
+        "width": 2400.0,
+        "arrow_length": 2400.0,
+        "arrow_width": 2400.0,
+        "end_mode": 1,
+        "material": "TRAN[49] Zoom34_Infanterie_Low",
+        "texture": 18550,
+        "visibility": "TRAN[58] CommandZoneManagerProxy",
+        "reachable": "root TGamePhaseManagerDescriptor #18571"
+      },
+      {
+        "id": 18586,
+        "name": "GfxMaritimeCorridorLocation",
+        "group": "B",
+        "props": 16,
+        "in_degree": 2,
+        "vvd": 18599,
+        "layer": "Calque_Fleche_GD",
+        "color": [
+          0,
+          255,
+          0,
+          64
+        ],
+        "width": 1500.0,
+        "arrow_length": 2500.0,
+        "arrow_width": 2500.0,
+        "end_mode": 2,
+        "material": "TRAN[60] Material_AreaFill_zonebloquee",
+        "texture": 18550,
+        "visibility": "TRAN[58] CommandZoneManagerProxy",
+        "reachable": "root TGamePhaseManagerDescriptor #18571"
+      },
+      {
+        "id": 18587,
+        "name": "EnemyGfxMaritimeCorridorLocation",
+        "group": "B",
+        "props": 16,
+        "in_degree": 2,
+        "vvd": 18600,
+        "layer": "Calque_Fleche_GD",
+        "color": [
+          0,
+          255,
+          0,
+          64
+        ],
+        "width": 1500.0,
+        "arrow_length": 2500.0,
+        "arrow_width": 2500.0,
+        "end_mode": 2,
+        "material": "TRAN[60] Material_AreaFill_zonebloquee",
+        "texture": 18550,
+        "visibility": "TRAN[58] CommandZoneManagerProxy",
+        "reachable": "root TGamePhaseManagerDescriptor #18571"
+      },
+      {
+        "id": 113502,
+        "name": "GfxReinforcementPath",
+        "group": "B",
+        "props": 16,
+        "in_degree": 1,
+        "vvd": 113503,
+        "layer": "Calque_Fleche_GD",
+        "color": [
+          0,
+          255,
+          0,
+          1
+        ],
+        "width": 1500.0,
+        "arrow_length": 2500.0,
+        "arrow_width": 2500.0,
+        "end_mode": 2,
+        "material": "TRAN[49] Zoom34_Infanterie_Low",
+        "texture": 113504,
+        "visibility": "TRAN[58] CommandZoneManagerProxy",
+        "reachable": "root TWorldInterface #115030"
+      },
+      {
+        "id": 113505,
+        "name": "GfxAirplaneMissionPath",
+        "group": "B",
+        "props": 16,
+        "in_degree": 1,
+        "vvd": 113506,
+        "layer": "Calque_Fleche_GD",
+        "color": [
+          0,
+          255,
+          0,
+          1
+        ],
+        "width": 1500.0,
+        "arrow_length": 2500.0,
+        "arrow_width": 2500.0,
+        "end_mode": 2,
+        "material": "TRAN[49] Zoom34_Infanterie_Low",
+        "texture": 113504,
+        "visibility": "TRAN[58] CommandZoneManagerProxy",
+        "reachable": "root TWorldInterface #115030"
+      },
+      {
+        "id": 115046,
+        "name": "GfxCheminDirectValidationOrdre_PathDescriptor",
+        "group": "C",
+        "props": 18,
+        "in_degree": 1,
+        "vvd": 115048,
+        "layer": "Calque_Chemins",
+        "color": [
+          66,
+          120,
+          107,
+          50
+        ],
+        "width": 1250.0,
+        "arrow_length": 2200.0,
+        "arrow_width": 3200.0,
+        "end_mode": 1,
+        "material": "TRAN[281] IntrinsicOperatorGreaterEqual",
+        "texture": 18550,
+        "visibility": "TRAN[4] JustAfterShadingScene",
+        "reachable": "root TWorldInterface #115030 / TPathGroupManager #115102 (via TPathDrawingManager #115032 → #115039.GfxPath)"
+      },
+      {
+        "id": 115093,
+        "name": "GfxCheminDirectValidationOrdreAttack_PathDescriptor",
+        "group": "C",
+        "props": 18,
+        "in_degree": 0,
+        "vvd": 115094,
+        "layer": "Calque_Chemins_Avion",
+        "color": [
+          66,
+          120,
+          107,
+          50
+        ],
+        "width": 1250.0,
+        "arrow_length": 2200.0,
+        "arrow_width": 3200.0,
+        "end_mode": 1,
+        "material": "TRAN[281] IntrinsicOperatorGreaterEqual",
+        "texture": 18550,
+        "visibility": "TRAN[4] JustAfterShadingScene",
+        "reachable": "无（孤儿）"
+      },
+      {
+        "id": 115095,
+        "name": "GfxCheminDirectValidationOrdreMoveAvion_PathDescriptor",
+        "group": "C",
+        "props": 18,
+        "in_degree": 0,
+        "vvd": 115096,
+        "layer": "Calque_Chemins_Avion",
+        "color": [
+          66,
+          120,
+          107,
+          50
+        ],
+        "width": 1250.0,
+        "arrow_length": 2200.0,
+        "arrow_width": 3200.0,
+        "end_mode": 1,
+        "material": "TRAN[281] IntrinsicOperatorGreaterEqual",
+        "texture": 18550,
+        "visibility": "TRAN[4] JustAfterShadingScene",
+        "reachable": "无（孤儿）"
+      },
+      {
+        "id": 115097,
+        "name": "GfxCheminDirectValidationOrdreAttackAvion_PathDescriptor",
+        "group": "C",
+        "props": 18,
+        "in_degree": 0,
+        "vvd": 115098,
+        "layer": "Calque_Chemins_Avion",
+        "color": [
+          66,
+          120,
+          107,
+          50
+        ],
+        "width": 1250.0,
+        "arrow_length": 2200.0,
+        "arrow_width": 3200.0,
+        "end_mode": 1,
+        "material": "TRAN[281] IntrinsicOperatorGreaterEqual",
+        "texture": 18550,
+        "visibility": "TRAN[4] JustAfterShadingScene",
+        "reachable": "无（孤儿）"
+      }
+    ],
+    "value_counts": [
+      {
+        "field": "VisibilityRange",
+        "filled": 13,
+        "values": {
+          "TRAN[4] JustAfterShadingScene": 6,
+          "TRAN[58] CommandZoneManagerProxy": 7
+        }
+      },
+      {
+        "field": "Color",
+        "filled": 13,
+        "values": {
+          "(66,120,107,50)": 6,
+          "(0,255,0,64)": 4,
+          "(0,255,0,1)": 3
+        }
+      },
+      {
+        "field": "Material",
+        "filled": 13,
+        "values": {
+          "TRAN[49] Zoom34_Infanterie_Low": 7,
+          "TRAN[281] IntrinsicOperatorGreaterEqual": 4,
+          "TRAN[60] Material_AreaFill_zonebloquee": 2
+        }
+      },
+      {
+        "field": "Texture",
+        "filled": 13,
+        "values": {
+          "#18550 ToutBlanc": 11,
+          "#113504 ToutVert": 2
+        }
+      },
+      {
+        "field": "Width",
+        "filled": 13,
+        "values": {
+          "1500.0": 5,
+          "1250.0": 4,
+          "200.0": 2,
+          "1000.0": 1,
+          "2400.0": 1
+        }
+      },
+      {
+        "field": "ArrowLength",
+        "filled": 13,
+        "values": {
+          "2500.0": 5,
+          "2200.0": 4,
+          "100.0": 2,
+          "1000.0": 1,
+          "2400.0": 1
+        }
+      },
+      {
+        "field": "ArrowWidth",
+        "filled": 13,
+        "values": {
+          "2500.0": 5,
+          "3200.0": 4,
+          "200.0": 2,
+          "500.0": 1,
+          "2400.0": 1
+        }
+      },
+      {
+        "field": "EndPathShapeMode",
+        "filled": 13,
+        "values": {
+          "1": 8,
+          "2": 5
+        }
+      },
+      {
+        "field": "VertexCountPerSection",
+        "filled": 13,
+        "values": {
+          "3": 9,
+          "4": 4
+        }
+      },
+      {
+        "field": "PlaqueSurLeSol",
+        "filled": 9,
+        "values": {
+          "True": 9
+        }
+      },
+      {
+        "field": "OpacityControlByFloat",
+        "filled": 7,
+        "values": {
+          "TRAN[59] Material_AreaFill_Deploiement": 7
+        }
+      },
+      {
+        "field": "UseCurvature",
+        "filled": 4,
+        "values": {
+          "True": 4
+        }
+      },
+      {
+        "field": "CurvatureRatio",
+        "filled": 4,
+        "values": {
+          "1.0": 4
+        }
+      },
+      {
+        "field": "CurvatureCutOffRatio",
+        "filled": 4,
+        "values": {
+          "1.0": 4
+        }
+      },
+      {
+        "field": "AutoScaleArrowPathRatio",
+        "filled": 4,
+        "values": {
+          "0.33000001311302185": 4
+        }
+      },
+      {
+        "field": "AngularPrecision",
+        "filled": 13,
+        "values": {
+          "20.0": 13
+        }
+      },
+      {
+        "field": "GFxInstanceDirectRenderHandler",
+        "filled": 13,
+        "values": {
+          "#18548": 13
+        }
+      },
+      {
+        "field": "SizeMultiplierHelper",
+        "filled": 13,
+        "values": {
+          "#18551": 13
+        }
+      },
+      {
+        "field": "ViewVariantDescriptor",
+        "filled": 13,
+        "values": {
+          "13 distinct VVD": 13
+        }
+      },
+      {
+        "field": "_ShortDatabaseName",
+        "filled": 13,
+        "values": {
+          "13 distinct names": 13
+        }
+      }
+    ],
+    "duplicate_configs_excluding_name_and_vvd": [
+      [
+        18542,
+        18543
+      ],
+      [
+        18586,
+        18587
+      ],
+      [
+        113502,
+        113505
+      ],
+      [
+        115046,
+        115093,
+        115095,
+        115097
+      ]
+    ],
+    "unique_config_count": 7
+  },
+  "exe_evidence": [
+    "WarGame3.exe.orig（30,103,040 B，SHA-256 FE70E785B8961A4F579F49111D3F319863ACE0170395471C984591B50482ECDE）只读扫描 + capstone 反汇编；未启动游戏、未改 NDF。",
+    "RTTI 继承链（用 .?AV… 名称 + TypeDescriptor/ClassHierarchyDescriptor/BaseClassArray 结构解出）：TGfxDescriptorPath → TGfxDescriptorPathBase → TGfxDescriptorWithGFxInstanceDirectRenderHandler → TGfxDescriptor → TBaseClass → TAbstractBaseClass → TWeakAndRefCountableWithVirtualDestructor → TWeakAndRefCountable → TSafeCountable → TClassWithVirtualDestructor。ZonePortee 是 TGfxDescriptorPathBase 的另一子类（ZonePortee → PathBase → WithGFx… → TGfxDescriptor）。",
+    "类元数据全局：TGfxDescriptor [0x202cdec]；TGfxDescriptorWithGFxInstanceDirectRenderHandler [0x202d468]；TGfxDescriptorPathBase [0x202d454]；TGfxDescriptorPath [0x202d458]。类名串 @file：PathBase 0x15906a8、Path 0x1590858、ZonePortee 0x15908a8、WithGFx… 0x15916c0、TGfxDescriptor 0x158eff4。",
+    "TGfxDescriptorPathBase 字段注册函数 @VA 0x96fbc0–0x97010e，作用类 [0x202d454]；按顺序注册 25 个字段 + 字段偏移：GlobalBlipping、DirectionalBlipping、RelatifPorteur、PlaqueSurLeSol、LinearGrowing、UseCurvature、Color(0x30)、AngularPrecision(0x34)、VertexCountPerSection(0x38)、ViewVariantDescriptor(0x44)、Material(0x48)、Texture(0x68)、Width(0x5c)、ArrowLength(0x60)、ArrowWidth(0x64)、GrowingDuration(0x6c)、FadeOffDuration(0x70)、GrowingSpeed(0x74)、EndPathShapeMode(0x3c)、StartPathShapeMode(0x40)、SizeMultiplierHelper(0x58)、CurvatureRatio(0x78)、CurvatureCutOffRatio(0x7c)、AutoScaleArrowPathRatio(0x80)、OpacityControlByFloat(0x84)。",
+    "NDF 20 个字段的来源拆分：TGfxDescriptor 字段注册函数 @VA 0x95f810 起（类 [0x202cdec]）注册 SousElements、VisibilityRange（string @VA 0x196dde8，push @0x95f85a）、InvisibleAtStart、_ShortDatabaseName（push @0x95f955）——因此 VisibilityRange 与 _ShortDatabaseName 来自基类；TGfxDescriptorWithGFxInstanceDirectRenderHandler 只注册 GFxInstanceDirectRenderHandler（独立小函数 @VA 0x970c60，对 [0x202d468] push）；PathBase 的 17 个 NDF-visible 字段 = PlaqueSurLeSol、UseCurvature、Color、AngularPrecision、VertexCountPerSection、ViewVariantDescriptor、Material、Texture、Width、ArrowLength、ArrowWidth、EndPathShapeMode、SizeMultiplierHelper、CurvatureRatio、CurvatureCutOffRatio、AutoScaleArrowPathRatio、OpacityControlByFloat。合起来 4+1+17=22 个字段中本类 NDF 用了 20 个（SousElements、InvisibleAtStart 未用）。这补齐了 TGfxDescriptor 旧深档 EXE 字段注册只列 SousElements/InvisibleAtStart 的遗漏（VisibilityRange/_ShortDatabaseName 也在其 EXE 字段注册里）。",
+    "8 个 EXE-only 的 PathBase 字段（13 个 TGfxDescriptorPath 的 NDF 里 0 填充、schema_reference 全库也无这些 (类,字段)）：GlobalBlipping、DirectionalBlipping、RelatifPorteur、LinearGrowing、GrowingDuration、FadeOffDuration、GrowingSpeed、StartPathShapeMode。其中 DirectionalBlipping 被兄弟 ZonePortee 3/4 使用（True），GrowingDuration 被另一类 TDynamicPathDrawerDescriptor 使用（0.1）——所以这些名字并非全局死字段，只是本类 13 个没用。",
+    "TGfxDescriptorPath 相对 PathBase 没有额外字段注册：RTTI 中它是叶子；PathBase 最后一个字段 OpacityControlByFloat 的偏移 0x84、对象构造分配 0x88 字节（@VA 0x96d9f0，vtable 0x1991270）刚好容纳 PathBase 的字段。推测 TGfxDescriptorPath 是纯类型/行为子类（可能只改 vtable 和绘制逻辑）。",
+    "字段名的字符串来源：Path block @file 0x15906a8 起（GlobalBlipping…OpacityControlByFloat 后紧接 GENFS_GetBlippingGlobal/None/Directional）；ViewVariantDescriptor 串 @file 0x156a17c（同串被 19 处代码引用），Material 串 @VA 0x195b4c4、Texture @VA 0x193ef24、Width @VA 0x195e630、Color @VA 0x195a0e4、EndPathShapeMode @VA 0x198f6f4（@file 0x158eaf4，与 TArrowDescription 共用）、GrowingDuration @VA 0x198f6c0（@file 0x158eac0）、GrowingSpeed @VA 0x198f6e4（@file 0x158eae4）。",
+    "OARTexture0 不是本类字段：串 @file 0x15907fc 只被运行时函数 @VA 0x96c0a0 引用（不在 PathBase 字段注册列表里，也没有对应属性注册）；不要把它当可写属性。",
+    "TArrowDescription 类存在于 EXE（@file 0x158ea9c 串块：TArrowDescription, Width, FillColor, OutlineColor, GrowingDuration, GrowingAcceleration, GrowingSpeed, EndPathShapeMode, PathIsArrow；字段注册 @0x95f420 起），但 everything.ndfbin 375 类里没有它（0 实例）——本类 NDF 没有 PathIsArrow/GrowingAcceleration/FillColor/OutlineColor。别把两者混同。",
+    "运行时路径相关类（RTTI）：TGfxInstancePathBase、TGfxInstancePath、TGfxInstancePathZonePortee；TGFXArrowShape_Simple / TGFXArrowShape_Typed / TGFXArrowShape_AvecRebord；TPathShapeCommandPointList / TPathShapeCommandParabolic / IPathShapeCommand；TGFXArrowShape。字符串 0x19a2150 附近有 TGfxInstancePath 的绑定名：growing_duration、SetCmdList、ResetGrowingTime、DontCastShadow、set_multirendertypematerial_pack 等。说明描述符只存样式，几何/命令由运行时的 PathShapeCommand/InstancePath 提供。",
+    "rd_mod（archive/research/rd_mod-src）原生 mod 源码：fpv/build_data.py:315-325 clone 115045/115046/115039，e.patch(link_gfx, UseCurvature=False, Width=125.0, ArrowLength=0.0, ArrowWidth=0.0, EndPathShapeMode=0)；e.patch(link_path, PathStateDescriptor=ref(link_state), GfxPath=ref(link_gfx), NearClipOffset=0.0, FarClipOffset=0.0, Opacity=0.22, GrowingDuration=0.0, WaitingDuration=-2.0, FadingOffDuration=0.0)；把 ['rd_fpv_link', ref(link_path)] append 到 115032.PathDrawerBank。datalink/build_data.py:14-20 同样克隆 115046 Width=85、UseCurvature=False、ArrowLength/ArrowWidth=0、EndPathShapeMode=0。fpv.md:305 记录 TPathDrawingManager 的运行时调用（B44C40 按名创建 TDynamicPathDrawer、B49140 更新两个 Float3 端点和 RGBA、B46120 终止、B47330 移除销毁）与 WaitingDuration=-2 为原生无限等待分支。",
+    "EXE 全文件搜不到任何 GfxCheminDirectValidationOrdre*/GfxReinforcementLocation/GfxReinforcementPath/GfxAirplaneMissionPath 等 _ShortDatabaseName 字符串（GfxChemin/GfxCheminGhost 只作为 TBaseUniteConstantes 字段名出现）——名字不参与硬编码查找。"
+  ],
+  "pitfalls": [
+    "不是单位模块：没有 ControllerName/InitStage，不进 Modules；也完全不进 T-34（BFS 0）或任何 4,845 个单位根。别到单位页的 ApparenceModel/模块表里找它；它在 TWorldInterface / TBaseUniteConstantes / 游戏阶段管理器等全局单例下。",
+    "没有路径点、没有轨迹、没有时间轴：20 个 NDF 字段中没有一个 List/Map/Vector/时间字段。『3D 轨迹』的几何与生成/等待/淡出由 TPathDrawingManager/TDynamicPathDrawerDescriptor（PathStateDescriptor、NearClipOffset、FarClipOffset、Opacity、GrowingDuration、WaitingDuration、FadingOffDuration）和运行时 TPathShapeCommand* 决定。不要在本类找 Bezier 控制点/waypoint。",
+    "不是 TGfxDescriptor（3D 标签）、不是 TGfxDescriptorPathZonePortee（4 个区域的圆形/区域描述符，35 字段）、不是 TGfxDescriptorAnimation（309 个 GDC 动画）、不是 TDepictionDescriptor/网格。它们名字相近/同族但用途与对象链不同。",
+    "VisibilityRange 是 TRAN token，不是距离/射程：本类只有 TRAN[4] JustAfterShadingScene 与 TRAN[58] CommandZoneManagerProxy 两种；跨组改可能让路径消失或跑到别的阶段。",
+    "Material 的 TRAN[281]='IntrinsicOperatorGreaterEqual' 是表达式算子名（全库仅这 4 个曲率描述符把它当 Material 用），疑似资源/索引错误或占位；不要复制 281 到新路径。若曲率路径不显示先怀疑它。TRAN 是共享名字池，别根据字符串字面断定语义。",
+    "共享下游先 clone：#18548（47 入边/5 类）、#18551（17 入边）、#18550（15 入边）、#18559（5 入边）。直接改会同时动 InfoPanel/ZonePortee/DebugLabel/Texte/世界接口。",
+    "上游共享路径：#18583 被 3 个管理器（#18574、#18575、#115036）共用；#18584–#18587 各被 #18574/#18575 共用；#18542/#18543 是全局常量。改一处会同时改多个阶段/多个反馈。",
+    "13 个里 3 个不可达：#115093、#115095、#115097 零入边（top=True 不代表在用；它们与 #115046 逐字段相同，仅名字/VVD 不同）。改它们没效果，除非先把 #115039.GfxPath 或 PathDrawerBank 重新接过去。",
+    "13 个对象只有 7 种配置（除名/VVD）：[18542,18543]、[18586,18587]、[113502,113505]、[115046,115093,115095,115097] 完全同值。不要靠数值唯一性认对象，要靠 id/名字。",
+    "4 个 UseCurvature 实例：#115046 在用，3 个孤儿；它们是唯 4 个有曲率字段且 VertexCountPerSection=4、无 PlaqueSurLeSol、Material=281 的。别以为曲率是全局功能（13 个里只这组）。",
+    "Color 的 A 很小（3 个 A=1、6 个 A=50）；这 3 个 A=1 的都有 OpacityControlByFloat，透明度可能由运行时浮点控制。不要单凭 Color 判断可见性。",
+    "ViewVariantDescriptor 的值是对象引用，不是层名字符串；层名在它里面（RenderLayerName:TableString），要写 str:Calque_…（TableString）且名字必须在 scene.ndfbin 的 TRenderLayer 里有。本类 13 个 VVD 各不相同但只用 3 个层名。",
+    "all 13 top=True 且无 ClassNameForDebug：按名找不到（ndf_explore object 按 ClassNameForDebug；本类全没有）。只能按 id 或遍历类。_ShortDatabaseName 在 EXE 里无引用，改成/复制名未知后果。",
+    "data/editor/project.json 目前 0 个 TGfxDescriptorPath；/unit 从 T-34 走不到它，也没有全局单例入口。core/deep_clone.py CLONE_CLASSES 不含路径/绘图/VVD 相关类，深克隆单位不会复制。",
+    "EXE 还有 8 个 PathBase 字段（GlobalBlipping、DirectionalBlipping、RelatifPorteur、LinearGrowing、GrowingDuration、FadeOffDuration、GrowingSpeed、StartPathShapeMode）在本类 13 个的 NDF 里 0 填充、schema 无；不要往 NDF 写未声明字段（严格 schema）。DirectionalBlipping 在 ZonePortee 有 3 条样本，说明名字是活的，但本类不能用。",
+    "TArrowDescription 是 EXE 里的另一类（有 Width/FillColor/OutlineColor/GrowingAcceleration/PathIsArrow 等，everything 无实例），与本类只共用 EndPathShapeMode/GrowingDuration/GrowingSpeed 等字符串名，不共享对象。不要照它的字段改本类。",
+    "OARTexture0 只是运行时串，不是本类的注册字段；不要添加。SousElements/InvisibleAtStart 是 TGfxDescriptor 的字段，本类 13 个未用，也不要往本类对象补。",
+    "宽度/箭头单位未见官方文档；rd_mod 注释给 Width=125『世界单位』。数值 1000~3200 的箭头是很大的画面 overlay，不要按像素理解。",
+    "测试/实机效果全部 not_run：改任何字段后都可能只是视觉变化或完全没变化，需进游戏验证。"
+  ],
+  "evidence": [
+    "只读重算 data/ndf/everything.ndfbin（1,578,004 B，SHA-256 6B829A65C485346A03117F9074B1772198ACC3FC28195ABE923513B8799DC2C8；126,019 对象 / 375 类 / 1,996 属性 / 30,362 字符串）：TGfxDescriptorPath class_id=46，实例 13，id=[18542,18543,18583,18584,18585,18586,18587,113502,113505,115046,115093,115095,115097]；全部 top=True、全部无 ClassNameForDebug。",
+    "schema_reference.json:4283 起条目核对一致：objects=13；20 个 props——14 个 used 13/13（VisibilityRange、_ShortDatabaseName、GFxInstanceDirectRenderHandler、Color、AngularPrecision、VertexCountPerSection、ViewVariantDescriptor、Material、Texture、Width、ArrowLength、ArrowWidth、EndPathShapeMode、SizeMultiplierHelper）；PlaqueSurLeSol 9/13；OpacityControlByFloat 7/13；UseCurvature、CurvatureRatio、CurvatureCutOffRatio、AutoScaleArrowPathRatio 各 4/13。无其它 (class,prop)。",
+    "属性数分布：15 属性 ×2（#18542、#18543）；16 属性 ×7（#18583–#18587、#113502、#113505）；18 属性 ×4（#115046、#115093、#115095、#115097）。",
+    "Outbound：52 条 ObjectReference / 17 个 distinct 目标；每对象 4 条：GFxInstanceDirectRenderHandler→#18548 ×13；ViewVariantDescriptor→13 个不同 VVD；Texture→#18550 ×11 或 #113504 ×2；SizeMultiplierHelper→#18551 ×13。没有 List/Map/MapList/Vector 字段，没有 T_REFERENCE。",
+    "Inbound：16 条 / 7 个源：18542←18529.GfxChemin(1)；18543←18529.GfxCheminGhost(1)；18583←18574.ReinforcementLocationFeedbackDescriptor、18575.同、115036.同(3)；18584←18574.AerialCorridorLocationFeedbackDescriptor、18575.同(2)；18585←18574.EnemyAerialCorridorLocationFeedbackDescriptor、18575.同(2)；18586←18574.MaritimeCorridorLocationFeedbackDescriptor、18575.同(2)；18587←18574.EnemyMaritimeCorridorLocationFeedbackDescriptor、18575.同(2)；113502←115035.SpawnLocationFeedback(1)；113505←115034.SpawnLocationFeedback(1)；115046←115039.GfxPath(1)；115093/115095/115097 入度 0。",
+    "上游类型：#18529 TBaseUniteConstantes（top=True，0 入边，19 字段；含 GfxChemin、GfxCheminGhost、GfxCercleZoneVision、GfxCercleCheminPorteeMax、GfxCercleCheminPorteeMaxRaytrace、GfxCercleDispersion 等）；#18574 TCommandementZoneManagerDescriptor（20 字段，5 个 feedback path + 各自 size 25000/35000）；#18575 TDeploiementZoneManagerDescriptor（19 字段，同样 5 path）；#115036 TScriptZoneManagerDescriptor（11 字段）；#115034 TCurrentSelectionFeedbackManager（3 字段）；#115035 TCurrentProductionFeedbackManager（3 字段）；#115039 TDynamicPathDrawerDescriptor（top=False，9 字段，被 #115032.PathDrawerBank 唯一 Map 键 'direct_path_order' 指向）。",
+    "TPath 管线：#115030 TWorldInterface（top=True，0 入边；含 PathDrawingManager、SelectionFeedbackManager、ProductionFeedbackManager、ScriptZoneManagerDescriptor、GfxPorteurUnderCursor、GfxAffichageInfoCurseur 等）→ #115032 TPathDrawingManager {PathDrawerBank: {'direct_path_order' → #115039}}；#115039 → GfxPath #115046；#115039.PathStateDescriptor=#115045 TPathStateDescriptorStraight{GradientLength=1000}；#115039 {NearClipOffset=2250、FarClipOffset=4000、Opacity=0.5、GrowingDuration=0.1、WaitingDuration=0.5、FadingOffDuration=0.1、HelperVisibility=#18559}。另一个指向 #115032 的是 #115102 TPathGroupManager（top=True，0 入边；4 字段）。",
+    "根与可达：根 TGamePhaseManagerDescriptor #18571（top=True，0 入边；GamePhaseDescriptorList=[#18572,#18573]，InitPhaseType=2）→ 5 条 #18583–#18587；根 TWorldInterface #115030 → #18583、#113502、#113505、#115046；根 TBaseUniteConstantes #18529 → #18542、#18543；根 TPathGroupManager #115102 → #115046。可达合计 10 个（#18583–#18587、113502、113505、115046、18542、18543）；3 个孤儿 #115093/#115095/#115097 不可达。",
+    "可达性对照：TWorldInterface #115030 BFS 18,365 对象（含 4 个 path）；TBaseUniteConstantes #18529 BFS 41（2 个）；TGamePhaseManagerDescriptor #18571 BFS 50（5 个）；TPathGroupManager #115102 BFS 10（1 个）；Unit_T34_85M #19914 BFS 295（0 个）；反向 BFS 的祖先共 13 个类/对象（全为全局管理器/常量），无任何单位描述符。",
+    "下游对象明细：#18548 {Scene=TRAN[1] M3D}；#18551 {LineSizeMultiplierParam=(0.30000001192092896, 7.0, 16000.0), HelperVisibility→#18559}；#18559 {World=TRAN[0] $, Camera=TRAN[3] DefaultWorld, RangeList=TRAN[53] UILayer_3D_Label}；#18550 {UsefulnessMask=81920, FileName='VirtualData:/ToutBlanc'}；#113504 {UsefulnessMask=81920, FileName='VirtualData:/ToutVert'}。",
+    "入边/分数核对：#18548 入度 47 = InfoPanel 25 + Path 13 + ZonePortee 4 + DebugLabel 4 + Texte 1；#18551 入度 17 = Path 13 + ZonePortee 4；#18550 入度 15 = Path 11 + ZonePortee 4；#113504 入度 2 = Path 2；#18559 入度 5 = #18551、TWorldConstantes、TWorldInterface、#115039、#115102。",
+    "13 个 VVD 与层名（来自 TViewVariantDescriptor 深档并复核）：#18555/#18556/#115048 = Calque_Chemins；#18596–#18600/#113503/#113506 = Calque_Fleche_GD；#115094/#115096/#115098 = Calque_Chemins_Avion。每个 VVD 入度 1。TViewVariantDescriptor 全库 28 个，其中 13 个入边来自本类。",
+    "重复配置：去掉 _ShortDatabaseName 与 ViewVariantDescriptor 两列后只有 7 种：{18542,18543}、{18586,18587}、{113502,113505}、{115046,115093,115095,115097}、{18583}、{18584}、{18585}。",
+    "跨类 TRAN 使用：TRAN[49] 仅 7 个 Path.Material；TRAN[60] 仅 2 个 Path.Material；TRAN[281] 仅 4 个 Path.Material（无其它用途）；TRAN[4] 全库 33 次（InfoPanel 14、MetaCircle 7、Path 6、ZonePortee 4、DebugLabel 2）；TRAN[58] 10 次（Path 7、RuseChronoLabel 3）；TRAN[59] 11 次（Path.OpacityControlByFloat 7、RuseChronoLabel.OpacityControlByFloat 4）；TRAN[1] M3D 11 次。",
+    "EXE RTTI 层级（自解）：TGfxDescriptorPath → TGfxDescriptorPathBase → TGfxDescriptorWithGFxInstanceDirectRenderHandler → TGfxDescriptor → …（见 exe_evidence）。EXE 字段注册证据：PathBase 25 字段 @VA 0x96fbc0；WithGFx 的 GFxInstanceDirectRenderHandler @0x970c60；TGfxDescriptor 的 VisibilityRange/_ShortDatabaseName @0x95f810 函数（push @0x95f85a/@0x95f955）。",
+    "旧档/交叉参考：docs/modules/deep/TViewVariantDescriptor.md:94-110（13 个 path→VVD 表）、:136（13/13 全填）、:146（3 个无入边 path 只被零入边父指向）；docs/modules/deep/TGfxDescriptor.md:7-8、33-44（Gfx 家族、#18548 47 入边、RTTI）、:53（同族清单含 TGfxDescriptorPath 13、ZonePortee 4）；docs/modules/deep/TGfxDescriptorInfoPanelEtiquette3D.md:154-171（VisibilityRange 语境、#18548、47 入边）。",
+    "rd_mod 社区源码：fpv/build_data.py:313-325、datalink/build_data.py:14-20、fpv/verify_data.py:29-30、fpv.md:305/315/323（原生 TPathDrawingManager 创建/更新/终止流程、WaitingDuration=-2、Width=125 世界单位、无箭头/EndPathShapeMode=0）。",
+    "旧档：archive/shelved/bigmek_data/schema/component_audit.json:2748-2800（TGfxDescriptorPath count=13、prop_count=20、documented_props=1、missing 19 个字段）；docs/UNIT_SCHEMA.md:386（13 实例、20 字段）、437（ZonePortee 4 实例/35 字段）；docs/modules/03-visual.md 与 00-overview.md 都未提到本类；data/editor/project.json 中 TGfxDescriptorPath 0 次。",
+    "只读：本轮没有启动游戏、没有改 NDF；临时脚本在 %TEMP%（gfxpath_*.py），未入仓库。"
+  ],
+  "sources": [
+    "docs/modules/DEEP_PLAN.md §2（深度档案格式与验收标准）",
+    "data/reports/schema_reference.json:4283 起 → TGfxDescriptorPath（objects=13；20 props）；:3799 起 → TGfxDescriptorPathZonePortee（4/35）",
+    "data/reports/schema_classes.json（375 类之列）；data/reports/schema_reference.json 的 TGfxDescriptor / TGfxDescriptorWithGFxInstanceDirectRenderHandler / TGfxDescriptorPathBase / TGfxDescriptorPathZonePortee / TPathAndArrowSizeMultiplierHelper / THelperVisibility / TGFxInstanceDirectRenderHandler / TResourceTexture / TDynamicPathDrawerDescriptor / TPathDrawingManager / TPathGroupManager / TPathStateDescriptorStraight 条目",
+    "data/ndf/everything.ndfbin（SHA-256 6B829A65C485346A03117F9074B1772198ACC3FC28195ABE923513B8799DC2C8；126,019 对象 / 375 类 / 1,996 属性 / 30,362 字符串）；本轮用 core/ndf.py + core/ndf_explore.py 只读重算（脚本在 %TEMP%）",
+    "docs/UNIT_SCHEMA.md:386（TGfxDescriptorPath 13/20）、437（TGfxDescriptorPathZonePortee 4/35）",
+    "docs/NDF_DATA_GRAMMAR.md:54-59（类型：TableString/ObjectReference/TransTableReference/Color32 等）、61-69（严格 schema、无继承、稀疏实例、弱类型指针）、75-80（五种标识）",
+    "docs/modules/03-visual.md:60-63（ApparenceModel.GfxDescriptor 支路，无本类）；docs/modules/00-overview.md（未提本类）",
+    "docs/modules/deep/TViewVariantDescriptor.md:94-110（13 个 TGfxDescriptorPath→VVD、层名与上游字段；:136、:146 无入边孤儿）；docs/modules/deep/TViewVariantDescriptor.json（relations；13 path 入边、3 个孤儿）",
+    "docs/modules/deep/TGfxDescriptor.md:7-8、33-44、53（Gfx 家族、#18548 47 入边、RTTI/同名族）；docs/modules/deep/TGfxDescriptor.json（relations/#18548 入边来源；GfxDescriptorPath 同族）",
+    "docs/modules/deep/TGfxDescriptorInfoPanelEtiquette3D.md:150-171（VisibilityRange 的 TRAN 性质、#18548 47 入边、四色分组）；docs/modules/deep/TGfxBuilder.md:59-97（Gfx 家族）",
+    "archive/research/rd_mod-src/development/tools/runtime/fpv/build_data.py:313-325；archive/research/rd_mod-src/development/tools/runtime/datalink/build_data.py:14-20；archive/research/rd_mod-src/development/tools/runtime/fpv/verify_data.py:29-30；archive/research/rd_mod-src/fpv.md:305,315,323（原生 TPathDrawingManager 与克隆 115046 的改法、Width 世界单位、WaitingDuration=-2）",
+    "archive/shelved/reverse_engineering/re_rtti.txt:5726-5729、5764-5775、5813、5872-5886、6006、6722-6729、6786-6787、7472-7495（TGfxDescriptorPath* / TPathAndArrowSizeMultiplierHelper / TGfxInstancePath* / TGFXArrowShape* / TDynamicPathDrawerDescriptor）",
+    "data/orig/WarGame3.exe.orig（30,103,040 B，SHA-256 FE70E785B8961A4F579F49111D3F319863ACE0170395471C984591B50482ECDE）只读扫描/capstone 反汇编：字段串 @file 0x15906a8 起（GlobalBlipping…）、0x1590858/0x15908a8/0x15916c0/0x158eff4（类名）、0x1991458/0x19912a8 等（类名 VA）；字段注册 @VA 0x96fbc0/0x970c60/0x95f810；RTTI 层级解析（TypeDescriptor、ClassHierarchyDescriptor、BaseClassArray）",
+    "archive/shelved/bigmek_data/schema/component_audit.json:2748-2800（旧审计：13 个、20 属性、缺失 19 项）",
+    "archive/shelved/bigmek_data/schema/class_schema_all.json:4782 起（TGfxDescriptorPath schema；:4828 EndPathShapeMode 等）",
+    "data/editor/project.json（0 个 TGfxDescriptorPath、3 个 TViewVariantDescriptor 在 T-34 halo 链）；core/deep_clone.py（CLONE_CLASSES 12 类，无本类/路径链）；core/unit_editor.py（clone-module 通用浅克隆）",
+    "web_search（2026-12-21）：\"TGfxDescriptorPath\" \"EndPathShapeMode\"、\"TGfxDescriptorPath\" Wargame Red Dragon、\"PathAndArrowSizeMultiplierHelper\"、\"GfxCheminDirectValidationOrdre\"、Eugen NDF \"CurvatureCutOffRatio\"、red dragon TGfxDescriptorPath render layer —— 无针对本类的社区/官方说明命中；WGRD-Mod-Toolkit-src visuals.md 无 TGfxDescriptorPath/GfxChemin/Bezier 条目；rd_mod docs 的相关说明为 fpv.md 的原生 TPathDrawingManager 逆向笔记（见上）。"
+  ],
+  "tests": [
+    {
+      "id": "T-GFXPATH-01",
+      "status": "not_run",
+      "what": "主移动路径/幽灵路径：在实验版 NDF 中 clone TGfxDescriptorPath #18542 与 #18543（可各改一个显眼的 Color，如 #18542→纯洋红、#18543→纯蓝，并改 Width），然后分别把 TBaseUniteConstantes #18529.GfxChemin 指向 #18542 克隆件、GfxCheminGhost 指向 #18543 克隆件；进遭遇战选中一支可移动地面单位，移动鼠标预览命令线并下一道移动命令，观察哪条线/哪个时刻变色、变粗；再交换两字段做对照。",
+      "result": "not_run（未启动游戏）。判读：若预览线/已下命令线分别随两个字段变色，则 GfxChemin=实际移动路径、GfxCheminGhost=幽灵预览（或相反）；若完全无变化，说明 #18529 的两个字段不属于本代游戏实际 path 绘制或用的是别的入口。"
+    },
+    {
+      "id": "T-GFXPATH-02",
+      "status": "not_run",
+      "what": "直连校验路径的样式字段：clone #115046（及其 VVD #115048、Texture #18550 如需），把 #115039.GfxPath 改指向克隆件；分别单变量测试：Color=(255,0,255,255)、Width=600、ArrowLength=ArrowWidth=0、EndPathShapeMode=0。进游戏对一个地面单位下右键移动命令，观察直连命令校验路径是否出现并随四项变化（宽度/颜色/箭头有无）。",
+      "result": "not_run（未启动游戏）。判读：线路宽度/颜色变化 → 这些字段生效；ArrowLength=ArrowWidth=0 后箭头消失且 EndPathShapeMode=0 不报错 → rd_mod 的无箭头写法对原生 direct_path_order 也可用；若完全不变则 #115046 不是该画面或用的是路径实例默认样式。"
+    },
+    {
+      "id": "T-GFXPATH-03",
+      "status": "not_run",
+      "what": "曲率组：clone #115046 并重接 #115039.GfxPath，依次改 UseCurvature True→False、CurvatureRatio 1.0→0.5/2.0、CurvatureCutOffRatio 1.0→0.5/2.0、AutoScaleArrowPathRatio 0.33→0.1/0.6、VertexCountPerSection 4→3；每次只改一个（或小组合），在游戏里下直连移动命令看路径形状/箭头大小/顶点截面差异。另把 AngularPrecision 20→5/60 试细分。",
+      "result": "not_run（未启动游戏）。判读：UseCurvature=False 变直线即确认开关；CurvatureRatio 越大越弯 → 系数；CutOff/AutoScale 改变截断/箭头比例 → 证实直译；VertexCountPerSection 改 3 可能使条带变三角截面或破面。若都无变化，可能曲率只对特定命令（如 direct validation）生效或 #115046 当前未在用。"
+    },
+    {
+      "id": "T-GFXPATH-04",
+      "status": "not_run",
+      "what": "VisibilityRange 语义与两组交换：① clone #115046 后把 VisibilityRange 由 TRAN[4] 改为 TRAN[58]（或反过来 clone #18583 后 58→4），接到原上游；在部署/战斗/命令校验等场景观察路径是否只在某阶段出现或消失；② clone #18583 接到 #115036.ScriptZoneManagerDescriptor.ReinforcementLocationFeedbackDescriptor，比较它在 deployment zone (#18575) 与 command zone (#18574) 中的可见表现。",
+      "result": "not_run（未启动游戏）。判读：若 4↔58 导致画面只在部署阶段/主场景出现，则 VisibilityRange 是 pass/阶段门控；若毫无变化，则这两个 token 只是同一可见层的别名或另有门控。"
+    },
+    {
+      "id": "T-GFXPATH-05",
+      "status": "not_run",
+      "what": "Material 异常：clone #115046（接到 #115039.GfxPath）A. 保持 TRAN[281]；B. Material 改 TRAN[49] Zoom34_Infanterie_Low；C. 改 TRAN[60] Material_AreaFill_zonebloquee；D. Texture #18550（白）改 #113504（绿）；分别进游戏看同一路径的颜色/可见性是否变化，特别留意原版 281 是否显示正常。",
+      "result": "not_run（未启动游戏）。判读：若 281 与原版其它弯曲线无差异、49/60 有明显不同 → 281 被引擎容错/回退；若 281 下不可见、改 49/60 才正常 → 证实 281 是坏材质引用。"
+    },
+    {
+      "id": "T-GFXPATH-06",
+      "status": "not_run",
+      "what": "孤儿用途：把 #115039.GfxPath 临时指向零入边的 #115093（或 #115095/#115097），或把 3 个孤儿之一加进 #115032.PathDrawerBank（新建 key，若 lead 测试通道能触发）；也可 clone #115046 把 VVD 换成 #115094（Calque_Chemins_Avion）。下直连/飞机移动命令，比较原来 #115046（Calque_Chemins）与 Avion 层版本的画面差异。",
+      "result": "not_run（未启动游戏）。判读：若接上后可显示且层/外形有差异 → 3 个孤儿是未接线的飞机版直连校验路径（名字含 Attack/MoveAvion/AttackAvion）；若接上后不显示，可能是仅缺上游，或另有未证依赖。"
+    },
+    {
+      "id": "T-GFXPATH-07",
+      "status": "not_run",
+      "what": "共享 SizeMultiplierHelper / handler / VVD：clone #18551 与 #18559，把克隆路径的 SizeMultiplierHelper 指过去；依次单改 LineSizeMultiplierParam 三份量（0.3→0.6、7→14、16000→32000），在近/中/远镜头与不同镜头缩放下量路径宽度/箭头大小（可用截图或目测）；另把克隆路径的 GFxInstanceDirectRenderHandler 指到未用的 #115099（Scene=M3D）看是否仍渲染；clone VVD 把 RenderLayerName 改 Calque_Fleche_GD / Calque_Chemins_Avion 看层效果（与 VV-T6 配套）。",
+      "result": "not_run（未启动游戏）。判读：三个 float 分别对应线宽、箭头尺寸、距离/缩放阈值中的哪一个；#115099 可用性；层名决定绘制顺序/遮挡。"
+    },
+    {
+      "id": "T-GFXPATH-08",
+      "status": "not_run",
+      "what": "共享上游与 PlaqueSurLeSol/透明度：A. 在克隆 #18583 上改 Color 并把 #115036.ReinforcementLocationFeedbackDescriptor 指到 clone（保留 #18574/#18575 原版），在部署阶段与战斗阶段观察是否只有 script zone 的增援点变色；B. clone #18542 把 PlaqueSurLeSol=True→False（再 clone 到 #18529.GfxChemin）看路径是否由贴地变为悬浮/仍贴地；C. clone #18583 把 Color A 从 1 改 255，并试删除/保留 OpacityControlByFloat，看增援点反馈的显形差异。",
+      "result": "not_run（未启动游戏）。判读：A 用来证实 #18583 的 3 个源/阶段各用哪一类；B 判断 PlaqueSurLeSol 是否『贴地投影』；C 判断 Color A 与 OpacityControlByFloat 的关系（可能运行时覆盖/驱动）。"
+    }
+  ],
+  "open_questions": [
+    "字段语义仍有推测：Width/ArrowLength/ArrowWidth 的『世界单位』只有 rd_mod 注释给的一个样本（Width=125），没有官方换算；AngularPrecision 的单位（度？）、是否控制细分；VertexCountPerSection 的几何解释；这些都没有实机对照。",
+    "EndPathShapeMode 的枚举：NDF 只有 1/2；rd_mod 代码用 0 并称无箭头。0/1/2 对应的具体端形（是否与 TGFXArrowShape_Simple/Typed/AvecRebord、TArrowDescription.EndPathShapeMode 有关）未知，3 个 orphan 的 Avion 路径/三档箭头是否对应未知。",
+    "Material=TRAN[281] IntrinsicOperatorGreaterEqual 的原因：是坏资源索引、开发占位、还是引擎另有按 index 的材质解析？#115046 当前到底能不能正常显示曲率路径？T-GFXPATH-05 可测。",
+    "UseCurvature 组曲线的真实数学：CurvatureRatio/CurvatureCutOffRatio/AutoScaleArrowPathRatio 的公式/单位未知；为什么只有 direct validation order 有，且 3 个 Avion 版本没人引用（是历史遗留还是将来启用）？",
+    "VisibilityRange 的 TRAN[4] vs TRAN[58] 的 engine 语义：JustAfterShadingScene 与 CommandZoneManagerProxy 名字像 pass/管理器，但没有代码级 xref；为什么区域反馈组用 58 而主路径用 4？是否与 GamePhase（部署/战斗）联动？",
+    "GfxChemin/GfxCheminGhost 的消费者与时机：它们挂在 TBaseUniteConstantes（0 入边全局单例）；静态数据没有说明哪个画面用它。改名是否影响？T-GFXPATH-01 才能确认哪条是预览/哪条是真实路径。",
+    "3 个零入边 path #115093/#115095/#115097 的用途和来源：名字像空军直接校验路径（Attack/MoveAvion/AttackAvion），VVD 层是 Calque_Chemins_Avion，配置与 #115046 完全相同。它们是否被其它 NDF/脚本按名引用？是否是未接线的版本？",
+    "OpacityControlByFloat 的机制：它是材质 token 还是浮点通道名？运行时 float 从哪里来、如何与 Color A 组合？为什么只有 VisibilityRange=58 的 7 个有？",
+    "PlaqueSurLeSol 精确行为与默认值：13 个里 9 个 True，4 个曲率组缺省；缺省是否等同 False？它是否把路径投到地形上（可能在高差地形上路径被拉平/贴地）？",
+    "TResourceTexture #18550/#113504 的 UsefulnessMask=81920 是什么位掩码，VirtualData:/ToutBlanc、ToutVert 怎样被材质采样？换纹理是否会影响路径绘制？",
+    "EXE-only PathBase 字段（GlobalBlipping、DirectionalBlipping、RelatifPorteur、LinearGrowing、GrowingDuration、FadeOffDuration、GrowingSpeed、StartPathShapeMode）的默认值和效果；DirectionalBlipping 在 ZonePortee 3 个实例上被填 True 说明它活了，但本类 0 填。能否通过 NDF 写这些字段（严格 schema 会拒），有无其它入口（脚本/二进制 mod）？",
+    "OARTexture0 在运行时代码（0x96c0a0）里被使用，但不在本类字段注册表。它是什么（全局 GFx 变量/外部命名纹理绑定？）是否影响路径贴图？",
+    "SizeMultiplierHelper.LineSizeMultiplierParam=(0.3,7.0,16000.0) 三项的含义与缩放公式；HelperVisibility.RangeList=UILayer_3D_Label 与 World=$/Camera=DefaultWorld 如何门控路径的绘制距离/层？",
+    "是否有别的 NDF 文件（scene、patch、其它 .ndfbin）也定义/引用 TGfxDescriptorPath 或同名的 TPath* 实例？本轮只分析了 data/ndf/everything.ndfbin（其它 NDF 未全扫）。",
+    "修改这些纯视觉描述符是否会对多人同步/存档/反作弊有影响（本轮未测，无法验证）。"
+  ],
+  "dossier_author": "deep-gfxpath",
+  "updated": "2026-12-21"
+}

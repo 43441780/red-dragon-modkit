@@ -1,0 +1,374 @@
+{
+  "class": "TVisionCircle3Renderer",
+  "title_zh": "视野圆 3D 渲染器（VisionCircle3 圆环渲染后端）",
+  "status": "needs_user",
+  "confidence": "确定",
+  "confidence_note": "结构、计数、引用、IMPR 路径、跨文件目标与 EXE 字段偏移均为只读全量复核；游戏内视觉效果、clone 接受度、MinRadiusToBeVisible 的确切几何含义未实测，故 status=needs_test。",
+  "summary": "TVisionCircle3Renderer 是四个全局范围圈（视野圈、最大射程圈、带射线检测的最大射程圈、散布圈）共用的 3D 圆环渲染后端：只存主相机、世界、地面代理、材质、渲染层和最小可见半径，不含半径/颜色/线宽（这些在上游 TGfxDescriptorPathZonePortee 上）。整个 VFS 只有 everything.ndfbin 的 #18552 一个实例，被 4 个 ZonePortee 的 VisionCircleRenderer 字段共用。",
+  "what_it_does": "它是独立 C++ 类 TVisionCircle3Renderer（RTTI 基链 TBaseClass→TAbstractBaseClass→TWeakAndRefCountableWithVirtualDestructor→…，不在 TGfxDescriptor 链上）的 NDF 对象；全 12,093 个 VFS ndfbin 中只在 everything.ndfbin 出现 #18552（class_id 52、top=True、6/6 字段、无短名/无 EXPR 路径）。数据层作用是为 TGfxDescriptorPathZonePortee 的四个全局圈（#18539 视野、#18540 最大射程、#18541 带 RayTrace 的最大射程、#18546 散布）提供共享绘制后端：这四个对象唯一的出边都是 ZonePortee.VisionCircleRenderer→#18552。它本身不存半径、颜色、线宽、透明度或精度（这些在 ZonePortee 的 35 个字段里，四圈各为 31/31/33/30 字段），只提供主相机（IMPR[3]→scene #1 TCameraWithMover）、世界（IMPR[0]→scene #142 TWorld3D）、地面代理（IMPR[52]→scene #488 TWorldFloorProxy）、网格材质（IMPR[51]→shaders #980 TMeshMaterial→#979 VisionCircle.cg）、渲染层（#18560 TViewVariantDescriptor→Calque_VisionCircle）和 MinRadiusToBeVisible=250.0。EXE 字段注册函数 0xf9ccd0 把 6 个 NDF 字段精确绑到 +0x120..+0x134（Camera+0x120、MeshMaterial+0x124、ViewVariantDescriptor+0x128、World+0x12c、WorldFloorProxy+0x130、MinRadiusToBeVisible+0x134）；vtable 第 7 槽 0xf9a3a0 读 VVD/World/MeshMaterial 去构造绘制，0xf984c0 读 Camera 位置与 WorldFloorProxy 并按 +0x134 阈值过滤样本，构造器 0xf9bb10 还在 +0x24 挂接 VisionCircle3::TRenderQuerySyncExecutor（配合 TVisionCircle3SyncHandler 单例/延迟查询模板）。因此它的实际角色是“圆环绘制的共享渲染器 + 渲染查询同步壳”，不是单位模块、不是半径数值表、也不是四个 ZonePortee 的样式参数本体。",
+  "how_to_use": "① 定位：/unit 与 data/editor/project.json 都看不到它；T-34 #19914 的 295 对象闭包、全部 4,846 个单位根也到不了；core/deep_clone.py 的 CLONE_CLASSES 不含本类。只读用 `python core/ndf_explore.py object 18552 --depth 1` 或 `class-objs TVisionCircle3Renderer`；数据入口是唯一全局 TBaseUniteConstantes #18529 的 GfxCercleZoneVision→#18539、GfxCercleCheminPorteeMax→#18540、GfxCercleCheminPorteeMaxRaytrace→#18541、GfxCercleDispersion→#18546，四个 ZonePortee 的 VisionCircleRenderer 都指向 #18552。② 先分清两层：改颜色/线宽/透明度/动画/精度/射线开关要改 ZonePortee（先 clone 对应 ZonePortee，再把 #18529 的那个 GfxCercle* 槽指向 clone）；改相机/世界/材质/地面代理/渲染层/最小可见半径才改本类 #18552。③ 本类是四圈唯一共享点：只动一圈时 clone #18552→g_vc（要改层再 clone #18560→g_vvd），把目标 ZonePortee 的 VisionCircleRenderer 指向 g_vc；不必同时 clone 那个 ZonePortee 也能只影响它（因为只有它的这个字段指 g_vc）。若 clone 不被引擎接受（top=True 且无 EXPR/短名，未测），退回在备份后原地改 #18552（四圈一起受影响，做完还原）。④ 单变量实验：MinRadiusToBeVisible 250→2000 看视野圈小尺寸是否消失；换层先 clone #18560 把 RenderLayerName 改成 scene 已存在的层（如 Calque_Chemins / Calque_Opaque / Calque_Fleche_GD）；换材质先在 clone 的 #18552 上把 raw slot 51 改去别的 everything 内 MeshMaterial import（候选 48/49/60/265，兼容性未证）。⑤ 写值口径：四个 TransTableReference 实际是 `0x09+0xAAAAAAAA` 的 IMPR import，不是 TRAN 下标；不要照旧 schema 的‘TRAN DefaultWorld / MaterialBezierLine_Bichrome / $ / UserInterface’写 `tran:`。改导入必须保留 raw u32 slot 并同步 IMPR ReferenceTree（NdfEditor.set_scalar 不支持这类值）；ViewVariantDescriptor 是 ObjectReference，可直接换 @id。⑥ 跨文件：MeshMaterial 目标在 shaders.ndfbin #980/#979（CommonData:/Shader/Cg/VisionCircle.cg），World/Camera/WorldFloorProxy 目标在 scene.ndfbin #142/#1/#488，不能只改 everything 就改到它们本身；且那四个 import 上游分别被 13/7、114/24 个字段共用（材质/地面代理槽 51/52 仅本类使用）。⑦ 还原验证：改完用 `core/ndf_explore.py object 18552 --depth 1` 与自己的只读脚本复核：入边仍 4、OREF 仍 1（#18560）、IMPR slot 仍 0/3/51/52、VVD 入度仍 1。本轮所有 tests 都是 not_run，先备份 everything/shaders/scene。",
+  "key_fields": [
+    {
+      "name": "Camera",
+      "type": "TransTableReference (IMPR import)",
+      "meaning": "主 3D 相机引用。raw u32=3 → IMPR[3] = $/M3D/Scene/CameraPrincipale → scene.ndfbin EXPORT #1 TCameraWithMover（top=True，3 字段）；InitialDataRecord→#2 TCameraDataRecordRTTI：Position=(-1.01,-1.01,200000)、Direction=(0.70710677,0.70710677,0)、Up=(0,0,1)、Fov=0.7853982448577881、FrontClipping=1000、BackClipping=5000000、Aspect=1.0。EXE 0xf984c0 读 [this+0x120]，再从相机对象 +0x188/+0x18c/+0x190 取三个 float（相机世界位置）。不是 TRAN 下标；schema_reference 的 sample 'TRAN DefaultWorld' 是 n.trans[3] 误读。",
+      "typical": "raw 3（唯一值）。全 everything 的 Camera 字段共 114 次、24 个类，全部 raw 3 → 同一 CameraPrincipale。",
+      "edit_tip": "不要写 tran:DefaultWorld 或 @1。要换只能换 raw import slot 并同步 IMPR 引用树；everything 内没有第二个同型 Camera 槽。原版所有 Camera 字段共用 slot 3，改它影响 24 类的 114 个字段，不能当作本类的独立可调项。"
+    },
+    {
+      "name": "MeshMaterial",
+      "type": "TransTableReference (IMPR import)",
+      "meaning": "圆环网格材质。raw 51 → IMPR[51] = $/M3D/Shader/MaterialVisionCircle → shaders.ndfbin EXPORT #980 TMeshMaterial（top=True，2 字段：MaterialName=TableString 'MaterialVisionCircle'，MaterialPasses→#979 TShaderDescriptor），#979 的 FileName=TableStringFile 'CommonData:/Shader/Cg/VisionCircle.cg'、_ShortDatabaseName='ShaderDescriptorVisionCircle'、RenderState→#8 TObjectEvaluable、AllowedVertexTypes=[1 项]。EXE vtable 方法 0xf9a3a0 把 [this+0x124] 的地址传给 0x7b4080（绘制参数）——它确实参与绘制。旧 sample 'TRAN MaterialBezierLine_Bichrome' 是 n.trans[51] 误读。",
+      "typical": "raw 51（唯一值）。everything 的 IMPR[51] 只有本字段使用；目标材质名 MaterialVisionCircle，shader 文件 VisionCircle.cg。",
+      "edit_tip": "必须保留 0x09+0xAAAAAAAA；不要写 tran:MaterialBezierLine_Bichrome。单变量：clone #18552→g_vc，把 51 改成 everything 内其他 MeshMaterial 槽（候选 48 MaterialBezierLine_Vision / 49 MaterialBezierLine_Bichrome / 60 MaterialBezierLine_BichromeStrided / 265 MeshMaterialLoS；是否兼容未证）→重指一个 ZonePortee 看外观。目标在 shaders.ndfbin：改 #980/#979 会影响所有引用它们的地方，本轮未改。"
+    },
+    {
+      "name": "ViewVariantDescriptor",
+      "type": "ObjectReference → TViewVariantDescriptor",
+      "meaning": "本渲染器使用的渲染层。唯一目标 #18560（TViewVariantDescriptor，class 5，top=False，1 字段）：RenderLayerName = TableString STRG 5908 = 'Calque_VisionCircle'。#18560 只有 1 条入边（#18552）。scene.ndfbin 的 TRenderLayer #140（top=True）同名（STRG 114），列在 TScene3D #42.RenderLayers 的 78 层中第 77 位（1-based）。EXE vtable 方法 0xf9a3a0 把 [this+0x128] 传给 0x792550（与 World 一起）→ 本字段很可能就是实际绘制层。",
+      "typical": "#18560（唯一）→ RenderLayerName='Calque_VisionCircle'（STRG 5908）；scene #140 TRenderLayer（77/78 层）。",
+      "edit_tip": "换层：clone #18560→g_vvd，改 g_vvd.RenderLayerName 为 scene 中已存在的层名（如 Calque_Chemins / Calque_Opaque / Calque_Fleche_GD），再让 clone #18552.ViewVariantDescriptor 指向它；或先只改原 #18560 看全局效果。TableString 写层名原文，不是 STRG 下标或数字；写不存在的层名可能解析失败。不要用这个字段调颜色/半径。"
+    },
+    {
+      "name": "World",
+      "type": "TransTableReference (IMPR import)",
+      "meaning": "世界/场景根。raw 0 → IMPR[0] = $/M3D/Scene/DefaultWorld → scene.ndfbin EXPORT #142 TWorld3D（top=True，1 字段 LightingEnvironment→#24 TLightingEnvironment）。全 everything 有 13 个字段/7 个类使用 slot 0：TMetaCircleDrawer 7、本类 1、THelperVisibility 1、TUnitLevelBuildViewDescriptor 1、TGfxProperties 1、TMimeticWorldDescriptor 1、TWorldInterface.World3D 1。EXE 0xf9a3a0 把 [this+0x12c] 压栈传入 0x792550（与 VVD 一起）。旧 sample 'TRAN $' 是 n.trans[0] 误读。",
+      "typical": "raw 0（唯一值）。",
+      "edit_tip": "不要写 tran:$ 或 @142。everything 内没有第二个 world import 路径（扫 328 条路径只有 slot0 的 $/M3D/Scene/DefaultWorld）；改 scene #142 会连带影响 13 个字段的 7 个类。"
+    },
+    {
+      "name": "WorldFloorProxy",
+      "type": "TransTableReference (IMPR import)",
+      "meaning": "地面/地板查询代理。raw 52 → IMPR[52] = $/M3D/Scene/WorldFloorForIAProxy → scene.ndfbin EXPORT #488 TWorldFloorProxy（top=True，0 字段）。scene 里 #321 TCameraPlanarReflection.WorldFloorProxy 也指 #488。EXE 0xf984c0 读 [this+0x130]，取 [proxy+0xc] 传给 0xf974f0 的采样辅助。它是 TWorldFloorProxy，不是 TAreaManagerProxy；与 ZoneManagerDescriptor.AreaManagerProxy 的旧误读无关。旧 sample 'TRAN UserInterface' 是 n.trans[52] 误读。",
+      "typical": "raw 52（唯一值）。everything 中只有本字段用 slot 52；scene #488 TWorldFloorProxy 另有 #321 TCameraPlanarReflection 引用。",
+      "edit_tip": "不要写 tran:UserInterface 或 @488（scene 的另一文件对象）。不要为改它去动 scene #488（同步影响平面反射）。everything 没有第二个 WorldFloorForIAProxy 槽；构造新路径需同时改 IMPR 与 scene，风险高，保持原值。"
+    },
+    {
+      "name": "MinRadiusToBeVisible",
+      "type": "Float32",
+      "meaning": "可见性最小半径阈值，唯一值 250.0。EXE 0xf984c0 在调用 0xf974f0 后把结果 float 与 [this+0x134] 做 `comiss xmm0,[this+0x134]`，若 xmm0<250.0（jb）则跳过把样本写入 +0x13c/+0x144 的数组。字段名支持“小于该半径/尺度的圈不画”的解释；比较的标量到底是世界半径、相机距离还是投影尺度，静态证据未定。",
+      "typical": "250.0（唯一值）。",
+      "edit_tip": "最安全的单变量：clone #18552→g_vc，仅改 g_vc.MinRadiusToBeVisible=2000（下一轮 50），把目标 ZonePortee（如 #18539）的 VisionCircleRenderer 临时指向 g_vc，进游戏看视野圈是否被裁/消失。若 clone 无效再在备份后就地改原 #18552 并还原。首轮不要用 0 或负数；单位未证。"
+    }
+  ],
+  "relations": {
+    "references": [
+      "ObjectReference 出边 1 条：ViewVariantDescriptor → TViewVariantDescriptor #18560（class 5）。前向 OREF 闭包 = {#18552,#18560}，2 个对象 / 2 个类。",
+      "TransTableReference 4 条全是 IMPR import（不入 OREF 闭包）：World raw0→IMPR[0] $/M3D/Scene/DefaultWorld→scene #142 TWorld3D；Camera raw3→IMPR[3] $/M3D/Scene/CameraPrincipale→scene #1 TCameraWithMover；MeshMaterial raw51→IMPR[51] $/M3D/Shader/MaterialVisionCircle→shaders #980 TMeshMaterial（#979 TShaderDescriptor，VisionCircle.cg）；WorldFloorProxy raw52→IMPR[52] $/M3D/Scene/WorldFloorForIAProxy→scene #488 TWorldFloorProxy。",
+      "无 List/MapList/Map/Blob/字符串字段，无 _ShortDatabaseName、无 ClassNameForDebug，也没有 EXPR 导出路径。"
+    ],
+    "referenced_by": [
+      "everything.ndfbin 全库递归入边（含 List/MapList/Map 内嵌）共 4 条，全部来自 TGfxDescriptorPathZonePortee.VisionCircleRenderer：#18539 GfxCercleZoneVision、#18540 GfxCercleCheminPorteeMax、#18541 GfxCercleCheminPorteeMaxRaytrace、#18546 GfxCercleDispersion，各 1 条。无其他类或字段引用 #18552。",
+      "再上溯：4 个 ZonePortee 各只有 1 条入边，来自唯一 TBaseUniteConstantes #18529（top=True、0 入边、19 字段）：GfxCercleZoneVision→#18539、GfxCercleCheminPorteeMax→#18540、GfxCercleCheminPorteeMaxRaytrace→#18541、GfxCercleDispersion→#18546。",
+      "反向 OREF 闭包 = 6 个对象 / 3 个类：#18552 本身 + 4 个 ZonePortee + #18529。无其它根。",
+      "全 VFS 12,093 个 ndfbin 逐个解析：类 TVisionCircle3Renderer 只出现在 everything.ndfbin（#18552，1 个对象）；属性名 VisionCircleRenderer 也只在该文件的 PROP 出现。"
+    ],
+    "in_t34": "0：Unit_T34_85M #19914 的 295 对象闭包不含 #18552/#18560；全部 4,846 个单位根（2,641 TUniteDescriptor + 2,204 TUniteAuSolDescriptor + 1 TUniteDescriptorBarycentre）都到不了。T-34 的视野半径来自 ScannerConfiguration #36337.PorteeVision=260000（3500 m），视野圈的样式/渲染由全局 #18529→ZonePortee→#18552 提供，不在单位引用树上。data/editor/project.json 对 18552/TVisionCircle3Renderer/18560/Calque_VisionCircle 全 0 命中；core/deep_clone.py 的 CLONE_CLASSES 不含本类。",
+    "shared_objects": [
+      "#18552 是四个 ZonePortee（#18539/#18540/#18541/#18546）的唯一共享渲染后端；全库入度 4，全部是它们。",
+      "#18560 TViewVariantDescriptor 只被 #18552 引用（入度 1，RenderLayerName='Calque_VisionCircle'）；要换层优先 clone 它。",
+      "下一跳 IMPR 目标（跨文件）共享面：scene #1 TCameraWithMover（Camera slot 3 被 24 类 114 字段使用）、scene #142 TWorld3D（slot 0 被 7 类 13 字段使用）、shaders #980 TMeshMaterial（slot 51 仅本类使用）、scene #488 TWorldFloorProxy（slot 52 仅本类使用；scene 内还被 #321 TCameraPlanarReflection 引用）。",
+      "4 个 ZonePortee 自己的 VVD 是 #18549/#18553/#18554/#18558（层名均 Calque_Chemins，各入度 1）；它们与 renderer 自己的 VVD #18560（Calque_VisionCircle）是两套，别混。"
+    ],
+    "upstream_roots": [
+      {
+        "id": 18529,
+        "class": "TBaseUniteConstantes",
+        "note": "唯一根、top=True、0 入边、19 字段；4 个 GfxCercle* 分别指向 4 个 ZonePortee；其 EXPR 名 $/GFX/Everything/Base_Unite_Constante。"
+      },
+      {
+        "id": 19914,
+        "class": "TUniteAuSolDescriptor",
+        "note": "T-34 根；闭包 295，不达 #18552。"
+      }
+    ],
+    "similar_classes": [
+      "TGfxDescriptorPathZonePortee（4 个、35 字段）：四圈的样式描述符，字段 VisionCircleRenderer→本类；半径不在这里，更不在本类。",
+      "TGfxDescriptorPath（13 个、20 字段）：同族路径/箭头，共享 #18548 handler/#18550 texture/#18551 size helper；它的 VVD 13 个，不是本类。",
+      "TViewVariantDescriptor（28 个、1 字段）：本类 VVD 的类型；#18560 属它。",
+      "TMetaCircleDrawer（7 个）：光环/选中圈的另一套 VVD 用户，不是本类。",
+      "VisionCircle3::TRenderQuerySyncExecutor / TVisionCircle3SyncHandler：EXE 运行时类（RTTI），不是 NDF 类；本类构造器与它们配套。"
+    ],
+    "clone_policy": "要只改一个圈：优先 clone #18552→g_vc（必要时 clone #18560→g_vvd），把目标 ZonePortee（如 #18539）的 VisionCircleRenderer 指向 g_vc；这样只有该圈换渲染器（#18552 是四圈唯一共享点；直接改原 #18552 会四圈全中）。若要同时改该圈的其他样式（颜色/线宽等），再 clone 对应 ZonePortee 并把 #18529 的 GfxCercle* 槽指向它。clone 已存在的对象是普通副本（6 字段，无嵌套）；但 #18552 是 top=True 且无 EXPR/短名，引擎是否把 clone 当普通引用消费尚未测（T-VC3-04）。core/deep_clone.py 的 CLONE_CLASSES 不含本类，/unit 与 data/editor/project.json 也不含；需用 core/ndf_build.py 一类的实验写回通道。"
+  },
+  "distribution": {
+    "everything_object_count": 126019,
+    "everything_class_count": 375,
+    "class_index": 52,
+    "instances": 1,
+    "instance_ids": [
+      18552
+    ],
+    "top": true,
+    "properties_declared": 6,
+    "properties_filled": 6,
+    "fill": 1.0,
+    "prop_ids": {
+      "ViewVariantDescriptor": 319,
+      "World": 320,
+      "MeshMaterial": 321,
+      "Camera": 322,
+      "WorldFloorProxy": 323,
+      "MinRadiusToBeVisible": 324
+    },
+    "objectreference_out": {
+      "total": 1,
+      "distinct": 1,
+      "targets": {
+        "#18560": 1
+      }
+    },
+    "import_out": {
+      "World": 0,
+      "MeshMaterial": 51,
+      "Camera": 3,
+      "WorldFloorProxy": 52
+    },
+    "objectreference_in": {
+      "total": 4,
+      "distinct_sources": 4,
+      "source_classes": {
+        "TGfxDescriptorPathZonePortee": 4
+      },
+      "sources": [
+        18539,
+        18540,
+        18541,
+        18546
+      ]
+    },
+    "vvd_inbound": {
+      "#18560": 1
+    },
+    "forward_closure_objectref": {
+      "size_incl_self": 2,
+      "objects": [
+        18552,
+        18560
+      ]
+    },
+    "reverse_closure_objectref": {
+      "size": 6,
+      "classes": {
+        "TVisionCircle3Renderer": 1,
+        "TGfxDescriptorPathZonePortee": 4,
+        "TBaseUniteConstantes": 1
+      }
+    },
+    "t34_closure_contains": false,
+    "unit_roots_total": 4846,
+    "vfs_ndfbin_scanned": 12093,
+    "vfs_files_with_class": [
+      "pc/ndf/patchable/gfx/everything.ndfbin"
+    ],
+    "vfs_instances": [
+      {
+        "file": "pc/ndf/patchable/gfx/everything.ndfbin",
+        "id": 18552,
+        "props": 6,
+        "top": true
+      }
+    ],
+    "schema_reference_old_samples_wrong": {
+      "Camera": "TRAN DefaultWorld",
+      "MeshMaterial": "TRAN MaterialBezierLine_Bichrome",
+      "World": "TRAN $",
+      "WorldFloorProxy": "TRAN UserInterface"
+    },
+    "impr_slot_usage_everything": {
+      "0": {
+        "fields": 13,
+        "classes": 7
+      },
+      "3": {
+        "fields": 114,
+        "classes": 24
+      },
+      "51": {
+        "fields": 1,
+        "classes": 1
+      },
+      "52": {
+        "fields": 1,
+        "classes": 1
+      }
+    }
+  },
+  "runtime_fields": [
+    {
+      "offset": "+0x10",
+      "meaning": "嵌入对象/成员的 vtable（0x19f0434），RTTI 为 VisionCircle3::TRenderQuerySyncExecutor（COL 0x1c098d4，TD 0x1f5d1f4）；由构造器 0xf9bb10 初始化，不是 NDF 字段。"
+    },
+    {
+      "offset": "+0x24",
+      "meaning": "构造器通过 0x4f8280 分配并挂上的 0x78 字节查询同步对象（调试名 'VisionCircle3::TRenderQuerySyncExecutor'）；非 NDF 字段。"
+    },
+    {
+      "offset": "+0x138 / +0x13c / +0x144 / +0x148",
+      "meaning": "运行时缓存（绘制对象/样本数组起止+数量）；0xf9a3a0 与 0xf984c0 读写，NDF 不可写。"
+    },
+    {
+      "offset": "+0x120..+0x134",
+      "meaning": "6 个 NDF 字段（Camera +0x120、MeshMaterial +0x124、ViewVariantDescriptor +0x128、World +0x12c、WorldFloorProxy +0x130、MinRadiusToBeVisible +0x134）；类大小 0x150。"
+    }
+  ],
+  "exe_evidence": {
+    "binary": "data/orig/WarGame3.exe.orig",
+    "sha256": "fe70e785b8961a4f579f49111d3f319863ace0170395471c984591b50482ecde",
+    "imagebase": "0x400000",
+    "rtti": {
+      "type_descriptor_string_va": "0x1f5d1d0",
+      "type_descriptor_va": "0x1f5d1c8",
+      "complete_object_locator": "0x1c09874",
+      "class_hierarchy_descriptor": "0x1c09888",
+      "base_chain": [
+        "TVisionCircle3Renderer",
+        "TBaseClass",
+        "TAbstractBaseClass",
+        "TWeakAndRefCountableWithVirtualDestructor",
+        "TWeakAndRefCountable",
+        "TSafeCountable",
+        "TClassWithVirtualDestructor"
+      ],
+      "primary_vtable": "0x19f043c (10 entries)",
+      "secondary_vtable": "0x19f0434 (COL 0x1c098d4, TD 0x1f5d1f4 = TRenderQuerySyncExecutor@VisionCircle3@Eugen)",
+      "related_rtti": [
+        "VisionCircle3::TRenderQuerySyncExecutor",
+        "TVisionCircle3SyncHandler",
+        "TSingleton<TVisionCircle3SyncHandler>::Meta",
+        "TDeferredFunctionCallWithParams<VisionCircle3::TParameters, TWorldFloor, TTriangleBag, ...>"
+      ]
+    },
+    "class_registration": "0xf997f6 push class-name string 0x19f04a8; wrapper 0xf99790 references size 0x150 and factory 0xf9bb10; class_name string at 0x19f04a8，随后 0x19f04c0 'MinRadiusToBeVisible'。",
+    "field_registration": "0xf9ccd0 (registration wrapper 0xf9cb90; xref 'push 0xf9ccd0' at 0xf9cbbd): +0x12c World (0x193e77c), +0x128 ViewVariantDescriptor (0x196ad7c), +0x124 MeshMaterial (0x196aa48), +0x120 Camera (0x193b5cc), +0x130 WorldFloorProxy (0x1964aa8), +0x134 MinRadiusToBeVisible (0x19f04c0).",
+    "field_offsets": {
+      "Camera": "0x120",
+      "MeshMaterial": "0x124",
+      "ViewVariantDescriptor": "0x128",
+      "World": "0x12c",
+      "WorldFloorProxy": "0x130",
+      "MinRadiusToBeVisible": "0x134"
+    },
+    "class_size": "0x150",
+    "vtable_methods": "0x19f043c: 0xf98130, 0x5690b0, 0x9640a0, 0x557690, 0x55ab50, 0x55ac80, 0x530b30, 0xf9a3a0, 0x55d5d0, 0x563b90",
+    "code_use": [
+      "vtable slot 7 @0xf9a3a0: reads [this+0x128] (ViewVariantDescriptor) and [this+0x12c] (World) → call 0x792550; lea [this+0x124] (MeshMaterial) → call 0x7b4080 with other params; writes cached +0x138.",
+      "0xf984c0: reads [this+0x120] (Camera), floats [camera+0x188/0x18c/0x190]; reads [this+0x130] (WorldFloorProxy) and [proxy+0xc]; calls 0xf974f0; compares resulting float (from stack +0x18) with [this+0x134] via comiss/jb; if < threshold skips appending sample to array (+0x13c/+0x144/+0x148). One xref site in re_xrefs.pkl at 0x97e1aa.",
+      "ctor 0xf9bb10 (size 0x150): sets vptr 0x19f043c; initializes member vptr 0x19f0434 at +0x10; creates 0x78-byte object via 0x4f8280 with debug name 'VisionCircle3::TRenderQuerySyncExecutor' (0x19f0480) and 0x7530; stores it at [this+0x24]; zeroes +0x120..+0x134.",
+      "dtor 0xf97ad0: releases refptr fields in order +0x130→+0x12c→+0x128→+0x124→+0x120 (calls 0x54e370), confirming the five reference fields."
+    ]
+  },
+  "pitfalls": [
+    "E-001 是本类第一坑：4 个 TransTableReference 全是 0x09+0xAAAAAAAA 的 IMPR import，不是 TRAN 下标。schema_reference 的 `TRAN DefaultWorld` / `TRAN MaterialBezierLine_Bichrome` / `TRAN $` / `TRAN UserInterface` 分别是 n.trans[3]/[51]/[0]/[52] 的巧合误读；正确是 IMPR[3] CameraPrincipale、[51] MaterialVisionCircle、[0] DefaultWorld、[52] WorldFloorForIAProxy。不要用 `tran:` 写这些字段。",
+    "TGfxDescriptorPathZonePortee 旧深档（batch26）里的 #18552 字段值也沿用了旧 TRAN 名（MeshMaterial=MaterialBezierLine_Bichrome、WorldFloorProxy=UserInterface、Camera=DefaultWorld、World=$）——以本档为准。THelperVisibility 旧档中同段文字同理只是背景引用。",
+    "TActionCall.Action 旧档的 `TRAN[54] MaterialVisionCircle` 也是 E-001 误读：raw 54 → IMPR[54] `$/GFX/Everything/FX_Fumigene`（TActionCall.Action 是唯一用 slot54 的字段）。‘MaterialVisionCircle’只是 n.trans[54] 的旧显示名，与本类 MeshMaterial 指向的材质不是同一层的东西；不要把二者当成同一个对象/语义。",
+    "不是单位模块：没有 ControllerName/InitStage/Modules 挂载点；不是 TGfxDescriptor 的 NDF 实例（RTTI 直接继承 TBaseClass…引用计数基类）。/unit 看不到；data/editor/project.json 0 命中；deep_clone 不会带它。不要往单位里挂。",
+    "四个圈共用 #18552：就地改 MinRadiusToBeVisible/VVD/材质等会同时影响 #18539/#18540/#18541/#18546（及其它同 import 使用者）。只试一个圈：clone #18552（要改层再 clone #18560），只把该 ZonePortee 的 VisionCircleRenderer 指过去；必要时再 clone 该 ZonePortee 以回滚。",
+    "不要只 clone ZonePortee 而不 clone #18552：四个 ZonePortee 的 VisionCircleRenderer 仍都指着原 #18552，改 renderer 仍然四圈全中。",
+    "MeshMaterial/WorldFloorProxy/Camera/World 的真实目标在 shaders.ndfbin/scene.ndfbin，不在 everything.ndfbin：单改 everything 的 import 路径可行，但 #980/#979、#488、#1、#142 本体改不了（要跨文件，高风险）。特别是 #488 还被 scene #321 TCameraPlanarReflection 引用，#1 被 114 字段、#142 被 13 字段共享。",
+    "有两个 VVD：ZonePortee 自己的 #18549/#18553/#18554/#18558（Calque_Chemins）与 renderer 自己的 #18560（Calque_VisionCircle）。EXE 0xf9a3a0 明确读 renderer 的 +0x128，所以不要把 ZonePortee 的 Calque_Chemins 当作 renderer 的层；最终两者谁是实机生效层仍由 T-VC3-02 验证。",
+    "VVD 的 RenderLayerName 是 TableString 层名，不是 STRG 下标或数字。必须与 scene.ndfbin TRenderLayer._ShortDatabaseName 逐字相同（Calque_VisionCircle 已在 scene #140 / 第77位）；写错可能解析失败或不可见（行为未测）。不要自造层名。",
+    "MinRadiusToBeVisible 是 Float32 250.0，并非半径/距离的通用字段；静态只见 0xf984c0 用它做 `comiss` 阈值，把更小的样本跳过。单位、几何含义、调大后是否影响四圈都未测；首轮用 2000，不要用负值/极大值。",
+    "不要改 Camera/World 的 import slot 来试效果：slot 3 被 24 类 114 字段共用、slot 0 被 7 类 13 字段共用，改动与回滚范围巨大；everything 内也没有第二个同型槽。",
+    "该对象 top=True 但没有 _ShortDatabaseName、ClassNameForDebug 或 EXPR 名，只能靠 id 18552 或类名找。clone 后引擎是否接受（top 身份/缓存/一次性加载）未知，先做 T-VC3-04。",
+    "写回：core/ndf_edit.py 的 NdfEditor.set_scalar 不支持 T_TRANSTABLE；不要写 tran: 值。必须用保留/重建 IMPR ReferenceTree 的实验写回通道（core/ndf_build.py 或 lead 的统一通道），并确认 IMPR slot 表没有丢条目。",
+    "圆是否可见不只取决于本类 6 字段：还受 ZonePortee 的 VisibilityRange（JustAfterShadingScene）、Color/Alpha/Width、Material、两个 VVD、PlaqueSurLeSol 等影响；只改本类看不到变化时不要先认定字段失效，先确认上游圈与显示触发。",
+    "不要混淆运行时类：VisionCircle3::TRenderQuerySyncExecutor / TVisionCircle3SyncHandler 是 EXE RTTI 类，不是 NDF 对象；TVisionCircle3Renderer 才是这唯一 NDF 对象 #18552 的类。"
+  ],
+  "evidence": [
+    "everything.ndfbin（1,578,004 B；SHA-256 6b829a65c485346a03117f9074b1772198acc3fc28195abe923513b8799dc2c8；375 类 / 126,019 对象 / 1,996 属性 / 30,362 STRG / 16,219 TRAN / 328 IMPR slot / 13,043 import 引用）：TVisionCircle3Renderer 只有 1 个对象 #18552，class_id=52，top=True（TOPO；全库 30,258 个 top），6/6 属性填充，无 _ShortDatabaseName / ClassNameForDebug / EXPR 名。",
+    "全 VFS 12,093 个 ndfbin 逐个用 core/ndf.py 解析：类 TVisionCircle3Renderer 只出现在 pc/ndf/patchable/gfx/everything.ndfbin，且只有 #18552；属性名 VisionCircleRenderer 也只在 everything.ndfbin 的 PROP 出现。",
+    "全库递归入边（含 List/MapList/Map）：4 条，全部 TGfxDescriptorPathZonePortee.VisionCircleRenderer → #18552：#18539（GfxCercleZoneVision）、#18540（GfxCercleCheminPorteeMax）、#18541（GfxCercleCheminPorteeMaxRaytrace）、#18546（GfxCercleDispersion）。",
+    "出边：1 条 ObjectReference ViewVariantDescriptor→#18560（TViewVariantDescriptor，class 5，top=False，RenderLayerName='Calque_VisionCircle'，STRG 5908；#18560 入边仅 1 条=#18552）；4 条 TransTableReference 是 IMPR（见下）；前向 OREF 闭包 2 对象。",
+    "IMPR 解析（everything 的 ReferenceTree，328 slot，5884 B）：#18552.Camera raw3→IMPR[3]=$/M3D/Scene/CameraPrincipale；World raw0→IMPR[0]=$/M3D/Scene/DefaultWorld；MeshMaterial raw51→IMPR[51]=$/M3D/Shader/MaterialVisionCircle；WorldFloorProxy raw52→IMPR[52]=$/M3D/Scene/WorldFloorForIAProxy。旧 schema_reference 的 TRAN 名是 n.trans[slot] 的巧合误读（DEEP_ERRATA E-001）。",
+    "同 4 个 IMPR slot 的 everything 使用统计：slot0 13 字段/7 类（含本类 World）；slot3 114 字段/24 类（含本类 Camera）；slot51 仅本类 MeshMaterial 1 条；slot52 仅本类 WorldFloorProxy 1 条。",
+    "跨文件目标：Camera→scene.ndfbin EXPORT[1] #1 TCameraWithMover（top=True，3 字段；InitialDataRecord→#2 TCameraDataRecordRTTI：Position=(-1.01,-1.01,200000), Direction=(0.70710677,0.70710677,0), Up=(0,0,1), Fov=0.7853982448577881, FrontClipping=1000, BackClipping=5000000, Aspect=1）；World→scene #142 TWorld3D（top=True，LightingEnvironment→#24 TLightingEnvironment）；WorldFloorProxy→scene #488 TWorldFloorProxy（top=True，0 字段；scene 内还被 #321 TCameraPlanarReflection.WorldFloorProxy 引用）；MeshMaterial→shaders.ndfbin EXPORT[980] #980 TMeshMaterial（top=True，MaterialName='MaterialVisionCircle'，MaterialPasses→#979 TShaderDescriptor: FileName='CommonData:/Shader/Cg/VisionCircle.cg', _ShortDatabaseName='ShaderDescriptorVisionCircle', RenderState→#8）。",
+    "VVD → scene #140 TRenderLayer 同名 'Calque_VisionCircle'（top=True，_ShortDatabaseName STRG 114）；#42 TScene3D.RenderLayers 78 层中 #140 位于第 77 位（1-based）。",
+    "上游：4 个 ZonePortee 各只有 1 条入边，来自唯一 TBaseUniteConstantes #18529（top=True、0 入边、19 字段）的 4 个 GfxCercle* 字段：GfxCercleZoneVision→#18539；GfxCercleCheminPorteeMax→#18540；GfxCercleCheminPorteeMaxRaytrace→#18541；GfxCercleDispersion→#18546。反向闭包 6 对象/3 类。",
+    "T-34 #19914 的 295 对象闭包不含 #18552/#18560；4,846 个单位根（2,641 TUniteDescriptor + 2,204 TUniteAuSolDescriptor + 1 TUniteDescriptorBarycentre）到不了；data/editor/project.json 对 18552/TVisionCircle3Renderer/18560/Calque_VisionCircle 全 0 命中；core/deep_clone.py 的 CLONE_CLASSES 不含本类。",
+    "EXE RTTI：TD 0x1f5d1c8（名串 0x1f5d1d0）→ COL 0x1c09874；CHD 0x1c09888 的 7 个基类依次为 TVisionCircle3Renderer、TBaseClass、TAbstractBaseClass、TWeakAndRefCountableWithVirtualDestructor、TWeakAndRefCountable、TSafeCountable、TClassWithVirtualDestructor；主 vtable 0x19f043c（10 槽）。RTTI 另有 VisionCircle3::TRenderQuerySyncExecutor（TD 0x1f5d1f4；嵌入 vtable 0x19f0434，COL 0x1c098d4）、TVisionCircle3SyncHandler、TSingleton<TVisionCircle3SyncHandler>::Meta、TDeferredFunctionCallWithParams<...TWorldFloor...TTriangleBag...> 等。",
+    "EXE 注册：0xf997f6 push 类名 0x19f04a8、size 0x150、工厂 0xf9bb10；字段注册 0xf9ccd0 把 +0x12c World(0x193e77c)、+0x128 ViewVariantDescriptor(0x196ad7c)、+0x124 MeshMaterial(0x196aa48)、+0x120 Camera(0x193b5cc)、+0x130 WorldFloorProxy(0x1964aa8)、+0x134 MinRadiusToBeVisible(0x19f04c0) 绑到同一类；构造器 0xf9bb10 以 0x150 分配并把 +0x120..+0x134 清 0，析构 0xf97ad0 依次释放这些 refptr（+0x130→+0x12c→+0x128→+0x124→+0x120），旁证 5 个引用字段语义。",
+    "EXE 读取点：vtable 第 7 槽 0xf9a3a0 读 [this+0x128]（VVD）与 [this+0x12c]（World）→ call 0x792550，并把 [this+0x124]（MeshMaterial）地址传给 0x7b4080；0xf984c0 读 [this+0x120] 的相机位置三 float（+0x188/+0x18c/+0x190）与 [this+0x130] 的 [proxy+0xc]→call 0xf974f0，随后 comiss xmm0,[this+0x134]，xmm0<250.0 时跳过把样本加入 +0x13c/+0x144 数组。0xf984c0 的 xref 为 0x97e1aa。",
+    "EXE 构造器 0xf9bb10 调用 0x4f8280 以 'VisionCircle3::TRenderQuerySyncExecutor'（0x19f0480）、0x7530 创建对象并挂到 this+0x24（+0x10 的 vtable 0x19f0434 的 RTTI 是 TRenderQuerySyncExecutor<VisionCircle3>）；说明它自带渲染查询同步执行器，而不是纯数据描述符。",
+    "schema_reference.json:4816-4901 的 TVisionCircle3Renderer 条目（objects=1、6 props、各 fill=1.0）与统计一致，但 4 个 TransTableReference sample 全为旧 TRAN 显示；以本档/IMPR 重解为准。docs/modules/deep/TGfxDescriptorPathZonePortee.json 的 VisionCircleRenderer 条目也沿用了旧 TRAN 名，应重解。"
+  ],
+  "sources": [
+    "docs/modules/DEEP_PLAN.md §2（深度档案字段标准）",
+    "docs/modules/DEEP_ERRATA.md E-001、E-001c、E-001d（0x09+0xAAAAAAAA 是 IMPR import，不是 TRAN 下标）",
+    "data/reports/schema_reference.json:4816-4901（TVisionCircle3Renderer 6 属性；4 个 sample 是旧 TRAN 显示）、:4059-4070（ZonePortee.VisionCircleRenderer）",
+    "data/schema/unit_schema/class_schema_all.json:13535-13576（6 属性声明）",
+    "docs/UNIT_SCHEMA.md:513（汇总行）、:437（TGfxDescriptorPathZonePortee）",
+    "data/ndf/everything.ndfbin（1,578,004 B；SHA-256 6b829a65c485346a03117f9074b1772198acc3fc28195abe923513b8799dc2c8；375 类 / 126,019 对象 / 1,996 属性 / 30,362 STRG / 16,219 TRAN / 328 IMPR slot）",
+    "VFS overlay（core/game_data.py；12,093 个 .ndfbin 全量解析；pc/ndf/patchable/gfx/everything.ndfbin 唯一命中）",
+    "pc/ndf/nonpatchable/system3d/scene.ndfbin（21,943 B；#1 TCameraWithMover、#2 TCameraDataRecordRTTI、#142 TWorld3D、#488 TWorldFloorProxy、#42 TScene3D、#140 TRenderLayer、#321 TCameraPlanarReflection）",
+    "pc/ndf/nonpatchable/system3d/shaders.ndfbin（40,243 B；#980 TMeshMaterial、#979 TShaderDescriptor、#8 TObjectEvaluable）",
+    "data/orig/WarGame3.exe.orig（30,103,040 B；SHA-256 fe70e785b8961a4f579f49111d3f319863ace0170395471c984591b50482ecde；imagebase 0x400000）只读 PE/capstone",
+    "archive/shelved/reverse_engineering/re_rtti.txt:5730-5733、5814、11662-11672（TVisionCircle3Renderer / TRenderQuerySyncExecutor<VisionCircle3> / TVisionCircle3SyncHandler）",
+    "archive/shelved/reverse_engineering/re_xrefs.pkl（0x19f04a8 / 0x19f04c0 / 0x1964aa8 等字符串 xref；0xf9ccd0 / 0xf9a3a0 / 0xf984c0）",
+    "docs/modules/deep/TGfxDescriptorPathZonePortee.json、.md（四圈样式与入口；其 #18552 的 TRAN 名按本档 E-001 修正）",
+    "docs/modules/deep/TViewVariantDescriptor.json、.md（#18560 → Calque_VisionCircle；场景层位置）",
+    "docs/modules/deep/TBaseUniteConstantes.json、.md（#18529 4 个 GfxCercle* 字段）",
+    "docs/modules/deep/THelperVisibility.json、.md（同族 World/Camera 字段的 E-001 修正参考）",
+    "docs/modules/deep/TGfxDescriptorPath.json、.md（同族路径/箭头，#18529 GfxChemin*）",
+    "docs/NDF_DATA_GRAMMAR.md §1.2-1.4、§2.3（NDF 类型、无继承、稀疏实例）",
+    "docs/UNIT_AUTHORING_GUIDE.md（第2章查询方法、第5章坑）",
+    "docs/modules/00-overview.md、docs/modules/03-visual.md（grep VisionCircle / PathZonePortee 无专节）",
+    "archive/research/WGRD-Mod-Toolkit-src/Mod-SDK-Public/src/content/docs/parameters/visuals.md（材质/贴图泛论，无本类）",
+    "archive/research/rd_mod-src/development/docs/*.md（grep VisionCircle3 / MinRadiusToBeVisible / MaterialVisionCircle / WorldFloorForIAProxy 0 命中）",
+    "Web 搜索 2026-12-22：\"TVisionCircle3Renderer\"、\"VisionCircle3Renderer\" Wargame、\"MinRadiusToBeVisible\"、\"MaterialVisionCircle\" Wargame Red Dragon、\"Calque_VisionCircle\"、\"WorldFloorForIAProxy\" → 无类名/字段级社区资料；仅无关的机器视觉 DrawCircles、War Thunder 瞄准具与 Wargame 一般页面。"
+  ],
+  "corrections_to_prior_dossiers": [
+    "data/modules/deep/TGfxDescriptorPathZonePortee.json 的 VisionCircleRenderer 条目（及同名 MD §字段表/§关系/§典型样本）对 #18552 的字段值写错：MeshMaterial=TRAN[51] MaterialBezierLine_Bichrome、WorldFloorProxy=TRAN[52] UserInterface、World=TRAN[0] $、Camera=TRAN[3] DefaultWorld。按 E-001/IMPR：MeshMaterial=IMPR[51] $/M3D/Shader/MaterialVisionCircle；WorldFloorProxy=IMPR[52] $/M3D/Scene/WorldFloorForIAProxy；World=IMPR[0] $/M3D/Scene/DefaultWorld；Camera=IMPR[3] $/M3D/Scene/CameraPrincipale。该档其余四圈数据（#18539/#18540/#18541/#18546、VVD、共享关系）不受影响。",
+    "docs/modules/deep/THelperVisibility.md §关系/近名类中引用 TVisionCircle3Renderer 时写 World=TRAN[0] $、Camera=TRAN[3] DefaultWorld 等旧名；应按 IMPR 读成 DefaultWorld/CameraPrincipale（该档自己的 E-001 修正已给 THelperVisibility 本类三个字段，但引用的 TVisionCircle3Renderer 字段还没改）。",
+    "旧档（TBaseUniteConstantes/TActionCall/TSequencingActionHappening 等）写 'TActionCall.Action=TRAN[54] MaterialVisionCircle' 是 E-001 误读：TActionCall.Action 的 raw 54 的 IMPR[54] 是 $/GFX/Everything/FX_Fumigene。n.trans[54]='MaterialVisionCircle' 只是旧显示名；与本类 MeshMaterial 指向 shader 材质 MaterialVisionCircle 不是同一对象/语义。",
+    "同一份 TGfxDescriptorPathZonePortee 深档里的 Material=TRAN[48] MultiRenderTypeMaterialPack_OnWater_Damage 也应按 E-001 重解为 IMPR[48] $/M3D/Shader/MaterialBezierLine_Vision（四圈 raw 都=48）。它不是水面/受损的多渲染材质包；旧名只是 n.trans[48] 的显示。它属上游 ZonePortee 的字段，本档不改其数值，只记勘误。",
+    "TViewVariantDescriptor 深档中关于 #18560（TVisionCircle3Renderer 唯一 VVD，Calque_VisionCircle，scene #140 第77位）的事实正确，无需改；本档补上了 EXE 0xf9a3a0 读取 renderer.VVD 的证据。"
+  ],
+  "tests": [
+    {
+      "id": "T-VC3-01-min-radius",
+      "status": "not_run",
+      "what": "备份 everything.ndfbin。clone #18552→g_vc（6 字段原值复制）。先把 #18539.VisionCircleRenderer 临时指向 g_vc、g_vc.MinRadiusToBeVisible 仍 250 作 clone 对照；下一轮把 g_vc.MinRadiusToBeVisible 改 2000（再下一轮 50）。进入遭遇战，选中能显示视野圈的单位（操作同 T-ZP-01），观察视野圈是否变小/消失，以及其余三个圈是否受影响。",
+      "result": "not_run（未启动游戏）。判读：2000 时视野圈消失/被裁、50 时更完整 → 字段生效且 clone 路线可用；四圈都不变 → 字段未参与当前绘制或 clone 未被消费；四圈全变 → 不只该 ZonePortee 指向了该 clone（应回查写入）。"
+    },
+    {
+      "id": "T-VC3-02-renderer-vvd-layer",
+      "status": "not_run",
+      "what": "clone #18552→g_vc 与 #18560→g_vvd；只把 g_vvd.RenderLayerName 从 Calque_VisionCircle 改为 scene 已存在的 Calque_Chemins（或 Calque_Opaque / Calque_Fleche_GD），g_vc.ViewVariantDescriptor→g_vvd，#18539.VisionCircleRenderer→g_vc（其余三圈保持原 #18552）。在能显示视野圈的战斗场景里观察视野圈与其它叠加物/线条的前后遮挡。对照臂：单独改原 #18560 的 RenderLayerName 看四圈是否一起换层；再单独改 #18549（ZonePortee 自己的 VVD）看是否影响。",
+      "result": "not_run。判读：只改 renderer 的 #18560 后视野圈层叠变 → renderer VVD 是实际绘制层（旧 T-ZP-06 的一半问题得答）；只改 #18549 才变 → ZonePortee.VVD 才是实际层；都不变 → 绘制层可能由别的字段/缓存决定。层名必须存在于 scene TRenderLayer。"
+    },
+    {
+      "id": "T-VC3-03-material-slot",
+      "status": "not_run",
+      "what": "备份 everything。clone #18552→g_vc，保留 0x09+0xAAAAAAAA 的 raw import 形式，仅把 g_vc.MeshMaterial 的 raw slot 51 改为 everything 内另一 MeshMaterial import slot：先试 49（$/M3D/Shader/MaterialBezierLine_Bichrome），再试 48（MaterialBezierLine_Vision）或 60（MaterialBezierLine_BichromeStrided）。把 #18539.VisionCircleRenderer→g_vc，观察视野圈的样式/颜色/可见性；每次只改一个 slot 并还原。",
+      "result": "not_run。判读：外观随 shader 改变 → MeshMaterial 生效且可替换；完全不显示/崩溃 → 新材质的顶点或渲染契约与 VisionCircle.cg 不兼容（需立刻还原 51）。"
+    },
+    {
+      "id": "T-VC3-04-clone-acceptance",
+      "status": "not_run",
+      "what": "clone #18552→g_vc（六字段同值、不递归），把 #18539.VisionCircleRenderer 改为 g_vc，#18540/#18541/#18546 仍指原 #18552。进游戏（与 baseline 对照）同时显示视野圈/射程圈等；观察是否四圈都能正常显示、是否有日志/崩溃（关注 TVisionCircle3Renderer/TOPO/导出名相关报错）。",
+      "result": "not_run。判读：四圈显示且与基线一致 → #18552 的 clone 可被引擎接受，可做按圈隔离；视野圈消失/其余异常 → top=True 对象可能要求唯一/注册身份，clone 路线无效，只能就地在原 #18552 上实验（全四圈受影响）。"
+    },
+    {
+      "id": "T-VC3-05-shared-four-inplace",
+      "status": "not_run",
+      "what": "（在 T-VC3-04 的 clone 路线不可用时做，或作为共享性验证）备份原 #18552，仅就地改 MinRadiusToBeVisible 250→2000（或把 ViewVariantDescriptor 改到另一层）。进入战斗，分别触发视野圈、最大射程圈/带 Raytrace 的最大射程圈（选有武器射程显示的单位）、散布圈，观察四种圈是否都变化。改完还原。",
+      "result": "not_run。判读：四种圈同步变化/消失 → 共享 #18552 的结论成立；仅部分变 → 某圈不经过此字段/此 renderer（需复查数据链）。"
+    }
+  ],
+  "open_questions": [
+    "MinRadiusToBeVisible 比较的标量到底是什么：世界空间半径、相机到样本的距离，还是屏幕投影尺度？0xf984c0 调用 0xf974f0 后只看到 comiss+jb 与使用阈值；0xf974f0 的复杂公式（约 0x160 字节）未完全解码，也没有社区/字段文档。",
+    "MeshMaterial 的 MaterialVisionCircle / VisionCircle.cg 与 ZonePortee 的 RayTrace/ConsiderObstacles/MultiplicateurWidthObstacle 之间如何联动？换用 everything 内其他 MeshMaterial（48/49/60/265）是否能正常渲染（需 T-VC3-03）？",
+    "ZonePortee 自己的 VVD（#18549/#18553/#18554/#18558，Calque_Chemins）与 renderer 的 VVD #18560（Calque_VisionCircle）谁最终决定绘制层？0xf9a3a0 读取 renderer +0x128 的静态证据偏向后者，但 ZonePortee.VVD 的消费点未定位；需 T-VC3-02。",
+    "clone #18552（top=True、无 _ShortDatabaseName/ClassNameForDebug/EXPR 名）能否被引擎当普通 refptr 对象消费？若不能，就只能全局就地改；T-VC3-04 未跑。",
+    "为什么 #18552 有 4 条入边却列在 TOPO 的 top 集合中（全库 30,258 个 top）且没有 EXPR 导出名？是资源预载、类型注册还是手写 TOPO 的历史行为？top 对 clone/加载有无实际影响未知。",
+    "scene #488 TWorldFloorProxy（0 字段、top=True）在运行时是什么：纯接口对象/单例，/ +0xc 读出的指针是什么？它同时为 #321 TCameraPlanarReflection 服务；everything 没有第二个同名槽，无法数据层 A/B。",
+    "World/Camera 这组字段为何由 renderer 自己持 import，而不是走 ZonePortee 的 GFxInstanceDirectRenderHandler（#18548）？0xf9a3a0 把 VVD+World 传给 0x792550，Camera 则在 0xf984c0 单独被读；两者的调用顺序/上下文未全追。",
+    "四个圈共用 #18552：材质分工是 ZonePortee.Material（raw 48 → IMPR[48] $/M3D/Shader/MaterialBezierLine_Vision，四圈同）与 renderer.MeshMaterial（IMPR[51] MaterialVisionCircle）两套；谁决定线型/颜色/透明度哪个阶段用哪套未在数据层定。",
+    "vision query 架构：TVisionCircle3SyncHandler（TSingleton）与 VisionCircle3::TRenderQuerySyncExecutor（ctor 0x4f8280，0x7530）的职责、以及 TDeferredFunctionCallWithParams<...TWorldFloor, TTriangleBag,...> 的三角形包用于地形遮挡还是仅圆采样，尚未从反汇编完全还原；RTTI 只证明存在。",
+    "12,093 个 VFS ndfbin 解析中只有 everything.ndfbin 有本类，但很多 scenario/.../mapia.ndfbin 的 STRG 里也有 'Calque_VisionCircle' 字符串：它们是否只是同名层名字符串（可能引用别的 TRenderLayer/场景局部层），是否与本类 VVD 的层有任何运行期关联未查。",
+    "EXE 主 vtable 的 10 个槽只反汇编了 0xf98130（析构）与 0xf9a3a0（读取+绘制）与 0xf984c0（阈值）等几个用途；0x5690b0/0x557690/0x55ab50/0x55ac80/0x530b30/0x55d5d0/0x563b90 的具体职责未逐个逆完，所有运行期行为均未实机验证。"
+  ],
+  "dossier_author": "deep-visioncircle3",
+  "updated": "2026-12-22"
+}

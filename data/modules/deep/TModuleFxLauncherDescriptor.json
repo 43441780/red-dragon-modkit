@@ -1,0 +1,722 @@
+{
+  "class": "TModuleFxLauncherDescriptor",
+  "title_zh": "模块特效发射器描述符（FxModule：火/烟实体的生命周期特效）",
+  "status": "needs_user",
+  "confidence": "确定",
+  "confidence_note": "数据层事实（2 实例 / 5 个声明属性 / 全部值 / 20 条入边 / 6 条出边 / 6 条 TFxHandler / 20/20 Actions 对齐 / T-34 可达路径）均由 data/ndf/everything.ndfbin 与 data/reports/schema_reference.json 全量只读复算；Quiet 与 EXE 字段注册经只读反汇编核对。运行时语义未实测（tests 全部 not_run），相关解释只作高置信推断并在 open_questions 标明。",
+  "schema_clarification": "NDF 的 TModuleFxLauncherDescriptor（class_id=143）只声明 5 个属性：_ShortDatabaseName(prop_id 813, TableString)、ControllerName(814, TableString)、Handlers(815, List)、Position(816, TableString)、Apparence(817, TableString)；2/2 实例各恰 5 个属性，均 100% 填充。没有 Quiet / InitStage / Radius / TimeToLive / Density / Parameters / Delay 等字段（n.properties 中 class_id=143 只有这 5 行，全库也没有名为 Quiet 的属性）。EXE 运行时反射的字段注册块（0xB0ACD0–0xB0AD3C）出现 Handlers(0x18)、Quiet(0x28)、Position(0x34)、Apparence(0x38) 四个名字；Quiet 只存在于运行时反射，NDF schema/2 个实例都没有，不能写进 NDF。",
+  "summary": "TModuleFxLauncherDescriptor 是 20 个火/烟世界效果单位（9 个 Fire_* + 11 个 Smoke_*）挂在 Modules['FxModule'] 上的共享特效发射器模块：全库仅 2 个实例（#47341 Fire / #102854 Smoke），定义 ControllerName、Handlers（共 6 条 TFxHandler，把 OnAddToWorld/OnRemoveFromWorld 接到 fx_fire / fx_smoke / fx_smoke_sound）以及两个同单位模块槽名字符串 Position='Position'、Apparence='ApparenceModel'。",
+  "what_it_does": "它是 20 个火/烟世界效果单位（TUniteDescriptor，9 个 WorldIndex=7 的 Fire_*、11 个 WorldIndex=8 的 Smoke_*）的 Modules['FxModule'] 直挂模块描述符；全库只有 2 个实例，#47341 给 9 个火实体、#102854 给 11 个烟实体，0 个 TModuleSelector、0 个 TUniteAuSolDescriptor 引用。模块本身只有 5 个属性、不含任何特效数值：ControllerName（'FireFxController' / 'SmokeFxController'）选控制器；Handlers 是被执行的 TFxHandler 列表（火 2 条、烟 4 条；全库 6 条，每条 handler 只归 1 个 launcher）；Position / Apparence 是与同单位模块槽同名的字符串（'Position' / 'ApparenceModel'）。6 条 handler 的 Event 为 FxEvent_OnAddToWorld / FxEvent_OnRemoveFromWorld，Fx 为 fx_fire / fx_smoke / fx_smoke_sound，Action 为 1 / 4（OnAdd↔1、OnRemove↔4）。归属单位的 ApparenceModel→Depiction→TTimelyReceiverFactoryCarrier→TDepictionTemplate.Actions 与三个 Fx token 20/20 同名（9 个火模板只有 ['fx_fire']；11 个烟模板有 ['fx_smoke'] 与 ['fx_smoke_sound']），所以高置信推断：本类把实体的加入/离开世界事件变成外观模板 Actions 的动作（真正执行在 TFxHandler 的下游：TSequencingActionHappening→TActionCall，或 TSoundHappening）。T-34 #19914 本体没有 FxModule；295 对象闭包中可经 DeathExplosionAmmo #20901（或 HE #87906）→FireDescriptor #34434 Fire_Incendie→#47341→#59031/#59032 间接到。EXE 运行时反射另有 NDF 无声明、实例无值的 Quiet 字段（偏移 0x28），见 §4。",
+  "how_to_use": "1) 认挂法：只在 TUniteDescriptor.Modules['FxModule'] 里，是直挂 ObjectReference（全库 20 条；18 个在 Modules[5]，WargameFireForTestIA #115171 / WargameSmokeForTestIA #115176 在 Modules[4]；总是最后一个槽）。不要找 TModuleSelector（0 个），TUniteAuSolDescriptor 也没有。\n2) 模板：火用 Fire_Incendie #34434（#47341 的 9 个火单位共享它所在的 launcher）；烟用 Smoke_Fumi60mm #94363（#102854 的 11 个烟单位共享；它的外观模板 #111268）。只改一个单位必须 clone 整链：clone TUniteDescriptor（连同 TypeUnit / Position / ApparenceModel / SmokeModule 或 FireModule 等兄弟模块）→ clone launcher #102854（或 #47341）→ clone 需要用到的 TFxHandler（#108469…#108472 或 #59031/#59032）及 Event → 把 clone 后的 handler 填回 L′.Handlers，L′ 填到 U′.Modules['FxModule']；保留 ControllerName，_ShortDatabaseName 改成不重复的非空名字。不要原地改 #47341/#102854（各共享 9/11 个单位）。\n3) 改表现：真正要改的是 TFxHandler 的 Fx/Event/Action 和单位 DepictionTemplate.Actions 的同名 key（20/20 对齐；见 TFxHandler 深档）。保持 OnAdd↔Action 1、OnRemove↔Action 4；新的 Fx token 必须同时在模板 Actions 里出现。\n4) 改挂点：Position='Position'、Apparence='ApparenceModel' 是字符串槽名而不是引用，20/20 单位都有这两个模块槽；如果改单位槽键就同步改这两值（语义尚未实测），并且不要删对应模块槽。\n5) 别改共享件：launcher、TFxHandler、Event、烟音 TSoundHappening #108474 等；不要给普通单位硬加 FxModule（原版 0 例）。不要把 RTTI 的 Quiet 等运行时字段写进 NDF。\n6) 想改烟的半径/存活/高度/伤害时去 TSmokeModuleDescriptor（Radius/TimeToLive/Altitude）或 TFireModuleDescriptor；本类不控制这些，也不控制火焰蔓延。\n7) 写回后用 lead 的统一测试通道跑本档 §7 的实验（全部 not_run）。",
+  "key_fields": [
+    {
+      "name": "_ShortDatabaseName",
+      "prop_id": 813,
+      "type": "TableString",
+      "fill": "2/2（fill 1.0）",
+      "meaning": "对象自身短名/编辑显示名（TableString，不是引用）。2 个值分别等于各自的类名去掉首 T：'FireModuleFxLauncherDescriptor'（#47341）与 'SmokeModuleFxLauncherDescriptor'（#102854）。这两个串在全库只出现 1 次（即本字段自身），没有任何按名字的引用/查表；schema_reference 的通用解释写 'Descriptor_ 前缀'，对本类不成立（这里没有 Descriptor_ 前缀）。",
+      "typical": "'FireModuleFxLauncherDescriptor' ×1；'SmokeModuleFxLauncherDescriptor' ×1（字符串下标 15244 / 27841）",
+      "edit_tip": "克隆后改成不重复的非空名字（例如 SmokeModuleFxLauncherDescriptor_My）；推测只影响编辑器显示/调试，改空/重名的后果未测（FXL-T6）。不要按单位的 Descriptor_Fire_* 规律加 'Descriptor_'，也不要直接写成带 T 的类名 TModuleFxLauncherDescriptor。"
+    },
+    {
+      "name": "ControllerName",
+      "prop_id": 814,
+      "type": "TableString",
+      "fill": "2/2（fill 1.0）",
+      "meaning": "模块控制器名字符串。2/2 唯一：'FireFxController'（#47341）与 'SmokeFxController'（#102854）；每个串全库只出现 1 次（就在本字段），没有 TModuleSelector 用这两个 controller（20 条入边全是直挂）。按同类模块惯例，ControllerName 供引擎选择模块控制器实现；没有源码，dispatch 规则未确认、未测试。不要与 TFireModuleDescriptor/TSmokeModuleDescriptor 的 'FireController'/'SmokeController'，或 TApparenceModelModuleDescriptor 的 'FireApparenceController'/'SmokeApparenceController' 混淆。",
+      "typical": "'FireFxController' ×1（#47341）；'SmokeFxController' ×1（#102854）（字符串下标 15245 / 27842）",
+      "edit_tip": "克隆时保持对应的 ControllerName。改成不存在/另一类的 controller 是否会让 Fx 模块不加载、无效果或报错，未测（FXL-T3）；不要改成槽键 'FxModule'、类名或空串。不要指望只改 ControllerName 就让烟用火的视觉——那还得改 Handlers 里的 Fx token 与模板 Actions key。"
+    },
+    {
+      "name": "Handlers",
+      "prop_id": 815,
+      "type": "List（元素是 ObjectReference → TFxHandler，class 174）",
+      "fill": "2/2（fill 1.0）",
+      "meaning": "本类唯一有对象引用的字段，也是真正的行为列表：每个元素是一条由 TFxHandler 的 Event + Fx + Action 表达的 '事件 → FX 动作'。长度分布 List[2]×1、List[4]×1。#47341.Handlers=[59031, 59032] = [OnAddToWorld→fx_fire→1, OnRemoveFromWorld→fx_fire→4]；#102854.Handlers=[108469, 108470, 108471, 108472] = [OnAddToWorld→fx_smoke→1, OnRemoveFromWorld→fx_smoke→4, OnAddToWorld→fx_smoke_sound→1, OnRemoveFromWorld→fx_smoke_sound→4]。6 条 handler 的入度全是 1（都只属于一个 launcher）。烟列表是按 [视觉 add, 视觉 remove, 声音 add, 声音 remove] 分组，不是 'add/remove 相邻成对'，必须读 TFxHandler.Event+Action。",
+      "typical": "[59031, 59032]（火，长度 2）；[108469, 108470, 108471, 108472]（烟，长度 4）",
+      "edit_tip": "直接改列表就改行为：删元素少一条事件响应，加 clone 的 handler 可新增响应。原版 0 个共享 handler，建议 clone 想改的 TFxHandler 及 Event 再换进来；只读复用原 handler 会让它入度变 2（未测）。改 Fx token 必须让归属单位的 TDepictionTemplate.Actions 有同名 1 段 key（20/20 对齐是原版事实）。空列表 / 缺 OnRemove 的实际后果未测（FXL-T1/FXL-T5）。"
+    },
+    {
+      "name": "Position",
+      "prop_id": 816,
+      "type": "TableString",
+      "fill": "2/2（fill 1.0）",
+      "meaning": "同实体模块槽名称字符串（非引用），2/2='Position'。20/20 个归属单位的 Modules 里都有 'Position' 槽（TPositionModuleDescriptor）。同名字段也出现在 TModuleGuidedMissileDescriptor（3 个实例都是 'Position'；那边 360/360 弹体的 Modules['Position'] 键同名），强烈支持'给 FX 模块指位置来源模块槽'的槽名寻址推断（无源码、未实测）。",
+      "typical": "'Position' ×2（字符串下标 5934）",
+      "edit_tip": "保持 'Position'。它不是 ObjectReference/id/数字，也不要填位置模块的 id。若改单位 Modules 的槽键需同步改它（未测）；不要删对应 Position 槽。本类没有自己的半径/坐标字段，别把 TPositionModuleDescriptor.Radius 混进来。"
+    },
+    {
+      "name": "Apparence",
+      "prop_id": 817,
+      "type": "TableString",
+      "fill": "2/2（fill 1.0）",
+      "meaning": "同实体外观模块槽名称字符串（非引用），2/2='ApparenceModel'（字段名是 Apparence，值是带 Model 的槽名）；20/20 个归属单位的 Modules 都有 'ApparenceModel' 槽（类型 TApparenceModelModuleDescriptor，20 个不同模块对象）。本类不直接引用 Depiction/TDepictionTemplate，但归属单位的 ApparenceModel→Depiction→TTimelyReceiverFactoryCarrier→TDepictionTemplate.Actions 与 Handlers[].Fx 20/20 同名（见 depiction_alignment）。同名字段亦见 TModuleGuidedMissileDescriptor（3 实例同值）。",
+      "typical": "'ApparenceModel' ×2（字符串下标 5940）",
+      "edit_tip": "保持 'ApparenceModel'；不要写成字段名 'Apparence'、类名 TApparenceModelModuleDescriptor 或资源路径；若改单位槽键要同步（未测）。20 个 ApparenceModel 彼此不同；改一个单位的 FX 模板 Actions 不会自动改另一个单位（模板有共享，见 TFxHandler 深档）。"
+    }
+  ],
+  "relations": {
+    "references": [
+      "直接出边 6 条，全部是 Handlers → TFxHandler：47341.Handlers=[59031, 59032]；102854.Handlers=[108469, 108470, 108471, 108472]。目标均 class 174，每个入度恰为 1。",
+      "间接（由 6 个 handler 发出）：TFxHandler.Event → FxEvent_OnAddToWorld #81210/#111213/#111215 与 FxEvent_OnRemoveFromWorld #81211/#111214/#111216（零属性、入度 1）。",
+      "语义下游（不是 ObjectReference）：Handlers[].Fx token → 20 个归属单位的 TDepictionTemplate.Actions 同名 1 段 key（9 个火模板只有 ['fx_fire']；11 个烟模板有 ['fx_smoke'] 与 ['fx_smoke_sound']；20/20 对齐）→ TSequencingActionHappening→TActionCall 或 TSoundHappening #108474。",
+      "其余 4 个声明属性全是 TableString（_ShortDatabaseName / ControllerName / Position / Apparence），不产生对象出边。"
+    ],
+    "referenced_by": [
+      "直接入边 20 条，全部是 TUniteDescriptor.Modules['FxModule']：#47341 有 9 条（9 个 Fire_*，WorldIndex 7），#102854 有 11 条（11 个 Smoke_*，WorldIndex 8）。",
+      "TModuleSelector 0 条；TUniteAuSolDescriptor 0 条；Company_* / 其它类 0 条。全库 key='FxModule' 的 Map 项恰 20 条，与这 20 条直接入边一一对应。",
+      "间接上游（到 20 个实体）：TAmmunition.FireDescriptor 567 条（20 个 FxModule 单位内的 5 个火实体；Fire_Incendie #34434 独占 523 条；全类 568 条/6 个火实体，另 1 条→无 FxModule 的 FireWithHighSpreadProba #115188）；TAmmunition.SmokeDescriptor 75 条（9 个烟实体；#94451 21 条、#94132/#94220/#94377 各 9 条）；TFireModuleDescriptor.OverridenSpreadDescriptor 4 条（→#34434）；TFireModuleDescriptor.SmokeDescriptor 1 条（#115174→#115176）。"
+    ],
+    "in_t34": "间接：T-34 #19914 本体没有 FxModule 槽；其 295 对象闭包只含 #47341（0 个烟 launcher、0 个烟 handler）。路径：19914 → DeathExplosionAmmo #20901（TAmmunition，FireTriggeringProbability=0.1）→ FireDescriptor #34434 Fire_Incendie → Modules['FxModule'] #47341 → Handlers[0/1] #59031/#59032；另有 HE #87906（同 FireDescriptor #34434）的路径。闭包中 TModuleFxLauncherDescriptor 恰 1 个。",
+    "direct_in_edges": 20,
+    "direct_out_edges": 6,
+    "handler_in_degree": 1,
+    "indirect_handler_unit_pairs": 62
+  },
+  "topology_summary": "9 × TUniteDescriptor Fire_*（WorldIndex 7）──Modules['FxModule']──► TModuleFxLauncherDescriptor #47341（FireModuleFxLauncherDescriptor / FireFxController；Position='Position'、Apparence='ApparenceModel'）──Handlers[0,1]──► TFxHandler #59031/#59032（fx_fire, Action 1/4）──Event──► FxEvent_OnAddToWorld #81210 / FxEvent_OnRemoveFromWorld #81211。    11 × TUniteDescriptor Smoke_*（WorldIndex 8）──Modules['FxModule']──► #102854（SmokeModuleFxLauncherDescriptor / SmokeFxController）──Handlers[0..3]──► #108469..#108472（fx_smoke ×2, fx_smoke_sound ×2）──Event──► #111213..#111216。    Fx token ⇒ 单位 TDepictionTemplate.Actions 同名 key（20/20）⇒ TSequencingActionHappening→TActionCall（火 TRAN[171] / 烟 TRAN[186]）或 TSoundHappening #108474。",
+  "sharing": {
+    "launchers": "两个 launcher 都共享：#47341 被 9 个火单位共享；#102854 被 11 个烟单位共享。原地改任一字段（尤其 Handlers）会同时影响全部拥有者。",
+    "handlers": "6/6 TFxHandler 独占（每个入度 1）；6 个 Event 对象也是 1:1 独占。",
+    "templates": "火 9 个模板各 1 个火单位（9 个火模板互不相同）；烟 FxModule 单位的 7 个模板中 111212/111225/111269/111366 各被 2 个单位共享（4 个共享模板），111226/111268/113384 独占；加 4 个无 FxModule 烟模板共 11 个烟模板（TFxHandler 深档）。",
+    "downstream": "烟音 TSoundHappening #108474 被 11 个烟模板的 Actions['fx_smoke_sound'] 共享（含 4 个无 FxModule 的烟模板）；火 9 个 TSequencingActionHappening / 7 个烟 visual TSequencingActionHappening 入度 1。TPinnableValue/常量/TActionCall 的 NamedParams 可能共享，改前查入度（TFxHandler 深档）。"
+  },
+  "data_profile": {
+    "source": "data/ndf/everything.ndfbin（SHA-256 6B829A65C485346A03117F9074B1772198ACC3FC28195ABE923513B8799DC2C8；375 类 / 126,019 对象 / 2,641 个 TUniteDescriptor）",
+    "class_id": 143,
+    "objects": 2,
+    "declared_props": 5,
+    "prop_ids": {
+      "_ShortDatabaseName": 813,
+      "ControllerName": 814,
+      "Handlers": 815,
+      "Position": 816,
+      "Apparence": 817
+    },
+    "fill": {
+      "_ShortDatabaseName": "2/2",
+      "ControllerName": "2/2",
+      "Handlers": "2/2",
+      "Position": "2/2",
+      "Apparence": "2/2"
+    },
+    "values": {
+      "_ShortDatabaseName": {
+        "FireModuleFxLauncherDescriptor": 1,
+        "SmokeModuleFxLauncherDescriptor": 1
+      },
+      "ControllerName": {
+        "FireFxController": 1,
+        "SmokeFxController": 1
+      },
+      "Handlers": {
+        "List[2]": 1,
+        "List[4]": 1
+      },
+      "Position": {
+        "Position": 2
+      },
+      "Apparence": {
+        "ApparenceModel": 2
+      }
+    },
+    "handlers_arrays": {
+      "47341": [
+        59031,
+        59032
+      ],
+      "102854": [
+        108469,
+        108470,
+        108471,
+        108472
+      ]
+    },
+    "top_true": 2,
+    "has_debug_name": false,
+    "object_ids": [
+      47341,
+      102854
+    ],
+    "string_indices": {
+      "FireModuleFxLauncherDescriptor": 15244,
+      "SmokeModuleFxLauncherDescriptor": 27841,
+      "FireFxController": 15245,
+      "SmokeFxController": 27842,
+      "Position": 5934,
+      "ApparenceModel": 5940,
+      "FxModule": 13056
+    },
+    "direct_in_edges": 20,
+    "direct_out_edges": 6,
+    "incoming_by_class": {
+      "TUniteDescriptor": 20
+    },
+    "incoming_by_launcher": {
+      "47341": 9,
+      "102854": 11
+    },
+    "TModuleSelector_edges": 0,
+    "TUniteAuSolDescriptor_edges": 0,
+    "units": 20,
+    "handlers": 6,
+    "unit_slot_indices": {
+      "5": 18,
+      "4": 2
+    }
+  },
+  "instances": [
+    {
+      "id": 47341,
+      "class_id": 143,
+      "top": true,
+      "short_database_name": "FireModuleFxLauncherDescriptor",
+      "controller": "FireFxController",
+      "handlers": [
+        59031,
+        59032
+      ],
+      "handler_detail": [
+        {
+          "id": 59031,
+          "event": "FxEvent_OnAddToWorld",
+          "event_id": 81210,
+          "fx": "fx_fire",
+          "action": 1
+        },
+        {
+          "id": 59032,
+          "event": "FxEvent_OnRemoveFromWorld",
+          "event_id": 81211,
+          "fx": "fx_fire",
+          "action": 4
+        }
+      ],
+      "position": "Position",
+      "apparence": "ApparenceModel",
+      "direct_in_edges": 9,
+      "units": [
+        34434,
+        94570,
+        94874,
+        95915,
+        100861,
+        113261,
+        113269,
+        113283,
+        115171
+      ],
+      "unit_names": [
+        "Fire_Incendie",
+        "Fire_NapalmLeger",
+        "Fire_NapalmBuratino",
+        "Fire_Napalm",
+        "Fire_NapalmLourd",
+        "Fire_FireTest1",
+        "Fire_FireTest2",
+        "Fire_FireTest3",
+        "WargameFireForTestIA"
+      ],
+      "template_ids": [
+        81209,
+        111293,
+        111328,
+        111409,
+        111785,
+        113266,
+        113275,
+        113289,
+        115182
+      ],
+      "role": "9 个火场实体的共享 FxModule；2 条 handler 统一 OnAdd→Action1、OnRemove→Action4，均为 fx_fire。"
+    },
+    {
+      "id": 102854,
+      "class_id": 143,
+      "top": true,
+      "short_database_name": "SmokeModuleFxLauncherDescriptor",
+      "controller": "SmokeFxController",
+      "handlers": [
+        108469,
+        108470,
+        108471,
+        108472
+      ],
+      "handler_detail": [
+        {
+          "id": 108469,
+          "event": "FxEvent_OnAddToWorld",
+          "event_id": 111213,
+          "fx": "fx_smoke",
+          "action": 1
+        },
+        {
+          "id": 108470,
+          "event": "FxEvent_OnRemoveFromWorld",
+          "event_id": 111214,
+          "fx": "fx_smoke",
+          "action": 4
+        },
+        {
+          "id": 108471,
+          "event": "FxEvent_OnAddToWorld",
+          "event_id": 111215,
+          "fx": "fx_smoke_sound",
+          "action": 1
+        },
+        {
+          "id": 108472,
+          "event": "FxEvent_OnRemoveFromWorld",
+          "event_id": 111216,
+          "fx": "fx_smoke_sound",
+          "action": 4
+        }
+      ],
+      "position": "Position",
+      "apparence": "ApparenceModel",
+      "direct_in_edges": 11,
+      "units": [
+        94132,
+        94209,
+        94220,
+        94234,
+        94363,
+        94377,
+        94451,
+        95156,
+        96847,
+        113378,
+        115176
+      ],
+      "unit_names": [
+        "Smoke_Fumi152mm",
+        "Smoke_Fumi122mm",
+        "Smoke_Fumi120mm",
+        "Smoke_Fumi203mm",
+        "Smoke_Fumi60mm",
+        "Smoke_Fumi105mm",
+        "Smoke_Fumi155mm",
+        "Smoke_Fumi81mm",
+        "Smoke_Fumi107mm",
+        "Smoke_FumiTest1",
+        "WargameSmokeForTestIA"
+      ],
+      "template_ids": [
+        111212,
+        111225,
+        111226,
+        111268,
+        111269,
+        111366,
+        113384
+      ],
+      "role": "11 个烟幕实体的共享 FxModule；4 条 handler = 视觉 add/remove + 循环声 add/remove；烟模板 Actions 有两个同名 key。"
+    }
+  ],
+  "unit_distribution": {
+    "total_units": 20,
+    "by_launcher": {
+      "47341": {
+        "short_database_name": "FireModuleFxLauncherDescriptor",
+        "controller": "FireFxController",
+        "world_index": 7,
+        "count": 9,
+        "modules_index": {
+          "5": 8,
+          "4": 1
+        },
+        "units": [
+          {
+            "id": 34434,
+            "name": "Fire_Incendie",
+            "world_index": 7,
+            "modules_index": 5,
+            "template": 81209
+          },
+          {
+            "id": 94570,
+            "name": "Fire_NapalmLeger",
+            "world_index": 7,
+            "modules_index": 5,
+            "template": 111293
+          },
+          {
+            "id": 94874,
+            "name": "Fire_NapalmBuratino",
+            "world_index": 7,
+            "modules_index": 5,
+            "template": 111328
+          },
+          {
+            "id": 95915,
+            "name": "Fire_Napalm",
+            "world_index": 7,
+            "modules_index": 5,
+            "template": 111409
+          },
+          {
+            "id": 100861,
+            "name": "Fire_NapalmLourd",
+            "world_index": 7,
+            "modules_index": 5,
+            "template": 111785
+          },
+          {
+            "id": 113261,
+            "name": "Fire_FireTest1",
+            "world_index": 7,
+            "modules_index": 5,
+            "template": 113266
+          },
+          {
+            "id": 113269,
+            "name": "Fire_FireTest2",
+            "world_index": 7,
+            "modules_index": 5,
+            "template": 113275
+          },
+          {
+            "id": 113283,
+            "name": "Fire_FireTest3",
+            "world_index": 7,
+            "modules_index": 5,
+            "template": 113289
+          },
+          {
+            "id": 115171,
+            "name": "WargameFireForTestIA",
+            "world_index": 7,
+            "modules_index": 4,
+            "template": 115182
+          }
+        ]
+      },
+      "102854": {
+        "short_database_name": "SmokeModuleFxLauncherDescriptor",
+        "controller": "SmokeFxController",
+        "world_index": 8,
+        "count": 11,
+        "modules_index": {
+          "5": 10,
+          "4": 1
+        },
+        "units": [
+          {
+            "id": 94132,
+            "name": "Smoke_Fumi152mm",
+            "world_index": 8,
+            "modules_index": 5,
+            "template": 111212
+          },
+          {
+            "id": 94209,
+            "name": "Smoke_Fumi122mm",
+            "world_index": 8,
+            "modules_index": 5,
+            "template": 111225
+          },
+          {
+            "id": 94220,
+            "name": "Smoke_Fumi120mm",
+            "world_index": 8,
+            "modules_index": 5,
+            "template": 111225
+          },
+          {
+            "id": 94234,
+            "name": "Smoke_Fumi203mm",
+            "world_index": 8,
+            "modules_index": 5,
+            "template": 111226
+          },
+          {
+            "id": 94363,
+            "name": "Smoke_Fumi60mm",
+            "world_index": 8,
+            "modules_index": 5,
+            "template": 111268
+          },
+          {
+            "id": 94377,
+            "name": "Smoke_Fumi105mm",
+            "world_index": 8,
+            "modules_index": 5,
+            "template": 111269
+          },
+          {
+            "id": 94451,
+            "name": "Smoke_Fumi155mm",
+            "world_index": 8,
+            "modules_index": 5,
+            "template": 111212
+          },
+          {
+            "id": 95156,
+            "name": "Smoke_Fumi81mm",
+            "world_index": 8,
+            "modules_index": 5,
+            "template": 111366
+          },
+          {
+            "id": 96847,
+            "name": "Smoke_Fumi107mm",
+            "world_index": 8,
+            "modules_index": 5,
+            "template": 111269
+          },
+          {
+            "id": 113378,
+            "name": "Smoke_FumiTest1",
+            "world_index": 8,
+            "modules_index": 5,
+            "template": 113384
+          },
+          {
+            "id": 115176,
+            "name": "WargameSmokeForTestIA",
+            "world_index": 8,
+            "modules_index": 4,
+            "template": 111366
+          }
+        ]
+      }
+    },
+    "slot_summary": "20/20 是 TUniteDescriptor；20/20 的 Modules 同时有 TypeUnit、Position、ApparenceModel 与 FxModule 槽（20/20 的 Position、ApparenceModel 键存在）。FxModule 总是 Modules 的最后一项：18 个在索引 5（6 槽），WargameFireForTestIA #115171 与 WargameSmokeForTestIA #115176 在索引 4（5 槽，无 LinkTeam）。9 个火单位 WorldIndex=7、11 个烟单位 WorldIndex=8。全库没有 TUniteAuSolDescriptor 带 FxModule。",
+    "no_FxModule": {
+      "fire": [
+        {
+          "id": 115188,
+          "name": "FireWithHighSpreadProba",
+          "note": "3 槽测试火（无 ApparenceModel/FxModule）"
+        }
+      ],
+      "smoke": [
+        {
+          "id": 59029,
+          "name": "Smoke_FumiIncendie",
+          "template": 102855
+        },
+        {
+          "id": 108760,
+          "name": "Smoke_FumiNapalmleger",
+          "template": 112356
+        },
+        {
+          "id": 108802,
+          "name": "Smoke_FumiNapalm",
+          "template": 112377
+        },
+        {
+          "id": 109801,
+          "name": "Smoke_FumiNapalmlourd",
+          "template": 112590
+        }
+      ],
+      "note": "这 4 个无 FxModule 的烟实体，其模板同样有 fx_smoke/fx_smoke_sound key，只是没有 handler 触发（见 TFxHandler 深档）。"
+    },
+    "upstream_reference_counts": {
+      "TAmmunition.FireDescriptor": 567,
+      "TAmmunition.SmokeDescriptor": 75,
+      "TFireModuleDescriptor.OverridenSpreadDescriptor": 4,
+      "TFireModuleDescriptor.SmokeDescriptor": 1,
+      "scope_note": "只统计指向本档 20 个 FxModule 单位的引用。全库 6 个火实体合计 TAmmunition.FireDescriptor 568 条；多出的 1 条指向 FireWithHighSpreadProba #115188（无 FxModule，不在 20 个单位内）。"
+    }
+  },
+  "depiction_alignment": {
+    "claim": "Handlers[].Fx 的 token 与 20 个归属单位的 TDepictionTemplate.Actions 的 1 段 key 20/20 同名（高置信结构推断：由该表解析；未实测）。",
+    "fire": {
+      "units": 9,
+      "unique_templates": 9,
+      "templates": [
+        81209,
+        111293,
+        111328,
+        111409,
+        111785,
+        113266,
+        113275,
+        113289,
+        115182
+      ],
+      "actions_keys": [
+        "fx_fire"
+      ],
+      "value_classes": [
+        "TSequencingActionHappening"
+      ],
+      "action_trans": "TRAN[171] FX_Prod_Batiment_Base_Smoke_33_Call（9/9 相同；名字看似错位，原版数据）",
+      "named_params": [
+        "parRadius",
+        "parHeight",
+        "parDensity"
+      ]
+    },
+    "smoke": {
+      "units": 11,
+      "unique_templates": 7,
+      "templates": [
+        111212,
+        111225,
+        111226,
+        111268,
+        111269,
+        111366,
+        113384
+      ],
+      "actions_keys": [
+        "fx_smoke",
+        "fx_smoke_sound"
+      ],
+      "value_classes": [
+        "TSequencingActionHappening",
+        "TSoundHappening #108474"
+      ],
+      "action_trans": "TRAN[186] FX_Tir_ObusHE（7/7 的 TActionCall 相同；名字看似错位，原版数据）",
+      "named_params": [
+        "parRadius",
+        "parHeight",
+        "parDensity"
+      ]
+    },
+    "mismatches": 0,
+    "note": "对应关系由每个归属单位的 Modules['ApparenceModel']→TApparenceModelModuleDescriptor.Depiction→TTimelyReceiverFactoryCarrier.DepictionTemplate→TDepictionTemplate.Actions 实测；9 个火模板只有 ['fx_fire']，7 个带 FxModule 的烟模板都有 ['fx_smoke'] 与 ['fx_smoke_sound']。"
+  },
+  "schema_context": {
+    "same_field_names_elsewhere": "Apparence 与 Position 两个属性名还声明在 TModuleGuidedMissileDescriptor（class 226；3 个实例 #102868/#102891/#106253；值全部是 'ApparenceModel'/'Position'，与宿主 360/360 弹体的模块槽同名）。该深档将其读作同实体模块槽名字符串——这是本类同名字段属于槽名寻址的旁证。",
+    "unique_property_name": "Handlers 这个属性名在整个 n.properties 里只在 class 143 出现（只此一类声明）。",
+    "old_snapshot": "archive/shelved/bigmek_data/schema/class_schema.json:801–810（旧抽样快照）：unique_objects_in_samples=2、property_count=5，字段及类型相同。",
+    "shared_property_context": "ControllerName 被 67 个类声明，Position 被 3 个类声明，Apparence 被 2 个类声明，_ShortDatabaseName 被 40 个类声明——这 4 个都是通用模块字段名，不专属本类。"
+  },
+  "runtime_fields_not_in_schema": {
+    "note": "EXE（data/orig/WarGame3.exe.orig）运行时反射的字段比 NDF 类声明多。NDF 编辑器/写回不能设置这些字段；本库 2 个实例都没有它们，不能把运行时字段当 NDF 属性填。",
+    "fields": [
+      {
+        "name": "Quiet",
+        "runtime_offset": "0x28",
+        "evidence": "0xB0ACD0–0xB0AD3C 的字段注册块依次 push 偏移/名字：0x18 + VA 0x19ac6a8('Handlers')、0x28 + 0x19ac6b4('Quiet')、0x34 + 0x193fc64('Position')、0x38 + 0x19ac6bc('Apparence')。'Handlers' 在 NDF 里只有 TModuleFxLauncherDescriptor 声明，故该块是它的运行时反射注册。字段名串块在文件偏移 0x15aba70–0x15abbb4，含 TModuleFxLauncherDescriptor/Handlers/Quiet/Apparence。",
+        "guess": "字段名暗示'静音/抑制'（可能是 bool），但类型、默认值、运行时用途均未从 NDF 判明，也没有实例/测试；只能列为运行时/更老版本能力。"
+      }
+    ],
+    "ndf_absence": "n.properties 无任何名为 Quiet 的属性（grep 0 命中）；2 个实例只有 5 个声明属性；schema_reference 的 TModuleFxLauncherDescriptor 条目也只有 5 个 prop。",
+    "other_rtti_only_types": [
+      "TModuleFxLauncherInstance",
+      "TModuleFxLauncherEvent",
+      "TModuleFxLauncherParameter",
+      "TModuleFxLauncherDelay",
+      "FxDelay_Constant",
+      "FxDelay_MissileCollision",
+      "FxParameter_Float / _Int / _Bool / _Float3 / _OnGround",
+      "FxEvent_MissileStopPropulsion / FxEvent_MissileCollided"
+    ],
+    "other_rtti_note": "re_rtti.txt:7268–7292 列出上述类型，另有 TModuleFxLauncherDescriptor / TFxHandler / TModuleFxLauncherInstance；这些在 data/ndf/everything.ndfbin 的 n.classes 中都不是类（Fx 相关类只有 TGFxInstanceDirectRenderHandler 49、TModuleFxLauncherDescriptor 143、TFxHandler 174、FxEvent_OnAddToWorld 205、FxEvent_OnRemoveFromWorld 206）。三个额外 FX NDF（gamefx 95 类/7411 对象、vfx_bank 108/4665、fxsystem 6/6）也都不声明本类。"
+  },
+  "pitfalls": [
+    "层级陷阱：本类是 Modules['FxModule'] 的模块描述符（2 个共享实例）；TFxHandler 才是 Handlers 里的『事件→FX 动作』条目（6 个）。不要把 6 个 handler 当模块，也不要给 T-34 本体找 FxModule——T-34 只在闭包经 Fire_Incendie 间接到 #47341。",
+    "共享雷区：全库就 2 个 launcher，#47341 被 9 个火实体共享、#102854 被 11 个烟实体共享。原地改 Handlers 或换 handler 的 Fx 会一次改掉全部 9/11 个单位。只改一个单位：clone 单位→clone launcher→clone 要改的 TFxHandler/Event，再把 U′.Modules['FxModule'] 指向 L′。",
+    "别找 TModuleSelector：0 个 selector 指向这两个 launcher；也不要用 TModuleSelector.ControllerName 去找 'FireFxController'/'SmokeFxController'（这两个串全库仅各 1 次，都是在本字段）。全库 TUniteAuSolDescriptor 也没有 FxModule。",
+    "别把 Apparence/Position 当引用：它们是 TableString 名字，2/2 值为 'ApparenceModel'/'Position'，不是对象 id/类名/资源路径。字段名是 Apparence（不是 ApparenceModel）；值为 'ApparenceModel'（不是 'Apparence'）。20/20 归属单位确有同名模块槽。",
+    "别把 _ShortDatabaseName 当单位短名规律：它是对象短名，值是 'FireModuleFxLauncherDescriptor'/'SmokeModuleFxLauncherDescriptor'，没有 Descriptor_ 前缀，也不带 T；全库按名字的使用只有各自 1 次。",
+    "Handlers 顺序不是 add/remove 相邻成对：#102854 = [addVisual, removeVisual, addSound, removeSound]。要看 TFxHandler 的 Event+Action，按相邻下标猜会读错。",
+    "Handlers 是 List，不是 Map：列表本身不带 key；增删元素会增删行为。原版 6 个 handler 的入度都是 1，没有 handler 被两个 launcher 共享；若 clone launcher 不改 handler 引用而直接改 handler，会同时影响原 launcher。",
+    "Quiet/InitStage/Delay/Parameters 陷阱：NDF 类 143 只声明 5 个字段，没有 Quiet；EXE 的 Quiet 只是运行时字段（0x28），2 个实例都没有。不要凭 RTTI 把它写进 NDF；NDF 未设 ≠ False。",
+    "ControllerName 不要填错：本类用 'FireFxController' / 'SmokeFxController'，不是 TFireModuleDescriptor 的 'FireController'、TSmokeModuleDescriptor 的 'SmokeController'、也不是外观模块的 'FireApparenceController'/'SmokeApparenceController'。",
+    "只有 20 个火/烟实体带 FxModule：10 个火实体中的 FireWithHighSpreadProba #115188 没有；15 个烟实体中的 #59029/#108760/#108802/#109801 没有（这 4 个烟模板里其实有 fx_smoke/fx_smoke_sound key）。别按 Fire_*/Smoke_* 名字假设都有。",
+    "Fx token 不是 TRAN，也不是对象引用（属于 TFxHandler 字段）：必须与单位 DepictionTemplate.Actions 的 1 段 key 同名（20/20）。只改本类 Handlers 的顺序/数量不会让不存在的 key 生效；只改模板 key 而 handler.Fx 不同名预期失效（未测）。",
+    "别改共享下游：烟音 TSoundHappening #108474 被 11 个烟模板 Actions 共享；7 个烟模板里 111212/111225/111269/111366 被 2 个单位共享，原位改会波及多个单位。改前查入度、先 clone。",
+    "别在本类找数值：没有 Radius/TimeToLive/Altitude/SpreadProbability/Density；改烟的生命周期去 TSmokeModuleDescriptor，改火蔓延/伤害去 TFireModuleDescriptor。本类只管 FxModule 的事件→动作入口与挂点槽名。",
+    "别给普通 TUniteAuSolDescriptor/TUniteDescriptor 硬加 FxModule：全库 0 例；除 launcher 外还需要单位有 ApparenceModel.Depiction→…→Actions 里同名 key、同单位 Position/ApparenceModel 槽，行为未测。"
+  ],
+  "evidence": [
+    "data/reports/schema_reference.json → TModuleFxLauncherDescriptor：objects 2；props 5（_ShortDatabaseName TableString 2/2 fill 1.0 samples ['15244','27841']；Apparence TableString 2/2 1.0 ['5940']；ControllerName TableString 2/2 1.0 ['15245','27842']；Handlers List 2/2 1.0 ['List[2]','List[4]']；Position TableString 2/2 1.0 ['5934']）；无其它字段。",
+    "全库只读复算（core/ndf.py；data/ndf/everything.ndfbin；375 类 / 126,019 对象）：class_id=143 仅 2 个对象 #47341、#102854，均 top=True、各恰 5 个属性、无 ClassNameForDebug；对象属性顺序为 813/814/815/816/817。n.properties 中 class_id=143 恰这 5 行；全库没有名为 Quiet 的属性，也没有 Quiet 字符串。",
+    "两实例全值：#47341 [_ShortDatabaseName='FireModuleFxLauncherDescriptor', ControllerName='FireFxController', Handlers=[59031,59032], Position='Position', Apparence='ApparenceModel']；#102854 [_ShortDatabaseName='SmokeModuleFxLauncherDescriptor', ControllerName='SmokeFxController', Handlers=[108469,108470,108471,108472], Position='Position', Apparence='ApparenceModel']。字符串下标 15244/27841/15245/27842/5934/5940。",
+    "全库递归 ObjectReference 扫描：指向这两个 launcher 的入边恰 20 条，全部来自 TUniteDescriptor.Modules['FxModule']（9 条→47341，11 条→102854；路径 Modules[5] 18 条、Modules[4] 2 条）；0 条来自 TModuleSelector、TUniteAuSolDescriptor 或其它类。全库 key='FxModule' 的 Map 项恰 20 条，全部落在这 2 个 launcher。",
+    "出边：47341 → 59031/59032，102854 → 108469/108470/108471/108472（全部 TFxHandler class 174）；这 6 个 handler 的入边各恰好 1 条、都来自对应 launcher 的 Handlers[i]；无其它类引用。6 个 handler 分别为 fx_fire×2、fx_smoke×2、fx_smoke_sound×2；Action 全部 OnAdd=1、OnRemove=4。",
+    "20 个归属单位详情（id / ClassNameForDebug / WorldIndex / Modules 索引 / template）：fire #34434 Fire_Incendie(7,5,81209)、#94570 Fire_NapalmLeger(7,5,111293)、#94874 Fire_NapalmBuratino(7,5,111328)、#95915 Fire_Napalm(7,5,111409)、#100861 Fire_NapalmLourd(7,5,111785)、#113261 Fire_FireTest1(7,5,113266)、#113269 Fire_FireTest2(7,5,113275)、#113283 Fire_FireTest3(7,5,113289)、#115171 WargameFireForTestIA(7,4,115182)；smoke #94132 Smoke_Fumi152mm(8,5,111212)、#94209 Smoke_Fumi122mm(8,5,111225)、#94220 Smoke_Fumi120mm(8,5,111225)、#94234 Smoke_Fumi203mm(8,5,111226)、#94363 Smoke_Fumi60mm(8,5,111268)、#94377 Smoke_Fumi105mm(8,5,111269)、#94451 Smoke_Fumi155mm(8,5,111212)、#95156 Smoke_Fumi81mm(8,5,111366)、#96847 Smoke_Fumi107mm(8,5,111269)、#113378 Smoke_FumiTest1(8,5,113384)、#115176 WargameSmokeForTestIA(8,4,111366)。",
+    "20/20 单位的模块表：全部有 TypeUnit / Position / ApparenceModel / FxModule（火另有 FireModule、多数有 LinkTeam；烟另有 SmokeModule、多数有 LinkTeam）；#115171/#115176 是 5 槽无 LinkTeam 的测试实体。所有 FxModule 都在 Modules 最后一项。20/20 单位的 ApparenceModel 是不同对象（20 个），Position 对象 15 个（部分共享）。",
+    "20/20 模板对齐（只读 BFS 从各单位的 ApparenceModel→Depiction→Carrier→DepictionTemplate→Actions）：火 9 个唯一模板各只有 1 条 key ['fx_fire']（值类 TSequencingActionHappening）；烟 11 个单位的 7 个唯一模板各 2 条 key ['fx_smoke']（TSequencingActionHappening）与 ['fx_smoke_sound']（TSoundHappening #108474）。全部 20 个单位的 handler.Fx set 与模板 key set 不匹配次数=0。",
+    "T-34 #19914 全引用 BFS：295 对象闭包；含 TModuleFxLauncherDescriptor #47341、TFxHandler #59031/#59032；不含 #102854 及烟 handler；0 个 selector。路径 19914 → DeathExplosionAmmo #20901（FireDescriptor=#34434，FireTriggeringProbability=0.1）→ #34434 → Modules[5] → #47341；另有 HE #87906→FireDescriptor #34434。T-34 本体无 FxModule 槽。",
+    "上游入边统计：在 20 个 FxModule 单位范围内 TAmmunition.FireDescriptor 567 条（5 个火实体：#34434 523、#94570 11、#94874 13、#95915 2、#100861 18；全类 568 条/6 个火实体，另有 1 条→无 FxModule 的 FireWithHighSpreadProba #115188）；TAmmunition.SmokeDescriptor 75 条（9 个烟实体：#94132 9、#94209 7、#94220 9、#94234 8、#94363 4、#94377 9、#94451 21、#95156 7、#96847 1）；TFireModuleDescriptor.OverridenSpreadDescriptor 4 条（→#34434）、TFireModuleDescriptor.SmokeDescriptor 1 条（#115174→#115176）。",
+    "与 TModuleGuidedMissileDescriptor 对照：该类（class 226，3 个实例）也声明同名 Apparence='ApparenceModel'、Position='Position' 且每个宿主 360/360 有对应模块槽（该深档）；说明这两个字段是模块槽名而非引用。",
+    "运行时：re_rtti.txt:7268–7292 有 TModuleFxLauncherDelay/Event/Parameter/Descriptor/Instance、FxDelay_*、FxParameter_*、FxEvent_Missile*；data/orig/WarGame3.exe.orig 文件偏移 0x15aba70–0x15abbb4 的字符串块含 TModuleFxLauncherDescriptor / Handlers / Quiet / Apparence；0xB0ACD0–0xB0AD3C 的反射注册 push 0x18+Handlers、0x28+Quiet、0x34+Position、0x38+Apparence（Handlers 属性名全库唯一→该块是本类）。n.properties 与 2 实例均无 Quiet。",
+    "其它 NDF 复核：从 data/orig/_ndfL_131544.orig 抽出的 gamefx.ndfbin（95 类/7,411 对象）、vfx_bank.ndfbin（108/4,665）、fxsystem.ndfbin（6/6）均无 TModuleFxLauncherDescriptor/TFxHandler 类，也没有精确 Fx token。",
+    "旧资料：archive/shelved/bigmek_data/schema/class_schema.json:801–810 抽样快照 unique_objects_in_samples=2、property_count=5（同字段/同类型）；property_classification/editor_property_map 也列 5 个属性（自动分类标签仅参考，不代表语义）。",
+    "自检脚本（%TEMP% 只读）：fxlauncher_analyze.py → fxlauncher_analysis.json（全量 ndf.load 遍历）；另用只读 PE/capstone 复核 EXE 字段注册。未改 NDF、未启动游戏。"
+  ],
+  "sources": [
+    "docs/modules/DEEP_PLAN.md §2（深度档案格式/验收标准）",
+    "data/reports/schema_reference.json → TModuleFxLauncherDescriptor（objects 2 / 5 props / fill 1.0）",
+    "docs/UNIT_SCHEMA.md:477（TModuleFxLauncherDescriptor | 2 | 5 | _ShortDatabaseName, Apparence, ControllerName, Handlers, Position）",
+    "docs/NDF_DATA_GRAMMAR.md（§1 类型表：List/MapList/ObjectReference；§4.2 Modules 是 MapList，值可为 TModuleSelector 或直挂模块）",
+    "docs/modules/03-visual.md、docs/modules/00-overview.md（grep FxModule / FxLauncher / TModuleFxLauncherDescriptor：无本类专条；只用作 TDepictionTemplate.Actions 的外观上下文）",
+    "data/modules/deep/TFxHandler.json + docs/modules/deep/TFxHandler.md（6 条 handler、Event/Fx/Action、20/20 Actions 对齐、T-34 可达、EXE RTTI 背景）",
+    "data/modules/deep/TSmokeModuleDescriptor.json（fx_visual：#102854、11/15 烟单位有 FxModule）、data/modules/deep/TFireModuleDescriptor.json（FxModule #47341、9 个单位；Fire_Incendie 523 条 FireDescriptor）、data/modules/deep/FxEvent_OnAddToWorld.json、data/modules/deep/FxEvent_OnRemoveFromWorld.json、data/modules/deep/TModuleGuidedMissileDescriptor.json（同名字段 Apparence/Position 的槽名对照）",
+    "archive/research/rd_mod-src/development/docs/DATA_MODEL.md:112（FxModule | TModuleFxLauncherDescriptor | 20 | 烟雾/火焰实体的特效驱动）、:228（烟=SmokeDescriptor→烟单位+SmokeModule+FxModule）；README.md:176；logs/2026-12-05/smoke-trial-0.4.0/NOTES.md:15",
+    "archive/research/WGRD-Mod-Toolkit-src/Mod-SDK-Public/src/content/docs/parameters/effects.md 与 visuals.md（查 FxModule / FxLauncher / Quiet 无命中；只有 Emission/lifetime、Motion、Appearance、Weapon firing-effect overrides 等通用特效文档）",
+    "archive/shelved/reverse_engineering/re_rtti.txt:7268–7292（TModuleFxLauncher 家族）、7255–7260（vector<TFxHandler>）；data/orig/WarGame3.exe.orig 文件偏移 0x15aba70–0x15abbb4 的字段名串块、0xB0ACD0–0xB0AD3C 的反射注册（只读 capstone）",
+    "data/orig/_ndfL_131544.orig 抽出并复核的 gamefx.ndfbin / vfx_bank.ndfbin / fxsystem.ndfbin（无本类/无 TFxHandler）",
+    "archive/shelved/bigmek_data/schema/class_schema.json:801–810（旧快照同 5 字段、2 unique objects）",
+    "web_search（2026-12-22）：\"TModuleFxLauncherDescriptor\" Wargame Red Dragon、\"FireModuleFxLauncherDescriptor\"、\"FxModule TFxHandler modding\" — 没有本类说明；仅通百科/工具（https://github.com/ev1313/wgrd-cons-tools 、https://github.com/is-consulting/moddingSuite 、https://www.pcgamingwiki.com/wiki/Wargame:_Red_Dragon），与字段语义无关",
+    "本档自检脚本（%TEMP% 只读）：fxlauncher_analyze.py / fxlauncher_analysis.json；未改 NDF、未启动游戏"
+  ],
+  "tests": [
+    {
+      "id": "FXL-T1",
+      "status": "not_run",
+      "what": "【P0】FxModule / Handlers 的必需性。用 Smoke_Fumi60mm #94363 整链：clone TUniteDescriptor U′（含 TypeUnit/LinkTeam/SmokeModule/Position/ApparenceModel 子模块）、clone 引用它的烟幕弹 TAmmunition（把 SmokeDescriptor 指向 U′；原版一条引 #94363 的烟弹可作模板）或直接用测试通道生成 U′。三臂：A=U′ 完整（FxModule 用 #102854 的 clone）；B=U′ 的 Modules 删掉 'FxModule' 项（保留 ApparenceModel）；C=U′ 保留 FxModule，但 launcher.Handlers=[]。发烟，慢放/截图并录音，比较粒子与循环声。",
+      "result": "未执行（not_run）。预期 A 有烟柱+循环声；B 无烟无声（TSmokeModuleDescriptor 深档：15 个烟的 ApparenceModel 网格是 Rien.Ase2NdfBin 空占位）；C 同 B。若 B 仍出烟→另有第二 FX 路径；若 C 与 B 不同→空 Handlers 有特殊语义/默认 handler。"
+    },
+    {
+      "id": "FXL-T2",
+      "status": "not_run",
+      "what": "【P0】Position / Apparence 槽名语义。基于 FXL-T1 的 A 链全部 clone：A=基线（Position='Position'、Apparence='ApparenceModel'）；B=launcher.Apparence 改成不存在名 'NoSuchApparence'；C=launcher.Position 改成 'NoSuchPosition'；D=Apparence 改成同单位已存在的错误槽名 'SmokeModule'（或 'TypeUnit'）；E=仅把单位 Modules 的 'ApparenceModel' 槽键改名、launcher.Apparence 保持原值。发烟并录声/截图。",
+      "result": "未执行（not_run）。若两字段是按同单位模块槽查表：B/D/E 烟视觉消失或报错（可能无锚点/无外观模块），C 位置缺失（原点/丢 FX）；A 正常。若各臂都无变化→字段可能只是 legacy/编辑器元数据。重点记录无效槽名是导致模块不加载还是静默回退。"
+    },
+    {
+      "id": "FXL-T3",
+      "status": "not_run",
+      "what": "【P1】ControllerName 的 dispatch 语义。基于 FXL-T1 的 A 链：A=基线 'SmokeFxController'；B=改成不存在值 'NoSuchFxController'；C=改成 'FireFxController'（另一 launcher 的值）；D=改成 'SmokeController'（TSmokeModuleDescriptor 的值，属别类）；E=改成 'SmokeApparenceController'。发烟并看粒子/声/加载日志。",
+      "result": "未执行（not_run）。预期 B/D/E 让 FX 模块无法实例化或无效果；C 可能不按 Smoke 控制器处理（FX 是否仍按模板 Actions 查 fx_smoke 未定）；A 正常。若五臂都无差别→ControllerName 对直挂模块可能不参与加载分派（只是元数据/校验）。记录是否有硬校验/崩溃。"
+    },
+    {
+      "id": "FXL-T4",
+      "status": "not_run",
+      "what": "【P1】共享隔离 + clone 写回。A=clone Smoke_Fumi60mm #94363 → U′，clone #102854→L′，clone 4 个 handler/Event，把 clone handler 填回 L′.Handlers，把 L′ 接到 U′.Modules['FxModule']；只把 L′.Handlers[0]（OnAdd visual）的 handler 换成 clone 且 Fx='fx_no_such_token'；用烟幕弹分别生成 U′ 与原版 #94363（同一局两次或两份测试），对比。B=另开存档直接改原 #102854.Handlers[0] 指向的 #108469 的 Fx 为不存在 token，再发原版烟，看是否 11 个烟单位全失 visual。",
+      "result": "未执行（not_run）。预期 A：只 U′ 的 visual 变化（可能无烟但循环声仍在），原版 #94363 与其他 10 个单位不变；B：11 个烟单位 visual 同时消失（共享 launcher/handler 证据）。若 A 波及原版→漏 clone（检查 handler/Event/ApparenceModel/template 链）；若 B 只影响一个→共享关系理解错。"
+    },
+    {
+      "id": "FXL-T5",
+      "status": "not_run",
+      "what": "【P2】Handlers 顺序与事件分派。clone #102854→L′（4 个 handler 都 clone）：A=原序 [addVis, removeVis, addSound, removeSound]；B=倒序；C=按事件聚集 [addVis, addSound, removeVis, removeSound]；D=在末尾追加一个 clone 的 OnAdd visual handler（同 Fx='fx_smoke'、Action=1）。把 L′ 挂到 clone 的 Smoke_Fumi60mm U′ 发烟，看粒子/声与重复触发。",
+      "result": "未执行（not_run）。预期 A–C 一样（按 Event 分派，与顺序无关）；D 若视觉叠加两份/多触发一次→每个 handler 都独立执行。若 B/C 出现 OnRemove 被当 OnAdd/错配→说明按 index 而非 Event 配对，必须保持原序（未证）。"
+    },
+    {
+      "id": "FXL-T6",
+      "status": "not_run",
+      "what": "【P2】_ShortDatabaseName 的作用与约束。clone #102854→L′：A=原值 'SmokeModuleFxLauncherDescriptor'；B=改成 'MySmokeFx'；C=改成空串 ''；D=改成另一实例的值 'FireModuleFxLauncherDescriptor'（重名）。把 L′ 挂 clone 的 Smoke_Fumi60mm 发烟，检查能否加载/出烟、编辑器显示、存档重开是否保留。",
+      "result": "未执行（not_run）。预期 FX 均不受影响、只在编辑器/调试显示变化；若空串/重名导致加载失败或工具找不到对象→它其实是必需 ID。原版 2 值不重名且全库各用 1 次，仍建议保持唯一非空。"
+    },
+    {
+      "id": "FXL-T7",
+      "status": "not_run",
+      "what": "【P2】运行时字段 Quiet（NDF 不能写）。现状：n.properties 无 Quiet，2 实例只有 5 属性，schema_reference 也没有；EXE 的 0xB0ACD0 注册块把 Quiet 注册在偏移 0x28。①先试通过 NDF schema/编辑器给 clone 的 launcher 添加一个 Quiet 属性（任意值类型）——预期被拒、无字段可填。②若 lead 有内存/二进制补丁通道，可在 clone launcher 的运行时实例 +0x28 试写 0/1（只对 clone，不碰原版），观察发烟是否静音。",
+      "result": "未执行（not_run）。预期 ①NDF 无法表达（无 property id，编辑器不显示）。②若 Quiet 是 bool 且静音生效，也只能记录为运行时可选、不能写进 NDF；若写后崩溃/无效，说明另有含义或需要配对设置。"
+    }
+  ],
+  "open_questions": [
+    "Quiet：EXE 的运行时反射在 0x28 注册了它（同块有 Handlers/Position/Apparence），但 NDF 类/2 实例都没有，类型和默认值未知。它是不是「静音/抑制 FX」的 bool？运行时是否由代码按某个条件填？哪个版本的 NDF 会有它？",
+    "Apparence / Position 的精确语义：值 2/2 与同单位模块槽键同名、20/20 单位确有这两个槽，TModuleGuidedMissileDescriptor 也有同名同值字段——但运行时是否真去 Modules 里按字符串查槽、查到后用来做什么（位置锚点？粒子附着？仅校验？），没有源码/实验。",
+    "ControllerName 的 dispatch 规则：'FireFxController'/'SmokeFxController' 是否对应运行时 C++ 控制器类？改成不存在值会否静默无效/报错/崩溃？直挂模块是否根本不看 ControllerName？",
+    "为什么烟需要 4 条 handler（视觉+声音、各自 OnAdd/OnRemove）而火只有 2 条（仅 fx_fire、无声音）？handler 数量/是否带声音是自由配置，还是被模板 Actions 的两个 key 决定？给火加上声音 key + 声 handler 会有效吗？",
+    "Handlers 的执行语义：按 Event 过滤后全部调用，还是按 index 配对？列表顺序是否影响结果？同一 Event 配多个 handler 是否都触发（FXL-T5）？同一条 handler 被 2 个 launcher 共用会怎样？",
+    "4 个没有 FxModule 的烟实体（#59029/#108760/#108802/#109801）模板里同样有 fx_smoke/fx_smoke_sound key、也指 #108474，但没有 handler——它们游戏内的烟/声从哪来？为什么这 4 个与 FireWithHighSpreadProba #115188 没有 FxModule，而测试烟 #115176 有？",
+    "这 2 个 launcher 是共享对象：#47341 给 9 个单位、#102854 给 11 个单位；它们对应的运行时实例（RTTI 的 TModuleFxLauncherInstance）是否每单位各一份，Action 1/4 在多单位同时存在时是否互相干扰？",
+    "_ShortDatabaseName 的确切用途/约束：全库没有任何按它的引用；可能是编辑器/调试名。是否必须唯一非空？改名后存档/加载/工具是否检查？",
+    "能否给普通 TUniteDescriptor / TUniteAuSolDescriptor 单位新增 FxModule？全库 0 例；除 launcher 外还需要 Template.Actions 同名 key 与 Position/ApparenceModel 槽，引擎是否接受、行为如何未知。",
+    "RTTI 中存在但本库没有任何 NDF 类/实例的家族：TModuleFxLauncherInstance / TModuleFxLauncherEvent / TModuleFxLauncherParameter / TModuleFxLauncherDelay、FxDelay_Constant / FxDelay_MissileCollision、FxParameter_*、FxEvent_MissileStopPropulsion / FxEvent_MissileCollided。这些是历史遗留、其它 FX NDF 数据（已查 gamefx/vfx_bank/fxsystem 均无）还是别的版本能力？",
+    "为什么两个 launcher 的 _ShortDatabaseName 等于各自的类名（去掉 T），而不是单位的 Descriptor_* 命名规律（如 Descriptor_Fire_Incendie）？这是工具自动命名还是手工？",
+    "如果只改 launcher 的 ControllerName/Position/Apparence 而不换单位模块、不 clone handler，是否比改共享 Handlers 更安全/更易失效？无实测。",
+    "FX 下游的 action 名全为错位复用（火 fx_fire→FX_Prod_Batiment_Base_Smoke_33_Call、烟 fx_smoke→FX_Tir_ObusHE）——为什么这么命名/复用？是否依赖 TActionCall 的 NamedParams/上下文而非名字？这是 TFxHandler 深档的 open question，与本类同链路。"
+  ],
+  "dossier_author": "deep-fxlauncher",
+  "updated": "2026-12-22"
+}

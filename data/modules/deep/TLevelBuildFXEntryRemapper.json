@@ -1,0 +1,151 @@
+{
+  "class": "TLevelBuildFXEntryRemapper",
+  "title_zh": "等级建造特效条目重映射器",
+  "status": "needs_user",
+  "confidence": "推测",
+  "summary": "全库仅 2 个的无名查表对象：#102814（15 条）挂在 TUnitLevelBuildViewDescriptor #94082.DefaultFxRemapper，#102815（8 条）挂在同一 descriptor 的 MultiRenderTypeMaterialPackToFxRemapper{GraphicOption}；唯一声明属性 ActionDescriptorMap 把 15 个 LevelBuild 景物 FX 条目名（施工、受损/摧毁、生产烟、占领）映射成 TRAN 特效名，再经 46 个 Geo 被全部 23 座 FOB 共用（T-34 与普通单位不用）。当前 15 个值疑为整体错位（按名候选的 *_Call token 是 TRAN[162..176]，当前值是 TRAN[150..164]，恒差 −12），运行时是否真消费它未测。",
+  "what_it_does": "TLevelBuildFXEntryRemapper 只有 1 个声明属性（prop id 1371）：ActionDescriptorMap（MapList；key=TableString，value=TransTableReference；2/2 填充，长度 15 与 8）。2 个实例 #102814 / #102815 都是 top-level、无 debug 名、无 ObjectReference 出边，是 TUnitLevelBuildViewDescriptor #94082 的叶子配置：#94082.DefaultFxRemapper 直接指向 #102814；#94082.MultiRenderTypeMaterialPackToFxRemapper 是一张只有 1 对的 MapList（key=TRAN[103] 'GraphicOption'，value=#102815）。全库除此之外没有别的类/字段引用本类。\n它因此被 #94082 的全部上游共用：46 个 TGfxLevelBuildGeoDatabaseModification.Descriptor（Default 23 + filter 23）→ 46 个 TGfxDescriptorModifyLevelBuild → 46 个 TApparenceModelModuleDescriptor.GfxDescriptor → 23 个 TModuleSelector / 23 个 TModuleSelectorFilter → 23 个 TUniteDescriptor（Building_FOB_ANZ #20835 … Building_FOB_YUG #20857）。\n键是连续 15 个 TableString（strings[27822..27836]），分 4 族：施工 3（Construction / Construction_SFX / Construction_Palissade）、受损-摧毁 6（FX_Dest01_Batiment_Base_00/33/66_100 ×3 + FX_Batiment_Base_Dest_Leger/Medium/Lourd ×3）、生产 4（Smoke_33/66/100 + Gyro）、占领 2（Capture_Gyro / Capture_Circle）。这与 #94082.PropertyToken 的 7 个状态名（NiveauDegat / NiveauProduction / NiveauCapture / NiveauCaptured / NiveauConstruction / NiveauDestruction / BatimentDestroyed）成组，最可能表示『FOB 的施工/受损/摧毁/生产/占领状态 → 该播哪个 FX』。\n语义旁证在 EXE 反射里：本类紧挨 TSceneryDescriptorFX（字段 ActionDescriptorName / ActionDescriptor / TransitionFx）与 TSceneryDescriptorFXAspectSimple（字段 Production / Capture / Captured / Construction / Destruction）/ TSceneryDescriptorFXAspectComposite（FxAspect）出现，RTTI 亦有 TSceneryDescriptorFXAspect 的 refptr 容器与 TFastHashMap<const TMultiRenderTypeMaterialPack*, const TLevelBuildFXEntryRemapper*>。故最合理的解释是：本表把 LevelBuild 景物 FX 的 aspect/条目名映射为引擎 ActionDescriptor 名（TRAN token），由 TSceneryDescriptorFX / LevelBuild 视图在 FOB 状态切换时查找。\n但 NDF 375 类中没有 TSceneryDescriptorFX，也没有任何『代码式』消费证据；引擎何时查、key 是否就是那五个 aspect 字段名、是否只影响 FOB，全未实测。并且当前 15 个 value 很可疑：它们是连续的 TRAN[150..164]（FX_Tir_Rocket_* / FX_Binder_Avion_* 等），而与按名对应的 15 个 *_Call token（连续 TRAN[162..176]）逐个恒差 −12；11 个历史层都保持这种整体平移（最早 3 层是 −11）。详见 open_questions。",
+  "how_to_use": "① 定位：TUnitLevelBuildViewDescriptor #94082（全库唯一、18 个声明属性全填）→ DefaultFxRemapper（ObjectReference）→ #102814；→ MultiRenderTypeMaterialPackToFxRemapper（MapList，1 对：TRAN[103] 'GraphicOption' → #102815）。FOB 例：Building_FOB_ANZ #20835 → Modules[15] TModuleSelector #34313 → Default #47209 → GfxDescriptor #58909 → LevelBuildGeoDatabaseModification → TGfxLevelBuildGeoDatabaseModification #81097 → Descriptor #94082；Selection[0] filter #47208 → Descriptor #58908 → GfxDescriptor #81095 → Geo #94081 → 同一个 #94082。NDF 里没有『LevelBuild 模块』可挂，它只在这条链的 #94082 底下。\n② 不要就地改：#94082 被 46 个 Geo（23 座 FOB × 2 分支）指向，#102814/#102815 各只有 1 条直接入边但经 #94082 被全部 FOB 共用。先 clone #94082 → clone 要改的 remapper（#102814 15 条；#102815 8 条）→ 在 clone 的 #94082 上重接 DefaultFxRemapper / MultiRenderTypeMaterialPackToFxRemapper 的 GraphicOption 值 → 把目标 FOB 的 Geo.Descriptor（两支都要就两支都换）指向 clone #94082。\n③ 改 ActionDescriptorMap：unit_editor 的 set 接受整表 json：{\"$map\":[[{\"$str\":\"FX_...\"},{\"$tran\":\"FX_...\"}],...]}；key 用 TableString 全名（大小写敏感，FX_Batiment_Base_Dest_Leger 的 leger 只有 l 小写），value 只能是 TRAN 名（$tran），不能写对象 id。%TEMP% 副本执行 unit_editor.py --project <tmp> import-unit Building_FOB_ANZ 会得到 tlevelbuildfxentryremapper_102814 / tlevelbuildfxentryremapper_102815 两个模块；data/editor/project.json 原档没有 FOB、没有这两个对象。\n④ #102814 与 #102815 互相独立：#102815 是 8 条子集（Construction、Construction_Palissade、Prod Smoke_33/66/100、Prod Gyro、Capture Gyro、Capture Circle），同键同值；缺 Construction_SFX 与全部 6 个毁伤键。要 DefaultFxRemapper 与 GraphicOption 两条路径都改，必须分别 clone / 分别写两张 MapList；只改 #102814 不会影响 #102815。\n⑤ 最小实验：clone 链后只把 clone 102814' 的 FX_Prod_Batiment_Base_Smoke_100 改成一个不同的合法 TRAN（例如 FX_Tir_Rocket_SAMP_T200，或按名候选 FX_Prod_Batiment_Base_Smoke_100_Call），只接 ANZ Default 支，观察生产烟/施工烟。若没变化，再测『15 条全部改成同名 *_Call（162..176）』的纠偏假设（tests T-LBFXR-03）。首次实验不要动原对象，也不要直接删字段。\n⑥ 普通单位不用：Unit_T34_85M #19914 的 BFS 295 个对象里 #102814/#102815/#94082 全是 0；它的外观走 Depiction 链（TApparenceModelModuleDescriptor #28611 → Depiction → TDepictionTemplate #53658 → TDepictionDescriptor…）。",
+  "key_fields": [
+    {
+      "name": "ActionDescriptorMap",
+      "type": "MapList（TableString → TransTableReference；NdfType 0x12，key 0x07 → value 0xAAAAAAAA）",
+      "meaning": "本类唯一的声明属性（prop id 1371，2/2 实例填充，长度分别 15 与 8）。含义（推断）：LevelBuild / 景物 FX 的『条目名 → ActionDescriptor 名』重映射表。key 是 15 个逻辑 FX 条目名（施工 3、受损/摧毁 6、生产 4、占领 2；全是 strings[27822..27836] 的 TableString，只在本属性出现）；value 是 TRAN 表里的特效 ActionDescriptor 名（当前为 FX_Tir_Rocket_* / FX_Binder_Avion_* / FX_Batiment_*_Call）。同名类 TActionCall.Action 用的就是同形式的 TRAN 名（如 FX_Dest01_Batiment_Base_33_100_Call），故『ActionDescriptor = TRAN 名』这一点有旁证；但当前 value 与 key 的语义名完全不合（火箭弹对施工），且是连续块整体错位（见 typical/edit_tip），因此『value 应为同名 *_Call』只是待测假设。EXE 反射中的 TSceneryDescriptorFX{ActionDescriptorName, ActionDescriptor, TransitionFx} 与 TSceneryDescriptorFXAspectSimple{Production, Capture, Captured, Construction, Destruction} 是本表用途的上下文。",
+      "typical": "#102814（DefaultFxRemapper，15 条）逐条：FX_Batiment_Base_Construction→FX_Tir_Rocket_SAMP_T200(TRAN150)；FX_Batiment_Base_Construction_SFX→FX_Tir_Rocket_Mk84(151)；FX_Batiment_Base_Construction_Palissade→FX_Tir_Rocket_British_500kg_bomb(152)；FX_Dest01_Batiment_Base_00_100→FX_Binder_Avion_Reacteur_NoSmoke(153)；FX_Dest01_Batiment_Base_33_100→FX_Tir_Rocket_ZB_500(154)；FX_Dest01_Batiment_Base_66_100→FX_Tir_Rocket_Aerea_559G1(155)；FX_Batiment_Base_Dest_Leger→FX_Tir_Rocket_FAB500(156)；FX_Batiment_Base_Dest_Medium→FX_Tir_Rocket_French_Napalm(157)；FX_Batiment_Base_Dest_Lourd→FX_Tir_Rocket_RBK_500(158)；FX_Prod_Batiment_Base_Smoke_33→FX_Tir_Rocket_BLG_66_Belouga(159)；FX_Prod_Batiment_Base_Smoke_66→FX_Tir_Rocket_BK90_Mjolner(160)；FX_Prod_Batiment_Base_Smoke_100→FX_Binder_Avion_Reacteur_BigNoSmoke(161)；FX_Prod_Batiment_Base_Gyro→FX_Batiment_Base_Construction_Call(162)；FX_Capture_Batiment_Base_Gyro→FX_Batiment_Base_Construction_SFX(163)；FX_Capture_Batiment_Base_Circle→FX_Batiment_Base_Construction_Palissade_Call(164)。\n#102815（GraphicOption，8 条）为上述子集，同键同值：FX_Batiment_Base_Construction、FX_Batiment_Base_Construction_Palissade、FX_Prod_Batiment_Base_Smoke_100、FX_Prod_Batiment_Base_Smoke_66、FX_Prod_Batiment_Base_Smoke_33、FX_Prod_Batiment_Base_Gyro、FX_Capture_Batiment_Base_Gyro、FX_Capture_Batiment_Base_Circle（它的 MapList 顺序是 Smoke100→66→33）。\n键: 15 个连续 TableString（strings 27822..27836）；#102815 缺 FX_Batiment_Base_Construction_SFX 与 6 个毁伤键。值: 131544 里是连续 TRAN[150..164]。",
+      "edit_tip": "先 clone 再改，原对象经 #94082 被 23 座 FOB × 2 分支共用。只改一条值：clone #94082 → clone 对应 remapper → 改 #94082 的字段/MapList 值 → 只给目标 FOB 的 Geo.Descriptor 接 clone #94082（只改一分支就只接该分支）。MapList 整表写回；key 必须精确（大小写敏感），value 只能是合法 TRAN 名（写不存在的名字后果未知）。不要以为 #102814 与 #102815 同步：两对象独立，#102815 只有 8 个键可改。风险最低的试验是不改 key 只换一个 value。当前 value 与同名 *_Call 整体错位；若直接把 15 条『修正』为 FX_Batiment_Base_Construction_Call … FX_Capture_Batiment_Base_Circle_Call（TRAN[162..176]，Leger 注意 token 是 leger），那是待验证假设，不要当已证实的 bug fix。"
+    }
+  ],
+  "relations": {
+    "references": [
+      "无 ObjectReference 出边：ActionDescriptorMap 的 key 是 TableString、value 是 TransTableReference；2 个实例都只有这一个属性（out-degree=0）。",
+      "TRAN 值（131544）：15 个 = TRAN[150..164]；其中 8 个（150,152,159..164）在两张表里各出现 1 次=2 次，7 个（151,153..158）各 1 次。全库只有本类使用这 15 个 TRAN，无别的字段/对象引用。",
+      "按名候选的 15 个 *_Call token = TRAN[162..176]（Construction_Call、Construction_SFX、Construction_Palissade_Call、Dest01_00/33/66_100_Call、Dest_leger/Medium/Lourd_Call、Prod Smoke_33/66/100_Call、Prod_Gyro_Call、Capture_Gyro_Call、Capture_Circle_Call）；165–176 被 154 个 TActionCall.Action 使用，162–164 在 NDF 无 TActionCall 引用。",
+      "（间接、全部经 #94082）TUnitLevelBuildViewDescriptor #94082 → 46 个 TGfxLevelBuildGeoDatabaseModification.Descriptor → 46 个 TGfxDescriptorModifyLevelBuild.LevelBuildGeoDatabaseModification → 46 个 TApparenceModelModuleDescriptor.GfxDescriptor → 23 个 TModuleSelector.Default + 23 个 TModuleSelectorFilter.Descriptor → 23 个 TUniteDescriptor（Building_FOB_ANZ #20835 … Building_FOB_YUG #20857）；其中 23 个 filter 的 Condition 都是共享 #47303（ParamId 11==2）。",
+      "同族但不在 NDF 的消费侧（EXE）：TSceneryDescriptorFX 的 ActionDescriptorName/ActionDescriptor/TransitionFx、TSceneryDescriptorFXAspectSimple 的 Production/Capture/Captured/Construction/Destruction、TSceneryDescriptorFXAspectComposite 的 FxAspect、TSceneryDescriptorFXAspect；以及属性容器类型 refptr<TLevelBuildFXEntryRemapper>、TFastHashMap<const TMultiRenderTypeMaterialPack*, const TLevelBuildFXEntryRemapper*>。"
+    ],
+    "referenced_by": [
+      "TUnitLevelBuildViewDescriptor #94082.DefaultFxRemapper（ObjectReference）→ #102814；1 条入边。",
+      "TUnitLevelBuildViewDescriptor #94082.MultiRenderTypeMaterialPackToFxRemapper（MapList，当前 1 对：key TRAN[103] 'GraphicOption' → value #102815）→ #102815；1 条入边。",
+      "无其它直接入边（全库递归扫描）；两个 remapper 各恰 1 条入边，都来自 #94082，所以二者是『被同一个 #94082 引用的两个平级叶子』，不是互相引用。",
+      "间接祖先：575 个对象（含自身）——TWargameNationDeck 288、TLimitationPerUnit 56、TApparenceModelModuleDescriptor 46、TGfxDescriptorModifyLevelBuild 46、TGfxLevelBuildGeoDatabaseModification 46、TModuleSelectorFilter 23、TModuleSelector 23、TUniteDescriptor 23、TUnitSpawnInfos 5、TEugBListPBaseClass 4、TShowRoomNdfDeck 3、TShowRoomNdfDeckPack 3、TAllUnits 1、TWargameDecks 1、TEugBDicoPBaseClass 1、TIASkirmishList 1、TIASkirmishDescriptor 1、TShowRoomNdfDeckManager 1、TShowRoomDeckSerializer 1、TUnitLevelBuildViewDescriptor 1、TLevelBuildFXEntryRemapper 1（自身）等。",
+      "#94082 的入边 46 条全部来自 46 个 Geo.Descriptor；#94082 是唯一 TUnitLevelBuildViewDescriptor（18 个声明属性全填）。23 座 FOB 全部可达两者（每个单位 BFS 都含 #102814、#102815）；Building_FOB_ANZ #20835 的 BFS 107 个对象含两者。"
+    ],
+    "in_t34": "完全不用。Unit_T34_85M #19914 的 BFS 295 个对象里 #102814/#102815/#94082 均为 0（也不到 46 个 Geo / 46 个 TGfxDescriptorModifyLevelBuild）。T-34 外观走 TApparenceModelModuleDescriptor #28611 → Depiction #41578 → TDepictionTemplate #53658 → TDepictionDescriptor #70657… 的 Depiction 链。它的 TActionCall 虽然也使用 FX_Dest01_Batiment_Base_33_100_Call、FX_Prod_Batiment_Base_Gyro_Call 等同名 token（名称复用），但那些是 DepictionTemplate.Actions 的开火调用，与本类无关。"
+  },
+  "pitfalls": [
+    "中文名/直译坑：LevelBuild 是关卡静态建筑/场景数据库子系统（TLevelBuildGeoDatabase/StateGeoDatabase/SymbolDatabase；原版 mapconstante.ndfbin 中有 TLevelBuildGeoDatabase 实例），不是升级等级或普通 LOD。本类只是它的 FX 条目重映射表。",
+    "它只有一个声明属性（ActionDescriptorMap），没有 ClassNameForDebug / _ShortDatabaseName / ControllerName，也没有网格、模型或数值；不是可挂载模块，不要塞进 Modules。",
+    "不要就地改：#102814/#102815 各只有 1 条直接入边，但经 #94082（46 条入边，来自 46 个 Geo.Descriptor）被 23 座 FOB 的两条分支共用。改 #94082、remapper 或任何一个 value 前先 clone。",
+    "键是 TableString、值是 TransTableReference——不是 ObjectReference；不能用 @对象 id，也不能写成 @102814。key 区分大小写（FX_Batiment_Base_Dest_Leger 的 leger 只有 l 小写；Medium/Lourd 首字母大写），必须逐字复制。",
+    "两个对象不是同一张表的 15/8 两个版本：#102815 的 8 条是 #102814 15 条的子集（同键同值），缺的 7 条 = Construction_SFX + 6 个毁伤键；#102814 由 DefaultFxRemapper 用，#102815 由 MultiRenderTypeMaterialPackToFxRemapper{GraphicOption} 用。只改一个不会自动同步另一个。",
+    "值的名字大多与 key 无关（施工→火箭弹，受损→飞机引擎），不能按名字推实际特效。TActionCall 深档有实例：T-34 开火用的也是 FX_Dest01_Batiment_Base_33_100_Call / FX_Prod_Batiment_Base_Gyro_Call 等『建筑名』token——这些是通用 FX 库 key，会跨语义复用。",
+    "强线索（但仍是推测）：#102814 的 15 个值在 131544 是连续 TRAN[150..164]，逐个与按名对应的 15 个 *_Call token（162..176）差 −12；#102815 同样 −12；11 个累积层全如此（48574/49125/49964 的 15 个值为 136..150，差 −11）。每层值块连续、key 集不变、偏移恒定、0 条对上同名 Call。这不像手工设计的语义映射，更像生成时整体错位/旧下标；但无源码/反汇编，不能说一定是 bug，测试时当假设。",
+    "就算按名换成 *_Call 也有坑：162–164（Construction_Call / Construction_SFX / Construction_Palissade_Call）在 NDF 中没有 TActionCall 引用（只有 165–176 的 12 个被 154 个 TActionCall 用）；不能因为缺 TActionCall 就断定这 3 个 token 无效（ActionDescriptor 在引擎侧，不一定体现在 NDF）。",
+    "MultiRenderTypeMaterialPackToFxRemapper 的 key：本版是 TRAN[103] 'GraphicOption'，早期层（48574–49964）是 TRAN[100] 'CameraMoverManager'；RTTI 的真实字段类型是 TFastHashMap<const TMultiRenderTypeMaterialPack*, const TLevelBuildFXEntryRemapper*>。NDF 的 key 只是 token，不是 TMultiRenderTypeMaterialPack 对象（该类不在 375 类中）；不要把这个 key 当画质枚举或材质包名，语义未定。",
+    "MapList 的存储顺序无保证（#102814 与 #102815 对同样键的排列不同），比较/生成 diff 时按 key 排序；不要靠位置定位。",
+    "不要把它与 TSceneryDescriptorFX / TSceneryDescriptorFXAspectSimple 混淆：后二者只出现在 EXE 字符串/RTTI，NDF 375 类里没有实例，无法在 ndfbin 里改；在 NDF 可改的只有本类表。",
+    "trans 表下标有普遍的『名不对题』现象（如 #94082.StateDatabaseProxy=92→CommonTexture_MotherCountryFlag_YUG），所以 n.trans 读出的 value 名只是现状，不应把 token 名当权威语义；本类的值名是 FX 样式，但仍别凭名推断效果。",
+    "两个对象都是 top-level（TOPO，top=True；全库 30,258 个 top 对象之二），没有 debug 名，定位只能按 id 或 #94082 链；不要期待在单位模块列表里找到。",
+    "T-34 等普通单位完全不用：全库只有 23 座 FOB 可达；不要为了改 T-34 特效来动它。",
+    "若验证『错位纠偏』，一次改 15 条（clone 表）会同时影响接上的 FOB 的施工/毁伤/生产/占领全部状态；先在测试档只接一条分支、留一条对照，并备份。"
+  ],
+  "evidence": [
+    "data/reports/schema_reference.json → TLevelBuildFXEntryRemapper：objects=2；唯一 prop ActionDescriptorMap（MapList），used 2/2、fill 1.0、samples [\"MapList[15]\",\"MapList[8]\"]。全库 ObjectReference 计数沿用仓内口径 385,763（不含 T_MAP）；含 T_MAP 内 49 条为 385,812，差正好 49，已核对；本类相关入边两种口径都是 2 条（各 1）。",
+    "只读重算 data/ndf/everything.ndfbin（126,019 对象 / 375 类 / 1,996 属性 / 30,362 strings / 16,219 trans / 30,258 top）：本类 index 224，声明属性 id 1371（value_type 18=MapList）；#102814 有 15 对、#102815 有 8 对，均 top=True，无 debug 名，各自只有 ActionDescriptorMap 一个属性。",
+    "键：15 个不同 TableString 连续占 strings[27822..27836]（FX_Batiment_Base_Construction … FX_Capture_Batiment_Base_Circle）；#102814 按此顺序收全 15，#102815 收其中 8。字符串使用：共享的 8 个键各 2 次、其余 7 个各 1 次（合计 30 次），全部是本类 ActionDescriptorMap 的 key，无其它类/字段使用。",
+    "#102814 全 15 对、#102815 全 8 对：两表对相同键的值完全相同；#102815 的 MapList 顺序为 Construction→Construction_Palissade→Smoke_100→Smoke_66→Smoke_33→Prod_Gyro→Capture_Gyro→Capture_Circle。",
+    "值：在 131544 全是连续 TRAN[150..164] = FX_Tir_Rocket_SAMP_T200、Mk84、British_500kg_bomb、FX_Binder_Avion_Reacteur_NoSmoke、ZB_500、Aerea_559G1、FAB500、French_Napalm、RBK_500、BLG_66_Belouga、BK90_Mjolner、FX_Binder_Avion_Reacteur_BigNoSmoke、FX_Batiment_Base_Construction_Call、FX_Batiment_Base_Construction_SFX、FX_Batiment_Base_Construction_Palissade_Call。使用计数：8 个（150,152,159..164）各 2 次、7 个（151,153..158）各 1 次，全部只来自本类；这 15 个 token 无其它 NDF 使用者。",
+    "按名对应的 15 个候选 token 是连续 TRAN[162..176]：FX_Batiment_Base_Construction_Call、Construction_SFX、Construction_Palissade_Call、FX_Dest01_Batiment_Base_00/33/66_100_Call、FX_Batiment_Base_Dest_leger_Call、_Medium_Call、_Lourd_Call、FX_Prod_Batiment_Base_Smoke_33/66/100_Call、_Gyro_Call、FX_Capture_Batiment_Base_Gyro_Call、_Circle_Call（键的 Leger 与 token 的 leger 大小写不同）。#102814 每个值 = 对应 token − 12，15/15 满足，无一条同名匹配。",
+    "TActionCall 侧：154 个 TActionCall 的 Action 使用 165–176 这 12 个 *_Call token（165×23、166×30、167×11、168/169/170 各 1、171×9、172×1、173×40、174×28、175×7、176×2）；162–164 在 NDF 无 TActionCall.Action 引用。154 个 TActionCall 的来源引用：TActionDescriptorLaunchEffetOnSousMobile.EffetToLaunch 334、TSequencingActionHappening.ActionDescriptor 9、TSimultaneousAction.Actions 2。TActionCall 深档明确 T-34 开火链也用 FX_Dest01_Batiment_Base_33_100_Call/…_66_100_Call、FX_Prod_..._Gyro_Call、Smoke_33_Call 等（名称复用，不等于 FOB 语义）。",
+    "唯一直接入边：#94082.DefaultFxRemapper → #102814（ObjectReference）；#94082.MultiRenderTypeMaterialPackToFxRemapper（MapList，1 对）：key TRAN[103] \"GraphicOption\" → #102815。各恰 1 条入边，全库扫描无第二来源。",
+    "#94082 = TUnitLevelBuildViewDescriptor 全库唯一（18 个声明属性全填）；46 条入边全部来自 46 个 Geo.Descriptor（TGfxLevelBuildGeoDatabaseModification，Default 23 + filter 23）。链：46 Geo ← 46 TGfxDescriptorModifyLevelBuild.LevelBuildGeoDatabaseModification ← 46 TApparenceModelModuleDescriptor.GfxDescriptor ← 23 TModuleSelector（Default）/23 TModuleSelectorFilter（Descriptor，Condition 全 #47303 P11==2）← 23 个 TUniteDescriptor Building_FOB_ANZ #20835…Building_FOB_YUG #20857。",
+    "可达性：#102814/#102815 的逆向 BFS 祖先 575 个（含自身）：TWargameNationDeck 288、TLimitationPerUnit 56、TApparenceModelModuleDescriptor 46、TGfxDescriptorModifyLevelBuild 46、TGfxLevelBuildGeoDatabaseModification 46、TModuleSelectorFilter 23、TModuleSelector 23、TUniteDescriptor 23、TUnitSpawnInfos 5、TEugBListPBaseClass 4、TShowRoomNdfDeck 3、TShowRoomNdfDeckPack 3、TAllUnits 1、TWargameDecks 1、TEugBDicoPBaseClass 1、TIASkirmishList 1、TIASkirmishDescriptor 1、TShowRoomNdfDeckManager 1、TShowRoomDeckSerializer 1、TUnitLevelBuildViewDescriptor 1、TLevelBuildFXEntryRemapper 1（自身）。23 座 FOB 的 BFS 都同时含两对象；Building_FOB_ANZ #20835 的 BFS 107 个对象含两者；Unit_T34_85M #19914 的 BFS 295 个对象里两者全 0。",
+    "版本层（data/reports/game_layers.json 的 depot；%TEMP% 用 _ndfL_*.orig 拆出的 11 个累积层 ndfbin 只读重算）：48574/49125/49964 → ids 93281/93282，值 136–150（同名候选 147–161，偏移 −11）；58710→97876/97877、59095→98077/98078、59638/68335/72352/116084→98079/98080，值 148–162（候选 160–174，−12）；130278/131544→102814/102815，值 150–164（候选 162–176，−12）。11 层 key 集不变、始终 15/8 条、#102815 始终与 #102814 同键同值、每层值都连续、每层 15 键偏移一致；没有一层有任何键对上同名 *_Call。",
+    "EXE 字符串（data/orig/WarGame3.exe.orig）：@22968796 TSceneryDescriptorFX → @22968820 ActionDescriptorName / @22968844 ActionDescriptor / @22968864 TransitionFx；@22969028 TLevelBuildFXEntryRemapper → @22969056 ActionDescriptorMap；@22969076 TSceneryDescriptorFXAspect → Simple @22969104 → Production/Capture/Captured/Construction/Destruction @22969140–22969188；@22969200 TSceneryDescriptorFXAspectComposite → @22969236 FxAspect。@22862781 TUnitLevelBuildViewDescriptor 字段块含 DefaultFxRemapper / MultiRenderTypeMaterialPackToFxRemapper。",
+    "RTTI（archive/shelved/reverse_engineering/re_rtti.txt）：L11136 TSceneryDescriptorFXAspect、L11157–11160 TSceneryDescriptorFX / TLevelBuildFXEntryRemapper / TSceneryDescriptorFXAspectSimple / TSceneryDescriptorFXAspectComposite；L11115–11120 evector<refptr<TSceneryDescriptorFXAspect>> 的 PropertyTraits；L9211 refptr<TLevelBuildFXEntryRemapper> 的 PropertyTraits；L9215/9268 TFastHashMap<const TMultiRenderTypeMaterialPack*, const TLevelBuildFXEntryRemapper*> 的 PropertyTraits / FastAndDumbReadWriteField。",
+    "编辑器读取（只在 %TEMP% 副本）：copy data/editor/project.json → unit_editor.py --project tmp import-unit Building_FOB_ANZ → `imported Building_FOB_ANZ: +75 modules, units=2, external=4`；产生 tlevelbuildfxentryremapper_102814、tlevelbuildfxentryremapper_102815；ActionDescriptorMap 在 editor model 里是 {\"$map\": [[{\"$str\":\"…\"},{\"$tran\":\"…\"}], …]}；原 data/editor/project.json 中 grep 不到 TLevelBuildFXEntryRemapper / 94082 / Building_FOB_ANZ。",
+    "旧档对账：docs/UNIT_SCHEMA.md:482 `TLevelBuildFXEntryRemapper | 2 | 1 | ActionDescriptorMap`；docs/modules/03-visual.md:60–63 只写 GfxDescriptor 支路（47=46+1），未提本类；TGfxDescriptorModifyLevelBuild 深档 §4.1（L186–210）已抄两张表的 15/8 映射，但未发现值偏移问题；TGfxLevelBuildGeoDatabaseModification 深档 §3 给出 #94082 与该两字段（L145–146、L161）。",
+    "grep/外部检索：全仓 grep `FXEntryRemapper` 只命中 3 个已验收的 LevelBuild 深档、旧 schema、EXE/RTTI 与本轮待写的文件；archive/research 下 `TSceneryDescriptorFX`、`ActionDescriptorName`、`ActionDescriptorMap`、`DefaultFxRemapper` 均 0 命中。web_search 2026-12-22：\"TLevelBuildFXEntryRemapper\"、\"FX_Batiment_Base_Construction_Call\"、\"FX_Batiment_Base_Construction\" Wargame、\"ActionDescriptorMap\" \"LevelBuild\" → 无相关社区资料。"
+  ],
+  "sources": [
+    "docs/modules/DEEP_PLAN.md §2（深度档案字段标准）",
+    "data/reports/schema_reference.json → TLevelBuildFXEntryRemapper（objects 2；ActionDescriptorMap MapList used 2/2 fill 1.0；samples MapList[15]/MapList[8]）",
+    "data/ndf/everything.ndfbin + core/ndf.py / core/ndf_explore.py / nest_graph.py（本轮只读重算 126,019 对象 / 375 类；类/属性/键值/入边/祖先/可达性）",
+    "data/reports/game_layers.json + data/orig/_ndfL_*.orig → %TEMP% 的 11 个累积层 wgr_everything__ndfL_*.ndfbin（逐层重算 remapper）",
+    "docs/UNIT_SCHEMA.md:482（TLevelBuildFXEntryRemapper 2 实例 / 1 属性 / ActionDescriptorMap）",
+    "docs/modules/03-visual.md:60–63（GfxDescriptor 支路 47=46+1，未提本类）",
+    "docs/NDF_DATA_GRAMMAR.md:33,58,80（TRAN 16,219 条；MapList；TransTableReference 指向 TRAN 表）",
+    "data/modules/deep/TGfxDescriptorModifyLevelBuild.json 与 docs/modules/deep/TGfxDescriptorModifyLevelBuild.md §4.1（L186–210）、§5（L222）、§6.2（L247）、pitfall（L272）",
+    "data/modules/deep/TGfxLevelBuildGeoDatabaseModification.json（#94082 / 46 Geo / Descriptor 链；remapper 行）",
+    "data/modules/deep/TGfxLevelBuildStateGeoDatabaseModification.json（State 的入边与共享拓扑）",
+    "data/modules/deep/TDepictionTemplate.json（Depiction 外观程序、Actions 的 Happening 树）",
+    "data/modules/deep/TActionCall.json 与 docs/modules/deep/TActionCall.md（Action=TRAN；T-34 的 building *_Call token；Action 挂接的 4 个口）",
+    "data/modules/deep/TUnitLevelBuildViewDescriptor 不在已验收深档里（deep_state 仍 pending）；其 18 字段值在本轮 #94082 直接读取并与 LevelBuild 深档对账",
+    "archive/shelved/reverse_engineering/re_rtti.txt:9211,9215,9268,11115–11120,11136,11157–11160（TSceneryDescriptorFX* / TLevelBuildFXEntryRemapper / refptr / TFastHashMap 属性 Traits）",
+    "data/orig/WarGame3.exe.orig @22862781（TUnitLevelBuildViewDescriptor 字段块）、@22968796–22969236（TSceneryDescriptorFX 到 FXAspectComposite 的类-字段块）、@28623743 附近（TSceneryDescriptorFX/TLevelBuildFXEntryRemapper RTTI 串）",
+    "archive/research/rd_mod-src/development/docs/combat_map_creation.md:213（mapconstante 的 TLevelBuildGeoDatabase 水位值，证 LevelBuild 是关卡数据）",
+    "archive/research/rd_mod-src/development/mod/model_sources/ztz99a_chi/source/units/XJU9_ZTZ_99A_CHI.unit.wsd（TCosmeticStateDBWriterOperatorDesc.LevelBuildStateGeoDatabaseProxy : t09 = $/M3D/Scene/LevelBuildStateGeoDatabaseProxy；DefaultMultiRenderTypeMaterialPack : t09 = $/M3D/Shader/...）",
+    "archive/research/WGRD-Mod-Toolkit-src/Mod-SDK-Public/src/content/docs/parameters/visuals.md（grep LevelBuild / FxEntryRemapper / ActionDescriptorMap 0 命中）",
+    "web_search 2026-12-22 关键词 \"TLevelBuildFXEntryRemapper\"、\"FX_Batiment_Base_Construction_Call\"、\"FX_Batiment_Base_Construction\" Wargame Red Dragon、\"ActionDescriptorMap\" \"LevelBuild\" → 无相关社区文档，只命中无关的通用编程/资料页"
+  ],
+  "tests": [
+    {
+      "id": "T-LBFXR-01",
+      "status": "not_run",
+      "what": "clone 基线（%TEMP% 工程 import-unit Building_FOB_ANZ）：克隆 #94082→v'、#102814→r1'、#102815→r2'（字段原样）；v'.DefaultFxRemapper=r1'，MultiRenderTypeMaterialPackToFxRemapper 的 GraphicOption→r2'，再把 FOB_ANZ Default 分支 Geo #81097.Descriptor→v'（filter 支仍指 #94082）。进入有 FOB 的部署/战斗场景，记录施工/受损/摧毁/生产/占领时的 FX 与日志。",
+      "result": "未执行（不启动游戏）。预期：与未改时表现一致、无报错 → clone 链与原对象隔离可作基线；若不同 → clone/重接有副作用，先查 #94082 是否另有读取路径。"
+    },
+    {
+      "id": "T-LBFXR-02",
+      "status": "not_run",
+      "what": "在 01 的 clone 基础上，只把 r1'.ActionDescriptorMap 的 FX_Prod_Batiment_Base_Smoke_100 从 FX_Binder_Avion_Reacteur_BigNoSmoke 换成另一个现存 token（如 FX_Tir_Rocket_SAMP_T200，或按名候选 FX_Prod_Batiment_Base_Smoke_100_Call）；v' 只接 ANZ Default 支，filter 支留原样；观察 FOB 生产/施工烟。",
+      "result": "未执行。预期：若本表被查且 key 名正确，Smoke_100 特效应变化（或异常）→ 证实被消费；若完全无变化 → 该路径未读本表、被 #102815 覆盖、或 key 不匹配。"
+    },
+    {
+      "id": "T-LBFXR-03",
+      "status": "not_run",
+      "what": "纠偏假设：在 clone 链把 r1' 的 15 个 value 全改成按名候选 token（按 #102814 key 顺序 =TRAN[162..176]；Construction→Construction_Call、Construction_SFX→Construction_SFX、…、Leger→leger、Capture_Circle→Capture_Circle_Call），r2' 的 8 条同样改；v' 接 ANZ Default+filter 两支 Geo。对比原版 FOB 的施工/受损/摧毁/生产/占领 FX 与日志。",
+      "result": "未执行。预期：若『整体错位』假设成立且表被读，FOB 某些状态 FX 会变成更对题的 *_Call 特效或至少与现状不同；若毫无变化，说明表未被消费或引擎其实按当前 offset 使用。此实验可能触发画面/日志异常，只在测试档。"
+    },
+    {
+      "id": "T-LBFXR-04",
+      "status": "not_run",
+      "what": "分路径：克隆 #94082 为 v1'（DefaultFxRemapper=clone r2' 8 键，MultiRenderTypeMaterialPackToFxRemapper 仍 → r2'）与 v2'（DefaultFxRemapper=clone r1' 15 键，MultiRenderTypeMaterialPackToFxRemapper 的 GraphicOption 也改 clone r1'）；分别接 ANZ 的 Default/filter Geo；在可设的低/中/高 GraphicOption（或默认设置）下对比 FOB FX。另组只删除 v' 的 MultiRenderTypeMaterialPackToFxRemapper 字段。",
+      "result": "未执行。预期：若两字段是『默认表 / 按材质包覆盖』，改哪个字段只影响其档位；若恒定一致，说明只有其一被读，或查表时『命中就查』了两张表。"
+    },
+    {
+      "id": "T-LBFXR-05",
+      "status": "not_run",
+      "what": "空/缺表：clone #94082 为 v'，A) DefaultFxRemapper 指向空 ActionDescriptorMap 的 remapper；B) 删 DefaultFxRemapper 字段；C) 把 clone remapper 的 ActionDescriptorMap 清成 0 条（或删该属性）；分别接 ANZ Default Geo.Descriptor 后观察 FOB 外观/FX。",
+      "result": "未执行。预期：若字段必填/表被查，A/B/C 会让对应 FOB FX 消失、回退到默认（如 TRAN[9833] DefaultUnitLevelBuildViewDescriptor）或报错；完全不变 → 该表不参与 FOB FX。"
+    },
+    {
+      "id": "T-LBFXR-06",
+      "status": "not_run",
+      "what": "key 匹配测试：clone r1'，只把 key 'FX_Prod_Batiment_Base_Smoke_100' 改为 'FX_Prod_Batiment_Base_Smoke_100_X'（或另一族名）；接 clone #94082 到 ANZ，观察生产烟；与 T-LBFXR-02 的未改名组对照。",
+      "result": "未执行。预期：若按 key 字面查表，改名后该条目不再命中（FX 回退/不变）→ 证明 key 是 TableString 精确匹配；若仍变化 → 不是按该名字查。"
+    },
+    {
+      "id": "T-LBFXR-07",
+      "status": "not_run",
+      "what": "共享验证（破坏性，独立测试档）：不 clone，直接把 #94082.DefaultFxRemapper 改指 clone 的 8 键 #102815'（其它不动），观察 23 座 FOB 的默认路径是否同时受影响；随后恢复。",
+      "result": "未执行。预期：23 座 FOB 同时改用 8 键表 → 实证必须 clone #94082；若只有某国/某分支变化 → 另有路径。"
+    }
+  ],
+  "open_questions": [
+    "运行时是否真的消费本类、由谁调用（TSceneryDescriptorFX / LevelBuild 视图？）无源码、无反汇编可证；NDF 内只有 #94082 的两个字段引用，没有代码型引用。",
+    "ActionDescriptorMap 的值应为哪组 token：当前 15 个值 TRAN[150..164] 与按名候选的 15 个 *_Call token TRAN[162..176] 恒差 −12（11 层一致，最早 3 层 −11）。这是历史遗留的索引错位 bug、旧版本 token 改名，还是故意如此？按名纠偏后 FOB FX 会怎样？",
+    "为什么 15 个 value 总是一段连续 token、且随版本整体平移（136→148→150）；生成器是按数组下标而不是按名字填表吗？",
+    "15 个 key（FX_Batiment_Base_...）是 TableString，在 NDF 里只在本类出现（不是 TRAN）；引擎在何处把 aspect 名（Construction/Destruction/…）与这些 key 关联？它们与 #94082.PropertyToken 的 7 个状态名（Niveau…）如何一一对应？",
+    "TSceneryDescriptorFX 的 ActionDescriptorName / ActionDescriptor / TransitionFx，TSceneryDescriptorFXAspectSimple 的 Production / Capture / Captured / Construction / Destruction，以及 TSceneryDescriptorFXAspectComposite.FxAspect 的真实类型与语义；这些类只在 EXE 出现，NDF 无实例，运行时数据来自哪里？",
+    "#102815 的 8 条子集为何恰是 Construction / Construction_Palissade / Prod Smoke×3 / Prod Gyro / Capture Gyro / Capture Circle（无 Construction_SFX、无 6 个毁伤键），它与 #102814 的 15 条是什么分工？",
+    "MultiRenderTypeMaterialPackToFxRemapper 的 key：当前是 TRAN[103] 'GraphicOption'，最早三层（48574–49964）是 TRAN[100] 'CameraMoverManager'；RTTI 的真实字段类型是 TFastHashMap<const TMultiRenderTypeMaterialPack*, const TLevelBuildFXEntryRemapper*>。它的含义是画质选项、材质包（TMultiRenderTypeMaterialPack 不在 NDF 375 类里）还是别的？为什么 key 也随版本变名？",
+    "ActionDescriptorMap 缺键 / 空表 / 删字段时的回退链是什么？会回落到 DefaultFxRemapper、TRAN[9833] DefaultUnitLevelBuildViewDescriptor，还是无 FX/报错？",
+    "值 token 是仅按名字解析到 GFX/FX 定义吗？当前 15 个值中 12 个（除 162–164）在 NDF 无 TActionCall 引用，而 165–176 被 154 个 TActionCall 使用；是否存在不经 TActionCall 的 ActionDescriptor 库（引擎侧 GFX Everything）使这些值合法？",
+    "本类是否也用于非 FOB 的 LevelBuild 静态场景、地图装饰或 ShowRoom？（everything 只有 2 实例、#94082 链仅 FOB；mapconstante 等 NDF 之外的数据是否引用这些 key 名未知。）",
+    "为什么 #102814 与 #102815 不合并/不共享：是生成器按字段各建一份，还是未来要分叉？",
+    "两张表是否为从未消费的遗留死数据（value 错位却 11 层没人修）？若是，FOB 的施工/受损/生产/占领 FX 实际由哪条链驱动（是否为 TActionCall.Action 的 *_Call 调用）？"
+  ],
+  "dossier_author": "deep-fxremapper-b",
+  "updated": "2026-12-22"
+}

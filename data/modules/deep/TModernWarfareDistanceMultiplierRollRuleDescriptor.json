@@ -1,0 +1,387 @@
+{
+  "class": "TModernWarfareDistanceMultiplierRollRuleDescriptor",
+  "title_zh": "现代战争·距离倍率判定规则描述符（识别概率的距离曲线）",
+  "status": "needs_user",
+  "confidence": "推测",
+  "confidence_note": "结构面 = 确定：6 个声明属性、1 个实例 #59027、全部 Float32 与值、27 条 rule 入边、2,229 单位覆盖、与 #59026 的并列关系都是本轮从 data/ndf/everything.ndfbin 直接重算并互相印证的事实。语义面 = 推测：『近端 4× / 远端 1× / 指数 3 / 移动组』来自字段名的字面读法 + 与识别规则的结构关系；没有任何官方/社区/EXE 文档给出插值式、归一化距离、乘在哪一项或 WhileMoving 指谁（全部待 DMR-T1…T5）。",
+  "summary": "识别掷骰的『距离→概率倍率』全局曲线参数：近端 4×、远端 1×、幂指数 3，另有一组逐值相同的 WhileMoving 参数。全库唯一 #59027，被 27 条识别规则（→27 个 scanner 模块→2,229 单位）100% 共享；它不是发现/视野距离，也不是命中率。改它等于改全库的识别速度曲线，必须先深拷贝。",
+  "what_it_does": "它是挂在每条 TModernWarfareVisibilityRollRule.DistanceMultiplierRule 上的 6-float 全局描述符，为『目标已被发现、型号尚未识别』时反复进行的识别掷骰提供一条随距离变化的概率倍率曲线：MultiplierAtMinRange=4.0（最近端 ×4）→ MultiplierAtMaxRange=1.0（最远端 ×1），中间由 ProbabilityExponent=3.0 的幂曲线过渡（具体插值式未证）。第二组 MultiplierAtMinRangeWhileMoving / MultiplierAtMaxRangeWhileMoving / ProbabilityExponentWhileMoving 原版与静止组逐值相同（4.0/1.0/3.0），应是某种『移动时』分支的另一条曲线，但谁移动（观察者/目标）以及何时切换未知。全库只有 #59027 这一个实例，27/27 条 rule 都指向它，因此全部 27 个 scanner 模块、2,229 个 owner 单位（2,204 TUniteAuSolDescriptor + 23 FOB + 2 FakeTarget）共用同一条距离曲线，不随光学档变化。它不控制『多远能发现』（TScannerConfigurationDescriptor + TVisibilityModuleDescriptor 管），也不参与武器命中；目前没有任何文档/反汇编给出它的公式，WGRD Mod Toolkit 的识别 chance 公式里也没有直接出现这 6 个字段名。",
+  "how_to_use": "对象页路径（T-34）：Unit_T34_85M #19914 → Modules['Scanner'] → TModuleSelector #20875 → Default #34426 TModernWarfareScannerModuleDescriptor → VisibilityRollRule #47333 TModernWarfareVisibilityRollRule → DistanceMultiplierRule → #59027 TModernWarfareDistanceMultiplierRollRuleDescriptor。\n【只改距离曲线（隔离）】#59027 全库唯一，直接改 = 改全库 2,229 个单位的识别。先克隆 rule 与描述符，并让新 rule 的引用与 scanner 模块都改指克隆件（命令改的是 data\\editor\\project.json 草稿）：\npython core\\unit_editor.py clone-module tmodernwarfarevisibilityrollrule_47333 --id g_vis\npython core\\unit_editor.py clone-module tmodernwarfaredistancemultiplierrollruledescriptor_59027 --id g_dm\npython core\\unit_editor.py set g_vis DistanceMultiplierRule '@g_dm'\npython core\\unit_editor.py clone-module tmodernwarfarescannermoduledescriptor_34426 --id g_scanner\npython core\\unit_editor.py set g_scanner VisibilityRollRule '@g_vis'\npython core\\unit_editor.py link Unit_T34_85M ScannerController g_scanner\n然后 set g_dm <字段> <float>（如 MultiplierAtMinRange 1.0、ProbabilityExponent 1.0），再 python core\\unit_editor.py check。只 clone 描述符不换 rule 的引用、或只换 rule 不换 scanner 模块，都等于没改。\n【同时要改 #59026 的 12 个修正量】另 clone-module tmodernwarfarevisibilityrollruledescriptor_59026 --id g_vrd，set g_vis VisibilityRuleDescriptor '@g_vrd'；只动本类不必改 #59026。\n【只改概率/间隔、不动曲线】不要动本类；按 TModernWarfareVisibilityRollRule 的 how_to_use 改 rule 的 IdentifyBaseProbability / TimeBetweenEachIdentifyRoll 或换 rule。\n【编辑器里怎么认】data/editor/project.json 的 modules 里已经有 tmodernwarfaredistancemultiplierrollruledescriptor_59027（随 T-34 导入的子对象），clone-module 用这个 id；T-34 的 VisibilityRollRule 对象引用在克隆 rule 后仍指全局 #59026/#59027，必须逐条 set。本轮只读分析，没有修改 project.json / NDF，也没有启动游戏；所有实验都是 not_run。",
+  "key_fields": [
+    {
+      "name": "MultiplierAtMinRange",
+      "prop_id": 1064,
+      "type": "Float32",
+      "group": "静止/默认组",
+      "confidence": "推测（字段名+端点值 4.0；公式/范围基准未证）",
+      "meaning": "识别概率的距离倍率曲线在『最近端』的取值。原版 4.0，最自然的读法是最近距离处 ×4（概率倍率，无量纲）；不是距离（米），不改变发现/识别范围本身。『最近端』是 0 m 还是别的下界、是否与 VisibilityRollRuleDescriptor 的 ShortDistancePercent=0.1 / MediumDistancePercent=0.5 的距离带配合，均未证。",
+      "typical": "唯一实例 #59027 = 4.0（1/1 填）；全库只此一个值，没有范围或其它样本可比较。",
+      "edit_tip": "先 clone 描述符并把 rule 的 DistanceMultiplierRule 改指副本，再改。写无单位 float：4.0 表示 ×4，不要写 400、4 或 '4%'。原版静止/移动两组都是 4.0；设 1.0 可检验『近端加成消失』（DMR-T1）。不要原地改（全库 2,229 单位一起变）。"
+    },
+    {
+      "name": "MultiplierAtMaxRange",
+      "prop_id": 1063,
+      "type": "Float32",
+      "group": "静止/默认组",
+      "confidence": "推测（字段名+端点值 1.0；公式/范围基准未证）",
+      "meaning": "距离倍率曲线在『最远端』（有效范围的最大距离）的取值。原版 1.0 = ×1（中性、不放大也不缩小）。与 Min=4.0 一起构成曲线的两个端点；它本身不是发现距离，也不把识别范围延长到更远。",
+      "typical": "唯一实例 #59027 = 1.0（1/1 填）。原版 WhileMoving 组同样为 1.0。",
+      "edit_tip": "写无单位 float。1.0 是中性值；调大/调小影响的是范围最远处的识别概率倍率（若字段真如字段名被使用）。把 Min 与 Max 都设 1.0 可做『无距离加成』对照臂；极端值（≤0、>1）的截断/反号行为未测（DMR-T1/T5）。"
+    },
+    {
+      "name": "ProbabilityExponent",
+      "prop_id": 1065,
+      "type": "Float32",
+      "group": "静止/默认组",
+      "confidence": "推测（字段名『概率指数』+ 值 3.0；作用对象与方向未证）",
+      "meaning": "距离→概率曲线的幂指数（无量纲），原版 3.0。字段名只能证明它是『指数』。若按候选 A（m=1+3(1−t)^3，t=归一化距离）理解，越大越偏近距；若是候选 B（m=4−3t^3）则越大越偏远端；也可能是对概率本身取幂。没有任何文档给出公式（DMR-T2）。",
+      "typical": "唯一实例 #59027 = 3.0（1/1 填）；全库再无其它 'ProbabilityExponent' 提案/字段，无其它样本。",
+      "edit_tip": "写无单位 float（3.0）。若公式是幂插值，1.0 退化为线性/一次方，0.5 与 2.0 可改变弯度；0、负数或极大值在 pow 下可能产生未定义/NaN/反号，未测，不要乱写。改后要在 ≥3 个距离上采样（DMR-T2），不能只看端点（端点由 Min/Max 决定）。"
+    },
+    {
+      "name": "MultiplierAtMinRangeWhileMoving",
+      "prop_id": 1067,
+      "type": "Float32",
+      "group": "WhileMoving 组",
+      "confidence": "不确定（原版与静止值同为 4.0，无法由数据分辨启不启用、谁在移动）",
+      "meaning": "WhileMoving 分支的最近端倍率，原版 4.0（与静止组相同）。『谁在移动』（观察者/目标/双方）与何时切换到这组未证；#59026 的 MovingTargetModifier 明说是目标移动测试通过时的加项，所以不要把 WhileMoving 想当然当目标移动分支。可能根本没被读取（DMR-T3）。",
+      "typical": "唯一实例 #59027 = 4.0，与 MultiplierAtMinRange 完全相同。",
+      "edit_tip": "不要在没有 DMR-T3 结果前用它做效果改动——原版全同值，静态数据看不出差异。要做测试，必须把 WhileMoving 三字段改成与原版明显不同的值，再分『观察者动/目标动/都动/都不动』四臂测识别延迟；先 clone 描述符、clone rule、clone scanner 模块。"
+    },
+    {
+      "name": "MultiplierAtMaxRangeWhileMoving",
+      "prop_id": 1066,
+      "type": "Float32",
+      "group": "WhileMoving 组",
+      "confidence": "不确定（原版与静止值同为 1.0，启用条件未证）",
+      "meaning": "WhileMoving 分支的最远端倍率，原版 1.0（与静止组相同）。含义同 MultiplierAtMaxRange，但归属『移动时』那组，触发条件未证。",
+      "typical": "唯一实例 #59027 = 1.0，与 MultiplierAtMaxRange 完全相同。",
+      "edit_tip": "无量纲 float。先做 DMR-T3 确认该分支是否被读取、由谁触发，再决定是否调；原版值 1.0 是中性。"
+    },
+    {
+      "name": "ProbabilityExponentWhileMoving",
+      "prop_id": 1068,
+      "type": "Float32",
+      "group": "WhileMoving 组",
+      "confidence": "不确定（原版与静止值同为 3.0，启用条件未证）",
+      "meaning": "WhileMoving 分支的幂指数，原版 3.0（与静止组相同）。与 ProbabilityExponent 同样的未知：作用对象（距离 vs 概率）、方向、是否启用都未证。",
+      "typical": "唯一实例 #59027 = 3.0，与 ProbabilityExponent 完全相同。",
+      "edit_tip": "无量纲 float。原版与静止组逐值相同，没有可直接比较的样本；DMR-T3 可判定这一组是否被读、何时被读。"
+    }
+  ],
+  "relations": {
+    "references": [
+      "无（叶子）：6 个字段全是 Float32，没有 ObjectReference / List / Map 出边。全库逐对象递归扫描，指向 #59027 的边没有一条是从 #59027 发出的。"
+    ],
+    "referenced_by": [
+      "TModernWarfareVisibilityRollRule.DistanceMultiplierRule — 27 条入边 / 27 条 rule；27/27 条 rule 的该字段全指 #59027（没有第二条目标）。rule id：47333, 47366, 47381, 47446, 47512, 47714, 47760, 47875, 48359, 52126, 55285, 55438, 55623, 55628, 55642, 55653, 55662, 55666, 55709, 55837, 56407, 56844, 56936, 57003, 57257, 58907, 113842。",
+      "同一批 27 条 rule 的 VisibilityRuleDescriptor 也 27/27 → TModernWarfareVisibilityRollRuleDescriptor #59026（12 个 Float32）。#59026 与 #59027 互不引用，是并列的两个共享描述符；对象 id 相邻（#59026 紧接着 #59027），且都没有 ClassNameForDebug。",
+      "经 27 条 rule → 27 个 TModernWarfareScannerModuleDescriptor.VisibilityRollRule（1:1）→ 2,229 个 owner 单位（2,204 个 TUniteAuSolDescriptor + 23 个 FOB + 2 个 FakeTarget）。即 #59027 是 2,229/2,229 个单位的间接配置，没有单位绕开它，也没有 scanner 模块缺 rule。",
+      "全库没有其它类、其它属性引用 #59027；没有其它 TModernWarfareDistanceMultiplierRollRuleDescriptor 实例，也没有同名/近名的兄弟类（仅 TModernWarfareVisibilityRollRuleDescriptor 与 TPathAndArrowSizeMultiplierHelper 名字里也带 Multiplier/RollRuleDescriptor）。"
+    ],
+    "in_t34": "Unit_T34_85M #19914 → Modules['Scanner'] → TModuleSelector #20875（ControllerName='ScannerController'）→ Default #34426 TModernWarfareScannerModuleDescriptor → VisibilityRollRule #47333（IdentifyBaseProbability=0.13333334，TimeBetweenEachIdentifyRoll=15.0）→ DistanceMultiplierRule #59027（MultiplierAtMaxRange=1.0, MultiplierAtMinRange=4.0, ProbabilityExponent=3.0, 三个 WhileMoving 同值）。#20875 / #34426 / #47333 各被 232 个单位共用；#59027 被 27 条 rule、2,229 个单位共用。T-34 的范围与光学强度在隔壁 TScannerConfigurationDescriptor #36337：PorteeVision=260000（≈3500 m）、DetectionTBA=364000（≈4900 m）、SpecializedDetections={4:416000→5600 m, 6:1040000→14000 m}、OpticalStrength=40、OpticalStrengthAltitude=20；这些字段不引用本类。",
+    "linked_descriptors": {
+      "TModernWarfareVisibilityRollRule": "27 实例；4 个声明字段：DistanceMultiplierRule、VisibilityRuleDescriptor、TimeBetweenEachIdentifyRoll、IdentifyBaseProbability。每条 rule 同时指向 #59026 与 #59027；27 条 rule 对应 27 个 scanner 模块（1:1），覆盖 2,229 单位。",
+      "TModernWarfareVisibilityRollRuleDescriptor": "#59026，全库 1 个实例，12 个 Float32（ShortDistancePercent 0.1、MediumDistancePercent 0.5、ShortDistanceModifier 1.0、MediumDistanceModifier 0.1、Time1/2/3ForAlreadyIdentifyModifier 10/20/30、IdentifyAgainLessThanTime1/2/3Modifier 0.3/0.2/0.1、MovingTargetModifier 0.05、SeveralIdentifyModifier 0.05）。也被同一 27 条 rule 全部引用；与本类并列，无互相引用。",
+      "TScannerConfigurationDescriptor": "99 实例，提供探测/视野范围（PorteeVision、DetectionTBA、PorteeVisionTBA、SpecializedDetections）、光学强度（OpticalStrength、OpticalStrengthAltitude、SpecializedOpticalStrengths、OpticalStrengthAntiradar）与 UnitType。与本类无引用关系；2,229 个 owner 集合与本类经 rule 覆盖的 owner 集合相等。它决定『多远能发现/发现概率』，本类只被识别掷骰链引用。",
+      "TModernWarfareHitRollRule": "命中率判定（HitProbability 等 107 个实例），与本类无引用关系；不要把『距离倍率』误读为武器命中/穿深随距离。"
+    }
+  },
+  "pitfalls": [
+    "全局单例，原地改 = 改全库：全库只有 #59027 一个实例、没有 ClassNameForDebug；27/27 条 rule 全指它，经 27 个 scanner 模块覆盖 2,229 个单位。改一个字段会让所有单位的识别速度随距离一起变。必须先 clone-module tmodernwarfaredistancemultiplierrollruledescriptor_59027 → 改新 rule 的 DistanceMultiplierRule 引用 → 新 rule 还要接到 clone 的 scanner 模块和单位上（三层）。",
+    "clone rule 是浅拷贝：clone-module tmodernwarfarevisibilityrollrule_47333 得到的新 rule 里，VisibilityRuleDescriptor 仍指 #59026、DistanceMultiplierRule 仍指 #59027。要改本类就必须再 clone #59027 并 set g_vis DistanceMultiplierRule '@g_dm'；只 clone rule 不改引用 = 白改/改到原件。",
+    "改的层要对齐：只 clone 描述符不换 rule 引用，改的还是共享 #59027（或副本没人用）；只换 rule 不换 scanner 模块的 VisibilityRollRule，T-34 仍走 #34426→#47333→#59027。T-34 链是 selector #20875 → module #34426 → rule #47333，#20875/#34426/#47333 各被 232 单位共用；clone 完后要 link Unit_T34_85M ScannerController g_scanner，并确认 g_scanner.VisibilityRollRule='@g_vis'、g_vis.DistanceMultiplierRule='@g_dm'。",
+    "它不是『发现距离/视野』：本类不决定多远能看到未识别目标（那是 TScannerConfigurationDescriptor 的 PorteeVision/DetectionTBA/SpecializedDetections 与 TVisibilityModuleDescriptor.UnitStealthBonus）。名字里的 Distance 是识别概率的距离参数，不是把范围改远/改近；改它不要指望视野圈变大。",
+    "它不是武器命中率：本类在 VisibilityRollRule（识别掷骰）链上，与 TModernWarfareHitRollRule（HitProbability/HitProbabilityWhileMoving）无引用关系。『概率倍率』只在识别掷骰里，不要拿它调射击精度。",
+    "公式未证，别把字段名当公式：4× / 1× / 3.0 只是端点与指数的字面读法。没有官方文档；Toolkit 的识别公式 chance=(base+distanceTerm+experienceTerm+movingTerm+previousAttempts*SeveralIdentifyModifier+recentSightTerm)*gameMultiplier 里没有直接出现这 6 个字段，既没说是 gameMultiplier，也没说进 distanceTerm 或只乘 base。插值式（1+3(1−t)^3？4−3t^3？对概率取幂？）、t 的归一化（用哪条范围：PorteeVision / DetectionTBA / SpecializedDetections / 其它）、是否 clamp 0–1，全部未证。",
+    "WhileMoving 组原版逐值等于静止组（4.0/1.0/3.0）：不能由静态数据判断何时启用、谁算『移动』（观察者、目标、双方），也不能判断这 3 个字段是否真的被读取。不要把 WhileMoving 直接当作『目标移动』——#59026 的 MovingTargetModifier 才是 Toolkit 明确说『目标移动测试通过时』的加项；可能另有目标/射手分支。",
+    "量纲是『倍率/指数』不是百分比或米：4.0 = ×4，不是 4% 或 400；ProbabilityExponent=3.0 是无量纲幂指数，不是 3 秒/3 米。Float32 直接写小数；不要加单位或乘 100。",
+    "高 base 规则可能饱和：若倍率真乘在 chance 上并 clamp 到 [0,1]，base=1.0 的 #57257（4 个单位，F-14 组）在近端 ×4 仍只是 1.0；base 0.9 的 #57003 也会被 clamp。近端加成对这些规则可能『看不出进一步变快』——实验别只用高 base 规则，优先 T-34 #47333（base 0.1333）或 #47366（0.2）这种低 base。",
+    "不要拿 #59026 的字段与 #59027 混为一谈：#59026 是 12 个修正量（距离带 Short/MediumDistancePercent 与 Modifier、Time1–3、再次识别修正、MovingTargetModifier、SeveralIdentifyModifier），#59027 是 6 个距离倍率端点/指数。两者同被 27 条 rule 引用、无互相引用；改一个做实验时另一个保持原样，否则分不清是哪个在起作用。",
+    "『距离』的基准未证：T-34 的 PorteeVision=260000（≈3500 m）、DetectionTBA=364000（≈4900 m）、SpecializedDetections 4=416000（5600 m）/6=1040000（14000 m）相差很大。Toolkit 提到的 PorteeIdentification 在本库 TScannerConfigurationDescriptor 的 11 个字段里根本不存在。在知道引擎用哪一个范围之前，不要按 PorteeVision 去硬算『3500 m 处 = 1×』，也不要把距离换算成 raw（×7/520）后填进本类——本类没有距离字段。",
+    "没有原版样本可抄：全库仅此 1 个实例，6 个值互为 1/4/3 与同值重复，没有第二种组合；想『参考别的描述符』只能参考 #59026（但那是另一套量）。改完必须走实验验证（DMR-T1…T5）。",
+    "别把克隆件直接当新单位模块挂：本类是描述符（子对象），不是 TModuleSelector 的 Default，也不是 unit.Modules 能用的模块类；它只应被 DistanceMultiplierRule 的 ObjectReference 指向。"
+  ],
+  "evidence": [
+    "类/声明（本轮只读重算，data/ndf/everything.ndfbin；375 类、126,019 个对象、1,996 个属性声明）：类名索引 173（0-based）；全库仅 1 个 TModernWarfareDistanceMultiplierRollRuleDescriptor 实例 = #59027；6 个声明属性 id 依次 1063–1068、名称依次 MultiplierAtMaxRange、MultiplierAtMinRange、ProbabilityExponent、MultiplierAtMaxRangeWhileMoving、MultiplierAtMinRangeWhileMoving、ProbabilityExponentWhileMoving。对象 #59027 的 6 个属性并集与声明集完全一致（填 6/6），无 ClassNameForDebug、无 List/Map、无 _ShortDatabaseName。",
+    "值与类型（#59027 全值）：MultiplierAtMaxRange Float32 1.0 (0x3f800000)；MultiplierAtMinRange Float32 4.0 (0x40800000)；ProbabilityExponent Float32 3.0 (0x40400000)；MultiplierAtMaxRangeWhileMoving Float32 1.0；MultiplierAtMinRangeWhileMoving Float32 4.0；ProbabilityExponentWhileMoving Float32 3.0。6 个都是 Float32，静止组与 WhileMoving 组逐值相同。schema_reference.json 的 objects=1、6 个 props 的 used/total/fill 全为 1/1/1.0、samples 1.0/4.0/3.0 与此一致。",
+    "没有其它同类实例：按 class_id 统计 objects=1；schema_reference 也报 objects=1；全库 class 名中含 Multiplier / RollRuleDescriptor 的只有 TPathAndArrowSizeMultiplierHelper、TModernWarfareVisibilityRollRuleDescriptor、本类；全库属性名中只有本类声明 ProbabilityExponent / ProbabilityExponentWhileMoving，没有别的同名/相似指数或 DistanceMultiplier 描述符可参考。",
+    "#59027 的入边（全库 126,019 个对象逐属性递归 walk ObjectReference/List/Map）：恰好 27 条，全部来自 TModernWarfareVisibilityRollRule.DistanceMultiplierRule，源 rule id 为 47333, 47366, 47381, 47446, 47512, 47714, 47760, 47875, 48359, 52126, 55285, 55438, 55623, 55628, 55642, 55653, 55662, 55666, 55709, 55837, 56407, 56844, 56936, 57003, 57257, 58907, 113842。无其它类/其它属性；没有一条 rule 指向别的距离描述符；#59027 出度 0、无反向自环。",
+    "#59026 对照：TModernWarfareVisibilityRollRuleDescriptor 全库 1 个 = #59026（id 恰在 #59027 之前），12 个 Float32（0.1,0.5,1.0,0.1,10,20,30,0.3,0.2,0.1,0.05,0.05）；对 #59026 的全库入边也恰好 27 条，全部来自 TModernWarfareVisibilityRollRule.VisibilityRuleDescriptor，源 rule 集合与 #59027 的 27 个源完全相同。两者互不引用，都是叶子；#59026 的声明/值由本轮独立重算（TModernWarfareVisibilityRollRule.md §3.1 亦载）。",
+    "共享/覆盖：27 条 rule → 27 个 TModernWarfareScannerModuleDescriptor.VisibilityRollRule（1:1）→ 2,229 个唯一 owner 单位 = 2,204 个 TUniteAuSolDescriptor（该类 2,204/2,204 全覆盖）+ 25 个 TUniteDescriptor（23 个 Building_FOB_* + FakeTargetInGeoDB #114260、FakeTargetForShowRoom #115169）。任何 27 条 rule 都指 #59027，故本类到达 2,229/2,229 个单位（22.9 万级对象链上全覆盖）；27 个 scanner 模块中没有缺 rule 的，27 条 rule 每个至少 1 单位。",
+    "27 条 rule 的规模（重复 rule 总数，和=2,229）：#47366 630（base 0.2/time 10）、#47381 536（0.2667/8）、#47333 232（0.1333/15，T-34）、#55623 157、#56844 142、#47512 97、#47446 96、#56936 74、#57003 59、#55662 38、#55653 25、#58907 23、#55285 22、#47760 17、#55642 17、#55666 15、#47875 14、#48359 8、#47714 6、#55709 6、#57257 4、#55438 3、#55628 2、#55837 2、#113842 2、#52126 1、#56407 1；对应 module 与值见 rule_table。仅因数值相同不合并对象（27 条仍是 27 个不同对象）。",
+    "『为什么只有 1 个』的数据线索：(a) 27/27 条 rule 全指同一 #59027，没有任何 rule 持有自己的副本或第二个距离描述符；(b) 6 个值都是通用的小整数（4/1/3），不随光学档/单位类型/国家变化（对比 rule 的 base/time 按光学档分 13/11 种值）；(c) 同类 #59026 也是唯一、两对象 id 相邻（59026→59027），均无调试名——像同批生成的一对全局常量；(d) 没有孤儿实例、没有第二个同类对象；(e) 6 个 WhileMoving 值也与静止组全同，像未另行调整的默认。推断：作者把距离曲线当成所有观察者共享的一个全局调参对象（『一刀切』的默认识别距离曲线），没有给任何 rule 单列；不能证明是刻意设计而非占位默认，也无法从静态数据知道将来是否计划分化。",
+    "T-34 链：Unit_T34_85M #19914 → Modules['Scanner'] → TModuleSelector #20875 → Default TModernWarfareScannerModuleDescriptor #34426 → VisibilityRollRule TModernWarfareVisibilityRollRule #47333（base 0.13333334028720856、time 15.0、VisibilityRuleDescriptor #59026、DistanceMultiplierRule #59027）→ #59027。T-34 同单位的 TScannerConfigurationDescriptor #36337：PorteeVision 260000（3500m）、DetectionTBA 364000（4900m）、OpticalStrength 40、OpticalStrengthAltitude 20、SpecializedDetections {4:416000,6:1040000}、SpecializedOpticalStrengths {6:40}。两者的 owner 集合同为 2,229，但无引用关系。",
+    "社区 NDF 文本旁证：archive/research/rd_mod-src/development/mod/model_sources/ztz99a_chi/source/units/Type_85_IIA_CHI.unit.wsd:1089–1096 文本 dump 了 `DistanceMultiplierRule : t09 = @object_186 TModernWarfareDistanceMultiplierRollRuleDescriptor (` 及 6 行 `t05 = 1.0/4.0/3.0/1.0/4.0/3.0`，与二进制解码一致；全库 archive 扫描共 11 个 .unit.wsd 样本（ztz99a_chi 的 Type_85_IIA/III 与 XJU9_*、ztz85iia 探针、failed-v1 等）都写同一组值，说明这不是本轮解码/版本孤例（t05=Float32、t09=ObjectReference）。",
+    "社区文档（精确检索）：WGRD Mod Toolkit movement-sensors.md L59–76 的『Identification rule and band tables』列了 IdentifyBaseProbability、TimeBetweenEachIdentifyRoll、MovingTargetModifier、SeveralIdentifyModifier、Short/MediumDistancePercent，并给 chance=(base+distanceTerm+experienceTerm+movingTerm+previousAttempts*SeveralIdentifyModifier+recentSightTerm)*gameMultiplier；**没有** MultiplierAtMinRange/MaxRange/ProbabilityExponent/DistanceMultiplierRule 的任何说明。对 archive/research/WGRD-Mod-Toolkit-src 全目录 grep 这些关键词 = 0 命中。rd_mod DATA_MODEL.md:200 只列 `VisibilityRollRule` 由 IdentifyBaseProbability/每 8 秒/DistanceMultiplierRule 构成，无公式；SENSOR_MODEL.md 只讲光学/隐蔽。bigmek field_docs.json:3146+ 与 FIELD_GLOSSARY.md:30、44–49 仅逐字翻译『最小距离倍率=4.0、最大距离倍率=1.0、概率指数=3.0、移动·…』（意为字面机翻，不是公式）。",
+    "社区来源对『识别公式』本身也不确定：ResidentMario/wargame-data README 的 Vision 节明确写『Not much is known about the mechanics of vision』，把 IdentifyBaseProbability、TimeBetweenEachIdentifyRoll 都标 Unknown；WARNO-DATA Data-Dictionary 对同名 IdentifyBaseProbability / TimeBetweenEachIdentifyRoll 也只是 Guess；均无 DistanceMultiplier 六字段。web_search 精确词（TModernWarfareDistanceMultiplierRollRuleDescriptor、MultiplierAtMinRange、ProbabilityExponent、DistanceMultiplierRule、MultiplierAtMinRangeWhileMoving）无任何 WGRD 本类/公式文档命中。",
+    "EXE / 反汇编线索：archive/shelved/reverse_engineering/re_rtti.txt（15,615 行 RTTI 名表）第 8657 行 `TModernWarfareDistanceMultiplierRollRuleDescriptor@IA@Eugen`，第 8743–8746 行 TPropertyTraits<refptr<…>> / TBasePropertyTraitsOfPointerLikeTypes / TPropertyTraitsOfSubClassSpecialization / TTypedDerivesFromTBaseClassPropertyTraits 系列，第 8798 行 TPropertyFastAndDumbReadWriteField<refptr<…>>——证明原生类存在、且被作为 refptr 属性类型使用（与 DistanceMultiplierRule 的 ObjectReference 对应）；同一 RTTI 表里有 TModernWarfareVisibilityRollRuleDescriptor 的同类条目。对 re_rtti.txt 与 re_hits.txt grep `MultiplierAtMinRange` / `ProbabilityExponent` / `IdentifyBaseProbability` = 0 命中；re_hits.txt 是 MASK 指令扫描而非符号/函数库，没有本类方法。仓库里没有可用的 engine_functions.json / 函数级反汇编导出，也没有找到读取这 6 字段的代码点。结论：只能确认『引擎有此类』，不能确认公式。",
+    "schema 参考文件的排序（按属性名而非声明序）：MultiplierAtMaxRange、MultiplierAtMaxRangeWhileMoving、MultiplierAtMinRange、MultiplierAtMinRangeWhileMoving、ProbabilityExponent、ProbabilityExponentWhileMoving；各 used=1,total=1,fill=1.0，samples 仅 1.0 / 4.0 / 3.0。其中 meaning 是自动机翻（『倍率最大范围』等），不能当语义证据；本档案以字段名+结构+引用为准。"
+  ],
+  "sources": [
+    "docs/modules/DEEP_PLAN.md §2（深度档案全部键与 key_fields 覆盖全部声明属性的要求）",
+    "data/reports/schema_reference.json → TModernWarfareDistanceMultiplierRollRuleDescriptor（objects=1、6 props、used=1/1、samples 1.0/4.0/3.0）；并对照 TModernWarfareVisibilityRollRule、TModernWarfareVisibilityRollRuleDescriptor、TScannerConfigurationDescriptor 条目",
+    "data/ndf/everything.ndfbin（原版；本轮用 %TEMP% 只读 Python 脚本经 core/ndf.py 重算：375 类/126,019 对象/1,996 属性；#59027 全值；27 条入边；2,229 单位覆盖；#59026 全值；rule 表）",
+    "docs/modules/04-move-sense.md §TModernWarfareDistanceMultiplierRollRuleDescriptor（旧浅层参考，之前置信度 推测；本轮复核 6 值/唯一实例/27 引用/2,229 单位，补正『Toolkit 只列出引用』的旧说法：实际 Toolkit 全文未提该字段）",
+    "docs/modules/00-overview.md §3（共享是常态/改前克隆；移动-感知链 Scanner→VisibilityRollRule→描述符）；docs/modules/NEEDS_USER.md #7（旧未决清单）",
+    "docs/UNIT_AUTHORING_GUIDE.md（clone-module / set / link 语法、ObjectReference、模块链与 T-34 部件）；docs/NDF_DATA_GRAMMAR.md（Float32 存储、对象/属性/引用结构、稀疏实例）；docs/UNIT_SCHEMA.md（TModernWarfareDistanceMultiplierRollRuleDescriptor 1 实例 6 字段、VisibilityRollRule 27/4、VisibilityRollRuleDescriptor 1/12）",
+    "docs/modules/deep/TModernWarfareVisibilityRollRule.json / .md §3.2（上一份同类深度档案：27 条 rule 的规则表、2,229 单位、光学档拟合、两个描述符；本轮独立重算 #59027 的 6 值/入边/覆盖/共享，并据本轮检索修正其『Toolkit 只列出 DistanceMultiplierRule 引用』的措辞——Toolkit 原文未提本题字段）",
+    "docs/modules/deep/TScannerConfigurationDescriptor.json / .md（隔壁范围/光学类：99 实例、2,229 owner、PorteeVision/DetectionTBA/SpecializedDetections 的定义与 ×7/520 换算；用于说明本类不管发现距离及归一化基准候选）",
+    "archive/research/WGRD-Mod-Toolkit-src/Mod-SDK-Public/src/content/docs/parameters/movement-sensors.md L59–76（Identification rule and band tables；chance 公式、zero base bypass、重试>0.0001；全文无本类 6 字段）与 L46–57（Scanner configuration；PorteeVision/DetectionTBA/PorteeIdentification 等）",
+    "archive/research/WGRD-Mod-Toolkit-src/Mod-SDK-Public/src/content/docs/parameters/values-and-ownership.md（Unset 与 0 的区别；本类无缺字段）",
+    "archive/research/rd_mod-src/development/docs/DATA_MODEL.md:200（`VisibilityRollRule` 判定 = IdentifyBaseProbability 0.2667 / 每 8 秒一次 / DistanceMultiplierRule；无公式）；archive/research/rd_mod-src/modern data/SENSOR_MODEL.md（识别 0.2667/8 秒基线；距离与强度分开）",
+    "archive/research/rd_mod-src/development/mod/model_sources/ztz99a_chi/source/units/Type_85_IIA_CHI.unit.wsd:1089–1096（及同目录/其它探针源共 11 个 .unit.wsd 含本描述符；文本 NDF 的 6 字段与值旁证）",
+    "archive/shelved/bigmek_data/schema/field_docs.json:3138–3175、archive/shelved/docs/FIELD_GLOSSARY.md:30、44–49、archive/shelved/bigmek_data/schema/component_audit.json（字段中文字面翻译与唯一实例 #59027 的旧统计；非公式来源）",
+    "archive/shelved/reverse_engineering/re_rtti.txt:8657、8743–8746、8798（TModernWarfareDistanceMultiplierRollRuleDescriptor 的 RTTI TypeDescriptor 与 TPropertyTraits<refptr<…>> 系列、TPropertyFastAndDumbReadWriteField；re_hits.txt 无本题字段名）",
+    "https://raw.githubusercontent.com/wiki/dreamfarer/WARNO-DATA/Data-Dictionary.md —— 后继作 WARNO 的数据字典：IdentifyBaseProbability/TimeBetweenEachIdentifyRoll 仅为 Guess，且没有距离倍率六字段",
+    "https://raw.githubusercontent.com/ResidentMario/wargame-data/master/README.md —— 旧 WGRD 数据导出 README §Vision：『Not much is known about the mechanics of vision』，IdentifyBaseProbability/TimeBetweenEachIdentifyRoll 标 Unknown",
+    "https://forum.quartertothree.com/t/wargame-red-dragon-fighting-a-land-war-in-asia/74089/313 —— 玩家讨论（2014-04）：可见但未识别具体型号，观察者光学/老兵影响 chance-to-identify；只作背景旁证，无公式",
+    "检索记录：本地 grep `DistanceMultiplierRule|MultiplierAtMinRange|ProbabilityExponent|DistanceMultiplierWhileMoving|TModernWarfareDistanceMultiplierRollRuleDescriptor` → 仅本类 deep 文档/数据、旧浅层 04、bigmek 字面翻译、re_rtti.txt、rd_mod WSD 与 DATA_MODEL:200；web_search 上述精确字段名 + 'Wargame/WARNO/identify distance multiplier' → 无 WGRD 公式资料。"
+  ],
+  "tests": [
+    {
+      "id": "DMR-T1",
+      "status": "not_run",
+      "what": "距离端点倍率是否生效（与 VisibilityRollRule 档案 VRR-T6 同一实验，可合并执行）。先按 VisibilityRollRule how_to_use clone 链：clone tmodernwarfarevisibilityrollrule_47333→g_vis、clone tmodernwarfaredistancemultiplierrollruledescriptor_59027→g_dm、set g_vis DistanceMultiplierRule '@g_dm'；clone #34426→g_scanner，set g_scanner VisibilityRollRule '@g_vis'，link Unit_T34_85M ScannerController g_scanner。A 对照（未改的 g_dm：Min 4.0/Max 1.0/Exp 3.0）；B 只把 g_dm.MultiplierAtMinRange 4.0→1.0；C 只把 g_dm.MultiplierAtMaxRange 1.0→4.0；D 把两端都 1.0。观察者用这台 T-34（静止），目标用同距离可见但未识别的地面静止单位，无遮挡/不射击；在有效距离约 5–10%（T-34 PorteeVision 3500m → 约 175–350m）与 70–90%（2450–3150m）两处，各臂记录从『未识别』到出现型号的秒数与首掷是否成功，每臂/每距离 ≥10 次、随机顺序。",
+      "result": "未执行（not_run）。判据：若 DMR 真如字段名作机会倍率——B 的近距识别显著变慢（按 chance×倍率粗略为约 4 倍时间；若近端倍率=1 则回到远端水平），远距基本不变；C 远距变快、近距不变；D 全距离同倍率；对照 A 近快远慢。若 B/C 都完全无变化 → 要么插值不用端点、要么字段没接这个分支、要么 t 归一到别的范围（做 DMR-T4），回写结论。若 A 本身在近/远没有差异 → 先怀疑倍率未生效/值被 clamp（例如 base 0.1333×4=0.533 仍应可见差异，若看不到则不成立）。"
+    },
+    {
+      "id": "DMR-T2",
+      "status": "not_run",
+      "what": "ProbabilityExponent 的作用与曲线形状（区分候选公式 A/B）。clone 链同 DMR-T1；只改 g_dm.ProbabilityExponent：A 3.0（原版），B 1.0，C 0.5，D 2.0；保持 Min 4.0/Max 1.0。在 4 个距离带 5–10%、20–30%、45–55%、70–80% 有效距离（约 175–350 / 700–1050 / 1575–1925 / 2450–2800m，按 T-34 PorteeVision 3500m 粗算；若 DMR-T4 发现基准不同再改）各测 10 次，目标/观察者静止、不射击，记录识别延迟。",
+      "result": "未执行（not_run）。判据（候选公式均为假设）：A 若 m(t)=1+3(1−t)^3，e=3→1.0 会让中段倍率 1.375→2.5，即中距离识别变快；B 若 m(t)=4−3t^3，e=3→1.0 会让中段 3.625→2.5，即中距离变慢——延迟变化方向即可区分 A/B；若 e 改后中段完全无变化 → 该字段可能作用在概率本身、插值不依赖 t^e、或未被读取。另看 t=0.1 附近是否也变：A 在 t=0.1 时 e=3→1 从 3.187→3.7（变快），B 从 3.997→3.7（变慢），方向同样可判。"
+    },
+    {
+      "id": "DMR-T3",
+      "status": "not_run",
+      "what": "WhileMoving 组：谁算『移动』、这 3 个字段是否被读。clone g_dm→g_dm_mv，把 WhileMoving 三字段设成与静止组明显不同：MultiplierAtMinRangeWhileMoving 4.0→1.0、MultiplierAtMaxRangeWhileMoving 1.0→4.0、ProbabilityExponentWhileMoving 3.0→1.0（g_vis.DistanceMultiplierRule 已指它）。同一 observer/目标组合、同一距离带（约 30–40% 有效距离），四臂随机交叉：①都不动；②只观察者动（沿垂直于视线方向慢速来回，避免脱离视野）；③只目标动；④都动。另加 E：另 clone #59026 把 MovingTargetModifier 0.05→0.0 后只目标动，核对 Toolkit 所说『目标移动测试通过』的加项是否仍起作用；可加 F：把 WhileMoving 三值改回原版只改 MovingTargetModifier 作对照。",
+      "result": "未执行（not_run）。判据：若②或③的识别延迟相对①发生与改值方向一致的变化（Min=1 变慢/偏远变快），说明该臂使用 WhileMoving 分支；若只有『目标动』变 → 指目标；只有『观察者动』变 → 指射手；都不变 → 这 3 个字段可能未被读取（原版与静止组同值，所以此前一直看不出）。若 E 仍改变目标动的延迟 → MovingTargetModifier 是另一条加项，与 WhileMoving 不是同一字段/同一开关。"
+    },
+    {
+      "id": "DMR-T4",
+      "status": "not_run",
+      "what": "归一化距离 t 用哪条范围。clone 链同 DMR-T1（g_dm 保持原版 4/1/3）。另 clone T-34 的 ScannerConfiguration 链（TModuleSelector #22899 → TScannerConfigurationDescriptor #36337）成 g_sc，link 单位 ScannerConfigurationController 到 g_sc，分别做臂：A 只把 g_sc.PorteeVision 260000→520000（3500→7000m）；B 只把 g_sc.DetectionTBA 364000→728000（4900→9800m）；C 只把 g_sc.SpecializedDetections[4] 416000→832000（对固定翼 5600→11200m），用固定翼目标；D 只改 SpecializedDetections[6]（对舰，14000m 档），用舰船目标。测距都放在『原范围下 ~10% 与 ~60%』的固定物理距离（例如对地 350m/2100m），目标已发现但未识别，观察者/目标不动；记录识别延迟；每臂另做不改 g_sc 的对照。",
+      "result": "未执行（not_run）。判据：对地目标时若 A 改 PorteeVision 让同一物理距离的识别显著变快（t 变小、倍率上升），说明分母含 PorteeVision；若 B 改 DetectionTBA 才变，说明用 DetectionTBA/低空通道；对固定翼/舰船看 C/D 是否对应生效。若都不变 → t 可能用别的内部常量/最大探测/未公开范围，或倍率根本不按简单 distance/R 归一化。注意改范围也会改发现距离/视野，实验须选在所有臂都『已发现但未识别』的物理距离内，否则会把『发现不了』误当『识别变慢』。"
+    },
+    {
+      "id": "DMR-T5",
+      "status": "not_run",
+      "what": "倍率乘在 chance 的哪一层 + clamp 是否饱和（与 #59026 交叉，低优先级但能钉公式拓扑）。以 T-34 clone 链（g_vis.base 0.13333334/interval 15）为基础，用 DMR-T1 的方式使目标移动并另 clone #59026→g_vrd 设 MovingTargetModifier 0.05→0.10（若 Toolkit 的 movingTerm 是加项，这会在移动靶上额外加约 0.1）；g_vis.VisibilityRuleDescriptor 指 g_vrd。臂：① Min 4.0 原版，目标移动；② Min 1.0，目标移动；③ Min 4.0，目标静止；④ Min 1.0，目标静止。都在近距（5–10% 有效距离）测首次掷骰成功率/延迟（≥20 次）。另做高 base 饱和臂：clone rule 把 base 0.1333→0.9、time 15→2（参考 #57003 的 0.9/2），Min 4.0 与 Min 1.0 各测一次，看是否近端倍率不再带来可见加速。",
+      "result": "未执行（not_run）。判据：若实现为 chance=(base+movingTerm+…)×multiplier（H1），①相对④的提速应大于『只把 base×4 再加 movingTerm』的 H2 预测（数值差约 base·(4−1) 量级）：例如 base .1333+moving .1 时 H1 近端=(.2333×4)=.933，H2 近端=.5333+.1=.633；若样本量够可区分。若 Min 4 在 base 0.9 臂完全不比 Min 1 快，支持 chance 被 clamp 到 1 后饱和（或倍率进的是 clamp 之后？未证）。若 Min 改 1.0 连 base 0.9 都无差，说明本条不是乘法/未生效。"
+    }
+  ],
+  "open_questions": [
+    "插值公式未证：MultiplierAtMinRange=4.0、MultiplierAtMaxRange=1.0、ProbabilityExponent=3.0 怎样合成 m(t)？本轮列出候选 A m(t)=1+(4−1)(1−t)^3（t=0 近→4、t=1 远→1）、B m(t)=4−3t^3、C 线性 4−3t、D 几何 4^(1−t)，以及『对概率本身取幂』的可能；没有官方/社区/反汇编证据可选其一。端点名称只说明 t=0/1 处的值，未证 m 一定落在 [1,4] 内或单调。需 DMR-T2。",
+    "t 怎么归一化、用哪条范围：是 3D 距离、2D 地图距离还是到目标中心的距离？分母是观察者 TScannerConfigurationDescriptor 的 PorteeVision（T-34 260000→3500m）、DetectionTBA（364000→4900m）、PorteeVisionTBA、SpecializedDetections[4]/[6]（416000→5600m / 1040000→14000m），还是别的（最大视野、隐蔽修正后的有效范围、固定常量）？Toolkit 提到的 PorteeIdentification 在本库 TScannerConfigurationDescriptor（99 实例、11 字段）里不存在，可能 Toolkit 混入后继作或旧版。需 DMR-T4。",
+    "和 Toolkit 识别公式的接口未证：chance=(base+distanceTerm+experienceTerm+movingTerm+previousAttempts*SeveralIdentifyModifier+recentSightTerm)*gameMultiplier 中，本描述符是 gameMultiplier 的来源之一、distanceTerm 的一部分、只乘 base，还是独立最后一步？#59026 的 Short/MediumDistanceModifier（1.0/0.1）和 Short/MediumDistancePercent（0.1/0.5）与本类的 4×/1×/3.0 哪个进哪一项，无文档。若两者都算『距离修正』，叠加顺序/是否重复计算未知。需 DMR-T1/T5。",
+    "WhileMoving 组：原版 4.0/1.0/3.0 与静止组逐值相同，静态数据无法判断——①这 3 个字段是否被读取；②谁算『移动』（观察者、目标、双方，还是任一）；③触发条件是速度>0、移动指令、还是 Toolkit 的『目标移动测试』；④它与 #59026 的 MovingTargetModifier=0.05（Toolkit 说明是目标移动测试通过时的加项）是否互斥/叠加。而『MovingTargetModifier 是目标移动加项』也不能证明 WhileMoving 是同一分支。需 DMR-T3。",
+    "clamp 与饱和：若倍率乘在 chance 上并 clamp [0,1]，高 base 规则（#57257 base 1.0、#57003 base 0.9 等）在近端 ×4 可能早已到 1.0，近端加成对它们无从体现；是否先 clamp 再乘倍率、还是乘完再 clamp？负数/0 值会怎样？没有任何原版 0 值样本（6 个值都不是 0），需要 DMR-T5 与极端值实验。",
+    "『MinRange』的下界是什么：TModernWarfareVisibilityRollRuleDescriptor 没有 'MinRange' 数值字段，TScannerConfigurationDescriptor 也没有『最小识别距离』字段（WGRD 的武器有 PorteeMinimale，但那是武器）。这里的 MinRange 最可能指 t=0（零距离/紧贴）而不是某配置值，但未证；若目标超出最大识别范围时 m 是否 clamp 到 Max 值还是直接不可掷骰也不清楚。",
+    "为什么只做 1 个实例：数据只支持『27/27 条 rule 全指它，6 个值简单通用、不随光学/兵种/国家变化，与 #59026 同时生成（id 相邻、都无调试名），没有孤儿/第二实例』。这像设计者把识别距离曲线当成全库唯一的全局可调常量（甚至可能是默认占位），但无法从静态数据判断是『刻意统一』还是『从未分化』；也不能预测修改后是否存在任何按单位覆盖的隐藏路径。",
+    "能否按单位分别设置：理论上修 rule 的 DistanceMultiplierRule 到克隆描述符即可（数据模型允许，多实例不违反 schema）；引擎是否真的按每 rule 的引用读取（而非按类名查唯一实例）未证，需 DMR-T1 的成功链来证明。如果引擎不读规则的引用而永远取 #59027，所有克隆方案都会失效（目前无任何反证）。",
+    "值域/异常值：4.0/1.0/3.0 之外（0、负数、超大指数 0/负、NaN）行为未知；0 是否=关闭该端倍率、负指数是否反转曲线，均无文档。另缺字段时（删掉某个 Float32）回退默认值未知（但原版无缺字段样本）。",
+    "EXE 代码级证据缺位：RTTI 只证明类/属性 traits 存在；re_rtti/re_hits 都没有字段名字符串（NDF 的属性名通常不存 EXE，而是按属性注册表/哈希）；仓库里没有 engine_functions.json / 反编译产物，本轮也没有做函数级反汇编（不启动游戏、不改二进制）。因此『读取这 6 个字段的函数/公式/分支』完全没有源码级证据，所有语义依据仅为字段名+结构+数据规律。"
+  ],
+  "dossier_author": "deep-distmult",
+  "updated": "2026-12-21",
+  "rule_table": [
+    {
+      "rule": 47366,
+      "base": 0.2,
+      "time": 10.0,
+      "module": 34445,
+      "units": 630
+    },
+    {
+      "rule": 47381,
+      "base": 0.266667,
+      "time": 8.0,
+      "module": 34472,
+      "units": 536
+    },
+    {
+      "rule": 47333,
+      "base": 0.133333,
+      "time": 15.0,
+      "module": 34426,
+      "units": 232
+    },
+    {
+      "rule": 55623,
+      "base": 0.2,
+      "time": 10.0,
+      "module": 43705,
+      "units": 157
+    },
+    {
+      "rule": 56844,
+      "base": 0.3,
+      "time": 6.0,
+      "module": 45203,
+      "units": 142
+    },
+    {
+      "rule": 47512,
+      "base": 0.4,
+      "time": 5.0,
+      "module": 34660,
+      "units": 97
+    },
+    {
+      "rule": 47446,
+      "base": 0.566667,
+      "time": 4.0,
+      "module": 34560,
+      "units": 96
+    },
+    {
+      "rule": 56936,
+      "base": 0.6,
+      "time": 3.0,
+      "module": 45315,
+      "units": 74
+    },
+    {
+      "rule": 57003,
+      "base": 0.9,
+      "time": 2.0,
+      "module": 45384,
+      "units": 59
+    },
+    {
+      "rule": 55662,
+      "base": 0.566667,
+      "time": 4.0,
+      "module": 43770,
+      "units": 38
+    },
+    {
+      "rule": 55653,
+      "base": null,
+      "time": 30.0,
+      "module": 43750,
+      "units": 25
+    },
+    {
+      "rule": 58907,
+      "base": null,
+      "time": null,
+      "module": 47207,
+      "units": 23
+    },
+    {
+      "rule": 55285,
+      "base": 0.2,
+      "time": 7.0,
+      "module": 43397,
+      "units": 22
+    },
+    {
+      "rule": 47760,
+      "base": 0.733333,
+      "time": 3.0,
+      "module": 34983,
+      "units": 17
+    },
+    {
+      "rule": 55642,
+      "base": 0.266667,
+      "time": 8.0,
+      "module": 43731,
+      "units": 17
+    },
+    {
+      "rule": 55666,
+      "base": 0.733333,
+      "time": 3.0,
+      "module": 43778,
+      "units": 15
+    },
+    {
+      "rule": 47875,
+      "base": 0.27,
+      "time": 8.0,
+      "module": 35124,
+      "units": 14
+    },
+    {
+      "rule": 48359,
+      "base": 0.13,
+      "time": 15.0,
+      "module": 35748,
+      "units": 8
+    },
+    {
+      "rule": 47714,
+      "base": 0.57,
+      "time": 4.0,
+      "module": 34922,
+      "units": 6
+    },
+    {
+      "rule": 55709,
+      "base": 0.4,
+      "time": 5.0,
+      "module": 43821,
+      "units": 6
+    },
+    {
+      "rule": 57257,
+      "base": 1.0,
+      "time": 1.0,
+      "module": 45647,
+      "units": 4
+    },
+    {
+      "rule": 55438,
+      "base": 0.3,
+      "time": 6.0,
+      "module": 43537,
+      "units": 3
+    },
+    {
+      "rule": 55628,
+      "base": 0.57,
+      "time": 4.0,
+      "module": 43713,
+      "units": 2
+    },
+    {
+      "rule": 55837,
+      "base": 0.27,
+      "time": 8.0,
+      "module": 43993,
+      "units": 2
+    },
+    {
+      "rule": 113842,
+      "base": null,
+      "time": null,
+      "module": 113841,
+      "units": 2
+    },
+    {
+      "rule": 52126,
+      "base": 0.2,
+      "time": 8.0,
+      "module": 39942,
+      "units": 1
+    },
+    {
+      "rule": 56407,
+      "base": null,
+      "time": null,
+      "module": 44680,
+      "units": 1
+    }
+  ],
+  "formula_candidates": {
+    "note": "以下全是候选假设（t∈[0,1] 为归一化距离，0=最近、1=最远），不是已证公式；只是给 DMR-T2 一个方向判据。原版值 Min=4, Max=1, Exponent=3。",
+    "candidate_A": "m(t) = Max + (Min − Max)·(1 − t)^Exponent = 1 + 3(1−t)^3；t=0/0.1/0.25/0.5/0.75/0.9/1 → 4.000/3.187/2.266/1.375/1.047/1.003/1.000",
+    "candidate_B": "m(t) = Min − (Min − Max)·t^Exponent = 4 − 3t^3；t=0/0.1/0.25/0.5/0.75/0.9/1 → 4.000/3.997/3.953/3.625/2.734/1.813/1.000",
+    "candidate_C": "线性插值 m(t) = 4 − 3t（指数未用或用不到）；t=0/0.1/0.25/0.5/0.75/0.9/1 → 4.000/3.700/3.250/2.500/1.750/1.300/1.000",
+    "candidate_D": "几何插值 m(t) = Max^(1−t)·Min^t = 4^(1−t)；t=0/0.1/0.25/0.5/0.75/0.9/1 → 4.000/3.482/2.828/2.000/1.414/1.149/1.000",
+    "exponent_semantics_alternative": "ProbabilityExponent 也可能不是插值形状，而是对概率本身取幂（例如 chance^e）；没有依据，仅列为待排除项。"
+  },
+  "why_one_instance": "数据事实：27/27 条 rule 的 DistanceMultiplierRule 全指 #59027；全库没有第二个 TModernWarfareDistanceMultiplierRollRuleDescriptor 实例或孤儿；6 个值不随光学档/单位类型变化（对比 rule 的 base/time 按光学档分档）；与 #59026 的 id 相邻（59026→59027）、都无 ClassNameForDebug；WhileMoving 组与静止组逐值相同。推断：它被当作一个全库共享的全局常量（识别距离曲线），没有为任何 rule 单独分化；也可能是从未另行调整的默认/占位。无法从静态数据证明设计意图或预测未来是否分化。"
+}

@@ -1,0 +1,235 @@
+{
+  "class": "TGracePeriodStepForDeploiementTimer",
+  "title_zh": "部署计时器·宽限步长",
+  "status": "needs_user",
+  "confidence": "推测",
+  "confidence_note": "数据事实确定：4 个对象、2 个 Int32 属性、4/4 填充、4 条入边/0 出边、唯一消费者 #18573.StepList、T-34 闭包 0 命中。运行时效果为 EXE 静态反汇编推断（0xBD2350 的步长选择与 0xBD2870 的倒计时），未启动游戏实测，故整体置信度写「推测」。",
+  "summary": "部署阶段配置里的 4 个「宽限步长」纯数据对象，只被唯一的 TDeploiementGamePhaseDescriptor #18573.StepList[0..3] 顺序引用；它们按部署阶段已过的秒数挑一个倍率，把基础宽限 20 秒放大成 120/80/40/20 秒的启动后倒计时（推断，未实测）。",
+  "what_it_does": "这不是单位模块，也不进任何单位 Modules：它是部署阶段专用的「宽限步长表」，4 个纯数据对象各只有一对 Int32，只被 TDeploiementGamePhaseDescriptor #18573 的 StepList 按 [0..3] 顺序引用，自身 0 出边、彼此不共享。EXE 静态反汇编 0xBD2350 显示运行时逻辑：e = 0.2×当前时钟 tick − 阶段 Init 时存入 [phase+0x98] 的起始秒数（即阶段已过秒数）；按 StepList 顺序取第一个 TimeMaxInSecond > e 的步（TimeMaxInSecond == -1 也命中），把 [phase+0x90] 的倒计时设为 GracePeriodForTimer(20) × 该步 GracePeriodMultiplicator；枚举完仍无命中则用倍率 1。按默认 4 步：e<60→120 s、60≤e<120→80 s、120≤e<180→40 s、e≥180→20 s；之后 0xBD2870 每 tick 把 [phase+0x90] 减 1（到 0 时以全局对象 ecx 调 0xAB8510(…, 2)）。#18573.GamePhaseType=1=DeploiementPhase（TEugBInteger 深档），这正好解释社区手册所说「有人按下 launch battle 后开始最多 2 分钟的倒计时」：2 分钟=20×6，只在 e<60 的窗口成立。",
+  "how_to_use": "① 不要在单位页/拼装里找：4 个对象不在 /unit，data/editor/project.json 0 命中，core/deep_clone.py 的 CLONE_CLASSES 不含本类；用 `python core/ndf_explore.py class-objs TGracePeriodStepForDeploiementTimer`（得 #18576–#18579）或按 id 读。② 入口链：TGamePhaseManagerDescriptor #18571（top，0 入边）→ GamePhaseDescriptorList[1] → TDeploiementGamePhaseDescriptor #18573（top=True 但入边 1；GamePhaseType=1）→ GracePeriodForTimer=20 与 StepList[0..3]。③ 改宽限：直接改 #18573.GracePeriodForTimer（秒基准）；改阶梯：用 core/ndf_edit.py 的 NdfEditor.set_scalar(obj,'TimeMaxInSecond'|'GracePeriodMultiplicator', int) 改 4 个 Int32（同宽原地写，Int32 有符号）。④ 要增删/重排 StepList 必须重写 #18573 的 List 字段；NdfEditor 只包 scalar，仓库没有现成 list 改写 helper，需走 ndf_build/自写等长列表 patch。⑤ #18576–#18579 每个入度=1、值互不重复；直接改只影响唯一的部署阶段。若复制多套方案，用 core/ndf_build.clone_object 造新 id 再重建 StepList；不要让多个槽共用同一新对象（会变共享）。⑥ 必须保留 -1 哨兵或接受「无命中→×1」兜底；顺序决定首个命中，不能只按数值大小推理。",
+  "key_fields": [
+    {
+      "name": "TimeMaxInSecond",
+      "prop_id": 391,
+      "type": "Int32",
+      "fill": "4/4",
+      "meaning": "步长时间门限（秒）。运行时把它转 float 与 e（部署阶段已过秒数，e = 0.2×tick − Init 时存的起始秒数）比较：按 StepList 顺序取第一个 TimeMaxInSecond > e 的步（严格大于，不是 ≥）；TimeMaxInSecond == -1 是特例哨兵，命中即取该步；其它负数不命中。无任何命中时取倍率 1。名字叫「最大秒」，实际是「进入该档的时间上界（不含）」；不是剩余倒计时。",
+      "typical": "4 个值：60（#18576, StepList[0]）→120（#18577, [1]）→180（#18578, [2]）→ -1（#18579, [3]）。全库只有这 4 个实例。",
+      "edit_tip": "单位是秒，语义是「已过多久」：值越小对应越早的时间窗（倍率越大），别把它当剩余时间。列表顺序先到先得；保留末尾 -1 哨兵（-1 不仅是“未命中默认”，代码里有单独的 cmp edx,-1 分支，会取它自己的倍率）。改后回读 ndf；观察到的代码没有范围/溢出校验。"
+    },
+    {
+      "name": "GracePeriodMultiplicator",
+      "prop_id": 392,
+      "type": "Int32",
+      "fill": "4/4",
+      "meaning": "该步被选中时的倍率。启动后的倒计时秒数 = GracePeriodForTimer × 本值；默认 20×[6,4,2,1] = [120,80,40,20] 秒。名字里的 Grace/宽限指的就是这段额外倒计时；不是百分比、不是部署点数、不是本地化文本。",
+      "typical": "6（#18576）→4（#18577）→2（#18578）→1（#18579），与 TimeMaxInSecond 一一配对，4/4 填充、4 个组合互不相同。",
+      "edit_tip": "Int32 可原地改（如 6→3：e<60 档从 120 s 变 60 s，易验证）。0 会得到 0 秒（推测立即到 0）；负值/大值行为未知，别乱写。若要让某档一眼可辨，改成 9（=180 s）等。"
+    }
+  ],
+  "relations": {
+    "references": [],
+    "referenced_by": [
+      "TDeploiementGamePhaseDescriptor #18573.StepList[0..3]：全库恰好 4 条入边（#18576←[0], #18577←[1], #18578←[2], #18579←[3]），每个目标入度恰 1。",
+      "上游：#18573 ← TGamePhaseManagerDescriptor #18571.GamePhaseDescriptorList[1]（#18571 top=True、0 入边）。没有任何其它类/字段引用本类（StepList/GracePeriodForTimer 只有 #18573 声明；TimeMaxInSecond/GracePeriodMultiplicator 只有本类声明）。"
+    ],
+    "in_t34": "0。Unit_T34_85M #19914 的 295 对象 BFS 闭包无本类、无 #18573/#18571；反向祖先并集（含 4 个目标）只有 6 个对象 = 4 步 + #18573 + #18571；0 入边根是 #18571。全部单位/模块链都不可达。"
+  },
+  "instance_stats": {
+    "objects": 4,
+    "class_id": 67,
+    "declared_props": 2,
+    "prop_ids": {
+      "TimeMaxInSecond": 391,
+      "GracePeriodMultiplicator": 392
+    },
+    "top_true": 0,
+    "inbound_objectref_edges": 4,
+    "outbound_objectref_edges": 0,
+    "fill": "4/4 对象都有 2 个 Int32 字段（无空对象、无其它属性、无 ClassNameForDebug、无 _ShortDatabaseName）",
+    "object_ids": [
+      18576,
+      18577,
+      18578,
+      18579
+    ],
+    "every_step_in_degree": {
+      "18576": 1,
+      "18577": 1,
+      "18578": 1,
+      "18579": 1
+    },
+    "everything_totals": "375 类 / 1,996 属性 / 126,019 对象"
+  },
+  "all_instances": [
+    {
+      "id": 18576,
+      "offset": 1257268,
+      "top": false,
+      "step_list_index": 0,
+      "TimeMaxInSecond": 60,
+      "GracePeriodMultiplicator": 6,
+      "countdown_if_selected_s": 120,
+      "window": "e < 60",
+      "inbound": "#18573.StepList[0]"
+    },
+    {
+      "id": 18577,
+      "offset": 1257300,
+      "top": false,
+      "step_list_index": 1,
+      "TimeMaxInSecond": 120,
+      "GracePeriodMultiplicator": 4,
+      "countdown_if_selected_s": 80,
+      "window": "60 <= e < 120",
+      "inbound": "#18573.StepList[1]"
+    },
+    {
+      "id": 18578,
+      "offset": 1257332,
+      "top": false,
+      "step_list_index": 2,
+      "TimeMaxInSecond": 180,
+      "GracePeriodMultiplicator": 2,
+      "countdown_if_selected_s": 40,
+      "window": "120 <= e < 180",
+      "inbound": "#18573.StepList[2]"
+    },
+    {
+      "id": 18579,
+      "offset": 1257364,
+      "top": false,
+      "step_list_index": 3,
+      "TimeMaxInSecond": -1,
+      "GracePeriodMultiplicator": 1,
+      "countdown_if_selected_s": 20,
+      "window": "e >= 180 / sentinel",
+      "inbound": "#18573.StepList[3]"
+    }
+  ],
+  "distribution": {
+    "count": 4,
+    "time_max_sequence": [
+      60,
+      120,
+      180,
+      -1
+    ],
+    "multiplier_sequence": [
+      6,
+      4,
+      2,
+      1
+    ],
+    "unique_value_pairs": 4,
+    "order": "StepList 顺序 #18576→#18577→#18578→#18579，与 TimeMax 递增一致；但运行时代码按列表顺序取首个满足者，不自行排序（静态观察）。",
+    "derived_countdown_seconds": [
+      120,
+      80,
+      40,
+      20
+    ],
+    "derived_formula": "倒计时秒数 = GracePeriodForTimer(20) × GracePeriodMultiplicator；选择规则 = 第一个 (float)TimeMaxInSecond > e 或 TimeMaxInSecond == -1；无命中 → ×1。"
+  },
+  "exe_evidence": [
+    "RTTI/类：`.?AVTGracePeriodStepForDeploiementTimer@IA@Eugen@@` 名称 VA 0x1ED81A8（file 0x1AD75A8）；COL 0x1BB8D28；vtable 0x19BB44C（10 槽，[0]=0xBCFD40 析构槽，[1]=0x5690B0，[2]=0xBCE070 返回全局对象表…）；析构的删除路径释放 0x14 字节。继承链（COL+32 的 BaseClassArray，7 项含自身）：TGracePeriodStepForDeploiementTimer → TBaseClass → TAbstractBaseClass → TWeakAndRefCountableWithVirtualDestructor → TWeakAndRefCountable → TSafeCountable → TClassWithVirtualDestructor。",
+    "描述符 RTTI：TDeploiementGamePhaseDescriptor 名 VA 0x1ED81E4；COL 0x1BB8D88；vtable 0x19BB478（11 槽，[0]=0xBCFC00 析构槽，[10]=0xC01380 CreatePhase）；析构的删除路径释放 0x30 字节。继承链：TDeploiementGamePhaseDescriptor → TWargameGamePhaseDescriptor → TGamePhaseDescriptor → TBaseClass…（9 项含自身）。运行期类 TDeploiementGamePhase 名 VA 0x1ED813C，COL 0x1BB8BD0，vtable 0x19BB3A0（33 槽），size=0xC0，ctor 0xBCF710。",
+    "字段注册函数 0xBD2DA0：push 0xC / 0 / \"TimeMaxInSecond\" → call 0x544760；push 0x10 / 0 / \"GracePeriodMultiplicator\" → call 0x544760；随后 0x564220 登记编辑器法语标签对（TimeMaxInSecond→TempsMaxEnSecondes，GracePeriodMultiplicator→MultiplicateurTempsGrace）。字符串 VA：0x19BB510 / 0x19BB520 / 0x19BB53C / 0x19BB550。",
+    "父描述符注册 0xBD2B60：GracePeriodForTimer 名称 0x19BB58C，标签 0x19BB5A0 = \"PourcentPointUniteADepenserPourDegriserBouton\"（明显错标：原文=花多少百分比单位点数才解锁按钮）；StepList 名称 0x19BB5D0，标签 0x19BB5DC = \"TempsGracePourTimerEnSecond\"（秒）。同一函数登记偏移 0x18/0x20。析构 0xBCFC00 的删除路径释放 0x30 B（并清 [desc+0x18..0x2c]）；clone 0xBD24C0 分配 0x30 B。",
+    "CreatePhase 0xC01380：取 [ecx+0x14]=GamePhaseType；==1 → alloc 0xC0 并 call 0xBCF710（TDeploiementGamePhase 构造，参数为 descriptor）；==2 → alloc 0x18 并 call 0xBC18B0；否则 nullptr。0xBCF710 内 call 0xAA0240：把 descriptor 存 [phase+8]。",
+    "计时初始化 0xBD2350（两个 adjustor thunk 0xBD271A/0xBD2923 进入）：条件 [phase+0x9d]!=0 && [phase+0x96]==0 && [phase+0x90]<=0；esi=[phase+8]；ebx=[esi+0x18]=GracePeriodForTimer；call 0xBB43E0（→0xAB2B80：cvtdq2ps([clock+0xD0])×0.2f，秒）后 fsub [phase+0x98] 得 e；eax=[esi+0x28] begin，ecx=[esi+0x2C] count；循环每个 refptr：edx=[step+0xC]=TimeMaxInSecond，若 (float)edx > e (comiss/ja) 或 edx==-1 则 eax=[step+0x10]=GracePeriodMultiplicator；否则下一个；无命中 eax=1；0xBD23DA imul eax,ebx；0xBD23DE 写 [phase+0x90]；0xBD245E 置 [phase+0x96]=1。",
+    "倒计时推进 0xBD2870：eax=[phase+0x90]；为 0 → 以全局对象 ecx 调 0xAB8510(…,2)；否则 dec eax → 写回；取全局 UI 对象（0xBB6930）调 0x982340(ui, float(剩余秒)) 与 0x982400(ui,1) 刷新 HUD；0xBD35C0 是另一个直接 setter（写 [phase+0x90]=arg，调用点 0xC01D1B，用途未追）。0xBD2930 是 RTTI 明名的 OnEndPhaseTimer 回调，只置 [phase+0x95]=1，不参与宽限计算。",
+    "时间基准：0xBB43E0 → jmp 0xAB2B80，读 [ecx+0xD0]（int tick）× float@0x196B7A8(=0.2) → 秒。Init（vtable 槽 2 @0xBD0FB0）在 0xBD1033 把当时 0xBB43E0 存入 [phase+0x98]。故 e 是「阶段 Init 起已过秒数」，不是倒计时剩余。",
+    "构造默认：[phase+0x88]=0，[+0x8C]=0，[+0x90]=-1，word[+0x94]=0，byte[+0x96]=0，[+0x98]=0，word[+0x9C]=0x101（0x9C=1、0x9D=1），[+0xB8]=0（0xBCF780–0xBCF7B8）。"
+  ],
+  "pitfalls": [
+    "最大坑：EXE 给 GracePeriodForTimer 的编辑器标签是 \"PourcentPointUniteADepenserPourDegriserBouton\"（花多少百分比单位点数才解锁按钮），字面像百分比；但字段名、StepList 的标签 \"TempsGracePourTimerEnSecond\" 与 0xBD2350 的 imul 都表明它是「基准秒数」：20×倍率=倒计时。不要按百分比改。",
+    "TimeMaxInSecond 的比较对象是「部署阶段已过秒数 e」，不是剩余时间；比较是严格大于（e < TimeMax 才命中该步）。把 60/120/180 理解成「剩余 60 秒时×6」整张表会反过来。",
+    "代码按 StepList 的列表顺序找第一个命中（首个 TimeMax > e 或 == -1）；-1 若排到最前会永远 ×1。不要只按数值推理；重排前先看逻辑或用 TGRACE-06 验证。",
+    "-1 是特例哨兵（cmp edx,-1 单独判断，命中会取它自己的倍率），不只是「兜底」；无 -1 且 e≥180 时仍会 fallback ×1，但若想改大后期宽限必须改 -1 这一步的倍率。",
+    "每个 step 入度恰为 1（只属于 #18573.StepList 的一个槽），4 个对象彼此不共享；但 #18573 本身是库中唯一部署阶段描述符，改 #18573/任一步都是全局改动，影响所有进入部署阶段的模式（是否包括单机/联机未实测）。",
+    "本类 4 个对象 top=False、无 ClassNameForDebug、无 _ShortDatabaseName，ndf_explore 的按名字查找找不到；要用 class-objs 或 id（#18576–#18579）。",
+    "ndf_explore 里 `object` 的深度输出只是数据；不要把它和 TModernWarfareTacticalGameRulesHelper.EconomyTimeOfGraceInMinutes（经济宽限分钟）或 TCommandManagerModuleDescriptor.DeploymentDuration（0.2 秒，部署动作时长）混为一谈。",
+    "StepList 是 List 不是标量；core/ndf_edit.NdfEditor 只提供 set_scalar，改 4 个步长值可以用，增删/重排必须重写 List（无现成 helper，自写等长 patch 或 ndf_build）。",
+    "#18571 与 #18573 都是 top=True，但 top 只是 NDF 顶层标记，不代表无引用：#18573 被 #18571.GamePhaseDescriptorList[1] 引用；#18572（TWargameGamePhaseDescriptor）没有 StepList 字段。",
+    "#18571 的 GamePhaseDescriptorList 是 [TWargameGamePhaseDescriptor #18572, TDeploiementGamePhaseDescriptor #18573]；本类只挂在 index 1 的部署阶段。改 #18572 或从 list 中删 #18573 会牵动阶段列表，不在本次建议范围。"
+  ],
+  "evidence": [
+    "数据：data/ndf/everything.ndfbin（126,019 对象 / 375 类 / 1,996 属性）中类 TGracePeriodStepForDeploiementTimer class_id=67，恰 4 个对象 #18576–#18579；仅 2 个属性：TimeMaxInSecond(prop_id=391, Int32) 与 GracePeriodMultiplicator(prop_id=392, Int32)，4/4 填充；4 个均 top=False、无 ClassNameForDebug、无 _ShortDatabaseName、无其它属性。",
+    "值：#18576=(60,6)、#18577=(120,4)、#18578=(180,2)、#18579=(-1,1)；StepList 顺序为 [18576,18577,18578,18579]；4 个 (TimeMax,Mult) 组合互不相同。NDF 对象偏移分别为 1257268 / 1257300 / 1257332 / 1257364。",
+    "引用：全库递归扫 ObjectReference / List / MapList / Map，入边恰 4 条，全部来自 TDeploiementGamePhaseDescriptor #18573.StepList[0..3]；每个 step 入度 1、出边 0（2 个字段都是 Int32，无任何引用/字符串/List 出边）。",
+    "上游/祖先：反向 BFS 祖先并集（含 4 目标）只有 6 个对象 = #18576–#18579、#18573、#18571；#18571 0 入边且 top=True；#18573 top=True 但入边 1。全库字段名唯一性：StepList/GracePeriodForTimer 只由 TDeploiementGamePhaseDescriptor 使用；TimeMaxInSecond/GracePeriodMultiplicator 只由本类使用。",
+    "可达性：Unit_T34_85M #19914 的 295 对象闭包命中 0；#18571 前向闭包 61 个（含 4 步与 4 个 TRuseChronoLabel 等），#18573 前向闭包 53 个。单位/模块链不可达；本类纯粹挂在全局阶段管理器下。",
+    "编辑器/工具：#18573 在某次 TGfxDescriptorRuseChrono/TGfxDescriptorPath 深档里被记为 4 个 Step；docs/UNIT_SCHEMA.md 第 438 行列出本类 4 实例 2 属性，第 516 行为 TDeploiementGamePhaseDescriptor 4 属性。data/editor/project.json 0 命中；core/deep_clone.py CLONE_CLASSES（12 个类）不含本类或父类；因此 /unit 对象页无入口。",
+    "EXE 静态（只读，data/orig/WarGame3.exe.orig 30,103,040 B）：RTTI 名 0x1ED81A8 / COL 0x1BB8D28 / vtable 0x19BB44C / 析构槽 0xBCFD40（删除路径释放 0x14 字节）；字段偏移 +0xC TimeMaxInSecond、+0x10 GracePeriodMultiplicator；字段注册 0xBD2DA0；父描述符注册 0xBD2B60（GracePeriodForTimer 0x18、StepList 0x20）；CreatePhase 0xC01380；宽限初始化 0xBD2350；倒计时 0xBD2870；时间基 0xAB2B80（0.2 s/tick）。",
+    "EXE 标签：TimeMaxInSecond→TempsMaxEnSecondes；GracePeriodMultiplicator→MultiplicateurTempsGrace；StepList→TempsGracePourTimerEnSecond；GracePeriodForTimer 却错标为 PourcentPointUniteADepenserPourDegriserBouton（全 EXE 仅出现 1 次，应是历史复制/错配）。",
+    "社区旁证（同引擎前作 Wargame: AirLand Battle 官方手册）：『When a player presses the “launch battle” button, a 2-minute timer starts. At the end of these 2 minutes, or if each player has pressed “launch battle”, the deployment phase ends.』——2 分钟=120 s=20×6，正好对应 e<60 档。Cheatbook 的红龙提示也写『Deployment ends once all players launch or when the two-minute countdown triggered by a launch expires.』",
+    "GamePhaseType 语义：TEugBInteger 深档（docs/modules/deep/TEugBInteger.md:63,110–113,146–150）把 #18573.GamePhaseType=1 对到 DeploiementPhase、#18572=2 对到 CommandPhase；#18571.InitPhaseType=2。EXE 有 WargameDeploiementPhase/WargameCommandPhase 枚举名。"
+  ],
+  "sources": [
+    "docs/modules/DEEP_PLAN.md §2（深度档案字段与验收标准）",
+    "data/reports/schema_reference.json → TGracePeriodStepForDeploiementTimer（objects=4；TimeMaxInSecond / GracePeriodMultiplicator 各 used 4/total 4/fill 1.0；samples 为 60/120/180 与 6/4/2）",
+    "data/ndf/everything.ndfbin 只读全量（核心解析 core/ndf.py + core/ndf_explore.py；%TEMP% 自写统计脚本）：4 实例值、4 入边、0 出边、祖先并集、前后闭包、T-34 闭包",
+    "docs/modules/deep/TGfxDescriptorRuseChrono.md:155,173 与 docs/modules/deep/TGfxDescriptorPath.md:195（#18573 的 StepList 4 步上下文）",
+    "docs/modules/deep/TEugBInteger.md:63,110–113,146–150（GamePhaseType=1 DeploiementPhase、2 CommandPhase）",
+    "docs/NDF_DATA_GRAMMAR.md §1.2–1.3（0x02=Int32、List/ObjectReference、严格 schema、稀疏实例）",
+    "docs/UNIT_SCHEMA.md:438,516（类/实例数/字段清单）",
+    "archive/shelved/reverse_engineering/re_rtti.txt:8095–8109（本类 RTTI 名与 TPropertyTraits 模板）",
+    "EXE 只读静态：data/orig/WarGame3.exe.orig（30,103,040 B），RTTI/vtable/字段注册 0xBD2DA0/0xBD2B60、计时 0xBD2350/0xBD2870、0xC01380、0xAB2B80",
+    "Wargame: AirLand Battle 官方手册（Focus Home，同引擎前作的部署阶段说明）：http://cdn.focus-home.com/Manual/WALB/WALB_Manual_English.pdf",
+    "Cheatbook: Wargame: Red Dragon Hints & Tips（社区）：https://www.cheatbook.de/files/wargamereddragon.htm ——“two-minute countdown triggered by a launch”",
+    "查过无果：archive/research/WGRD-Mod-Toolkit-src/Mod-SDK-Public/src/content/docs/parameters/*.md 无 GracePeriod/DeploiementTimer/DeploymentTimer 命中；archive/research/rd_mod-src/development/docs 只在 combat_map_creation.md 提到一般 Deploiement；网络搜索 \"TGracePeriodStepForDeploiementTimer\" / \"GracePeriodMultiplicator\" 无直接社区文档；旧浅层 docs/modules/03-visual.md、05-identity-logic.md、00-overview.md 用 GracePeriod/DeploiementTimer/DeploymentTimer/StepList 检索均 0 命中。"
+  ],
+  "tests": [
+    {
+      "id": "TGRACE-01-baseline-countdown",
+      "status": "not_run",
+      "what": "基线（不改 NDF）：开一局本地 skirmish（1 人类 + 低 AI 即可，部署阶段有 launch battle 按钮）。记录部署阶段开始后 e<60 s 时按 launch 后 UI 的倒计时初始值与实际结束秒数；再分别在 e=60–120、120–180、>180 s 时按 launch 重复。判读：若初始显示/持续约 120、80、40、20 秒，则与静态分析的 e<60→×6、<120→×4、<180→×2、否则×1 及 ×GracePeriodForTimer=20 一致；若始终 120 秒则公式错。",
+      "result": "not_run（未启动游戏；需 lead 统一测试通道）"
+    },
+    {
+      "id": "TGRACE-02-multiplier-edit",
+      "status": "not_run",
+      "what": "只改一个乘数：备份副本里用 NdfEditor.set_scalar 把 #18576.GracePeriodMultiplicator 6→3（其余 3 步不动），重跑并在 e<60 s 按 launch。判读：该档倒计时若 120→60 秒、其它三档不变，则字段就是该步倍率、公式 20×mult 成立；再试 #18577 4→2，期望 80→40 秒。",
+      "result": "not_run"
+    },
+    {
+      "id": "TGRACE-03-window-thresholds",
+      "status": "not_run",
+      "what": "改时间窗：把 4 步 TimeMaxInSecond 改为 10/20/30/-1（倍率仍 6/4/2/1），分别在部署阶段已过 5、15、25、35 s 时按 launch。判读：期望 120/80/40/20 秒；并在 e=10 s 整按 launch——若落到 80 秒档（倍率 4）则证明比较是严格 >（e<TimeMaxInSecond），不是 ≥。",
+      "result": "not_run"
+    },
+    {
+      "id": "TGRACE-04-base-scaling",
+      "status": "not_run",
+      "what": "只改 #18573.GracePeriodForTimer 20→40（其余不动），在 e<60 s 按 launch。判读：倒计时若 240 秒（4 分钟）→ 该字段是秒基准而非百分比/固定兜底；四档应变为 240/160/80/40 秒。",
+      "result": "not_run"
+    },
+    {
+      "id": "TGRACE-05-sentinel-and-fallback",
+      "status": "not_run",
+      "what": "A：把 #18579.TimeMaxInSecond 从 -1 改成 -2（倍率 1 不动），在 e=200 s 按 launch，期望 -2 不命中 → fallback ×1 → 20 秒；B：把 #18579 的倍率 1→7、TimeMax 保持 -1，在 e=200 s，期望 140 秒（证明 -1 是特例且取自身倍率）；C：把 -1 改成 9999+倍率 7，期望 e=200 命中 7→140 秒。",
+      "result": "not_run"
+    },
+    {
+      "id": "TGRACE-06-order-dependence",
+      "status": "not_run",
+      "what": "重排 StepList（需重写 List）为 [#18576(60,6), #18579(-1,1), #18577(120,4), #18578(180,2)]，在 e≈30 s 时按 launch。判读：倒计时若 20 秒（-1 先命中×1）→ 按列表顺序先到先得；若仍 120 秒 → 引擎会排序/只按数值匹配。另测 -1 排最前、e 任意应始终×1。",
+      "result": "not_run"
+    }
+  ],
+  "open_questions": [
+    "0xBD2350 的确切触发时机/接口：静态只追到 adjustor thunk 0xBD271A / 0xBD2923；是否由第一个玩家按 launch 事件触发、还是每 tick 轮询，未动态确认。",
+    "0xBD35C0（调用点 0xC01D1B）也能直接写 [phase+0x90]；它是否代表联机服务器下发/同步倒计时，未追。若联机由它写值，步长公式可能只在主机/某一侧计算。",
+    "e 的零点：Init 0xBD1033 把 0xBB43E0 存 [phase+0x98]，0xBB43E0=0.2×tick；该时刻是否精确是部署阶段开始（而非读取/加载时）未全链路证明，但最合理。",
+    "StepList 是否需要预先排序：0xBD2350 按列表顺序取首个满足者；描述符读取时是否另有排序未查。TGRACE-06 可验证。",
+    "GracePeriodForTimer 的标签 PourcentPointUniteADepenserPourDegriserBouton 为何错配、该字段是否沿用旧版本百分比语义，未知。",
+    "TimeMaxInSecond=-1 以外的负数不命中（float 比较 false 且只有 ==-1 特判）；0 是否可在 e<0 时命中未知；负数/0 的合法域未测。",
+    "倍率 0、负数、INT32_MAX 时 0xBD23DA imul 可能溢出，实际行为与是否护栏未知；无范围检查的结论只基于该函数反汇编。",
+    "DeploiementTimeMax（EXE 字符串 0x15BCB6C，wargame_server 的部署时限 10–60 s 选项）与 #18573 的宽限倒计时谁覆盖谁、哪些模式用哪个未知；单机 vs 联机是否都走本表未测。",
+    "TGRACE-01..06 均未跑：HUD 刷新频率、[phase+0x90] 的 1 tick 实际时长、倒计时到 0 到真正切阶段的延迟未实测。",
+    "全库只有这一份 everything.ndfbin（1,578,004 B）；其它版本/补丁是否改过 60/120/180 与 6/4/2/1 未查。"
+  ],
+  "dossier_author": "deep-graceperiod",
+  "updated": "2026-12-22"
+}

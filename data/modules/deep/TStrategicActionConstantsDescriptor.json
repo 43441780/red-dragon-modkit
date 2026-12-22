@@ -1,0 +1,893 @@
+{
+  "class": "TStrategicActionConstantsDescriptor",
+  "title_zh": "战略行动常量描述符（Army General / 动态战役战略层全局动作常量）",
+  "status": "needs_user",
+  "confidence": "推测",
+  "confidence_note": "数据/结构/全库计数/EXPR 名/11 个历史层一致/EXE 静态链（注册、apply、读点）为确定；字段的玩法语义（时长如何生效、惩罚实际效果、颜色视觉）来自字段名 + 本地化说明 + 反汇编的强推断，未实机验证。",
+  "summary": "Army General（动态战役/战略地图，CampDyn）战略层的唯一全局常量单例：everything.ndfbin 的 #23（top=True，EXPR 名 $/GFX/Everything/StrategicActionConstants），43 个字段 = 11 种战略行动各一段以小时计的时长、6 个凝聚力/士气惩罚、1 个情报效果时长、22 个 TAreaEffect 引用（11 行动 × Otan/Pacte 两阵营）、2 个颜色和 1 个动画速度。NDF 内 0 条入边、只有 22 条出边到 TAreaEffect；EXE 的 vtable slot 7 apply 把值抄到固定全局，供战略行动处理函数消费。不是单位/模块，/unit 从 T-34 不可达。",
+  "what_it_does": "它是 Army General（动态战役/战略地图，内部名 CampDyn）的「战略行动全局参数表」，不是战斗层数值表。加载时 EXE 用 vtable slot 7 的 apply（0xD4C530）把 43 个 NDF 字段（以及 18 个运行期内置字段）共 61 个值抄入 .data/BSS 的固定全局：11 个行动时长写 0x1DB8CC8..0x1DB8CF0，9 个凝聚力/士气惩罚写 0x1DB8CF4..0x1DB8D14，11 个 Prix 写 0x204FC44..，DureeEffetRenseignement 写 0x204FC70，22 个 TAreaEffect 指针写 0x204FC74..0x204FCC8，2 个颜色写 0x204FCD8/0x204FCDC，动画速度写 0x1DB8D18。之后 0xD4B5A0 按行动号（0..10）从 11 元素时长数组取值、乘 60 再乘 60 成秒后交给定时/调度对象；0xD438A0（空袭）、0xD46B60（化武）、0xD470D0（突击队）、0xD51D30（海上打击）、0xD564E0（战术核武）等处理函数用 0xC26350/0xC263F0 改目标战斗群的凝聚力/士气，并用颜色 + 速度调用 0xA79F50 给受影响的战斗群加效果提示；0xD4D640 按 side 0=Otan / 1=Pacte 返回相应 TAreaEffect 指针。EXE 里另有 TStrategicActionManager / TStrategicActionResolver / TStrategicActionLauncher 等 RTTI 和一张 11 条目行动定义表（0x1DB8D38，token 如 ACS_AERECO / ACS_AEBOMB…），说明它服务整个战略行动系统。全 VFS 只有 everything.ndfbin 的 #23 一个实例；NDF 内无人引用，输入只来自游戏数据加载。",
+  "how_to_use": "表编辑器打开 everything.ndfbin → 按 EXPR 名 $/GFX/Everything/StrategicActionConstants 或按 class 枚举唯一对象 #23（class_idx=10）→ 改 43 个字段之一。改时长写「小时」浮点值（24.0=1 个战役日；引擎 ×60×60→秒），不要写 86400；改惩罚写负数（如 -2），本数据只有 6 个 NDF 惩罚字段（另 3 个只在 EXE 中、NDF 无值=0）。要把某行动的地图区域效果换材质：不要只看 Effect_* 字段名——它指向的 TAreaEffect 的 MeshMaterial 与字段名整体错位（见 §5/§6）；先看目标 TAreaEffect 的实际 MeshMaterial（#24–#45 每个只有本类 1 条入边，可安全原地改），或 clone 一个 TAreaEffect、改 clone 的 MeshMaterial 的 TRAN 下标、再把 Effect_* 的 ObjectReference 指向 clone。要改某战役的初始可用次数 / 初始政治点 / 士气阈值，不在本类，去 scenario/campdyn_*/ndfscriptingforalternative1.ndfbin 的 TStrategicMapInitialisationParameters（字段 *_NbActionInitialInShop、InitialPoliticalPoints、MoralPointsToReach…；6 个战役文件中只有 ReconnaissanceAerienne_NbActionInitialInShop 明写 6，其余行动缺省）。本类是全 Army General 共用的单例、0 入边：原地改对所有战役、双方和 AI 都生效；试改先备份 everything.ndfbin 或做整文件副本，新值逐项、单次改一个并实测。",
+  "key_fields": [
+    {
+      "name": "ReconnaissanceAerienne",
+      "prop_id": 55,
+      "group": "action_duration",
+      "type": "Float32（小时）",
+      "meaning": "「空中侦察」（AERIAL RECON；EXE 行动号 0，token ACS_AERECO）。11 个行动时长数组之一；0xD4B5E9 处按行动号取 [edi*4+0x1DB8CC8]，随后 ×60×60 转成秒交给 0xD4B5A0 的定时/调度对象。本地化说明：会揭示目标地格内 6:00 时在场的敌方战斗群的名称、类型、国籍、士气、主动与编成。",
+      "typical": "1.0（唯一值；全库 11 层里都相同）。是 11 个时长里最小的一个；其它 10 个都是 24.0，只有 Camouflage 是 48.0。",
+      "edit_tip": "写小时。1.0=1 小时；若按本地化「6:00 时在场」理解，时长与该揭示效果的保留/调度有关（未实机）。0 或负数未测，可能让调度立刻到期或永不结束——先小步改。"
+    },
+    {
+      "name": "BombardementAerien",
+      "prop_id": 56,
+      "group": "action_duration",
+      "type": "Float32（小时）",
+      "meaning": "「空袭 / 空中打击」（AIR RAID；行动号 1，token ACS_AEBOMB）；通用时长数组的一项（小时）。对应本地化说明提到被炸地格的基础设施 24 小时失效。",
+      "typical": "24.0",
+      "edit_tip": "写 24.0 = 1 天。与 #67 BombardementAerien_Effect_Otan（#25，MeshMaterial=GFX）不同层：这里只是时长。"
+    },
+    {
+      "name": "BombardementNaval",
+      "prop_id": 57,
+      "group": "action_duration",
+      "type": "Float32（小时）",
+      "meaning": "「海上打击 / 海军炮击」（NAVAL BOMBARDMENT；行动号 2，token ACS_NABOMB）；通用时长数组的一项（小时）。",
+      "typical": "24.0",
+      "edit_tip": "写小时。该行动在本地化里只讲命中目标的士气/凝聚力，没有写 24h；本值仍与通用调度共用。"
+    },
+    {
+      "name": "ArmeChimique",
+      "prop_id": 58,
+      "group": "action_duration",
+      "type": "Float32（小时）",
+      "meaning": "「化学武器」（CHEMICAL WEAPONS；行动号 3，token ACS_CHWEAP）；时长数组的一项（小时）。本地化说明：目标敌方战斗群 24 小时内不能休息、不能准备进攻/防御。",
+      "typical": "24.0",
+      "edit_tip": "写小时。"
+    },
+    {
+      "name": "NucleaireTactique",
+      "prop_id": 59,
+      "group": "action_duration",
+      "type": "Float32（小时）",
+      "meaning": "「战术核武器」（TACTICAL NUCLEAR WEAPON；行动号 4，token ACS_TANUKE）；时长数组的一项（小时）。本地化说明：目标战斗群被定身 24 小时、基础设施全毁。",
+      "typical": "24.0",
+      "edit_tip": "写小时。"
+    },
+    {
+      "name": "RaidDeCommando",
+      "prop_id": 60,
+      "group": "action_duration",
+      "type": "Float32（小时）",
+      "meaning": "「突击队突袭」（Commando Raid；行动号 5，token ACS_COMMRA）；时长数组的一项（小时）。本地化说明：6:00 起 24 小时内在该地格/进入的敌方战斗群 -1 主动点并被定身到次日。",
+      "typical": "24.0",
+      "edit_tip": "写小时。"
+    },
+    {
+      "name": "Loups",
+      "prop_id": 61,
+      "group": "action_duration",
+      "type": "Float32（小时）",
+      "meaning": "「狼群」（字段意=狼群/潜艇群；行动号 6，token ACS_UBOATS，界面标签 SUBMARINES）；时长数组的一项（小时）。本地化说明：目标海域 24 小时内的敌方潜艇活动被取消；0xD57DB3 还有一次直接读该值。",
+      "typical": "24.0",
+      "edit_tip": "写小时。别把 Loups 与 TMacroActionDescriptor_Reco 的「Recon」或 TEnumUnitTypeForPool 的「Recon」混同。"
+    },
+    {
+      "name": "CouvertureAerienne",
+      "prop_id": 62,
+      "group": "action_duration",
+      "type": "Float32（小时）",
+      "meaning": "「空中掩护」（AERIAL COVER；行动号 7，token ACS_AECOVR）；时长数组的一项（小时）。本地化说明：从 6:00 起 24 小时内取消对本方格子的敌方空袭。",
+      "typical": "24.0",
+      "edit_tip": "写小时。"
+    },
+    {
+      "name": "TroupesDeSecurite",
+      "prop_id": 63,
+      "group": "action_duration",
+      "type": "Float32（小时）",
+      "meaning": "「安全部队」（Security Troops；行动号 8，token ACS_SECTRO）；时长数组的一项（小时）。本地化说明写成「该地格 48 小时内受保护、防止敌方突击队」——与 NDF 24.0 不一致，见 §6。",
+      "typical": "24.0（NDF 值）；本地化文字称 48 小时。",
+      "edit_tip": "写小时。改前先决定以数据（24）还是说明文字（48）为准；实测前不要断言哪个生效。"
+    },
+    {
+      "name": "Camouflage",
+      "prop_id": 64,
+      "group": "action_duration",
+      "type": "Float32（小时）",
+      "meaning": "「伪装」（CAMOUFLAGE；行动号 9，token ACS_CAMOUF）；时长数组的一项（小时）。本地化说明：本方地格内所有战斗群 6:00 后 48 小时内免遭敌方侦察——与 NDF 的 48.0 一致。",
+      "typical": "48.0（本类唯一为 48 的时长）",
+      "edit_tip": "写小时；48.0=2 天。"
+    },
+    {
+      "name": "MouilleursDeMine",
+      "prop_id": 65,
+      "group": "action_duration",
+      "type": "Float32（小时）",
+      "meaning": "「布雷艇 / 布雷」（MINELAYER；行动号 10，token ACS_MINELA）；时长数组的一项（小时）。本地化说明：目标海域 24 小时内敌方潜艇活动被取消。",
+      "typical": "24.0",
+      "edit_tip": "写小时。"
+    },
+    {
+      "name": "BombardementAerien_PenaltieCohesion",
+      "prop_id": 66,
+      "group": "penalty",
+      "type": "Int32",
+      "meaning": "空袭对目标战斗群凝聚力的增减量。作用链（静态）：0xD438A0 空袭处理函数在 0xD43958 读全局 0x1DB8CF4 并 call 0xC26350(bg, value, 1)，该函数把值加到 [bg+0x28] 并 clamp、记入 [bg+0x64] 的历史。字段拼写是法文 Penaltie（多一个 e）。",
+      "typical": "-2（唯一值）。本地化（法文、未英化）却写「-1 点士气、-1 点凝聚力」，与 NDF 不一致。",
+      "edit_tip": "写负数（-2）。正的数值在 0xC26350 里会加而非扣；别用正值表「奖励」。只改这一项会单改空袭的凝聚力惩罚；须同时改其它字段才能整体改一次打击的效果。"
+    },
+    {
+      "name": "BombardementNaval_PenaltieMorale",
+      "prop_id": 67,
+      "group": "penalty",
+      "type": "Int32",
+      "meaning": "海上打击对目标战斗群士气的增减量。0xD51D30 处理函数在 0xD51DF8 读全局 0x1DB8D00 并 call 0xC263F0（改 [bg+0x18]、clamp、记入 [bg+0x74] 历史）。",
+      "typical": "-2",
+      "edit_tip": "写负数。本地化说 -1 士气/-1 凝聚力（不一致）；NDF 只设士气 -2、凝聚力在 NDF 中无字段（运行期缺省 0）。"
+    },
+    {
+      "name": "ArmeChimique_PenaltieCohesion",
+      "prop_id": 68,
+      "group": "penalty",
+      "type": "Int32",
+      "meaning": "化学武器对目标战斗群凝聚力的增减量。0xD46B60 处理函数在 0xD46C1D 读全局 0x1DB8D04 并 call 0xC26350。",
+      "typical": "-3",
+      "edit_tip": "写负数。本地化说法是 -2 士气/-2 凝聚力；数据是凝聚力 -3、士气无字段（0）。"
+    },
+    {
+      "name": "NucleaireTactique_PenaltieCohesion",
+      "prop_id": 69,
+      "group": "penalty",
+      "type": "Int32",
+      "meaning": "战术核武器对目标战斗群凝聚力的增减量。0xD564E0 处理函数在 0xD5659F 读全局 0x1DB8D10（apply 时从 +0x58 写到 D10；注意 Order 与 +0x5c 的 morale 互换）并 call 0xC26350。",
+      "typical": "-4",
+      "edit_tip": "写负数。核武同时还有 -2 士气的 #70。"
+    },
+    {
+      "name": "NucleaireTactique_PenaltieMorale",
+      "prop_id": 70,
+      "group": "penalty",
+      "type": "Int32",
+      "meaning": "战术核武器对目标战斗群士气的增减量。0xD564E0 处理函数在 0xD565AE 读全局 0x1DB8D0C 并 call 0xC263F0。",
+      "typical": "-2",
+      "edit_tip": "写负数。"
+    },
+    {
+      "name": "RaidCommando_PenaliteCohesion",
+      "prop_id": 71,
+      "group": "penalty",
+      "type": "Int32",
+      "meaning": "突击队突袭对目标战斗群凝聚力的增减量。0xD470D0 处理函数在 0xD4718D 读全局 0x1DB8D14 并 call 0xC26350。注意字段名拼写是 RaidCommando（不是 RaidDeCommando），Penalite 也只有一个 i。",
+      "typical": "-1",
+      "edit_tip": "写负数；字段名两个拼写不一致是数据原样，不要改名。本地化说该行动让敌方「-1 主动点」，字段名却是 Cohesion——属名/文冲突，实测前以字段名与代码链为准。"
+    },
+    {
+      "name": "DureeEffetRenseignement",
+      "prop_id": 72,
+      "group": "intel_duration",
+      "type": "Float32",
+      "meaning": "「情报（renseignement）效果时长」。0xD63058 读全局 0x204FC70，×[0x194BEA0]=5.0，经 floor/取整后加到战略时钟 [0x202cfa8]+0xD0 上得到到期时间（写 [obj+0x48]），用于 Renseignement 效果的失效。与 11 个时长数组分开。",
+      "typical": "3.0（唯一值）。运行时乘 5.0 → 15（时钟单位）。单位未证（不是秒：战役 1 天=86400 s，见 TWargameStrategicGamePhaseDescriptor 深档）。",
+      "edit_tip": "写浮点。改它只影响情报/侦察效果的保持时长（推测），不动 11 个行动时长；因 ×5.0 的换算与时钟单位未定，先改为 1.0 / 30.0 做两端试验并观察。"
+    },
+    {
+      "name": "ReconnaissanceAerienne_Effect_Otan",
+      "prop_id": 73,
+      "group": "effect_ref",
+      "type": "ObjectReference → TAreaEffect",
+      "meaning": "空中侦察在 Otan（北约）侧使用的 TAreaEffect。当前指向 #24，其唯一属性 MeshMaterial=TRAN[7] CameraPrincipale（⚠ 与字段名暗示的 reco_aerienne 不一致；按行动号它却是第 0 个 Otan 物效）。0xD4D640 的 getEffect(index,0) 从全局 0x204FC74+index*4 取这个指针。",
+      "typical": "→ #24 TAreaEffect（MeshMaterial = CameraPrincipale；TRAN 7）",
+      "edit_tip": "要改实际显示材质 → 改 TAreaEffect #24.MeshMaterial（4 字节 TRAN 下标；n.trans.index('...')）或 clone #24 后改 clone 并回指本字段。不要把这个 ObjectReference 写成 TRAN 下标；它占 8 字节 (id=24, class_id=11)。#24 只有本字段 1 条入边。"
+    },
+    {
+      "name": "BombardementAerien_Effect_Otan",
+      "prop_id": 74,
+      "group": "effect_ref",
+      "type": "ObjectReference → TAreaEffect",
+      "meaning": "空袭在 Otan 侧使用的 TAreaEffect。当前 → #25，MeshMaterial=TRAN[8] GFX（⚠ 不是 frappe_aerienne）。",
+      "typical": "→ #25 TAreaEffect（MeshMaterial = GFX；TRAN 8）",
+      "edit_tip": "同 #73：实际显示看 #25.MeshMaterial。原版不是空袭材质，要正确图案可改 #25 或 clone。"
+    },
+    {
+      "name": "BombardementNaval_Effect_Otan",
+      "prop_id": 75,
+      "group": "effect_ref",
+      "type": "ObjectReference → TAreaEffect",
+      "meaning": "海上打击在 Otan 侧使用的 TAreaEffect。当前 → #26，MeshMaterial=TRAN[9] Visibility（⚠ 不是 frappe_naval）。",
+      "typical": "→ #26 TAreaEffect（MeshMaterial = Visibility；TRAN 9）",
+      "edit_tip": "同 #73。"
+    },
+    {
+      "name": "ArmeChimique_Effect_Otan",
+      "prop_id": 76,
+      "group": "effect_ref",
+      "type": "ObjectReference → TAreaEffect",
+      "meaning": "化学武器在 Otan 侧使用的 TAreaEffect。当前 → #27，MeshMaterial=TRAN[10] AllRanges（⚠ 不是 biohazard）。",
+      "typical": "→ #27 TAreaEffect（MeshMaterial = AllRanges；TRAN 10）",
+      "edit_tip": "同 #73。"
+    },
+    {
+      "name": "NucleaireTactique_Effect_Otan",
+      "prop_id": 77,
+      "group": "effect_ref",
+      "type": "ObjectReference → TAreaEffect",
+      "meaning": "战术核武器在 Otan 侧使用的 TAreaEffect。当前 → #28，MeshMaterial=TRAN[11] Zoom1234（⚠ 不是 nucleaire）。",
+      "typical": "→ #28 TAreaEffect（MeshMaterial = Zoom1234；TRAN 11）",
+      "edit_tip": "同 #73。"
+    },
+    {
+      "name": "RaidDeCommando_Effect_Otan",
+      "prop_id": 78,
+      "group": "effect_ref",
+      "type": "ObjectReference → TAreaEffect",
+      "meaning": "突击队突袭在 Otan 侧使用的 TAreaEffect。当前 → #29，MeshMaterial=TRAN[12] ZoomSelection（⚠ 不是 raid_commando）。",
+      "typical": "→ #29 TAreaEffect（MeshMaterial = ZoomSelection；TRAN 12）",
+      "edit_tip": "同 #73。"
+    },
+    {
+      "name": "Loups_Effect_Otan",
+      "prop_id": 79,
+      "group": "effect_ref",
+      "type": "ObjectReference → TAreaEffect",
+      "meaning": "狼群（潜艇）在 Otan 侧使用的 TAreaEffect。当前 → #30，MeshMaterial=TRAN[13] Material_FeedbackSelection_Highlight（⚠ 不是 raid_loups）。",
+      "typical": "→ #30 TAreaEffect（MeshMaterial = Material_FeedbackSelection_Highlight；TRAN 13）",
+      "edit_tip": "同 #73。"
+    },
+    {
+      "name": "CouvertureAerienne_Effect_Otan",
+      "prop_id": 80,
+      "group": "effect_ref",
+      "type": "ObjectReference → TAreaEffect",
+      "meaning": "空中掩护在 Otan 侧使用的 TAreaEffect。当前 → #31，MeshMaterial=TRAN[14] Material_DynamicCampaign_Area_Effect__reco_aerienne（⚠ 这是侦察材质，却是第 7 个行动/空中掩护的引用）。",
+      "typical": "→ #31 TAreaEffect（MeshMaterial = Material_DynamicCampaign_Area_Effect__reco_aerienne；TRAN 14）",
+      "edit_tip": "同 #73。真实 reco_aerienne 材质在这里，不在 ReconnaissanceAerienne_Effect_Otan。"
+    },
+    {
+      "name": "TroupesDeSecurite_Effect_Otan",
+      "prop_id": 81,
+      "group": "effect_ref",
+      "type": "ObjectReference → TAreaEffect",
+      "meaning": "安全部队在 Otan 侧使用的 TAreaEffect。当前 → #32，MeshMaterial=TRAN[15] Otan（⚠ 不是 def_commando；是一个阵营 token）。",
+      "typical": "→ #32 TAreaEffect（MeshMaterial = Otan；TRAN 15）",
+      "edit_tip": "同 #73。"
+    },
+    {
+      "name": "Camouflage_Effect_Otan",
+      "prop_id": 82,
+      "group": "effect_ref",
+      "type": "ObjectReference → TAreaEffect",
+      "meaning": "伪装在 Otan 侧使用的 TAreaEffect。当前 → #33，MeshMaterial=TRAN[16] Material_DynamicCampaign_Area_Effect__frappe_aerienne（⚠ 是空袭材质）。",
+      "typical": "→ #33 TAreaEffect（MeshMaterial = Material_DynamicCampaign_Area_Effect__frappe_aerienne；TRAN 16）",
+      "edit_tip": "同 #73。"
+    },
+    {
+      "name": "MouilleursDeMine_Effect_Otan",
+      "prop_id": 83,
+      "group": "effect_ref",
+      "type": "ObjectReference → TAreaEffect",
+      "meaning": "布雷艇在 Otan 侧使用的 TAreaEffect。当前 → #34，MeshMaterial=TRAN[17] Material_DynamicCampaign_Area_Effect__frappe_naval（⚠ 是海上打击材质）。",
+      "typical": "→ #34 TAreaEffect（MeshMaterial = Material_DynamicCampaign_Area_Effect__frappe_naval；TRAN 17）",
+      "edit_tip": "同 #73。"
+    },
+    {
+      "name": "ReconnaissanceAerienne_Effect_Pacte",
+      "prop_id": 84,
+      "group": "effect_ref",
+      "type": "ObjectReference → TAreaEffect",
+      "meaning": "空中侦察在 Pacte（华约）侧使用的 TAreaEffect。当前 → #35，MeshMaterial=TRAN[18] Material_DynamicCampaign_Area_Effect__biohazard（⚠ 是化武材质）。Pacte 数组从 0x204FCA0 开始。",
+      "typical": "→ #35 TAreaEffect（MeshMaterial = Material_DynamicCampaign_Area_Effect__biohazard；TRAN 18）",
+      "edit_tip": "同 #73；Pacte 侧用 getEffect(index,1)，基址 0x204FCA0。"
+    },
+    {
+      "name": "BombardementAerien_Effect_Pacte",
+      "prop_id": 85,
+      "group": "effect_ref",
+      "type": "ObjectReference → TAreaEffect",
+      "meaning": "空袭在 Pacte 侧使用的 TAreaEffect。当前 → #36，MeshMaterial=TRAN[19] Material_DynamicCampaign_Area_Effect__nucleaire（⚠ 是核武材质）。",
+      "typical": "→ #36 TAreaEffect（MeshMaterial = Material_DynamicCampaign_Area_Effect__nucleaire；TRAN 19）",
+      "edit_tip": "同 #73。"
+    },
+    {
+      "name": "BombardementNaval_Effect_Pacte",
+      "prop_id": 86,
+      "group": "effect_ref",
+      "type": "ObjectReference → TAreaEffect",
+      "meaning": "海上打击在 Pacte 侧使用的 TAreaEffect。当前 → #37，MeshMaterial=TRAN[20] Material_DynamicCampaign_Area_Effect__raid_commando（⚠ 是突击队突袭材质）。",
+      "typical": "→ #37 TAreaEffect（MeshMaterial = Material_DynamicCampaign_Area_Effect__raid_commando；TRAN 20）",
+      "edit_tip": "同 #73。"
+    },
+    {
+      "name": "ArmeChimique_Effect_Pacte",
+      "prop_id": 87,
+      "group": "effect_ref",
+      "type": "ObjectReference → TAreaEffect",
+      "meaning": "化学武器在 Pacte 侧使用的 TAreaEffect。当前 → #38，MeshMaterial=TRAN[21] Material_DynamicCampaign_Area_Effect__raid_loups（⚠ 是狼群突袭材质）。",
+      "typical": "→ #38 TAreaEffect（MeshMaterial = Material_DynamicCampaign_Area_Effect__raid_loups；TRAN 21）",
+      "edit_tip": "同 #73。"
+    },
+    {
+      "name": "NucleaireTactique_Effect_Pacte",
+      "prop_id": 88,
+      "group": "effect_ref",
+      "type": "ObjectReference → TAreaEffect",
+      "meaning": "战术核武器在 Pacte 侧使用的 TAreaEffect。当前 → #39，MeshMaterial=TRAN[22] Material_DynamicCampaign_Area_Effect__def_aerienne（⚠ 是防空/空中掩护材质）。",
+      "typical": "→ #39 TAreaEffect（MeshMaterial = Material_DynamicCampaign_Area_Effect__def_aerienne；TRAN 22）",
+      "edit_tip": "同 #73。"
+    },
+    {
+      "name": "RaidDeCommando_Effect_Pacte",
+      "prop_id": 89,
+      "group": "effect_ref",
+      "type": "ObjectReference → TAreaEffect",
+      "meaning": "突击队突袭在 Pacte 侧使用的 TAreaEffect。当前 → #40，MeshMaterial=TRAN[23] Material_DynamicCampaign_Area_Effect__def_commando（⚠ 是安全部队/突击队防御材质）。",
+      "typical": "→ #40 TAreaEffect（MeshMaterial = Material_DynamicCampaign_Area_Effect__def_commando；TRAN 23）",
+      "edit_tip": "同 #73。"
+    },
+    {
+      "name": "Loups_Effect_Pacte",
+      "prop_id": 90,
+      "group": "effect_ref",
+      "type": "ObjectReference → TAreaEffect",
+      "meaning": "狼群（潜艇）在 Pacte 侧使用的 TAreaEffect。当前 → #41，MeshMaterial=TRAN[24] Material_DynamicCampaign_Area_Effect__vehicule_camo（⚠ 是伪装材质）。",
+      "typical": "→ #41 TAreaEffect（MeshMaterial = Material_DynamicCampaign_Area_Effect__vehicule_camo；TRAN 24）",
+      "edit_tip": "同 #73。"
+    },
+    {
+      "name": "CouvertureAerienne_Effect_Pacte",
+      "prop_id": 91,
+      "group": "effect_ref",
+      "type": "ObjectReference → TAreaEffect",
+      "meaning": "空中掩护在 Pacte 侧使用的 TAreaEffect。当前 → #42，MeshMaterial=TRAN[25] Material_DynamicCampaign_Area_Effect__raid_mouilleurs（⚠ 是布雷/袭击材质）。",
+      "typical": "→ #42 TAreaEffect（MeshMaterial = Material_DynamicCampaign_Area_Effect__raid_mouilleurs；TRAN 25）",
+      "edit_tip": "同 #73。"
+    },
+    {
+      "name": "TroupesDeSecurite_Effect_Pacte",
+      "prop_id": 92,
+      "group": "effect_ref",
+      "type": "ObjectReference → TAreaEffect",
+      "meaning": "安全部队在 Pacte 侧使用的 TAreaEffect。当前 → #43，MeshMaterial=TRAN[26] Pacte（⚠ 是阵营 token）。",
+      "typical": "→ #43 TAreaEffect（MeshMaterial = Pacte；TRAN 26）",
+      "edit_tip": "同 #73。"
+    },
+    {
+      "name": "Camouflage_Effect_Pacte",
+      "prop_id": 93,
+      "group": "effect_ref",
+      "type": "ObjectReference → TAreaEffect",
+      "meaning": "伪装在 Pacte 侧使用的 TAreaEffect。当前 → #44，MeshMaterial=TRAN[27] Variability。",
+      "typical": "→ #44 TAreaEffect（MeshMaterial = Variability；TRAN 27）",
+      "edit_tip": "同 #73。"
+    },
+    {
+      "name": "MouilleursDeMine_Effect_Pacte",
+      "prop_id": 94,
+      "group": "effect_ref",
+      "type": "ObjectReference → TAreaEffect",
+      "meaning": "布雷艇在 Pacte 侧使用的 TAreaEffect。当前 → #45，MeshMaterial=TRAN[28] Fx。",
+      "typical": "→ #45 TAreaEffect（MeshMaterial = Fx；TRAN 28）",
+      "edit_tip": "同 #73。"
+    },
+    {
+      "name": "EffetActionStratSurBattleGroup_Couleur1",
+      "prop_id": 95,
+      "group": "battlegroup_effect_visual",
+      "type": "Color32（4×u8）",
+      "meaning": "战略行动作用于战斗群时给显示效果用的第一种颜色。EXE 中 5 个惩罚型行动处理函数及通用函数 0xD6FF1B 都在调用 0xA79F50 前 push 0x204FCD8 指针（xref 操作数地址 0xD439D4、0xD46D19、0xD471F6、0xD51E63、0xD56619、0xD6FF36）；同时 push 第二色 0x204FCDC 和速度 0x1DB8D18。",
+      "typical": "(0, 0, 0, 255)（4 字节；Alpha 255）",
+      "edit_tip": "改 4 个字节。0xA79F50 会把每字节转 float 再乘某个系数；具体 RGBA/BGRA 顺序与乘法在 0x2035D10，未实测。别只改一个颜色就期望肉眼明显。"
+    },
+    {
+      "name": "EffetActionStratSurBattleGroup_Couleur2",
+      "prop_id": 96,
+      "group": "battlegroup_effect_visual",
+      "type": "Color32（4×u8）",
+      "meaning": "战略行动作用于战斗群时的第二种颜色，和 Couleur1 成对传给 0xA79F50（0x204FCDC 指针）。",
+      "typical": "(120, 120, 120, 255)（灰色）",
+      "edit_tip": "同 #95。成对修改 Couleur1/Couleur2 才看得出渐变/脉冲效果（推测）。"
+    },
+    {
+      "name": "EffetActionStratSurBattleGroup_VitesseAnimation",
+      "prop_id": 97,
+      "group": "battlegroup_effect_visual",
+      "type": "Float32",
+      "meaning": "战略行动作用于战斗群时的显示动画速度（0xA79F50 的第 3 个 float 参数；5 个惩罚型 handler + 0xD6FF1B 都读全局 0x1DB8D18）。",
+      "typical": "0.699999988079071（Float32 约 0.7）",
+      "edit_tip": "写浮点；0.7≈70% 速度（猜测）。0 可能冻结/禁用、很大可能飞快；未实测，先 0.35/1.4 对照。"
+    }
+  ],
+  "relations": {
+    "references": [
+      "22 条 ObjectReference（11 行动 × *_Effect_Otan / *_Effect_Pacte）全部 → TAreaEffect #24–#45（class_id 11）；每目标恰 1 条入边。按行动：Recon→[24,35]、BombAerien→[25,36]、BombNaval→[26,37]、ArmeChimique→[27,38]、Nucleaire→[28,39]、Raid→[29,40]、Loups→[30,41]、Couverture→[31,42]、Troupes→[32,43]、Camouflage→[33,44]、Mouilleurs→[34,45]。",
+      "无其它 ObjectReference 出边；无 List / MapList / Map / TransTableReference / IMPR import 字段（13 Float32 + 6 Int32 + 22 ObjectReference + 2 Color32 = 43）。因此 DEEP_ERRATA 的 E-001/E-004（IMPR/TRAN 误读）不适用于本类。",
+      "22 个目标 TAreaEffect 各自只有 MeshMaterial 一个 TransTableReference 字段（每对象 1 条）；其实际值见 key_fields 与 action_table（存在字段名↔材质整体错位）。"
+    ],
+    "referenced_by": [
+      "NDF：0 条入边。everything.ndfbin 全部 126,019 个对象的所有属性（递归 List / MapList / Map / ObjectReference）扫描，无一条指向 #23；any TModuleSelector / 单位 / 模块 / 战略地图对象都不引用它。",
+      "EXE 运行时（不是 NDF 引用）：vtable slot 7 apply 0xD4C530 把 43 字段抄到 61 个全局（0x1DB8CC8..、0x204FC40..）；之后 0xD4B5A0 读时长数组，0xD438A0/0xD46B60/0xD470D0/0xD51D30/0xD564E0 等读惩罚并改战斗群，0xA79F50 读颜色+速度，0xD63058 读 DureeEffetRenseignement，0xD4D640 读 Effect 指针，0xD80A01 读 Prix。",
+      "EXE RTTI 上下文（仅名字，未逐函数绑定）：TStrategicActionConstantsDescriptor（0x1EF9DA4）、TStrategicActionManager 与 TSingleton（0x1EF9EAC/0x1EF9EE0）、TStrategicActionResolver 与 TSingleton（0x1EF9F30/0x1EF9F60）、TStrategicActionLauncher（0x1F6C544）、TIASTrategicActionLaunch（0x1F6C2F1 等）、TStrategicAction::Type（0x1F678C0）。说明运行时存在战略行动管理器/解析器/发射器与 AI 战略动作层。",
+      "同族不引用：TAirplaneConstantesModernWarfareDescriptor #1、TEvaluationMenaceConstantesDescriptor #18 等相邻 top-level 常量单例；均只共享「top + 唯一 EXPR 名 + 0 入边 + vtable slot 7 apply」的登记模式，无引用边。"
+    ],
+    "in_t34": "不在 Unit_T34_85M #19914 的闭包（295 对象/107 类）；本类 0 NDF 入边、只有战略层 TAreaEffect 出边，不在任何单位/模块/选择器链上；/unit 与 nest_graph 从 T-34 都走不到。它只影响 Army General 战略层，不影响 T-34 单体的战术数值。",
+    "how_the_engine_finds_it": "#23 ∈ n.top_objects（30,258 个 top 之一）；EXPR 树 15,874 条唯一路径/不同 oid，恰 1 条指向 #23：$/GFX/Everything/StrategicActionConstants（token 序列 $ → GFX → Everything → StrategicActionConstants）。无 ClassNameForDebug / _ShortDatabaseName，只能按类枚举或 id 定位；不会出现在任何 OREF 图里。",
+    "objectreference_edges": {
+      "outbound": 22,
+      "inbound": 0,
+      "scope": "data/ndf/everything.ndfbin 全 126,019 对象、全部属性递归（含 List/MapList/Map key/value）",
+      "outbound_targets": "TAreaEffect #24–#45",
+      "inbound_from": []
+    },
+    "registrations": {
+      "topo": "#23 ∈ TOPO (top=True)",
+      "expr": "$/GFX/Everything/StrategicActionConstants",
+      "class_index": 10,
+      "object_id": 23,
+      "object_offset_ndf": "0xC11",
+      "name_fields": "无 ClassNameForDebug / _ShortDatabaseName"
+    }
+  },
+  "action_table": [
+    {
+      "index": 0,
+      "field": "ReconnaissanceAerienne",
+      "label_en": "AERIAL RECON",
+      "tokens": "ACS_AERECO / TCS_AERECO",
+      "duration_hours": 1.0,
+      "ndf_penalties": "（无）",
+      "effect_otan": "→ #24 · CameraPrincipale",
+      "effect_pacte": "→ #35 · Material_DynamicCampaign_Area_Effect__biohazard"
+    },
+    {
+      "index": 1,
+      "field": "BombardementAerien",
+      "label_en": "AIR RAID",
+      "tokens": "ACS_AEBOMB / TCS_AEBOMB",
+      "duration_hours": 24.0,
+      "ndf_penalties": "Cohesion -2",
+      "effect_otan": "→ #25 · GFX",
+      "effect_pacte": "→ #36 · Material_DynamicCampaign_Area_Effect__nucleaire"
+    },
+    {
+      "index": 2,
+      "field": "BombardementNaval",
+      "label_en": "NAVAL BOMBARDMENT",
+      "tokens": "ACS_NABOMB / TCS_NABOMB",
+      "duration_hours": 24.0,
+      "ndf_penalties": "Morale -2",
+      "effect_otan": "→ #26 · Visibility",
+      "effect_pacte": "→ #37 · Material_DynamicCampaign_Area_Effect__raid_commando"
+    },
+    {
+      "index": 3,
+      "field": "ArmeChimique",
+      "label_en": "CHEMICAL WEAPONS",
+      "tokens": "ACS_CHWEAP / TCS_CHWEAP",
+      "duration_hours": 24.0,
+      "ndf_penalties": "Cohesion -3",
+      "effect_otan": "→ #27 · AllRanges",
+      "effect_pacte": "→ #38 · Material_DynamicCampaign_Area_Effect__raid_loups"
+    },
+    {
+      "index": 4,
+      "field": "NucleaireTactique",
+      "label_en": "TACTICAL NUCLEAR WEAPON",
+      "tokens": "ACS_TANUKE / TCS_TANUKE",
+      "duration_hours": 24.0,
+      "ndf_penalties": "Cohesion -4, Morale -2",
+      "effect_otan": "→ #28 · Zoom1234",
+      "effect_pacte": "→ #39 · Material_DynamicCampaign_Area_Effect__def_aerienne"
+    },
+    {
+      "index": 5,
+      "field": "RaidDeCommando",
+      "label_en": "Commando Raid",
+      "tokens": "ACS_COMMRA / TCS_COMMRA",
+      "duration_hours": 24.0,
+      "ndf_penalties": "Cohesion -1",
+      "effect_otan": "→ #29 · ZoomSelection",
+      "effect_pacte": "→ #40 · Material_DynamicCampaign_Area_Effect__def_commando"
+    },
+    {
+      "index": 6,
+      "field": "Loups",
+      "label_en": "SUBMARINES",
+      "tokens": "ACS_UBOATS / TCS_UBOATS",
+      "duration_hours": 24.0,
+      "ndf_penalties": "（无）",
+      "effect_otan": "→ #30 · Material_FeedbackSelection_Highlight",
+      "effect_pacte": "→ #41 · Material_DynamicCampaign_Area_Effect__vehicule_camo"
+    },
+    {
+      "index": 7,
+      "field": "CouvertureAerienne",
+      "label_en": "AERIAL COVER",
+      "tokens": "ACS_AECOVR / TCS_AECOVR",
+      "duration_hours": 24.0,
+      "ndf_penalties": "（无）",
+      "effect_otan": "→ #31 · Material_DynamicCampaign_Area_Effect__reco_aerienne",
+      "effect_pacte": "→ #42 · Material_DynamicCampaign_Area_Effect__raid_mouilleurs"
+    },
+    {
+      "index": 8,
+      "field": "TroupesDeSecurite",
+      "label_en": "Security Troops",
+      "tokens": "ACS_SECTRO / TCS_SECTRO",
+      "duration_hours": 24.0,
+      "ndf_penalties": "（无）",
+      "effect_otan": "→ #32 · Otan",
+      "effect_pacte": "→ #43 · Pacte"
+    },
+    {
+      "index": 9,
+      "field": "Camouflage",
+      "label_en": "CAMOUFLAGE",
+      "tokens": "ACS_CAMOUF / TCS_CAMOUF",
+      "duration_hours": 48.0,
+      "ndf_penalties": "（无）",
+      "effect_otan": "→ #33 · Material_DynamicCampaign_Area_Effect__frappe_aerienne",
+      "effect_pacte": "→ #44 · Variability"
+    },
+    {
+      "index": 10,
+      "field": "MouilleursDeMine",
+      "label_en": "MINELAYER",
+      "tokens": "ACS_MINELA / TCS_MINELA",
+      "duration_hours": 24.0,
+      "ndf_penalties": "（无）",
+      "effect_otan": "→ #34 · Material_DynamicCampaign_Area_Effect__frappe_naval",
+      "effect_pacte": "→ #45 · Fx"
+    }
+  ],
+  "instance_stats": {
+    "objects": 1,
+    "class_index": 10,
+    "object_id": 23,
+    "top": true,
+    "declared_props": 43,
+    "filled_props": 43,
+    "exe_runtime_props": 61,
+    "ndf_only_props": 43,
+    "exe_only_props": 18,
+    "prop_id_range": "55–97",
+    "type_counts": {
+      "Float32": 13,
+      "Int32": 6,
+      "ObjectReference": 22,
+      "Color32": 2
+    },
+    "outbound_objectrefs": 22,
+    "inbound_objectrefs": 0,
+    "expr_names": 1,
+    "vfs_files_with_class": 1,
+    "vfs_ndfbin_scanned": 12093,
+    "layers_checked": 11
+  },
+  "all_instances": [
+    {
+      "id": 23,
+      "class": "TStrategicActionConstantsDescriptor",
+      "top": true,
+      "expr": "$/GFX/Everything/StrategicActionConstants",
+      "object_offset": "0xC11",
+      "n_props": 43,
+      "inbound": 0,
+      "outbound": 22
+    }
+  ],
+  "runtime_only_fields": [
+    {
+      "name": "FriendlyFire",
+      "native_offset": "0x0C",
+      "type_hint": "Bool",
+      "ndf_declared": false,
+      "default_in_shipped_data": false,
+      "meaning": "空袭等 handler 里：若目标战斗群是发起者自己且 FriendlyFire==0 就跳过；NDF 无字段 → 默认 false（不炸自己）。"
+    },
+    {
+      "name": "TempsDecalageLancementActionsEnMinutes",
+      "native_offset": "0x10",
+      "type_hint": "整数（分钟；与 UInt32 的 InitialPoliticalPoints 同绑定器 0x5447E0）",
+      "ndf_declared": false,
+      "default_in_shipped_data": 0,
+      "meaning": "行动发射延迟（分钟）。apply 时 ×60 存 0x204FDE0（秒）；0xD4B5D0 把它加进定时器的起始时间。NDF 无字段 → 0 秒。"
+    },
+    {
+      "name": "BombardementAerien_PenaltieMorale",
+      "native_offset": "0x44",
+      "type_hint": "Int32",
+      "ndf_declared": false,
+      "default_in_shipped_data": 0,
+      "meaning": "空袭的士气惩罚（EXE 有、NDF 无）；apply 写 0x1DB8CF8，空袭 handler 也读它。"
+    },
+    {
+      "name": "BombardementNaval_PenaltieCohesion",
+      "native_offset": "0x48",
+      "type_hint": "Int32",
+      "ndf_declared": false,
+      "default_in_shipped_data": 0,
+      "meaning": "海上打击的凝聚力惩罚（EXE 有、NDF 无）；apply 写 0x1DB8CFC，海军 handler 也读它。"
+    },
+    {
+      "name": "ArmeChimique_PenaltieMorale",
+      "native_offset": "0x54",
+      "type_hint": "Int32",
+      "ndf_declared": false,
+      "default_in_shipped_data": 0,
+      "meaning": "化武的士气惩罚（EXE 有、NDF 无）；apply 写 0x1DB8D08。"
+    },
+    {
+      "name": "ReconnaissanceAerienne_Prix",
+      "native_offset": "0x64",
+      "type_hint": "整数（UInt32 绑定器 0x5447E0）",
+      "ndf_declared": false,
+      "default_in_shipped_data": 0,
+      "meaning": "价目表（Prix=price）第一项。11 个 Prix 在 apply 后写 0x204FC44..0x204FC6C；0xD809FE 用它们填每行动结构。NDF 无字段 → 全 0。"
+    },
+    {
+      "name": "BombardementAerien_Prix",
+      "native_offset": "0x68",
+      "type_hint": "整数",
+      "ndf_declared": false,
+      "default_in_shipped_data": 0,
+      "meaning": "空袭 Prix（见上）。"
+    },
+    {
+      "name": "BombardementNaval_Prix",
+      "native_offset": "0x6C",
+      "type_hint": "整数",
+      "ndf_declared": false,
+      "default_in_shipped_data": 0,
+      "meaning": "海上打击 Prix（见上）。"
+    },
+    {
+      "name": "ArmeChimique_Prix",
+      "native_offset": "0x70",
+      "type_hint": "整数",
+      "ndf_declared": false,
+      "default_in_shipped_data": 0,
+      "meaning": "化武 Prix（见上）。"
+    },
+    {
+      "name": "NucleaireTactique_Prix",
+      "native_offset": "0x74",
+      "type_hint": "整数",
+      "ndf_declared": false,
+      "default_in_shipped_data": 0,
+      "meaning": "战术核武 Prix（见上）。"
+    },
+    {
+      "name": "RaidDeCommando_Prix",
+      "native_offset": "0x78",
+      "type_hint": "整数",
+      "ndf_declared": false,
+      "default_in_shipped_data": 0,
+      "meaning": "突击队突袭 Prix（见上）。"
+    },
+    {
+      "name": "Loups_Prix",
+      "native_offset": "0x7C",
+      "type_hint": "整数",
+      "ndf_declared": false,
+      "default_in_shipped_data": 0,
+      "meaning": "狼群 Prix（见上）。"
+    },
+    {
+      "name": "CouvertureAerienne_Prix",
+      "native_offset": "0x80",
+      "type_hint": "整数",
+      "ndf_declared": false,
+      "default_in_shipped_data": 0,
+      "meaning": "空中掩护 Prix（见上）。"
+    },
+    {
+      "name": "TroupesDeSecurite_Prix",
+      "native_offset": "0x84",
+      "type_hint": "整数",
+      "ndf_declared": false,
+      "default_in_shipped_data": 0,
+      "meaning": "安全部队 Prix（见上）。"
+    },
+    {
+      "name": "Camouflage_Prix",
+      "native_offset": "0x88",
+      "type_hint": "整数",
+      "ndf_declared": false,
+      "default_in_shipped_data": 0,
+      "meaning": "伪装 Prix（见上）。"
+    },
+    {
+      "name": "MouilleursDeMine_Prix",
+      "native_offset": "0x8C",
+      "type_hint": "整数",
+      "ndf_declared": false,
+      "default_in_shipped_data": 0,
+      "meaning": "布雷艇 Prix（见上）。"
+    },
+    {
+      "name": "BombardementNaval_Secteurs_Otan",
+      "native_offset": "0xEC",
+      "type_hint": "列表/数组（绑定器 0x5450E0；evector）",
+      "ndf_declared": false,
+      "default_in_shipped_data": "空数组",
+      "meaning": "空袭/海上打击的区域列表（Otan 侧）；apply 把数据拷进全局 evector 0x204FDD0。NDF 无字段 → 空。元素类型未证。"
+    },
+    {
+      "name": "BombardementNaval_Secteurs_Pacte",
+      "native_offset": "0xFC",
+      "type_hint": "列表/数组（绑定器 0x5450E0；evector）",
+      "ndf_declared": false,
+      "default_in_shipped_data": "空数组",
+      "meaning": "同上，Pacte 侧；apply 写 0x204FE04。"
+    }
+  ],
+  "exe_static_evidence": {
+    "exe_file": "data/orig/WarGame3.exe.orig（30,103,040 B，SHA-256 FE70E785B8961A4F579F49111D3F319863ACE0170395471C984591B50482ECDE；未改、未运行）",
+    "class_name_va": "0x19CA860（file 0x15C9C60）",
+    "class_registration": "0xD4A7A0 附近（0xD4A806 push 0x19CA860）→ 0x54F140；工厂 0xD51F80",
+    "factory": "0xD51F80: 分配 0x118 B（0xD51FAA push 0x118; call 0x556F90）；写 vtable 0x19CA838；字段 +0x0C..+0x114 全部清 0（没有非零默认）",
+    "vtable": "0x19CA838，10 项；slot 7 = 0xD4C530（apply）",
+    "property_registration": "0xD533C0（到 0xD53A1D ret）：61 个属性，偏移 0x0C..0x114；绑定器 0x544860=float、0x544760=Int32、0xD3F2E0=ObjectReference、0x6DD270=Color32、0x545460=Bool(FriendlyFire)、0x5447E0=整数(UInt32 类)、0x5450E0=evector/list",
+    "apply": "0xD4C530：61 次写全局；见 evidence 的全局列表",
+    "runtime_property_order": "0x0C FriendlyFire, 0x10 TempsDecalageLancementActionsEnMinutes, 0x14..0x3C (11 durations), 0x40..0x60 (9 penalties), 0x64..0x8C (11 Prix), 0x90 DureeEffetRenseignement, 0x94..0xE8 (22 effects), 0xEC/0xFC BombardementNaval_Secteurs_{Otan,Pacte}, 0x10C/0x110 Couleur1/2, 0x114 VitesseAnimation",
+    "action_definition_table": "0x1DB8D38，11 条 × 48 B；token 对：AERECO/AEBOMB/NABOMB/CHWEAP/TANUKE/COMMRA/UBOATS/AECOVR/SECTRO/CAMOUF/MINELA（与 NDF 字段顺序逐一对应）；部分字段是函数指针（handler / callback）",
+    "key_readers": [
+      "0xD4B5A0：0xD4B5D0 read [0x204FDE0]（TempsDecalage 秒）；0xD4B5E9 read [edi*4+0x1DB8CC8]（时长）；0xD4B5F2/0xD4B5FA ×60×60（0x194B4F0=60.0）→ 秒；0xD4B68F 取 [edi*48+0x1DB8D3C] 的行动 callback",
+      "0xD438A0（空袭）：0xD43931 cmp [0x204FC40],0（FriendlyFire）；0xD43958 [0x1DB8CF4]→0xC26350；0xD43967 [0x1DB8CF8]→0xC263F0；0xD439C0/C8/D3/D8 颜色+速度→0xA79F50",
+      "0xD46B60（化武）：0xD46C1D/D46C2C 惩罚；0xD46D09..D46D19 颜色+速度",
+      "0xD470D0（突击队）：0xD4718D 惩罚；0xD471E6..D471F6 颜色+速度",
+      "0xD51D30（海上打击）：0xD51DE9/D51DF8 惩罚；0xD51E53..D51E63 颜色+速度",
+      "0xD564E0（战术核武）：0xD5659F/D565AE 惩罚；0xD56609..D56619 颜色+速度",
+      "0xD63058：DureeEffetRenseignement ×5.0 → 加 [0x202cfa8]+0xD0 得 [obj+0x48] 到期",
+      "0xD4D640 getEffect(idx, side): side 0 → [idx*4+0x204FC74]，side 1 → [idx*4+0x204FCA0]",
+      "0xD80A01：Prix[idx] → 0x204FC44 数组；0xD6FF1B–0xD6FF3F：颜色+速度的应用/刷新"
+    ],
+    "global_after_apply": {
+      "0x204FC40": "FriendlyFire (bool)",
+      "0x204FDE0": "TempsDecalage... × 60 (seconds)",
+      "0x1DB8CC8..0x1DB8CF0": "11 durations (float, hours)",
+      "0x1DB8CF4..0x1DB8D14": "9 penalties: AerCohesion@CF4, AerMorale@CF8, NavCohesion@CFC, NavMorale@D00, ChimCohesion@D04, ChimMorale@D08, NucMorale@D0C, NucCohesion@D10, RaidCohesion@D14",
+      "0x204FC44..0x204FC6C": "11 Prix (int)",
+      "0x204FC70": "DureeEffetRenseignement (float)",
+      "0x204FC74..0x204FCC8": "22 TAreaEffect pointers (11 Otan then 11 Pacte)",
+      "0x204FDD0 / 0x204FE04": "evector for Naval_Secteurs_Otan / _Pacte (empty in shipped data)",
+      "0x204FCD8 / 0x204FCDC": "Couleur1 / Couleur2 (Color32)",
+      "0x1DB8D18": "VitesseAnimation (float)"
+    },
+    "rtti_context": [
+      "re_rtti.txt L8996 .?AVTStrategicActionConstantsDescriptor@IA@Eugen@@ @ 0x1EF9DA4",
+      "L9000 TStrategicActionManager @0x1EF9EAC; L9001 TSingleton @0x1EF9EE0; L9002 TStrategicActionResolver @0x1EF9F30; L9003 TSingleton @0x1EF9F60",
+      "L11884 TPropertyTraits<W4Type@TStrategicAction@IA@Eugen@@>; L11952 TStrategicActionLauncher @0x1F6C544",
+      "TIASTrategicActionLaunch / TIAStrategicAction (0x1F6C2F1 等) 为 AI 战略动作层名字：存在但未追其与常量的直接读链"
+    ]
+  },
+  "localisation_evidence": {
+    "dic": "pc\\localisation\\us\\localisation\\interface_ingame.dic（VFS 内，usr 字典；read_dic 解出）",
+    "labels": [
+      "AERIAL RECON (hash 0x2cd7652cf70f359)",
+      "AIR RAID (0x2cd7652cf3195cc)",
+      "NAVAL BOMBARDMENT (0x2cd76560b3195cc)",
+      "CHEMICAL WEAPONS (0x2cd76535284f2da)",
+      "TACTICAL NUCLEAR WEAPON (0x2cd76578b61f54f)",
+      "Commando Raid (0x2cd7653595d770b)",
+      "SUBMARINES (0x2cd7657cc64b79d)",
+      "AERIAL COVER (0x2cd7652cf35981c)",
+      "Security Troops (0x2cd76574f35e719)",
+      "CAMOUFLAGE (0x2cd76534b5d97d0)",
+      "MINELAYER (0x2cd7655d360f58b)"
+    ],
+    "notes": "11 个标签与 11 个 NDF 字段/行动号顺序一一对应（通过 EXE 11 条行动表的 ACS_* token：AERECO/AEBOMB/NABOMB/CHWEAP/TANUKE/COMMRA/UBOATS/AECOVR/SECTRO/CAMOUF/MINELA）。8 条说明是英文；空袭/海上打击/化武/核武 4 条在 us 字典里仍是法文（未英化）。说明文字与 NDF 数值有冲突（见 open_questions 与 §6）。"
+  },
+  "pitfalls": [
+    "本类是「全局单例 + 0 入边」：改 #23 会对所有 Army General 战役、双方和 AI 的同一行动同时生效；不是某个单位 / 某个战役的局部参数（无 per-campaign 覆盖）。试改先备份 everything.ndfbin 或整文件复制。",
+    "不要把它当成单位表：它不在任何单位 / 模块 / 选择器链上；T-34 闭包不含 #23，/unit 从 T-34 走不到；用表编辑器按 EXPR 名或 class 枚举定位 #23。",
+    "它没有 ClassNameForDebug / _ShortDatabaseName；唯一可读名字是 EXPR 路径 $/GFX/Everything/StrategicActionConstants，或类名+id #23。",
+    "NDF 只有 43 个字段；EXE 运行时注册了 61 个。18 个 EXE-only 字段（FriendlyFire、TempsDecalageLancementActionsEnMinutes、3 个缺失惩罚、11 个 Prix、2 个 BombardementNaval_Secteurs）在 everything 的 PROP 表/本类实例中根本不存在，默认 0/false/空；别照着 EXE 字符串名去 NDF 找字段，也别把 `_NbActionInitialInShop` 当成这个类的字段（它属于 TStrategicMapInitialisationParameters，见下）。",
+    "时序单位：11 个时长字段是「小时」，0xD4B5E9 处 ×60×60 变成秒（0x194B4F0=60.0）；TempsDecalage… 是「分钟」，apply ×60 变成秒。别把 24.0 写成 86400，也别把 DureeEffetRenseignement 的 ×5.0 当成秒换算。",
+    "惩罚符号：字段值是负数（-2/-3/-4/-1），处理函数以「加」的方式改战斗群（0xC26350/0xC263F0）。写正数会变成增益（推测），别随意改符号。",
+    "6 个 NDF 惩罚字段的拼写不完全一致：BombardementAerien_PenaltieCohesion（Penaltie 有 e）、…_PenaltieMorale、ArmeChimique_PenaltieCohesion、NucleaireTactique_PenaltieCohesion/Morale；但 RaidCommando_PenaliteCohesion 是 Penalite（无 e）且用 RaidCommando 不是 RaidDeCommando。",
+    "22 个 *_Effect_* 字段名 ↔ 目标 TAreaEffect.MeshMaterial 整体错位：按顺序机械落到 #24→#45（TRAN 7→28）；例如 ReconnaissanceAerienne_Effect_Otan 实际是 CameraPrincipale，而 reco_aerienne 在 CouvertureAerienne_Effect_Otan 的 #31。改前查 action_table，不要按字段名猜材质。",
+    "22 个 TAreaEffect #24–#45 每人只有本类 1 条入边；可以原地改 MeshMaterial，也可以 clone 后再改并回指。修改 MeshMaterial 写的是 TRAN 下标（文件内局部编号），不是 ObjectReference id；写错会指向别的字符串或越界。",
+    "本类没有 TransTableReference / IMPR import 字段（全部是 Float32 / Int32 / ObjectReference / Color32），E-001/E-004 的 import 误读不适用于它。改 ObjectReference 要保留 (id,class_id) 两段，不是只写 id。",
+    "你以为是「价格/费用」的字段 `*_Prix` 在 Red Dragon 的 NDF 里不存在（EXE 有 11 个，默认 0）；改 NDF 无法给它赋值。`*_NbActionInitialInShop` 在战役脚本的 TStrategicMapInitialisationParameters 里，不在这里。",
+    "本地化说明可能过时：空袭/海军/化武/核武的 us 说明仍是法文，数值与 NDF 对不上（例如空袭说法 -1/-1，NDF 只有凝聚力 -2）；Security Troops 说 48h、NDF 给 24.0；Commando Raid 说「-1 initiative」、NDF 字段却叫 PenaliteCohesion -1。以数据/反汇编为主要证据，改后必须实测。",
+    "LD 战役里不同战役的初始可用行动次数由场景脚本对象定义（TStrategicMapInitialisationParameters），不属于本类；本类只改行动本身的时长/惩罚/效果。改完本类不会「多给几次行动」。",
+    "克隆本类：没有明显的「按 id/名字绑定」；它靠 top-level/类加载被 apply。多个实例时哪一个生效、是否会都 apply 未证；不要以为克隆就能按战役分配。"
+  ],
+  "evidence": [
+    "数据：data/ndf/everything.ndfbin 1,578,004 B，SHA-256 6b829a65c485346a03117f9074b1772198acc3fc28195abe923513b8799dc2c8；126,019 对象 / 375 类 / 1,996 属性 / 30,258 top / 15,874 EXPR 路径。",
+    "本类：class_idx=10；唯一实例 #23；top=True；object offset 0xC11；43 个声明属性 (prop_id 55–97) 全部只在 #23 填满，顺序与声明一致；类型 = Float32×13、Int32×6、ObjectReference×22、Color32×2；0 个 TRAN/import 字段。",
+    "入/出边：递归扫描全 126,019 对象、全部属性（含 List/MapList/Map key/value）→ 入边 0；出边 22 条 ObjectReference，目标全为 TAreaEffect #24–#45（class 11）。22 个目标各只有 1 条入边（来自本类），且各只有 MeshMaterial 一个字段。",
+    "TAreaEffect 映射（用 n.trans 解）：#24 CameraPrincipale, #25 GFX, #26 Visibility, #27 AllRanges, #28 Zoom1234, #29 ZoomSelection, #30 Material_FeedbackSelection_Highlight, #31 Material_DynamicCampaign_Area_Effect__reco_aerienne, #32 Otan, #33 Material_DynamicCampaign_Area_Effect__frappe_aerienne, #34 …__frappe_naval, #35 …__biohazard, #36 …__nucleaire, #37 …__raid_commando, #38 …__raid_loups, #39 …__def_aerienne, #40 …__def_commando, #41 …__vehicule_camo, #42 …__raid_mouilleurs, #43 Pacte, #44 Variability, #45 Fx。",
+    "EXPR：自写 ReferenceTree（节点 u32 token,u32 oid,u32 count；子偏移=node+12+rel）遍历 → 15,874 条唯一路径/15,874 个不同 oid；恰 1 条指向 #23：$/GFX/Everything/StrategicActionConstants。",
+    "全 VFS：core.game_data.GameData() 读 12,093 个 .ndfbin 全部 ndf.Ndf 解析（0 错误）→ 仅 pc\\ndf\\patchable\\gfx\\everything.ndfbin 命中本类，实例数 1；无其它文件同名类。",
+    "历史层：对 48574..131544 共 11 个 depot 的 NDF_Win.dat 里 everything.ndfbin 重解析 → 每层 class_idx 10、实例 #23 top、43 字段、43 个值完全一致（43 个 (name,type,value) 的 SHA-256 摘要均为 39b6dce6467015bf…，11 层相同）。",
+    "EXE：类名 0x19CA860（file 0x15C9C60）在 0xD4A806 被 push；0x54F140 注册；工厂 0xD51F80 分配 0x118 B → vtable 0x19CA838；vtable slot 7=0xD4C530 apply；0xD533C0 注册 61 个属性（偏移 0x0C–0x114）。0xD4C530 把 FriendlyFire→0x204FC40、Temps…×60→0x204FDE0、11 duration→0x1DB8CC8..CF0、9 penalty→0x1DB8CF4..D14、11 Prix→0x204FC44..6C、DureeRens→0x204FC70、22 effect→0x204FC74..CC8、2 colors→0x204FCD8/0x204FCDC、speed→0x1DB8D18。",
+    "读点：0xD4B5E9 以 [edi*4+0x1DB8CC8] 取时长、0xD4B5D0 用 0x204FDE0、0xD4B5F2/F5 & ×60×60（0x194B4F0=60.0）；0xD43958/0xD43967、0xD46C1D/2C、0xD4718D、0xD51DE9/F8、0xD5659F/AE 分别用各惩罚并调 0xC26350/0xC263F0；0xD439D8 等 6 处调 0xA79F50（颜色/速度）；0xD63058 ×5.0 用 DureeRens；0xD4D640 按 side 选择两个 effect 基址；0xD80A01 读 Prix。",
+    "EXE 行动表 0x1DB8D38：11×48B；ACS/TCS token 按序 = AERECO、AEBOMB、NABOMB、CHWEAP、TANUKE、COMMRA、UBOATS、AECOVR、SECTRO、CAMOUF、MINELA，与 NDF 字段顺序及 11 个 duration 索引一致。",
+    "本地化：us interface_ingame.dic 有 11 个行动标签与说明（AERIAL RECON 等，见 localisation_evidence）；8 条英文说明提到 6:00 / 24h / 48h；空袭、海军、化武、核武 4 条是法文且数值与 NDF 冲突；Security Troops 48h vs 24.0。",
+    "交叉验证：TAreaEffect 深档（batch?，2026-12-21）独立发现同样 22 条入边和材质错位（AE-T3 未跑）；TMacroActionDescriptor_Reco 深档确认 ReconnaissanceAerienne 是另一系统（宏观 Reco 不是本类）；TAirplane/TEvaluationMenace 深档记录同族 top 常量模式（#23 EXPR …/StrategicActionConstants、43 属性）；TEvaluationMenace §2.4 明确列 #23 为同族常量。",
+    "排他：TStrategicMapInitialisationParameters（不在 everything；6 个 campdyn_* 的 ndfscriptingforalternative1.ndfbin 共 18 个对象）有 11 个 *_NbActionInitialInShop 字段（及 InitialPoliticalPoints/MoralPointsToReach/ReserveSectorList/ZoneOwnedAtStartList/ProductionSlots）；只有 ReconnaissanceAerienne_NbActionInitialInShop 明写 6（其它缺失→0）。名字相近但不是本类。"
+  ],
+  "sources": [
+    "docs/modules/DEEP_PLAN.md §2（depth 标准）、§3（子 Agent 规则）",
+    "data/reports/schema_reference.json → TStrategicActionConstantsDescriptor（objects=1；43 props；每个 used=1/total=1；samples 与本档一致）",
+    "data/ndf/everything.ndfbin（本档全部计数、值、引用、EXPR 均由 core/ndf.py + 自写 ReferenceTree 重算）",
+    "docs/modules/deep/TAreaEffect.md / data/modules/deep/TAreaEffect.json（同 22 条入边、材质错位、AE-T3；本档的 #24–#45 映射与之独立复算一致）",
+    "docs/modules/deep/TMacroActionDescriptor_Reco.md §0/§4/§…（ReconnaissanceAerienne 是战略层另一系统，不是 macro Reco）",
+    "docs/modules/deep/TAirplaneConstantesModernWarfareDescriptor.md §3.4；docs/modules/deep/TEvaluationMenaceConstantesDescriptor.md §2.4（同族 top-level 常量的登记模式：top+EXPR 名+0 入边+vtable slot 7 apply）",
+    "docs/modules/deep/TWargameStrategicGamePhaseDescriptor.md §2.5（战役 1 天=86400 s、48 帧；用于判断时长不是秒）",
+    "docs/NDF_DATA_GRAMMAR.md §1.2–1.4（类型/对象/无继承）、docs/UNIT_SCHEMA.md L496（1 实例/43 属性）、docs/UNIT_AUTHORING_GUIDE.md、docs/modules/05-identity-logic.md（查过，无本类条目）",
+    "data/orig/WarGame3.exe.orig（只读 pefile/capstone；类 0x19CA860、工厂 0xD51F80、vtable 0x19CA838、apply 0xD4C530、字段注册 0xD533C0，以及所有读点）；archive/shelved/reverse_engineering/re_rtti.txt L8996–9003/L11884/L11952；re_xrefs.pkl",
+    "pc\\localisation\\us\\localisation\\interface_ingame.dic（VFS；schema_audit.read_dic；11 条行动标签+说明，含 4 条未英化法文）",
+    "社区/网络（2026-12-22，web_search）：无 TStrategicActionConstantsDescriptor / ReconnaissanceAerienne / DureeEffetRenseignement 的字段级资料；只有系列背景资料——Wargame: AirLand Battle 手册（战略层 Intelligence 攻击即时、Tactical 攻击有持续时长）https://cdn.focus-home.com/Manual/WALB/WALB_Manual_Spanish.pdf ，以及 Wargame: Red Dragon 战役页 https://en.namu.wiki/w/…（说明 Red Dragon 某些战役取消了空中侦察，与 Army General 的数值无关）。WGRD-Mod-Toolkit 的 parameters/*.md、rd_mod docs、archive/research 全 grep `StrategicAction*` / `ReconnaissanceAerienne` / `DureeEffetRenseignement` / `TStrategicAction` → 0 命中；以上结论均来自 NDF + EXE 静态与本地化，不采信外部断言。"
+  ],
+  "tests": [
+    {
+      "id": "SAC-T1-duration-airraid",
+      "status": "not_run",
+      "what": "一次性副本中把 #23.BombardementAerien 24.0→2.0（其余不动）。在 Army General 任一有 Otan 的战役里对含敌方战斗群的格子发动一次空袭，记录其基础设施/压制/状态持续时间；与未改副本对照。再反向改 48.0 对照。",
+      "result": "未执行（不启动游戏；由 lead 统一测试通道）。判读：若空袭效果/标记明显变短/变长 → 该字段是行动效果时长（小时）；若完全不变 → 时长只用于别处（调度延迟/UI），或该行动不走此数组。"
+    },
+    {
+      "id": "SAC-T2-cohesion-penalty",
+      "status": "not_run",
+      "what": "一次性副本只改 #23.BombardementAerien_PenaltieCohesion -2→-8（另一次改 0）。在 Army General 找凝聚力已知的敌方战斗群，用普通空袭命中一次，记录战前/战后凝聚力（含 clamp）；与未改副本对照。",
+      "result": "未执行。预期 −8 时凝聚力下降明显大于 −2；0 时不变（或被本地化说明的 −1 影响？若 0 仍掉 ≥1，说明还有别处硬编码 / 本地化另走逻辑）。验证符号与 0xC26350 的 clamp。"
+    },
+    {
+      "id": "SAC-T3-nuclear-morale-pair",
+      "status": "not_run",
+      "what": "一次性副本中 #23.NucleaireTactique_PenaltieCohesion −4→−1、_PenaltieMorale −2→−6；在战役里对敌方战斗群用一次战术核武，记录凝聚力和士气变化与前后差值。",
+      "result": "未执行。预期两项分别按新值改（−1/−6）并 clamp；不同 → 或许字段按别的方式消费（如回合结算、本地化旧值）。"
+    },
+    {
+      "id": "SAC-T4-effect-material-mapping",
+      "status": "not_run",
+      "what": "一次性副本：A）只把 #25（BombardementAerien_Effect_Otan 目标）的 TAreaEffect.MeshMaterial 从 GFX 改成 TRAN 14（reco_aerienne）或 clone #31 后让字段指 clone；B）改为让 #23.BombardementAerien_Effect_Otan 指向 #31（当前 reco_aerienne）。分别进 Army General（Otan）对敌方格子发动空袭，观察地图区域叠层材质。",
+      "result": "未执行。若 A 下空袭叠层变成 reco 图案 → 材质从目标 TAreaEffect.MeshMaterial 读、且字段名与材质确实错位；若 B 下叠层跟随显示 reco → 说明按位置取（字段名不可靠）。与 TAreaEffect AE-T3 合并跑。"
+    },
+    {
+      "id": "SAC-T5-colors-speed",
+      "status": "not_run",
+      "what": "一次性副本：把 #23.EffetActionStratSurBattleGroup_Couleur1 改高饱和红 (255,0,0,255)、Couleur2 改蓝 (0,0,255,255)、VitesseAnimation 0.7→2.0；在 Army General 对含敌战斗群格子发动空袭或化武，观察被命中战斗群在地图上的高亮/脉冲颜色与速度。再只改速度做对照。",
+      "result": "未执行。若受影响战斗群出现红/蓝脉冲且速度变快 → 三字段确为战斗群视觉效果参数；若无变化 → 可能用于别的 UI 或需要特定视图。"
+    },
+    {
+      "id": "SAC-T6-intel-duration",
+      "status": "not_run",
+      "what": "一次性副本：把 #23.DureeEffetRenseignement 3.0→30.0（另一次改 0）。在 Army General 用空中侦察瞄准某敌方格子，从揭示起逐回合/逐日记录被揭示信息可见多久；之后用突击队突袭（本地化：揭示 fatigue/cohesion）对照。",
+      "result": "未执行。若 30.0 下情报保留更久、0 下立刻/次日消失 → 证其是侦察情报效果时长；同时用变化量至少定出乘以 5.0 后的时钟单位。"
+    },
+    {
+      "id": "SAC-T7-duplicate-singleton",
+      "status": "not_run",
+      "what": "一次性副本：克隆 #23 得 #23'（同 43 字段，改其中 ReconnaissanceAerienne=10.0），保持原 #23；观察加载/进 Army General 是否异常（可能两个 top-level 实例都被 apply、或只第一个/EXPR 名的那个生效）。另试着只让 clone 成为 top、原版留作对照。",
+      "result": "未执行。若 clone 生效/被忽略/崩溃 三种结果分别界定「按 top 枚举 apply」「按 EXPR 名找第一个」「按 id #23」的登记方式；决定以后能否给不同战役做不同常量。"
+    },
+    {
+      "id": "SAC-T8-runtime-only-fields",
+      "status": "not_run",
+      "what": "仅规格（不改 NDF 构造）：确认 FriendlyFire / TempsDecalageLancementActionsEnMinutes / 3 个缺失惩罚 / 11 个 Prix / 2 个 BombardementNaval_Secteurs 在 NDF PROP 表全部不存在（本档已核）；若要测试这些字段需要修改 EXE 或使用调试器把 0x204FC40 置 1、0x204FDE0 置 60 等（运行时内存），AFTER 需要重新加载游戏。",
+      "result": "未执行。判读：FriendlyFire=1 时空袭是否也会伤自己战斗群；TempsDecalage=60 秒是否让行动变慢；Prix 是否出现在任何购买/卡片逻辑。没有内存注入通道前记为 needs_user。"
+    }
+  ],
+  "open_questions": [
+    "11 个 Float32 时长是不是「效果持续时间」而非「冷却/延迟」：0xD4B5A0 把它×3600 后只用于一个定时/调度对象；本地化多数描述与 24/48h 吻合，但 Security Troops 描述 48h 而 NDF 是 24.0、Recon 1.0 也不被描述提到。需要 SAC-T1/T6 实机定。",
+    "DureeEffetRenseignement 的单位：×5.0 之后加到 [0x202cfa8]+0xD0 的「战略时钟」上，3.0→15、5 是什么单位换算（秒？帧？半小时？）未证；用于 Renseignement 的哪个效果（侦察？特殊部队？）也未逐事件确认。",
+    "本地化说明与 NDF 数值冲突（空袭说法 -1/-1 vs NDF 凝聚力 -2、士气 0；海军 -1/-1 vs 士气 -2；化武 -2/-2 vs 凝聚力 -3；核武 -4/-4 vs 凝聚力 -4/士气 -2；Commando Raid「-1 initiative」vs 字段 PenaliteCohesion -1；Security Troops 48h vs 24.0）：这些说明是 Wargame: AirLand Battle 遗留、还是当前界面显示？二者哪一个才被结算？要实机看 UI 和结果。",
+    "18 个 EXE-only 字段的作用与为什么从 NDF 消失：Prix 全 0（是否等于行动免费/由卡片系统取代）、FriendlyFire=false（是否永远不能自伤）、TempsDecalage=0（是否无发射延迟）、3 个缺失惩罚=0（如空袭士气是否真的不掉）、2 个 Secteurs=[]（是否不再限制海上打击区域或由别处控制）。是否应当是把 61 个字段的旧版类精简到 43？",
+    "3 个缺失惩罚 / Prix / Secteurs / FriendlyFire / TempsDecalage 有没有可能在其它 NDF 文件里（本会话全 VFS 扫描 only class name → 无 found；但同名字符串是否在别的文件作为别的类属性？未全扫所有 prop 名；本轮仅在 everything 的 PROP 表核对）。",
+    "22 个 Effect_* ↔ MeshMaterial 错位是原版数据 bug、还是引擎按行动号/位置消费而有意为之？临时改某一个字段/材质后表现（SAC-T4/AE-T3）才能判定；若是 bug，修复哪几个最合理也没有权威依据。",
+    "`Otan`/`Pacte`/`Variability`/`Fx` 等 4 个 token 被当 MeshMaterial 使用（#32/#43/#44/#45）是否合法？它们不是 shaders.ndfbin 的 TMeshMaterial.MaterialType（TAreaEffect 深档已指出 26 个 TAreaEffect 值都不在 shaders 的 27 个 MaterialType 里），解析机制/可见结果未知。",
+    "Couleur1/Couleur2/VitesseAnimation 的确切视觉效果：0xA79F50 接收两色指针+速度并调 0x1488bd0 / 0xf79ed0；是地图战斗群的脉冲高亮、边框、图标还是别处？0.7 与 (0,0,0)/(120,120,120) 的视觉是否可见未测。",
+    "`TStrategicActionManager` / `TStrategicActionResolver` / `TStrategicActionLauncher` / `TIASTrategicActionLaunch` 与本类全局读点的调用关系没有逐函数绑定；战略 AI 是否真用同一套 duration/penalty，或者有覆盖参数？",
+    "第 0x1DB8D38 行动表每行 48B 的剩下字段含义（+0 函数 A、+4 函数 B、+8/+0C/+10/+14…、后 3 个整数 3/1/0/2 与 0/1）未解读完；它们可能与分派/类别/目标类型有关，但不是本类字段。",
+    "`BombardementNaval_Secteurs_Otan/Pacte` 是空 evector（0 元素）时 NavalBombardment 如何选目标海域？若填入元素（类型未证）会限制/指定哪些海域？需要改 EXE 或内存才能试。",
+    "BombardementAerien_PenaltieCohesion 是 -2 而 BombardementAerien_PenaltieMorale（EXE-only）未设；同理 Naval/Chimique 缺的另一半。是否意味着空袭只打凝聚力、海上只打士气、化武只打凝聚力？或者 NDF 漏填、引擎默认 0 让另一半缺失？",
+    "本地化中 4 条法文说明（空袭/海上/化武/核武）没英化是本地化遗留；是否说明这些行动的 UI 说明有独立的旧文本表/缓存？",
+    "为什么 `DureeEffetRenseignement` 单独一个（不属于 11 时长数组）而 ReconnaissanceAerienne 自己还有 1.0？两者叠加方式（1h 行动效果 vs 情报保持）未明。",
+    "clone 的本类实例会不会被 apply（多个 top-level 实例时哪个生效、是否会都写同一全局）？以及只把 #23 从 TOPO 移除或改 EXPR 名会怎样？"
+  ],
+  "dossier_author": "deep-stratactconst",
+  "updated": "2026-12-22"
+}

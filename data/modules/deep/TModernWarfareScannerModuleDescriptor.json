@@ -1,0 +1,475 @@
+{
+  "class": "TModernWarfareScannerModuleDescriptor",
+  "title_zh": "现代战争·侦测（识别判定）模块表",
+  "status": "needs_user",
+  "confidence": "确定",
+  "confidence_note": "数据面确定：27 实例、3 个声明属性、全部填充/入边/共享/覆盖与 T-34 链均为 data/ndf/everything.ndfbin 全库重算；结构上它只是 ScannerController 槽指向一条识别规则的桥。规则内公式、字段归属和运行时行为没有实测（tests 全 not_run），相关语义来自 Toolkit 的识别公式与社区描述。",
+  "summary": "单位 Modules['Scanner']（控制器 ScannerController）背后的极简模块：27 个实例只有一个行为字段 VisibilityRollRule，经 27 条不同规则接入识别判定；它决定“目标已被发现但型号未识别时，每次掷骰识别的概率与重试间隔”，不负责视野/探测距离（那是 TScannerConfigurationDescriptor）。",
+  "what_it_does": "单位 `Modules['Scanner']`（控制器 `ScannerController`）背后的模块描述符。它本身几乎没有内容：27/27 只有一个行为字段 `VisibilityRollRule`，指向 `TModernWarfareVisibilityRollRule`；规则的 `IdentifyBaseProbability`、`TimeBetweenEachIdentifyRoll` 与两个共享修正描述符才构成一次“可见但型号未知 → 掷骰识别”的判定。数据上 27 个 module 与 27 条 rule 一一对应。它不负责“能不能看到/看多远”：视野、探测距离、光学强度在同单位的 `TScannerConfigurationDescriptor`，隐蔽在 `TVisibilityModuleDescriptor`，且 2,229 个 owner 与 ScannerConfiguration 的 owner 完全重合（集合相等，无例外）。RTTI 确有 `TModernWarfareScannerModuleDescriptor` / `TModernWarfareVisibilityRollRule` 原生类；运行时公式（Toolkit：chance = (base + distanceTerm + experienceTerm + movingTerm + previousAttempts × SeveralIdentifyModifier + recentSightTerm) × gameMultiplier，clamp 0–1 后与随机数比较）未实测。规则 base 与原版单位的光学强度高度同步，社区描述也说观察者的光学/老兵影响识别，因此按“观察者本单位的识别能力”理解；但观察者侧 vs 目标侧仍待 SM-T2 交换实验确认。",
+  "how_to_use": "先确定目标模板（对象页 /unit）。T-34 链：Modules['Scanner'] → TModuleSelector #20875（ControllerName='ScannerController'，Selection=[#34410]，Default=#34426）→ TModernWarfareScannerModuleDescriptor #34426（ControllerName='ScannerController'，VisibilityRollRule=#47333）→ TModernWarfareVisibilityRollRule #47333（VisibilityRuleDescriptor=#59026，TimeBetweenEachIdentifyRoll=15.0，IdentifyBaseProbability=0.13333334，DistanceMultiplierRule=#59027）。只改一个单位的概率/间隔：clone rule #47333 → 改 base/interval → clone module #34426 并把 VisibilityRollRule 指新 rule → clone selector #20875（Selection 可照抄共享 #34410）并把 Default 指新 module → unit.Modules['Scanner'] 指新 selector。三层都 clone，才不会牵动共享 #34426/#47333 的 232 个单位。若接受同组全变，只 clone rule 并把共享 module 的引用改到新 rule（232 单位一起变）也可；直接改 #47333 的字段则 232 单位同时生效。改修正量表：先深拷贝 #59026（12 字段）和/或 #59027（6 字段），再 clone rule 并把两个引用改到描述符副本；不要原地改全局单例。常用模板：0.2/10 用 #34445→#47366（630 单位）；0.266667/8 用 #34472→#47381（536 单位）；T-34 型 0.133333/15 用 #34426→#47333（232 单位）；FOB 用 #47207→#58907（23 座，base/interval 缺省，不要作受控模板）；FakeTarget 用直挂 #113841→#113842。四个名字别混：槽键是 `Scanner`、controller 名是 `ScannerController`、类名是 `TModernWarfareScannerModuleDescriptor`、短名 `ScannerModuleDescriptor` 只在 #113841 上。selector.ControllerName 要与模块同名字段同为 `ScannerController`。加/替换时按原版 selector 惯例，unit.Modules['Scanner'] 指一个 TModuleSelector（Default→本类模块）；直接挂模块只在 2 个 FakeTarget 上出现。视野/探测距离和光学强度不在本类：改 TScannerConfigurationDescriptor（T-34 经 selector #22899→#36337）；隐蔽改 TVisibilityModuleDescriptor。",
+  "key_fields": [
+    {
+      "name": "ControllerName",
+      "type": "TableString",
+      "meaning": "控制器分派名。27/27 = `ScannerController`，不是槽键 `Scanner`、不是类名。与 TModuleSelector.ControllerName 相同；引擎按 controller token 把它交给扫描/识别子系统（RTTI 有 TModernWarfareScannerModuleDescriptor，调用名未做函数级验证）。",
+      "typical": "27/27 = `ScannerController`（全库唯一值）；26 个引用它的 selector 也全是 `ScannerController`。",
+      "edit_tip": "保持原值。克隆 module 时照抄；selector 侧也必须写 `ScannerController`。写错时 selector 与模块如何失配（忽略、报错、回退）未测。"
+    },
+    {
+      "name": "VisibilityRollRule",
+      "type": "ObjectReference → TModernWarfareVisibilityRollRule",
+      "meaning": "唯一行为字段：一条识别判定规则。模块自身不存概率、间隔、距离或修正量表；这些全在 rule（IdentifyBaseProbability、TimeBetweenEachIdentifyRoll、VisibilityRuleDescriptor→#59026、DistanceMultiplierRule→#59027）。27/27 填充，27 个目标全不同（1:1）；每条 rule 的唯一入边就是某个 module 的此字段。",
+      "typical": "T-34 #34426 → #47333（0.13333334 / 15 秒，232 单位）。按使用者数：→#47366（0.2/10，630 单位）、→#47381（0.266667/8，536）、→#47333（0.133333/15，232）、→#55623（0.2/10，157）、→#56844（0.3/6，142）。全量 27 条见 module_usage / 文档附录。",
+      "edit_tip": "只换引用：该 module 的全部使用者一起变（#34426 是 232 个）。单单位隔离要 clone selector＋module＋rule 并逐层重指；clone 了 module 仍指旧 rule 等于没改。只调概率/间隔时改 rule 两字段；要把 rule 改指别的规则须整链重接。不要把引用写成其它类对象。"
+    },
+    {
+      "name": "_ShortDatabaseName",
+      "type": "TableString",
+      "meaning": "内部短名，不是类名/槽键。仅 1/27 写：`#113841 = \"ScannerModuleDescriptor\"`；其余 26 个省略。该实例同时是唯一无 selector、被 2 个 FakeTarget 直挂的 module（rule #113842 也缺 base/interval）。",
+      "typical": "1/27：#113841 为 `ScannerModuleDescriptor`；26/27 Unset。",
+      "edit_tip": "可选，26 个正常模块都不写；推测只是调试/短名用途。不要拿它当 ControllerName 或类名。给克隆补/删该字段看起来不影响结构，但运行时是否被读未知。"
+    }
+  ],
+  "relations": {
+    "references": [
+      "TModernWarfareVisibilityRollRule — VisibilityRollRule 27/27，27 个不同目标（1:1）；这是本类唯一出边（全库递归扫描确认）。",
+      "TModernWarfareVisibilityRollRule（下一层）→ TModernWarfareVisibilityRollRuleDescriptor #59026（27/27 同指；全库仅 27 条入边，全部来自 VisibilityRuleDescriptor）与 TModernWarfareDistanceMultiplierRollRuleDescriptor #59027（27/27 同指；全库仅 27 条入边，全部来自 DistanceMultiplierRule）。",
+      "不直接引用 TScannerConfigurationDescriptor、TVisibilityModuleDescriptor、TModernWarfareExperienceModuleDescriptor；它们只是同单位上的并列模块，不是本类子对象。也没有 List/Map 出边。"
+    ],
+    "referenced_by": [
+      "TModuleSelector.Default — 26 条，1:1 对应 26 个 module；26 个 selector 的 ControllerName 全 `ScannerController`，Selection 全为共享 filter [#34410]（Condition #47305；全库 3,741 个 selector 共用该 filter），26 个 selector 全部被使用。",
+      "TUniteAuSolDescriptor.Modules['Scanner'] — 2,204 条，覆盖全部 2,204 个 AuSol，每单位恰好 1 条；落在 25 个 module 上（25 个 module 由 selector 指）。",
+      "TUniteDescriptor.Modules['Scanner'] — 25 条：23 个 Building_FOB_*（#20835–#20857，经 selector #34312 → module #47207）＋ 2 个 FakeTarget（FakeTargetInGeoDB #114260、FakeTargetForShowRoom #115169，直挂 module #113841，不经 selector）。",
+      "合计 2,229 个 owner = 2,204 TUniteAuSolDescriptor + 23 FOB 建筑 + 2 FakeTarget。27 个 module 全部至少被 1 个 owner 使用，无悬空 module、无悬空 selector。没有其它类或其它属性的入边。"
+    ],
+    "in_t34": "Unit_T34_85M #19914 → Modules['Scanner'] → TModuleSelector #20875（ControllerName='ScannerController'，Selection=[#34410]，Default=#34426）→ TModernWarfareScannerModuleDescriptor #34426（ControllerName='ScannerController'，VisibilityRollRule=#47333，_ShortDatabaseName 未写）→ TModernWarfareVisibilityRollRule #47333 {IdentifyBaseProbability 0.13333334028720856，TimeBetweenEachIdentifyRoll 15.0，VisibilityRuleDescriptor #59026，DistanceMultiplierRule #59027}。T-34 的 #20875、#34426、#47333 都分别被 232 个 AuSol 单位共用。T-34 同时另有 Modules['ScannerConfiguration'] → TModuleSelector #22899 → TScannerConfigurationDescriptor #36337，与本类是两个独立模块。"
+  },
+  "pitfalls": [
+    "共享很重，隔离要三层一起克隆：T-34 链为 selector #20875 → module #34426 → rule #47333，三者都各服务 232 个单位（全库按 module 计：630/536/232/157/142/97/96/74/59/38/25/23/22/17/17/15/14/8/6/6/4/3/2/2/2/1/1）。只 clone module 不换 rule 等于没改；只改 selector.Default 但让新 module 仍指旧 rule 也等于没改；只换共享 module 的 rule 引用会让同组 232 个单位一起变。",
+    "两个描述符是全局单例：#59026（12 个 Float32）与 #59027（6 个 Float32）各只有 1 个实例，27/27 条 rule 全指它们；原地改一个字段即改全部 2,229 个 owner。只调 rule 的 base/interval 时无需动它们；要改距离带/时间/移动等修正，先深拷贝并把新 rule 的两个引用改到副本。",
+    "2,229 不等于 2,229 个作战单位：= 2,204 个 TUniteAuSolDescriptor（全部 2,204 个都挂 Scanner，恰好 1 条/单位）＋ 23 个 Building_FOB_*（selector #34312 → module #47207）＋ 2 个 FakeTarget（直挂 #113841）。旧文档/rd_mod 的 2,229 是 owner 总数；只算可作战 AuSol 是 2,204。FOB 与 FakeTarget 的 rule 缺 base/interval，别拿它们当正常单位模板。",
+    "27 个 module 但只有 26 个 selector：#113841 没有 selector，只被 FakeTargetInGeoDB / FakeTargetForShowRoom 直接引用（其 Modules['Scanner'] 值直接是 module 的 ObjectReference）；#47207 的 selector #34312 只服务 23 个 FOB。不要假设每个 module 都有 selector，或每个 selector 都服务 AuSol。",
+    "四个名字别混：槽键 `Scanner`；selector 与 module 的 ControllerName 都是 `ScannerController`；类 `TModernWarfareScannerModuleDescriptor`；短名 `ScannerModuleDescriptor` 仅 #113841。`#34410` 是共享 TModuleSelectorFilter，不是 module/rule；`#59026/#59027` 是描述符，不是规则。",
+    "本类不是 TScannerConfigurationDescriptor：本类没有距离、视野、光学强度、隐蔽、探测通道字段。T-34 同时拥有 ScannerConfiguration（selector #22899→#36337）与 Scanner（selector #20875→#34426）。全库两类的 owner 集合完全相等（2,229=2,229，无一侧多/少）；2 个 FakeTarget 的 ScannerConfiguration 也直挂 #113843、Scanner 直挂 #113841。要改发现距离/光学强度去 ScannerConfiguration；改识别概率/间隔来这里。",
+    "重复参数不等于同一条 rule：27 条 rule 有 17 个不同 (base, interval) 组合；8 对+1 组三个参数重复（例：0.2/10 的 #47366/#55623；0.2667/8 的 #47381/#55642；缺失/缺失的 #56407/#58907/#113842）。对象仍是 27 条不同 rule，共享看对象而非数值。",
+    "缺字段的 rule 不要当 0 也别当模板：4/27 无 IdentifyBaseProbability（#55653/#56407/#58907/#113842；#55653 只是缺 base，interval=30）；3/27 同时无 TimeBetweenEachIdentifyRoll（#56407/#58907/#113842）。#58907 是 23 个 FOB 的 rule、#113842 是 2 个 FakeTarget 的 rule、#56407 是 Mi-8P 的 rule；缺省行为未知，做受控实验从有值的 #47333、#47366、#47381、#55623、#56844 克隆。",
+    "IdentifyBaseProbability 恰好为 0 不是“必败”：Toolkit 明说恰好 0 会 bypasses the identification roll。到底是直接识别、跳过判定还是永不识别未实测；在测出前别用 base=0 表示“关闭识别”。",
+    "共享 filter 别原地改：26 个 selector 的 Selection 全是同一个 [TModuleSelectorFilter #34410]（Condition #47305 = OR ParamId 11=1|2），全库 3,741 个 selector 共用它。单单位克隆 selector 时照抄该引用即可，不要为单个单位改 filter。",
+    "公式只有社区文档，不是实测：Toolkit 给的是 chance = (base + distanceTerm + experienceTerm + movingTerm + previousAttempts*SeveralIdentifyModifier + recentSightTerm) * gameMultiplier；DistanceMultiplierRule 六字段如何进入、WhileMoving 指目标还是射手、Time1/2/3 从什么事件起算、experienceTerm 来自哪，都没证实。字段名 Visibility* 不等于隐蔽/发现距离表。",
+    "规则归属方未从引擎证明：base 与同单位 Optics 高度同步（数据规律）且社区说观察者光学/老兵影响识别，支持“本单位作为观察者的识别能力”；但 VisibilityRollRule 这个名字也可被读成目标侧如何被识别。需要 SM-T2 交换实验确认，不要把这点当已实测。"
+  ],
+  "evidence": [
+    "全库重算（data/ndf/everything.ndfbin，375 类 / 126,019 对象 / 1,996 properties；core/ndf_explore.py 同源的只读 %TEMP% 脚本）：TModernWarfareScannerModuleDescriptor class_id=109；27 个实例，id 34426–113841；无 ClassNameForDebug。声明属性恰 3 个：ControllerName、VisibilityRollRule、_ShortDatabaseName（schema_reference 也列 27 objects / 这 3 prop）。",
+    "三字段填充：ControllerName 27/27 全为 `ScannerController`；VisibilityRollRule 27/27 全有值且 27 个目标互不相同（27 distinct）；_ShortDatabaseName 仅 1/27（#113841 = `ScannerModuleDescriptor`，其余 Unset）。27 条 rule 的入边只有 27 条来自 module.VisibilityRollRule，逐条 1:1；无任何 rule 共享于两个 module。",
+    "出边/下一层：27/27 module 仅出 VisibilityRollRule；27 条 rule 全部（27/27）指 VisibilityRuleDescriptor #59026、DistanceMultiplierRule #59027。全库对 #59026 和 #59027 的入边各恰好 27 条，全部来自 TModernWarfareVisibilityRollRule 的对应字段（无其它类/其它规则）；两个描述符各仅 1 个对象。",
+    "入边（全库 126,019 个对象递归扫 ObjectReference/List/Map）：指向 27 个 module 的边 = TModuleSelector.Default ×26（26 个不同 selector，1:1 对应 26 个 module；ControllerName 全 `ScannerController`；Selection 全 [filter #34410]）＋ TUniteDescriptor.Modules['Scanner'] 直挂 ×2（#114260 FakeTargetInGeoDB、#115169 FakeTargetForShowRoom → #113841）。无其它类、无其它属性。26 个 selector 全被使用；filter #34410 被全库 3,741 个 selector 共用。",
+    "覆盖（2,229 owner）：2,204 个 TUniteAuSolDescriptor（2204/2204 有 Modules['Scanner'] 且全经 selector，每单位恰好 1 条；25 个 module）＋ 23 个 TUniteDescriptor `Building_FOB_*` #20835–#20857（经 selector #34312 → module #47207）＋ 2 个 TUniteDescriptor FakeTarget（直挂 #113841）。27/27 个 module 均被使用；25/27 被 >1 个 owner 共享，仅 #39942（Unit_Olifant_Mk1A_SA #19602）与 #44680（Unit_MI_8P_KPI #20461）各 1 个 owner。",
+    "按 owner 数的 module 用量：34445→630；34472→536；34426→232；43705→157；45203→142；34660→97；34560→96；45315→74；45384→59；43770→38；43750→25；47207→23；43397→22；34983→17；43731→17；43778→15；35124→14；35748→8；34922→6；43821→6；45647→4；43537→3；43713→2；43993→2；113841→2；39942→1；44680→1。合计 2,229。",
+    "rule 值面：23/27 有 IdentifyBaseProbability（0.13–1.0，中位 0.30），24/27 有 TimeBetweenEachIdentifyRoll（1–30，中位 6）；17 个不同 (base, interval) 组合（27 条 rule，参数重复见 pitfalls）。缺 base：55653（interval 30）、56407、58907、113842；缺 interval：56407、58907、113842（这三条 base 也缺）。27 条 rule 全共享 #59026/#59027。",
+    "T-34 链实测（数据）：Unit_T34_85M #19914 → Modules['Scanner'] selector #20875 → Default #34426 → VisibilityRollRule #47333 → {base 0.13333334028720856, interval 15.0, VisibilityRuleDescriptor #59026, DistanceMultiplierRule #59027}；#20875/#34426/#47333 的 owner 数都是 232。T-34 另有 Modules['ScannerConfiguration'] selector #22899 → Default TScannerConfigurationDescriptor #36337。",
+    "与 ScannerConfiguration 的关系：全库 owner 集合完全相等（2229 = 2229：2204 AuSol + 23 FOB + 2 FakeTarget）。2204 个 AuSol 全部同时有两类模块；23 个 FOB 的 ScannerConfiguration 走 TModuleSelector，2 个 FakeTarget 的 ScannerConfiguration 是直挂 #113843。两类对象无相互 ObjectReference；TScannerConfigurationDescriptor 有 99 个实例（字段是 PorteeVision / DetectionTBA / OpticalStrength / OpticalStrengthAltitude 等），Scanner 类只有 3 个字段。分开调。",
+    "辅助相关（推断，不是实测）：rule base 与原版单位自己的光学强度高度同步。地面主模式：OpticalStrength 40→0.1333（T-34 组 232 + 0.13 组 8）、60→0.2（791）、80→0.2667/.27（553+16）、120→0.4（103）、170→0.5667/.57（134+8）、220→0.7333（32）；固定翼：OpticalStrengthAltitude 150→0.3、300→0.6、450→0.9、900→1.0（279 架）。少数例外（例如 9 个光学 120 却用 0.2）存在。多数点符合 ground base≈OpticalStrength/300、air base≈OpticalStrengthAltitude/500（>1 时取 1）；interval 大体随光学升高而下降。这支持“规则是本单位作为观察者的识别能力”，但不是引擎级证明；需 SM-T2。",
+    "RTTI（archive/shelved/reverse_engineering/re_rtti.txt）：第 8684 行 `TModernWarfareScannerModuleDescriptor@IA@Eugen`；8773 `TModernWarfareVisibilityRollRule@IA@Eugen`；8772 `TModernWarfareVisibilityRollRuleDescriptor@IA@Eugen`；8699 / 8797 是 `TPropertyFastAndDumbReadWriteField<refptr<TModernWarfareVisibilityRollRule...>>` 等 refptr 属性类型；8457 还有 `TCriticalEffect_ReduceIdentification`。只证实原生类/refptr 存在，未做函数级反汇编，未证实运行时调用点。",
+    "外部语义：Toolkit movement-sensors.md §Identification rule and band tables（L59–76）列 IdentifyBaseProbability（base term）、TimeBetweenEachIdentifyRoll（retry interval；随机重试需 >约 0.0001）、MovingTargetModifier、SeveralIdentifyModifier、Short/MediumDistancePercent，并给 chance 公式与“Exactly zero IdentifyBaseProbability bypasses the identification roll”。WARNO Data Dictionary（同一社媒引擎的后继）把同名字段猜为“uniquely identified 的概率”“再次尝试唯一识别的间隔”。Quarter To Three 2014-04-19 帖（#313）描述“看得到单位但具体 model/type 未识别，观察者老兵影响识别、光学越好越易识别”。"
+  ],
+  "sources": [
+    "docs/modules/DEEP_PLAN.md §2（深度档案字段标准）",
+    "data/reports/schema_reference.json → TModernWarfareScannerModuleDescriptor（objects 27；ControllerName 27/27、VisibilityRollRule 27/27、_ShortDatabaseName 1/27）；对照 TModernWarfareVisibilityRollRule（27）、TModernWarfareVisibilityRollRuleDescriptor（1）、TModernWarfareDistanceMultiplierRollRuleDescriptor（1）、TScannerConfigurationDescriptor（99）",
+    "docs/modules/04-move-sense.md §TModernWarfareScannerModuleDescriptor、§TModernWarfareVisibilityRollRule、§TModernWarfareVisibilityRollRuleDescriptor、§TScannerConfigurationDescriptor（旧浅层；本轮全库复核并改写覆盖拆分：2,229 = 2,204 AuSol + 23 FOB + 2 FakeTarget）",
+    "docs/modules/00-overview.md §1/§3（模块控制器表、Scanner/ScannerConfiguration 槽、T-34 模块）",
+    "docs/UNIT_AUTHORING_GUIDE.md §3.2（T-34 第 18 槽 Scanner → ScannerController；第 17 槽 ScannerConfiguration）、§3.3（2,204 个全勤模块）",
+    "docs/NDF_DATA_GRAMMAR.md §4.2（Modules MapList/selector→Default）、§4.3（TModuleSelector filter、ParamId 11）",
+    "docs/UNIT_SCHEMA.md §其余类（TModernWarfareScannerModuleDescriptor 等表的 27 实例/3 字段记录）",
+    "docs/modules/deep/TModuleSelector.json / .md（TModuleSelector Default/Selection 语义；T-34 的 Scanner selector #20875 及其 232 共享数；全库 selector 统计）",
+    "docs/modules/deep/TModernWarfareHitRollRule.json / .md（同类概率规则的深度档案体例与共享/实验写法；与本类无直接引用关系）",
+    "archive/research/WGRD-Mod-Toolkit-src/Mod-SDK-Public/src/content/docs/parameters/movement-sensors.md §Identification rule and band tables（L59–76；识别公式、zero base bypass、重试 >0.0001）",
+    "archive/research/WGRD-Mod-Toolkit-src/Mod-SDK-Public/src/content/docs/parameters/movement-sensors.md §Scanner configuration（L46–57；PorteeVision/DetectionTBA/OpticalStrength/UnitStealthBonus 是另一类配置；Toolkit 提及的 PorteeIdentification 在本库 schema 中不存在，见 open_questions）",
+    "archive/research/rd_mod-src/development/docs/DATA_MODEL.md:89（槽 `Scanner`=TModernWarfareScannerModuleDescriptor 2,229 个，识别判定规则）、:200（VisibilityRollRule：0.2667、每 8 秒一次、DistanceMultiplierRule）",
+    "archive/research/rd_mod-src/modern data/SENSOR_MODEL.md §1/§4（识别 0.2667/8 秒基线、4 条侦察通道、光学与隐蔽是乘法/强度不是米）",
+    "archive/research/rd_mod-src/development/mod/model_sources/ztz99a_chi/source/units/XJU9_ZTZ_99A_CHI.unit.wsd:1072–1092（社区 mod 的 WSD 导出：TModuleSelector ScannerController → TModernWarfareScannerModuleDescriptor → VisibilityRollRule → descriptors；interval 8.0 / base 0.26666668；同文件可见两个描述符的字段）",
+    "archive/shelved/reverse_engineering/re_rtti.txt:8684、8772–8773、8699、8797–8798、8457（原生 RTTI 类与 refptr 属性类型；非函数级）",
+    "archive/shelved/docs/UNIT_PROPERTY_SCHEMA.md:157（旧统计：27 实例、2,229 使用、3 字段）；archive/shelved/docs/FIELD_GLOSSARY.md:37,58–59（旧字段释义：基础识别概率、识别判定间隔秒）",
+    "https://github.com/dreamfarer/WARNO-DATA/wiki/Data-Dictionary（raw: https://raw.githubusercontent.com/wiki/dreamfarer/WARNO-DATA/Data-Dictionary.md）：IdentifyBaseProbability = probability units can be uniquely identified（Guess）；TimeBetweenEachIdentifyRoll = time in-between trying to uniquely identify units（Guess）——WARNO 后继引擎数据字典，仅作语义旁证",
+    "https://forum.quartertothree.com/t/wargame-red-dragon-fighting-a-land-war-in-asia/74089/313（2014-04-19）：可见但 model/type 未识别；观察者老兵影响识别；光学等级；SEAD 例外",
+    "https://intrepidtoad.com/pijove/articles/Ground-Recon.html（Ground Recon Guide：optics vs stealth、cover/noise 的通用侦察语境；无 identification 字段）",
+    "检索记录：本地全文 grep `ScannerModule|VisibilityRollRule|ScannerController|IdentifyBaseProbability|TimeBetweenEachIdentifyRoll|Identification`：Toolkit 仅 movement-sensors.md；rd_mod 命中 DATA_MODEL.md、SENSOR_MODEL.md 与 WSD 样本；无独立 WGRD 类级文档。web_search `\"TModernWarfareScannerModuleDescriptor\"`、`\"TModernWarfareVisibilityRollRule\"`、`\"VisibilityRollRule\" Wargame`、`\"IdentifyBaseProbability\" Wargame` 未找到 WGRD 本类的社区说明；只找到 WARNO Data Dictionary 与上述论坛帖可作语义旁证。"
+  ],
+  "tests": [
+    {
+      "id": "SM-T1-rule-base-interval-zero",
+      "status": "not_run",
+      "what": "只变 rule 两字段验证它们管“识别”而非“发现”。复制 Unit_T34_85M #19914 的链：clone selector #20875（ControllerName 保留 ScannerController，Selection 仍 [共享 #34410]）、module #34426、rule #47333；unit.Modules['Scanner'] 指 clone selector。四臂：A 原样（base 0.13333334 / interval 15）；B 只把 interval 15→1；C 只把 base→1.0；D 只把 base→0.0。固定地图/朝向，用同一敌方观察者，把 T-34 放在“已经看到但显示未识别”的距离，目标静止无遮挡；记录从首次出现未识别图标到显示 T-34 型号的秒数，每臂至少 10 次。",
+      "result": "未执行（未启动游戏，只写规格）。判据：B 延迟约 A/15；C 首个重试时刻即成功；D 若立即识别→Toolkit 的 bypass 是直接识别，若永不识别→跳过/禁用；A–D 的首次发现时刻应基本不变（否则 base 也参与探测）。"
+    },
+    {
+      "id": "SM-T2-observer-vs-target-side",
+      "status": "not_run",
+      "what": "钉死 rule 是观察者侧还是目标侧。低 base 的 Unit_T34_85M #19914（#47333，.1333/15）与高 base 的 Unit_F14_Tomcat #20614（#45647→#57257，1.0/1）互相观察，统一距离（在 T-34 视野内、无遮挡）且双方静止。A：F-14 观察 T-34（原样）；B：T-34 观察 F-14（原样）；C：T-34 作观察者，只 clone 并改 T-34 的 Scanner 链（base→1.0、interval→1），目标 F-14 规则不动；D：T-34 观察者原样，只把目标 F-14 的 Scanner 链改 base→0.0/interval→30。记录 A–D 的“未识别→识别”延迟。",
+      "result": "未执行。判据：C 明显变快、D 不变→rule 属于观察者（与 base 同本方光学强度同步、Scanner 名称一致）；C 不变、D 改变→属于目标侧；两者都变→双方参与。若 A/B 因一方视野不足测不到，换双方都能发现的距离/位置再重复。"
+    },
+    {
+      "id": "SM-T3-clone-isolation-shared-chain",
+      "status": "not_run",
+      "what": "验证单单位隔离要 clone 三层。用 T-34 #19914 与同用 #34426 的 Unit_152mm_SpGH_Dana #18633。A：只 clone rule #47333→r′，把共享 module #34426.VisibilityRollRule 改指 r′（不 clone module/selector），r′.base=1.0，观察共享该 module 的 232 个单位是否一起变；B：还原后 clone selector #20875→s′、module #34426→m′、rule #47333→r′，s′.Default=m′、m′.VisibilityRollRule=r′、Unit_T34_85M.Modules['Scanner']=s′、r′.base=1.0，观察是否只有 T-34 变、Dana 保持原行为。",
+      "result": "未执行。判据：A 的 232 个使用者全变；B 只有 T-34 变（Dana 不变）。若 B 不变，先查是否漏换 unit.Modules['Scanner'] 或 m′.VisibilityRollRule 或 s′.Default；若 A 也不变，rule 字段名/克隆没有真正生效。"
+    },
+    {
+      "id": "SM-T4-descriptors-distance-time-modifiers",
+      "status": "not_run",
+      "what": "验证两个全局描述符的共享性与字段作用。在 T-34 clone 链上深拷贝 #59026→d′（12 字段）、#59027→dm′（6 字段），clone rule 的两个引用改指 d′/dm′。A 全原样；B 只 d′.ShortDistanceModifier 1.0→0.0；C 只 d′.MovingTargetModifier 0.05→0.5；D 只 dm′.ProbabilityExponent 3.0→1.0；E 直接改原始 #59026.ShortDistanceModifier 1.0→0.0（测后还原）看是否 27 条 rule 的 2,229 个 owner 全变。B/C/D 在约 1/3 与 2/3 有效距离、目标静止/移动两态测识别延迟。",
+      "result": "未执行。判据：B 近距识别优势消失；C 移动目标明显更快被识别（无差别→可能不是说目标移动）；D 距离–识别曲线由陡变直；E 原版全局单例一改全库变。若 B/C/D 无变化，说明该字段未接入此路径或公式不同；E 只作破坏性检查，正式 mod 不要原地改。"
+    },
+    {
+      "id": "SM-T5-missing-field-defaults",
+      "status": "not_run",
+      "what": "测 4 条缺字段 rule 的缺省行为（#55653 只缺 base、interval 30；#56407/#58907/#113842 base 与 interval 都缺）。把 T-34 clone 链的 module.VisibilityRollRule 依次改指这些 rule（其他一律不变），并设 C：给 rule 补 base 0.266667 但 interval 仍缺；D：补 interval 8 但 base 仍缺。观测无值/补部分值时是否识别、间隔多少、是否每 tick 重试。",
+      "result": "未执行。判据：完全不识别→缺字段可能是 0/禁用；立即识别→缺 base 可能走 bypass；有节奏→由耗时反推默认 interval。目的：给 #58907（23 FOB）/#113842（2 FakeTarget）/#56407（Mi-8P）的 26 个 owner 定缺省语义，避免误当 0；不要用它们做模板。"
+    },
+    {
+      "id": "SM-T6-scanner-vs-scannerconfiguration-and-missing-scanner",
+      "status": "not_run",
+      "what": "确认距离在 ScannerConfiguration、识别在 Scanner。T-34 克隆四臂：A 原样；B 只把 Scanner rule base→1.0、interval→1；C 只 clone T-34 的 ScannerConfiguration 链（selector #22899→TScannerConfigurationDescriptor #36337）并把 PorteeVision/DetectionTBA 大幅降低或改 OpticStrength，Scanner rule 不动；D 克隆 T-34 后移除 Modules['Scanner']（或让其 selector 的 Default 悬空）。在固定位置/距离记录首次“未识别图标出现”与“识别完成”两时刻。",
+      "result": "未执行。判据：B 只让识别变快、首次发现不变→识别规则独立；C 改变或消除发现/未识别出现（对应通道），规则未变→范围/光学在 ScannerConfiguration；D 若发现后永不识别→Scanner 是识别必经，若仍能识别→存在默认/回退路径（待找）。"
+    }
+  ],
+  "open_questions": [
+    "观察者侧还是目标侧：数据（base 与同单位自身光学强度同步、Scanner 名、社区说观察者老兵/光学影响识别）支持观察者侧，但未做引擎级验证；SM-T2 交换实验才能钉死。若属目标侧，所有 base/interval 的解释要反过来（=单位多快被识别），并影响配平策略。",
+    "精确公式未证实：Toolkit 的 chance 是 (base + distanceTerm + experienceTerm + movingTerm + previousAttempts*SeveralIdentifyModifier + recentSightTerm) * gameMultiplier 后 clamp 0–1；各项谁生成、加减顺序、是否有乘式/上下限、gameMultiplier 来源、experience 从 TModernWarfareExperienceModuleDescriptor 还是老兵等级来，均未知；未做反汇编。",
+    "DistanceMultiplierRule 的 6 个字段如何接入：MultiplierAtMin/MaxRange、ProbabilityExponent 及 WhileMoving 三个副本（原版与静止组数值完全相同：4/1/3）怎样与 chance 相乘或做距离插值未证；WhileMoving 指目标移动还是射手移动也没证；原版两组同值导致无法从静态数据分辨。",
+    "VisibilityRollRuleDescriptor 的 Time1/2/3 与 IdentifyAgainLessThanTime1/2/3（10/20/30 与 .3/.2/.1）从哪个事件起算（上次识别？发现？）、单位是否秒、与 Short/MediumDistancePercent（.1/.5）如何分带、MovingTargetModifier/SeveralIdentifyModifier 是加项还是乘项，都没有官方字段说明或实测。",
+    "识别候选范围从哪来：Toolkit 的 Scanner configuration 提到 PorteeIdentification（identification range），但本库 TScannerConfigurationDescriptor（99 实例）的 schema 无 PorteeIdentification 字段；可能是 Toolkit 描述的是别的版本/引擎，也可能对应 PorteeVision/DetectionTBA。真正决定“多远开始能识别”的字段/通道未定位。",
+    "缺字段默认：4/27 无 base、3/27 无 interval（#55653、#56407、#58907、#113842）；尤其 #58907→23 个 FOB、#113842→2 个 FakeTarget、#56407→Mi-8P。缺省是 0、1、随机重试还是继承别的 rule 未知；是否这些 owner 根本不参与识别也不清楚。",
+    "IdentifyBaseProbability 恰好 0 的 bypass 语义：Toolkit 只说 bypasses the identification roll；是“跳过掷骰直接识别”“跳过识别保持未识别”还是别的，未测（SM-T1）。",
+    "为什么 base 与光学强度高度同步但有少量例外（如 9 个 OpticalStrength=120 的单位 base 0.2；0.13 vs 0.1333、0.27 vs .2667、.57 vs .5667 两套近似值）？是否是旧版遗留/手工覆盖/公式取整，未知也无官方公式；目前只能按“大多数近似 ground base≈Optics/300、air base≈OpticsAlt/500 → clamp 1”的统计规律提醒，不要当硬换算。",
+    "是否存在目标侧的其它识别修正：TVisibilityModuleDescriptor（隐蔽）、TModernWarfareExperienceModuleDescriptor、TCriticalEffect_ReduceIdentification（RTTI 有该类）、TReverseScannerWithIdentification（RTTI 相邻类）与识别/VisibilityRoll 的关系完全没在数据边里找到；可能只是别处的运行时逻辑，未追。",
+    "为何 27 条规则/17 组参数，FOB 与 FakeTarget 使用缺省参数、且 23 个 FOB 共用 #47207、2 个 FakeTarget 直挂 #113841，是否是刻意“不可识别/仅占位”设计？数据无注释，未测。",
+    "_ShortDatabaseName 仅 #113841 有值：是调试名、旧序列化遗留还是引擎会读？未知；无行为证据。"
+  ],
+  "module_usage": [
+    {
+      "module": 34445,
+      "selector": 20896,
+      "rule": 47366,
+      "base": 0.2,
+      "interval": 10.0,
+      "units": 630,
+      "sample_units": [
+        "Unit_2K12_Kub",
+        "Unit_2K22_Tunguska"
+      ]
+    },
+    {
+      "module": 34472,
+      "selector": 20925,
+      "rule": 47381,
+      "base": 0.26666668,
+      "interval": 8.0,
+      "units": 536,
+      "sample_units": [
+        "Unit_2S15_Norov",
+        "Unit_2eme_REP"
+      ]
+    },
+    {
+      "module": 34426,
+      "selector": 20875,
+      "rule": 47333,
+      "base": 0.13333334,
+      "interval": 15.0,
+      "units": 232,
+      "sample_units": [
+        "Unit_T34_85M",
+        "Unit_152mm_SpGH_Dana"
+      ]
+    },
+    {
+      "module": 43705,
+      "selector": 30804,
+      "rule": 55623,
+      "base": 0.2,
+      "interval": 10.0,
+      "units": 157,
+      "sample_units": [
+        "Unit_AH1E_Cobra",
+        "Unit_AB204B_NL"
+      ]
+    },
+    {
+      "module": 45203,
+      "selector": 32306,
+      "rule": 56844,
+      "base": 0.3,
+      "interval": 6.0,
+      "units": 142,
+      "sample_units": [
+        "Unit_A10_Thunderbolt_II",
+        "Unit_A37B_ROK"
+      ]
+    },
+    {
+      "module": 34660,
+      "selector": 21120,
+      "rule": 47512,
+      "base": 0.4,
+      "interval": 5.0,
+      "units": 97,
+      "sample_units": [
+        "Unit_AMX_10_RC",
+        "Unit_AMX13_FL12_NL"
+      ]
+    },
+    {
+      "module": 34560,
+      "selector": 21017,
+      "rule": 47446,
+      "base": 0.56666666,
+      "interval": 4.0,
+      "units": 96,
+      "sample_units": [
+        "Unit_2eme_REP_FAMAS",
+        "Unit_ANZ_NZSAS"
+      ]
+    },
+    {
+      "module": 45315,
+      "selector": 32417,
+      "rule": 56936,
+      "base": 0.6,
+      "interval": 3.0,
+      "units": 74,
+      "sample_units": [
+        "Unit_AV8B_Harrier_II",
+        "Unit_CF18_ASW"
+      ]
+    },
+    {
+      "module": 45384,
+      "selector": 32485,
+      "rule": 57003,
+      "base": 0.9,
+      "interval": 2.0,
+      "units": 59,
+      "sample_units": [
+        "Unit_CF18",
+        "Unit_Eurofighter_Typhoon_UK"
+      ]
+    },
+    {
+      "module": 43770,
+      "selector": 30871,
+      "rule": 55662,
+      "base": 0.56666666,
+      "interval": 4.0,
+      "units": 38,
+      "sample_units": [
+        "Unit_AB206_ITA",
+        "Unit_AS350_NOR"
+      ]
+    },
+    {
+      "module": 43750,
+      "selector": 30852,
+      "rule": 55653,
+      "base": null,
+      "interval": 30.0,
+      "units": 25,
+      "sample_units": [
+        "Unit_AB204B_Cargo_NL",
+        "Unit_CH47_Cargo_ANZ"
+      ]
+    },
+    {
+      "module": 47207,
+      "selector": 34312,
+      "rule": 58907,
+      "base": null,
+      "interval": null,
+      "units": 23,
+      "sample_units": [
+        "Building_FOB_ANZ",
+        "Building_FOB_RDA"
+      ]
+    },
+    {
+      "module": 43397,
+      "selector": 30492,
+      "rule": 55285,
+      "base": 0.2,
+      "interval": 7.0,
+      "units": 22,
+      "sample_units": [
+        "Unit_Chamsuri",
+        "Unit_Combat_Boat"
+      ]
+    },
+    {
+      "module": 34983,
+      "selector": 21467,
+      "rule": 47760,
+      "base": 0.73333335,
+      "interval": 3.0,
+      "units": 17,
+      "sample_units": [
+        "Unit_ASLAV_S_ANZ",
+        "Unit_BRM1"
+      ]
+    },
+    {
+      "module": 43731,
+      "selector": 30832,
+      "rule": 55642,
+      "base": 0.26666668,
+      "interval": 8.0,
+      "units": 17,
+      "sample_units": [
+        "Unit_AH64_Apache",
+        "Unit_Ka_50"
+      ]
+    },
+    {
+      "module": 43778,
+      "selector": 30879,
+      "rule": 55666,
+      "base": 0.73333335,
+      "interval": 3.0,
+      "units": 15,
+      "sample_units": [
+        "Unit_AH64D_Longbow",
+        "Unit_Ka_52_URSS"
+      ]
+    },
+    {
+      "module": 35124,
+      "selector": 21623,
+      "rule": 47875,
+      "base": 0.27,
+      "interval": 8.0,
+      "units": 14,
+      "sample_units": [
+        "Unit_B1_Centauro_ITA",
+        "Unit_Olifant_Mk1B_Optimal_SA"
+      ]
+    },
+    {
+      "module": 35748,
+      "selector": 22251,
+      "rule": 48359,
+      "base": 0.13,
+      "interval": 15.0,
+      "units": 8,
+      "sample_units": [
+        "Unit_Bateleur_SA",
+        "Unit_G6_Renoster_SA"
+      ]
+    },
+    {
+      "module": 34922,
+      "selector": 21406,
+      "rule": 47714,
+      "base": 0.57,
+      "interval": 4.0,
+      "units": 6,
+      "sample_units": [
+        "Unit_AR76_Carabineri_ITA",
+        "Unit_ITA_Bersaglieri"
+      ]
+    },
+    {
+      "module": 43821,
+      "selector": 30922,
+      "rule": 55709,
+      "base": 0.4,
+      "interval": 5.0,
+      "units": 6,
+      "sample_units": [
+        "Unit_AH1J_US",
+        "Unit_OH6D_JAP"
+      ]
+    },
+    {
+      "module": 45647,
+      "selector": 32748,
+      "rule": 57257,
+      "base": 1.0,
+      "interval": 1.0,
+      "units": 4,
+      "sample_units": [
+        "Unit_F14_Tomcat",
+        "Unit_Mig31_Foxhound"
+      ]
+    },
+    {
+      "module": 43537,
+      "selector": 30636,
+      "rule": 55438,
+      "base": 0.3,
+      "interval": 6.0,
+      "units": 3,
+      "sample_units": [
+        "Unit_Oliver_Hazard_Perry",
+        "Unit_Pohang"
+      ]
+    },
+    {
+      "module": 43713,
+      "selector": 30814,
+      "rule": 55628,
+      "base": 0.57,
+      "interval": 4.0,
+      "units": 2,
+      "sample_units": [
+        "Unit_A109_EOA_1_ITA",
+        "Unit_A109_EOA_2_ITA"
+      ]
+    },
+    {
+      "module": 43993,
+      "selector": 31096,
+      "rule": 55837,
+      "base": 0.27,
+      "interval": 8.0,
+      "units": 2,
+      "sample_units": [
+        "Unit_Atlas_XTP1_Beta_SA",
+        "Unit_Atlas_XTP1_Beta_90_SA"
+      ]
+    },
+    {
+      "module": 113841,
+      "selector": null,
+      "rule": 113842,
+      "base": null,
+      "interval": null,
+      "units": 2,
+      "sample_units": [
+        "FakeTargetInGeoDB",
+        "FakeTargetForShowRoom"
+      ],
+      "short_name": "ScannerModuleDescriptor"
+    },
+    {
+      "module": 39942,
+      "selector": 26791,
+      "rule": 52126,
+      "base": 0.2,
+      "interval": 8.0,
+      "units": 1,
+      "sample_units": [
+        "Unit_Olifant_Mk1A_SA"
+      ]
+    },
+    {
+      "module": 44680,
+      "selector": 31783,
+      "rule": 56407,
+      "base": null,
+      "interval": null,
+      "units": 1,
+      "sample_units": [
+        "Unit_MI_8P_KPI"
+      ]
+    }
+  ],
+  "dossier_author": "deep-scannermodule",
+  "updated": "2026-12-21"
+}

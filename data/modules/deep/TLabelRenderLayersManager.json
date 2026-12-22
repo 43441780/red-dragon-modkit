@@ -1,0 +1,490 @@
+{
+  "class": "TLabelRenderLayersManager",
+  "title_zh": "标签渲染层级管理器（旧 TText3D 地图标签的渲染层与投影相机上下文）",
+  "status": "needs_user",
+  "confidence": "确定",
+  "confidence_note": "结构/数量/全部取值/入边/共享 + EXE 的类注册、构造器、字段偏移、vtable 与标签 update 调用链均已只读复算；TRAN 名字→TRenderLayerArray 的运行时解析机制、显示效果、46 个地图局部实例的实际作用未实机、未完全逆透。",
+  "summary": "TLabelRenderLayersManager 是旧 TText3D 地图标签系统共用的“渲染层 + 投影相机”上下文：everything 里只有 1 个 top 实例 #113599（top=True、无名字、无短名），只有 2 个声明属性且都是 TransTableReference——RenderLayerArray=TRAN[201] PropulsionOff_Missile_Selector、Camera=TRAN[3] DefaultWorld。它被 TLabelDrawer #113596 与 TUICadreDrawer #113605 的 RenderLayersManager 字段共用（全库恰 2 条入边，无 ObjectReference 出边，闭包只有自己）。EXE 里它派生自 TUIRenderLayersManager_Deprecated（native 大小 0x70，+0x28 RenderLayerArray、+0x6c Camera），是旧标签实例 update 的绘制上下文：Camera 的 4×4 矩阵用于投影标签，RenderLayerArray 按索引提供/创建每层的文本三角形袋。它没有 ObjectReference 子对象，不是单位模块，不在 T-34 闭包。注意：全部 2,664 个解包 NDF 里本类共 47 个实例——everything 的 #113599 之外，46 个 mapconstante.ndfbin 各有 1 个 top=False 的地图局部实例（41 个 RenderLayerArray=LevelBuildStateGeoDatabaseProxy，5 个 campdyn 图=MapDustColor），由各地图的 top-level TCursorDrawerForStereo → TLabelDrawer 链使用。",
+  "what_it_does": "它是旧 TText3D 地图标签（2 套城市名 + 山名）的“渲染层管理器”，由 descriptor → LabelDrawer/RenderLayersManager（或 UICadreDrawer.RenderLayersManager）→ #113599 的字段链取得；本身不排序、不存文字/颜色/距离。EXE 只读证据：TCityLabelInstance::update 0xdee630 在变换管线之后从 [desc+0x10] 取 TLabelDrawer、再从 [drawer+0x14] 取本对象，调用 0xe63130 时读 [manager+0x6c] 的相机并复制 camera+0x10..0x4f 的 4×4 矩阵来投影标签四角；随后 0xe63520→0xf7ef20→0xf7edf0 用 [manager+0x28] 的 RenderLayerArray（C++ 类型 refptr<TRenderLayerArray>）按索引调 0x6abb30 取/建渲染层，并为每层懒建 0x1c 字节的文本三角形袋（TUITriangleBagDicoForText，vtable 0x19dae48）。数据侧：everything 仅 #113599（2/2 填充）；两张城市标签共享 TLabelDrawer #113596，山标签同时用 #113596 与 TUICadreDrawer #113605，二者都指它。另在 46 个地图文件里各有一个同类的局部实例（见 all_ndf_instances）。",
+  "how_to_use": "不是单位模块：/unit 的模块表、单位 Modules 里不会出现它，也不在 Unit_T34_85M #19914 的 295 对象闭包中。入口在全局对象页按 id #113599 或沿链打开：TCityLabelDescriptor #113594/#113600 → LabelDrawer → TLabelDrawer #113596 → RenderLayersManager → #113599；TMountainLabelDescriptor #113604 → LabelDrawer → #113596 以及 UICadreDrawer → TUICadreDrawer #113605 → RenderLayersManager → #113599。对象页显示 2 个直属字段（RenderLayerArray、Camera），都是 TRAN 名称（不是对象 id、不是整数下标）。它是共享对象：改 #113599 会同时影响 2 套城市标签与山标签（#113596 有 3 条入边，#113605 有 1 条入边）。要只改一套：先 clone #113599 与 TLabelDrawer #113596，把克隆 drawer 的 RenderLayersManager 指到克隆 manager，再把目标 descriptor 的 LabelDrawer 重指过去（若山标签还要隔离 TUICadreDrawer 也需 clone #113605）。想调字号/颜色/距离/淡出，请改 TCityLabelDescriptor / TTextStyle / MaxDistance 等别处，本类改不到这些。地图局部实例在对应 mapconstante.ndfbin 内（如 _2x2_port_wonsan #64，class_id 30），由该地图 top-level TCursorDrawerForStereo #61 的 Drawer→TLabelDrawer #62→RenderLayersManager #64 链使用；改它只影响该地图。",
+  "key_fields": [
+    {
+      "name": "RenderLayerArray",
+      "type": "TransTableReference",
+      "prop_id": 1477,
+      "fill": "1/1",
+      "meaning": "渲染层数组引用（native +0x28）。这个偏移来自 C++ 基类 TUIRenderLayersManager_Deprecated 的字段注册（0xf80520，helper 0xf7ac60），NDF 把继承字段也写进了 TLabelRenderLayersManager 的声明。NDF 类型是 TransTableReference，但 EXE 的属性对象 vtable 0x19ee96c 是 TPropertyFastAndDumbReadWriteField<refptr<TRenderLayerArray>>，即装载后应为 TRenderLayerArray* 指针。用到它的代码：0xf7edf0（manager 的 per-index 文本袋方法）先 `ecx=[esi+0x28]; push edi; call 0x6abb30` 取/建 index 对应的渲染层；0xf7e770 也把 [esi+0x28] 传给 0x10e0290 构造 0x1c 字节的袋对象。也就是“标签文本三角形袋挂到哪些渲染层”的来源。",
+      "typical": "1/1 → TRAN[201] PropulsionOff_Missile_Selector（本 token 在 everything 全库只出现这 1 次）。作为对照：全安装真正的 TRenderLayerArray 都在 scene.ndfbin（27 个实例 / 25 个名字：LayerArray_Labels #137（TScene3D #42 主场景）与 #201（TScene3D #46 动态战役场景）、LayerArray_LabelsCity #172（#46）、CalqueArray_Labels #797、CalqueArray_PointChaud #791、ArrayUI #805 等）。按名字扫描全部 2,664 个解包 NDF，没有一个 TRenderLayerArray 叫 PropulsionOff_Missile_Selector；唯一同名对象是 gamefx.ndfbin #5902 的 TSimultaneousActionForActionCallTemplate（FX 动作模板）。46 个地图局部实例：41 个 = LevelBuildStateGeoDatabaseProxy（任何 NDF 都无同名 _ShortDatabaseName 对象）、5 个 campdyn 地图 = MapDustColor（同名对象是 vfx_bank.ndfbin #3939 的 TParenthesis）。",
+      "edit_tip": "先备份。字段是 TRAN 引用：写 TRAN 名字（由读写器换算下标），不要写 @id 或裸数字。因为现值和名字都对不上场景里真实 TRenderLayerArray：若要试，优先用 everything 的 TRAN 表里存在、且 scene.ndfbin 确有同名 TRenderLayerArray 的名字——候选 TRAN[214] LayerArray_Labels、TRAN[267] CalqueArray_Labels（测试 T-TLRM-01）；没有实机前不要用不存在的名字（可能解析为空或错类型→标签消失/崩溃）。只改 #113599 会同时影响城市×2+山；要隔离先 clone #113599 与 #113596（T-TLRM-03）。若真要在 scene 里加新层，还得改 scene.ndfbin 的 TRenderLayerArray/TScene3D.RenderLayers，everything-only 补丁不够。"
+    },
+    {
+      "name": "Camera",
+      "type": "TransTableReference",
+      "prop_id": 1478,
+      "fill": "1/1",
+      "meaning": "取景/投影相机引用（native +0x6c；TLabelRenderLayersManager 派生类新增，字段注册 0xe65700，helper 0x6e7ec0，属性 vtable 0x1968f54 = TPropertyFastAndDumbReadWriteField<refptr<TCamera>>）。TCityLabelInstance::update 0xdee630 走 LabelDrawer=[desc+0x10] → manager=[drawer+0x14] → 0xe63130(manager,&local,&matrix,1)；0xe63130 开头 `mov eax,[ecx+0x6c]`，读 camera+0x10..0x4f 的 4×4 矩阵并乘标签矩阵，得到投影后的四角（0xe634f8 再调 0xf7e770 入文本袋）。它和 TCityLabelDescriptor.Camera（native +0x24，用于与 MaxDistance 比较的可见距离判定）不是同一个字段；也不是 TLabelManager.Camera（排序用）。",
+      "typical": "1/1 → TRAN[3] DefaultWorld。全库 114 个名为 Camera 的字段（24 个类）全都是 TRAN[3] DefaultWorld；46 个地图局部实例的 Camera 也都是 DefaultWorld。没有第二个数据样本。",
+      "edit_tip": "全库只有 DefaultWorld 一个实际值，没有已验证的替代 token；错误值会在 0xe63130 解引用非法指针（崩溃或标签消失）。要试只在 clone 的 manager（或实验副本）上试名字候选 TRAN[7] CameraPrincipale（该 token 存在但从未被任何 Camera 字段用过；T-TLRM-02）。不要动原对象、不要写成对象 id；调淡出距离请改 descriptor.Camera/MaxDistance，不是这里。"
+    }
+  ],
+  "relations": {
+    "references": [
+      "0 条 ObjectReference 出边：2 个字段都是 TransTableReference，对象图上是叶子；闭包只有 #113599 自己（1 对象 / 0 条 OR 边）。",
+      "语义引用（EXE 属性类型）：RenderLayerArray → refptr<TRenderLayerArray>（scene.ndfbin 的渲染层数组类）；Camera → refptr<TCamera>（相机对象）。",
+      "TRAN 值：201 = PropulsionOff_Missile_Selector（全库 1 次）；3 = DefaultWorld（全库 114 次，全为 Camera）。"
+    ],
+    "referenced_by": [
+      "TLabelDrawer #113596 — RenderLayersManager 字段（prop 1475，native +0x14）→ #113599；#113596 自身有 3 条入边：TCityLabelDescriptor #113594、#113600，TMountainLabelDescriptor #113604",
+      "TUICadreDrawer #113605 — RenderLayersManager 字段（prop 1494，native +0x10）→ #113599；#113605 有 1 条入边：TMountainLabelDescriptor #113604.UICadreDrawer",
+      "全库 126,019 个对象的 ObjectReference / List / MapList / Map 递归扫描：指向 #113599 的入边恰 2 条，无其它/容器入边（与 data/reports/schema_reference.json objects=1 一致）",
+      "另：46 个 mapconstante.ndfbin 各有 1 个 top=False 的同名实例，各被本图 TLabelDrawer.RenderLayersManager（native +0x14）引用；本图 TLabelDrawer 又被 TCursorDrawerForStereo.Drawer 引用（例：_2x2_port_wonsan #64←#62←#61 top）"
+    ],
+    "in_t34": "不在 Unit_T34_85M #19914 的 295 对象前向闭包（420 条 ObjectReference 边）里，交集 0；不是单位模块，也不在 /unit 的模块表中。"
+  },
+  "pitfalls": [
+    "不是“全游戏只有 1 个实例”：everything 的 126,019 对象里确实只有 #113599 这 1 个 top 实例，但 NDF_Win_131544.orig 解包的 46 个 mapconstante.ndfbin 各还有 1 个同名 top=False 实例（共 47 个），别把它们统计进 everything 的 schema 数字，也别把两边的对象 id 互指（跨文件 id 无意义）。",
+    "不是单位模块：T-34 的 295 对象闭包交集 0；它只出现在旧 3D 标签系统（TCityLabelDescriptor×2 / TMountainLabelDescriptor）与地图的 TCursorDrawerForStereo 链里。",
+    "两个字段都是 TransTableReference（TRAN 名字），不是 ObjectReference：不要写 @id/裸数字；TRAN 的下标在各文件里各不相同（everything TRAN[201]/[3]；map 文件里默认是别的下标）。",
+    "两个字段被共享：改 #113599 会同时影响 2 套城市标签和山标签（#113596 被 3 个 descriptor 引用；#113605 被 #113604 引用）。要单套隔离必须先 clone manager 与 TLabelDrawer（T-TLRM-03）。",
+    "【最大坑】RenderLayerArray 的现值 PropulsionOff_Missile_Selector（以及 map 的 LevelBuildStateGeoDatabaseProxy / MapDustColor）在全部 2,664 个解包 NDF 里都没有同名 TRenderLayerArray；scene.ndfbin 的 27 个 TRenderLayerArray（LayerArray_Labels、LayerArray_LabelsCity、CalqueArray_Labels…）里没有它；唯一的同名对象是 gamefx 的 FX 动作模板。C++ 属性期望 refptr<TRenderLayerArray>，但运行期如何把 TRAN 解析成 TRenderLayerArray 未知 → 这个字段可能是遗留/失效数据，也可能是另一种未反出的名字解析。不要在未验证前以此推断“改名字=换层”。",
+    "Camera 只有 DefaultWorld 一个数据值（全库 114 个 Camera 字段全同），没有已验证的替代值；换 Camera 会导致投影矩阵错/空指针（0xe63130）。",
+    "Camera 字段用途是投影（0xe63130 读 camera+0x10..0x4f 的 4×4 矩阵），不是可见距离；“淡出距离”是 TCityLabelDescriptor.Camera + MaxDistance；排序不是这个 Camera（TLabelManager.Camera）。",
+    "别和 TLabelDrawer #113596、TLabelManager #113595、TLabelTransformationComposition/Transform*、TWargameLabelModuleDescriptor（2,196 个，单位 UI 标签模块）混淆；本类只有 2 个字段。",
+    "NDF 严格 schema：本类只有 RenderLayerArray、Camera 两个属性，没有 ClassNameForDebug / _ShortDatabaseName；不要加字段。C++ 里 RenderLayerArray 其实声明在基类 TUIRenderLayersManager_Deprecated（+0x28），Camera 在派生类（+0x6c）——低层手改时要用对偏移，且两者都在 native 对象 0x70 字节内。",
+    "旧标签系统整体可能已不生效（C++ 有 TUIRenderLayersManager_Deprecated、TDeprecatedLabelInstance 等 Deprecated 命名；同类 UI 的 TUIRenderLayersManagerForScene3D 甚至把 Camera 写成 ArrayTopUINoScale 这种明显错配的 token）。任何“改了没变化”的实机结果先怀疑这条路径未运行，不一定是值错了。",
+    "TRenderLayerArray 的定义/实例在 scene.ndfbin，不在 everything；要新增层名要同时改 scene 的 TRenderLayerArray 与 TScene3D.RenderLayers（TViewVariantDescriptor 档案 §5 已证明层序由场景数组位置决定），everything-only 补丁不够。",
+    "地图局部实例是 top=False，靠 map 内的 TLabelDrawer ← TCursorDrawerForStereo（top=True）可达；不要把它们重指到 everything 的 #113599（跨文件），也不要用 everything 的 TRAN 下标到 map 文件里。",
+    "top-level 发现/实例化机制未证：clone 出来的第 2 个 top 实例（或改引用后的 clone）是否会被初始化未测（T-TLRM-03）。",
+    "不要依“名字看起来像 FX”去给 TextTypeface/CartoucheMaterial/ShaderDescriptorTextureColorOverlay 找同名资源：这些旧标签类的 TRAN 值整体都像错配/遗留（TLabelDrawer.ShaderDescriptorTextureColorOverlay=PropulsionOn_Missile_Selector、TUICadreDrawer.CartoucheMaterial=SFX_Tir_CanonAP_1_Instant_01）。"
+  ],
+  "evidence": [
+    "数量/声明：everything.ndfbin（1,578,004 B，SHA-256 6B829A65C485346A03117F9074B1772198ACC3FC28195ABE923513B8799DC2C8；375 类 / 126,019 对象 / 30,258 top-level / 16,219 TRAN）class_id=258，1 个实例 #113599（top=True），2 个属性（prop 1477 RenderLayerArray、1478 Camera），2/2 填充，无 ClassNameForDebug/_ShortDatabaseName；与 data/reports/schema_reference.json 的 objects=1、两个 prop used=1/total=1/fill=1.0 一致。",
+    "值：#113599.RenderLayerArray = TRAN[201] PropulsionOff_Missile_Selector；#113599.Camera = TRAN[3] DefaultWorld。全库 TRAN[201] 仅此 1 次使用；TRAN[3] 共 114 次，全部是名为 Camera 的字段（24 个类）。",
+    "入边：对 126,019 个对象递归扫 ObjectReference/List/MapList/Map，指向 #113599 恰 2 条：TLabelDrawer #113596.RenderLayersManager（prop 1475）、TUICadreDrawer #113605.RenderLayersManager（prop 1494）。无容器入边。",
+    "共享链：#113596 入边 3（TCityLabelDescriptor #113594、#113600；TMountainLabelDescriptor #113604）；#113605 入边 1（#113604）。#113596 与 #113605 的 RenderLayersManager 指同一个 #113599。",
+    "闭包/单位：#113599 的 ObjectReference 闭包 = 1 对象 / 0 边；Unit_T34_85M #19914 的前向闭包 = 295 对象 / 420 边，交集 0。",
+    "全 NDF 扩展：用 core/edat.py 从 data/orig/NDF_Win_131544.orig 解包 2,664 个 *.ndfbin；含本类的文件 47 个（everything + 46 个 mapconstante.ndfbin），实例 47 个。地图 46 个实例均 top=False、均被本地 TLabelDrawer.RenderLayersManager 引用；41 个 RenderLayerArray=LevelBuildStateGeoDatabaseProxy，5 个 campdyn 图=MapDustColor；46 个 Camera 全是 DefaultWorld。示例 _2x2_port_wonsan：TCursorDrawerForStereo #61（top=True）.Drawer→TLabelDrawer #62→#64 TLabelRenderLayersManager；#64 {RenderLayerArray=LevelBuildStateGeoDatabaseProxy, Camera=DefaultWorld}。",
+    "TRendLayerArray 对象现状：scene.ndfbin（21,943 B；76 类 / 1,061 对象）里 TRenderLayerArray 27 个 / 25 个名字：LayerArray_Labels×2（#137→TScene3D #42；#201→TScene3D #46）、LayerArray_LabelsCity #172（#46）、CalqueArray_Labels #797（TSceneInterface2D #776）、CalqueArray_PointChaud #791、ArrayUI #805 等；另有 TRenderLayer 200 个。everything 的 TRAN 表也含 LayerArray_Labels(214)、CalqueArray_Labels(267) 等名字——但 #113599 没用它们。",
+    "TRAN 名字对不上：按名字扫 2,664 个 NDF 的 strings/trans 并查 _ShortDatabaseName 所有者：PropulsionOff_Missile_Selector 唯一同名对象 = gamefx.ndfbin #5902 TSimultaneousActionForActionCallTemplate；PropulsionOn_Missile_Selector 唯一同名对象 = #5661 同类模板；MapDustColor 唯一同名 = vfx_bank.ndfbin #3939 TParenthesis；LevelBuildStateGeoDatabaseProxy 无同名 _ShortDatabaseName 对象；场景的 27 个 TRenderLayerArray 里都没有它们。",
+    "EXE 类注册：类名字符串 0x19dd90c（push @0xe612b3）；工厂 0xe61250 分配 0xac 类描述对象后 `push 0; push 0x70; push 0x19dd90c; push 0xe63a10; push [0x2058308]; call 0x54f140`，结果存 [0x2053ebc]。native 对象大小 0x70；基类描述符 [0x2058308] = TUIRenderLayersManager_Deprecated（工厂 0xf7d313 附近/大小 0x6c/ctor 0xf7f5a0/类描述符 [0x2058308]）。",
+    "EXE 构造器 0xe63a10：分配 0x70 → 调基类初始化 0xf7bae0 → 写 [esi]=0x19dd8a0、[esi+0xc]=0x19dd8cc（两个 vtable）→ [esi+0x6c]=0。基类 0xf7bae0 清 [this+0x14/+0x1c/+0x20/+0x24/+0x28]=0，构造 +0x2c 子对象（0x10dfb00），清 [this+0x68]=0。",
+    "EXE 字段注册：派生类 0xe65700 注册 Camera@+0x6c（name 串 0x193b5cc，helper 0x6e7ec0）；基类 0xf80520 注册 RenderLayerArray@+0x28（name 串 0x19ee7d0，helper 0xf7ac60）。属性对象 vtable：RenderLayerArray=0x19ee96c → RTTI TPropertyFastAndDumbReadWriteField<refptr<TRenderLayerArray>>；Camera=0x1968f54 → TPropertyFastAndDumbReadWriteField<refptr<TCamera>>。",
+    "EXE RTTI：TD 0x1f23d30，COL primary 0x1be9244，COL secondary 0x1be92fc，CHD 0x1be9258；9 个基类：TLabelRenderLayersManager → TUIRenderLayersManager_Deprecated → TBaseClass → TAbstractBaseClass → TWeakAndRefCountableWithVirtualDestructor → TWeakAndRefCountable → TSafeCountable → TClassWithVirtualDestructor，加 TTextTextureCleanUpListener（mdisp 0xc，副 vtable）。",
+    "EXE vtable：主 0x19dd8a0（10 项 [0xe5fa60,0x5690b0,0xdd2810,0x557690,0x55ab50,0x55ac80,0x530b30,0xa74da0,0x55d5d0,0x563b90]；[2]=0xdd2810 是类描述符 getter `mov eax,[0x2053ebc]; ret`；[7]=0xa74da0 是 `jmp 0x5a0f10`，与 TCityLabelDescriptor 的 vtable[7] 相同）；副 0x19dd8cc（[0xe5f3f7,0xf7ff30]；0xe5f3f7 是 `sub ecx,0xc; jmp 0xe5fa60` 的 adjustor thunk，0xf7ff30 清 [this+0x10] 子结构并释放 [this+0x18]）。",
+    "EXE 使用：#113599 的调用链 TCityLabelInstance update 0xdee630 → `[desc+0x10]`(LabelDrawer #113596) → `[drawer+0x14]`(manager #113599) → 0xe63130 读 `[manager+0x6c]`(Camera) 的 camera+0x10..0x4f 4×4 矩阵 → 0xe634f8 调 0xf7e770；0xe63130 返回的 eax 作 index，0xe63520 thunk → 0xf7ef20 → 0xf7edf0(manager,index) 用 `[manager+0x28]`(RenderLayerArray) 调 0x6abb30(index) 取层，再用 0x10e0290 建 0x1c 袋对象写入 [manager+0x1c] 数组；最终输出 TUITriangleBagDicoForText（vtable 0x19dae48）包装。",
+    "近亲错配证据：userinterface.ndfbin 里 TUIRenderLayersManager（8 实例）的 RenderLayerArray 值有 $、M3D、Scene、Scene_2D_AlwaysOnTopInterface、InputLayer_2DInterface_InGame 等；TUIRenderLayersManagerForScene3D（3 实例）的 Camera 全是 ArrayTopUINoScale、RenderLayerArray 是 ShaderDescriptorClockOnTexture / Array_UIHintAndSubtitles / Material_Cadre_Additif——同一旧 UI 渲染层家族的名字也整体错配，支持“这些字段可能是遗留/失效”。"
+  ],
+  "sources": [
+    "docs/modules/DEEP_PLAN.md §2（深度档案字段标准）",
+    "data/reports/schema_reference.json → TLabelRenderLayersManager（objects=1；Camera / RenderLayerArray 各 used=1,total=1,fill=1.0；samples=TRAN DefaultWorld / TRAN PropulsionOff_Missile_Selector）",
+    "data/ndf/everything.ndfbin（SHA-256 6B829A65C485346A03117F9074B1772198ACC3FC28195ABE923513B8799DC2C8）+ 本轮 %TEMP%\\tlrm_*.py 只读复算（tlrm_probe1 / tlrm_lit1 / tlrm_fieldreg / tlrm_vt / tlrm_dis2 / tlrm_helpers / tlrm_drawprepare / tlrm_resolvers / tlrm_helper770 / tlrm_bag / tlrm_scanall / tlrm_scan_maps 等）",
+    "data/orig/NDF_Win_131544.orig 解包 2,664 个 ndfbin（core/edat.py extract-all；含 scene.ndfbin 21,943 B、gamefx.ndfbin、userinterface.ndfbin、vfx_bank.ndfbin、46 个 mapconstante.ndfbin）",
+    "docs/NDF_DATA_GRAMMAR.md §1.3–1.4（严格 schema、无继承、稀疏、TRAN 与 ObjectReference 的区别）",
+    "docs/UNIT_SCHEMA.md L561（TLabelRenderLayersManager 1 实例 / 2 字段：Camera, RenderLayerArray）",
+    "docs/modules/00-overview.md（TRAN=标识符表；§3 raw÷74.2857=米 仅单位属性候选换算）",
+    "docs/modules/03-visual.md — 全文/grep Label、RenderLayer：没有本类条目（旧浅层参考未覆盖）",
+    "docs/modules/deep/TCityLabelDescriptor.md §2.4/§2.5 — #113599 的 2 个字段值、2 条入边以及 #113596/#113605 的共享链",
+    "docs/modules/deep/TLabelManager.md §1.1 / §2.3 — 同族角色表（TLabelRenderLayersManager=渲染层管理器，2 字段/1 top 实例；与 TLabelManager 无引用关系）",
+    "docs/modules/deep/TViewVariantDescriptor.md §5 — scene.ndfbin 的 TRenderLayer/TRenderLayerArray/TScene3D.RenderLayers（200 个 TRenderLayer / 118 层名）与层序由场景数组位置决定的背景",
+    "docs/modules/deep/TLabelTransformFaceCam.md / TLabelTransformFakePerspective.md（同族标签 3D 视觉对象，仅作近亲对照）",
+    "archive/research/WGRD-Mod-Toolkit-src/Mod-SDK-Public/src/content/docs/parameters/visuals.md — 通读 + grep Label/Layer/Render/Typeface：只有材质/贴图/透明度，无本类条目",
+    "archive/research/rd_mod-src/development/docs/DATA_MODEL.md — 3D 浮动标签只列 TGfxDescriptorInfoPanelEtiquette3D / TFeedbackLabelDescriptor / TRuseChronoLabelDescriptor / TModernWarfareLabelTransformation，未列本类；无直接资料",
+    "web_search 2026-12-22（\"TLabelRenderLayersManager\"、\"RenderLayerArray\" Eugen NDF、Wargame Red Dragon \"TransTableReference\"）：无直接命中，只有通用 NDF/Mod 工具页",
+    "data/orig/WarGame3.exe.orig（30,103,040 B，SHA-256 FE70E785B8961A4F579F49111D3F319863ACE0170395471C984591B50482ECDE；imagebase 0x400000）+ archive/shelved/reverse_engineering/re_xrefs.pkl：只读 pefile + capstone，未运行/未改"
+  ],
+  "tests": [
+    {
+      "id": "T-TLRM-01",
+      "status": "not_run",
+      "what": "RenderLayerArray 的名字到底能不能按名解析到 TRenderLayerArray。备份 everything.ndfbin；只改 #113599.RenderLayerArray：TRAN[201] PropulsionOff_Missile_Selector → TRAN[214] LayerArray_Labels（或 TRAN[267] CalqueArray_Labels）。进有城市/山 3D 标签的地图（战役战略图或任意 3D 地图），对比原版看标签是否仍在、层级/遮挡是否变化。",
+      "result": "not_run（未启动游戏）。判读：出现/层级变化→该字段生效且 TRAN 名字按名解析到 TRenderLayerArray；完全无变化→旧标签路径可能未运行或该字段不被读；崩溃/标签消失→名字解析为空/错类型。另建议同时记录原版（PropulsionOff_Missile_Selector）下这些标签是否还存在，以先判定旧标签系统是否启用。"
+    },
+    {
+      "id": "T-TLRM-02",
+      "status": "not_run",
+      "what": "Camera 投影作用。先 clone #113599→g_lrm 与 #113596→g_drawer（见 T-TLRM-03），把 g_lrm.Camera 从 TRAN[3] DefaultWorld 改 TRAN[7] CameraPrincipale（唯一未被 Camera 字段使用过的相机名候选），g_drawer.RenderLayersManager=g_lrm；只把 #113594.LabelDrawer 重指 g_drawer。进游戏看 #113594 对应那套白色城市名标签的屏幕位置/是否消失/是否崩溃。",
+      "result": "not_run（未启动游戏）。判读：位置偏移/消失/崩溃→0xe63130 确实用 [manager+0x6c] 的相机矩阵做投影；完全无变化→旧标签路径可能未跑或 CameraPrincipale 不是有效 TCamera。另可同时把 descriptor.Camera 改小看淡出阈值是否不受 g_lrm.Camera 影响。"
+    },
+    {
+      "id": "T-TLRM-03",
+      "status": "not_run",
+      "what": "共享隔离 / clone 是否生效。备份后 clone #113599→g_lrm、clone #113596→g_drawer；g_drawer.RenderLayersManager=g_lrm；g_lrm.RenderLayerArray=TRAN[214] LayerArray_Labels；只把 #113594.LabelDrawer 指向 g_drawer（#113600/#113604 仍用原 #113596→#113599）。进游戏观察 #113594 对应的城市名与另两套是否出现不同（例如只剩它变化/消失）。",
+      "result": "not_run（未启动游戏）。判读：#113594 单独变化→clone manager 被正常初始化、可隔离；三套一起变/都不变→clone manager 未被引擎当作 top 对象初始化或未被引用替代；有标签消失→clone 的初始化缺失。"
+    },
+    {
+      "id": "T-TLRM-04",
+      "status": "not_run",
+      "what": "地图局部实例与 TCursorDrawerForStereo 的关系。取一份 mapconstante.ndfbin（如 _2x2_port_wonsan，#64 TLabelRenderLayersManager）备份；把 #64.RenderLayerArray 从 LevelBuildStateGeoDatabaseProxy 改成该 map 的 TRAN 表里已有的 LayerArray_Labels（_2x2_port_wonsan TRAN[29]；campdyn_2nd_korean_war TRAN[25]），或临时把 #64.Camera 改成 CameraPrincipale（map TRAN[6]）。进该地图，开立体/3D 光标（若有）看光标标签/立体模式标签是否变化或消失。",
+      "result": "not_run（未启动游戏）。判读：地图局部 manager 的作用若只与全景/立体光标的标签有关，则改动只影响该地图/该模式；若无变化，可能地图局部标签只在特定图像设置下显示，或这组也是遗留数据。"
+    },
+    {
+      "id": "T-TLRM-05",
+      "status": "not_run",
+      "what": "确认旧标签系统是否仍启用（先做这个能少走弯路）。不启动/不修改先查：进 Wargame Red Dragon 的战略战役地图与 3D 地图，确认是否能看到城市名（如 #113594/#113600 的 16 号白字 / 20 号灰渐变描边字）和山名；截图记录是否有 TCityLabelDescriptor 描述的名字。后再结合 T-TLRM-01 的结果判断：若原版就没有这些 3D 城市/山名标签，则 #113599 的 RenderLayerArray 改动不会有效果（旧 TText3D 标签系统可能已被新系统取代）。",
+      "result": "not_run（未启动游戏）。判读：原版根本没有旧式 3D 城市/山名→把 #113599 归为遗留数据；有→按 T-TLRM-01/02 继续。"
+    }
+  ],
+  "open_questions": [
+    "RenderLayerArray 的 TRAN 名字如何变成 TRenderLayerArray 指针：everything #113599 的 PropulsionOff_Missile_Selector、46 个地图实例的 LevelBuildStateGeoDatabaseProxy / MapDustColor，在 2,664 个解包 NDF 里都找不到同名 TRenderLayerArray（唯一同名分别是 gamefx 的 FX 动作模板 / 无 / vfx_bank 的 TParenthesis）；是名字解析、类型过滤、按全局注册表，还是这些旧字段已经失效？未启动游戏验证。",
+    "这套旧 TText3D 地图标签系统（TDeprecatedLabelInstance / TUIRenderLayersManager_Deprecated）在 Wargame Red Dragon 当前版本是否还在跑？数据里的 TRAN 名字整体错配（TextTypeface=TIR_Missile、ShaderDescriptorTextureColorOverlay=PropulsionOn_Missile_Selector 等）增加了“遗留/未启用”的可能。",
+    "若把 RenderLayerArray 改成真实 TRenderLayerArray 名（LayerArray_Labels 等）：scene.ndfbin 里有两个同名 LayerArray_Labels（#137 属 TScene3D #42 主场景、#201 属 #46 动态战役场景），运行时按哪个场景选哪一个（还是取加载顺序第一个）？",
+    "Camera 字段全库唯一值 DefaultWorld；它指向的 TCamera 是运行时由代码注册（NDF 里没有任何 _ShortDatabaseName=DefaultWorld 的对象），替代 token（如 CameraPrincipale）是否可用未知。",
+    "TUICadreDrawer 那条分支如何用这个 manager：我们只逆了 TCityLabelInstance::update 的 0xe63130/0xf7e770/0xf7ef20/0xf7edf0；TUICadreDrawer（山标签的符号框）是否走同一条绘制函数、是否也读 [this+0x10]→manager，未追。",
+    "0xf7edf0 的 index 来源（0xf7e770 → 0x10e7470 的返回值）及 0x6abb30 的准确语义：静态看起来是“按 index 从 [this+0x28] 的 TRenderLayerArray 取/建层并缓存到 [this+0x1c] 数组”；具体是 GetLayer 还是 CreateLayer、index 代表文本批次序号还是层序号，未完全逆透。",
+    "隐藏运行时字段：+0x10 区域、+0x14、+0x1c（数组指针）、+0x20（计数）、+0x24（单个袋指针）、+0x2c 子对象、+0x68（帧号：与 [0x1fddd68] 比较后清缓存）的确切类型/完整语义；本轮只从构造函数与 0xf7edf0/0xf7e770/0xf7eeb0 的反汇编部分确认。",
+    "主 vtable[7] 0xa74da0（`jmp 0x5a0f10`，与 TCityLabelDescriptor vtable[7] 相同）的作用/调用时机；副 vtable 0xf7ff30 只知会清 [this+0x10] 子结构并释放 [this+0x18]。",
+    "46 个地图局部实例的用途：它们都挂在 TCursorDrawerForStereo.Drawer→TLabelDrawer→RenderLayersManager 链上（地图文件里还有 TLabelTransformationComposition + TLabelTransformVerticalFollowView/FakePerspective），像是“立体/3D 光标标签”。它们是否只在立体 3D 模式用、是否真被渲染未测。",
+    "clone 行为：把 #113599 克隆成 g_lrm 并被 #113596 引用后，引擎会不会像处理原 top 实例那样对它调用构造/vtable[7] 等初始化？（T-TLRM-03 才能回答）",
+    "为什么同类 UI 字段 TUIRenderLayersManagerForScene3D.Camera = ArrayTopUINoScale（图层名）这种明显错配值会出现在发布数据里？是旧序列化/工具 bug（TRAN 下标错位）还是这些类本来就不读取字段？若为后者，本类 TLRL 的字段也可能只是历史快照。",
+    "RenderLayerArray 字段在 C++ base 类注册，但 NDF 类 TLabelRenderLayersManager 仍把它列入声明；若通过 NDF 编辑器只改本类字段是否与 base 字段等价（应该等价于同一 native 偏移 +0x28）——纯结构推论，未改 NDF 验证。"
+  ],
+  "dossier_author": "deep-labelrenderlayers",
+  "updated": "2026-12-22",
+  "timeline": {
+    "tree": "tree-e9f89db125b1e7f9",
+    "task": "deep-375"
+  },
+  "class_id": 258,
+  "declared_property_ids": [
+    1477,
+    1478
+  ],
+  "instance_count": 1,
+  "instance_scope": "everything.ndfbin 的 126,019 个对象里仅 1 个（#113599，top=True）；全部 2,664 个解包 NDF 里本类共 47 个实例（多出的 46 个在 mapconstante.ndfbin，见 all_ndf_instances）。",
+  "instances": [
+    {
+      "id": 113599,
+      "top": true,
+      "class_name_for_debug": null,
+      "short_database_name": null,
+      "prop_count": 2,
+      "fields": {
+        "RenderLayerArray": "TRAN[201] PropulsionOff_Missile_Selector",
+        "Camera": "TRAN[3] DefaultWorld"
+      }
+    }
+  ],
+  "value_distribution": {
+    "note": "everything 唯一实例，2/2 属性写满（used=1,total=1,fill=1.0）；无缺省、无超出 schema 的属性；类内无共享（只有 1 个对象）。",
+    "RenderLayerArray": [
+      {
+        "value": "TRAN[201] PropulsionOff_Missile_Selector",
+        "count": 1
+      }
+    ],
+    "Camera": [
+      {
+        "value": "TRAN[3] DefaultWorld",
+        "count": 1
+      }
+    ],
+    "shared_candidates": "本对象 #113599 被 #113596（3 条入边的 TLabelDrawer）与 #113605（1 条入边的 TUICadreDrawer）共用；TRAN[3] 全库 114 次（全为 Camera），TRAN[201] 仅 1 次。",
+    "cross_file": "46 个地图局部实例：41 个 RenderLayerArray=LevelBuildStateGeoDatabaseProxy、5 个=MapDustColor；46 个 Camera 均为 DefaultWorld；均 top=False。"
+  },
+  "inbound_edges": [
+    {
+      "from": 113596,
+      "class": "TLabelDrawer",
+      "prop": "RenderLayersManager",
+      "prop_id": 1475,
+      "native_offset": "0x14",
+      "from_top": true
+    },
+    {
+      "from": 113605,
+      "class": "TUICadreDrawer",
+      "prop": "RenderLayersManager",
+      "prop_id": 1494,
+      "native_offset": "0x10",
+      "from_top": false
+    }
+  ],
+  "out_edges": {
+    "object_reference": [],
+    "trans": [
+      {
+        "prop": "RenderLayerArray",
+        "prop_id": 1477,
+        "tran": 201,
+        "token": "PropulsionOff_Missile_Selector",
+        "cpp_target": "refptr<TRenderLayerArray>"
+      },
+      {
+        "prop": "Camera",
+        "prop_id": 1478,
+        "tran": 3,
+        "token": "DefaultWorld",
+        "cpp_target": "refptr<TCamera>"
+      }
+    ],
+    "scalar": []
+  },
+  "closure": {
+    "root_ids": [
+      113599
+    ],
+    "object_count": 1,
+    "object_reference_edge_count": 0,
+    "ids": [
+      113599
+    ],
+    "edges": [],
+    "other_objects_in_closure": {},
+    "note": "0 条 ObjectReference 出边；TRAN 不计入对象图。T-34 #19914 前向闭包 295 对象 / 420 边与它交集 0。"
+  },
+  "trans_references": {
+    "201": {
+      "token": "PropulsionOff_Missile_Selector",
+      "global_uses": 1,
+      "by_prop": {
+        "RenderLayerArray": 1
+      },
+      "used_by_this_class": "RenderLayerArray",
+      "same_named_object": "gamefx.ndfbin #5902 TSimultaneousActionForActionCallTemplate（_ShortDatabaseName=PropulsionOff_Missile_Selector）——不是 TRenderLayerArray"
+    },
+    "3": {
+      "token": "DefaultWorld",
+      "global_uses": 114,
+      "by_prop": {
+        "Camera": 114
+      },
+      "used_by_this_class": "Camera",
+      "note": "everything 的 114 个 Camera 字段（24 个类）全部同值；46 个地图局部实例也是它；NDF 里没有 _ShortDatabaseName=DefaultWorld 的对象（运行时注册/硬编码候选）"
+    },
+    "candidate_names_for_experiments": {
+      "LayerArray_Labels": "everything TRAN[214]；scene.ndfbin 有 2 个同名 TRenderLayerArray（#137 属 TScene3D #42，#201 属 TScene3D #46）；_2x2_port_wonsan map TRAN[29]、campdyn_2nd_korean_war map TRAN[25]",
+      "CalqueArray_Labels": "everything TRAN[267]；scene.ndfbin #797 的 TRenderLayerArray",
+      "LayerArray_LabelsCity": "scene.ndfbin #172（只出现在 TScene3D #46 的 RenderLayers）；everything TRAN 表里没有这个名字",
+      "CameraPrincipale": "everything TRAN[7]；全库从未被任何 Camera 字段使用，替代 Camera 的实验候选（未知是否 TCamera）"
+    }
+  },
+  "shared_objects": [
+    {
+      "id": 113599,
+      "class": "TLabelRenderLayersManager",
+      "inbound": 2,
+      "referrers": [
+        "#113596",
+        "#113605"
+      ],
+      "used_by_this_class": "本类唯一 top 实例（everything）；TLabelDrawer #113596 与 TUICadreDrawer #113605 共用"
+    },
+    {
+      "id": 113596,
+      "class": "TLabelDrawer",
+      "inbound": 3,
+      "referrers": [
+        "#113594",
+        "#113600",
+        "#113604"
+      ],
+      "used_by_this_class": "间接：它的 RenderLayersManager（+0x14）→ #113599；它还带 ShaderDescriptorTextureColorOverlay=TRAN[200] PropulsionOn_Missile_Selector"
+    },
+    {
+      "id": 113605,
+      "class": "TUICadreDrawer",
+      "inbound": 1,
+      "referrers": [
+        "#113604"
+      ],
+      "used_by_this_class": "间接：它的 RenderLayersManager（+0x10）→ #113599；CartoucheMaterial=TRAN[203] SFX_Tir_CanonAP_1_Instant_01；只被 TMountainLabelDescriptor #113604.UICadreDrawer 引用"
+    }
+  ],
+  "sibling_context": {
+    "TLabelDrawer": "#113596（top=True，2 字段：RenderLayersManager→#113599、ShaderDescriptorTextureColorOverlay=TRAN[200] PropulsionOn_Missile_Selector；native +0x14）；被 TCityLabelDescriptor #113594/#113600、TMountainLabelDescriptor #113604 共用（3 入边）。",
+    "TUICadreDrawer": "#113605（top=False，2 字段：CartoucheMaterial=TRAN[203]、RenderLayersManager→#113599；native +0x10）；只被 TMountainLabelDescriptor #113604.UICadreDrawer 引用。",
+    "TLabelManager": "#113595（top=True，3 字段 SceneForCallbacks=M3D、Camera=DefaultWorld、SortLabelsMode=1）；旧标签的排序/update 驱动；与 #113599 无直接引用关系：两者都是 descriptor 上的同级字段所引用的对象（LabelManager 指向 #113595，LabelDrawer→RenderLayersManager 指向 #113599），同属旧标签系统的一环但不是彼此的字段。",
+    "TCityLabelDescriptor": "2 个实例 #113594/#113600（各 9 字段）；LabelDrawer→#113596、LabelManager→#113595；还会各自指向独立的 TextStyle/Camera/MaxDistance 等。",
+    "TMountainLabelDescriptor": "#113604（1 个，13 字段）；LabelDrawer→#113596、LabelManager→#113595、UICadreDrawer→#113605；有独立 TextStyle #113606、ParagraphStyle #113598、Transform composition #113602。",
+    "TRenderLayerArray": "C++ 类，实例只在 scene.ndfbin：27 个 / 25 个名字（LayerArray_Labels×2、LayerArray_LabelsCity、CalqueArray_Labels、CalqueArray_PointChaud、ArrayUI、ArrayTopUINoScale 等）；NDF 字段 _ShortDatabaseName / NextDependentRenderLayer / InitialCount / InternalEnabled。与 TRenderLayer（200 个）同属 TScene3D.RenderLayers 的渲染层体系。",
+    "TCamera": "RenderLayerArray 的同级 Camera 所指向的运行时相机类；NDF 中 DefaultWorld 不是任何对象的 _ShortDatabaseName，所以是运行时/代码注册名候选。",
+    "TUIRenderLayersManager / TUIRenderLayersManager_Deprecated / TUIRenderLayersManagerForScene3D": "userinterface.ndfbin 的旧 UI 渲染层管理器族（C++ 基类就是本类的基类 TUIRenderLayersManager_Deprecated）；8 / 4 / 3 个实例，RenderLayerArray 值多为 UI 层名/材质名/typeface 名（含明显错配的 Camera=ArrayTopUINoScale）。",
+    "TWargameLabelModuleDescriptor": "2,196 个实例、15 字段，单位 UI 标签/牌组模块（ControllerName/DisplayDescriptor/CompanyName/HintToken/RTSTexture...），与本类无关。",
+    "TFeedbackLabelDescriptor / TDebugLabelDescriptor / TRuseChronoLabelDescriptor": "另 3D 标签族（5/4/4 个实例），都用 TModernWarfareLabelTransformation/TLabelTransformationComposition，没有 LabelDrawer/RenderLayersManager 字段，不走本类。"
+  },
+  "runtime_call_chain": [
+    "TCityLabelInstance::update 0xdee630（TCityLabelDescriptor vtable[10] 0xdedcc0 创建 0x100 B 实例、ctor 0xdecba0）",
+    "update 0xdee78d: ecx=[desc+0x14] (LabelReferentiel #113590) → call [vtable+0x28] apply(matrix)",
+    "0xdee79d..0xdee7a3: eax=[desc+0x10] (TLabelDrawer #113596) → eax=[eax+0x14] (TLabelRenderLayersManager #113599) → 存入局部管理器指针",
+    "0xdee7c3 call 0xe63130(ecx=manager, arg1=&local, arg2=&worldMatrix, arg3=1): 0xe63152 eax=[ecx+0x6c] (Camera) → 读 eax+0x10..0x4f 的 4×4 矩阵（xmm5..xmm2）与标签世界矩阵相乘，算 4 个投影角点；0xe634f8 call 0xf7e770",
+    "0xf7e770(manager, ...): 若 [manager+0x24]==0 则 `push [manager+0x28]`(RenderLayerArray) + call 0x10e0290 创建 0x1c 字节的 bag，存 [manager+0x24]；随后 call 0x10e7470(this=bag, ...) 并返回 eax（一个 index）给 0xe63130 → 0xdee7c3 之后 eax",
+    "0xdee7c8: reload manager=[desc+0x10] → [drawer+0x14] → 0xdee7d9 call 0xe63520(ecx=manager, arg1=&out, arg2=eax_index)",
+    "0xe63520: `push [esp+8]; push [esp+8]; call 0xf7ef20` → 0xf7ef20: `push [esp+8] (index); ecx=manager; call 0xf7edf0`，再把返回的指针写进 out 结构（vtable 0x19dae48 = TUITriangleBagDicoForText；+4=0; +8=bag 指针）",
+    "0xf7edf0(manager,index): 若 index >= [manager+0x20]（count）→ 反复 `ecx=[manager+0x28]; push index; call 0x6abb30`（取/建 TRenderLayerArray 的层）→ `push eax; call 0x10e0d80` 分配 0x1c → `call 0x10e0290(obj, layer)` → 写入 [manager+0x1c][count] 并 count++；最后返回 `[manager+0x1c][index]`",
+    "基类侧每帧重置：0xf7e770 / 0xf7eeb0 都以 [0x1fddd68]（帧号）与 [manager+0x68] 比较；不同则清 [manager+0x2c] 子结构并逐个释放缓存袋（0x10e9850），再写回 [manager+0x68]。0xf7eeb0 另一次调用 0xf7edf0 后也构造同样的 out 结构（0x19dae48）"
+  ],
+  "clone_recipes": [
+    "只改“整个旧标签系统共用的渲染层”：直接改 #113599.RenderLayerArray（例如 TRAN[201]→TRAN[214] LayerArray_Labels）并观察所有城市/山标签；无需 clone（但共享）。",
+    "只影响 #113594 那一套城市标签：clone #113599→g_lrm；clone #113596→g_drawer；g_drawer.RenderLayersManager=g_lrm；#113594.LabelDrawer=g_drawer；再改 g_lrm.RenderLayerArray / Camera。其它两套（#113600、#113604）仍走原 #113596→#113599。",
+    "只影响山标签：clone #113599→g_lrm、clone #113596→g_drawer（+ #113605→g_uicadre 若要连 UICadreDrawer 也隔离），分别重指 #113604.LabelDrawer / #113604.UICadreDrawer 的 RenderLayersManager。",
+    "只影响某张地图的局部标签：改该图 mapconstante.ndfbin 的局部对象（例如 _2x2_port_wonsan #64.RenderLayerArray），不要跨文件指到 everything 的 #113599。",
+    "不要动原 #113599 的 Camera（全库唯一值）来“调投影/淡出”：投影用的这个字段没有替代样本；可见距离请改 descriptor.Camera 与 MaxDistance（见 TCityLabelDescriptor 档案）。"
+  ],
+  "exe_evidence": {
+    "asset": "data/orig/WarGame3.exe.orig",
+    "sha256": "FE70E785B8961A4F579F49111D3F319863ACE0170395471C984591B50482ECDE",
+    "imagebase": "0x400000",
+    "tools": "只读 pefile + capstone + archive/shelved/reverse_engineering/re_xrefs.pkl；未启动游戏、未改 EXE/NDF",
+    "class_name_string_va": "0x19dd90c",
+    "class_descriptor_global": "0x2053ebc",
+    "factory_va": "0xe61250",
+    "factory_allocation": "0xac (类描述对象) + push 0; push 0x70 (对象大小); push 0x19dd90c; push 0xe63a10; push [0x2058308]; call 0x54f140",
+    "object_size": "0x70 (112 B)",
+    "constructor_va": "0xe63a10",
+    "field_registration_va": "0xe65700 (Camera@0x6c)",
+    "base_descriptor_ptr": "[0x2058308] = TUIRenderLayersManager_Deprecated",
+    "rtti": {
+      "TD": "0x1f23d30",
+      "COL_primary": "0x1be9244",
+      "COL_secondary": "0x1be92fc",
+      "CHD": "0x1be9258",
+      "base_count": 9,
+      "bases": [
+        "TLabelRenderLayersManager",
+        "TUIRenderLayersManager_Deprecated",
+        "TBaseClass",
+        "TAbstractBaseClass",
+        "TWeakAndRefCountableWithVirtualDestructor",
+        "TWeakAndRefCountable",
+        "TSafeCountable",
+        "TClassWithVirtualDestructor",
+        "TTextTextureCleanUpListener (mdisp 0xc)"
+      ]
+    },
+    "vtable_primary": {
+      "va": "0x19dd8a0",
+      "entries": [
+        "0xe5fa60",
+        "0x5690b0",
+        "0xdd2810",
+        "0x557690",
+        "0x55ab50",
+        "0x55ac80",
+        "0x530b30",
+        "0xa74da0",
+        "0x55d5d0",
+        "0x563b90"
+      ],
+      "note": "[0]=deleting dtor 0xe5fa60；[2]=0xdd2810 `mov eax,[0x2053ebc]; ret` 类描述符 getter；[7]=0xa74da0 `jmp 0x5a0f10`（与 TCityLabelDescriptor 的 vtable[7] 相同）；第 10 项后紧跟副 vtable 的 COL（0x1be92fc@0x19dd8c8），不能把后面的数据当方法。"
+    },
+    "vtable_secondary": {
+      "va": "0x19dd8cc",
+      "entries": [
+        "0xe5f3f7",
+        "0xf7ff30"
+      ],
+      "note": "TTextTextureCleanUpListener 子对象（this+0xc；ctor 写 [esi+0xc]=0x19dd8cc）的 vtable：[0]=0xe5f3f7 是 `sub ecx,0xc; jmp 0xe5fa60` 的 adjustor thunk；[1]=0xf7ff30 调 0xf81440(this+0x10) 并释放 [this+0x18] 的缓存对象（文本资源清理入口，推测）。"
+    },
+    "base_class": {
+      "name": "TUIRenderLayersManager_Deprecated",
+      "class_descriptor_global": "0x2058308",
+      "object_size": "0x6c",
+      "factory_va": "0xf7d2f0 (get-or-create class descriptor)",
+      "constructor_va": "0xf7f5a0",
+      "base_init_called_by_derived_ctor": "0xf7bae0",
+      "render_layer_array_field_registration_va": "0xf80520（offset 0x28, helper 0xf7ac60）",
+      "note": "NDF 里也有同名类 TUIRenderLayersManager_Deprecated（userinterface.ndfbin，4 个实例）。派生 ctor 0xe63a10 先 call 0xf7bae0（基类初始化，设 [this+0x14/+0x1c/+0x20/+0x24/+0x28]=0、构造 +0x2c 子对象、[this+0x68]=0），再写自己的两个 vtable 和 [this+0x6c]=0。"
+    },
+    "field_table": [
+      {
+        "offset": "0x28",
+        "name": "RenderLayerArray",
+        "prop_id": 1477,
+        "declared_in": "TUIRenderLayersManager_Deprecated (C++ base; NDF 类也重复声明)",
+        "registry_helper": "0xf7ac60",
+        "name_string_va": "0x19ee7d0",
+        "ndf_type": "TransTableReference",
+        "cpp_property_vtable": "0x19ee96c",
+        "cpp_property_type": "TPropertyFastAndDumbReadWriteField<refptr<TRenderLayerArray>>",
+        "live_read": "0xf7edf0: `mov ecx,[esi+0x28]; push edi; call 0x6abb30`；0xf7e770: `push [esi+0x28]` → call 0x10e0290 建 bag；0xf7eeb0 同"
+      },
+      {
+        "offset": "0x6c",
+        "name": "Camera",
+        "prop_id": 1478,
+        "declared_in": "TLabelRenderLayersManager (派生类新增)",
+        "registry_helper": "0x6e7ec0",
+        "name_string_va": "0x193b5cc",
+        "ndf_type": "TransTableReference",
+        "cpp_property_vtable": "0x1968f54",
+        "cpp_property_type": "TPropertyFastAndDumbReadWriteField<refptr<TCamera>>",
+        "live_read": "0xe63130 开头 `mov eax,[ecx+0x6c]` → 读 eax+0x10..0x4f 4×4 矩阵并按标签矩阵投影（0xe6315e..0xe634f8）"
+      }
+    ],
+    "hidden_fields": {
+      "+0x10": "0xf7e770/0xf7edf0 中 `lea ecx,[esi+0x10]` 的容器起点（扩容 helper 0xf7ef80 以 ecx 调用）；结构与 +0x1c 的关系未完整解码",
+      "+0x14": "基类初始化清 0；f7edf0 的扩容判断 `lea ecx,[esi+0x10]; cmp [ecx+4], eax` 用的是 [this+0x14]（容量候选）",
+      "+0x1c": "per-index 文本袋指针数组 [TUITriangleBagDicoForText*]；0xf7edf0 写入/读取",
+      "+0x20": "per-index 文本袋数组计数；0xf7edf0 初始读取并递增",
+      "+0x24": "单个文本袋指针（0xf7e770 懒创建：若 0 则用 [this+0x28] 建 0x1c 袋）",
+      "+0x28": "RenderLayerArray 指针（唯一 NDF 可写的 base 字段，见 field_table）",
+      "+0x2c": "子对象（ctor 0x10dfb00；每帧 0x10eaed0/0x10e6960/0x10eaed0 的操作对象）",
+      "+0x68": "帧号存储：与 [0x1fddd68] 比较，不同则清缓存（0xf7e770 / 0xf7eeb0）",
+      "+0x6c": "Camera 指针（派生类字段）"
+    },
+    "class_descriptor_xrefs": [
+      "0xdd2810 (getter: mov eax,[0x2053ebc]; ret)",
+      "0xe5ee50 (函数内 ecx=[0x2053ebc] → call 0x55dcc0，类描述/对象释放路径)",
+      "0xe5fa60 (deleting destructor)",
+      "0xe61250 (factory / get-or-create class descriptor)",
+      "0xe63a10 (constructor)",
+      "0xe65700 (field registration Camera)"
+    ],
+    "trans_resolution": {
+      "status": "unknown",
+      "text": "字段属性类型明确是 refptr<TRenderLayerArray>/refptr<TCamera>，但把 everything TRAN[201] PropulsionOff_Missile_Selector 变成 TRenderLayerArray* 的加载期解析函数未定位；按名字扫描 2,664 个解包 NDF 找不到同名 TRenderLayerArray（同名对象只有 gamefx 的 FX 动作模板）。同类旧 UI 类的 Camera=ArrayTopUINoScale 等错配进一步表明这些老类字段可能是遗留数据或使用别的索引/注册机制。"
+    },
+    "tool_notes": "本轮自写脚本：%TEMP%\\tlrm_*.py（tlrm_probe1、tlrm_lit1、tlrm_rtti1、tlrm_classes、tlrm_fieldreg、tlrm_fieldreg2、tlrm_vt、tlrm_dis2、tlrm_bag、tlrm_helpers、tlrm_drawprepare、tlrm_resolvers、tlrm_helper770、tlrm_basector、tlrm_scanall、tlrm_scan_maps、tlrm_map_detail、tlrm_scan_terms、tlrm_owners、tlrm_family、tlrm_cursor、tlrm_t34d、tlrm_scene_stat 等）；全部只读。"
+  },
+  "all_ndf_instances": {
+    "scope": "data/orig/NDF_Win_131544.orig 解包的 2,664 个 *.ndfbin（everything、scene、gamefx、userinterface、vfx_bank、46 个 mapconstante 等）",
+    "files_with_class": 47,
+    "instances": 47,
+    "breakdown": [
+      {
+        "file": "pc/ndf/patchable/gfx/everything.ndfbin",
+        "class_id": 258,
+        "instances": 1,
+        "top": true,
+        "RenderLayerArray": "PropulsionOff_Missile_Selector",
+        "Camera": "DefaultWorld",
+        "note": "本档主角 #113599"
+      },
+      {
+        "file": "pc/ndf/patchable/map/<41 maps>/mapconstante.ndfbin",
+        "class_id": "30（campdyn 为 29）",
+        "instances": 41,
+        "top": false,
+        "RenderLayerArray": "LevelBuildStateGeoDatabaseProxy",
+        "Camera": "DefaultWorld",
+        "note": "每图 1 个，被本图 TLabelDrawer.RenderLayersManager（+0x14）引用"
+      },
+      {
+        "file": "pc/ndf/patchable/map/campdyn_*/mapconstante.ndfbin (5 张)",
+        "class_id": "29",
+        "instances": 5,
+        "top": false,
+        "RenderLayerArray": "MapDustColor",
+        "Camera": "DefaultWorld",
+        "maps": [
+          "campdyn_2nd_korean_war",
+          "campdyn_climbnarodnaia",
+          "campdyn_crown_jewel",
+          "campdyn_proto1",
+          "campdyn_pusan_pocket"
+        ],
+        "note": "每图 1 个，被本图 TLabelDrawer.RenderLayersManager 引用"
+      }
+    ],
+    "map_chain_example": "_2x2_port_wonsan/mapconstante.ndfbin：TCursorDrawerForStereo #61（top=True）.Drawer→TLabelDrawer #62→RenderLayersManager→TLabelRenderLayersManager #64 {RenderLayerArray=LevelBuildStateGeoDatabaseProxy, Camera=DefaultWorld}；#61.Transformation→TLabelTransformationComposition #63→[TLabelTransformVerticalFollowView #65, TLabelTransformFakePerspective #66]；#61 还有 WorldFloor→#23、InputLayer=Camera、Color=(220,220,220,255) 等字段",
+    "note": "地图实例的字段名/语义与 everything 的 #113599 相同，但 class_id、属性 id 和 TRAN 下标是各自文件局部的；不要把两边对象 id 互指。map 的 TRAN 表里也有 LayerArray_Labels（_2x2_port_wonsan 29、campdyn_2nd_korean_war 25），可作为改值实验候选。"
+  },
+  "candidate_layer_array_tokens": [
+    "everything TRAN[214] LayerArray_Labels — scene.ndfbin TRenderLayerArray #137（TScene3D #42 主场景）/ #201（TScene3D #46 动态战役场景）；map 文件也有同名 token",
+    "everything TRAN[267] CalqueArray_Labels — scene.ndfbin TRenderLayerArray #797（TSceneInterface2D #776 的 RenderLayers）",
+    "everything TRAN[264] CalqueArray_PointChaud — 已被 TUITacticalShootingLoSResource #113876.RenderLayerLine 使用（这是一个合理命名的用法，但该字段是否与 TLRL 同解析路径未证）",
+    "scene.ndfbin #172 LayerArray_LabelsCity — 只在 TScene3D #46 的 RenderLayers 里；everything 的 TRAN 表里没有同名 token"
+  ],
+  "trans_resolution_question": "everything #113599 的 RenderLayerArray 指向 TRAN[201] PropulsionOff_Missile_Selector。按名字在 2,664 个解包 NDF 中扫描：唯一同名对象是 gamefx.ndfbin #5902 的 TSimultaneousActionForActionCallTemplate（FX 动作模板），不是 TRenderLayerArray；scene.ndfbin 的 27 个 TRenderLayerArray（25 个名字，含 LayerArray_Labels、LayerArray_LabelsCity、CalqueArray_Labels 等）里没有这个名字。46 个地图局部实例的值 LevelBuildStateGeoDatabaseProxy / MapDustColor 同样不是 TRenderLayerArray（MapDustColor 同名对象是 vfx_bank.ndfbin #3939 的 TParenthesis；LevelBuildStateGeoDatabaseProxy 无同名对象）。C++ 属性类型明确是 refptr<TRenderLayerArray>，但运行期如何把 TRAN 名字解析成 TRenderLayerArray（按名/按类型过滤/全局注册表/其它）未反到；这些旧标签字段可能失效/遗留，也可能运行时另有注册来源。未启动游戏验证。",
+  "lead_errata_2026_12_22": "E-001（docs/modules/DEEP_ERRATA.md）：0x09+0xAAAAAAAA 是 IMPR import 引用，不是 TRAN 下标；本档中由 n.trans[...] 显示的 TRAN 名/语义推断可能无效，请按 IMPR 解析后的路径重核。结构/Oref/EXE 偏移结论不受影响。"
+}

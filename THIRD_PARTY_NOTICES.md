@@ -1,3 +1,7 @@
+﻿# Third-party notices and attribution
+
+> v4 alpha root notice. The old model toolkit's full notices (including the MIT text of ModdingSuite and runtime dependencies) are archived at `deprecated/red-dragon-modkit-v3/THIRD_PARTY_NOTICES.md`. For our additional sources and thanks see `SOURCES_AND_THANKS.md`.
+
 # Third-party notices and attribution
 
 ## 本项目与 ModdingSuite 的关系（重要）
@@ -94,3 +98,4 @@ trademarks are the property of Eugen Systems.  This project only reads files
 from a game installation the user already owns, for interoperability and
 research.  Do not redistribute extracted game content; share only your own
 modifications and scripts.
+

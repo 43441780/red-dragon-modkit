@@ -1,0 +1,530 @@
+{
+  "class": "TUITacticalShootingLoSResource",
+  "title_zh": "UI 战术射击视野（LoS）资源",
+  "status": "needs_user",
+  "confidence": "确定",
+  "confidence_note": "结构/实例/字段填充/ObjectReference 入边/IMPR import 路径/跨文件目标/EXE 字段偏移、vtable、状态 switch 与 TTriangleBag 构造均从字节或反汇编直接重算（确定）。颜色通道序按 BGRA 证据（TAreaColor/TMetaCircleDrawer 的 WSD 旁证）写出，但本类未显色实测；DashedLineSize 的消费者/单位、五个状态的用户可见触发条件、以及 TUITacticalShootingLoSRenderer 的具体实现未验证（见 open_questions / tests）。",
+  "class_id": 270,
+  "summary": "全库唯一的 UI 战术射击视线（LoS）样式资源 #113876（class_id 270，8/8 字段）：5 个按状态区分的 VisionLine*Color（原始元组 (255,255,117,a)，BGRA 口径为浅青，alpha 序列 32/32/32/8/128）、DashedLineSize=5000.0，以及两个 IMPR import——3D 图层 DebugInfo_Scene/Calque_DebugInfo_Line（scene #14）与专用 shader 材质 MeshMaterialLoS（shaders #1470，LoS.cg）。它不是单位模块；唯一被 TUIWargame2TacticalShootingFeedbacksResource #115040.LoSResource 引用，而 #115040 被选择/生产两个反馈管理器共用。EXE 静态：proxy 更新函数按状态 0–4 读取五色（UnSeen/Blocked 另置虚线标志），资源 vtable slot7 用两个 import 建 TTriangleBag。",
+  "what_it_does": "TUITacticalShootingLoSResource 本身不计算视线，也没有 ObjectReference 出边；它是战术射击反馈（TUIWargame2）的数据袋，集中保存“画当前选中/瞄准单位的 LoS 线”所需的外观。五个颜色按状态索引 0–4 被 TUIWargame2TacticalShootingFeedbackProxy 的更新函数 0x1305810 读取（jump table 0x1305B8C）：0→VisibleAndShootable(+0x1C, alpha 128)、1→OutOfRange(+0x14, alpha 32)、2→Inefficient(+0x18, alpha 8)、3→UnSeen(+0x10, alpha 32, dashed flag=1)、4→Blocked(+0x0C, alpha 32, dashed flag=1)。DashedLineSize=5000.0 应是虚线几何参数，但本轮没有定位到直接读取它的指令（proxy 0x1305810 只读 +0x0C..+0x1C，不读 +0x20）。两个 IMPR import 是真实渲染通路：RenderLayerLine → scene.ndfbin 中 DebugInfo_Scene 的 Calque_DebugInfo_Line 图层（scene #14 TRenderLayer）；MeshMaterialLine → shaders.ndfbin 的 TMeshMaterial MeshMaterialLoS（MaterialPasses→#1467 TShaderDescriptor ShaderDescriptorLoS，FileName=GameData:/Shader/Cg/LoS.cg，AllowedVertexTypes 的顶点格式含 Color0 col32，RenderState 为 ColorBlend 1_InvSrcAlpha、ZTest No、ZWrite No、Culling No、ColorWrite All）。EXE vtable slot7（0x1304240）把 +0x24/+0x28 两字段传给 TTriangleBag 构造（0x7B5850 分配 0x64 B → 0x7B4280 初始化，RTTI=TTriangleBag，缓存于 +0x2C；析构 0x13030B0 释放并释放两 import 的引用计数），证明这两个字段在运行时被消费，而不是废弃数据。资源的唯一直接入边是 #115040.LoSResource（prop 1696）；#115040 有两条入边（#115034 与 #115035 的 TacticalFeedbackResource），因此选择侧和生产侧共用同一份 #113876。整条链在 T-34 #19914 的 295 对象前向闭包之外，是全局 UI 资源。",
+  "how_to_use": "① 入口：不要在 /unit 的单位模块表里找。走 TWorldInterface #115030 → SelectionFeedbackManager #115034 / ProductionFeedbackManager #115035 → TacticalFeedbackResource → TUIWargame2TacticalShootingFeedbacksResource #115040 → LoSResource → 本资源 #113876，或按 class/id 打开。它有 EXPR 名 `$/GFX/Everything/UITacticalShootingLoSResource`（同链只有 #115030 也有 EXPR 名），其余父对象无名字。② 只改选择侧的 LoS 样式（推荐隔离）：备份后 clone #115040→B，clone #113876→C；改 C 的五个颜色和/或 DashedLineSize（#113876 只有 8 个标量/import 字段，没有 ObjectReference 子对象，克隆即可整份改）；B.LoSResource→C，B.CursorResource 保持 #115047；最后把 #115034.TacticalFeedbackResource→B，#115035 仍指 #115040。③ 要两侧都变：把 #115035.TacticalFeedbackResource 也指向 B（或直接改原件，但会同时影响两边）。④ 只改颜色/虚线尺寸可直接改克隆对象的字段；五色是 Color32 原始四字节元组，按 BGRA 读（见 color_order；写颜色前先用 (0,0,255,255) 与 (255,0,0,255) 验证通道）。⑤ RenderLayerLine/MeshMaterialLine 是 TransTableReference/IMPR import，不是 TRAN 下标，也不是 ObjectReference：写回需要在 IMPR ReferenceTree 里改/新增路径并保持 raw slot；当前 raw 264/265 在全 everything 中各只被本资源这一个字段使用，但目标对象（DebugInfo_Scene 图层、MeshMaterialLoS 材质）被别的 debug 渲染器共用，不要手改其内容。⑥ 改完保存 everything.ndfbin（若改 import 目标文件则还要动 scene/shaders），重进战斗/重启再验证；proxy 在 +0xA0 缓存 0x34B 的 LoS 运行时对象，资源在 +0x2C 缓存 TTriangleBag，热更新是否生效未测。⑦ 不要删/置空 LoSResource：proxy 初始化 0x1305C52 检查 #115040+0x10 非空后才创建 LoS renderer。⑧ 颜色实验建议用高对比、对通道序不敏感的颜色（纯绿/品红）或同时做红蓝对照；同时保留原 #115040 供生产侧作对照。",
+  "key_fields": [
+    {
+      "name": "VisionLineBlockedColor",
+      "type": "Color32",
+      "group": "A · 视线状态颜色",
+      "prop_id": 1536,
+      "exe_offset": "0x0C",
+      "meaning": "视线被阻挡（Blocked）状态的颜色。状态索引 4：proxy 更新函数 0x1305810 的 switch(jump table 0x1305B8C) 在 state=4 时取 [LoS+0x0C]，并把该项的第三 dword（dashed/阻断标志）置 1；随后写入 LoS 渲染器的渲染项（float distance, color32, flag）。字段名与 switch 共同支持“被地形/障碍阻挡的 LoS 段用此色且按虚线画”。",
+      "typical": "唯一值 (255,255,117,32)（ndf.py 的 <4B 文件字节序）。BGRA 读：B=255,G=255,R=117,A=32 → #75FFFF 浅青，alpha 32/255≈12.5%；RGBA 读：浅黄 #FFFF75。与 UnSeen、OutOfRange 完全同值，全库仅此实例 1/1。",
+      "edit_tip": "直接改 Color32 四字节元组；除 RGB 外 alpha 也不同（32 很透明）。要在克隆上改并重接 #115040→#113876 链；不要原地改共享原件。若想让本条最醒目，可试 (0,0,255,255)（BGRA=不透明红）；不要同时改其它颜色，以免 T-LOS-01 无法归因。颜色语义按 BGRA 证据，显色后确认。",
+      "confidence": "值/偏移/状态索引确定；用户可见含义与 BGRA 通道序按名称/旁证推断"
+    },
+    {
+      "name": "VisionLineUnSeenColor",
+      "type": "Color32",
+      "group": "A · 视线状态颜色",
+      "prop_id": 1537,
+      "exe_offset": "0x10",
+      "meaning": "未看见/未被侦察（UnSeen）状态的颜色。状态索引 3：0x1305810 的 switch 在 state=3 时取 [LoS+0x10]，并把第三 dword 置 1（与 Blocked 一样走虚线/虚线标志分支）。",
+      "typical": "唯一值 (255,255,117,32)。BGRA 读：B=255,G=255,R=117,A=32 → 浅青 #75FFFF，alpha≈12.5%；RGBA 读：浅黄 #FFFF75。与 Blocked/OutOfRange 同值，1/1。",
+      "edit_tip": "注意字段名是 VisionLineUnSeenColor（UnSeen 的 S 大写），不是 VisionLineUnseenColor。改法同 Blocked；若要测“不可见但可射/被侦察”等状态，记得它和 Blocked 在数据中同色、同 dashed flag，唯一区别是状态索引。",
+      "confidence": "值/偏移/状态索引确定；含义与通道序推断"
+    },
+    {
+      "name": "VisionLineOutOfRangeColor",
+      "type": "Color32",
+      "group": "A · 视线状态颜色",
+      "prop_id": 1538,
+      "exe_offset": "0x14",
+      "meaning": "目标可见但超出射程（OutOfRange）状态的颜色。状态索引 1：0x1305810 的 switch 在 state=1 时取 [LoS+0x14]；此分支不置 dashed flag（标志保持 0），与 UnSeen/Blocked 不同。",
+      "typical": "唯一值 (255,255,117,32)。BGRA 读：浅青 #75FFFF，alpha≈12.5%；RGBA 读：浅黄 #FFFF75。数值与 Blocked/UnSeen 相同，1/1。",
+      "edit_tip": "要验证“超射程”线，选一个能看到但超出最长武器射程的目标，或对空地发 fire-pos 看超距离段。若改色后超射程段仍同色，检查是否实际走的是 cursor 的 CursorColor_OutOfRange 或另一条线。",
+      "confidence": "值/偏移/状态索引确定；含义与通道序推断"
+    },
+    {
+      "name": "VisionLineInefficientColor",
+      "type": "Color32",
+      "group": "A · 视线状态颜色",
+      "prop_id": 1539,
+      "exe_offset": "0x18",
+      "meaning": "低效（Inefficient）状态的颜色。状态索引 2：0x1305810 的 switch 在 state=2 时取 [LoS+0x18]，不置 dashed flag。按名字是命中/穿透等效率不足时的 LoS 线色；具体 UX 条件未实测。",
+      "typical": "唯一值 (249,255,117,8)。BGRA 读：B=249,G=255,R=117,A=8 → 约 #75FFF9 浅青，alpha 8/255≈3.1%；RGBA 读：约 #F9FF75。五色中唯一 B=249 且 alpha 最低（8），1/1。",
+      "edit_tip": "这个颜色 alpha 只有 8，极难看见；做显色测试时把它设为 alpha 255 才容易辨认（如 BGRA 绿色 (0,255,0,255)）。别把它与 Blocked/UnSeen 的 (255,255,117,32) 混为一谈：B 字节和 alpha 都不同。",
+      "confidence": "值/偏移/状态索引确定；Inefficient 的具体玩法条件未证"
+    },
+    {
+      "name": "VisionLineVisibleAndShootableColor",
+      "type": "Color32",
+      "group": "A · 视线状态颜色",
+      "prop_id": 1540,
+      "exe_offset": "0x1C",
+      "meaning": "可见且可射击（VisibleAndShootable）状态的颜色。状态索引 0：0x1305810 的 switch 在 state=0 时取 [LoS+0x1C]，不置 dashed flag。它是五色中 alpha 最大（128）的颜色，名字对应最理想的状态。",
+      "typical": "唯一值 (255,255,117,128)。BGRA 读：浅青 #75FFFF，alpha 128/255≈50%；RGBA 读：浅黄 #FFFF75，alpha 50%。1/1。",
+      "edit_tip": "如果只做一个显色实验，优先改它：命中频率最高、alpha 足够看清。改成 BGRA (255,0,255,255)=品红或 (0,0,255,255)=红，选择直接射击单位对可见目标悬停观察。",
+      "confidence": "值/偏移/状态索引确定；含义与通道序推断"
+    },
+    {
+      "name": "DashedLineSize",
+      "type": "Float32",
+      "group": "B · 虚线几何",
+      "prop_id": 1541,
+      "exe_offset": "0x20",
+      "meaning": "虚线尺寸（dashed line size）。唯一值 5000.0。proxy 的 0x1305810 只读 5 个颜色字段而不读 +0x20；因此其消费者应在 LoS renderer 本体或别处，本轮未定位。结合 UnSeen/Blocked 被 0x1305810 置 dashed flag，最可能是这两态下虚线每段长度/间隔/周期的量。",
+      "typical": "5000.0（1/1，raw 00 40 9C 45）。单位未证：若与同引擎世界坐标同尺（参考 TGfxDescriptorPath 的 Width=1500、ArrowLength=2500），则是 5 km 量级；也可能是其它坐标/屏幕单位。",
+      "edit_tip": "直接改 Float32；保持其它字段作对照，在固定镜头、固定目标下比较 500.0 / 5000.0 / 50000.0（或 0.0 看是否不画虚线），重点看 UnSeen/Blocked 两态（flag=1）与其他三态的差异。没有实测前不要把它当像素值或写死单位。",
+      "confidence": "值确定；语义/单位/消费点未证"
+    },
+    {
+      "name": "RenderLayerLine",
+      "type": "TransTableReference（IMPR import，非 TRAN）",
+      "group": "C · 渲染层与材质 import",
+      "prop_id": 1542,
+      "exe_offset": "0x24",
+      "meaning": "LoS 线被提交到的 3D 渲染层的 import。raw slot 264 → IMPR 路径 `$/M3D/Scene/DebugInfo_Scene/Calque_DebugInfo_Line` → scene.ndfbin #14 TRenderLayer（top=True，对象 offset 985；唯一属性 `_ShortDatabaseName='Calque_DebugInfo_Line'`）。它是 TScene3D #6（_ShortDatabaseName='DebugInfo_Scene'）的 RenderLayers 列表中第 3 项（列表 #12 SetRenderSurface、#13 Calque_DebugInfo_Fill、#14 本层、#15 Calque_DebugInfo_Text3D、#16 LayerArray_UIDebug3D）。EXE vtable slot7（0x1304240）把它作为参数传给 TTriangleBag 构造。旧显示 `TRAN[264] CalqueArray_PointChaud` 是误读。",
+      "typical": "raw 264，IMPR → `$/M3D/Scene/DebugInfo_Scene/Calque_DebugInfo_Line` → scene.ndfbin #14 TRenderLayer（top；Scene #6 的 RenderLayers[2]）。全 everything 只有本字段使用 slot 264（1/1）。",
+      "edit_tip": "不要写 264 为 TRAN 下标或用旧名；要换 layer 必须按 IMPR ReferenceTree 写路径/新增 slot 并保持引用树。该图层还被 visualdebuginfohandler.ndfbin 的 14 个 TRenderTypeParameters、components.ndfbin 的 10 个 TRenderTypeParameters 作为 CalqueLine3D import（所以直接改 scene 的图层/场景会波及其它 debug 线绘制）。修改前备份 everything.ndfbin、scene.ndfbin；想隔离只能换 import 目标而不能靠 clone 这个字段。",
+      "confidence": "路径/目标/使用点确定；改动后的可见性未测"
+    },
+    {
+      "name": "MeshMaterialLine",
+      "type": "TransTableReference（IMPR import，非 TRAN）",
+      "group": "C · 渲染层与材质 import",
+      "prop_id": 1543,
+      "exe_offset": "0x28",
+      "meaning": "LoS 线的 shader 材质 import。raw slot 265 → IMPR 路径 `$/M3D/Shader/MeshMaterialLoS` → shaders.ndfbin #1470 TMeshMaterial（top=True，MaterialName='MeshMaterialLoS'）→ MaterialPasses→#1467 TShaderDescriptor（ShaderDescriptorLoS；FileName='GameData:/Shader/Cg/LoS.cg'；ShaderSortValueWithinRenderLayer=3.0；AllowedVertexTypes=[IMPR 169 → `$/M3D/System/VertexType/TVertex__Position_3f__Color0_col32__TexCoord0_2f__TexCoord1_2f__TexCoord2_2f`]）→ RenderState→#1468 TObjectEvaluable→#1469 TNonTextureGroupRenderState（AlphaBlend=No、ColorBlend=1_InvSrcAlpha、ZTest=No、ZWrite=No、Culling=No、ColorWrite=All、AlphaToCoverage=No、HighPrecision=No、FillMode=Auto、stencil 关闭/默认）。EXE vtable slot7 把 +0x28 的地址交给 TTriangleBag 构造。旧显示 `TRAN[265] ArrayUI` 是误读。",
+      "typical": "raw 265，IMPR → `$/M3D/Shader/MeshMaterialLoS` → shaders.ndfbin #1470 TMeshMaterial → #1467 TShaderDescriptor（LoS.cg）→ #1469 TNonTextureGroupRenderState。全 everything 只有本字段使用 slot 265（1/1）。",
+      "edit_tip": "同样是 import，不是对象 id；换材质要改 IMPR 树。顶点格式的 Color0 col32 + ColorBlend 1_InvSrcAlpha 是“5 个颜色字段按顶点色进 shader”的旁证。不要改 MeshMaterialLoS/ShaderDescriptorLoS 本体（可能被其他系统加载）；只做颜色/虚线调整通常不必碰材质。",
+      "confidence": "路径/目标/材质/顶点格式确定；shader 文件本体未在 VFS 索引（无 .cg 文件可读）"
+    }
+  ],
+  "relations": {
+    "references": [
+      "ObjectReference 出边：0 条。8 个声明字段没有 ObjectReference（全部是 5×Color32 + 1×Float32 + 2×TransTableReference/IMPR import）。",
+      "IMPR import 1：RenderLayerLine raw slot 264 → `$/M3D/Scene/DebugInfo_Scene/Calque_DebugInfo_Line` → scene.ndfbin #14 TRenderLayer（top；_ShortDatabaseName='Calque_DebugInfo_Line'；TScene3D #6 'DebugInfo_Scene' 的 RenderLayers[2]）。",
+      "IMPR import 2：MeshMaterialLine raw slot 265 → `$/M3D/Shader/MeshMaterialLoS` → shaders.ndfbin #1470 TMeshMaterial（top；MaterialName='MeshMaterialLoS'）→ MaterialPasses→#1467 TShaderDescriptor（FileName='GameData:/Shader/Cg/LoS.cg'，sort=3.0，AllowedVertexTypes 含 Color0 col32）→ RenderState→#1468→#1469 TNonTextureGroupRenderState。",
+      "EXE 运行时（非 NDF 边）：vtable slot7 0x1304240 读取 +0x24 RenderLayerLine、+0x28 MeshMaterialLine 构造 TTriangleBag（0x7B5850 分配 0x64B，0x7B4280 初始化，RTTI 为 TTriangleBag，继承 TTriangleExportFilter；缓存在资源 +0x2C）。",
+      "EXE 运行时（非 NDF 边）：TUIWargame2TacticalShootingFeedbackProxy 的更新函数 0x1305810 经 [proxy+0x98]=#115040 → [+0x10]=本资源，按 state 0–4 读 +0x1C/+0x14/+0x18/+0x10/+0x0C 五色。"
+    ],
+    "referenced_by": [
+      "唯一直接 ObjectReference 入边（全 126,019 对象递归扫 List/MapList/Map 后仍恰 1 条）：`TUIWargame2TacticalShootingFeedbacksResource #115040.LoSResource`（prop_id 1696，ObjectReference；#115040 top=True，2 字段）。",
+      "#115040 的入边恰 2 条：`TCurrentSelectionFeedbackManager #115034.TacticalFeedbackResource`（prop 1659）与 `TCurrentProductionFeedbackManager #115035.TacticalFeedbackResource`（prop 1662）。所以虽然 #113876 只有 1 条入边，事实上被选择侧与生产侧共享。",
+      "#115034 / #115035 的入边各 1：`TWorldInterface #115030.SelectionFeedbackManager`（prop 1650）与 `#115030.ProductionFeedbackManager`（prop 1651）。#115030 自身 0 入边，是 TOPO 根；EXPR 名 `$/GFX/Everything/WorldInterface`。",
+      "反向闭包（含自身）5 个对象：{113876, 115040, 115034, 115035, 115030}，全部 top=True；其中只有 #113876 与 #115030 有 EXPR 名（#113876=`$/GFX/Everything/UITacticalShootingLoSResource`）。",
+      "没有任何其它类/字段/List/Map 引用 #113876；全 VFS 12,093 个 .ndfbin 中只有 everything.ndfbin 含本类名，故只有这 1 个实例。",
+      "T-34 / 任何单位都不可达：Unit_T34_85M #19914 的前向 ObjectReference 闭包 295 个对象与 #113876 交集 0（反向闭包里也没有 TUnite*/TModuleSelector）。"
+    ],
+    "in_t34": "不可达。Unit_T34_85M #19914 的前向 ObjectReference 闭包 295 个对象与本类 #113876 的交集为 0；反向 5 对象里也没有 TUnite*/TModuleSelector。它是 TWorldInterface #115030 分支上的全局 UI 资源，不是单位/武器模块。",
+    "shared": [
+      "#113876 本身是共享对象：唯一入边 #115040.LoSResource，但 #115040 被 #115034 与 #115035 共用 → 选择侧与生产侧共用同一份 LoS 样式。原地改任何字段会同时影响两侧。",
+      "IMPR slot 级：slot 264 与 slot 265 在 everything.ndfbin 中各只被本类的一个字段使用（1/1），不是 slot 级多字段共享；但它们指向的 scene 图层与 shaders 材质被其它系统共用。",
+      "DebugInfo_Scene/Calque_DebugInfo_Line：visualdebuginfohandler.ndfbin 有 14 个 TRenderTypeParameters.CalqueLine3D 引用；components.ndfbin 有 10 个 TRenderTypeParameters.CalqueLine3D 引用；本资源是 everything 中唯一使用该路径的字段（1）。scene.ndfbin 的 DebugInfo_Scene #6 还被 TSceneShadowMapping #849.ShadowedScene 引用。",
+      "MeshMaterialLoS：只在 shaders.ndfbin 定义（#1470）；全 VFS 中该字符串只再出现在 everything.ndfbin（本字段 import 路径）；其 MaterialPasses→#1467、RenderState→#1468→#1469。",
+      "运行时缓存：每个 proxy 实例有 0x34B LoS renderer（#115040+0x10→proxy+0xA0）；每个 LoSResource 有 0x64B TTriangleBag 缓存于 +0x2C。+0x2C/+0xA0 不是 NDF 字段。"
+    ],
+    "closure": "从 #113876 前向闭包（ObjectReference，不含 IMPR 跨文件目标）= 1（仅自身；0 出边）。反向闭包（含自身）= 5。从 #115040 前向（含自身）= 45（= #115040 自身 + #115047 的 43 对象前向 + #113876）。从 #115030 前向（含自身）= 18,365（不含自身 18,364）。#115034/#115035 各自前向（含自身）= 52。",
+    "state_mapping": [
+      {
+        "state_index": 0,
+        "offset": "0x1C",
+        "field": "VisionLineVisibleAndShootableColor",
+        "dashed_flag": 0
+      },
+      {
+        "state_index": 1,
+        "offset": "0x14",
+        "field": "VisionLineOutOfRangeColor",
+        "dashed_flag": 0
+      },
+      {
+        "state_index": 2,
+        "offset": "0x18",
+        "field": "VisionLineInefficientColor",
+        "dashed_flag": 0
+      },
+      {
+        "state_index": 3,
+        "offset": "0x10",
+        "field": "VisionLineUnSeenColor",
+        "dashed_flag": 1
+      },
+      {
+        "state_index": 4,
+        "offset": "0x0C",
+        "field": "VisionLineBlockedColor",
+        "dashed_flag": 1
+      }
+    ]
+  },
+  "pitfalls": [
+    "E-001：RenderLayerLine/MeshMaterialLine 是 IMPR import（0x09 0xAAAAAAAA + 4 B slot），不是 TRAN 下标。raw 264/265 不等于 n.trans[264]/[265]（那只是旧工具巧合：CalqueArray_PointChaud / ArrayUI）；实际路径是 DebugInfo_Scene/Calque_DebugInfo_Line 与 MeshMaterialLoS。不要用 `$tran`/旧 TRAN 名字写回这两个字段。",
+    "共享：不要原地改 #113876 —— 它被 #115040.LoSResource 引用，而 #115040 同时被选择管理器 #115034 与生产管理器 #115035 的 TacticalFeedbackResource 指向。只改一侧时 clone #115040→B + clone #113876→C，B.LoSResource→C，只把目标 manager 指 B。",
+    "8 个字段里 0 个 ObjectReference；不能通过 /unit 的对象引用层级到它，也不能指望“clone 就自动重接子树”。#113876 是最小克隆单元（纯标量+2 import）。",
+    "颜色通道序有口径冲突：ndf.py 返回的是 <4B 文件字节序；本轮按 TAreaColor.md 与 TMetaCircleDrawer.md 的证据用 BGRA（B,G,R,A）读，(255,255,117,32)=浅青 #75FFFF、alpha 12.5%；旧 TUITacticalShootingCursorResource 与两个 manager 深档用 RGBA 读成浅黄 #FFFF75。做改色实验先用对称色（绿/品红）或红蓝对照（BGRA 的 (0,0,255,255)=红、(255,0,0,255)=蓝）确认，不要把颜色名当事实。",
+    "五色中 Blocked/UnSeen/OutOfRange 三值完全相同 (255,255,117,32)；Inefficient (249,255,117,8) 也几乎同色且 alpha 仅 8/255≈3%；VisibleAndShootable alpha 128。只靠颜色不能区分所有状态，能区分的是 UnSeen/Blocked 的 dashed flag=1 与 alpha/RGB 的细微差别；切勿假设“颜色不同=状态不同”。",
+    "DashedLineSize 的单位/语义未证：不要当像素、米或秒写说明。proxy 的 0x1305810 只读 +0x0C..+0x1C，不读 +0x20；直接消费者未定位。它很可能只影响 UnSeen/Blocked 的虚线，但未实测。",
+    "两个 import 字段不在本资源内部造型：RenderLayerLine 指到 DebugInfo_Scene（不是主 Scene_3D_Principale）；MeshMaterialLine 指到 MeshMaterialLoS（LoS.cg，ColorBlend=1_InvSrcAlpha, ZTest=No, ZWrite=No）。改动 import 或改 scene/shaders 会不会让线消失/改画到别处未知；且这些目标被其它 debug 渲染使用。",
+    "不要手改 EXE 反汇编里的运行时数据：+0x2C（TTriangleBag*）不是 NDF 字段（schema 只声明 8 个属性、偏移到 0x28），是运行期缓存。+0xA0 的 0x34B LoS renderer 同理。",
+    "不要把本类与相近类混：TUIWargame2TacticalShootingFeedbacksResource #115040（父，2 字段）、TUITacticalShootingCursorResource #115047（光标兄弟，29 字段）、TUITacticalShootingLoSRenderer / TUIWargame2TacticalShootingFeedbackProxy（仅 EXE 代码/RTTI 名，没有 NDF 对象与 375 类声明）。",
+    "字段名大小写：VisionLineUnSeenColor（S 大写）、VisionLineVisibleAndShootableColor（And 连接）、VisionLineInefficientColor（Inefficient 双 f）。prop_id 连续 1536–1543；8/8 填充，不要删字段或往类里加第 9 个属性。",
+    "有 EXPR 名 `$/GFX/Everything/UITacticalShootingLoSResource` 且 top=True；删/改 top 或路径可能影响按名加载，但本轮没有验证谁按名加载。",
+    "运行时缓存：proxy 的 LoS renderer（+0xA0）与资源的 TTriangleBag（+0x2C）是在初始化/更新路径里建的；NDF 保存后热替换是否立即生效未知，测试应重进战斗或重启。",
+    "所有源代码式证据只是静态分析：未启动游戏；本档 tests 全部 not_run。"
+  ],
+  "evidence": [
+    "类与实例：data/ndf/everything.ndfbin 中 class index=270（class TUITacticalShootingLoSResource）；该类恰 1 个实例 #113876（top=True，object offset 17309414，记录长 112 B，下一对象 #113877 @17309526）；有 EXPR 名 `$/GFX/Everything/UITacticalShootingLoSResource`，无 _ShortDatabaseName/ClassNameForDebug 属性；5 个 Color32 + 1 个 Float32 + 2 个 TransTableReference，8/8 填充（100%）。",
+    "对象原样 dump（prop_id / 字段 / 类型 / raw value）：1536 VisionLineBlockedColor Color32 (255,255,117,32)；1537 VisionLineUnSeenColor Color32 (255,255,117,32)；1538 VisionLineOutOfRangeColor Color32 (255,255,117,32)；1539 VisionLineInefficientColor Color32 (249,255,117,8)；1540 VisionLineVisibleAndShootableColor Color32 (255,255,117,128)；1541 DashedLineSize Float32 5000.0；1542 RenderLayerLine TransTableReference raw 264；1543 MeshMaterialLine TransTableReference raw 265。prop_id 连续 1536–1543，无缺/无越界。",
+    "对象记录十六进制（OBJE offset 17309414, 112 B）：0e 01 00 00 00 06 00 00 0d 00 00 00 ff ff 75 20 01 06 00 00 0d 00 00 00 ff ff 75 20 02 06 00 00 0d 00 00 00 ff ff 75 20 03 06 00 00 0d 00 00 00 f9 ff 75 08 04 06 00 00 0d 00 00 00 ff ff 75 80 05 06 00 00 05 00 00 00 00 40 9c 45 06 06 00 00 09 00 00 00 aa aa aa aa 08 01 00 00 07 06 00 00 09 00 00 00 aa aa aa aa 09 01 00 00 ab ab ab ab。末尾 08 01 00 00=264、09 01 00 00=265；float 00 40 9c 45=5000.0。",
+    "schema：data/reports/schema_reference.json → TUITacticalShootingLoSResource objects=1、8 props，每项 used=1/total=1/fill=1.0；旧 auto meaning/samples 对 RenderLayerLine 写 'TRAN CalqueArray_PointChaud'、MeshMaterialLine 写 'TRAN ArrayUI'（E-001 误读，作废，需 IMPR 重解）。data/schema/unit_schema/class_schema_all.json → objects 1 / property_count 8（同 8 个字段）；docs/UNIT_SCHEMA.md L568 列 1 / 8（该行字段列表截断不全），L598 相邻类 TUIWargame2TacticalShootingFeedbacksResource 1 / 2。",
+    "IMPR：解析 everything.ndfbin 的 IMPR 段（328 个 slot，节点=token/slot/childCount 三 u32、子偏移相对 node+12，token 用 n.trans 拼路径）：imp[264]=`$/M3D/Scene/DebugInfo_Scene/Calque_DebugInfo_Line`；imp[265]=`$/M3D/Shader/MeshMaterialLoS`。旧名字来自 n.trans[264]='CalqueArray_PointChaud'、n.trans[265]='ArrayUI'（不相干）——E-001 所述 0x09+0xAAAAAAAA=IMPR 的典型例。全 everything 中 raw slot 264/265 各只使用 1 次且都在本对象；raw slot 253/254 只被 #113869 TTacticalMapScreenShotGenerationHelper.InterfaceLayerArraysToHide 使用（与 LoS 无关）。",
+    "跨文件解析（scene.ndfbin，1061 对象）：其 EXPR 树中 `$/M3D/Scene/DebugInfo_Scene` → #6 TScene3D（top，6 属性；_ShortDatabaseName='DebugInfo_Scene'；RenderLayers=[#12 TRenderLayerSetRenderSurface 'SetRenderSurface', #13 TRenderLayer 'Calque_DebugInfo_Fill', #14 TRenderLayer 'Calque_DebugInfo_Line', #15 TRenderLayer 'Calque_DebugInfo_Text3D', #16 TRenderLayerArray 'LayerArray_UIDebug3D']；Camera→#1 TCameraWithMover；RenderType=IMPR slot 1；SynchronizeViewPort2D→#17）。`.../Calque_DebugInfo_Line` → #14 TRenderLayer（top=True，object offset 985，仅 1 属性 `_ShortDatabaseName='Calque_DebugInfo_Line'`）。scene #6 还被 TSceneShadowMapping #849.ShadowedScene→(6,5) 指向（同 scene 文件）。",
+    "跨文件解析（shaders.ndfbin，1532 对象）：EXPR `$/M3D/Shader/MeshMaterialLoS` → #1470 TMeshMaterial（top=True，object offset 138590；MaterialName='MeshMaterialLoS'；MaterialPasses→(1467,4)）。#1467 TShaderDescriptor（top=True，offset 138214）：FileName='GameData:/Shader/Cg/LoS.cg'；RenderState→(1468,5) TObjectEvaluable(#1468→Object #1469 TNonTextureGroupRenderState)；ShaderSortValueWithinRenderLayer=3.0；AllowedVertexTypes 单项为本文件 IMPR slot 169 → `$/M3D/System/VertexType/TVertex__Position_3f__Color0_col32__TexCoord0_2f__TexCoord1_2f__TexCoord2_2f`；_ShortDatabaseName='ShaderDescriptorLoS'。",
+    "shaders.ndfbin #1469 TNonTextureGroupRenderState 的 15 个 IMPR 解析（本文件 IMPR 170 slots）：AlphaBlend→`$/M3D/SHADER/AlphaBlend/No`；AlphaToCoverage→`.../No`；ColorBlend→`.../1_InvSrcAlpha`；ZTest→`.../No`；ZWrite→`.../No`；Culling→`.../No`；HighPrecision→`.../No`；ColorWrite→`.../All`；FillMode→`.../Auto`；StencilTest→`.../No`，StencilPass/Fail→Keep，StencilReadMask/WriteMask/Value→Default。即：不做 alpha blend，按 1_InvSrcAlpha 做颜色混合（src + dst*(1-srcA)），不做深度测试/写、不剔除背面、全部颜色写入；顶点格式带 Color0 col32，支持“按顶点色画 LoS 线”。",
+    "全 VFS 扫描：GameData 的 12,093 个 .ndfbin（其中 2,935 个压缩体按 ndf.py 的 zlib 方式解压）中 b'TUITacticalShootingLoSResource'、b'VisionLineBlockedColor'、b'DashedLineSize' 都只命中 `pc\\ndf\\patchable\\gfx\\everything.ndfbin` 一个文件；b'MeshMaterialLoS' 命中 shaders + everything；b'Calque_DebugInfo_Line' 命中 scene、visualdebuginfohandler、everything、components。→ 全库无第二个实例/第二处定义。data/ndf/everything.ndfbin 的 SHA-256=6b829a65c485346a03117f9074b1772198acc3fc28195abe923513b8799dc2c8，与 VFS 的 pc\\ndf\\patchable\\gfx\\everything.ndfbin 一致。",
+    "图：递归遍历 126,019 个对象的全部属性（含 List/MapList/Map 内 ObjectReference）指向 #113876 的入边恰 1 条：#115040 LoSResource。#115040 的入边 2 条：#115034.TacticalFeedbackResource、#115035.TacticalFeedbackResource。#115034/#115035 的入边各 1 条，均来自 #115030 的 SelectionFeedbackManager/ProductionFeedbackManager。#115030 入边 0。反向闭包=5；#113876 正向闭包=1（0 出边）；#115040 正向（含自身）=45；#115034/#115035 各自=52；#115030 正向（含自身）=18,365。T-34 #19914 正向闭包=295，与 #113876 交集=0。",
+    "跨系统使用：一切 ndfbin 的 IMPR 解析中，`DebugInfo_Scene/Calque_DebugInfo_Line` 除本资源外还被 visualdebuginfohandler.ndfbin 的 14 个 TRenderTypeParameters.CalqueLine3D（slot 24）与 components.ndfbin 的 10 个 TRenderTypeParameters.CalqueLine3D（slot 11）引用；`DebugInfo_Scene` 还被 everything 的 #113869 TTacticalMapScreenShotGenerationHelper.InterfaceLayerArraysToHide（slot 262 LayerArray_UIDebug3D）和 visualdebuginfo/components 引用。→ 图层/场景是共用 debug 资源。",
+    "EXE 类/字段/layout（data/orig/WarGame3.exe.orig，imagebase 0x400000，只读 capstone）：类名文件 0x161DAD4/VA 0x1A1E6D4；构造 class descriptor 的函数 0xF03B40 在 0xF03BA4 push 0x1A1E6D4，class descriptor 全局 [0x205F934]，factory 0x13049E0（0xF03B99 起 push 0x30 等参数）。factory 0x13049E0：push 0x30，调 0x556F90 分配；调基类构造 0x54EC90；[esi]=vtable 0x1A1E610；清零 +0x0C..+0x2C（9 个 dword）。字段注册函数 0xF06300：push 偏移 + 字段名 + 类型构造器，逐项注册 8 个字段；偏移依次为 0x0C、0x10、0x14、0x18、0x1C（5 个 Color32，类型构造器 0x145260 可证同类）、0x20 Float32（0x144860）、0x24 RenderLayerLine（0x2A7810）、0x28 MeshMaterialLine（0x2F18D0）。字段名字符串块 0x161DAF4–0x161DBB1。",
+    "EXE vtable：0x1A1E610 的 10 个槽 = [0]0x13030B0、[1]0x5690B0、[2]0x1301580、[3]0x557690、[4]0x55AB50、[5]0x55AC80、[6]0x530B30、[7]0x1304240、[8]0x55D5D0、[9]0x563B90。槽 2（0x1301580）只做 mov eax,[0x205F934]; ret（取 class descriptor）；槽 1/3/4/5/6/8/9 与 TUITacticalShootingCursorResource vtable 0x1A1E240 的对应槽相同（共同基类行为）；槽 0=析构；槽 7 是独有的运行时几何构造。RTTI：CompleteObjectLocator 0x1C3CC88 → type_info 0x1FA0650 `.?AVTUITacticalShootingLoSResource@Wargame@Eugen@@`；7 个基类：TUITacticalShootingLoSResource、TBaseClass、TAbstractBaseClass、TWeakAndRefCountableWithVirtualDestructor、TWeakAndRefCountable、TSafeCountable、TClassWithVirtualDestructor。",
+    "EXE 析构 0x13030B0：先重置 vtable=0x1A1E610；若 +0x2C 非空，经其 vtable+0xC(1) 释放；再递减 +0x28 与 +0x24 的引用计数（必要时调用 0x54E370 释放）；调用基类析构 0x550380；按 flags 释放 0x30 B 对象并归还 class descriptor 池。证明 +0x24/+0x28 是受引用计数管理的运行时指针，+0x2C 是由本类拥有的派生对象。",
+    "EXE vtable slot7 0x1304240（运行时构建）：调用基类 0x55D190，然后 0x7B5850(0x64) 分配 0x64B，经 0x7B4280 初始化；参数含 [this+0x24]（RenderLayerLine）与 &this[0x28]（MeshMaterialLine 的地址），以及全局 [0x201E17C]、常量 4/2/0；返回值写 [this+0x2C]（若旧值非空先按 vtable+0xC 释放）。0x7B4280 把 [edi] 先设为 0x196DBE4（RTTI 解析：CompleteObjectLocator 0x1B40620→type_info 0x1E2F108，名字 TTriangleExportFilter）再设为 0x19793D8（COL 0x1B4EB34→type_info 0x1E3F544，名字 TTriangleBag）；即 +0x2C 是 TTriangleBag（继承 TTriangleExportFilter）。→ 两个 import 字段被用来建实际线几何/三角形包，不是装饰性配置。",
+    "EXE proxy 端：TUIWargame2TacticalShootingFeedbackProxy 的初始化 0x1305C52 检查 [resource+0x10]（=#115040 的 LoSResource）非空后，0x529250 分配 0x34B，写入 LoSResource 指针到首 dword（及引用计数），缓存于 proxy+0xA0；清 +4..+0x28 与 byte+0x30。更新函数 0x1305810 入口：mov eax,[proxy+0x98]（#115040）→ mov eax,[eax+0x10]（#113876）存 [ebp-0x28]；遍历渲染段时对 state（0–4）做 switch，跳表 0x1305B8C 的 5 项分别落到：0→读 [LoS+0x1C]、1→[+0x14]、2→[+0x18]、3→[+0x10]（并把标志置 1）、4→[+0x0C]（并把标志置 1）；每项存 (float, color32, flag)。这直接证明 5 个颜色字段被消费，且 UnSeen/Blocked 的 flag=1。",
+    "TUITacticalShootingLoSRenderer 只在本 exe 的 RTTI 字符串里出现 4 次：其中 0x1FA0D50 是 type_info `.?AV?$TSpecializedTaskCallbackItem@VTUITacticalShootingLoSRenderer@Wargame@Eugen@@$1?Render@123@AAEXXZ@Eugen@@`（字符串文件 0x1BA0158 附近）；0x1FA10F0 是 Pools 封装的同名回调类型。没有独立 type_info、没有 NDF 对象、没有 vtable 定位到；因此“0x34B LoS runtime 对象= TUITacticalShootingLoSRenderer”仅为合理推测。",
+    "Web 检索：查询 `TUITacticalShootingLoSResource`、`VisionLineVisibleAndShootableColor`、`DashedLineSize`、`MeshMaterialLoS` 等 — 无字段级/对象级命中。仅找到玩法层讨论：Steam 200-Page Guide 描述选中单位下令开火时，LoS 线分三段：透明白线是 LoS，点状白线表示到极限或被地形挡住；Steam 讨论 How exactly do recon units work? 以 fire pos 说明 light blue=可见且可射、faint blue=可见但超射程、dotted white=看不见；Quarter To Three 论坛说选中单位指目标有蓝线、深蓝表示最长武器射程。仅作语境/通道序弱旁证（BGRA 下本资源是浅青，而非 RGBA 的浅黄），不能证明字段映射/触发。",
+    "未找到/未执行：未在 VFS 找到 .cg 文件（g.files 中 0 个 .cg；LoS.cg 仅作为 shader 文件名在 shaders.ndfbin 中出现）；未启动游戏、未改 NDF；DashedLineSize 直接消费者未定位；GameData 的全量文件里 TUITacticalShootingLoSResource 只在 everything；本档与 TUIWargame2TacticalShootingFeedbacksResource（batch45）交叉核对：其 §4.2 的 state→offset 表、IMPR 目标与 proxy 0x1305810 结论与本档一致。"
+  ],
+  "sources": [
+    "docs/modules/DEEP_PLAN.md §2（深度档案字段规格）/§3（子 Agent 只读规则）",
+    "docs/modules/DEEP_ERRATA.md E-001（0x09+0xAAAAAAAA=IMPR import，非 TRAN 下标）与 E-004（import 写回口径）",
+    "data/reports/schema_reference.json → TUITacticalShootingLoSResource（objects 1；8 props；used=1/total=1/fill=1.0；旧 samples/meaning 对两个 import 是误读）；data/schema/unit_schema/class_schema_all.json → TUITacticalShootingLoSResource（objects 1, property_count 8）；docs/UNIT_SCHEMA.md L568（TUITacticalShootingLoSResource 1/8），L598（TUIWargame2TacticalShootingFeedbacksResource 1/2）",
+    "data/ndf/everything.ndfbin（SHA-256 6b829a65c485346a03117f9074b1772198acc3fc28195abe923513b8799dc2c8；与 VFS pc\\ndf\\patchable\\gfx\\everything.ndfbin 相同）；同文件 IMPR/EXPR 段；VFS 全量 12,093 .ndfbin（GameData）",
+    "VFS `pc\\ndf\\nonpatchable\\system3d\\scene.ndfbin`（1061 objects；EXPR `$/M3D/Scene/DebugInfo_Scene` → #6 TScene3D；`/Calque_DebugInfo_Line` → #14 TRenderLayer）",
+    "VFS `pc\\ndf\\nonpatchable\\system3d\\shaders.ndfbin`（1532 objects；EXPR `$/M3D/Shader/MeshMaterialLoS` → #1470 TMeshMaterial → #1467 TShaderDescriptor → #1468/#1469；IMPR 槽 169 等）",
+    "VFS `pc\\ndf\\nonpatchable\\system3d\\visualdebuginfohandler.ndfbin`（12 classes/58 objects；TRenderTypeParameters.CalqueLine3D import 14 处）与 `pc\\ndf\\patchable\\ui\\components.ndfbin`（2816 objects；同字段 import 10 处）— 用于证明 DebugInfo_Scene 图层被其它系统共用",
+    "docs/modules/deep/TUIWargame2TacticalShootingFeedbacksResource.md/.json（batch45：§4 LoS 8 字段、§4.2 状态→offset、§6.4 0x1305810/0x1304240；与本档交叉核对一致；其称 slot7 创建 'task'，本档进一步用 RTTI 判为 TTriangleBag）",
+    "docs/modules/deep/TUITacticalShootingCursorResource.md/.json（batch44：父资源 #115040 的 2 字段、共享链、旧 TRAN 名待纠；其使用 RGBA 颜色名，本档 color_order 有讨论）",
+    "docs/modules/deep/TCurrentSelectionFeedbackManager.md/.json、TCurrentProductionFeedbackManager.md/.json（batch33：两 manager 共享 #115040；其 LoSResource 描述里的 old TRAN[264]/[265] 已由本档更正）",
+    "docs/modules/deep/TAreaColor.md §2.3（Color32 的 BGRA 口径：WSD hffffe800 ⇔ ndf.py (0,232,255,255) 的金圈旁证；ColorBGRA/ColorRGBA RTTI）；docs/modules/deep/TMetaCircleDrawer.md（L157 同口径）；archive/research/rd_mod-src/.../Type_85_IIA_CHI.unit.wsd:998（Color : t0d = hffffe800）",
+    "archive/research/WRG-Patcher-src/src/ndf/composition/wire/NativeValueLayout.h L94–99（0x09 后 0xAAAAAAAA → ReferenceKind::IMPORT）、L35–36 的 DocumentReader/ReferenceTree 解析法（同 E-001 引用）",
+    "archive/shelved/reverse_engineering/re_rtti.txt L13696–13726（TUITacticalShootingLoSResource 的 RTTI traits；L13721 `TSpecializedTaskCallbackItem<TUITacticalShootingLoSRenderer::Render>`；L13725–13726 Pools/Singleton 包装）",
+    "data/orig/WarGame3.exe.orig（30,103,040 B；只读反汇编，imagebase 0x400000）：类名字符串 0x1A1E6D4、xref 0xF03BA4；class descriptor [0x205F934]、factory 0x13049E0、vtable 0x1A1E610、字段注册 0xF06300、析构 0x13030B0、slot7 0x1304240、TTriangleBag 构造 0x7B4280、proxy 更新 0x1305810、proxy init 0x1305C52、jump table 0x1305B8C",
+    "docs/modules/03-visual.md（通读检索：无 TUITacticalShootingLoSResource / ShootingLoS / LoSResource / VisionLine / DashedLine 条目）；docs/NDF_DATA_GRAMMAR.md §1.2–1.4；docs/UNIT_AUTHORING_GUIDE.md（本类不在单位/模块链，无对应章节）",
+    "Web 玩法语境（无字段级证据）：Steam 200-Page Guide to Wargame: Red Dragon, https://steamcommunity.com/sharedfiles/filedetails?id=247884292&l=dutch#6 （LoS 线三段与点线）；Steam discussion 'How exactly do recon units work?', https://steamcommunity.com/app/251060/discussions/0/3211505894139538447/?l=indonesian&ctp=2#1 （light blue/faint blue/dotted white）；Quarter To Three forum, https://forum.quartertothree.com/t/wargame-red-dragon-fighting-a-land-war-in-asia/74089/517#1 （蓝线/深蓝最长射程）；Steam 'I'm completely lost', https://steamcommunity.com/app/251060/discussions/0/1727575977520333749/ （solid blue/grey/dots）。这些描述与 BGRA 下浅青线色及 UnSeen/Blocked 置虚线标志相符，但并非字段级证明。"
+  ],
+  "tests": [
+    {
+      "id": "T-LOS-01",
+      "status": "not_run",
+      "what": "五状态颜色映射 + 通道序。备份；clone #115040→B、clone #113876→C。把 C 的五色改成五个互异的不透明色（BGRA 写法：Blocked=(0,0,255,255) 红、UnSeen=(0,255,0,255) 绿、OutOfRange=(255,0,0,255) 蓝、Inefficient=(0,255,255,255) 黄、VisibleAndShootable=(255,0,255,255) 品红）；B.LoSResource→C，B.CursorResource 保持 #115047；只把 #115034.TacticalFeedbackResource→B。进战术战斗，选直接射击单位，用 hover/fire-pos 制造五种状态（可见且可射、可见但超程、低效、无侦察/不可见、被地形挡住），逐状态截图；对照生产侧仍用原 #115040。",
+      "result": "not_run（未启动游戏；仅实验规格）。判读：各状态屏幕上的 LoS 段变成对应色 → 状态映射与 BGRA 成立；若红/蓝对调 → 通道序应为 RGBA 或需修正；若生产侧也跟着变 → 说明 runtime 不走 manager 的 TacticalFeedbackResource 指针（或 #115040 被缓存）；若全不变 → 可能改的是未被消费的副本或颜色被 shader 覆盖，先检查 C 是否被 proxy 引用（clone 链）。"
+    },
+    {
+      "id": "T-LOS-02",
+      "status": "not_run",
+      "what": "DashedLineSize 与虚线标志。clone #115040→B、#113876→C；C 五色保持原值或先按 T-LOS-01 设高对比色；分别做 C.DashedLineSize=500.0、50000.0、0.0 三臂（每臂重进战斗或按测试通道要求重载），在固定镜头/固定距离对 UnSeen（无侦察）和 Blocked（地形挡住）状态录屏，并同时观察 VisibleAndShootable/OutOfRange/Inefficient 是否变化。",
+      "result": "not_run（未启动游戏）。判读：只有 UnSeen/Blocked 的虚线段长度/间距随 500/50000 变化 → 证实 DashedLineSize 是虚线几何并且只作用于 flag=1 两态；若五态都变 → 本档对 flag 的解读需修正；若无变化 → 该字段可能是历史遗留或由另一路径消费；0.0 若变成实线/消失也可给出语义线索。"
+    },
+    {
+      "id": "T-LOS-03",
+      "status": "not_run",
+      "what": "两个 IMPR import 是否真被运行期使用（换层/换材质）。在副本上用能保留 ReferenceTree 的写回方式，把 #113876.RenderLayerLine 的 import 从 `$/M3D/Scene/DebugInfo_Scene/Calque_DebugInfo_Line` 改为另一条已有路径（例如同 scene 的 `.../Calque_DebugInfo_Fill`，或旧 2D 层 `$/M3D/Scene/Scene_2D_Interface/CalqueArray_PointChaud`）；另一臂把 MeshMaterialLine 从 `$/M3D/Shader/MeshMaterialLoS` 改为 everything 中已有的其它 shader import（如 `$/M3D/Shader/MaterialBezierLine_Vision` 或 `MaterialVisionCircle`）。分别保存、进战斗、重选直接射击单位看 LoS 线是否消失/换层/换混合方式。",
+      "result": "not_run（未启动游戏）。判读：线消失或明显换样式/深度关系 → import 字段被实际消费（与 slot7 静态证据一致）；完全无变化 → 可能引擎按对象/路径缓存或两者不在该画面使用。改层到 2D 或把材质换成非 LoS 材质可能崩溃/黑线；因此这是破坏性实验，必须在副本上做。"
+    },
+    {
+      "id": "T-LOS-04",
+      "status": "not_run",
+      "what": "选择/生产共享与克隆隔离。Arm A（原地）：只把 #113876.VisionLineVisibleAndShootableColor 改成高对比色（如 BGRA (255,0,255,255) 品红）；进战斗分别看直接射击选中（选择侧）与增援/部署放置路径（生产侧）是否两边都变色。Arm B（隔离）：还原本体；clone #115040→B、#113876→C，C 改同色，B.LoSResource→C，仅 #115034.TacticalFeedbackResource→B，#115035 仍指原 #115040；重复两侧观察。",
+      "result": "not_run（未启动游戏）。判读：A 两侧都变色且 B 只选择侧变色 → 证实 #115040 共享与克隆隔离边界；B 仍两侧变色 → 生产侧可能直接缓存了 #113876（或 EXE 按类取原件），需重新画共享图；A 只选择侧变 → 生产侧未使用该 LoSResource 或使用别的资源。"
+    },
+    {
+      "id": "T-LOS-05",
+      "status": "not_run",
+      "what": "字段依赖/健壮性（副本，单臂）：clone #115040→B、#113876→C；分别 (a) 删除 C.RenderLayerLine、(b) 删除 C.MeshMaterialLine、(c) 删除 C.VisionLineBlockedColor、(d) 删除 C.DashedLineSize；每臂把 B.LoSResource→C、#115034.TacticalFeedbackResource→B，启动战斗并悬停目标/开火。另加 (e) 保持对象不变，但在保存后重进战斗 vs 不重进对比是否热生效（运行期缓存 +0x2C/+0xA0）。",
+      "result": "not_run（未启动游戏）。判读：删除 import/颜色后加载报错或崩溃 → 字段被强依赖；只是线消失/颜色异常 → 可缺省回落；若删 DashedLineSize 只影响虚线 → 可辅助定位消费者。重进才生效 → 证实运行期缓存。"
+    },
+    {
+      "id": "T-LOS-06",
+      "status": "not_run",
+      "what": "与光标状态机对照（可选）：clone #115047→D、#113876→C 并同时给两边五个/六个状态设置一一可辨的色（CursorColor_Default/Inefficient/OutOfRange/Unseen/Blocked/Invalid 与 LoS 的 VisibleAndShootable/OutOfRange/Inefficient/UnSeen/Blocked），B.CursorResource→D、B.LoSResource→C，B→#115034；在相同目标状态截图，比较光标（硬件/软件准星/文字）颜色与 LoS 线色是否同步切换。",
+      "result": "not_run（未启动游戏）。判读：若某些 LoS 状态与某些 CursorColor 总同时出现，可建立两套 5/6 状态名的对应（例如 VisibleAndShootable↔Default、Inefficient 是否对应光标 Inefficient 等）；若互不相关 → 两套状态机独立。"
+    }
+  ],
+  "open_questions": [
+    "DashedLineSize=5000.0 的直接消费者/单位/精确语义：proxy 更新 0x1305810 只读 +0x0C..+0x1C，不读 +0x20；LoS renderer 本体尚未反到该字段的读取点。它是每段虚线长度、间隔、周期，还是以世界单位/屏幕像素计？若与 TGfxDescriptorPath 的 Width=1500/ArrowLength=2500 同量纲，5000 约 5 km；但未证。只对 flag=1 的 UnSeen/Blocked 生效也是基于 flag 的推断。",
+    "Color32 的通道序：本档按 BGRA 口径（TAreaColor/TMetaCircleDrawer 的 hffffe800 金色圈 + RTTI 的 ColorBGRA/ColorRGBA 旁证），把 (255,255,117,32) 读作浅青 #75FFFF；旧 TUITacticalShootingCursorResource / 两个 manager 档按 RGBA 读作浅黄 #FFFF75。社区把 LoS 线描述为 light blue/faint blue（与 BGRA 的浅青更合），但本类未显色实测。T-LOS-01 用红蓝对调可一次判定。",
+    "五色状态索引 0–4 与字段的对应已由 switch 证实，但“state”枚举的名字、用户可见触发条件（尤其 Inefficient 指武器效率/命中率/穿深/压制何种不足）、Blocked 与 UnSeen/OutOfRange 的界线、以及在什么镜头/缩放/是否侦察条件下出现，都未实测。",
+    "为什么 Blocked、UnSeen、OutOfRange 三者完全同色 (255,255,117,32)？UnSeen/Blocked 的 dashed flag=1，OutOfRange flag=0，可能只靠虚线/实线区分；是否 OutOfRange 实际由 cursor 或 shader 再染色（社区描述 faint blue/grey），数据中看不出来。",
+    "TUITacticalShootingLoSRenderer 只在 RTTI 的 TSpecializedTaskCallbackItem<...::Render> 模板名里出现（4 处，无独立 type_info/vtable/NDF 对象）；proxy+0xA0 的 0x34B LoS 运行时对象是否就是它、其 Render/Update 如何用 DashedLineSize、如何设置材质/层，未定位到实现。",
+    "资源 vtable slot7（0x1304240）只在静态上看到建 TTriangleBag 并写 +0x2C；谁在何时调用它（启动/进入战斗/每次更新/重载）、调用频率、切换资源后是否重建、以及这个 TTriangleBag 与 proxy+0xA0 的 0x34B 对象的关系，未确认。",
+    "DebugInfo_Scene 是 3D debug 场景（Calque_DebugInfo_Line 同时被 14+10 个 TRenderTypeParameters 引用，scene #6 也被 TSceneShadowMapping #849.ShadowedScene 指向）；LoS 线画在这里是否意味着它只在 debug/特定渲染树上下文可见，还是该场景在对局中常驻叠加？关闭/改动视觉调试会不会让 LoS 线消失？T-LOS-03 可检测。",
+    "为何本类 top=True 且有 EXPR 名 `$/GFX/Everything/UITacticalShootingLoSResource`，而父 #115040 与兄弟 #115047 都是 top=False、无 EXPR 名？有没有脚本/引擎按此名加载或引用它？改名/去 top 会否破坏加载？",
+    "五色与 cursor 六色不是一一对应：没有 LoS 的 Invalid，也没有 cursor 的 VisibleAndShootable（cursor 叫 Default）。'Inefficient' 是两边同名但值不同（LoS (249,255,117,8) vs Cursor (0,0,255,255)），'OutOfRange/Unseen/Blocked' 也同名不同值。它们是否由同一状态机同时驱动，还是两套独立状态？T-LOS-06。",
+    "为什么 Meta 的 MeshMaterialLine 用 `ColorBlend=1_InvSrcAlpha` 而 `AlphaBlend=No`、且 `ZTest=No`？这看起来像叠加(反源 alpha)而非普通透明；线在明亮地形/夜间是否可见、alpha 32/8 的极低值是否实际生效，未测。是否还有 shader 内 uniform 覆盖颜色，也未确认。",
+    "全 VFS NDFBIN 扫描只有 1 个类实例，但 xyz/Lua 脚本或 EXE 中按 EXPR 名/硬编码地址引用该对象的路径没有全扫；没有找到 .cg 源文件（VFS 无 .cg）。",
+    "本类没有 ObjectReference 子对象，无法像单位模块那样用 /unit 树展开；是否需要为其做一个只读/可编辑的专用对象页（8 个字段 + 2 个 import、颜色色块、虚线值）？目前只能表编辑器/按 id。"
+  ],
+  "dossier_author": "deep-shootinglos",
+  "updated": "2026-12-22",
+  "instance_stats": {
+    "instances": 1,
+    "class_id": 270,
+    "object_id": 113876,
+    "top": true,
+    "expr_name": "$/GFX/Everything/UITacticalShootingLoSResource",
+    "named_objects": 1,
+    "has_short_database_name": false,
+    "declared_props": 8,
+    "total_field_fills": 8,
+    "fill_ratio": 1.0,
+    "prop_ids": [
+      1536,
+      1537,
+      1538,
+      1539,
+      1540,
+      1541,
+      1542,
+      1543
+    ],
+    "object_record_offset": 17309414,
+    "object_record_bytes": 112,
+    "runtime_object_bytes": 48,
+    "runtime_object_extra_bytes": "0x2C (TTriangleBag* cache; not an NDF property)",
+    "in_edges": 1,
+    "in_edge_sources": [
+      "TUIWargame2TacticalShootingFeedbacksResource #115040.LoSResource"
+    ],
+    "out_objectref_edges": 0,
+    "distinct_objectref_targets": 0,
+    "out_impr_imports": 2,
+    "objectref_target_classes": {},
+    "closure_sizes": {
+      "from_113876_forward_including_self": 1,
+      "from_113876_reverse_including_self": 5,
+      "from_115040_forward_including_self": 45,
+      "from_115030_forward_including_self": 18365,
+      "from_115034_forward_including_self": 52,
+      "from_115035_forward_including_self": 52,
+      "unit_t34_19914_forward": 295,
+      "t34_vs_113876_intersection": 0
+    },
+    "forward_closure_by_class": {
+      "TUITacticalShootingLoSResource": 1
+    },
+    "reverse_closure_ids": [
+      113876,
+      115030,
+      115034,
+      115035,
+      115040
+    ],
+    "reverse_closure_classes": [
+      "TUITacticalShootingLoSResource",
+      "TWorldInterface",
+      "TCurrentSelectionFeedbackManager",
+      "TCurrentProductionFeedbackManager",
+      "TUIWargame2TacticalShootingFeedbacksResource"
+    ],
+    "in_degree": {
+      "113876": 1,
+      "115040": 2,
+      "115034": 1,
+      "115035": 1,
+      "115030": 0
+    },
+    "import_slot_usage_in_everything": {
+      "264": 1,
+      "265": 1
+    }
+  },
+  "layout": {
+    "class_index": 270,
+    "class_name_file_offset": "0x161DAD4",
+    "class_name_va": "0x1A1E6D4",
+    "class_name_xref": "0xF03BA4 (push 0x1A1E6D4) in class-descriptor constructor 0xF03B40",
+    "class_descriptor_global": "0x205F934",
+    "class_descriptor_ctor_function": "0xF03B40",
+    "class_descriptor_creation": "0xF03B40: call 0x157E30 once; alloc class wrapper 0xAC via 0x129250; call 0x14F140(reg, factory=0x13049E0, name=0x1A1E6D4, 0x30, 0); store [0x205F934]. (Neighbour classes: #0x205F930=feedback resource 0x1304AA0; #0x205F928=cursor resource 0x1304970.)",
+    "factory": "0x13049E0",
+    "constructor": "inline in factory 0x13049E0: alloc 0x30 (0x556F90), call base ctor 0x54EC90, set vtable 0x1A1E610, clear +0x0C..+0x2C (9 dwords), return.",
+    "vtable": "0x1A1E610",
+    "vtable_slots": [
+      "0: 0x13030B0 (deleting destructor; frees +0x2C, releases +0x24/+0x28 references, calls base dtor 0x550380)",
+      "1: 0x5690B0 (shared base)",
+      "2: 0x1301580 (get class descriptor: mov eax,[0x205F934]; ret)",
+      "3: 0x557690 (shared base)",
+      "4: 0x55AB50 (shared base)",
+      "5: 0x55AC80 (shared base)",
+      "6: 0x530B30 (shared base)",
+      "7: 0x1304240 (runtime geometry build: alloc TTriangleBag 0x64 B, pass RenderLayerLine & MeshMaterialLine, store +0x2C)",
+      "8: 0x55D5D0 (shared base)",
+      "9: 0x563B90 (shared base)"
+    ],
+    "runtime_object_size_bytes": 48,
+    "field_registration_function": "0xF06300",
+    "field_registration_note": "push offset; push 0; push name-ptr; call type-builder; push eax; call 0x1658A0 (register field). 5 Color32 via 0x145260 (offsets 0x0C,0x10,0x14,0x18,0x1C); Float32 via 0x144860 (0x20); RenderLayerLine via 0x2A7810 (0x24); MeshMaterialLine via 0x2F18D0 (0x28). Field names start 0x161DAF4 / 0x161DB0C / 0x161DB24 / 0x161DB40 / 0x161DB5C / 0x161DB80 / 0x161DB90 / 0x161DBA0.",
+    "field_name_block": "0x161DAF4–0x161DBB1",
+    "field_offsets": {
+      "VisionLineBlockedColor": "0x0C",
+      "VisionLineUnSeenColor": "0x10",
+      "VisionLineOutOfRangeColor": "0x14",
+      "VisionLineInefficientColor": "0x18",
+      "VisionLineVisibleAndShootableColor": "0x1C",
+      "DashedLineSize": "0x20",
+      "RenderLayerLine": "0x24",
+      "MeshMaterialLine": "0x28"
+    },
+    "rtti": {
+      "complete_object_locator": "0x1C3CC88",
+      "type_info": "0x1FA0650",
+      "type_name": ".?AVTUITacticalShootingLoSResource@Wargame@Eugen@@",
+      "base_classes": [
+        "TUITacticalShootingLoSResource",
+        "TBaseClass",
+        "TAbstractBaseClass",
+        "TWeakAndRefCountableWithVirtualDestructor",
+        "TWeakAndRefCountable",
+        "TSafeCountable",
+        "TClassWithVirtualDestructor"
+      ],
+      "renderer_callback_type_info": "0x1FA0D50 = .?AV?$TSpecializedTaskCallbackItem@VTUITacticalShootingLoSRenderer@Wargame@Eugen@@$1?Render@123@AAEXXZ@Eugen@@",
+      "renderer_callback_note": "TUITacticalShootingLoSRenderer has no standalone type_info, vtable, or NDF object located; only template-argument RTTI."
+    },
+    "proxy_update": {
+      "function": "0x1305810",
+      "jump_table": "0x1305B8C",
+      "state_to_field": "0:+0x1C VisibleAndShootable; 1:+0x14 OutOfRange; 2:+0x18 Inefficient; 3:+0x10 UnSeen(flag=1); 4:+0x0C Blocked(flag=1)",
+      "renderer_allocation": "0x1305C52: if ([#115040+0x10] != 0) alloc 0x34 B; first dword = LoSResource; store proxy+0xA0."
+    },
+    "notes": [
+      "48 B runtime = vtable/refcount base headers (4 B vtable + base fields) + 8 declared fields at 0x0C..0x28 + one runtime-only dword at 0x2C. +0x2C is NOT an NDF property: schema has 8 fields, prop_ids 1536–1543.",
+      "Field registration order NDF = offset order, no permutation unlike cursor resource.",
+      "Class name VA 0x1A1E6D4 = file 0x161DAD4 + 0x400000 + section delta 0xC00; .rdata raw pointer mapping via pefile used for all addresses.",
+      "TTriangleBag vtable 0x19793D8 (COL 0x1B4EB34→type_info 0x1E3F544) inherits TTriangleExportFilter vtable 0x196DBE4 (COL 0x1B40620→type_info 0x1E2F108); constructor 0x7B4280 sets both.",
+      "Proxy update 0x1305810 also writes 3 floats into LoS runtime object (+0xC,+0x10,+0x14) from proxy+0x70/+0x74/+0x78, and byte +0x30 from proxy+0x64; these are runtime state, not NDF."
+    ]
+  },
+  "cross_file_resolution": [
+    {
+      "import_field": "RenderLayerLine",
+      "slot": 264,
+      "path": "$/M3D/Scene/DebugInfo_Scene/Calque_DebugInfo_Line",
+      "file": "pc\\ndf\\nonpatchable\\system3d\\scene.ndfbin",
+      "expression": "$/M3D/Scene/DebugInfo_Scene/Calque_DebugInfo_Line",
+      "object_id": 14,
+      "class": "TRenderLayer",
+      "top": true,
+      "object_offset": 985,
+      "details": "Only property _ShortDatabaseName='Calque_DebugInfo_Line'. Parent TScene3D #6 (_ShortDatabaseName='DebugInfo_Scene'; 6 properties) RenderLayers list = [#12 TRenderLayerSetRenderSurface 'SetRenderSurface', #13 TRenderLayer 'Calque_DebugInfo_Fill', #14 TRenderLayer 'Calque_DebugInfo_Line', #15 TRenderLayer 'Calque_DebugInfo_Text3D', #16 TRenderLayerArray 'LayerArray_UIDebug3D']; Camera→#1 TCameraWithMover; RenderType=IMPR slot1; SynchronizeViewPort2D→#17 TRenderSurfaceFactory. Scene #6 is referenced by TSceneShadowMapping #849.ShadowedScene. Same layer path is imported by 14 TRenderTypeParameters in visualdebuginfohandler.ndfbin and 10 in components.ndfbin."
+    },
+    {
+      "import_field": "MeshMaterialLine",
+      "slot": 265,
+      "path": "$/M3D/Shader/MeshMaterialLoS",
+      "file": "pc\\ndf\\nonpatchable\\system3d\\shaders.ndfbin",
+      "expression": "$/M3D/Shader/MeshMaterialLoS",
+      "object_id": 1470,
+      "class": "TMeshMaterial",
+      "top": true,
+      "object_offset": 138590,
+      "details": "MaterialName='MeshMaterialLoS'; MaterialPasses→#1467 TShaderDescriptor (top; offset 138214; _ShortDatabaseName='ShaderDescriptorLoS'; FileName='GameData:/Shader/Cg/LoS.cg'; ShaderSortValueWithinRenderLayer=3.0; AllowedVertexTypes=[IMPR slot 169 → $/M3D/System/VertexType/TVertex__Position_3f__Color0_col32__TexCoord0_2f__TexCoord1_2f__TexCoord2_2f]). RenderState→#1468 TObjectEvaluable → Object #1469 TNonTextureGroupRenderState. Resolved #1469 IMPR: AlphaBlend=No, AlphaToCoverage=No, ColorBlend=1_InvSrcAlpha, ZTest=No, ZWrite=No, Culling=No, HighPrecision=No, ColorWrite=All, FillMode=Auto, StencilTest=No, StencilPass=Keep, StencilFail=Keep, StencilReadMask=Default, StencilWriteMask=Default, StencilValue=Default. No alpha blend; color blend = src + dst*(1-srcAlpha); no depth test/write; no culling; vertex color present."
+    }
+  ],
+  "corrections_to_prior_dossiers": [
+    {
+      "dossier": "TCurrentSelectionFeedbackManager / TCurrentProductionFeedbackManager (data/modules/deep/*.json and docs/modules/deep/*.md)",
+      "issue": "Both describe the LoSResource target with old TRAN names: RenderLayerLine=TRAN[264] 'CalqueArray_PointChaud' and MeshMaterialLine=TRAN[265] 'ArrayUI'.",
+      "correction": "E-001: these are IMPR import slots, not TRAN indices. RenderLayerLine raw 264 → $/M3D/Scene/DebugInfo_Scene/Calque_DebugInfo_Line → scene.ndfbin #14 TRenderLayer; MeshMaterialLine raw 265 → $/M3D/Shader/MeshMaterialLoS → shaders.ndfbin #1470 TMeshMaterial. n.trans[264]='CalqueArray_PointChaud' and n.trans[265]='ArrayUI' are coincidences. All object graph/edge/count/sharing conclusions remain correct. Their Color32 names are also RGBA-convention; see color_order.",
+      "affected": [
+        "data/modules/deep/TCurrentSelectionFeedbackManager.json",
+        "docs/modules/deep/TCurrentSelectionFeedbackManager.md",
+        "data/modules/deep/TCurrentProductionFeedbackManager.json",
+        "docs/modules/deep/TCurrentProductionFeedbackManager.md"
+      ]
+    },
+    {
+      "dossier": "TUITacticalShootingCursorResource (batch44) — mention of sibling's 2 imports; its own 5 imports are correctly IMPR",
+      "issue": "Does not cover the LoS sibling's 2 imports; its Color32 tuple names use RGBA convention (e.g. CursorColor_Default (255,255,117,255) called light yellow).",
+      "correction": "For #113876 use the IMPR targets in this dossier. For Color32 channel order, this dossier follows the BGRA evidence (TAreaColor/TMetaCircleDrawer) but flags the RGBA alternative; a T-LOS-01 or cursor color test is needed. This dossier does not change the cursor dossier's object relations.",
+      "affected": [
+        "data/modules/deep/TUITacticalShootingCursorResource.json",
+        "docs/modules/deep/TUITacticalShootingCursorResource.md"
+      ]
+    },
+    {
+      "dossier": "data/reports/schema_reference.json & data/reports/ndf_dictionary.json (auto-generated)",
+      "issue": "Samples/meanings for RenderLayerLine and MeshMaterialLine are derived from n.trans (TRAN CalqueArray_PointChaud / TRAN ArrayUI) and are wrong; meaning '网格材质线'/'渲染层级线' is too generic.",
+      "correction": "Display as IMPR path + cross-file targets: DebugInfo_Scene/Calque_DebugInfo_Line (scene #14) and MeshMaterialLoS (shaders #1470 → LoS.cg).",
+      "affected": [
+        "data/reports/schema_reference.json",
+        "data/reports/ndf_dictionary.json (if regenerated)"
+      ]
+    },
+    {
+      "dossier": "TUIWargame2TacticalShootingFeedbacksResource (batch45, received during this analysis)",
+      "issue": "Its section 4/6.4 already gives the correct IMPR targets and state→offset mapping. It calls the 0x64 B object created by LoS resource vtable slot7 a 'task'.",
+      "correction": "This dossier resolves the 0x64 B object's RTTI to TTriangleBag (vtable 0x19793D8; inherits TTriangleExportFilter vtable 0x196DBE4), created by 0x7B5850/0x7B4280 from RenderLayerLine and MeshMaterialLine. It is more precise to call it a triangle bag / line-geometry bag rather than a generic task. Its claims on 0x1305810 colors and #115040 sharing are independently confirmed.",
+      "affected": [
+        "docs/modules/deep/TUIWargame2TacticalShootingFeedbacksResource.md",
+        "data/modules/deep/TUIWargame2TacticalShootingFeedbacksResource.json"
+      ]
+    },
+    {
+      "dossier": "docs/modules/deep/TLabelRenderLayersManager.json / TUICadreDrawer.json (false positives only)",
+      "issue": "They mention CalqueArray_PointChaud / ArrayUI as real TRenderLayerArray names in other contexts.",
+      "correction": "Those mentions are not about #113876 and are correct in their own context; no correction needed. Only LoS-related old labels are wrong.",
+      "affected": []
+    }
+  ],
+  "color_order": {
+    "ndf_tuple": "ndf.py decode_scalar(T_COLOR32) = struct.unpack('<4B', raw) → raw byte order.",
+    "primary_reading": "BGRA (B,G,R,A) — per TAreaColor.md §2.3 and TMetaCircleDrawer.md L157; WSD hffffe800 (supply circle gold) ↔ ndf tuple (0,232,255,255) ↔ memory bytes 00 E8 FF FF = B=0,G=232,R=255,A=255. RTTI has both ColorBGRA and ColorRGBA.",
+    "alternative_reading": "RGBA — used by TUITacticalShootingCursorResource and manager dossiers; flips R and B.",
+    "values_bgra": {
+      "VisionLineBlockedColor": "B=255,G=255,R=117,A=32 → #75FFFF, alpha 12.5% (浅青)",
+      "VisionLineUnSeenColor": "B=255,G=255,R=117,A=32 → #75FFFF, alpha 12.5% (浅青)",
+      "VisionLineOutOfRangeColor": "B=255,G=255,R=117,A=32 → #75FFFF, alpha 12.5% (浅青)",
+      "VisionLineInefficientColor": "B=249,G=255,R=117,A=8 → #75FFF9, alpha 3.1% (浅青)",
+      "VisionLineVisibleAndShootableColor": "B=255,G=255,R=117,A=128 → #75FFFF, alpha 50% (浅青)"
+    },
+    "values_rgba": {
+      "VisionLineBlockedColor": "R=255,G=255,B=117,A=32 → #FFFF75, alpha 12.5% (浅黄)",
+      "VisionLineUnSeenColor": "R=255,G=255,B=117,A=32 → #FFFF75, alpha 12.5% (浅黄)",
+      "VisionLineOutOfRangeColor": "R=255,G=255,B=117,A=32 → #FFFF75, alpha 12.5% (浅黄)",
+      "VisionLineInefficientColor": "R=249,G=255,B=117,A=8 → #F9FF75, alpha 3.1% (浅黄)",
+      "VisionLineVisibleAndShootableColor": "R=255,G=255,B=117,A=128 → #FFFF75, alpha 50% (浅黄)"
+    },
+    "status": "未显色实测；改色测试先用绿色/品红等对称色，或单独做 (0,0,255,255) vs (255,0,0,255) 的红蓝对照。"
+  },
+  "reproduction": [
+    "import sys,struct; sys.path.insert(0,'core'); import ndf, game_data; n=ndf.load('data/ndf/everything.ndfbin')",
+    "cid=n.classes.index('TUITacticalShootingLoSResource'); print(cid)  # 270",
+    "objs=[o for o in n.objects if o.class_id==cid]; print([(o.id,o.top,o.offset,len(o.props)) for o in objs])  # [(113876, True, 17309414, 8)]",
+    "o=n.objects[113876]; print([(pid,n.properties[pid].name,hex(v.type),v.value) for pid,v in o.props])",
+    "# raw record: n.data[o.offset:n.objects[113877].offset] -> 112 B; ends ab ab ab ab",
+    "# IMPR ReferenceTree: node = token, slot, childCount (3 x u32); child offsets relative to node+12",
+    "off,size=n.section('IMPR'); blob=n.data[off:off+size]; imp={}",
+    "def walk(o,path,vis):",
+    "    if o in vis: return",
+    "    vis.add(o); tok,slot,count=struct.unpack_from('<III',blob,o)",
+    "    if tok!=0xFFFFFFFF: path=path+[n.trans[tok]]",
+    "    if slot!=0xFFFFFFFF: imp[slot]='/'.join(path)",
+    "    for k in range(count): walk(o+12+struct.unpack_from('<I',blob,o+12+4*k)[0],path,vis)",
+    "walk(0,[],set()); print(imp[264], imp[265])  # $/M3D/Scene/DebugInfo_Scene/Calque_DebugInfo_Line  $/M3D/Shader/MeshMaterialLoS",
+    "# EXPR uses the same node layout but slot = object id in that file: exp[113876]=='$/GFX/Everything/UITacticalShootingLoSResource'",
+    "g=game_data.GameData(); s=ndf.Ndf(g.read_path('pc\\\\ndf\\\\nonpatchable\\\\system3d\\\\scene.ndfbin'),'scene'); t=ndf.Ndf(g.read_path('pc\\\\ndf\\\\nonpatchable\\\\system3d\\\\shaders.ndfbin'),'shaders')",
+    "# build EXPR map for s/t (same walk): s_exp['$/M3D/Scene/DebugInfo_Scene/Calque_DebugInfo_Line']==14; t_exp['$/M3D/Shader/MeshMaterialLoS']==1470",
+    "# graph: recursively collect v.value[0] for T_OBJECTREF incl List/MapList/Map; in-edges to 113876 only (115040,'LoSResource'); reverse closure=5; T-34 #19914 fwd=295 intersect=0",
+    "# EXE (data/orig/WarGame3.exe.orig; imagebase=0x400000; file->VA for .text/.rdata = file+0x400000+0xC00): class name 0x1A1E6D4, xref 0xF03BA4; descriptor 0x205F934; factory 0x13049E0; vtable 0x1A1E610; field registration 0xF06300; slot7 0x1304240 -> TTriangleBag; proxy update 0x1305810 jump table 0x1305B8C",
+    "# proxy color switch: state0->[LoS+0x1C]; state1->[+0x14]; state2->[+0x18]; state3->[+0x10] flag=1; state4->[+0x0C] flag=1",
+    "# VFS scan: 12093 ndfbin (2935 compressed) -> class/fields only in everything.ndfbin; MeshMaterialLoS in shaders+everything; Calque_DebugInfo_Line in scene,visualdebuginfohandler,everything,components"
+  ],
+  "related_dossiers": [
+    "docs/modules/deep/TUIWargame2TacticalShootingFeedbacksResource.md (parent; 2 fields; 0x1305810/0x1304240 evidence; received in batch45)",
+    "docs/modules/deep/TUITacticalShootingCursorResource.md (sibling cursor resource)",
+    "docs/modules/deep/TCurrentSelectionFeedbackManager.md",
+    "docs/modules/deep/TCurrentProductionFeedbackManager.md",
+    "docs/modules/deep/TAreaColor.md (Color32 BGRA evidence)",
+    "docs/modules/deep/TMetaCircleDrawer.md (same color-order evidence)",
+    "docs/modules/deep/TPathAndArrowSizeMultiplierHelper.md / TGfxDescriptorPath.md (world-scale comparison for 5000.0; different subsystem)"
+  ]
+}

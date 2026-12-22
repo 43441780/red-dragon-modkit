@@ -1,0 +1,172 @@
+{
+  "class": "TModernWarfareHitRollRule",
+  "title_zh": "现代战争命中与暴击概率规则表",
+  "status": "needs_user",
+  "confidence": "确定",
+  "summary": "四个 Float32（基础命中、移动命中、最低命中、最低暴击）组成的命中规则叶子对象；107 条规则被 2092 个 TAmmunition 的 HitRollRule 共享引用，是武器链共享最重的对象。数据/结构/共享关系已确证；实际命中与暴击如何由这四值经距离、尺寸、ECM、老兵、士气与溢出公式算出，目前只有社区口径且相互冲突，待实机。",
+  "what_it_does": "本类是 TAmmunition 的子对象：每个弹药经 HitRollRule 指向一份规则，开火时用其中 4 个 Float32 掷命中/暴击。HitProbability 是静止基础命中率（×100=卡面 Accuracy 的基准 %）；HitProbabilityWhileMoving 是满足挂载 TirEnMouvement=True 后的移动基础命中，独立替换基础值而不是乘基础值。2016 社区手册称基础值再经目标尺寸、ECM、直射距离（每近 175m +5%）、老兵（+8%～+32%）与士气（-20%～-60%）修正，最低由 MinimalHitProbability 钳在 0.05；乘/加顺序与上限没有引擎级公开证据。命中后的暴击：社区称基础 1% 且超出命中上限的准确率会加到暴击率，MinimalCritProbability（106 条为 0.01，恰为 1%）被手册说成暴击率下限、被 Modding guide 说成实际暴击伤害概率；溢出阈值有 70%/85%/100% 三种互相冲突的说法。本类不定义暴击发生什么：具体故障/伤害由 TCriticalEffectModuleDescriptor 的四向效果表决定。结构上它是纯概率叶子：0 条出边，全库唯一入边是 TAmmunition.HitRollRule（2092 条 → 107 条规则）。#34433 的 242/266 个用户是间瞄弹，且已挂载的 167 个用户全是间瞄，暗示间瞄不走直接命中掷骰（推断，未实测）。",
+  "how_to_use": "对象页路径：单位 Unit_T34_85M → WeaponManager selector #28612 → 管理器 #41579 → 炮塔 #53659/#53660 → 挂载 #70663/#70664/#70665 → 弹药 #87905/#87906/#81197 → HitRollRule #94387/#94136。只改命中：先 clone 规则（如 `python core\\unit_editor.py clone-module tmodernwarfarehitrollrule_94387 --id g_hit`）→ `set g_hit HitProbability 0.8` → clone 要用的弹药（如 `clone-module tammunition_87905 --id g_ammo`）→ `set g_ammo HitRollRule '@g_hit'` → clone 挂载 `tmountedweapondescriptor_70663 --id g_gun` 并 `set g_gun Ammunition '@g_ammo'` → 需要隔离整单位时再 clone 炮塔/管理器/selector 并接回。只改伤害/射程时不必克隆规则，继续共享原规则最省且行为不变。T-34 的 AP #87905 与 HE #87906 共用 #94387：只改 AP 就只重接 AP 的克隆弹药；两发都要变可以共指同一新规则。移动命中必须先看挂载：T-34 主炮挂载 #70663 没写 TirEnMouvement，单改 WhileMoving 不会让它行进间开火；要测得先在克隆挂载上补 True。模板：直射主炮 #94387(.40/.05/.05/.01)；机枪/高射速小口径 #94136(.10/.05/.05/.01)；最广泛低精度 #94202(.15/.05/.05/.01，55 弹药/449 单位)；狙击/高精度 #95006(.95/.20/.05/.01)；间瞄 #34433（两主概率缺省，.05/.01）。改共享原对象只会是“全库平衡”意图；否则 66/121 等使用者会一起变。当前编辑器只写 data/editor/project.json 草稿，未导出 .ndfbin、未实机。",
+  "key_fields": [
+    {
+      "name": "HitProbability",
+      "type": "Float32",
+      "group": "基础命中",
+      "confidence": "确定（数据/填充）；强证据（基础命中语义）；不确定（最终公式）",
+      "meaning": "静止/基准命中概率，0–1 小数，×100 = 卡面 Accuracy 的基准百分比（Toolkit：0.6=60%）。开火时以此为基础，再按社区公式受目标尺寸、ECM、直射距离、老兵、士气等修正，最终由 MinimalHitProbability 兜底；这些修正的乘/加顺序、命中上限未由 NDF 或本轮实测确认。",
+      "typical": "106/107 填，20 个不同现值，范围 0.05–1.0。众数：0.60×13、0.50×11、0.45×11、0.55×10、0.40×9、0.65×8、0.70×8。T-34 AP/HE #94387=0.40；T-34 机枪 #94136=0.10。活动规则最高 0.95（#95006，13 弹药/15 单位，狙击/侦察类）；1.0 只见于全 DEPRECATED 的 #112824（46 弹药，0 挂载/0 单位）。唯一缺省：#34433（266 弹药/171 单位）。",
+      "edit_tip": "先 clone 再改（如 tmodernwarfarehitrollrule_94387 → g_hit）；写 0–1 Float，不要写 40。提高它对所有距离都更准，但不会绕过挂载的 TirEnMouvement 门槛。不要写 >1.0（无原版样本、行为未知）。只改 AP 时注意 HE #87906 仍指向原 #94387。缺省 ≠ 0：不要给 #34433 硬补 0.40 当作“修复”，先做 HRR-T5。"
+    },
+    {
+      "name": "HitProbabilityWhileMoving",
+      "type": "Float32",
+      "group": "移动命中",
+      "confidence": "确定（数据）；强证据（独立移动命中值）；不确定（缺失回退、>Hit 异常、最终公式）",
+      "meaning": "开火者移动中且该挂载 TMountedWeaponDescriptor.TirEnMouvement=True 时采用的移动基础命中率（0–1）。它是独立的值，不是 HitProbability 的乘数（2016 手册：Red Dragon 把稳定器从整体命中乘数改为移动平直命中）。社区有“稳定器=基础命中的利用率”的争论，见 open_questions。它本身不让武器可行进间射击，门槛在挂载。",
+      "typical": "101/107 填，19 个不同现值，范围 0.05–1.0；众数 0.05×14、0.10×12、0.20×10、0.15×9、0.35×8。T-34 #94387=0.05、#94136=0.05（主炮挂载并未写 TirEnMouvement）。同时有 Hit/Move 的 101 条中：Move<Hit 81、= 18、> 2。> 的两条：#98702(.75→.85，弹药 #87147，Unit_Redut_SSM)、#98792(.40→.50，弹药 #87300/#88627/#113172，Rubezh_SSM、Type_75_HJ_8_CHI)。缺 6 条：#34433、#94645、#95120、#95508、#95700、#97906。",
+      "edit_tip": "同样 clone→改→只重接克隆弹药；要生效还必须在克隆挂载上保留/补 TirEnMouvement=True。保持 WhileMoving ≤ HitProbability（原版 2 个反例都挂在不能移动开火的武器上，且“按0”说法无来源）。想验证是否独立值，可设 Hit=.40、WhileMoving=.20（HRR-T3）而不是只调比例。T-34 主炮原挂载没写 TirEnMouvement，别拿它测 .05→.40 的移动命中变化。"
+    },
+    {
+      "name": "MinimalHitProbability",
+      "type": "Float32",
+      "group": "下限",
+      "confidence": "确定（数据）；强证据（下限语义）",
+      "meaning": "所有命中修正（状态效果、士气等）套用后的命中概率下限，0–1 小数；不是额外加成。2016 手册：最低命中概率，通常 0.05；Modding guide：最低可能准确度。",
+      "typical": "107/107 填，唯一值 0.05（Float32 0.05000000074505806）。T-34 两规则都是 0.05。所有有 Hit/Move 的规则其值都 ≥0.05（无低于自身下限的）。",
+      "edit_tip": "保留 0.05 最稳。提高它会把“被压到多低也至少命中 x%”抬高；降低到 0 可让惩罚后命中归零（均未实测）。它不改变卡面基础 Accuracy，只影响最终底座；不要把低精度枪的 0.10 直接改成 0.05 下限就以为会变准。改前 clone。"
+    },
+    {
+      "name": "MinimalCritProbability",
+      "type": "Float32",
+      "group": "暴击",
+      "confidence": "确定（数据）；推测（语义/公式）",
+      "meaning": "暴击概率的下限/基础（0–1）。2016 手册原文：最低暴击概率，通常 0.01（给暴击率设下限）；Modding guide 却直接写“武器造成暴击伤害的概率”。社区另称每次命中基础 1% 暴击，并把超过命中上限的准确率加到暴击率（上限各家说 70%/85%/100%，冲突）。全库没有第二个独立暴击基础字段，故它很可能与 1% 基础相关，但无法由 NDF 区分“下限”与“基础暴击率”。",
+      "typical": "107/107 填：0.01×106、0.05×1。唯一 0.05 是 #115187，只被未挂载的孤儿弹药 #115186（TAmmunition 档案记为 Flamethrower、Arme 3、PD 2.0、TirIndirect=True；0 挂载/0 单位）引用，不是可用模板。T-34 两条规则都 0.01。",
+      "edit_tip": "模板保持 0.01（=1%）。它不是暴击伤害倍率、不是额外命中，也不决定暴击效果类型；暴击后触发什么由 TCriticalEffectModuleDescriptor 决定。调它之前做 HRR-T6（.01→.50 看暴击发生率是否显著上升）；不要复用 #115187 当“高暴击模板”——它的弹药是孤儿。"
+    }
+  ],
+  "relations": {
+    "references": [
+      "无出边：0 条 ObjectReference、无 List/Map；只有 4 个 Float32 标量（全部为叶子）"
+    ],
+    "referenced_by": [
+      "TAmmunition.HitRollRule — 2092 条边 / 2092 个弹药 / 107 条规则；逐对象扫 126019 个对象，这是唯一入边（无其他类、无其它属性）",
+      "按弹药数：#34433 266、#94181 87、#95273 70、#94270 68、#94387 66、#94274 65、#94244 60、#94202 55、#94460 54、#112824 46；Top10 占 837/2092=40.0%",
+      "按单位数（经挂载→炮塔→管理器→selector→单位）：#94202 449、#94292 240、#94270 181、#34433 171、#94274 156、#94181 142、#95273 141、#94268 126、#94136 124、#94387 121"
+    ],
+    "in_t34": "Unit_T34_85M #19914 → TModuleSelector #28612 → TWeaponManagerModuleDescriptor #41579 → TTurretTwoAxisDescriptor #53659 → 挂载 #70663（85mm HEAT）→ 弹药 #87905 → 规则 #94387（Hit .40 / Move .05 / MinHit .05 / MinCrit .01）；#70664（HE）→ #87906 → 同 #94387；炮塔 #53660 → 挂载 #70665（DShK）→ 弹药 #81197 → 规则 #94136（.10 / .05 / .05 / .01）。#94387 被 66 弹药/63 已挂载/161 挂载/121 单位用；#94136 21/20/181/124。"
+  },
+  "pitfalls": [
+    "克隆弹药 ≠ 隔离命中：2092 个弹药只有 107 个规则。必须 clone TModernWarfareHitRollRule 再把克隆弹药的 HitRollRule 指向它；只克隆弹药仍共享旧规则（T-34 克隆 AP/HE 会一起改到 66 个弹药/121 个单位）。",
+    "直接改原规则是“全库平衡”操作：#94387=66 弹药/121 单位、#94136=21/124、#34433=266/171、#94181=87/142。改单张卡前先看引用数并克隆。",
+    "T-34 的 AP 与 HE 共用 #94387：只克隆并改 AP，就只重接 AP 克隆弹药（HE 仍 40%）；两发都要变成同一新值可共指同一新规则，但别漏掉另一个挂载 #70664 的 Ammunition 重接。",
+    "WhileMoving 是独立基础命中值，不是 Hit 的乘数；而且只有挂载 TirEnMouvement=True 才走它。T-34 主炮规则有 .05 但挂载 #70663 没写 TirEnMouvement——只改规则不会让主炮可行进间开火（旧 E7/HRR-T3 的坑）。",
+    "证据不足的“常识”：旧仓库文档称 WhileMoving > HitProbability 时游戏按 0；本轮在 Toolkit、2016 手册、Steam 摘要中都没找到出处。两个反例（#98702/#98792）都挂在没有 TirEnMouvement 的武器上，原版不会触发。要测先设 <=，或做 HRR-T4 再下结论。",
+    "缺省 ≠ 0：HitProbability 缺 1 条（#34433，266 弹药）、WhileMoving 缺 6 条（#34433/#94645/#95120/#95508/#95700/#97906）。后 5 条的所有挂载都没写 TirEnMouvement，原版不会用移动分支；#34433 的 7 个调 True 的挂载全是间瞄。不要按“缺省=0”做正式武器，也不要把缺省当“5%”。",
+    "命中 ≠ 最终命中：卡面只给基础（0.40=40%），实际还要加直射距离、减尺寸/ECM/士气等修正与下限；高精度/近距/精英可到超过 100%（社区手册），溢出是否转暴击、上限多少互相冲突。不要用卡面%×发数当作命中期望。",
+    "暴击 ≠ 通用 ×2 伤害，也不是本类定义效果：官方 Damage 页列的是失稳、漏油、弹药架、观瞄、炮塔/履带等具体故障（由 TCriticalEffectModuleDescriptor 四向 Roll 表选），其中部分“Critical hit”才加伤害。调本类只能影响概率，不能指定效果。",
+    "MinimalCritProbability 语义未钉死：手册叫它“最低暴击率”，Modding guide 叫它“造成暴击伤害的概率”；“超过命中上限的准确率加到暴击率”的阈值有 70/85/100% 三种说法（且 2016 手册自己标了 POSSIBLY WRONG）。不要把某一条公式写死；先 HRR-T6/T7。",
+    "异常孤儿不要当模板：#112824 是唯一 1.0/1.0，但 46 个弹药全部 DEPRECATED 且 0 挂载；#115187 是唯一最小暴击 0.05，但只接到未挂载的 #115186；#112808 只接到未挂载的 #112806。活动规则最高是 #95006 的 .95/.20。",
+    "#34433 的 266 个弹药并非全部间瞄：242 个 TirIndirect、85 个 DEPRECATED、14 个非弃用未挂载间瞄、24 个非间瞄 DEPRECATED；已挂载的 167 个全部是间瞄。不要用它当直射模板（缺两个主概率），也不要假设“所有间瞄都免掷骰”已被证实。",
+    "字段严格：本类只声明 4 个 Float32；没有可见性/士气 roll rule 的字段，别往对象里加未声明属性。4 个字段都写成 0–1 的小数（Float32 存 0.4 实为 0.4000000059604645）；写成 40 或字符串会被校验/编辑报错或行为离谱。",
+    "浮点大小比较：.23 等非整步长值（#95334 Hit .23；#95059 WhileMoving .23）存在；比较 Hit 与 WhileMoving 时按原始 float32 值或四舍五入后再判断，别用显示字符串。",
+    "本轮只读静态数据 + 社区文档，所有 tests 都是 not_run；编辑器只改 data/editor/project.json 草稿，未导出 .ndfbin，也未进游戏验证任何公式。"
+  ],
+  "evidence": [
+    "实例/声明：全库 126019 对象中 TModernWarfareHitRollRule 107 个；类声明 4 个属性（MinimalCritProbability、MinimalHitProbability、HitProbability、HitProbabilityWhileMoving），全部 Float32；无 List、无 ObjectReference。",
+    "填充：MinimalHitProbability 107/107=0.05；MinimalCritProbability 107/107（0.01×106、0.05×1=#115187）；HitProbability 106/107；HitProbabilityWhileMoving 101/107。",
+    "分布：HitProbability 20 个不同现值 0.05–1.0（0.60×13、0.50×11、0.45×11、0.55×10、0.40×9）；WhileMoving 19 个不同现值 0.05–1.0（0.05×14、0.10×12、0.20×10、0.15×9、0.35×8）；MinHit 单一 0.05；MinCrit 两值。",
+    "入边：逐对象遍历全部属性，唯一引用是 TAmmunition.HitRollRule：2092 条边、2092 个源弹药、107 个目标；无出边；无其他类引用。",
+    "共享：107 条全被引用；93 条被 ≥2 弹药共用，14 条只被 1 个弹药（#94800,#95508,#96558,#97454,#98702,#99675,#100415,#100477,#100524,#100727,#102594,#102812,#112808,#115187）；按弹药 top10：#34433 266、#94181 87、#95273 70、#94270 68、#94387 66、#94274 65、#94244 60、#94202 55、#94460 54、#112824 46（Top10=837/2092=40.0%）。",
+    "按单位/挂载：覆盖 2008 个 TUniteAuSolDescriptor；#94202（.15/.05）449 单位/498 挂载/55 弹药最多，其次 #94292 240/#94270 181/#34433 171/#94274 156/#94181 142/#95273 141/#94268 126/#94136 124/#94387 121。规则单位数中位数 16（0–449），弹药数中位数 13（1–266），挂载数中位数 22（0–498）。",
+    "可达性：104/107 条规则有 ≥1 个已挂载弹药（覆盖 ≥1 单位）；3 条 0 单位：#112824（46 弹药全部 DEPRECATED/0 挂载）、#112808（唯一弹药 #112806 未挂载）、#115187（唯一弹药 #115186 未挂载）。",
+    "T-34 链：#19914 → selector #28612 → manager #41579 → turret #53659 → mounts #70663/#70664 → ammo #87905/#87906 → #94387；turret #53660 → mount #70665 → ammo #81197 → #94136。T-34 AP 与 HE 共 #94387（.40/.05/.05/.01）；MG #94136（.10/.05/.05/.01）。",
+    "#94387：66 弹药（63 已挂载）/161 挂载/121 单位；含 T-34 系、M24 Chaffee、M36 ROK、M47/M48、AMX-13/90 及大量 MILAN/ATGM 步兵。T-34 机枪的 #94136：21 弹药（20 已挂载）/181 挂载/124 单位；含 T-55/T-62 系列、BRDM/BTR、Mi-2、UH-1 等。",
+    "Move vs Hit：同时有值的 101 条中 Move<Hit 81、=18、>2；两条 > 是 #98702（.75→.85，弹药 #87147，Unit_Redut_SSM）与 #98792（.40→.50，弹药 #87300/#88627/#113172，Unit_Rubezh_SSM、Unit_Type_75_HJ_8_CHI）；这两组规则所有挂载的 TirEnMouvement=True 计数为 0（原版不能移动开火）。",
+    "缺 WhileMoving 的 6 条：#34433（266 弹药/171 单位）、#94645（3/3）、#95120（2/3）、#95508（1/2）、#95700（2/2）、#97906（2/1）；后 5 条所有挂载 TirEnMouvement=True 均为 0；#34433 有 7 个 True 挂载（#73950,#73951,#73992,#73993,#74196,#74298,#74425），全部 TirIndirect=True（Fremantle、Howitzer、PC_Chong_ju、Shmel 等）。",
+    "#34433 全量构成：266 弹药 = 167 已挂载间瞄 + 14 未挂载间瞄 + 85 DEPRECATED（61 间瞄 + 24 非间瞄）；TirIndirect 共 242；已挂载的 167 个全是间瞄；302 挂载/171 单位。",
+    "极值：#112824 是唯一 Hit=Move=1.0（46 弹药全 DEPRECATED，0 挂载）；活动规则最高 #95006=.95/.20（13 弹药/18 挂载/15 单位，Bedouins/CAN_Scouts/Spetsnaz 等侦察/狙击）；最低 #96177=.05/.05（8 弹药/9 单位）；#115187 是唯一 MinCrit=.05，只被未挂载的 #115186 引用。",
+    "覆盖/共享混算口径：按“挂载→炮塔→管理器→selector→单位”链逐层反查得到每规则单位数；单位并集=2008。所有轮次的只读脚本位于 %TEMP%（hitrule_analyze.py、hitrule_anomaly.py、hitrule_summary.py、hitrule_classify.py），未写入 NDF。"
+  ],
+  "sources": [
+    "data/ndf/everything.ndfbin + core/ndf_explore.py、core/nest_graph.py（本轮 %TEMP% 只读脚本重算：107 实例、2092 入边、全部共享/单位/挂载覆盖、T-34 链与异常规则）",
+    "data/reports/schema_reference.json → TModernWarfareHitRollRule（objects=107；4 props；used/total 106/101/107/107；samples 与直译含义）",
+    "docs/modules/01-weapons.md §TModernWarfareHitRollRule、§总览、§实验候选清单（旧浅层参考；本轮对数字和结论做深挖并标注不确定项）",
+    "docs/modules/00-overview.md §3.3、§5（总共享、WhileMoving>Hit 异常与待验证项）",
+    "docs/modules/deep/TAmmunition.md §6.1、§7（按弹药逐项复算的交叉依据；#112806/#115186 孤儿、DEPRECATED 与 T-34 弹药值）",
+    "docs/modules/deep/TMountedWeaponDescriptor.md §5.5（TirEnMouvement 是移动射击门槛；1,035 个未写该字段的挂载其弹药仍有 WhileMoving>0）",
+    "docs/UNIT_AUTHORING_GUIDE.md §1.3–1.4、§3.4、§4.4、§5（T-34 链、TModernWarfareHitRollRule → tmodernwarfarehitrollrule_94387、克隆顺序与弱类型引用）",
+    "docs/NDF_DATA_GRAMMAR.md §1.3–1.4、§5.2（严格 schema、稀疏实例、四种 Float32 值、HitRollRule 链）",
+    "docs/NDF_WEAPONS.md §9（旧“WhileMoving > HitProbability 游戏按 0 计算”说法；本轮查外部资料找不到出处，标为未验证）",
+    "archive/research/WGRD-Mod-Toolkit-src/Mod-SDK-Public/src/content/docs/parameters/weapons.md（Accuracy/HitProbability=base hit probability、0.5=50%；Moving accuracy；Minimum hit/critical chance 是单独的最低概率；Fire while moving 在 Mount；Indirect fire 字段；只有语义无完整最终公式）",
+    "archive/research/WGRD-Mod-Toolkit-src/Mod-SDK-Public/src/content/docs/parameters/units.md（Size modifier 与 ECM modifier 是 hit calculation 的贡献项；无精确运算）",
+    "archive/research/WGRD-Mod-Toolkit-src/Mod-SDK-Public/src/content/docs/parameters/values-and-ownership.md（Unset 区别于 0/false；删除字段≠清零）",
+    "archive/research/WGRD-Mod-Toolkit-src/Mod-SDK-Public/src/content/docs/tutorials/weapons/weapon-editor.md（HitProbability 是比例：0.6=60% base hit probability；命中规则在 GUIDANCE 展开编辑）",
+    "archive/research/rd_mod-src/development/docs/DATA_MODEL.md §命中（HitRollRule 四字段；HitProbability ×100=面板%，但与“实际命中”不是同一概念）与 archive/research/rd_mod-src/development/README.md（使用 0…1，共享命中规则应独立克隆）",
+    "https://raw.githubusercontent.com/ResidentMario/wargame/master/Wargame_Values_Manual.tex — Wargame: Red Dragon Mechanics Manual（2016）：Accuracy：Base、Size、ECM、Distance 每 175m +5%（仅直射）、Veterancy +8/16/24/32%、Critical Hits 基础 1% 且超过 85% 的命中转暴击（原文标 POSSIBLY WRONG）、Morale -20/-40/-60%、Stabilizers 在 Red Dragon 改为 flat hit chance while moving",
+    "https://raw.githubusercontent.com/ResidentMario/wargame/master/Wargame_Internal_Values_Manual.tex — Internal Mechanics Manual（2016）：HitRollRule 四字段语义（minimal hit=floor、minimal crit=floor、hit/moving base；moving accuracy 只在非静止时用）；TirEnMouvement 的 [STAT]/[F&F]/[SA] 标签说明",
+    "http://www.wargame-rd.com/en/rd-gameplay-damage.html — Eugen 官方 Damage system 页（critical blows=具体系统故障清单：Stabilizer hit、Fuel leak、Ammunition hit、Crew KO 等；不提供概率公式）",
+    "https://docs.google.com/document/d/1l2vut_I3q-TI-VGy777rl_Fw9RP6Ook9hjOF8qIyZXM/mobilebasic — “Modding guide wargame red dragon”（搜索摘要可读、页抓取超时）：MinimalHitProbability 最低准确度、MinimalCritProbability 写作 % chance to deal critical damage、HitProbability baseline、HitProbabilityWhileMoving 需 stabiliser；建议 copy module",
+    "https://steamcommunity.com/sharedfiles/filedetails/?id=247884292 — “200-Page Guide to Wargame: Red Dragon”（搜索摘要）：高老兵近距离命中可 >100%，多余命中加到暴击率；稳定器是移动命中",
+    "https://steamcommunity.com/sharedfiles/filedetails/?id=801941489 — 俄语 Wargame Red Dragon 新手机制指南（搜索摘要）：每超过 100% 的“多余命中百分比”加暴击伤害概率",
+    "https://steamcommunity.com/app/251060/discussions/0/2534848209927014345 — Steam “How does ECM work”（玩家传闻：全准确率封顶 70%，超出部分加暴击；亦有人说 ECM 除准确率）；https://steamcommunity.com/app/251060/discussions/0/541907867778114846 — “Do Stabilizer increase with Veterancy?”（玩家称 stabilizer 是移动时可用的准确率百分比）；https://steamcommunity.com/app/251060/discussions/0/620695877293175647 — “Real accuracy”（只列举影响项）",
+    "https://github.com/ResidentMario/wargame-data — 数据导出仓库（字段名映射 HitProbability=Accuracy、HitProbabilityWhileMoving=Stabilizer、Minimal=MinimalAccuracy；不含最终公式）"
+  ],
+  "tests": [
+    {
+      "id": "HRR-T1",
+      "status": "not_run",
+      "what": "基础命中与共享隔离：复制 Unit_T34_85M；clone TModernWarfareHitRollRule #94387 → g_hit，仅把 HitProbability 0.40→0.80；clone AP 弹药 #87905、HE 弹药 #87906 → g_ap/g_he，两者 HitRollRule 都指向 g_hit；clone 挂载 #70663/#70664 并把 Ammunition 指向 g_ap/g_he 接回（MG #81197 不动，仍用 #94136）。看军械库/卡面 AP、HE 的准确度与 MG 对比；再只重接 AP 一组镜像改动，看 HE 是否仍 40%。",
+      "result": "未执行。预期：卡面准确度=HitProbability×100，AP/HE 40%→80%，MG 仍 10%（原 #94387 的 66 弹药/121 单位不变）。若 MG 也变，说明克隆/重接的链有误或卡面不按此字段显示；若只克隆弹药未克隆规则而全变，则是共享未隔离。补充：实战静止命中率应随 40→80 明显上升，但还要叠加距离/目标等修正。"
+    },
+    {
+      "id": "HRR-T2",
+      "status": "not_run",
+      "what": "MinimalHitProbability 是不是最终下限：clone #94387 为 g_hit_floor，HitProbability 0.10、WhileMoving 0.05；做两臂 MinimalHitProbability=0.05（对照）vs 0.30（处理），各自 clone 弹药/挂载照 T-34 主炮链接回。先 calm 满距做基线，再在 panicked 条件（−60% → 约 0.04，低于 .05）对比并记录命中率；高射速/多轮静止发射保证样本量。",
+      "result": "未执行。若手册语义成立：处理臂在最终命中被压低时仍约 30%（卡面基础仍显示 10%）；对照臂 calm 约 10%、panicked 被 .05 钳到约 5%。处理臂若 calm 满距就被抬到 30%，说明下限直接钳所有最终命中；若 calm 仍约 10% 而只有 panicked 时到 30%，也支持“下限只作用在修正后”。若完全无变化，则 .05→.30 不生效或该字段另有语义（回写 open_questions）。"
+    },
+    {
+      "id": "HRR-T3",
+      "status": "not_run",
+      "what": "TirEnMouvement 门槛与 WhileMoving 独立值：复制 T-34；clone #94387 → g_hit_move，WhileMoving 0.05→0.20（Hit 保持 .40）；clone AP 弹药 #87905 与挂载 #70663，挂载上补 TirEnMouvement=True。在平静、相近距离对比“静止 vs 移动中开火”的命中率；再克隆一份挂载不改 TirEnMouvement（保持原样）作门控对照。可再做 .20→.40 臂验证它是独立平直值而不是乘基础比例。",
+      "result": "未执行。预期：原挂载（无 TirEnMouvement）移动时不能开火，或即便能开火也不走 WhileMoving；补 True 的克隆挂载移动命中约按 20% 基础加减修正，静止仍 40%；把 WhileMoving 改 .20→.40 时移动命中率应大致线性上升，而静止不变。若移动命中恒为 Hit×比例、或补 True 后仍 .05，则社区“平直替换值”口径需修订。"
+    },
+    {
+      "id": "HRR-T4",
+      "status": "not_run",
+      "what": "WhileMoving > HitProbability 的分支：复制 T-34；clone #94387 为 g_hit_bad，设 HitProbability 0.40、WhileMoving 0.85（保持 MinHit .05）；clone #87905/#70663 重接，并在克隆挂载 #70663 上补 TirEnMouvement=True；对照另一臂 WhileMoving .40。记录移动中射击的命中率，以及卡面/调试值。另可克隆 #98702（.75→.85）并把其 Redut_SSM 挂载补 TirEnMouvement 后复测。",
+      "result": "未执行。三种可判结果：约 0% → 支持旧仓库“按 0”说法；约 85% → 直接按字段值（>Hit 合法）；约 40% → 被基础值钳制/回退。对照 .40/.40 臂正常。原版两个反例的挂载 TirEnMouvement 都是未写（不能移动射击），故本测试必须给克隆挂载补 True 才测得到。"
+    },
+    {
+      "id": "HRR-T5",
+      "status": "not_run",
+      "what": "缺字段回退：A) clone T-34 AP 弹药 #87905 与挂载，把它 HitRollRule 指到 clone 的 #34433（HitProbability 与 WhileMoving 都缺省，MinHit .05/MinCrit .01）；读卡面并打静止目标多轮。B) clone #94645（Hit .25、无 WhileMoving，MinHit .05），同样接到 clone 并按 HRR-T3 补 TirEnMouvement=True，测移动命中。",
+      "result": "未执行。A 可区分“缺省=0（卡面 0% 或打不中）”“缺省=下限 5%”“缺省沿用某种默认/不使用直接掷骰”；B 可区分缺 WhileMoving 时移动按 0、按 Hit .25 还是按 MinHit .05。预期（结构猜测）：A 间瞄不走直接命中掷骰或按 0 处理，B 按 0；但都必须以实验为准，不要提前给 #34433 填值。"
+    },
+    {
+      "id": "HRR-T6",
+      "status": "not_run",
+      "what": "MinimalCritProbability 的真实角色：复制 T-34，clone #94387 为 g_hit_crit，Hit 保持 .40、MinCrit 0.01→0.50；clone AP 弹药/挂载接回。对高血量靶（克隆一个 MaxDamages 很大的靶单位，或舰船）记录 ≥200 次命中的暴击飘字/暴击故障数；再做一个 MinCrit=.01 的对照，以及 .50 时把 Hit 压到 .10（或 panicked）的臂，区分“下限”与“实际基础概率”。",
+      "result": "未执行。若 .50 臂暴击率约 50%（远比对照 1% 高）→ MinCrit 直接作暴击基础/概率源；若 .50 仍约 1% → 它只是最低下限，真实暴击由溢出准确率等决定；若 .50 臂反而更低/异常 → 另有算法。也记录暴击效果类型来自靶的 TCriticalEffectModuleDescriptor，不由本类改变。"
+    },
+    {
+      "id": "HRR-T7",
+      "status": "not_run",
+      "what": "准确率溢出是否加暴击 & 修正公式粗检：用 T-34 AP 或高射速克隆，对同一高血量靶比较（i）原 #94387（.40/.05，MinCrit .01）与（ii）clone 把 Hit=.95、Move=.95 的规则；在近距离/精英/大尺寸目标下尽量把计算命中推过 100%。记录实际命中率与“命中中的暴击率”，并做 rookie/平静/远距 vs elite/近距/大靶两档；如可行再切换目标尺寸/ECM。",
+      "result": "未执行。社区说法（手册 2016：超过 85% 转暴击；Steam 指南：>100% 转暴击）预测高准确率臂在溢出时暴击率升高且实际命中不会 >100%；旧“70% 上限”传闻预测 40% 基准在更低水平就溢出。若测出实际命中率随距离/老兵/尺寸按 +5%/175m、×1.08 等变化，可确认手册口径；若不符则记录曲线并优先保留原版公式不明。"
+    }
+  ],
+  "open_questions": [
+    "最终命中概率的精确公式与运算顺序仍未确定：已查 WGRD Toolkit weapons.md/units.md（只给语义）、2016 两本社区手册（给出 Base×Veterancy、+5%/175m 直射、Size、ECM、Morale、MinHit floor 的近似）、Steam 讨论/指南（说法互相冲突）、rd_mod 文档（无公式）。缺：引擎反编译/实机采样。需 HRR-T2/T3/T7。",
+    "命中上限/溢出规则冲突：2016 手册说最大准确率 85% 且任何超过部分转暴击（原文 POSSIBLY WRONG），Steam 200-Page Guide 与俄语指南说 >100% 的部分加暴击，Steam 讨论帖有人说 70%；数据本身含 0.95/1.0 的 HitProbability，且暴击是否受目标类型（步兵免疫）、距离、伤害是否生效限制未解。需 HRR-T6/T7。",
+    "MinimalCritProbability 究竟是“最低暴击概率下限”还是“基础暴击概率”：2016 Internal Manual 明确说 floor（0.01 usual），Modding guide 说它是造成暴击伤害的概率，数据没有第二个暴击基础字段且 106/107=.01 与基础 1% 吻合。该值是否与溢出准确率相加、取 max 或相乘未知。",
+    "WhileMoving > HitProbability 的运行时行为：旧仓库 NDF_WEAPONS §9/旧代码注释称“按 0 计算”，但在 Toolkit、2016 手册、Steam 搜索结果中都没找到出处；原版两条例外（#98702/#98792）都挂在没有 TirEnMouvement 的武器上，不能验证。需 HRR-T4。",
+    "缺字段的回退未知：HitProbability 唯一缺省 #34433 被 266 弹药使用（242 间瞄、已挂载 167 个全部间瞄，85 个 DEPRECATED）；其余 5 个缺 WhileMoving 的规则所有挂载都无 TirEnMouvement；#34433 那 7 个 TirEnMouvement=True 的挂载全是间瞄。缺省是 0、5% 下限、还是间瞄根本不走该掷骰？未实测（HRR-T5）。",
+    "WhileMoving 是平直命中值还是基础命中的百分比/稳定器利用率：2016 Internal Manual 明说 Red Dragon 把旧乘法改为 flat hit chance while moving；Steam “Do Stabilizer increase with Veterancy?” 玩家称稳定器是“移动时可使用的准确率百分比”，且拉高准确率可提高移动命中。前者更权威但都是社区；需 HRR-T3 的 .20/.40 两档分辨。",
+    "间瞄是否完全不掷直接命中：仅由 #34433 缺两个主概率、242/266 用户 TirIndirect、167 个已挂载用户全为间瞄经结构推断；没有引擎/实测证据。#34433 仍有 167 个已挂载间瞄和 7 个可移动开火（TirEnMouvement=True）的间瞄挂载，MinimalHitProbability/Crit 对爆炸伤害/压制/暴击是否仍生效未知。",
+    "异常孤儿的来历：#115187 是唯一 MinimalCritProbability=.05（0.3/.2），唯一弹药 #115186 未被挂载（TAmmunition 档案称 Flamethrower、TirIndirect=True、PD2.0、AffichageMenu 缺省）；#112808（.45/.40）与未挂载 #112806、#112824（1.0/1.0）与 46 个 DEPRECATED 同为残余数据。无本地/社区文档说明它们为何存在，疑似测试/裁掉内容；不能当模板。",
+    "暴击与具体效果的连接：本类只给概率；暴击命中后选什么 TCriticalEffect（方向表/ Roll 1–10）在 TCriticalEffectModuleDescriptor，两者之间的触发条件（是否仅“命中”就掷、是否要造成伤害/穿透、步兵免疫、压制武器）未由本轮验证；官方 Damage 页只列效果清单。",
+    "数据中没有根据证明 T-34 或其他直射弹的卡面准确率修改后军械库显示会实时刷新、以及编辑器克隆后的 Float32 回写精度（.40 实际存 .4000000059604645）是否影响显示/比较；实验通道需记录。"
+  ],
+  "dossier_author": "deep-hitrollrule",
+  "updated": "2026-12-21"
+}

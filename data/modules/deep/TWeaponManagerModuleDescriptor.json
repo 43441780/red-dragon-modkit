@@ -1,0 +1,180 @@
+{
+  "class": "TWeaponManagerModuleDescriptor",
+  "title_zh": "武器管理器表",
+  "status": "needs_user",
+  "confidence": "确定",
+  "summary": "单位武器系统的总入口：TurretDescriptorList 串起全部炮塔/武器组，Salves[29] 是被挂载 SalvoStockIndex 选用的共享备弹池；它自己不存伤害/射程数值，那些在挂载→弹药链里。",
+  "what_it_does": "它是单位 Modules['WeaponManager'] 的最终描述符（经 TModuleSelector.Default 选中），也是引擎遍历武器的总入口。它用 TurretDescriptorList 按顺序挂起全部炮塔/武器组（四类炮塔、3519 条引用）；每个炮塔的 MountedWeaponDescriptorList → TMountedWeaponDescriptor → TAmmunition 才给出伤害、射程、射速等数值。本类自己只持有 Salves[29] 这个共享备弹池数组和 SalvoIsMainSalvo[4] / HasMainSalvo 主齐射标记：挂载的 SalvoStockIndex 选池（缺省=0），同池的多条挂载（原版只发生在同一炮塔内）共用一份存量；SalvoStockIndex_ForInterface 只是界面显示别组。2008 个实例与 2008 个武装单位一一对应、互不共享；2204 个 TUniteAuSolDescriptor 中有 196 个完全没有它（120 后勤、41 侦察、28 车辆、4 海军、2 直升机、1 坦克）。运行期侧证（rd_mod 对固定 EXE 的逆向）：WeaponManager 把库存建成记录数组（模块 +0xc4 指针、+0xc8 数量，每条 0x50 字节），按库存索引读取/扣减（0xDA3490/0xDAF890/0xDAF8F0）。",
+  "how_to_use": "在对象页（/unit）沿 单位 → Modules['WeaponManager'] → TModuleSelector → 管理器 → TurretDescriptorList[i] 炮塔 → MountedWeaponDescriptorList[j] 挂载 → Ammunition 逐层点开；要换武器优先从模板克隆整条链（T-34 #41579、A-10 #45197、Unit_Chamsuri #43393、Unit_CHI_85_Riflemen 的步兵管理器），不要只改共享对象。步骤：① 保留 selector 包装：unit.Modules 的键是字符串 'WeaponManager'，其值是 TModuleSelector{ControllerName='WeaponManagerController', Selection→共享 filter #34410, Default→管理器}；管理器自己的 ControllerName 也必须是 'WeaponManagerController'（2008/2008）。② 克隆管理器后把 _ShortDatabaseName 改成唯一的 'WeaponDescriptor_Unit_<新单位ClassNameForDebug>'（原版 2008/2008 都是这个规则）；ControllerName 不要改。③ TurretDescriptorList 指向克隆的炮塔（至少 1 项，四类炮塔可混用）；不要直接把管理器塞进单位 Modules（原版 0 条直挂）。④ 新增武器：找未用槽 k（原版只占用过 0–13），写 Salves[k]=基数；给使用它的挂载写 SalvoStockIndex=k（0 可沿原版写法缺省）；必要时写 SalvoStockIndex_ForInterface=1..3，或 -1 只隐藏界面行。⑤ Salves 保留 29 项、SalvoIsMainSalvo 保留 4 项；地面单位保持 SalvoIsMainSalvo=[F,F,F,F] 且不写 HasMainSalvo；飞机/舰船按模板处理主齐射标记。⑥ 保存/校验时确认每个挂载解析出的池号（未写=0）都落在 Salves>0 的槽上，且不要动共享 filter #34410 / condition #47305。",
+  "key_fields": [
+    {
+      "name": "_ShortDatabaseName",
+      "type": "TableString",
+      "meaning": "管理器对象的内部短名，纯标识/调试名。不是引用键：对象之间用数值 ObjectReference，本轮没有发现任何地方用字符串查找它。",
+      "typical": "2008/2008 都写；2008 个值全部唯一；2008/2008 等于 'WeaponDescriptor_' + 所属单位的 ClassNameForDebug，如 T-34 #41579 = 'WeaponDescriptor_Unit_T34_85M'（单位自己的 _ShortDatabaseName 是 'Descriptor_Unit_T34_85M'）。",
+      "edit_tip": "克隆后按惯例改成唯一的 'WeaponDescriptor_Unit_<新单位 debug 名>'；避免重名以保可读性。改它不会改任何引用或玩法（无任何指针指向这个名字）；不要把它误当 ControllerName 或 Modules 的键。"
+    },
+    {
+      "name": "ControllerName",
+      "type": "TableString",
+      "meaning": "控制器分派名，必须与选中它的 TModuleSelector.ControllerName 一致，引擎按它归入 WeaponManagerController 模块。",
+      "typical": "2008/2008 = 'WeaponManagerController'；对应 2008 个 selector 的 ControllerName 也 2008/2008 相同；单位 Modules 的键则是 'WeaponManager'（三处字符串别混）。",
+      "edit_tip": "保持 'WeaponManagerController'，不要自创。若硬要改名，必须同时改 selector 的 ControllerName 并确认引擎认这个控制器；否则模块选不中。它不决定模块槽键。"
+    },
+    {
+      "name": "TurretDescriptorList",
+      "type": "List<ObjectReference>",
+      "meaning": "本单位全部炮塔/武器组的列表（数组顺序即遍历顺序）；元素可以是 TTurretTwoAxisDescriptor / TTurretUnitDescriptor / TTurretInfanterieDescriptor / TTurretBombardierDescriptor 四类，不只是三类。",
+      "typical": "2008/2008 非空。长度分布 1:822、2:935、3:228、4:4、5:6、6:6、7:3、8:2、10:1、14:1。共 3519 个引用，全部 1:1 唯一（无共享炮塔）。目标计数 TwoAxis 1874 / Unit 807 / Infanterie 744 / Bombardier 94。纯 TwoAxis 1198、纯 Infanterie 372、纯 Unit 282、纯 Bombardier 15；混类 141（TwoAxis+Unit 64、Bombardier+Unit 74、Bombardier+TwoAxis 2、Bombardier+TwoAxis+Unit 1）。T-34 = [#53659, #53660]（两座 TwoAxis）。",
+      "edit_tip": "至少 1 项；克隆炮塔并改本表，别改共享炮塔。一个管理器可混用不同炮塔类。不要把 TTurretSkeletonModuleDescriptor（130 个，挂在单位 TurretSkeleton 槽）当炮塔写进来；它不是 TurretDescriptorList 的目标类。数组顺序只决定遍历/展示次序，不决定备弹池：池由挂载的 SalvoStockIndex 选，不是本表下标。"
+    },
+    {
+      "name": "Salves",
+      "type": "List<Int32>",
+      "meaning": "29 格共享备弹池（每格是“基数/齐射数”，不是单发数）。槽由 TMountedWeaponDescriptor.SalvoStockIndex 选择，未写=槽 0；-1=未使用。同一槽可被同炮塔的多个挂载共用（消耗同一池）。",
+      "typical": "2008/2008 恰 29 项。全库 -1 共 54,387 格、正值 3,845 格、0 个 0；正值范围 1–400（61 种，众数 10:495、4:451、1:441、20:365、6:365、2:300）。每管理器有 1–14 个正槽；只用到槽 0–13（槽0正 1951 个管理器，槽0=-1 的 57 个；槽1 1013、槽2 635、槽3 192、槽4 20、槽5 13、槽6 7、槽7 5、槽8 3、槽9 2、槽10–13 各 1）。槽 14–28 从未为正。T-34 = [38,10,-1×27]；Unit_Najin #43513 用满 14 个正槽（含 400 的主炮池）。",
+      "edit_tip": "永远保留 29 项；不用槽写 -1，不要写 0（原版零先例）。新增池：取最小空槽（有先例的是 0–13），写基数，再把每个使用它的挂载 SalvoStockIndex 指向该槽。数值是“基数”：卡面总弹数 = Salves[k]×AffichageMunitionParSalve×NbrProjectilesSimultanes；实际可打 = Salves[k]×NbTirParSalves×NbrProjectilesSimultanes（docs/NDF_WEAPONS.md 的卡片核对；T-34 主炮 38×1×1=38，机枪 10×100=1000 卡面 / 10×10=100 实际）。全库 3845 个正槽每一个都至少被一个挂载引用，没有“空正槽”。"
+    },
+    {
+      "name": "SalvoIsMainSalvo",
+      "type": "List<Bool>",
+      "meaning": "4 位“主齐射”旗标，位号 0–3 对应齐射/界面显示组，不是炮塔下标。用于飞机与舰船，标记哪些齐射组算主武器；WARNO 数据字典解释为“该池打空会让飞机 evac winchester 的 Salves 池”。",
+      "typical": "2008/2008 恰 4 项；True 共 437、False 7,595。11 种模式：FFFF 1707、FFTF 174、TFTT 44、FTFF 17、TTFF 13、FFTT 13、TFTF 11、TFFF 10、TFFT 10、FFFT 8、FTTF 1。有非 FFFF 的 301 个 = 固定翼 258 + 舰船 43；1/2/3 个 True 的管理器分别 209/48/44 个。437 个 True 中 179 个的位号 ≥ 炮塔数（如 F-15A #45661 只有 3 炮塔却 TFTT），所以绝不是逐炮塔表。299/301 的 True 位集合 ⊆ 该单位实际用到的库存/显示组；2 个数据异常：F4J Phantom II #45923 = [F,T,T,F] 但实际用槽 2、3；Mig25P #46538 = [F,F,T,T] 但只有槽 2 有用。T-34 全 False。",
+      "edit_tip": "原版长度固定 4（0–3 位），别按炮塔数缩/扩。地面单位不写（1707 个全 False 都没有 HasMainSalvo）。飞机/舰船改主武器标记时同时维护 HasMainSalvo（任何 True 才写 True）。不要把它当“炮塔 i 是否主炮”来索引 TurretDescriptorList。"
+    },
+    {
+      "name": "HasMainSalvo",
+      "type": "Bool",
+      "meaning": "主齐射标记的摘要位：与 any(SalvoIsMainSalvo)==True 完全一致（301/301），有主齐射时写 True；1707 个无主齐射对象不写（稀疏省略；全库没有写 False 的）。",
+      "typical": "301/2008 出现且全部为 True，1707 未写，0 False。301 = Factory 7 固定翼 258 + Factory 12 舰船 43；正好等于 SalvoIsMainSalvo 有 True 的 301 个。除 T-34 未写外，全部地面单位（坦克/步兵/车辆/直升机/支援等）也都没写；缺它的是 6 架固定翼 + 18 个海军单位（含 8 架舰载直升机与 10 艘导弹艇/原型舰）。",
+      "edit_tip": "不是“有没有武器”的开关：不要给坦克/步兵随意加 True。只在 SalvoIsMainSalvo 有 True 时写 True；要关闭就删字段，不写 False（原版零 False 先例）。飞机上的用途有社区解释（主池空→自动撤离），舰船上的用途未实机；拿不准就照抄原单位模板的写法。"
+    }
+  ],
+  "relations": {
+    "references": [
+      "TTurretTwoAxisDescriptor",
+      "TTurretUnitDescriptor",
+      "TTurretInfanterieDescriptor",
+      "TTurretBombardierDescriptor"
+    ],
+    "referenced_by": [
+      "TModuleSelector (Default) — 2008 条、2008 个管理器，入度全为 1；selector 位于 TUniteAuSolDescriptor.Modules['WeaponManager'] 表项"
+    ],
+    "in_t34": "Unit_T34_85M #19914 的 Modules['WeaponManager'] = TModuleSelector #28612（ControllerName=WeaponManagerController；Selection→共享 filter #34410→condition #47305；Default→）→ TWeaponManagerModuleDescriptor #41579：_ShortDatabaseName='WeaponDescriptor_Unit_T34_85M'，Salves=[38,10,-1×27]，SalvoIsMainSalvo=[F,F,F,F]，无 HasMainSalvo；TurretDescriptorList=[TTurretTwoAxisDescriptor #53659 (tourelle1), #53660 (tourelle2)]。主炮塔 #53659 → mounts #70663→TAmmunition #87905（Arme44、NbTir1、Affichage1）、#70664→#87906（Arme3、NbTir1、Affichage1），二者都未写 SalvoStockIndex（按 0）→ 共用 Salves[0]=38；副炮塔 #53660 → mount #70665（SalvoStockIndex=1、ForInterface=1、TirContinu/TirEnMouvement/AnimateOnlyOneSoldier=True）→ #81197（Arme1、NbTir10、Affichage100、NbrProj1）→ Salves[1]=10。"
+  },
+  "pitfalls": [
+    "不要把管理器直接塞进单位 Modules：原版 2008/2008 都是 TModuleSelector.Default→管理器。unit.Modules 的键是 'WeaponManager'，selector 与 manager 的 ControllerName 是 'WeaponManagerController'——三个不同的字符串，别混。改 selector 时不要动共享 filter #34410 / condition #47305（2008 个 selector 全共用）。",
+    "改任何数值前先深克隆整条链：manager → 炮塔 → 挂载 → 弹药。原版 manager/turret/mount 每个只被一处引用（不共享），但弹药大量共享（786/1794 个被 ≥2 单位用），只改共享弹药会波及多张卡。",
+    "Salves 恒 29 项、SalvoIsMainSalvo 恒 4 项，不要按炮塔数缩短；Salves 里不写 0（原版 0 个 0），未用槽写 -1；大于 13 的槽原版从未使用，新槽优先复用空位。",
+    "Salves 的数是“基数/齐射数”，不是单发数：T-34 主炮 38、机枪 10 基数；机枪卡面 1000 发其实是 10×100，真实只打 10×10=100 发。要把基数换算成卡面/实际发数需乘弹药的 AffichageMunitionParSalve / NbTirParSalves / NbrProjectilesSimultanes。",
+    "备弹池由挂载 SalvoStockIndex 选，不是 TurretDescriptorList 的数组下标：A-10 #45197 第 2 炮塔的 Maverick 写 stock=2，T-34 主炮塔的 AP/HE 两条都缺省→同取槽 0。旧 docs/NDF_WEAPONS.md §2.1 的“Salves 按炮塔索引”只在顺序刚好一致的样本上成立，已被 01-weapons 和本轮数据否定。",
+    "同池 = 共用存量：3845 个正槽全部被挂载引用；1,140 个 (manager,slot) 被 ≥2 挂载共用（1,139 个×2、1 个×3），全部发生在同一炮塔内，跨炮塔共用 0 个；其中 1,136 个共享槽混用多种弹药（AP/HE 共槽 0），4 个同弹。T-34 的 AP/HE 共 Salves[0]=38：若要 AP、HE 各自独立弹量，必须拆成不同槽。",
+    "缺省 SalvoStockIndex=0 的静态证据很强但不是源码证明：2976 个未写该字段的挂载全部落在 Salves[0]>0 上；同时有 57 个管理器 Salves[0]=-1，而这 57 个下面没有任何缺省挂载（0 条）——若缺省指向 0，这些单位的挂载都显式写了槽，自洽。新加挂载别把 stock 指到 Salves=-1 的槽（全库 0 例，0 个坏索引）。",
+    "SalvoStockIndex_ForInterface 只是显示别名，不决定库存、也不阻止开火：显式 -1 有 45 个先例（25 个海军单位，多为近防炮/副炮，另 1 个烟幕；佩里级 mount #74158 stock3/iface-1 是原版例子）。写 -1 只隐藏武器栏计数，仍照常扣 SalvoStockIndex 的池。",
+    "ForInterface 的缺省很可能不是 stock 索引而是显示组 0：10 个 stock≠0 却未写 iface 的挂载（Osa #43544 的 3 条、Komar、Najin、Pohang、Luda、Sovremenny、Shangai、LCM8）全部是“与组 0 主武器同弹种的第二挂载”；若缺省=stock，它们会被拆成独立显示组。显式值域只有 -1,1,2,3；组号可以不连续（如 {0,2,3}）。社区编辑器 model.py 按“未写→stock”处理，与本数据的 10 例不符，不可当引擎规则。",
+    "HasMainSalvo 不是“有武器/有主炮”的开关：只出现在 301 个飞机/舰船（全部 True），且与 SalvoIsMainSalvo 有 True 完全一致；全库从不写 False。不要给坦克/步兵/直升机加它，也不要靠删它来关武器（删了不会删武器）。",
+    "SalvoIsMainSalvo 不是炮塔下标：437 个 True 里 179 个位号 ≥ 炮塔数；原版恒 4 项，位号 0–3。原版自己还有 2 个异常（F4J Phantom II #45923、Mig25P #46538），说明这是一组可能带作者笔误的“主齐射组”旗标，不要拿异常样例当规范。",
+    "TurretDescriptorList 引用的炮塔类型是四种，不是三种：TTurretTwoAxisDescriptor 1874、TTurretUnitDescriptor 807、TTurretInfanterieDescriptor 744、TTurretBombardierDescriptor 94。TTurretSkeletonModuleDescriptor（130 个）是另一个模块，不在此列；不要把它的 id 塞进本表。",
+    "_ShortDatabaseName 必须唯一且按 'WeaponDescriptor_Unit_<单位 ClassNameForDebug>' 命名（2008/2008）；它看起来只是标识/调试名，不要当查找键或 ControllerName。ControllerName 则必须保持 'WeaponManagerController'，且 selector 要一致。",
+    "2008 个 selector 全共用 filter #34410 / condition #47305（OR: ParamId 11 == 1 或 == 2）；这是其他模块也用的共享对象，改它会爆炸式影响，不要改。克隆 selector 时保留原 Selection 即可。",
+    "用旧文档时注意：docs/NDF_WEAPONS.md §2.1 的“Salves 按炮塔索引”是旧结论，后文 01-weapons 已改口为 SalvoStockIndex 选池；旧 01-weapons 的“88 个挂载与库存索引不一致”= 78 个显式不同 + 10 个 stock≠0 但 iface 未写（本轮复算 78+10=88）。旧“三种炮塔”漏了 Bombardier 94 个。",
+    "任务消息里提到的 'Saves' 不是本类（也不是全库任何类）的声明属性：全库属性名中含 Sav/Salv 的只有 Salves、SalvoIsMainSalvo、HasMainSalvo、SalvoStockIndex、SalvoStockIndex_ForInterface、TempsEntreDeuxSalves、NbTirParSalves、AffichageMunitionParSalve、TransportsNotToSave。本档案按 Salves 处理。"
+  ],
+  "evidence": [
+    "schema_reference：TWeaponManagerModuleDescriptor 2,008 个对象、6 个声明属性；used/total：_ShortDatabaseName 2008/2008、ControllerName 2008/2008、Salves 2008/2008、SalvoIsMainSalvo 2008/2008、TurretDescriptorList 2008/2008、HasMainSalvo 301/2008。本轮用 ndf.load 对 data/ndf/everything.ndfbin 重算，逐项一致。",
+    "数据（实例与权属）：2,008 个管理器全部被 2,008 个不同 TModuleSelector.Default 引用一次（入度 1），除此之外全对象图没有其它边指向本类；TModuleSelector 又位于 TUniteAuSolDescriptor.Modules 的键 'WeaponManager'（2,008 条）。2,204 个 TUniteAuSolDescriptor 中 196 个没有 WeaponManager（Factory：3 后勤 120、10 侦察 41、8 车辆 28、12 海军 4、11 直升机 2、9 坦克 1）；无单位有 >1 个 WeaponManager 键；0 个单位直接引用管理器。",
+    "数据（selector）：2,008 个 selector 的 ControllerName 全为 WeaponManagerController，与管理器的 ControllerName 2,008/2,008 相同；2,008 个 selector 的 Selection 全指向同一个 TModuleSelectorFilter #34410，其 Condition #47305 = OR(ParamEquals_Integer ParamId11==1 (#47302), ParamId11==2 (#47303))；2,008 个都有 Default 且目标在管理器集合中。",
+    "数据（TurretDescriptorList）：2,008/2,008 非空，长度 1:822、2:935、3:228、4:4、5:6、6:6、7:3、8:2、10:1、14:1；共 3,519 条引用 → TwoAxis 1,874、Unit 807、Infanterie 744、Bombardier 94（四类）；3,519 个目标互不相同，无一被共享。混类 141 个：TwoAxis+Unit 64、Bombardier+Unit 74、Bombardier+TwoAxis 2、Bombardier+TwoAxis+Unit 1；纯类 TwoAxis 1,198、Infanterie 372、Unit 282、Bombardier 15。",
+    "数据（Salves）：2,008/2,008 恰 29 项；-1 54,387 格、正值 3,845 格、0 格 0；正值 1–400（61 种；10:495、4:451、1:441、20:365、6:365、2:300、8:155、12:134、5:112、9:105）；每管理器正槽 1–14 个（1:740、2:776、3:468、4:5、5:6、6:6、7:2、8:2、9:1、10:1、14:1）；按槽号：0 1951、1 1013、2 635、3 192、4 20、5 13、6 7、7 5、8 3、9 2、10–13 各 1；14–28 全为 -1；3,845 个正槽每一个都被至少 1 个挂载引用。",
+    "数据（TMountedWeaponDescriptor 侧）：4,986 个挂载全部 1:1 挂在 3,519 个炮塔下（无共享）。SalvoStockIndex：未写 2,976、显式 2,010（1:1110、2:652、3:193、4:21、5:13、6:7、7:5、8:3、9:2、10–13 各 1；无显式 0）。把未写当 0 后 4,986 个索引全部落在 Salves>0 的槽（0 个坏索引）。1,140 个 (manager,slot) 被 ≥2 个挂载共用（1,139 个×2，ProtoBatal_OTAN #43590 的 slot0 ×3）；其中 1,136 个共享槽含 >1 种弹药，4 个同弹；共享全部同炮塔，跨炮塔 0。",
+    "数据（缺省=0 的加强证据）：57 个管理器的 Salves[0] = -1（其余 1,951 个槽0>0）；这 57 个管理器下面没有任何未写 SalvoStockIndex 的挂载（0 条）——即 2,976 个未写挂载全部处在 Salves[0]>0 的管理器中，且合并后无坏索引。",
+    "数据（ForInterface）：未写 2,986、显式 2,000（-1:45、1:1130、2:656、3:169）；显式与 stock 相同 1,922、不同 78（-1 45 + 正数改号 33）；78 条显式不等集中在 25 个海军单位。未写而 stock≠0 的 10 条分别是 Unit_Komar #43458、Unit_LCM_8 #43478、Unit_Najin #43513、Unit_Osa #43544（3 条）、Unit_Pohang #43580、Unit_Sovremenny #43616、Unit_Type_051_Luda #43643、Unit_Type_62_Shangai #43676；10/10 的弹药都在本管理器 group 0 出现（即同弹种的第二挂载）。按“未写=0、-1 排除”统计，每个管理器有 1/2/3 个界面组：741/781/486；组集合如 (0)703、(0,1)649、(0,1,2)348、(0,2,3)137、(2)27、(2,3)15、(0,3)15、(1)10、(1,2)4、(0,1,3)1、(3)1（与 TMountedWeaponDescriptor 档案一致）。",
+    "数据（HasMainSalvo / SalvoIsMainSalvo）：HasMainSalvo 出现 301 个、全 True，1,707 未写、0 False；按 Factory：7 固定翼 258、12 海军 43。HasMainSalvo 存在 ⇔ SalvoIsMainSalvo 任意 True（301/301；其余 1,707 个全 False）。4 位数组 2,008/2,008 长度 4；True 437 / False 7,595；模式 FFFF 1707、FFTF 174、TFTT 44、FTFF 17、TTFF 13、FFTT 13、TFTF 11、TFFF 10、TFFT 10、FFFT 8、FTTF 1；有 1/2/3 个 True 的管理器 209/48/44。437 个 True 中 179 个位号 ≥ 炮塔数（如 F-15A #45661 3 炮塔 / TFTT）。299/301 的 True 位集合 ⊆ 该单位实际用到的库存/显示组；2 异常：F4J Phantom II #45923 [F,T,T,F] 只有槽 2,3 有值（#57558→#78520 stock2；#57559→#78521 stock3）；Mig25P #46538 [F,F,T,T] 只有槽 2 有值（#58202→#79753 stock2）。",
+    "数据（名称）：_ShortDatabaseName 2,008 个全不同；2,008/2,008 == 'WeaponDescriptor_' + 该单位 ClassNameForDebug；T-34 #41579 = 'WeaponDescriptor_Unit_T34_85M'，对应单位 #19914 的 _ShortDatabaseName = 'Descriptor_Unit_T34_85M'、ClassNameForDebug = 'Unit_T34_85M'。",
+    "数据（T-34 链，逐项回读）：#19914 → selector #28612（WeaponManagerController、filter #34410、Default #41579）；#41579 仅 5 个属性（无 HasMainSalvo），Salves [38,10,-1×27]，SalvoIsMainSalvo [F,F,F,F]。TurretDescriptorList [#53659 Tag=tourelle1/TagIndex1, #53660 Tag=tourelle2/TagIndex2]；#53659→#70663（ammo #87905，Arme44，NbTir1，Aff 1，无 stock/iface 字段）与 #70664（#87906，Arme3，NbTir1，Aff1，无 stock/iface 字段）；#53660→#70665（#81197，Arme1，NbTir10，Aff100，stock=1，iface=1，TirEnMouvement/TirContinu/AnimateOnlyOneSoldier=True）。即主炮 AP/HE 共享 Salves[0]=38，机枪独用 Salves[1]=10。",
+    "外部数据样本：Unit_A10_Thunderbolt_II #45197：Salves [3,-1,3,-1,...]、SalvoIsMainSalvo FFTF（主齐射=槽2=Maverick #91319），30mm 两挂载 #77143/#77144 同槽0；Unit_Chamsuri #43393：5 炮塔、Salves [40,20,20,20,20]、main TTFF、组 {0,1,2}；Unit_Najin #43513：14 个正槽（含 400）、main TTFF、iface 把 14 个 stock 压成 {0,1,2} 并隐藏多个（-1）；Unit_F4J_Phantom_II #45923 与 Unit_Mig25P #46538 为两个 main 位号异常。",
+    "运行期逆向（rd_mod-src 对固定 EXE）：docs/FPV.md 记录 0xDA3490 “WeaponManager 按库存索引读取 0x50 字节记录，返回记录 +0/+4/+8 之和；库存数组指针位于模块 +0xc4”；0xDAF890 是 (stock_index,float_delta) 原生库存修改、0xDAF8F0 发布武器状态；live.h 进一步用模块 vtable 0x19bf3a8、数量 +0xc8、每条 0x50、+0x18 为 cost 单位的总容量、0xDA3570 取每发 cost；FPV 实机一轮记录过库存 2→1→0。",
+    "全局常量旁证：唯一的 TAirplaneConstantesModernWarfareDescriptor 对象 #1 有 EvacWinchesterToutesLesArmesPrincipales=True（另 4 字段 EvacuationAngle/Altitude、TargetLostTimeInSeconds、TempsEntreDeuxDecollagesEnSecondes）。它与 WARNO 数据字典对 HasMainSalvo/SalvoIsMainSalvo 的‘主池空→evac winchester’解释相互呼应。",
+    "社区资料：WGRD Mod Toolkit parameters/mounts-loadouts.md：SalvoStockIndex “Selects shared salvo stock. Mounts using the same pool consume it together”；SalvoStockIndex_ForInterface “Counter alias. -1 hides it”；Salves “Stock for each pool. Zero is empty and -1 uses unstocked behavior”。docs/NDF_WEAPONS.md §5.2/§2.1 有用户逐项核对的卡片公式：卡面总弹 = Affichage × Salves × NbrProjectiles，实际 = NbTirParSalves × Salves × NbrProjectiles（T-80 主炮 1×28=28；NSVT 10×100=1000 卡面、10×10=100 实际）。",
+    "社区分歧与边界：WARNO 数据字典（dreamfarer/WARNO-DATA）称 HasMainSalvo/SalvoIsMainSalvo 仅飞机使用、指主齐射池耗尽触发 evac winchester；ResidentMario/wargame-data 的 WGRD 导出 README 却说 Salves/SalvoIsMainSalvo “included in the export in error, and may be safely ignored”。WGRD 实际有 43 个舰船也写，说明 WARNO 的‘仅飞机’不能直接照搬；rd_mod 的 missile.md L891–895 也只说‘标记主要库存、尚不能宣称等同 Fire Pos 优先级’。",
+    "旧文订正与交叉校验：docs/modules/01-weapons.md 的 2008、29 项、-1 54,387、正值 3,845、301、437、2976/2010、3519/1874/807/744/94、141 混类、T-34 链均与本轮重算一致；docs/NDF_WEAPONS.md §2.1 “Salves 按炮塔索引”被否定（正确规则是 SalvoStockIndex 选池）。旧 01-weapons 的“88 个 UI 不一致”= 78 显式不同 + 10 个 stock≠0 且 iface 未写；schema_reference 的 Salves 一句话“各武器备弹/连发数（按 SalvoStockIndex 取）”方向正确但不完整（漏了共享池与基数含义）。"
+  ],
+  "sources": [
+    "docs/modules/DEEP_PLAN.md §2–§4（深度档案结构与子 Agent 规则）",
+    "data/reports/schema_reference.json → TWeaponManagerModuleDescriptor（used/total、类型、样例）",
+    "docs/modules/01-weapons.md → TWeaponManagerModuleDescriptor / TMountedWeaponDescriptor（前轮浅层分析，本轮复核）",
+    "docs/modules/00-overview.md（全库不变量与 T-34 速查）",
+    "docs/NDF_WEAPONS.md §2.1、§5.2（用户逐项核对的卡片弹数公式；§2.1 的‘按炮塔索引’旧说已订正）",
+    "docs/UNIT_AUTHORING_GUIDE.md §3.4 武器链",
+    "docs/NDF_DATA_GRAMMAR.md（Modules / TModuleSelector / 对象引用语法）",
+    "docs/UNIT_SCHEMA.md → TWeaponManagerModuleDescriptor、TAirplaneConstantesModernWarfareDescriptor",
+    "archive/research/WGRD-Mod-Toolkit-src/Mod-SDK-Public/src/content/docs/parameters/mounts-loadouts.md（pool / counter alias / -1 hides）",
+    "archive/research/WGRD-Mod-Toolkit-src/Mod-SDK-Public/src/content/docs/parameters/weapons.md（salvoPeriod 与显示射速公式）",
+    "archive/research/rd_mod-src/development/docs/DATA_MODEL.md §4 武器链（Salves[29] 与四种炮塔）",
+    "archive/research/rd_mod-src/development/docs/FPV.md §原生调查证据 L88–105（0xDA3490 / 0xDAF890 / 0xDAF8F0 / +0xc4）",
+    "archive/research/rd_mod-src/development/tools/runtime/fpv/live.h L79–106, L134–147（WeaponManager vtable 0x19bf3a8、+0xc4/+0xc8、0x50 记录、+0x18 容量、0xDA3570 cost）",
+    "archive/research/rd_mod-src/development/tools/editor/model.py L352–359（社区编辑器把 ForInterface 缺省写成 stock slot；与本库 10 例冲突）",
+    "archive/research/rd_mod-src/missile.md L891–895（main salvo 标记在实战笔记中的未证实边界）",
+    "archive/research/rd_mod-src/development/logs/2026-12-06/ztz100-smoke-restore/NOTES.md（45 个 iface=-1 先例、界面组/库存组差异）",
+    "archive/research/rd_mod-src/development/logs/2026-12-05/controller-restore-repair/NOTES.md（Perry #74158 stock3 / iface-1 的例子）",
+    "https://github.com/dreamfarer/WARNO-DATA/wiki/Data-Dictionary（WARNO 数据字典：Salves / SalvoStockIndex / HasMainSalvo / SalvoIsMainSalvo 的社区解释）",
+    "https://github-wiki-see.page/m/dreamfarer/WARNO-DATA/wiki/Data-Dictionary（上条的镜像全文）",
+    "https://github.com/ResidentMario/wargame-data（WGRD 数据导出 README：称 Salves/SalvoIsMainSalvo 可忽略）"
+  ],
+  "tests": [
+    {
+      "id": "WM-T1",
+      "status": "not_run",
+      "what": "共享池语义（对应旧 E1）：复制 Unit_T34_85M #19914（全部私有链），克隆 WeaponManager #41579，把 Salves[0] 38→4，经 selector #28612 的克隆 Default 接回。分别用 AP（#87905）与 HE（#87906）开火，记录卡面主炮两行读数与可发射总次数。",
+      "result": "未执行。预期：AP 与 HE 两行都显示 4；两种弹共用 4 个基数，合计最多 4 轮（NbTirParSalves=1），任一弹种消耗都会减少同一池。若两行独立各 4，则‘共享池’只是界面合并而非同一计数。"
+    },
+    {
+      "id": "WM-T2",
+      "status": "not_run",
+      "what": "SalvoStockIndex 缺省=0：克隆 T-34 #41579 与其机枪挂载 #70665；删除 #70665 的 SalvoStockIndex（原=1）与 SalvoStockIndex_ForInterface；同时删除克隆管理器的 Salves[1] 或保持。观察机枪的卡面计数与开火后扣哪个池（对照显式写 0）。",
+      "result": "未执行。预期：删字段后机枪开始读 Salves[0]=38、与主炮共池（缺省=0 生效）；显式写 0 行为相同。若不如此（例如仍读槽1或变空），说明缺省不是 0，需重审 2976 例的解释。"
+    },
+    {
+      "id": "WM-T3",
+      "status": "not_run",
+      "what": "SalvoStockIndex_ForInterface 的显示语义：A) 复制 T-34，克隆 #70665，把 iface 从 1 改 -1，看机枪行/计数是否隐藏、机枪是否仍能开火并扣 Salves[1]；B) 克隆 #70663（AP）把 iface 从缺省改 2，看 AP/HE 行是否被移到/并入另一显示组；C) 复制 Unit_Chamsuri #43393，克隆 #73879（stock3、iface1），删掉 iface，看它是并入 group0 主炮计数（40）还是显示自己的 stock3 计数（20）。",
+      "result": "未执行。A 预期 -1 只隐藏显示、不阻止开火/扣弹；B 预期仅改卡面分组；C 若显示 40 则缺省=0 组、若 20 则缺省=stock 索引。用于判定 ForInterface 缺省值的两种模型（本档案偏向 0 组）。"
+    },
+    {
+      "id": "WM-T4",
+      "status": "not_run",
+      "what": "HasMainSalvo / SalvoIsMainSalvo 的主齐射语义（飞机）：复制 Unit_A10_Thunderbolt_II #45197，克隆管理器并保持 Salves；克隆后把 SalvoIsMainSalvo [F,F,T,F] 全改 False 并删 HasMainSalvo。用完全部挂载（或先改一个廉价主池也可）观察是否还自动 evac winchester；另设只改 HasMainSalvo=False（若允许写）或只改一位的对照。",
+      "result": "未执行。WARNO 字典 + WGRD 全局 EvacWinchesterToutesLesArmesPrincipales=True 预测：删掉/清空主齐射标记后飞机不再因该池打空而自动撤离（可能滞留/继续用副武器）。若行为无变化，说明 WGRD 不消费这两个字段或语义不同，应降为‘遗留字段’。"
+    },
+    {
+      "id": "WM-T5",
+      "status": "not_run",
+      "what": "HasMainSalvo 的舰船语义：复制 Unit_Chamsuri #43393（5 炮塔、main TTFF、HasMainSalvo=True），克隆管理器，把 SalvoIsMainSalvo 全 False 并删 HasMainSalvo。观察舰船武器栏/主武器提示、自动交战、AI/Fire Pos 优先目标或任何撤离行为是否变化；对照原版。",
+      "result": "未执行。预期至少可确认这两字段在舰船上是否还有任何消费者：若 UI/行为均无变化，则 43 个舰船上的 true 很可能是从飞机逻辑复制来的遗留数据；若有变化，记录具体表现。"
+    },
+    {
+      "id": "WM-T6",
+      "status": "not_run",
+      "what": "池号不是炮塔下标：复制 T-34，克隆管理器 #41579，但把 TurretDescriptorList 顺序改成 [#53660, #53659]（不改任何炮塔/挂载字段）。进入战斗检查：副炮塔的机枪是否仍读 Salves[1]=10、主炮是否仍读 Salves[0]=38；记录 UI 顺序与模型 Tag/位号是否错位。",
+      "result": "未执行。预期备弹仍按各挂载自己的 SalvoStockIndex（机枪 1、主炮缺省 0）读取，证明 Salves 不是‘按 TurretDescriptorList 下标自动分配’；同时可观察调序后 Appearance Tag/开火特效是否错位，提醒不要随意调换顺序。"
+    },
+    {
+      "id": "WM-T7",
+      "status": "not_run",
+      "what": "29 槽边界：复制 T-34 #41579，克隆管理器，另复制一个挂载/弹药到 T-34 主炮塔下，写 Salves[14]=5、SalvoStockIndex=14、SalvoStockIndex_ForInterface=-1（隐藏界面行）；对照用槽 28。看克隆校验是否通过、进入战斗后该武器是否有 5 发可用、是否加载/崩溃。",
+      "result": "未执行。原版只用到槽 0–13、14–28 全为 -1；若 14/28 可用则 29 槽全是硬上限；若报错/无效，确认‘29 数组但实际只启用 14 个槽’的保守规则。建议先在编辑器 check 通过再进游戏。"
+    }
+  ],
+  "open_questions": [
+    "SalvoStockIndex_ForInterface 的缺省值究竟是 0 组还是 stock 索引：数据强烈偏向 0 组（10 个 stock≠0 但未写 iface 的挂载全部是与组0同弹种的第二挂载；2976 个 stock=0 且 iface 未写的全都自然落入 0），但这个默认值没有源码/实机确认；社区编辑器 model.py 却按缺省=stock 处理。需 WM-T3C 判定。也仍不明白为何组号不连续（{0,2,3} 有 137 个管理器）。",
+    "HasMainSalvo / SalvoIsMainSalvo 在 WGRD 的真实消费者：WARNO 数据字典说飞机主池空→evac winchester，WGRD 全局 EvacWinchesterToutesLesArmesPrincipales=True 可作旁证；但 WGRD 把同样字段写在 43 艘舰船（以及 18 个海军单位/6 架飞机没有写）上是什么逻辑？舰船是否也自动撤离、或有 UI/ Fire Pos 优先逻辑，还是遗留数据？未实机。",
+    "2 个 SalvoIsMainSalvo 位号与库存/显示组不一致的原版异常（F4J Phantom II #45923 用槽2,3 但 [F,T,T,F]；Mig25P #46538 只用槽2 但 [F,F,T,T]）是作者笔误，还是引擎对两位不同解释（例如 1 基）的线索？若按 0 基严格消费，F4J 的主池可能指向空的 Salves[1]=-1，Mig25P 的第三位指向空的槽3；实际游戏是否有异常未知。",
+    "共享池的运行时记账：同池不同弹种（T-34 AP/HE 共用 Salves[0]=38）时，卡面两行各自显示 38 还是合计 38？0xDA3490 返回记录 +0/+4/+8 三桶之和、+0x18 为 cost 容量（FPV.md/live.h），这三桶是否就是三种齐射/弹种分类、每发如何按 cost 扣减，尚未确认。注意 docs/NDF_WEAPONS 的 T-80 卡片公式只对单弹种成立；混用池的 UI 还不清楚。",
+    "29 槽中 14–28 从未被原版使用，29 是 schema 固定数组还是引擎硬上限？把武器放到槽 14/28 是否合法（WM-T7）？`Salves` 值最大 400 的语义、-1 在运行期如何被记录化（是否也生成 0x50 记录）未知。",
+    "跑 2008 个实例里 6 架固定翼（Unit_Carver_SA、Unit_Cheetah_C_SA、Unit_F104S_ASA1_ITA、Unit_F104S_ASA2_ITA、Unit_F104S_ITA、Unit_Mirage_III_CZ_SA）和 18 个海军单位（BAL_SSM、Berliet_Exocet、MOBA、Redut_SSM、Rubezh_SSM、Type_88_SSM、LCM_8、ProtoBatal_OTAN/PACT、Type_068_Yuqing，以及 8 架舰载直升机 AS_332F_Super_Puma、AS56MBPanther、Ka_27PLP、Lynx_HAS2、Mi14PL、SH_60F_Sea_Hawk、SuperPuma_Plan、Z9C_CHI）没有 HasMainSalvo（4 位全 False）是有意的（这些单位没有主武器/只挂副武器、直升机不撤离）还是遗漏？数据无法判定。",
+    "任务消息里的 'Saves' 字段在全库声明属性中查无此名（全库属性名含 Sav/Salv 的只有 Salves / SalvoIsMainSalvo / HasMainSalvo / SalvoStockIndex / SalvoStockIndex_ForInterface / TempsEntreDeuxSalves / NbTirParSalves / AffichageMunitionParSalve / TransportsNotToSave）。本档案按 Salves 处理；若另有所指请 lead 澄清。",
+    "_ShortDatabaseName 与 ControllerName 的引擎用途边界：前者 2008/2008 唯一且等于 'WeaponDescriptor_'+单位 debug 名，但无任何指针指向它，推测只是标识/调试名；后者只验证到 selector/manager 一致与 2008 个 selector 全共用 filter #34410。引擎是否真把 `_ShortDatabaseName` 当查找键、ControllerName 在模块系统中如何被消费，本轮无源码级证据。"
+  ],
+  "dossier_author": "deep-weaponmanager",
+  "updated": "2026-12-21"
+}

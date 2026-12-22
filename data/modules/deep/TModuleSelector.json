@@ -1,0 +1,199 @@
+{
+  "class": "TModuleSelector",
+  "title_zh": "模块选择器表（Modules 槽的条件包装器）",
+  "status": "needs_user",
+  "confidence": "确定",
+  "confidence_note": "结构、计数、引用与条件词表为确定（全库重算）。ParamId=11 的 1/2 场景映射、Selection 未命中/空表时的行为、多 filter 优先级为推测，见 open_questions 与 tests（全部 not_run）。",
+  "summary": "单位 Modules 里最常见的值：把某个模块槽包成「ControllerName（分派键）+ Selection（条件分支）+ Default（默认模块）」的统一包装器。全库 10,918 个全部被引用；10,912 个有 Default，只有 6 个（1 个 GhostManager + 5 个 Cadavre）没有 Default、纯靠带 Descriptor 的条件分支存在。",
+  "what_it_does": "1) TModuleSelector 是 unit.Modules[槽名] 指向的一层间接：unit.Modules['WeaponManager'] → selector #28612（ControllerName='WeaponManagerController'）→ Default #41579 TWeaponManagerModuleDescriptor；引擎按 ControllerName 把它交给对应 controller。2) Selection 是 TModuleSelectorFilter 列表（原版非空：1 项 8,714 个、2 项 2,204 个，且 2 项的全是 TypeUnit）；每个 filter = 必填 Condition + 可选 Descriptor。3) 全库条件词表极小：6 个 condition 对象（ParamId=11 的整数 =1 / =2、两个 OR、一个 AND、一个 Boolean ParamId=23），2,248 个 filter，其中 2,244 个带 Descriptor。4) 数据形态支持「filter 命中且有 Descriptor → 用 Descriptor 顶替 Default」：2,204 个 TypeUnit 的 P11=2 瘦身描述符只被对应 filter 引用（无其它入边），T-34 的 Position P11=1 覆盖 #47498 也仅由 filter 引用；但「未命中 / 命中无 Descriptor 的 filter → 是否仍落回 Default，还是模块不启用」静态数据分不出来。5) 覆盖面：10,912/10,918 有 Default（99.95%），6 个无 Default（#20877 GhostManager 与 5 个 Cadavre selector）；10,918 个全部被 Modules 引用（61,797 条链接：45,138 来自 TUniteAuSolDescriptor、16,659 来自 TUniteDescriptor），无悬空。",
+  "how_to_use": "【换模块】在单位克隆内先克隆 selector（如 T-34 的 WeaponManager #28612），再克隆它的 Default 描述符 #41579；若该 selector 的 filter 带 Descriptor（T-34 的 TypeUnit #41575→#53656、Position #34635→#47498、GhostManager #34428→#47334、Cadavre #34429→#47335），还必须克隆这些 filter 与目标描述符并重指，否则旧条件分支会把旧描述符选回来。改完核对 selector.ControllerName == 各描述符.ControllerName，最后把 unit.Modules['WeaponManager'] 改指克隆 selector。T-34 20 个 selector 里只有 #28609/#28610/#28612 是私有，其余 17 个共享。\n【加模块】NDF 的 Modules 值既可以是 selector，也可以直接是模块描述符：原版 selector 链接 61,797 条、直挂 16,450 条。T-34 的 25 条里 20 条用 selector、5 条直挂（Flags #20917、LinkTeam #20864、ApparenceModel #28611、Transportable #21209、Debug #20881）。要复刻 T-34 的 20 个槽就写 selector；若只要一个无条件模块，原版有直挂先例，但当前 /unit 的 add_unit_module 实际只做：克隆模板描述符 → 追加 {controller, default:{ref}, selection:[]} 的扁平 link（project.json 里没有 TModuleSelector 对象，也无 NDF 导出路径）。要落盘原始 NDF，请用 selector{ControllerName, Default, Selection} 包住（或对直挂类控制器沿用原版惯例），并用 TS3/TS4 验证。\n【条件分支】6 个 condition 对象只读复用；要改条件/目标就克隆 filter（#34407/#34410/#81169/#81171 与 6 个 condition 都不要原地改）。原版两种分支式：有 Default 的（如 TypeUnit：P11=1 无 Descriptor、P11=2 带 Descriptor→瘦身件）与无 Default 的（GhostManager/Cadavre：只有带 Descriptor 的 filter 命中时才存在）。想「永远生效」的常见写法是引用 #47305（OR 1|2）；FPV 脚本用过 Selection=[]，但尚无受控实测。\n【当前编辑器注意】assemble_model 的 project 是「扁平 link」模型：link.controller + link.default + link.selection；添加模块不会生成 selector；修改 selection 需要引用 TModuleSelectorFilter 的模块对象。",
+  "key_fields": [
+    {
+      "name": "ControllerName",
+      "type": "TableString",
+      "meaning": "分派键/控制器类型名；selector 与它选中的模块描述符必须写同一个名字。unit.Modules 的槽名（MapList key）是独立 key，不等于它，例如槽 CriticModule ↔ CriticalEffectController、槽 IAStratModule ↔ IAStratController、槽 TargetCoordinatorModule ↔ TargetCoordinatorController、槽 MouvementHandler（原版拼写）↔ MouvementHandlerController、槽 Supply ↔ ModernWarfareSupplyController。",
+      "typical": "33 种，10,918/10,918 有。按 selector 对象数：TypeUnitController 2,227、CompanyUnitController 2,227、LabelController 2,195、WeaponManagerController 2,008、MouvementHandlerController 559、MissileCarriageController 489、GroupeCombatController 372、FuelController 281、DamageController 209、ScannerConfigurationController 98、IAStratController 78、…、8 种只有 1 个。T-34：#28612 'WeaponManagerController'、#20888 'CriticalEffectController'、#22640 'MouvementHandlerController'。",
+      "edit_tip": "换控制器必须三处同步：selector.ControllerName、Default 描述符（以及覆盖 Descriptor 描述符）的 ControllerName。不要只改 selector；不要从槽名机械去掉 Controller 反推（槽名有历史拼写，如 MouvementHandler、CriticModule、IAStratModule）。"
+    },
+    {
+      "name": "Selection",
+      "type": "List<ObjectReference → TModuleSelectorFilter>",
+      "meaning": "条件过滤器列表（有序）。每个 filter 有必填 Condition，然后可选 Descriptor。原版 10,918 个 selector 全部写了 Selection 且没有空表：1 项 8,714 个，2 项 2,204 个（2 项的全部且仅是 TypeUnitController）。全部 6 个 condition 对象、2,248 个 filter 与 13,122 条 Selection 边闭合。",
+      "typical": "13,122 条 → 2,248 个 filter。四个无 Descriptor 的公共 filter 占 10,865 条：#34407(P11=1)=4,927、#34410(OR 1,2)=3,741、#81169(Label 用 OR(AND(11=2,BOOL23),1))=2,194、#81171(P11=2)=3。带 Descriptor 的 filter 2,244 个（2,257 条引用）：TypeUnit 2,204、ApparenceModel 23、Position 11、Cadavre 5、GhostManager 1。T-34：TypeUnit 为 [#34407, #41575]；Position 为 [#34635]；CriticModule / WeaponManager 等 12 个为 [#34410]；另有 5 个为 [#34407]。",
+      "edit_tip": "不要原地改 #34407/#34410/#81169/#81171（服务 3,741–4,927 条链）和 6 个 condition。要改条件或 Descriptor 就克隆整个 TModuleSelectorFilter，再把它挂进克隆 selector 的 Selection。原版只有 TypeUnit 有 2 个 filter，且两个条件互斥（11=1 vs 11=2），没有重叠样本，所以「多条同时命中谁优先」未知。空 Selection / 未命中语义未实机验证（TS2）。"
+    },
+    {
+      "name": "Default",
+      "type": "ObjectReference → 模块描述符（TModuleDescriptor 派生）",
+      "meaning": "默认模块描述符。10,912/10,918 有 Default（99.95%）；缺的 6 个是 1 个 GhostManagerController（#20877）+ 5 个 CadavreController（#20878/#21003/#30806/#32308/#34315），它们只靠带 Descriptor 的 filter 生效。Default 目标共 33 个类；再加只由 filter Descriptor 引用的 TGhostManagerDescriptor、TModernWarfareCadavreModuleDescriptor 共 35 个被引描述符类。",
+      "typical": "最大：TypeUnitController → TTypeUnitModuleDescriptor 2,227；CompanyUnitController → TCompanyUnitModuleDescriptor 2,227；LabelController → TWargameLabelModuleDescriptor 2,195；WeaponManagerController → TWeaponManagerModuleDescriptor 2,008；MouvementHandlerController → TMouvementHandlerLandVehicleDescriptor 211 / Helicopter 69 / Airplane 279（唯一多目标类 controller）。T-34：TypeUnit→#41576、Position→#34664、WeaponManager→#41579；GhostManager/Cadavre 无 Default。",
+      "edit_tip": "换 Default 时注意带 Descriptor 的 filter 会盖住它：TypeUnit(2,204 链)、Position(11 个 filter/24 条链)、ApparenceModel(23 链)、Cadavre(5 类)、GhostManager(1 类)。克隆 selector 不深克隆 Default（project.clone_module 只浅拷 JSON）；默认描述符往往被成百上千 selector 共享，必须单独克隆并重指。不要给 6 个无 Default 的槽补 Default 来消 check 警告：原版就是条件存在（Unset 是正常非错误）。"
+    },
+    {
+      "name": "InitStage",
+      "type": "UInt16",
+      "meaning": "初始化阶段编号。在 TModuleSelector 上仅 78 个 IAStratController 写；同名字段也在 TIAStratModuleDescriptor（78/78=2）、TFireModuleDescriptor（10 个=1）、TSmokeModuleDescriptor（12 个=1）上。T-34 的 IAStrat selector #21184 与其 Default #34723 都写 2。字段语义（阶段顺序）只有名字可依。",
+      "typical": "78/10,918 有 InitStage，全部 IAStratController，值恒为 2；这 78 个 selector 覆 2,204 个地面单位的 IAStratModule 槽。其余 10,840 个 selector 不写该字段。T-34 例：#21184（Default #34723 TIAStratModuleDescriptor），selector 与 descriptor 的 InitStage 都是 2。",
+      "edit_tip": "只在 IAStrat selector 上照抄 2，并且与 Default 描述符保持一致；原版没有 0/1/3 的 selector 样本，别发明。TFire/TSmoke 描述符上的 InitStage=1 属于直挂模块，不是 selector 字段，不要搬过来。"
+    },
+    {
+      "name": "_ShortDatabaseName",
+      "type": "TableString",
+      "meaning": "可选内部短名/编辑器展示名；不是引用、不参与 ObjectReference 图。原版只在 5 个 HaloController selector 上出现，用来区分 5 个 Halo 域模板；目标类都是 THaloModuleDescriptor。",
+      "typical": "5/10,918：HaloModuleDescriptor（#20871→#34422）、InfantryHaloModuleDescriptor（#20998→#34544）、HeliHaloModuleDescriptor（#30800→#43701）、PlaneHaloModuleDescriptor（#32302→#45199）、BuildingHaloModuleDescriptor（#34314→#47210）。T-34 的 #20871 就有 'HaloModuleDescriptor'。",
+      "edit_tip": "可照抄或省略：它不改变 ControllerName/Default/Selection 的分派。不要和描述符自己的 _ShortDatabaseName（如 TDebugModuleDescriptor 的 'DebugModuleDescriptor'、TGhostManagerDescriptor 的 'GhostManagerDescriptor'）混淆；本类的 5 个值只是给 Halo selector 的域标签。"
+    }
+  ],
+  "relations": {
+    "references": [
+      "TModuleSelectorFilter",
+      "TModuleSelectorCondition_ParamEquals_Integer",
+      "TModuleSelectorCondition_ParamEquals_Boolean",
+      "TModuleSelectorCondition_OR",
+      "TModuleSelectorCondition_AND",
+      "TApparenceModelModuleDescriptor",
+      "TAttacheAeroportModuleDescriptor",
+      "TCapturableModuleDescriptor",
+      "TCommandManagerModuleDescriptor",
+      "TCompanyUnitModuleDescriptor",
+      "TCriticalEffectModuleDescriptor",
+      "TFuelModuleDescriptor",
+      "TGhostManagerDescriptor",
+      "TGroupableUnitModuleDescriptor",
+      "TGroupeCombatModuleDescriptor",
+      "THaloModuleDescriptor",
+      "TIAStratModuleDescriptor",
+      "TInflammableModuleDescriptor",
+      "TMissileCarriageModuleDescriptor",
+      "TModernWarfareCadavreModuleDescriptor",
+      "TModernWarfareDamageModuleDescriptor",
+      "TModernWarfareExperienceModuleDescriptor",
+      "TModernWarfareOrderableModuleDescriptor",
+      "TModernWarfareScannerModuleDescriptor",
+      "TModuleModernWarfareSupplyDescriptor",
+      "TMouvementHandlerAirplaneDescriptor",
+      "TMouvementHandlerHelicopterDescriptor",
+      "TMouvementHandlerLandVehicleDescriptor",
+      "TPositionModuleDescriptor",
+      "TScannerConfigurationDescriptor",
+      "TSelectionModuleDescriptor",
+      "TStateEngineModuleDescriptor",
+      "TTargetCoordinatorModuleDescriptor",
+      "TTargetManagerModuleDescriptor",
+      "TTransporterCompanyModuleDescriptor",
+      "TTransporterModuleDescriptor",
+      "TTypeUnitModuleDescriptor",
+      "TVisibilityModuleDescriptor",
+      "TWargameLabelModuleDescriptor",
+      "TWeaponManagerModuleDescriptor"
+    ],
+    "referenced_by": [
+      "TUniteAuSolDescriptor",
+      "TUniteDescriptor"
+    ],
+    "in_t34": "Unit_T34_85M #19914（TUniteAuSolDescriptor）的 Modules 有 25 条：20 条 TModuleSelector + 5 条直挂（#20917 Flags、#20864 LinkTeam、#28611 ApparenceModel、#21209 Transportable、#20881 Debug）。20 个 selector 按 1 基槽序是 1 TypeUnit #28609、3 CriticModule #20888、4 TargetCoordinatorModule #20861、5 Position #21125、6 Inflammable #20863、8 Experience #20865、9 CompanyUnit #28610、10 Visibility #20867、12 WeaponManager #28612、13 Damage #21116、14 Halo #20871、15 MouvementHandler #22640、16 Fuel #28607、17 ScannerConfiguration #22899、18 Scanner #20875、20 GhostManager #20877、21 Cadavre #20878、22 IAStratModule #21184、23 StateEngine #20880、25 Selection #20882。只有 #28609/#28610/#28612 三个私用（入边各 1），其余 17 个共享（#20882 4,454 条、#20861/#20863/#20877 2,227、#20865 2,131、#20880 1,948、#20867 1,631、#20871/#20878 1,291、#20888 774、#20875 232、#21125 228、#22640 83、#21184 52、#21116 28、#22899 24、#28607 5）。例：TypeUnit #28609 ControllerName=TypeUnitController Default=#41576（Filters 4 轴主件）；Selection=[#34407(P11=1 无 Descriptor), #41575(P11=2→#53656 瘦身 TTypeUnitModuleDescriptor)]。Position #21125 Default=#34664；Selection=[#34635(P11=1→#47498，去掉了 InGeoDb/AddToHexagonMap/CameraFollower)]。WeaponManager #28612 Default=#41579；Selection=[#34410 OR(1,2) 无 Descriptor]。GhostManager #20877 无 Default，Selection=[#34428(P11=2→#47334 TGhostManagerDescriptor)]；Cadavre #20878 无 Default，Selection=[#34429(P11=1→#47335 TModernWarfareCadavreModuleDescriptor；CadavreDuration 3000, KillAsVehicule=True)]；IAStrat #21184 InitStage=2→#34723。"
+  },
+  "pitfalls": [
+    "所有 10,918 个 selector 都被引用（最小入边 1，最大 4,454），不是可随意原地改的私有对象。T-34 20 个里 17 个共享。改字段前先克隆 selector；Project.clone_module 只浅拷 JSON，Default 与 Selection 仍共享，必须连环克隆 Default 与带 Descriptor 的 filter 目标。",
+    "只改 Default 不够：带 Descriptor 的 filter 会覆盖它。全库 2,244 个带 Descriptor 的 filter 共 2,257 条引用，落在 5 类：TypeUnit 2,204、ApparenceModel 23、Position 11、Cadavre 5、GhostManager 1。换 TypeUnit 时若仍留 #41575(P11=2→#53656)，另一场景会继续用旧瘦身件。",
+    "不要给 6 个无 Default 的 selector 补 Default 来消 'Unset' 警告：GhostManager #20877 + Cadavre #20878/#21003/#30806/#32308/#34315；它们只靠带 Descriptor 的 filter 存在。给它们补 Default 可能改变/破坏条件存在语义（TS4 未跑）。",
+    "四个无 Descriptor 的共享 filter 与 6 个 condition 是只读公共件：#34407(P11=1) 4,927 条、#34410(OR 1,2) 3,741、#81169 2,194、#81171 3；condition #47302/#47303/#47305/#94109/#102816/#108459。要不同条件/目标请克隆 filter；condition 可复用不要改。",
+    "Selection 语义未被静态数据钉死：filter 未命中时是仍用 Default，还是模块不启用？命中无 Descriptor filter 是否等于用 Default？空 Selection 是否=无条件？数据中 10,918 个全是非空 Selection，故无空表样本；FPV 脚本曾用 Selection=[] 强制生效（非受控实测）。见 TS2。",
+    "槽名 ≠ ControllerName：CriticModule→CriticalEffectController、IAStratModule→IAStratController、TargetCoordinatorModule→TargetCoordinatorController、MouvementHandler（原版拼写）→MouvementHandlerController、Supply→ModernWarfareSupplyController、CriticModule 等。Modules 的 key 用精确原版槽名，不能从 controller 名去掉 Controller 反推。",
+    "ControllerName 必须与 Default / 覆盖描述符的 ControllerName 一致；MouvementHandlerController 是唯一多目标 controller（Land 211 / Heli 69 / Airplane 279 个 Default），不要以为一个 controller 只对应一个类。",
+    "InitStage 在 selector 上只给 78 个 IAStratController，恒为 2，且对应 TIAStratModuleDescriptor 也写 2；原本 TFire/TSmoke 描述符上的 InitStage=1 是直挂模块字段，不要套到 selector。selector 上 0/1/3 无原版样本。",
+    "_ShortDatabaseName 只 5 个 Halo selector 有，只是名字（Halo/InfantryHalo/HeliHalo/PlaneHalo/BuildingHalo）；缺失不报错。不要和描述符自己的 _ShortDatabaseName 混。",
+    "『必须写 selector』不是 schema：原版有 16,450 条直挂描述符（Flags/LinkTeam/Debug/UnitListCompany/ApparenceModel 大多数/Transportable/Position 411/TypeUnit 385/…）。但 T-34 的 20 个槽都用 selector；直接换成描述符会绕过条件变体（TS3）。当前 /unit 的 add_unit_module 克隆模板后只追加 {controller, default, selection:[]}，不产生 selector 对象；也没有 NDF 导出路径。要落盘 NDF 请按原版包 selector（或按原版直挂惯例），并实测。",
+    "ParamId=11 的 1/2 谁是军械库/战场尚未定论，不要写死；数据中 1↔2 的分配是：P11=1 覆盖 Position 去掉 InGeoDb/AddToHexagonMap/CameraFollower、Cadavre 只在 1；P11=2 是 TypeUnit 瘦身件、Apparence FOB 的另一 GfxDescriptor、GhostManager 只在 2。注意 P11=1 的 descriptorless #34407 让 TypeUnit 用完整主件、P11=2 用瘦身件，方向看似相反，必须 TS1。",
+    "原版 NDF 只用了 4 个 condition 类、6 个对象；EXE RTTI 还有 TModuleSelectorCondition_NOT、_FlagMatch、ParamEquals_Float/String/WString 等（未出现）。不要假设新增这些类或新 ParamId 就能被加载；无原版样本。"
+  ],
+  "evidence": [
+    "全库重算（data/ndf/everything.ndfbin，Build 131544，375 类/126,019 对象）：TModuleSelector 10,918；TModuleSelectorFilter 2,248；TModuleSelectorCondition_* 6 个对象；TUniteAuSolDescriptor 2,204；TUniteDescriptor 2,641。",
+    "入边（全对象 ObjectReference 递归扫描）：仅 TUniteAuSolDescriptor.Modules 45,138 + TUniteDescriptor.Modules 16,659 = 61,797；10,918/10,918 有入边，最小 1、最大 4,454（#20882）；没有来自任何其它属性的入边。T-34 每单位 19–22 个 selector（平均 20.48）；TUniteDescriptor 0–18 个（平均 6.31）。",
+    "Selection 长度：1 项 8,714；2 项 2,204（全部 TypeUnitController）；0 项 0 个；3+ 项 0 个；合计 13,122 条 Selection 边、2,248 个 filter 全被引用。",
+    "Default：10,912/10,918（fill 0.999）有，缺 6 个： #20877 GhostManager（filter #34428, P11=2→#47334 TGhostManagerDescriptor）；#20878 Cadavre（#34429 P11=1→#47335，车，3000s，1,291 单位）；#21003（#34549→#47439，步兵，10s，372）；#30806（#43706→#55624，直升机，262）；#32308（#45205→#56846，固定翼，279）；#34315（#47211→#58911，建筑，6s，23）。这 6 个也都有入边。",
+    "ControllerName：33 种；Default 目标 33 个类。TypeUnitController 2,227、CompanyUnitController 2,227、LabelController 2,195、WeaponManagerController 2,008、MouvementHandlerController 559（唯一 3 目标类：Land 211 / Heli 69 / Airplane 279）、MissileCarriageController 489、GroupeCombatController 372、FuelController 281、DamageController 209、ScannerConfigurationController 98、IAStratController 78；8 种 controller 只有 1 个 selector。",
+    "InitStage：78/10,918，全为 IAStratController 且值恒 2；对应 Default（TIAStratModuleDescriptor，78/78）也写 2。TIAStratModuleDescriptor 78 个全被对应 selector 默认引用。TFireModuleDescriptor 10 个 InitStage=1、TSmokeModuleDescriptor 12 个 InitStage=1 都是直挂、不在 selector 上。",
+    "_ShortDatabaseName：5/10,918，全是 HaloController：#20871 HaloModuleDescriptor→#34422、#20998 InfantryHaloModuleDescriptor→#34544、#30800 HeliHaloModuleDescriptor→#43701、#32302 PlaneHaloModuleDescriptor→#45199、#34314 BuildingHaloModuleDescriptor→#47210。",
+    "TModuleSelectorFilter：Condition 引用计数 #47302(P11=1) 17 个 filter / 4,956 条选择器边；#47303(P11=2) 2,229 个 filter / 2,231 条；#47305(OR 1,2) 1 个 filter / 3,741 条；#94109(OR(AND(11=2,Bool23),1)) 1 个 filter / 2,194 条。Descriptor：2,244 个 filter / 2,257 条边，目标类 TTypeUnit 2,204、TApparenceModel 23、TPosition 11、TModernWarfareCadavre 5、TGhostManager 1。",
+    "无 Descriptor 的 filter 只有 4 个：#34407 4,927、#34410 3,741、#81169 2,194、#81171 3；它们都无 Descriptor（命中后语义未证实）。带 Descriptor 的 filter 中 2,239 个只用一次；5 个 Position filter（#34413 6 次、#34626 4、#34635 4、#34538 2、#43695 2）被 2–6 次共用，共 18 条；11 个 Position filter 合计 24 条。",
+    "条件对象全表：#47302 ParamEquals_Integer(ParamId=11,ParamValue=1)；#47303 (11,2)；#47305 OR(A=#47302,B=#47303)；#94109 OR(A=#102816,B=#47302)；#102816 AND(A=#47303,B=#108459)；#108459 ParamEquals_Boolean(ParamId=23，只有 ParamId 字段、无 ParamValue)。没有升级/等级/UpgradeRequire 条件，Selection ≠ 升级链。",
+    "T-34 #19914 的 25 条 Modules：20 selector + 5 直挂。20 个 selector 的入边：1, 774, 2227, 228, 2227, 2131, 1, 1631, 1, 28, 1291, 83, 5, 24, 232, 2227, 1291, 52, 1948, 4454（依次对应 TypeUnit、Critic、TargetCoordinator、Position、Inflammable、Experience、CompanyUnit、Visibility、WeaponManager、Damage、Halo、MouvementHandler、Fuel、ScannerConfiguration、Scanner、GhostManager、Cadavre、IAStrat、StateEngine、Selection）；仅 28609/28610/28612 入边=1。",
+    "T-34 覆盖例（三件套逐层）：#28609 TypeUnit → Default #41576（带 Filters 4 轴、GenerateName=True、UnitInfoJaugeType=2）；#41575(P11=2)→#53656（只保留 ControllerName、TypeUnitValue=4、TypeUnitHintToken、NameInMenuToken、MotherCountry）。#41575 与 #41576 的入边分别只有 1 条（filter.Descriptor / selector.Default）。",
+    "T-34 Position 对照：#34664（Default）有 InGeoDb=True、AddToHexagonMap=True、CameraFollower→#47514、MustUpdateZoneIndice=True（部分实例）；#47498（P11=1 override）缺 InGeoDb/AddToHexagonMap/CameraFollower。全库 24 条 P11=1 Position 覆盖链全部缺前三个字段，其中 6 条也缺 MustUpdateZoneIndice。",
+    "全库直挂：16,450 条（对 61,797 条 selector）；Top：TLinkTeamModuleDescriptor 2,609、TFlagsModuleDescriptor 2,592、TDebugModuleDescriptor 2,227、TUnitListCompanyModuleDescriptor 2,227、TApparenceModelModuleDescriptor 2,216、TTransportableModuleDescriptor 1,627、TPositionModuleDescriptor 411、TTypeUnitModuleDescriptor 385（26 个不同对象）等；大多有专属 ControllerName，不是 T-34 的 20 个封装槽。T-34 的 5 条直挂：Flags #20917、LinkTeam #20864、ApparenceModel #28611、Transportable #21209、Debug #20881。",
+    "项目模型核实：core/unit_model.py:265-319 导入时把 selector 展平成 link{controller, default, selection}；data/editor/project.json 的 206 个 modules 中 0 个 TModuleSelector 类；core/assemble_model.py:275-297 的 add_unit_module 克隆模板对象后追加 {controller, default:{ref:mid}, selection:[]}，不创建 selector；文件头说明 project 只是可编辑设计副本、不触碰 NDF。",
+    "社区/文档检索：WGRD-Mod-Toolkit-src 的 parameters/*.md 对 ModuleSelector / ControllerName / Selection / Default / ParamId / ParamEquals_Integer / InitStage 全 0 命中；rd_mod 的 DATA_MODEL.md 仅概念性提 '模块变体由 TModuleSelector + TModuleSelectorFilter{ Condition, Descriptor } 选择'（其 '_Phase/_Wait' 类名只是泛称，实际数据没有）；WEAPON_TARGET_SYSTEM.md 明说 '本轮未最终解释 ParamId11 的各阶段含义'。",
+    "EXE RTTI（archive/shelved/reverse_engineering/re_rtti.txt:7316-7326）列出更完整的条件类族：_NOT、_FlagMatch、ParamEquals 的 Float/String/WString 特化，以及 Operand 基类；NDF 数据只实例化了 4 类、6 个对象，说明引擎能力大于当前数据词表。"
+  ],
+  "sources": [
+    "docs/modules/DEEP_PLAN.md §2（深度档案字段标准）",
+    "data/reports/schema_reference.json → TModuleSelector（10,918 对象，5 属性）/ TModuleSelectorFilter（2,248）/ TModuleSelectorCondition_*",
+    "docs/modules/05-identity-logic.md §TModuleSelector（L215-232）与 §TModuleSelectorFilter（L234-248）",
+    "docs/modules/06-misc.md §TGhostManagerDescriptor（L76-93）、§TModernWarfareCadavreModuleDescriptor（L95-116）",
+    "docs/UNIT_AUTHORING_GUIDE.md §3.2 模块表：T-34 的 25 条（20 selector + 5 直挂，L201-236）、§4.6 校验（Unset 4 条解释）",
+    "docs/NDF_DATA_GRAMMAR.md §4.3 条件与升级（L275 起）；docs/UNIT_SCHEMA.md §TModuleSelector",
+    "archive/research/rd_mod-src/development/docs/DATA_MODEL.md:236（模块变体 = TModuleSelector + TModuleSelectorFilter）",
+    "archive/research/rd_mod-src/development/docs/WEAPON_TARGET_SYSTEM.md:60-79（Damage selector；'本轮未最终解释ParamId11的各阶段含义'）",
+    "archive/research/rd_mod-src/development/tools/runtime/fpv/build_data.py:225-232（CreateSpawnedUnit 的 ParamId 11=1 注释；CompanyUnit/TypeUnit/Selection 置 Selection=[]）",
+    "archive/research/rd_mod-src/tank_model_creation.md:168（F-16 MissileCarriage 必须保留 TModuleSelector；军械库等 ParamId=11 的 1/2 场景）",
+    "archive/research/rd_mod-src/development/README.md:44,156（「TModuleSelector 时读 Default，并检查 Selection 中其他有效变体」；克隆模块本体+selector）",
+    "archive/research/rd_mod-src/development/logs/2026-12-08-model-refinement.md:65（J-20：直接把描述符挂入 Modules 会绕过条件）",
+    "archive/research/WGRD-Mod-Toolkit-src/Mod-SDK-Public/src/content/docs/parameters/*.md —— 以 ModuleSelector / ControllerName / Selection / Default / ParamId / ParamEquals_Integer / InitStage grep：0 命中（社区 Toolkit 文档未覆盖此层）",
+    "archive/shelved/reverse_engineering/re_rtti.txt:7316-7326（引擎有 _NOT/_FlagMatch/ParamEquals_Float/String 等未使用条件类）",
+    "core/assemble_model.py:275-297；core/unit_model.py:265-319；data/editor/project.json（扁平 link；无 TModuleSelector）",
+    "https://github-wiki-see.page/m/TK3600/Wargame-Red-Dragon-modding-wiki/wiki/TK3600's-cheat-sheets —— 社区：'tmoduleselector > TModernWarfareDamageModuleDescriptor > CommonDamageDescriptor'；'transporter ... Tmoduleselector 18863'",
+    "https://jump2.bdimg.com/p/7218891474?pn=2 —— 百度贴吧《战争游戏mod制作基础教程》：在 NDF 编辑器里 Modules → TModuleSelector → 双击 Default 才是 TWeaponManagerModuleDescriptor",
+    "https://steamcommunity.com/app/919640/discussions/0/3338785229798860570/ —— 同源引擎旁证（Steel Division 2，非本作）：TModuleSelector(Default=…, Selection=[…]) 写法；WGRD 数据中未见 NilDescriptorIfGhostOrCadavre 这类对象"
+  ],
+  "tests": [
+    {
+      "id": "TS1-param11-context-and-override",
+      "status": "not_run",
+      "what": "克隆 T-34 的 TypeUnit selector #28609 + 私有 filter #41575/#53656，保留或克隆 #34407/#41576。A 组：把 #41575 的 Descriptor 指向 #41576 的克隆（完整件，带 Filters/GenerateName/UnitInfoJaugeType）；B 组：克隆 #41576，把它的 NameInMenuToken/TypeUnitValue 换成可区分的其它单位值。分别进军械库详情（看牌组筛选四轴/显示名）与部署进战斗（看信息面板/名称），观察哪一场景读到被换的版本 → 判定 ParamId=11 的 1/2 谁是军械库/战场，并验证 Descriptor 覆盖 Default。",
+      "result": "未运行（not_run）。"
+    },
+    {
+      "id": "TS2-selection-gate-fallback-empty",
+      "status": "not_run",
+      "what": "T-34 克隆内做三组：A 克隆 WeaponManager selector #28612，把 Selection 从 [#34410] 改为 [#34407]（仅 P11=1）；B 克隆 Selection selector #20882，把 Selection 置空 []；C 克隆 CriticModule #20888，把 Selection 置空 []；D 克隆 Position selector #21125 并清空 Selection。分别进军械库与实战，看武器/可选性/模块在哪一场景消失（判 1/2），以及非匹配/空 Selection 是落回 Default 还是模块不启用。",
+      "result": "未运行（not_run）。"
+    },
+    {
+      "id": "TS3-direct-vs-selector-for-existing-slot",
+      "status": "not_run",
+      "what": "克隆 T-34，把 Modules['WeaponManager'] 的值从 selector #28612 改为它的 Default #41579（直挂描述符，其它槽不动）。对照：给同一个 descriptor 再套一个克隆 selector，Selection=[]。进两场景看武器面板/开火/军械库显示是否仍正常、日志有无 controller 丢失或崩溃。再加槽对照：给无武器的 Unit_AMX_PRVR_NL #18685（2,204 个地面单位中 196 个没有 WeaponManager 槽）新增克隆的 T-34 WeaponManager selector #28612 + 描述符 #41579，另组同描述符直挂，分别用 selector 与直挂。判定选中槽/加模块是否『需要写 selector』。",
+      "result": "未运行（not_run）。"
+    },
+    {
+      "id": "TS4-nodefault-selector-condition",
+      "status": "not_run",
+      "what": "克隆 T-34 GhostManager selector #20877（无 Default；#34428 P11=2→#47334）与 Cadavre #20878（无 Default；#34429 P11=1→#47335）。A 给克隆 selector 加 Default=对应描述符克隆、Selection 保留；B 同一但 Selection=[]；C 保留无 Default、仅克隆 filter/descriptor（条件不变）。分别进军械库/战斗看 GhostManager/Cadavre 是否只在原上下文出现、补 Default 是否导致另一场景出现异常（隐形/崩溃）。",
+      "result": "未运行（not_run）。"
+    },
+    {
+      "id": "TS5-initstage",
+      "status": "not_run",
+      "what": "克隆 T-34 IAStrat selector #21184 与 Default #34723。A 把 selector.InitStage 0；B 删 selector 的 InitStage；C 删 descriptor 的 InitStage（selector 留 2）。进遭遇战看 AI 行为/加载是否改变，验证 InitStage=2 的作用及 selector/descriptor 是否必须一致。",
+      "result": "未运行（not_run）。"
+    },
+    {
+      "id": "TS6-label-bool23",
+      "status": "not_run",
+      "what": "克隆一个公司用的普通 Label selector（如 #58980）与其 filter #81169（OR(AND(11=2, ParamEquals_Boolean ParamId=23), 11=1)）。A 把 filter.Condition 换成 #47305（OR 11=1|2），B 换成 #47302（11=1），C 换成 #47303（11=2）；分别进军械库/战斗看标签是否出现，反推 ParamId=23 的布尔参数和 11 的上下文分配；另对照 FOB 专用 #81100（只 [#34407] P11=1）的 Label。",
+      "result": "未运行（not_run）。"
+    }
+  ],
+  "open_questions": [
+    "ParamId=11 的 1/2 分别是什么场景？FPV build_data.py 注释称 CreateSpawnedUnit 的 spawned-object 上下文=1；rd_mod 文档只说『军械库等 1/2 场景』，WEAPON_TARGET_SYSTEM.md 明言『未最终解释』。数据内也互相拉扯：P11=2 → TypeUnit 瘦身件（无 Filters/GenerateName/UnitInfoJaugeType）、FOB Apparence 的另一 GfxDescriptor、GhostManager 只在 2；P11=1 → Position 覆盖去掉 InGeoDb/AddToHexagonMap/CameraFollower、Cadavre 只在 1。必须在 TS1/TS2 中实机判定，不要现在写死。",
+    "Selection 的运行时语义：(a) filter 未命中时 Default 是否仍生效，还是模块不启用？(b) 命中但没有 Descriptor 的 filter 是否等价于『用 Default』？(c) Selection=[] 是否无条件生效（FPV 代码这么用）？10,918 个原版 selector 全部非空；6 个无 Default 的实例说明『条件存在』是真实形态，但无法区分 (a)。",
+    "多个 filter 同时命中时的优先级：原版唯一 2-filter 的是 TypeUnit，两个条件 11=1 / 11=2 互斥，没有重叠样本；是 first-match、last-match 还是任一带 Descriptor 的命中就覆盖，未知。",
+    "ParamId=23（Boolean）是什么运行时开关？只在 2,194 个 Label selector 的公共 filter #81169 里出现：OR(AND(11=2, Bool23), 11=1)；另有 23 个 FOB 公司的 Label 用 #81100（普通 P11=1），为什么不同未知。",
+    "InitStage 的真实语义与顺序：selector 上只见到 IAStrat=2（描述符同样 2）；TFire/TSmoke 描述符是 1（直挂）。1/2 是模块初始化批次？与 ParamId=11 的 1/2 无关吗？未知。",
+    "6 个无 Default 的 selector 在条件未命中时预期模块不启用，但未实机确认；给它们补 Default 的后果也未知。",
+    "条件类词表在 NDF 数据里封闭在 4 类 6 对象，但 EXE RTTI 有 _NOT / _FlagMatch / ParamEquals_Float/String/WString 等未使用类。引擎是否接受新建这些 condition / 新 ParamId？无原版样本，不能从数据回答。",
+    "当前 /unit 的 project.json/add_unit_module 是扁平 link 模型（无 TModuleSelector 对象、无 NDF 导出路径）；后续若把 link.selection 写回 NDF，需要决定如何重建 selector/filter（或是否直接恢复原 selector 引用）。本档案只描述 NDF 侧语义，不能证明 /unit 的『添加模块』会写 selector。"
+  ],
+  "dossier_author": "deep-moduleselector",
+  "updated": "2026-12-21"
+}

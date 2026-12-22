@@ -1,0 +1,5330 @@
+{
+  "class": "TIAGeneralStrategyTransition",
+  "title_zh": "AI 通用策略过渡（AI 战略状态转移边）",
+  "status": "needs_user",
+  "confidence": "推测",
+  "confidence_note": "结构/计数/类型/填充/引用/共享/分布均为 2026-12-21 对 data/ndf/everything.ndfbin 的只读全量重算（确定）；运行时语义（Origine 是否硬性门控、TransitionList 是否按序、TSequenceConditionValues/TOperatorType 各数字何义、Wait.Time 单位、50 条孤儿边是否真的不用）无源码/文档/实测，只能从字段名、RTTI 与图结构推测，故整体记「推测 / needs_test」。",
+  "summary": "41 个 AI 通用策略的有向状态转移边：Origine（当前生成器）经 Condition（Phase/Wait/Compare/And/Or/Not 条件树）判定后切到 Destination（下一个 TSequenceGeneratorDescriptor_Wargame），从而把 AI 的宏观行动编排（GeneratorList 里的 Capture/Attack/Defense/AirStrike…）换成下一套。全库 260 条，只有 TIAGeneralStrategy.TransitionList 一个入边属性：221 个槽位→210 条在用（199×1+11×2），50 条无人引用；不挂在任何单位/T-34 模块链上。",
+  "what_it_does": "它是战略 AI「通用策略（TIAGeneralStrategy）」状态机的一条有向边：Origine 指向当前 TSequenceGeneratorDescriptor_Wargame（AI 宏观行动生成器），Condition 是一棵纯数据条件树，条件成立时切到 Destination 指向的下一生成器（按字段名与图结构判断；运行时是否把 Origine 当硬门控未实测）。生成器对象自带 GeneratorList——152 个生成器共 1,054 项、长度 1–14，内容是对 TMacroActionDescriptor_* 的引用（Capture 266、AirStrike 246、Attack 160、Supply 132、Defense 125、Wait 70、Deploy 33、Test 14、Reco 8），所以一次 transition 切换的是 AI 后续的宏观行动清单；例如 #120335（Defense,Capture,Supply,Defense,AirStrike×2,Wait,AirStrike）被 11 个策略共用、52 条 transition 指向它。全库 260 条 transition 中 210 条被 41 个 TIAGeneralStrategy 的 TransitionList 收录（221 个槽位，199 条×1 + 11 条×2），50 条无任何入边；41 个策略里 40 个有 TransitionList（#120254 为 0 条测试策略），另有 11 个策略不被 TIASkirmishList/TIASkirmishDescriptor 引用。条件分布：根为 Compare 159、And 49、Phase 40、Wait 9、Or 2、Not 1；把复合条件展开共有 346 个叶出现（Compare 248、Wait 54、Phase 40、CmdInDeck 4），其中 Compare/Phase/Wait 是 TSequenceConditionValues / TOperatorType 等枚举与 Float 字段，不含脚本。强结构规律：40 个有 TransitionList 的策略中 38 个把「FirstGenerator 在 Phase(2) 切换」放在 TransitionList[0]（例 AI Attack #119926: #119956 --Phase(2)--> #120317 --Wait(240)--> #120319）；两个例外是 #119950 与 FirstGenerator 不匹配的 #121070。运行期只看得到 RTTI 线索（TIAStratEngine_Strategic、TSequenceConditionInstance_*、TSequenceConditionValues / TOperatorType / TFrontLineType traits），没有任何文档/代码路径证明求值细节；列表内还有 15 条 Origine 自 FirstGenerator 不可达的边（6 个策略），所以「源状态门控/顺序优先级」都需要测试。",
+  "how_to_use": "① 在哪里改：不从 /unit 进（T-34 链 BFS 295 个对象 0 命中）。在表编辑器打开 41 个 TIAGeneralStrategy 之一（如 #119926「AI Attack」/ #119932「AI Defense Progressive」），它的 TransitionList 是 List<ObjectReference>，每个元素就是本类。全库 260 条都是 TOPO 顶层对象、只有 TIAGeneralStrategy.TransitionList 一个入边属性，没有 ClassNameForDebug。\n② 最小克隆顺序：先克隆 TIAGeneralStrategy，再克隆要改的 TIAGeneralStrategyTransition；若改 Condition，克隆条件根及整棵子树（And/Or/Not 的孩子都要），若改 Origine/Destination 的 GeneratorList/FrontLineType/ForcedFrontlineRatio，也克隆对应 TSequenceGeneratorDescriptor_Wargame。只把克隆 strategy 的 TransitionList 指向新 transition，其他引用不要动；原版共享太多（见 pitfalls）。\n③ 填字段（见 key_fields）：Origine 和 Destination 都只能是 TSequenceGeneratorDescriptor_Wargame（260/260）。用既有生成器 id 最稳；要新状态就克隆一个同类型 generator，并保证它的 GeneratorList 项是 TMacroActionDescriptor_*。Condition 只能是 6 个 TSequenceCondition_* 类之一（根类可在 Compare/Phase/Wait/And/Or/Not 中选，叶类是 Compare/Phase/Wait/CmdInDeck）。\n④ 列表位置/顺序：正常策略的首项是 FirstGenerator 的 Phase(2) 转移（38/39）。新加边不要破坏这条；把新边插到应检查的位置（TransitionList 顺序很可能是优先级，因为没有 priority 字段；未实测）。保留自环和重复边（26 条自环、12 对同 (O,D) 重复）——不要排序/去重。\n⑤ 要验证效果：按 tests 做策略替换后的 AI 对 AI 对照。改 strategy 的 StrategyName 不会选策略（它只是本地化 key）；选择发生在 TIASkirmishList (#119925) 的 IAStrategyListForSoloCampaign / IAStrategyConfiguration，或 EXE 调试串所指的脚本按导出的 TIAGeneralStrategy 对象名查找。\n⑥ 想拿现成模板：AI Attack #119926（2 条：Phase(2)、Wait(240)，最短全链）；AI Defense Progressive #119927/#119932（13 条：Compare 5/6 + And/Wait + 回退 #120334→#120335）；#119951（Or/Not/CmdInDeck、Operator 4/5、多条自环）；#120254（0 条、14×Test，TIASkirmishDescriptor 的 anti-regression 测试策略）。",
+  "key_fields": [
+    {
+      "name": "Origine",
+      "type": "ObjectReference（→ TSequenceGeneratorDescriptor_Wargame）",
+      "meaning": "“来源”（法语 origine）；转移的源生成器。按字段名与图结构：该边所属的当前 TSequenceGeneratorDescriptor_Wargame，即 AI 当前使用的那套 GeneratorList 宏观行动清单。是否由引擎以「当前 generator == Origine」作为硬门控，原版数据不能单独证明（见可达性异常）。",
+      "typical": "260/260 有值、全部 → TSequenceGeneratorDescriptor_Wargame；136 个不同源。最多出边的源 #120546 有 9 条、#120543 8、#120549 7、#121281 6、#120557/#120560 5。样本 #119957.Origine=#119956（AI Attack 的 FirstGenerator，GeneratorList: Capture,Attack×4,Deploy,Supply）。",
+      "edit_tip": "只能填 TSequenceGeneratorDescriptor_Wargame 的 object id（全库 260/260 都是该类）；不要填 TMacroActionDescriptor_*、TIAGeneralStrategy 或 TIAStratModuleDescriptor。改前注意目标生成器被多个策略共享（#120335 在 11 个策略的图里）；想改生成器属性需深克隆。列表内 15 条边的 Origine 从 FirstGenerator 不可达；#121070 的 FirstGenerator #121071 不是其 transition 的 Origine（它照抄了 119926 的列表）——这支持「Origine 可能不参与门控」或「这些是死数据」，需 IAGST-T2。"
+    },
+    {
+      "name": "Condition",
+      "type": "ObjectReference（→ TSequenceCondition_*；6 个根类，可嵌套）",
+      "meaning": "布尔条件树根。根类分布（260 条）：Compare 159、And 49、Phase 40、Wait 9、Or 2、Not 1。叶节点有：Compare {Value1/Value2: List<Int32>（TSequenceConditionValues 枚举下标）、Operator: Int32（TOperatorType 1..5）、Multiplicator: Float32、AddToValue1/AddToValue2 可选 Float32}；Phase {PhaseType: Int32}；Wait {Time: Int32}；And/Or {Condition1,Condition2}；Not {Condition}；CmdInDeck 无字段；用 RTTI 命名空间属于 IAStrat。",
+      "typical": "260/260 有值；152 个不同根对象（全 195 个 TSequenceCondition_* 对象中 185 个被某条 transition 树引用，10 个无入边，33 个只作内部节点）。最热共享 #120334=Compare{Value1=[6],Value2=[8],Operator=3,Multiplicator=1.0,AddToValue1=400.0}，60 条/12 个策略；其次 #120551 ×6、#120512 ×4。Compare 常见 v1=5/v2=6：op2+0.8 与 op3+1.2（如 119932 的 120003/120004）。PhaseType 38/38=2；Wait Time 240×5、180×2、60×2、1×2…；CmdInDeck 只有 1 个对象 #120665、4 个叶出现。",
+      "edit_tip": "不要原地改共享 condition（#120334 会影响 60 条 transition、12 个策略；#120324 Phase(2) 也被 2 个策略用）。要深克隆整棵树（And/Or/Not 的 children 都克隆）。Value1/Value2 是枚举下标、不是任意数值；Operator 1–5 的数字含义没有官方文本，本档的「2≈>、3≈<」只是从 5/6 对的行为推断。Value2 可以缺省（18 个 Compare 对象）且 AddTo 字段可选；不要把缺省当 0 或自行补。改 PhaseType/Wait.Time 可能加载失败（枚举/时刻未测）。"
+    },
+    {
+      "name": "Destination",
+      "type": "ObjectReference（→ TSequenceGeneratorDescriptor_Wargame）",
+      "meaning": "转移的目标生成器：Condition 成立时（推断）切换到的 TSequenceGeneratorDescriptor_Wargame，决定后续 AI 宏观行动清单。",
+      "typical": "260/260 有值、全部 → TSequenceGeneratorDescriptor_Wargame；103 个不同目标。入度最高 #120335 52 条（被 11 个策略共享；GeneratorList=Defense,Capture,Supply,Defense,AirStrike,AirStrike,Wait,AirStrike）；其后 #120543 9、#120546 8、#121281 6、#120325/#120373/#120413/#120457/#120528/#120548 各 5。样本 #119957.Destination=#120317（Capture,Attack,AirStrike,Supply）；#120011..120014→#120335。",
+      "edit_tip": "与 Origine 同：只能是 TSequenceGeneratorDescriptor_Wargame（260/260）。有 26 条自环（Destination==Origine，20 条在用，如 #119966、#120008、#120105）与 12 对同 (O,D) 的重复边——可能承载「重置/重新触发」语义；不要在清理时删掉或排序去重。要换 #120335 这种共享状态，先深克隆它（含 GeneratorList 中共享的 TMacroActionDescriptor_*）。如果只想要「不再切回」而删掉边，首条 Phase(2)/Wait 可能仍会触发；必须整套策略一起改。"
+    }
+  ],
+  "relations": {
+    "references": [
+      "Origine → TSequenceGeneratorDescriptor_Wargame：260/260 条 → 136 个不同对象",
+      "Destination → TSequenceGeneratorDescriptor_Wargame：260/260 条 → 103 个不同对象",
+      "Condition → TSequenceCondition_*：260/260 条 → 152 个不同根对象；完整树引用 185/195 个 condition 对象（152 个不同叶对象）"
+    ],
+    "references_detail": "没有任何标量/字符串/本地化字段；3/3 都是 ObjectReference。对象 id 119957–121330；class index 331；属性 id 1824 Origine / 1825 Condition / 1826 Destination。",
+    "referenced_by": [
+      "TIAGeneralStrategy.TransitionList → 221 条：40 个策略有 TransitionList（1 个无），去重 210 个 transition（199 条×1 + 11 条×2），另 50 条 transition 无入边。",
+      "全库其它类/其它属性 → 0；TIASkirmishList/TIASkirmishDescriptor 只指向 TIAGeneralStrategy，不直接指向本类。"
+    ],
+    "in_t34": "无路径：从 Unit_T34_85M #19914 沿 ObjectReference 递归 BFS 295 个对象，0 个 TSequence*/TIAGeneralStrategy*/TSequenceGenerator*；T-34 的 IAStratModule #21184→#34723 是 TIAStratModuleDescriptor，与本类无引用边。本类不在 /unit 的 T-34 链里，须从表编辑器/Strategy 对象进入。",
+    "selection_path": "TIASkirmishList #119925 → IAStrategyListForSoloCampaign: List[22]（119926–119947 按序）+ IAStrategyConfiguration: Map[3]×内层 Map[4]（共 18 条引用）+ IATestAntiRegressionDescriptor→TIASkirmishDescriptor #119948.GeneralStrategy→#120254；合计直接引用 30 个不同策略，11 个策略 0 入边。EXE 0x15f5c20 区的调试串：脚本按 export 的 TIAGeneralStrategy 对象名（不是 StrategyName）查找，索引非法回退到列表第一个。",
+    "sharing": {
+      "transition_shared_by_two_strategies": {
+        "119957": [
+          119926,
+          121070
+        ],
+        "119958": [
+          119926,
+          121070
+        ],
+        "120105": [
+          119946,
+          119947
+        ],
+        "120106": [
+          119946,
+          119947
+        ],
+        "120107": [
+          119946,
+          119947
+        ],
+        "120291": [
+          119952,
+          119953
+        ],
+        "120306": [
+          119954,
+          119955
+        ],
+        "120307": [
+          119954,
+          119955
+        ],
+        "120308": [
+          119954,
+          119955
+        ],
+        "120309": [
+          119954,
+          119955
+        ],
+        "120310": [
+          119954,
+          119955
+        ]
+      },
+      "identical_transition_lists": [
+        [
+          119926,
+          121070
+        ]
+      ],
+      "first_generator_shared": {
+        "120290": [
+          119952,
+          119953
+        ],
+        "120305": [
+          119954,
+          119955
+        ]
+      },
+      "generators_in_multiple_strategies": [
+        {
+          "generator": 120335,
+          "strategy_ids": [
+            119927,
+            119930,
+            119931,
+            119932,
+            119935,
+            119936,
+            119937,
+            119940,
+            119942,
+            119949,
+            121036
+          ],
+          "count": 11
+        },
+        {
+          "generator": 120333,
+          "strategy_ids": [
+            119927,
+            119932,
+            119937
+          ],
+          "count": 3
+        },
+        {
+          "generator": 119956,
+          "strategy_ids": [
+            119926,
+            121070
+          ],
+          "count": 2
+        },
+        {
+          "generator": 120290,
+          "strategy_ids": [
+            119952,
+            119953
+          ],
+          "count": 2
+        },
+        {
+          "generator": 120305,
+          "strategy_ids": [
+            119954,
+            119955
+          ],
+          "count": 2
+        },
+        {
+          "generator": 120317,
+          "strategy_ids": [
+            119926,
+            121070
+          ],
+          "count": 2
+        },
+        {
+          "generator": 120319,
+          "strategy_ids": [
+            119926,
+            121070
+          ],
+          "count": 2
+        },
+        {
+          "generator": 120348,
+          "strategy_ids": [
+            119929,
+            121121
+          ],
+          "count": 2
+        },
+        {
+          "generator": 120492,
+          "strategy_ids": [
+            119946,
+            119947
+          ],
+          "count": 2
+        },
+        {
+          "generator": 120495,
+          "strategy_ids": [
+            119946,
+            119947
+          ],
+          "count": 2
+        },
+        {
+          "generator": 120543,
+          "strategy_ids": [
+            119952,
+            119953
+          ],
+          "count": 2
+        },
+        {
+          "generator": 120546,
+          "strategy_ids": [
+            119952,
+            119953
+          ],
+          "count": 2
+        },
+        {
+          "generator": 120557,
+          "strategy_ids": [
+            119954,
+            119955
+          ],
+          "count": 2
+        },
+        {
+          "generator": 120560,
+          "strategy_ids": [
+            119954,
+            119955
+          ],
+          "count": 2
+        }
+      ],
+      "top_shared_root_conditions": [
+        {
+          "condition": 120334,
+          "class": "TSequenceCondition_Compare",
+          "transition_refs": 60,
+          "strategy_count": 12,
+          "strategy_ids": [
+            119927,
+            119930,
+            119931,
+            119932,
+            119935,
+            119936,
+            119937,
+            119940,
+            119942,
+            119949,
+            119952,
+            121036
+          ]
+        },
+        {
+          "condition": 120551,
+          "class": "TSequenceCondition_Compare",
+          "transition_refs": 6,
+          "strategy_count": 1,
+          "strategy_ids": [
+            119953
+          ]
+        },
+        {
+          "condition": 120512,
+          "class": "TSequenceCondition_And",
+          "transition_refs": 4,
+          "strategy_count": 1,
+          "strategy_ids": [
+            119950
+          ]
+        },
+        {
+          "condition": 120544,
+          "class": "TSequenceCondition_And",
+          "transition_refs": 3,
+          "strategy_count": 1,
+          "strategy_ids": [
+            119952
+          ]
+        },
+        {
+          "condition": 120545,
+          "class": "TSequenceCondition_And",
+          "transition_refs": 3,
+          "strategy_count": 1,
+          "strategy_ids": [
+            119952
+          ]
+        },
+        {
+          "condition": 120552,
+          "class": "TSequenceCondition_And",
+          "transition_refs": 3,
+          "strategy_count": 1,
+          "strategy_ids": [
+            119953
+          ]
+        },
+        {
+          "condition": 120558,
+          "class": "TSequenceCondition_And",
+          "transition_refs": 3,
+          "strategy_count": 2,
+          "strategy_ids": [
+            119954,
+            119955
+          ]
+        },
+        {
+          "condition": 120559,
+          "class": "TSequenceCondition_And",
+          "transition_refs": 3,
+          "strategy_count": 2,
+          "strategy_ids": [
+            119954,
+            119955
+          ]
+        },
+        {
+          "condition": 121286,
+          "class": "TSequenceCondition_And",
+          "transition_refs": 3,
+          "strategy_count": 0,
+          "strategy_ids": []
+        },
+        {
+          "condition": 121309,
+          "class": "TSequenceCondition_And",
+          "transition_refs": 3,
+          "strategy_count": 0,
+          "strategy_ids": []
+        },
+        {
+          "condition": 120324,
+          "class": "TSequenceCondition_Phase",
+          "transition_refs": 2,
+          "strategy_count": 2,
+          "strategy_ids": [
+            119927,
+            121068
+          ]
+        },
+        {
+          "condition": 120326,
+          "class": "TSequenceCondition_Compare",
+          "transition_refs": 2,
+          "strategy_count": 1,
+          "strategy_ids": [
+            119927
+          ]
+        }
+      ],
+      "condition_120334_detail": {
+        "transition_refs": 60,
+        "used_refs": 41,
+        "orphan_refs": 19,
+        "strategies": [
+          119927,
+          119930,
+          119931,
+          119932,
+          119935,
+          119936,
+          119937,
+          119940,
+          119942,
+          119949,
+          119952,
+          121036
+        ],
+        "distinct_origins": 60,
+        "destinations": {
+          "120335": 52,
+          "120548": 4,
+          "120561": 4
+        },
+        "note": "all 60 distinct origins; 41 active + 19 unlisted"
+      }
+    },
+    "graph_stats": {
+      "transitions": 260,
+      "distinct_origins": 136,
+      "distinct_destinations": 103,
+      "distinct_origin_or_destination": 148,
+      "distinct_with_any_first_generator": 149,
+      "unique_origin_destination_pairs": 245,
+      "duplicate_pairs": 12,
+      "extra_edges_from_duplicates": 15,
+      "self_loops": 26,
+      "self_loops_in_strategy_lists": 20,
+      "self_loops_unlisted": 6,
+      "first_transition_is_phase2_from_first": 38,
+      "strategies_with_transitions": 40,
+      "first_transition_exceptions": [
+        119950,
+        121070
+      ],
+      "first_transition_exception_notes": {
+        "119950": "FirstGenerator #120264 has two outgoing transitions; TransitionList[0]=#120265 is And(Wait(1), CMP v1=[2] op=4 add2=200.0), while #120267 (Phase(2)) comes later",
+        "121070": "TransitionList is identical to #119926's [119957,119958] but FirstGenerator=#121071; transition #119957.Origine=#119956, so FirstGenerator is not any origin"
+      },
+      "unreachable_edges": {
+        "strategy_count": 6,
+        "edge_count": 15,
+        "by_strategy": {
+          "119929": [
+            119981,
+            119982
+          ],
+          "119932": [
+            120008,
+            120009,
+            120010,
+            120012
+          ],
+          "119937": [
+            120050,
+            120051,
+            120052,
+            120054
+          ],
+          "119952": [
+            120296,
+            120298
+          ],
+          "119954": [
+            120311
+          ],
+          "121070": [
+            119957,
+            119958
+          ]
+        }
+      },
+      "all_edges_unreachable_count": 15,
+      "list_length_histogram": {
+        "2": 5,
+        "13": 4,
+        "5": 6,
+        "3": 5,
+        "8": 7,
+        "4": 3,
+        "10": 2,
+        "14": 1,
+        "6": 1,
+        "0": 1,
+        "1": 6
+      },
+      "list_slots": 221,
+      "top_origins": [
+        [
+          120546,
+          9
+        ],
+        [
+          120543,
+          8
+        ],
+        [
+          120549,
+          7
+        ],
+        [
+          121281,
+          6
+        ],
+        [
+          120557,
+          5
+        ],
+        [
+          120560,
+          5
+        ],
+        [
+          120325,
+          4
+        ],
+        [
+          120333,
+          4
+        ],
+        [
+          120373,
+          4
+        ],
+        [
+          120381,
+          4
+        ]
+      ],
+      "top_destinations": [
+        [
+          120335,
+          52
+        ],
+        [
+          120543,
+          9
+        ],
+        [
+          120546,
+          8
+        ],
+        [
+          121281,
+          6
+        ],
+        [
+          120325,
+          5
+        ],
+        [
+          120373,
+          5
+        ],
+        [
+          120413,
+          5
+        ],
+        [
+          120457,
+          5
+        ],
+        [
+          120528,
+          5
+        ],
+        [
+          120548,
+          5
+        ]
+      ],
+      "top_first_generators": [
+        [
+          120290,
+          2
+        ],
+        [
+          120305,
+          2
+        ],
+        [
+          119956,
+          1
+        ],
+        [
+          119959,
+          1
+        ],
+        [
+          119973,
+          1
+        ],
+        [
+          119979,
+          1
+        ],
+        [
+          119983,
+          1
+        ],
+        [
+          119992,
+          1
+        ],
+        [
+          120001,
+          1
+        ],
+        [
+          120015,
+          1
+        ]
+      ],
+      "zero_inbound_generators": [
+        121109,
+        121112,
+        121113
+      ],
+      "generators_used_in_strategy_graphs": 137,
+      "generators_never_in_strategy_graphs": [
+        121072,
+        121073,
+        121078,
+        121079,
+        121085,
+        121086,
+        121092,
+        121093,
+        121109,
+        121112,
+        121113,
+        121280,
+        121281,
+        121282,
+        121305
+      ],
+      "generators_without_any_inbound": [
+        121109,
+        121112,
+        121113
+      ],
+      "generator_union_provenance": "152 = 137 in a strategy graph + 12 only in orphan transitions + 3 zero-inbound"
+    },
+    "skirmish_selection": {
+      "object_id": 119925,
+      "IAStrategyListForSoloCampaign": [
+        119926,
+        119927,
+        119928,
+        119929,
+        119930,
+        119931,
+        119932,
+        119933,
+        119934,
+        119935,
+        119936,
+        119937,
+        119938,
+        119939,
+        119940,
+        119941,
+        119942,
+        119943,
+        119944,
+        119945,
+        119946,
+        119947
+      ],
+      "IAStrategyConfiguration": [
+        {
+          "map_type_key": 0,
+          "by_victory_key": {
+            "1": [
+              119949,
+              119949,
+              119949,
+              119927,
+              119927,
+              119927,
+              119929
+            ],
+            "2": [
+              119930
+            ],
+            "3": [
+              119950
+            ],
+            "4": [
+              119951
+            ]
+          }
+        },
+        {
+          "map_type_key": 1,
+          "by_victory_key": {
+            "1": [
+              119952
+            ],
+            "2": [
+              119952
+            ],
+            "3": [
+              119952
+            ],
+            "4": [
+              119953
+            ]
+          }
+        },
+        {
+          "map_type_key": 2,
+          "by_victory_key": {
+            "1": [
+              119954
+            ],
+            "2": [
+              119954
+            ],
+            "3": [
+              119954
+            ],
+            "4": [
+              119955
+            ]
+          }
+        }
+      ],
+      "IATestAntiRegressionDescriptor": 119948,
+      "GeneralStrategy_of_test_descriptor": 120254,
+      "distinct_strategies_referenced_anywhere_from_tias": 30,
+      "unreferenced_strategy_ids": [
+        121036,
+        121053,
+        121068,
+        121070,
+        121101,
+        121121,
+        121130,
+        121143,
+        121155,
+        121169,
+        121185
+      ],
+      "rtti_key_types": "RTTI: IAStrategyConfiguration = TFastHashMap<TMapTypeForSkirmishList::Type, TFastHashMap<ModernWarfareEndGameVictoryCondition::Type, vector<TIAGeneralStrategy*>>> (re_rtti.txt L11874-11883)."
+    }
+  },
+  "condition_anatomy": {
+    "object_pool": {
+      "total": 195,
+      "referenced_in_any_transition_tree": 185,
+      "never_referenced": 10,
+      "never_referenced_ids": [
+        121037,
+        121038,
+        121057,
+        121061,
+        121062,
+        121063,
+        121064,
+        121188,
+        121189,
+        121255
+      ],
+      "distinct_root_objects": 152,
+      "distinct_leaf_objects": 152,
+      "internal_only": 33,
+      "by_class_all_objects": {
+        "TSequenceCondition_Phase": 38,
+        "TSequenceCondition_Wait": 16,
+        "TSequenceCondition_Compare": 103,
+        "TSequenceCondition_And": 34,
+        "TSequenceCondition_Or": 1,
+        "TSequenceCondition_Not": 2,
+        "TSequenceCondition_CmdInDeck": 1
+      }
+    },
+    "root_classes_all_260": {
+      "TSequenceCondition_Compare": 159,
+      "TSequenceCondition_Phase": 40,
+      "TSequenceCondition_Wait": 9,
+      "TSequenceCondition_And": 49,
+      "TSequenceCondition_Or": 2,
+      "TSequenceCondition_Not": 1
+    },
+    "root_classes_used_210": {
+      "TSequenceCondition_Compare": 127,
+      "TSequenceCondition_Phase": 39,
+      "TSequenceCondition_Wait": 6,
+      "TSequenceCondition_And": 35,
+      "TSequenceCondition_Or": 2,
+      "TSequenceCondition_Not": 1
+    },
+    "root_classes_unused_50": {
+      "TSequenceCondition_Compare": 32,
+      "TSequenceCondition_Phase": 1,
+      "TSequenceCondition_Wait": 3,
+      "TSequenceCondition_And": 14
+    },
+    "leaf_occurrences_all_260": {
+      "total": 346,
+      "by_class": {
+        "TSequenceCondition_Compare": 248,
+        "TSequenceCondition_Wait": 54,
+        "TSequenceCondition_Phase": 40,
+        "TSequenceCondition_CmdInDeck": 4
+      },
+      "phase_values": {
+        "2": 40
+      },
+      "wait_values": {
+        "240": 5,
+        "180": 18,
+        "60": 18,
+        "1": 6,
+        "360": 3,
+        "30": 2,
+        "100": 1,
+        "90": 1
+      }
+    },
+    "leaf_occurrences_used_210": {
+      "total": 271,
+      "by_class": {
+        "TSequenceCondition_Compare": 191,
+        "TSequenceCondition_Wait": 37,
+        "TSequenceCondition_Phase": 39,
+        "TSequenceCondition_CmdInDeck": 4
+      },
+      "phase_values": {
+        "2": 39
+      },
+      "wait_values": {
+        "180": 14,
+        "60": 10,
+        "240": 4,
+        "1": 3,
+        "30": 2,
+        "360": 2,
+        "100": 1,
+        "90": 1
+      }
+    },
+    "leaf_occurrences_unused_50": {
+      "total": 75,
+      "by_class": {
+        "TSequenceCondition_Compare": 57,
+        "TSequenceCondition_Wait": 17,
+        "TSequenceCondition_Phase": 1
+      }
+    },
+    "compare_objects_all_103": {
+      "objects": 103,
+      "operator": {
+        "1": 2,
+        "2": 45,
+        "3": 47,
+        "4": 8,
+        "5": 1
+      },
+      "multiplicator": {
+        "1.0": 38,
+        "1.2": 21,
+        "0.8": 13,
+        "1.1": 10,
+        "2.0": 6,
+        "1.6": 6,
+        "0.5": 3,
+        "0.9": 3,
+        "1.5": 2,
+        "2.2": 1
+      },
+      "value1": {
+        "5": 71,
+        "2": 10,
+        "1": 8,
+        "9": 7,
+        "6": 3,
+        "13": 1,
+        "10": 1,
+        "14": 1,
+        "15": 1
+      },
+      "value2": {
+        "6": 71,
+        "3": 8,
+        "5": 2,
+        "8": 1,
+        "14": 1,
+        "13": 1,
+        "16": 1
+      },
+      "value2_missing": 18,
+      "add_to_value1": {
+        "400.0": 1
+      },
+      "add_to_value2": {
+        "2.0": 6,
+        "280.0": 2,
+        "150.0": 1,
+        "200.0": 1,
+        "300.0": 1,
+        "350.0": 1,
+        "500.0": 1,
+        "600.0": 1,
+        "700.0": 1,
+        "900.0": 1
+      },
+      "value1_list_length": "1 for 103/103",
+      "value2_list_length": "1 for 85/85 present"
+    },
+    "compare_active_leaf_occurrences": {
+      "leaf_occurrences": 191,
+      "distinct_objects": 91,
+      "operator": {
+        "2": 50,
+        "3": 112,
+        "4": 19,
+        "1": 7,
+        "5": 3
+      },
+      "multiplicator": {
+        "1.0": 120,
+        "1.2": 22,
+        "0.8": 16,
+        "1.1": 8,
+        "0.9": 7,
+        "2.0": 6,
+        "1.6": 6,
+        "0.5": 3,
+        "1.5": 2,
+        "2.2": 1
+      },
+      "value1": {
+        "5": 78,
+        "6": 41,
+        "2": 28,
+        "9": 16,
+        "1": 8,
+        "10": 5,
+        "13": 5,
+        "14": 5,
+        "15": 5
+      },
+      "value2": {
+        "6": 78,
+        "8": 41,
+        "3": 8,
+        "14": 5,
+        "13": 5,
+        "16": 5
+      },
+      "value2_missing": 49,
+      "add_to_value1": {
+        "400.0": 41
+      },
+      "add_to_value2": {
+        "2.0": 14,
+        "700.0": 6,
+        "350.0": 6,
+        "300.0": 4,
+        "500.0": 3,
+        "200.0": 3,
+        "150.0": 2,
+        "280.0": 2,
+        "600.0": 1,
+        "900.0": 1
+      }
+    },
+    "all_compare_patterns": [
+      {
+        "value1": [
+          5
+        ],
+        "value2": [
+          6
+        ],
+        "operator": 2,
+        "objects": 35
+      },
+      {
+        "value1": [
+          5
+        ],
+        "value2": [
+          6
+        ],
+        "operator": 3,
+        "objects": 33
+      },
+      {
+        "value1": [
+          1
+        ],
+        "value2": [
+          3
+        ],
+        "operator": 2,
+        "objects": 7
+      },
+      {
+        "value1": [
+          9
+        ],
+        "value2": null,
+        "operator": 3,
+        "objects": 6
+      },
+      {
+        "value1": [
+          2
+        ],
+        "value2": null,
+        "operator": 3,
+        "objects": 5
+      },
+      {
+        "value1": [
+          2
+        ],
+        "value2": null,
+        "operator": 4,
+        "objects": 5
+      },
+      {
+        "value1": [
+          5
+        ],
+        "value2": [
+          6
+        ],
+        "operator": 4,
+        "objects": 2
+      },
+      {
+        "value1": [
+          6
+        ],
+        "value2": [
+          5
+        ],
+        "operator": 2,
+        "objects": 2
+      },
+      {
+        "value1": [
+          6
+        ],
+        "value2": [
+          8
+        ],
+        "operator": 3,
+        "objects": 1
+      },
+      {
+        "value1": [
+          5
+        ],
+        "value2": [
+          6
+        ],
+        "operator": 5,
+        "objects": 1
+      },
+      {
+        "value1": [
+          13
+        ],
+        "value2": [
+          14
+        ],
+        "operator": 2,
+        "objects": 1
+      },
+      {
+        "value1": [
+          9
+        ],
+        "value2": null,
+        "operator": 1,
+        "objects": 1
+      },
+      {
+        "value1": [
+          10
+        ],
+        "value2": null,
+        "operator": 4,
+        "objects": 1
+      },
+      {
+        "value1": [
+          14
+        ],
+        "value2": [
+          13
+        ],
+        "operator": 1,
+        "objects": 1
+      },
+      {
+        "value1": [
+          15
+        ],
+        "value2": [
+          16
+        ],
+        "operator": 3,
+        "objects": 1
+      },
+      {
+        "value1": [
+          1
+        ],
+        "value2": [
+          3
+        ],
+        "operator": 3,
+        "objects": 1
+      }
+    ],
+    "top_shared_root_conditions": [
+      {
+        "condition": 120334,
+        "class": "TSequenceCondition_Compare",
+        "transition_refs": 60,
+        "used_refs": 41,
+        "strategies": 12,
+        "text": "CMP v1=[6] v2=[8] op=3 mul=1.0 add1=400.0",
+        "destinations": {
+          "120335": 52,
+          "120548": 4,
+          "120561": 4
+        }
+      },
+      {
+        "condition": 120551,
+        "class": "TSequenceCondition_Compare",
+        "transition_refs": 6,
+        "used_refs": 2,
+        "strategies": 1,
+        "text": "CMP v1=[2] v2=None op=3 mul=1.0 add2=700.0",
+        "strategy_ids": [
+          119953
+        ]
+      },
+      {
+        "condition": 120512,
+        "class": "TSequenceCondition_And",
+        "transition_refs": 4,
+        "used_refs": 3,
+        "strategies": 1,
+        "text": "And(Wait(1), CMP v1=[2] v2=None op=4 mul=1.0 add2=200.0)",
+        "strategy_ids": [
+          119950
+        ]
+      },
+      {
+        "condition": 120544,
+        "class": "TSequenceCondition_And",
+        "transition_refs": 3,
+        "used_refs": 2,
+        "strategies": 1,
+        "text": "And(And(CMP v1=[5] v2=[6] op=2 mul=0.9, Wait(60)), CMP v1=[2] v2=None op=3 mul=1.0 add2=700.0)",
+        "strategy_ids": [
+          119952
+        ]
+      },
+      {
+        "condition": 120545,
+        "class": "TSequenceCondition_And",
+        "transition_refs": 3,
+        "used_refs": 2,
+        "strategies": 1,
+        "text": "And(And(CMP v1=[9] v2=None op=3 mul=1.0 add2=2.0, Wait(180)), CMP v1=[2] v2=None op=3 mul=1.0 add2=350.0)",
+        "strategy_ids": [
+          119952
+        ]
+      },
+      {
+        "condition": 120552,
+        "class": "TSequenceCondition_And",
+        "transition_refs": 3,
+        "used_refs": 2,
+        "strategies": 1,
+        "text": "And(And(CMP v1=[9] v2=None op=3 mul=1.0 add2=2.0, Wait(360)), CMP v1=[2] v2=None op=3 mul=1.0 add2=350.0)",
+        "strategy_ids": [
+          119953
+        ]
+      },
+      {
+        "condition": 120558,
+        "class": "TSequenceCondition_And",
+        "transition_refs": 3,
+        "used_refs": 2,
+        "strategies": 2,
+        "text": "And(And(CMP v1=[5] v2=[6] op=2 mul=0.9, Wait(60)), CMP v1=[2] v2=None op=3 mul=1.0 add2=700.0)",
+        "strategy_ids": [
+          119954,
+          119955
+        ]
+      },
+      {
+        "condition": 120559,
+        "class": "TSequenceCondition_And",
+        "transition_refs": 3,
+        "used_refs": 2,
+        "strategies": 2,
+        "text": "And(And(CMP v1=[9] v2=None op=3 mul=1.0 add2=2.0, Wait(180)), CMP v1=[2] v2=None op=3 mul=1.0 add2=350.0)",
+        "strategy_ids": [
+          119954,
+          119955
+        ]
+      }
+    ],
+    "special_condition_structures": [
+      {
+        "kind": "Or",
+        "condition": 120516,
+        "strategy_ids": [
+          119950
+        ],
+        "transition_ids": [
+          120269,
+          120270
+        ],
+        "text": "Or(CMP v1=[13] v2=[14] op=2 mul=1.0, And(CMP v1=[14] v2=[13] op=1 mul=1.0, CMP v1=[15] v2=[16] op=3 mul=1.0))"
+      },
+      {
+        "kind": "Not",
+        "condition": 120520,
+        "strategy_ids": [
+          119950
+        ],
+        "transition_ids": [
+          120272
+        ],
+        "text": "Not(Or(...same...))"
+      },
+      {
+        "kind": "Not",
+        "condition": 121062,
+        "strategy_ids": [],
+        "transition_ids": [],
+        "text": "unused; Not(CMP v1=[5] v2=[6] op=4 mul=1.2)"
+      },
+      {
+        "kind": "CmdInDeck",
+        "condition": 120665,
+        "declared_props": [],
+        "leaf_in_transition_ids": [
+          120106,
+          120281,
+          120282,
+          120285
+        ],
+        "strategy_ids": [
+          119946,
+          119947,
+          119951
+        ],
+        "note": "the only CmdInDeck object; no fields"
+      }
+    ]
+  },
+  "generator_context": {
+    "objects": 152,
+    "generatorlist_total_items": 1054,
+    "generatorlist_length_hist": {
+      "7": 28,
+      "5": 21,
+      "6": 25,
+      "4": 12,
+      "10": 7,
+      "8": 31,
+      "9": 10,
+      "12": 2,
+      "11": 6,
+      "14": 2,
+      "3": 4,
+      "1": 2,
+      "2": 1,
+      "13": 1
+    },
+    "macro_action_class_totals": {
+      "Capture": 266,
+      "Attack": 160,
+      "Deploy": 33,
+      "Supply": 132,
+      "Defense": 125,
+      "AirStrike": 246,
+      "Reco": 8,
+      "Wait": 70,
+      "Test": 14
+    },
+    "distinct_class_patterns": 85,
+    "top_patterns": [
+      {
+        "pattern": [
+          "Capture",
+          "Attack",
+          "Attack",
+          "Supply",
+          "AirStrike",
+          "AirStrike",
+          "Wait",
+          "AirStrike"
+        ],
+        "count": 8
+      },
+      {
+        "pattern": [
+          "Defense",
+          "Capture",
+          "Supply",
+          "Defense",
+          "AirStrike",
+          "AirStrike",
+          "Wait",
+          "AirStrike"
+        ],
+        "count": 5
+      },
+      {
+        "pattern": [
+          "Capture",
+          "Capture",
+          "Capture",
+          "Deploy",
+          "Defense",
+          "Supply",
+          "Supply"
+        ],
+        "count": 4
+      },
+      {
+        "pattern": [
+          "Capture",
+          "Attack",
+          "Supply",
+          "AirStrike",
+          "Capture"
+        ],
+        "count": 4
+      },
+      {
+        "pattern": [
+          "Defense",
+          "Capture",
+          "Supply",
+          "AirStrike",
+          "Capture"
+        ],
+        "count": 4
+      },
+      {
+        "pattern": [
+          "Defense",
+          "Capture",
+          "Supply",
+          "AirStrike",
+          "Capture",
+          "Capture"
+        ],
+        "count": 4
+      }
+    ],
+    "frontline_filled": 47,
+    "FrontLineType_values": {
+      "1": 47
+    },
+    "ForcedFrontlineRatio_values": {
+      "0.3": 5,
+      "0.6": 28,
+      "0.8": 5,
+      "0.85": 2,
+      "0.9": 1,
+      "1.0": 6
+    },
+    "frontline_generators_in_strategy_graphs": 41,
+    "distinct_macro_objects_referenced": 163,
+    "total_macro_objects": 193,
+    "macro_objects_unreferenced": 30,
+    "max_macro_object_ref_count": 108,
+    "macro_object_share_note": "163 of 193 TMacroActionDescriptor_* objects are referenced by 152 GeneratorLists (1,054 items); one object is repeated 108 times across generator lists.",
+    "top_generator_action_lists": {
+      "119956": "Capture,Attack,Attack,Attack,Attack,Deploy,Supply (AI Attack FirstGenerator)",
+      "120317": "Capture,Attack,AirStrike,Supply (AI Attack after Phase 2)",
+      "120319": "Capture,Attack,Supply,AirStrike,Capture (AI Attack after Wait 240)",
+      "120335": "Defense,Capture,Supply,Defense,AirStrike,AirStrike,Wait,AirStrike (52-transition destination, 11 strategies)",
+      "120373": "Defense,Capture,Supply,AirStrike,Capture (AI Defense Progressive base)",
+      "120375": "Capture,Capture,Defense,Supply,AirStrike,AirStrike,Attack (FrontLineType=1 ratio=0.6)",
+      "120543": "Capture,AirStrike,Attack,Attack,Attack,AirStrike (FrontLineType=1 ratio=0.6)",
+      "121071": "Capture,Attack,Attack,Attack,Attack,Reco,Deploy,Supply (121070's FirstGenerator)",
+      "120500": "Test x14 (test strategy 120254)"
+    }
+  },
+  "strategy_table": [
+    {
+      "id": 119926,
+      "name": "AI Attack",
+      "name_hash": 788632811471,
+      "first_generator": 119956,
+      "transition_ids": [
+        119957,
+        119958
+      ],
+      "transition_count": 2,
+      "distinct_nodes": 3,
+      "reachable_nodes_from_first": 3,
+      "unreachable_transition_ids": [],
+      "first_is_origin": true,
+      "self_loop_transition_ids": [],
+      "referenced_by_tias": true
+    },
+    {
+      "id": 119927,
+      "name": "AI Defense Progressive",
+      "name_hash": 1817195111376,
+      "first_generator": 119959,
+      "transition_ids": [
+        119960,
+        119961,
+        119962,
+        119963,
+        119964,
+        119965,
+        119966,
+        119967,
+        119968,
+        119969,
+        119970,
+        119971,
+        119972
+      ],
+      "transition_count": 13,
+      "distinct_nodes": 6,
+      "reachable_nodes_from_first": 6,
+      "unreachable_transition_ids": [],
+      "first_is_origin": true,
+      "self_loop_transition_ids": [
+        119966
+      ],
+      "referenced_by_tias": true
+    },
+    {
+      "id": 119928,
+      "name": "AI Defense Ultime",
+      "name_hash": 33663017936,
+      "first_generator": 119973,
+      "transition_ids": [
+        119974,
+        119975,
+        119976,
+        119977,
+        119978
+      ],
+      "transition_count": 5,
+      "distinct_nodes": 4,
+      "reachable_nodes_from_first": 4,
+      "unreachable_transition_ids": [],
+      "first_is_origin": true,
+      "self_loop_transition_ids": [],
+      "referenced_by_tias": true
+    },
+    {
+      "id": 119929,
+      "name": "AI Rush",
+      "name_hash": 7468882,
+      "first_generator": 119979,
+      "transition_ids": [
+        119980,
+        119981,
+        119982
+      ],
+      "transition_count": 3,
+      "distinct_nodes": 5,
+      "reachable_nodes_from_first": 2,
+      "unreachable_transition_ids": [
+        119981,
+        119982
+      ],
+      "first_is_origin": true,
+      "self_loop_transition_ids": [],
+      "referenced_by_tias": true
+    },
+    {
+      "id": 119930,
+      "name": "AI alamo",
+      "name_hash": 190363097,
+      "first_generator": 119983,
+      "transition_ids": [
+        119984,
+        119985,
+        119986,
+        119987,
+        119988,
+        119989,
+        119990,
+        119991
+      ],
+      "transition_count": 8,
+      "distinct_nodes": 5,
+      "reachable_nodes_from_first": 5,
+      "unreachable_transition_ids": [],
+      "first_is_origin": true,
+      "self_loop_transition_ids": [],
+      "referenced_by_tias": true
+    },
+    {
+      "id": 119931,
+      "name": "AI Attack",
+      "name_hash": 788632811471,
+      "first_generator": 119992,
+      "transition_ids": [
+        119993,
+        119994,
+        119995,
+        119996,
+        119997,
+        119998,
+        119999,
+        120000
+      ],
+      "transition_count": 8,
+      "distinct_nodes": 5,
+      "reachable_nodes_from_first": 5,
+      "unreachable_transition_ids": [],
+      "first_is_origin": true,
+      "self_loop_transition_ids": [],
+      "referenced_by_tias": true
+    },
+    {
+      "id": 119932,
+      "name": "AI Defense Progressive",
+      "name_hash": 1817195111376,
+      "first_generator": 120001,
+      "transition_ids": [
+        120002,
+        120003,
+        120004,
+        120005,
+        120006,
+        120007,
+        120008,
+        120009,
+        120010,
+        120011,
+        120012,
+        120013,
+        120014
+      ],
+      "transition_count": 13,
+      "distinct_nodes": 7,
+      "reachable_nodes_from_first": 6,
+      "unreachable_transition_ids": [
+        120008,
+        120009,
+        120010,
+        120012
+      ],
+      "first_is_origin": true,
+      "self_loop_transition_ids": [
+        120008
+      ],
+      "referenced_by_tias": true
+    },
+    {
+      "id": 119933,
+      "name": "AI Defense Ultime",
+      "name_hash": 33663017936,
+      "first_generator": 120015,
+      "transition_ids": [
+        120016,
+        120017,
+        120018,
+        120019,
+        120020
+      ],
+      "transition_count": 5,
+      "distinct_nodes": 4,
+      "reachable_nodes_from_first": 4,
+      "unreachable_transition_ids": [],
+      "first_is_origin": true,
+      "self_loop_transition_ids": [],
+      "referenced_by_tias": true
+    },
+    {
+      "id": 119934,
+      "name": "AI Rush",
+      "name_hash": 7468882,
+      "first_generator": 120021,
+      "transition_ids": [
+        120022,
+        120023,
+        120024
+      ],
+      "transition_count": 3,
+      "distinct_nodes": 4,
+      "reachable_nodes_from_first": 4,
+      "unreachable_transition_ids": [],
+      "first_is_origin": true,
+      "self_loop_transition_ids": [],
+      "referenced_by_tias": true
+    },
+    {
+      "id": 119935,
+      "name": "AI alamo",
+      "name_hash": 190363097,
+      "first_generator": 120025,
+      "transition_ids": [
+        120026,
+        120027,
+        120028,
+        120029,
+        120030,
+        120031,
+        120032,
+        120033
+      ],
+      "transition_count": 8,
+      "distinct_nodes": 5,
+      "reachable_nodes_from_first": 5,
+      "unreachable_transition_ids": [],
+      "first_is_origin": true,
+      "self_loop_transition_ids": [],
+      "referenced_by_tias": true
+    },
+    {
+      "id": 119936,
+      "name": "AI Attack",
+      "name_hash": 788632811471,
+      "first_generator": 120034,
+      "transition_ids": [
+        120035,
+        120036,
+        120037,
+        120038,
+        120039,
+        120040,
+        120041,
+        120042
+      ],
+      "transition_count": 8,
+      "distinct_nodes": 5,
+      "reachable_nodes_from_first": 5,
+      "unreachable_transition_ids": [],
+      "first_is_origin": true,
+      "self_loop_transition_ids": [],
+      "referenced_by_tias": true
+    },
+    {
+      "id": 119937,
+      "name": "AI Defense Progressive",
+      "name_hash": 1817195111376,
+      "first_generator": 120043,
+      "transition_ids": [
+        120044,
+        120045,
+        120046,
+        120047,
+        120048,
+        120049,
+        120050,
+        120051,
+        120052,
+        120053,
+        120054,
+        120055,
+        120056
+      ],
+      "transition_count": 13,
+      "distinct_nodes": 7,
+      "reachable_nodes_from_first": 6,
+      "unreachable_transition_ids": [
+        120050,
+        120051,
+        120052,
+        120054
+      ],
+      "first_is_origin": true,
+      "self_loop_transition_ids": [
+        120050
+      ],
+      "referenced_by_tias": true
+    },
+    {
+      "id": 119938,
+      "name": "AI Defense Ultime",
+      "name_hash": 33663017936,
+      "first_generator": 120057,
+      "transition_ids": [
+        120058,
+        120059,
+        120060,
+        120061,
+        120062
+      ],
+      "transition_count": 5,
+      "distinct_nodes": 4,
+      "reachable_nodes_from_first": 4,
+      "unreachable_transition_ids": [],
+      "first_is_origin": true,
+      "self_loop_transition_ids": [],
+      "referenced_by_tias": true
+    },
+    {
+      "id": 119939,
+      "name": "AI Rush",
+      "name_hash": 7468882,
+      "first_generator": 120063,
+      "transition_ids": [
+        120064,
+        120065,
+        120066
+      ],
+      "transition_count": 3,
+      "distinct_nodes": 4,
+      "reachable_nodes_from_first": 4,
+      "unreachable_transition_ids": [],
+      "first_is_origin": true,
+      "self_loop_transition_ids": [],
+      "referenced_by_tias": true
+    },
+    {
+      "id": 119940,
+      "name": "AI alamo",
+      "name_hash": 190363097,
+      "first_generator": 120067,
+      "transition_ids": [
+        120068,
+        120069,
+        120070,
+        120071,
+        120072,
+        120073,
+        120074,
+        120075
+      ],
+      "transition_count": 8,
+      "distinct_nodes": 5,
+      "reachable_nodes_from_first": 5,
+      "unreachable_transition_ids": [],
+      "first_is_origin": true,
+      "self_loop_transition_ids": [],
+      "referenced_by_tias": true
+    },
+    {
+      "id": 119941,
+      "name": "AI Attack",
+      "name_hash": 788632811471,
+      "first_generator": 120076,
+      "transition_ids": [
+        120077,
+        120078
+      ],
+      "transition_count": 2,
+      "distinct_nodes": 3,
+      "reachable_nodes_from_first": 3,
+      "unreachable_transition_ids": [],
+      "first_is_origin": true,
+      "self_loop_transition_ids": [],
+      "referenced_by_tias": true
+    },
+    {
+      "id": 119942,
+      "name": "AI Defense Progressive",
+      "name_hash": 1817195111376,
+      "first_generator": 120079,
+      "transition_ids": [
+        120080,
+        120081,
+        120082,
+        120083,
+        120084,
+        120085,
+        120086,
+        120087,
+        120088,
+        120089,
+        120090,
+        120091,
+        120092
+      ],
+      "transition_count": 13,
+      "distinct_nodes": 6,
+      "reachable_nodes_from_first": 6,
+      "unreachable_transition_ids": [],
+      "first_is_origin": true,
+      "self_loop_transition_ids": [
+        120086
+      ],
+      "referenced_by_tias": true
+    },
+    {
+      "id": 119943,
+      "name": "AI Attack",
+      "name_hash": 788632811471,
+      "first_generator": 120093,
+      "transition_ids": [
+        120094,
+        120095
+      ],
+      "transition_count": 2,
+      "distinct_nodes": 3,
+      "reachable_nodes_from_first": 3,
+      "unreachable_transition_ids": [],
+      "first_is_origin": true,
+      "self_loop_transition_ids": [],
+      "referenced_by_tias": true
+    },
+    {
+      "id": 119944,
+      "name": "AI Attack",
+      "name_hash": 788632811471,
+      "first_generator": 120096,
+      "transition_ids": [
+        120097,
+        120098
+      ],
+      "transition_count": 2,
+      "distinct_nodes": 3,
+      "reachable_nodes_from_first": 3,
+      "unreachable_transition_ids": [],
+      "first_is_origin": true,
+      "self_loop_transition_ids": [],
+      "referenced_by_tias": true
+    },
+    {
+      "id": 119945,
+      "name": "AI Attack",
+      "name_hash": 788632811471,
+      "first_generator": 120099,
+      "transition_ids": [
+        120100,
+        120101,
+        120102
+      ],
+      "transition_count": 3,
+      "distinct_nodes": 3,
+      "reachable_nodes_from_first": 3,
+      "unreachable_transition_ids": [],
+      "first_is_origin": true,
+      "self_loop_transition_ids": [
+        120102
+      ],
+      "referenced_by_tias": true
+    },
+    {
+      "id": 119946,
+      "name": "AI Attack",
+      "name_hash": 788632811471,
+      "first_generator": 120103,
+      "transition_ids": [
+        120104,
+        120105,
+        120106,
+        120107
+      ],
+      "transition_count": 4,
+      "distinct_nodes": 3,
+      "reachable_nodes_from_first": 3,
+      "unreachable_transition_ids": [],
+      "first_is_origin": true,
+      "self_loop_transition_ids": [
+        120105
+      ],
+      "referenced_by_tias": true
+    },
+    {
+      "id": 119947,
+      "name": "AI Attack",
+      "name_hash": 788632811471,
+      "first_generator": 120108,
+      "transition_ids": [
+        120109,
+        120105,
+        120106,
+        120107
+      ],
+      "transition_count": 4,
+      "distinct_nodes": 3,
+      "reachable_nodes_from_first": 3,
+      "unreachable_transition_ids": [],
+      "first_is_origin": true,
+      "self_loop_transition_ids": [
+        120105
+      ],
+      "referenced_by_tias": true
+    },
+    {
+      "id": 119949,
+      "name": "AI Attack",
+      "name_hash": 788632811471,
+      "first_generator": 120255,
+      "transition_ids": [
+        120256,
+        120257,
+        120258,
+        120259,
+        120260,
+        120261,
+        120262,
+        120263
+      ],
+      "transition_count": 8,
+      "distinct_nodes": 5,
+      "reachable_nodes_from_first": 5,
+      "unreachable_transition_ids": [],
+      "first_is_origin": true,
+      "self_loop_transition_ids": [],
+      "referenced_by_tias": true
+    },
+    {
+      "id": 119950,
+      "name": "AI Defense Progressive",
+      "name_hash": 1817195111376,
+      "first_generator": 120264,
+      "transition_ids": [
+        120265,
+        120266,
+        120267,
+        120268,
+        120269,
+        120270,
+        120271,
+        120272,
+        120273,
+        120274
+      ],
+      "transition_count": 10,
+      "distinct_nodes": 5,
+      "reachable_nodes_from_first": 5,
+      "unreachable_transition_ids": [],
+      "first_is_origin": true,
+      "self_loop_transition_ids": [
+        120266,
+        120274
+      ],
+      "referenced_by_tias": true
+    },
+    {
+      "id": 119951,
+      "name": null,
+      "name_hash": 58918822541199,
+      "first_generator": 120275,
+      "transition_ids": [
+        120276,
+        120277,
+        120278,
+        120279,
+        120280,
+        120281,
+        120282,
+        120283,
+        120284,
+        120285,
+        120286,
+        120287,
+        120288,
+        120289
+      ],
+      "transition_count": 14,
+      "distinct_nodes": 5,
+      "reachable_nodes_from_first": 5,
+      "unreachable_transition_ids": [],
+      "first_is_origin": true,
+      "self_loop_transition_ids": [
+        120283,
+        120284,
+        120285
+      ],
+      "referenced_by_tias": true
+    },
+    {
+      "id": 119952,
+      "name": "AI Defense Progressive",
+      "name_hash": 1817195111376,
+      "first_generator": 120290,
+      "transition_ids": [
+        120291,
+        120292,
+        120293,
+        120294,
+        120295,
+        120296,
+        120297,
+        120298,
+        120299,
+        120300
+      ],
+      "transition_count": 10,
+      "distinct_nodes": 6,
+      "reachable_nodes_from_first": 4,
+      "unreachable_transition_ids": [
+        120296,
+        120298
+      ],
+      "first_is_origin": true,
+      "self_loop_transition_ids": [
+        120292,
+        120295,
+        120300
+      ],
+      "referenced_by_tias": true
+    },
+    {
+      "id": 119953,
+      "name": "AI Defense Progressive",
+      "name_hash": 1817195111376,
+      "first_generator": 120290,
+      "transition_ids": [
+        120291,
+        120301,
+        120302,
+        120303,
+        120304
+      ],
+      "transition_count": 5,
+      "distinct_nodes": 3,
+      "reachable_nodes_from_first": 3,
+      "unreachable_transition_ids": [],
+      "first_is_origin": true,
+      "self_loop_transition_ids": [
+        120301,
+        120304
+      ],
+      "referenced_by_tias": true
+    },
+    {
+      "id": 119954,
+      "name": "AI Defense Progressive",
+      "name_hash": 1817195111376,
+      "first_generator": 120305,
+      "transition_ids": [
+        120306,
+        120307,
+        120308,
+        120309,
+        120310,
+        120311
+      ],
+      "transition_count": 6,
+      "distinct_nodes": 4,
+      "reachable_nodes_from_first": 3,
+      "unreachable_transition_ids": [
+        120311
+      ],
+      "first_is_origin": true,
+      "self_loop_transition_ids": [
+        120307,
+        120310,
+        120311
+      ],
+      "referenced_by_tias": true
+    },
+    {
+      "id": 119955,
+      "name": "AI Defense Progressive",
+      "name_hash": 1817195111376,
+      "first_generator": 120305,
+      "transition_ids": [
+        120306,
+        120307,
+        120308,
+        120309,
+        120310
+      ],
+      "transition_count": 5,
+      "distinct_nodes": 3,
+      "reachable_nodes_from_first": 3,
+      "unreachable_transition_ids": [],
+      "first_is_origin": true,
+      "self_loop_transition_ids": [
+        120307,
+        120310
+      ],
+      "referenced_by_tias": true
+    },
+    {
+      "id": 120254,
+      "name": null,
+      "name_hash": 776944135737,
+      "first_generator": 120500,
+      "transition_ids": [],
+      "transition_count": 0,
+      "distinct_nodes": 1,
+      "reachable_nodes_from_first": 1,
+      "unreachable_transition_ids": [],
+      "first_is_origin": false,
+      "self_loop_transition_ids": [],
+      "referenced_by_tias": true
+    },
+    {
+      "id": 121036,
+      "name": "AI Defense",
+      "name_hash": 978451269455,
+      "first_generator": 121019,
+      "transition_ids": [
+        121028,
+        121029,
+        121030,
+        121031,
+        121032,
+        121033,
+        121034,
+        121035
+      ],
+      "transition_count": 8,
+      "distinct_nodes": 5,
+      "reachable_nodes_from_first": 5,
+      "unreachable_transition_ids": [],
+      "first_is_origin": true,
+      "self_loop_transition_ids": [],
+      "referenced_by_tias": false
+    },
+    {
+      "id": 121053,
+      "name": "Neutral AI",
+      "name_hash": 1665901642454,
+      "first_generator": 121039,
+      "transition_ids": [
+        121048,
+        121049,
+        121050,
+        121051,
+        121052
+      ],
+      "transition_count": 5,
+      "distinct_nodes": 4,
+      "reachable_nodes_from_first": 4,
+      "unreachable_transition_ids": [],
+      "first_is_origin": true,
+      "self_loop_transition_ids": [],
+      "referenced_by_tias": false
+    },
+    {
+      "id": 121068,
+      "name": null,
+      "name_hash": 58918822541199,
+      "first_generator": 121054,
+      "transition_ids": [
+        121065,
+        121066,
+        121067
+      ],
+      "transition_count": 3,
+      "distinct_nodes": 3,
+      "reachable_nodes_from_first": 3,
+      "unreachable_transition_ids": [],
+      "first_is_origin": true,
+      "self_loop_transition_ids": [
+        121067
+      ],
+      "referenced_by_tias": false
+    },
+    {
+      "id": 121070,
+      "name": null,
+      "name_hash": 7948190870992734,
+      "first_generator": 121071,
+      "transition_ids": [
+        119957,
+        119958
+      ],
+      "transition_count": 2,
+      "distinct_nodes": 4,
+      "reachable_nodes_from_first": 1,
+      "unreachable_transition_ids": [
+        119957,
+        119958
+      ],
+      "first_is_origin": false,
+      "self_loop_transition_ids": [],
+      "referenced_by_tias": false
+    },
+    {
+      "id": 121101,
+      "name": "AI Defense",
+      "name_hash": 978451269455,
+      "first_generator": 121102,
+      "transition_ids": [
+        121103
+      ],
+      "transition_count": 1,
+      "distinct_nodes": 2,
+      "reachable_nodes_from_first": 2,
+      "unreachable_transition_ids": [],
+      "first_is_origin": true,
+      "self_loop_transition_ids": [],
+      "referenced_by_tias": false
+    },
+    {
+      "id": 121121,
+      "name": "Turtle AI",
+      "name_hash": 32739812751,
+      "first_generator": 121108,
+      "transition_ids": [
+        121117,
+        121118,
+        121119,
+        121120
+      ],
+      "transition_count": 4,
+      "distinct_nodes": 4,
+      "reachable_nodes_from_first": 4,
+      "unreachable_transition_ids": [],
+      "first_is_origin": true,
+      "self_loop_transition_ids": [],
+      "referenced_by_tias": false
+    },
+    {
+      "id": 121130,
+      "name": "AI Tuto 1",
+      "name_hash": 511567426,
+      "first_generator": 121126,
+      "transition_ids": [
+        121129
+      ],
+      "transition_count": 1,
+      "distinct_nodes": 2,
+      "reachable_nodes_from_first": 2,
+      "unreachable_transition_ids": [],
+      "first_is_origin": true,
+      "self_loop_transition_ids": [],
+      "referenced_by_tias": false
+    },
+    {
+      "id": 121143,
+      "name": "AI Tuto 2",
+      "name_hash": 511567427,
+      "first_generator": 121139,
+      "transition_ids": [
+        121142
+      ],
+      "transition_count": 1,
+      "distinct_nodes": 2,
+      "reachable_nodes_from_first": 2,
+      "unreachable_transition_ids": [],
+      "first_is_origin": true,
+      "self_loop_transition_ids": [],
+      "referenced_by_tias": false
+    },
+    {
+      "id": 121155,
+      "name": "AI Tuto 3",
+      "name_hash": 511567428,
+      "first_generator": 121151,
+      "transition_ids": [
+        121154
+      ],
+      "transition_count": 1,
+      "distinct_nodes": 2,
+      "reachable_nodes_from_first": 2,
+      "unreachable_transition_ids": [],
+      "first_is_origin": true,
+      "self_loop_transition_ids": [],
+      "referenced_by_tias": false
+    },
+    {
+      "id": 121169,
+      "name": null,
+      "name_hash": 511567429,
+      "first_generator": 121165,
+      "transition_ids": [
+        121168
+      ],
+      "transition_count": 1,
+      "distinct_nodes": 2,
+      "reachable_nodes_from_first": 2,
+      "unreachable_transition_ids": [],
+      "first_is_origin": true,
+      "self_loop_transition_ids": [],
+      "referenced_by_tias": false
+    },
+    {
+      "id": 121185,
+      "name": null,
+      "name_hash": 511567430,
+      "first_generator": 121181,
+      "transition_ids": [
+        121184
+      ],
+      "transition_count": 1,
+      "distinct_nodes": 2,
+      "reachable_nodes_from_first": 2,
+      "unreachable_transition_ids": [],
+      "first_is_origin": true,
+      "self_loop_transition_ids": [],
+      "referenced_by_tias": false
+    }
+  ],
+  "instances": [
+    {
+      "id": 119957,
+      "Origine": 119956,
+      "Condition": 120316,
+      "Destination": 120317,
+      "condition_root_class": "TSequenceCondition_Phase",
+      "used_by_strategies": [
+        119926,
+        121070
+      ],
+      "self_loop": false
+    },
+    {
+      "id": 119958,
+      "Origine": 120317,
+      "Condition": 120318,
+      "Destination": 120319,
+      "condition_root_class": "TSequenceCondition_Wait",
+      "used_by_strategies": [
+        119926,
+        121070
+      ],
+      "self_loop": false
+    },
+    {
+      "id": 119960,
+      "Origine": 119959,
+      "Condition": 120324,
+      "Destination": 120325,
+      "condition_root_class": "TSequenceCondition_Phase",
+      "used_by_strategies": [
+        119927
+      ],
+      "self_loop": false
+    },
+    {
+      "id": 119961,
+      "Origine": 120325,
+      "Condition": 120326,
+      "Destination": 120327,
+      "condition_root_class": "TSequenceCondition_Compare",
+      "used_by_strategies": [
+        119927
+      ],
+      "self_loop": false
+    },
+    {
+      "id": 119962,
+      "Origine": 120325,
+      "Condition": 120328,
+      "Destination": 120329,
+      "condition_root_class": "TSequenceCondition_Compare",
+      "used_by_strategies": [
+        119927
+      ],
+      "self_loop": false
+    },
+    {
+      "id": 119963,
+      "Origine": 120329,
+      "Condition": 120330,
+      "Destination": 120325,
+      "condition_root_class": "TSequenceCondition_Compare",
+      "used_by_strategies": [
+        119927
+      ],
+      "self_loop": false
+    },
+    {
+      "id": 119964,
+      "Origine": 120327,
+      "Condition": 120331,
+      "Destination": 120325,
+      "condition_root_class": "TSequenceCondition_Compare",
+      "used_by_strategies": [
+        119927
+      ],
+      "self_loop": false
+    },
+    {
+      "id": 119965,
+      "Origine": 120325,
+      "Condition": 120332,
+      "Destination": 120333,
+      "condition_root_class": "TSequenceCondition_And",
+      "used_by_strategies": [
+        119927
+      ],
+      "self_loop": false
+    },
+    {
+      "id": 119966,
+      "Origine": 120333,
+      "Condition": 120332,
+      "Destination": 120333,
+      "condition_root_class": "TSequenceCondition_And",
+      "used_by_strategies": [
+        119927
+      ],
+      "self_loop": true
+    },
+    {
+      "id": 119967,
+      "Origine": 120333,
+      "Condition": 120328,
+      "Destination": 120325,
+      "condition_root_class": "TSequenceCondition_Compare",
+      "used_by_strategies": [
+        119927
+      ],
+      "self_loop": false
+    },
+    {
+      "id": 119968,
+      "Origine": 120333,
+      "Condition": 120326,
+      "Destination": 120325,
+      "condition_root_class": "TSequenceCondition_Compare",
+      "used_by_strategies": [
+        119927
+      ],
+      "self_loop": false
+    },
+    {
+      "id": 119969,
+      "Origine": 120325,
+      "Condition": 120334,
+      "Destination": 120335,
+      "condition_root_class": "TSequenceCondition_Compare",
+      "used_by_strategies": [
+        119927
+      ],
+      "self_loop": false
+    },
+    {
+      "id": 119970,
+      "Origine": 120333,
+      "Condition": 120334,
+      "Destination": 120335,
+      "condition_root_class": "TSequenceCondition_Compare",
+      "used_by_strategies": [
+        119927
+      ],
+      "self_loop": false
+    },
+    {
+      "id": 119971,
+      "Origine": 120329,
+      "Condition": 120334,
+      "Destination": 120335,
+      "condition_root_class": "TSequenceCondition_Compare",
+      "used_by_strategies": [
+        119927
+      ],
+      "self_loop": false
+    },
+    {
+      "id": 119972,
+      "Origine": 120327,
+      "Condition": 120334,
+      "Destination": 120335,
+      "condition_root_class": "TSequenceCondition_Compare",
+      "used_by_strategies": [
+        119927
+      ],
+      "self_loop": false
+    },
+    {
+      "id": 119974,
+      "Origine": 119973,
+      "Condition": 120337,
+      "Destination": 120338,
+      "condition_root_class": "TSequenceCondition_Phase",
+      "used_by_strategies": [
+        119928
+      ],
+      "self_loop": false
+    },
+    {
+      "id": 119975,
+      "Origine": 120338,
+      "Condition": 120339,
+      "Destination": 120340,
+      "condition_root_class": "TSequenceCondition_Compare",
+      "used_by_strategies": [
+        119928
+      ],
+      "self_loop": false
+    },
+    {
+      "id": 119976,
+      "Origine": 120338,
+      "Condition": 120341,
+      "Destination": 120342,
+      "condition_root_class": "TSequenceCondition_Compare",
+      "used_by_strategies": [
+        119928
+      ],
+      "self_loop": false
+    },
+    {
+      "id": 119977,
+      "Origine": 120342,
+      "Condition": 120343,
+      "Destination": 120338,
+      "condition_root_class": "TSequenceCondition_Compare",
+      "used_by_strategies": [
+        119928
+      ],
+      "self_loop": false
+    },
+    {
+      "id": 119978,
+      "Origine": 120340,
+      "Condition": 120344,
+      "Destination": 120338,
+      "condition_root_class": "TSequenceCondition_Compare",
+      "used_by_strategies": [
+        119928
+      ],
+      "self_loop": false
+    },
+    {
+      "id": 119980,
+      "Origine": 119979,
+      "Condition": 120347,
+      "Destination": 120348,
+      "condition_root_class": "TSequenceCondition_Phase",
+      "used_by_strategies": [
+        119929
+      ],
+      "self_loop": false
+    },
+    {
+      "id": 119981,
+      "Origine": 120349,
+      "Condition": 120350,
+      "Destination": 120351,
+      "condition_root_class": "TSequenceCondition_Compare",
+      "used_by_strategies": [
+        119929
+      ],
+      "self_loop": false
+    },
+    {
+      "id": 119982,
+      "Origine": 120351,
+      "Condition": 120352,
+      "Destination": 120353,
+      "condition_root_class": "TSequenceCondition_Compare",
+      "used_by_strategies": [
+        119929
+      ],
+      "self_loop": false
+    },
+    {
+      "id": 119984,
+      "Origine": 119983,
+      "Condition": 120356,
+      "Destination": 120357,
+      "condition_root_class": "TSequenceCondition_Phase",
+      "used_by_strategies": [
+        119930
+      ],
+      "self_loop": false
+    },
+    {
+      "id": 119985,
+      "Origine": 120357,
+      "Condition": 120358,
+      "Destination": 120359,
+      "condition_root_class": "TSequenceCondition_Compare",
+      "used_by_strategies": [
+        119930
+      ],
+      "self_loop": false
+    },
+    {
+      "id": 119986,
+      "Origine": 120357,
+      "Condition": 120360,
+      "Destination": 120361,
+      "condition_root_class": "TSequenceCondition_Compare",
+      "used_by_strategies": [
+        119930
+      ],
+      "self_loop": false
+    },
+    {
+      "id": 119987,
+      "Origine": 120361,
+      "Condition": 120362,
+      "Destination": 120357,
+      "condition_root_class": "TSequenceCondition_Compare",
+      "used_by_strategies": [
+        119930
+      ],
+      "self_loop": false
+    },
+    {
+      "id": 119988,
+      "Origine": 120359,
+      "Condition": 120363,
+      "Destination": 120357,
+      "condition_root_class": "TSequenceCondition_Compare",
+      "used_by_strategies": [
+        119930
+      ],
+      "self_loop": false
+    },
+    {
+      "id": 119989,
+      "Origine": 120357,
+      "Condition": 120334,
+      "Destination": 120335,
+      "condition_root_class": "TSequenceCondition_Compare",
+      "used_by_strategies": [
+        119930
+      ],
+      "self_loop": false
+    },
+    {
+      "id": 119990,
+      "Origine": 120361,
+      "Condition": 120334,
+      "Destination": 120335,
+      "condition_root_class": "TSequenceCondition_Compare",
+      "used_by_strategies": [
+        119930
+      ],
+      "self_loop": false
+    },
+    {
+      "id": 119991,
+      "Origine": 120359,
+      "Condition": 120334,
+      "Destination": 120335,
+      "condition_root_class": "TSequenceCondition_Compare",
+      "used_by_strategies": [
+        119930
+      ],
+      "self_loop": false
+    },
+    {
+      "id": 119993,
+      "Origine": 119992,
+      "Condition": 120364,
+      "Destination": 120365,
+      "condition_root_class": "TSequenceCondition_Phase",
+      "used_by_strategies": [
+        119931
+      ],
+      "self_loop": false
+    },
+    {
+      "id": 119994,
+      "Origine": 120365,
+      "Condition": 120366,
+      "Destination": 120367,
+      "condition_root_class": "TSequenceCondition_Compare",
+      "used_by_strategies": [
+        119931
+      ],
+      "self_loop": false
+    },
+    {
+      "id": 119995,
+      "Origine": 120365,
+      "Condition": 120368,
+      "Destination": 120369,
+      "condition_root_class": "TSequenceCondition_Compare",
+      "used_by_strategies": [
+        119931
+      ],
+      "self_loop": false
+    },
+    {
+      "id": 119996,
+      "Origine": 120369,
+      "Condition": 120370,
+      "Destination": 120365,
+      "condition_root_class": "TSequenceCondition_Compare",
+      "used_by_strategies": [
+        119931
+      ],
+      "self_loop": false
+    },
+    {
+      "id": 119997,
+      "Origine": 120367,
+      "Condition": 120371,
+      "Destination": 120365,
+      "condition_root_class": "TSequenceCondition_Compare",
+      "used_by_strategies": [
+        119931
+      ],
+      "self_loop": false
+    },
+    {
+      "id": 119998,
+      "Origine": 120365,
+      "Condition": 120334,
+      "Destination": 120335,
+      "condition_root_class": "TSequenceCondition_Compare",
+      "used_by_strategies": [
+        119931
+      ],
+      "self_loop": false
+    },
+    {
+      "id": 119999,
+      "Origine": 120369,
+      "Condition": 120334,
+      "Destination": 120335,
+      "condition_root_class": "TSequenceCondition_Compare",
+      "used_by_strategies": [
+        119931
+      ],
+      "self_loop": false
+    },
+    {
+      "id": 120000,
+      "Origine": 120367,
+      "Condition": 120334,
+      "Destination": 120335,
+      "condition_root_class": "TSequenceCondition_Compare",
+      "used_by_strategies": [
+        119931
+      ],
+      "self_loop": false
+    },
+    {
+      "id": 120002,
+      "Origine": 120001,
+      "Condition": 120372,
+      "Destination": 120373,
+      "condition_root_class": "TSequenceCondition_Phase",
+      "used_by_strategies": [
+        119932
+      ],
+      "self_loop": false
+    },
+    {
+      "id": 120003,
+      "Origine": 120373,
+      "Condition": 120374,
+      "Destination": 120375,
+      "condition_root_class": "TSequenceCondition_Compare",
+      "used_by_strategies": [
+        119932
+      ],
+      "self_loop": false
+    },
+    {
+      "id": 120004,
+      "Origine": 120373,
+      "Condition": 120376,
+      "Destination": 120377,
+      "condition_root_class": "TSequenceCondition_Compare",
+      "used_by_strategies": [
+        119932
+      ],
+      "self_loop": false
+    },
+    {
+      "id": 120005,
+      "Origine": 120377,
+      "Condition": 120378,
+      "Destination": 120373,
+      "condition_root_class": "TSequenceCondition_Compare",
+      "used_by_strategies": [
+        119932
+      ],
+      "self_loop": false
+    },
+    {
+      "id": 120006,
+      "Origine": 120375,
+      "Condition": 120379,
+      "Destination": 120373,
+      "condition_root_class": "TSequenceCondition_Compare",
+      "used_by_strategies": [
+        119932
+      ],
+      "self_loop": false
+    },
+    {
+      "id": 120007,
+      "Origine": 120373,
+      "Condition": 120380,
+      "Destination": 120333,
+      "condition_root_class": "TSequenceCondition_And",
+      "used_by_strategies": [
+        119932
+      ],
+      "self_loop": false
+    },
+    {
+      "id": 120008,
+      "Origine": 120381,
+      "Condition": 120380,
+      "Destination": 120381,
+      "condition_root_class": "TSequenceCondition_And",
+      "used_by_strategies": [
+        119932
+      ],
+      "self_loop": true
+    },
+    {
+      "id": 120009,
+      "Origine": 120381,
+      "Condition": 120376,
+      "Destination": 120373,
+      "condition_root_class": "TSequenceCondition_Compare",
+      "used_by_strategies": [
+        119932
+      ],
+      "self_loop": false
+    },
+    {
+      "id": 120010,
+      "Origine": 120381,
+      "Condition": 120374,
+      "Destination": 120373,
+      "condition_root_class": "TSequenceCondition_Compare",
+      "used_by_strategies": [
+        119932
+      ],
+      "self_loop": false
+    },
+    {
+      "id": 120011,
+      "Origine": 120373,
+      "Condition": 120334,
+      "Destination": 120335,
+      "condition_root_class": "TSequenceCondition_Compare",
+      "used_by_strategies": [
+        119932
+      ],
+      "self_loop": false
+    },
+    {
+      "id": 120012,
+      "Origine": 120381,
+      "Condition": 120334,
+      "Destination": 120335,
+      "condition_root_class": "TSequenceCondition_Compare",
+      "used_by_strategies": [
+        119932
+      ],
+      "self_loop": false
+    },
+    {
+      "id": 120013,
+      "Origine": 120377,
+      "Condition": 120334,
+      "Destination": 120335,
+      "condition_root_class": "TSequenceCondition_Compare",
+      "used_by_strategies": [
+        119932
+      ],
+      "self_loop": false
+    },
+    {
+      "id": 120014,
+      "Origine": 120375,
+      "Condition": 120334,
+      "Destination": 120335,
+      "condition_root_class": "TSequenceCondition_Compare",
+      "used_by_strategies": [
+        119932
+      ],
+      "self_loop": false
+    },
+    {
+      "id": 120016,
+      "Origine": 120015,
+      "Condition": 120382,
+      "Destination": 120383,
+      "condition_root_class": "TSequenceCondition_Phase",
+      "used_by_strategies": [
+        119933
+      ],
+      "self_loop": false
+    },
+    {
+      "id": 120017,
+      "Origine": 120383,
+      "Condition": 120384,
+      "Destination": 120385,
+      "condition_root_class": "TSequenceCondition_Compare",
+      "used_by_strategies": [
+        119933
+      ],
+      "self_loop": false
+    },
+    {
+      "id": 120018,
+      "Origine": 120383,
+      "Condition": 120386,
+      "Destination": 120387,
+      "condition_root_class": "TSequenceCondition_Compare",
+      "used_by_strategies": [
+        119933
+      ],
+      "self_loop": false
+    },
+    {
+      "id": 120019,
+      "Origine": 120387,
+      "Condition": 120388,
+      "Destination": 120383,
+      "condition_root_class": "TSequenceCondition_Compare",
+      "used_by_strategies": [
+        119933
+      ],
+      "self_loop": false
+    },
+    {
+      "id": 120020,
+      "Origine": 120385,
+      "Condition": 120389,
+      "Destination": 120383,
+      "condition_root_class": "TSequenceCondition_Compare",
+      "used_by_strategies": [
+        119933
+      ],
+      "self_loop": false
+    },
+    {
+      "id": 120022,
+      "Origine": 120021,
+      "Condition": 120390,
+      "Destination": 120391,
+      "condition_root_class": "TSequenceCondition_Phase",
+      "used_by_strategies": [
+        119934
+      ],
+      "self_loop": false
+    },
+    {
+      "id": 120023,
+      "Origine": 120391,
+      "Condition": 120392,
+      "Destination": 120393,
+      "condition_root_class": "TSequenceCondition_Compare",
+      "used_by_strategies": [
+        119934
+      ],
+      "self_loop": false
+    },
+    {
+      "id": 120024,
+      "Origine": 120393,
+      "Condition": 120394,
+      "Destination": 120395,
+      "condition_root_class": "TSequenceCondition_Compare",
+      "used_by_strategies": [
+        119934
+      ],
+      "self_loop": false
+    },
+    {
+      "id": 120026,
+      "Origine": 120025,
+      "Condition": 120396,
+      "Destination": 120397,
+      "condition_root_class": "TSequenceCondition_Phase",
+      "used_by_strategies": [
+        119935
+      ],
+      "self_loop": false
+    },
+    {
+      "id": 120027,
+      "Origine": 120397,
+      "Condition": 120398,
+      "Destination": 120399,
+      "condition_root_class": "TSequenceCondition_Compare",
+      "used_by_strategies": [
+        119935
+      ],
+      "self_loop": false
+    },
+    {
+      "id": 120028,
+      "Origine": 120397,
+      "Condition": 120400,
+      "Destination": 120401,
+      "condition_root_class": "TSequenceCondition_Compare",
+      "used_by_strategies": [
+        119935
+      ],
+      "self_loop": false
+    },
+    {
+      "id": 120029,
+      "Origine": 120401,
+      "Condition": 120402,
+      "Destination": 120397,
+      "condition_root_class": "TSequenceCondition_Compare",
+      "used_by_strategies": [
+        119935
+      ],
+      "self_loop": false
+    },
+    {
+      "id": 120030,
+      "Origine": 120399,
+      "Condition": 120403,
+      "Destination": 120397,
+      "condition_root_class": "TSequenceCondition_Compare",
+      "used_by_strategies": [
+        119935
+      ],
+      "self_loop": false
+    },
+    {
+      "id": 120031,
+      "Origine": 120397,
+      "Condition": 120334,
+      "Destination": 120335,
+      "condition_root_class": "TSequenceCondition_Compare",
+      "used_by_strategies": [
+        119935
+      ],
+      "self_loop": false
+    },
+    {
+      "id": 120032,
+      "Origine": 120401,
+      "Condition": 120334,
+      "Destination": 120335,
+      "condition_root_class": "TSequenceCondition_Compare",
+      "used_by_strategies": [
+        119935
+      ],
+      "self_loop": false
+    },
+    {
+      "id": 120033,
+      "Origine": 120399,
+      "Condition": 120334,
+      "Destination": 120335,
+      "condition_root_class": "TSequenceCondition_Compare",
+      "used_by_strategies": [
+        119935
+      ],
+      "self_loop": false
+    },
+    {
+      "id": 120035,
+      "Origine": 120034,
+      "Condition": 120404,
+      "Destination": 120405,
+      "condition_root_class": "TSequenceCondition_Phase",
+      "used_by_strategies": [
+        119936
+      ],
+      "self_loop": false
+    },
+    {
+      "id": 120036,
+      "Origine": 120405,
+      "Condition": 120406,
+      "Destination": 120407,
+      "condition_root_class": "TSequenceCondition_Compare",
+      "used_by_strategies": [
+        119936
+      ],
+      "self_loop": false
+    },
+    {
+      "id": 120037,
+      "Origine": 120405,
+      "Condition": 120408,
+      "Destination": 120409,
+      "condition_root_class": "TSequenceCondition_Compare",
+      "used_by_strategies": [
+        119936
+      ],
+      "self_loop": false
+    },
+    {
+      "id": 120038,
+      "Origine": 120409,
+      "Condition": 120410,
+      "Destination": 120405,
+      "condition_root_class": "TSequenceCondition_Compare",
+      "used_by_strategies": [
+        119936
+      ],
+      "self_loop": false
+    },
+    {
+      "id": 120039,
+      "Origine": 120407,
+      "Condition": 120411,
+      "Destination": 120405,
+      "condition_root_class": "TSequenceCondition_Compare",
+      "used_by_strategies": [
+        119936
+      ],
+      "self_loop": false
+    },
+    {
+      "id": 120040,
+      "Origine": 120405,
+      "Condition": 120334,
+      "Destination": 120335,
+      "condition_root_class": "TSequenceCondition_Compare",
+      "used_by_strategies": [
+        119936
+      ],
+      "self_loop": false
+    },
+    {
+      "id": 120041,
+      "Origine": 120409,
+      "Condition": 120334,
+      "Destination": 120335,
+      "condition_root_class": "TSequenceCondition_Compare",
+      "used_by_strategies": [
+        119936
+      ],
+      "self_loop": false
+    },
+    {
+      "id": 120042,
+      "Origine": 120407,
+      "Condition": 120334,
+      "Destination": 120335,
+      "condition_root_class": "TSequenceCondition_Compare",
+      "used_by_strategies": [
+        119936
+      ],
+      "self_loop": false
+    },
+    {
+      "id": 120044,
+      "Origine": 120043,
+      "Condition": 120412,
+      "Destination": 120413,
+      "condition_root_class": "TSequenceCondition_Phase",
+      "used_by_strategies": [
+        119937
+      ],
+      "self_loop": false
+    },
+    {
+      "id": 120045,
+      "Origine": 120413,
+      "Condition": 120414,
+      "Destination": 120415,
+      "condition_root_class": "TSequenceCondition_Compare",
+      "used_by_strategies": [
+        119937
+      ],
+      "self_loop": false
+    },
+    {
+      "id": 120046,
+      "Origine": 120413,
+      "Condition": 120416,
+      "Destination": 120417,
+      "condition_root_class": "TSequenceCondition_Compare",
+      "used_by_strategies": [
+        119937
+      ],
+      "self_loop": false
+    },
+    {
+      "id": 120047,
+      "Origine": 120417,
+      "Condition": 120418,
+      "Destination": 120413,
+      "condition_root_class": "TSequenceCondition_Compare",
+      "used_by_strategies": [
+        119937
+      ],
+      "self_loop": false
+    },
+    {
+      "id": 120048,
+      "Origine": 120415,
+      "Condition": 120419,
+      "Destination": 120413,
+      "condition_root_class": "TSequenceCondition_Compare",
+      "used_by_strategies": [
+        119937
+      ],
+      "self_loop": false
+    },
+    {
+      "id": 120049,
+      "Origine": 120413,
+      "Condition": 120420,
+      "Destination": 120333,
+      "condition_root_class": "TSequenceCondition_And",
+      "used_by_strategies": [
+        119937
+      ],
+      "self_loop": false
+    },
+    {
+      "id": 120050,
+      "Origine": 120421,
+      "Condition": 120420,
+      "Destination": 120421,
+      "condition_root_class": "TSequenceCondition_And",
+      "used_by_strategies": [
+        119937
+      ],
+      "self_loop": true
+    },
+    {
+      "id": 120051,
+      "Origine": 120421,
+      "Condition": 120416,
+      "Destination": 120413,
+      "condition_root_class": "TSequenceCondition_Compare",
+      "used_by_strategies": [
+        119937
+      ],
+      "self_loop": false
+    },
+    {
+      "id": 120052,
+      "Origine": 120421,
+      "Condition": 120414,
+      "Destination": 120413,
+      "condition_root_class": "TSequenceCondition_Compare",
+      "used_by_strategies": [
+        119937
+      ],
+      "self_loop": false
+    },
+    {
+      "id": 120053,
+      "Origine": 120413,
+      "Condition": 120334,
+      "Destination": 120335,
+      "condition_root_class": "TSequenceCondition_Compare",
+      "used_by_strategies": [
+        119937
+      ],
+      "self_loop": false
+    },
+    {
+      "id": 120054,
+      "Origine": 120421,
+      "Condition": 120334,
+      "Destination": 120335,
+      "condition_root_class": "TSequenceCondition_Compare",
+      "used_by_strategies": [
+        119937
+      ],
+      "self_loop": false
+    },
+    {
+      "id": 120055,
+      "Origine": 120417,
+      "Condition": 120334,
+      "Destination": 120335,
+      "condition_root_class": "TSequenceCondition_Compare",
+      "used_by_strategies": [
+        119937
+      ],
+      "self_loop": false
+    },
+    {
+      "id": 120056,
+      "Origine": 120415,
+      "Condition": 120334,
+      "Destination": 120335,
+      "condition_root_class": "TSequenceCondition_Compare",
+      "used_by_strategies": [
+        119937
+      ],
+      "self_loop": false
+    },
+    {
+      "id": 120058,
+      "Origine": 120057,
+      "Condition": 120422,
+      "Destination": 120423,
+      "condition_root_class": "TSequenceCondition_Phase",
+      "used_by_strategies": [
+        119938
+      ],
+      "self_loop": false
+    },
+    {
+      "id": 120059,
+      "Origine": 120423,
+      "Condition": 120424,
+      "Destination": 120425,
+      "condition_root_class": "TSequenceCondition_Compare",
+      "used_by_strategies": [
+        119938
+      ],
+      "self_loop": false
+    },
+    {
+      "id": 120060,
+      "Origine": 120423,
+      "Condition": 120426,
+      "Destination": 120427,
+      "condition_root_class": "TSequenceCondition_Compare",
+      "used_by_strategies": [
+        119938
+      ],
+      "self_loop": false
+    },
+    {
+      "id": 120061,
+      "Origine": 120427,
+      "Condition": 120428,
+      "Destination": 120423,
+      "condition_root_class": "TSequenceCondition_Compare",
+      "used_by_strategies": [
+        119938
+      ],
+      "self_loop": false
+    },
+    {
+      "id": 120062,
+      "Origine": 120425,
+      "Condition": 120429,
+      "Destination": 120423,
+      "condition_root_class": "TSequenceCondition_Compare",
+      "used_by_strategies": [
+        119938
+      ],
+      "self_loop": false
+    },
+    {
+      "id": 120064,
+      "Origine": 120063,
+      "Condition": 120430,
+      "Destination": 120431,
+      "condition_root_class": "TSequenceCondition_Phase",
+      "used_by_strategies": [
+        119939
+      ],
+      "self_loop": false
+    },
+    {
+      "id": 120065,
+      "Origine": 120431,
+      "Condition": 120432,
+      "Destination": 120433,
+      "condition_root_class": "TSequenceCondition_Compare",
+      "used_by_strategies": [
+        119939
+      ],
+      "self_loop": false
+    },
+    {
+      "id": 120066,
+      "Origine": 120433,
+      "Condition": 120434,
+      "Destination": 120435,
+      "condition_root_class": "TSequenceCondition_Compare",
+      "used_by_strategies": [
+        119939
+      ],
+      "self_loop": false
+    },
+    {
+      "id": 120068,
+      "Origine": 120067,
+      "Condition": 120436,
+      "Destination": 120437,
+      "condition_root_class": "TSequenceCondition_Phase",
+      "used_by_strategies": [
+        119940
+      ],
+      "self_loop": false
+    },
+    {
+      "id": 120069,
+      "Origine": 120437,
+      "Condition": 120438,
+      "Destination": 120439,
+      "condition_root_class": "TSequenceCondition_Compare",
+      "used_by_strategies": [
+        119940
+      ],
+      "self_loop": false
+    },
+    {
+      "id": 120070,
+      "Origine": 120437,
+      "Condition": 120440,
+      "Destination": 120441,
+      "condition_root_class": "TSequenceCondition_Compare",
+      "used_by_strategies": [
+        119940
+      ],
+      "self_loop": false
+    },
+    {
+      "id": 120071,
+      "Origine": 120441,
+      "Condition": 120442,
+      "Destination": 120437,
+      "condition_root_class": "TSequenceCondition_Compare",
+      "used_by_strategies": [
+        119940
+      ],
+      "self_loop": false
+    },
+    {
+      "id": 120072,
+      "Origine": 120439,
+      "Condition": 120443,
+      "Destination": 120437,
+      "condition_root_class": "TSequenceCondition_Compare",
+      "used_by_strategies": [
+        119940
+      ],
+      "self_loop": false
+    },
+    {
+      "id": 120073,
+      "Origine": 120437,
+      "Condition": 120334,
+      "Destination": 120335,
+      "condition_root_class": "TSequenceCondition_Compare",
+      "used_by_strategies": [
+        119940
+      ],
+      "self_loop": false
+    },
+    {
+      "id": 120074,
+      "Origine": 120441,
+      "Condition": 120334,
+      "Destination": 120335,
+      "condition_root_class": "TSequenceCondition_Compare",
+      "used_by_strategies": [
+        119940
+      ],
+      "self_loop": false
+    },
+    {
+      "id": 120075,
+      "Origine": 120439,
+      "Condition": 120334,
+      "Destination": 120335,
+      "condition_root_class": "TSequenceCondition_Compare",
+      "used_by_strategies": [
+        119940
+      ],
+      "self_loop": false
+    },
+    {
+      "id": 120077,
+      "Origine": 120076,
+      "Condition": 120447,
+      "Destination": 120448,
+      "condition_root_class": "TSequenceCondition_Phase",
+      "used_by_strategies": [
+        119941
+      ],
+      "self_loop": false
+    },
+    {
+      "id": 120078,
+      "Origine": 120448,
+      "Condition": 120449,
+      "Destination": 120450,
+      "condition_root_class": "TSequenceCondition_Wait",
+      "used_by_strategies": [
+        119941
+      ],
+      "self_loop": false
+    },
+    {
+      "id": 120080,
+      "Origine": 120079,
+      "Condition": 120456,
+      "Destination": 120457,
+      "condition_root_class": "TSequenceCondition_Phase",
+      "used_by_strategies": [
+        119942
+      ],
+      "self_loop": false
+    },
+    {
+      "id": 120081,
+      "Origine": 120457,
+      "Condition": 120458,
+      "Destination": 120459,
+      "condition_root_class": "TSequenceCondition_Compare",
+      "used_by_strategies": [
+        119942
+      ],
+      "self_loop": false
+    },
+    {
+      "id": 120082,
+      "Origine": 120457,
+      "Condition": 120460,
+      "Destination": 120461,
+      "condition_root_class": "TSequenceCondition_Compare",
+      "used_by_strategies": [
+        119942
+      ],
+      "self_loop": false
+    },
+    {
+      "id": 120083,
+      "Origine": 120461,
+      "Condition": 120462,
+      "Destination": 120457,
+      "condition_root_class": "TSequenceCondition_Compare",
+      "used_by_strategies": [
+        119942
+      ],
+      "self_loop": false
+    },
+    {
+      "id": 120084,
+      "Origine": 120459,
+      "Condition": 120463,
+      "Destination": 120457,
+      "condition_root_class": "TSequenceCondition_Compare",
+      "used_by_strategies": [
+        119942
+      ],
+      "self_loop": false
+    },
+    {
+      "id": 120085,
+      "Origine": 120457,
+      "Condition": 120464,
+      "Destination": 120465,
+      "condition_root_class": "TSequenceCondition_And",
+      "used_by_strategies": [
+        119942
+      ],
+      "self_loop": false
+    },
+    {
+      "id": 120086,
+      "Origine": 120465,
+      "Condition": 120464,
+      "Destination": 120465,
+      "condition_root_class": "TSequenceCondition_And",
+      "used_by_strategies": [
+        119942
+      ],
+      "self_loop": true
+    },
+    {
+      "id": 120087,
+      "Origine": 120465,
+      "Condition": 120460,
+      "Destination": 120457,
+      "condition_root_class": "TSequenceCondition_Compare",
+      "used_by_strategies": [
+        119942
+      ],
+      "self_loop": false
+    },
+    {
+      "id": 120088,
+      "Origine": 120465,
+      "Condition": 120458,
+      "Destination": 120457,
+      "condition_root_class": "TSequenceCondition_Compare",
+      "used_by_strategies": [
+        119942
+      ],
+      "self_loop": false
+    },
+    {
+      "id": 120089,
+      "Origine": 120457,
+      "Condition": 120334,
+      "Destination": 120335,
+      "condition_root_class": "TSequenceCondition_Compare",
+      "used_by_strategies": [
+        119942
+      ],
+      "self_loop": false
+    },
+    {
+      "id": 120090,
+      "Origine": 120465,
+      "Condition": 120334,
+      "Destination": 120335,
+      "condition_root_class": "TSequenceCondition_Compare",
+      "used_by_strategies": [
+        119942
+      ],
+      "self_loop": false
+    },
+    {
+      "id": 120091,
+      "Origine": 120461,
+      "Condition": 120334,
+      "Destination": 120335,
+      "condition_root_class": "TSequenceCondition_Compare",
+      "used_by_strategies": [
+        119942
+      ],
+      "self_loop": false
+    },
+    {
+      "id": 120092,
+      "Origine": 120459,
+      "Condition": 120334,
+      "Destination": 120335,
+      "condition_root_class": "TSequenceCondition_Compare",
+      "used_by_strategies": [
+        119942
+      ],
+      "self_loop": false
+    },
+    {
+      "id": 120094,
+      "Origine": 120093,
+      "Condition": 120469,
+      "Destination": 120470,
+      "condition_root_class": "TSequenceCondition_Phase",
+      "used_by_strategies": [
+        119943
+      ],
+      "self_loop": false
+    },
+    {
+      "id": 120095,
+      "Origine": 120470,
+      "Condition": 120471,
+      "Destination": 120472,
+      "condition_root_class": "TSequenceCondition_Wait",
+      "used_by_strategies": [
+        119943
+      ],
+      "self_loop": false
+    },
+    {
+      "id": 120097,
+      "Origine": 120096,
+      "Condition": 120476,
+      "Destination": 120477,
+      "condition_root_class": "TSequenceCondition_Phase",
+      "used_by_strategies": [
+        119944
+      ],
+      "self_loop": false
+    },
+    {
+      "id": 120098,
+      "Origine": 120477,
+      "Condition": 120478,
+      "Destination": 120479,
+      "condition_root_class": "TSequenceCondition_Wait",
+      "used_by_strategies": [
+        119944
+      ],
+      "self_loop": false
+    },
+    {
+      "id": 120100,
+      "Origine": 120099,
+      "Condition": 120482,
+      "Destination": 120483,
+      "condition_root_class": "TSequenceCondition_Phase",
+      "used_by_strategies": [
+        119945
+      ],
+      "self_loop": false
+    },
+    {
+      "id": 120101,
+      "Origine": 120483,
+      "Condition": 120484,
+      "Destination": 120485,
+      "condition_root_class": "TSequenceCondition_Wait",
+      "used_by_strategies": [
+        119945
+      ],
+      "self_loop": false
+    },
+    {
+      "id": 120102,
+      "Origine": 120485,
+      "Condition": 120486,
+      "Destination": 120485,
+      "condition_root_class": "TSequenceCondition_And",
+      "used_by_strategies": [
+        119945
+      ],
+      "self_loop": true
+    },
+    {
+      "id": 120104,
+      "Origine": 120103,
+      "Condition": 120491,
+      "Destination": 120492,
+      "condition_root_class": "TSequenceCondition_Phase",
+      "used_by_strategies": [
+        119946
+      ],
+      "self_loop": false
+    },
+    {
+      "id": 120105,
+      "Origine": 120492,
+      "Condition": 120493,
+      "Destination": 120492,
+      "condition_root_class": "TSequenceCondition_And",
+      "used_by_strategies": [
+        119946,
+        119947
+      ],
+      "self_loop": true
+    },
+    {
+      "id": 120106,
+      "Origine": 120492,
+      "Condition": 120494,
+      "Destination": 120495,
+      "condition_root_class": "TSequenceCondition_And",
+      "used_by_strategies": [
+        119946,
+        119947
+      ],
+      "self_loop": false
+    },
+    {
+      "id": 120107,
+      "Origine": 120495,
+      "Condition": 120496,
+      "Destination": 120492,
+      "condition_root_class": "TSequenceCondition_Compare",
+      "used_by_strategies": [
+        119946,
+        119947
+      ],
+      "self_loop": false
+    },
+    {
+      "id": 120109,
+      "Origine": 120108,
+      "Condition": 120499,
+      "Destination": 120492,
+      "condition_root_class": "TSequenceCondition_Phase",
+      "used_by_strategies": [
+        119947
+      ],
+      "self_loop": false
+    },
+    {
+      "id": 120256,
+      "Origine": 120255,
+      "Condition": 120501,
+      "Destination": 120502,
+      "condition_root_class": "TSequenceCondition_Phase",
+      "used_by_strategies": [
+        119949
+      ],
+      "self_loop": false
+    },
+    {
+      "id": 120257,
+      "Origine": 120502,
+      "Condition": 120503,
+      "Destination": 120504,
+      "condition_root_class": "TSequenceCondition_Compare",
+      "used_by_strategies": [
+        119949
+      ],
+      "self_loop": false
+    },
+    {
+      "id": 120258,
+      "Origine": 120502,
+      "Condition": 120505,
+      "Destination": 120506,
+      "condition_root_class": "TSequenceCondition_Compare",
+      "used_by_strategies": [
+        119949
+      ],
+      "self_loop": false
+    },
+    {
+      "id": 120259,
+      "Origine": 120506,
+      "Condition": 120507,
+      "Destination": 120502,
+      "condition_root_class": "TSequenceCondition_Compare",
+      "used_by_strategies": [
+        119949
+      ],
+      "self_loop": false
+    },
+    {
+      "id": 120260,
+      "Origine": 120504,
+      "Condition": 120508,
+      "Destination": 120502,
+      "condition_root_class": "TSequenceCondition_Compare",
+      "used_by_strategies": [
+        119949
+      ],
+      "self_loop": false
+    },
+    {
+      "id": 120261,
+      "Origine": 120502,
+      "Condition": 120334,
+      "Destination": 120335,
+      "condition_root_class": "TSequenceCondition_Compare",
+      "used_by_strategies": [
+        119949
+      ],
+      "self_loop": false
+    },
+    {
+      "id": 120262,
+      "Origine": 120506,
+      "Condition": 120334,
+      "Destination": 120335,
+      "condition_root_class": "TSequenceCondition_Compare",
+      "used_by_strategies": [
+        119949
+      ],
+      "self_loop": false
+    },
+    {
+      "id": 120263,
+      "Origine": 120504,
+      "Condition": 120334,
+      "Destination": 120335,
+      "condition_root_class": "TSequenceCondition_Compare",
+      "used_by_strategies": [
+        119949
+      ],
+      "self_loop": false
+    },
+    {
+      "id": 120265,
+      "Origine": 120264,
+      "Condition": 120512,
+      "Destination": 120513,
+      "condition_root_class": "TSequenceCondition_And",
+      "used_by_strategies": [
+        119950
+      ],
+      "self_loop": false
+    },
+    {
+      "id": 120266,
+      "Origine": 120513,
+      "Condition": 120512,
+      "Destination": 120513,
+      "condition_root_class": "TSequenceCondition_And",
+      "used_by_strategies": [
+        119950
+      ],
+      "self_loop": true
+    },
+    {
+      "id": 120267,
+      "Origine": 120264,
+      "Condition": 120514,
+      "Destination": 120515,
+      "condition_root_class": "TSequenceCondition_Phase",
+      "used_by_strategies": [
+        119950
+      ],
+      "self_loop": false
+    },
+    {
+      "id": 120268,
+      "Origine": 120513,
+      "Condition": 120514,
+      "Destination": 120515,
+      "condition_root_class": "TSequenceCondition_Phase",
+      "used_by_strategies": [
+        119950
+      ],
+      "self_loop": false
+    },
+    {
+      "id": 120269,
+      "Origine": 120515,
+      "Condition": 120516,
+      "Destination": 120517,
+      "condition_root_class": "TSequenceCondition_Or",
+      "used_by_strategies": [
+        119950
+      ],
+      "self_loop": false
+    },
+    {
+      "id": 120270,
+      "Origine": 120518,
+      "Condition": 120516,
+      "Destination": 120517,
+      "condition_root_class": "TSequenceCondition_Or",
+      "used_by_strategies": [
+        119950
+      ],
+      "self_loop": false
+    },
+    {
+      "id": 120271,
+      "Origine": 120517,
+      "Condition": 120519,
+      "Destination": 120518,
+      "condition_root_class": "TSequenceCondition_And",
+      "used_by_strategies": [
+        119950
+      ],
+      "self_loop": false
+    },
+    {
+      "id": 120272,
+      "Origine": 120517,
+      "Condition": 120520,
+      "Destination": 120515,
+      "condition_root_class": "TSequenceCondition_Not",
+      "used_by_strategies": [
+        119950
+      ],
+      "self_loop": false
+    },
+    {
+      "id": 120273,
+      "Origine": 120515,
+      "Condition": 120519,
+      "Destination": 120518,
+      "condition_root_class": "TSequenceCondition_And",
+      "used_by_strategies": [
+        119950
+      ],
+      "self_loop": false
+    },
+    {
+      "id": 120274,
+      "Origine": 120515,
+      "Condition": 120512,
+      "Destination": 120515,
+      "condition_root_class": "TSequenceCondition_And",
+      "used_by_strategies": [
+        119950
+      ],
+      "self_loop": true
+    },
+    {
+      "id": 120276,
+      "Origine": 120275,
+      "Condition": 120524,
+      "Destination": 120525,
+      "condition_root_class": "TSequenceCondition_Phase",
+      "used_by_strategies": [
+        119951
+      ],
+      "self_loop": false
+    },
+    {
+      "id": 120277,
+      "Origine": 120526,
+      "Condition": 120527,
+      "Destination": 120528,
+      "condition_root_class": "TSequenceCondition_Compare",
+      "used_by_strategies": [
+        119951
+      ],
+      "self_loop": false
+    },
+    {
+      "id": 120278,
+      "Origine": 120525,
+      "Condition": 120529,
+      "Destination": 120528,
+      "condition_root_class": "TSequenceCondition_And",
+      "used_by_strategies": [
+        119951
+      ],
+      "self_loop": false
+    },
+    {
+      "id": 120279,
+      "Origine": 120525,
+      "Condition": 120530,
+      "Destination": 120526,
+      "condition_root_class": "TSequenceCondition_And",
+      "used_by_strategies": [
+        119951
+      ],
+      "self_loop": false
+    },
+    {
+      "id": 120280,
+      "Origine": 120525,
+      "Condition": 120531,
+      "Destination": 120532,
+      "condition_root_class": "TSequenceCondition_And",
+      "used_by_strategies": [
+        119951
+      ],
+      "self_loop": false
+    },
+    {
+      "id": 120281,
+      "Origine": 120528,
+      "Condition": 120533,
+      "Destination": 120526,
+      "condition_root_class": "TSequenceCondition_And",
+      "used_by_strategies": [
+        119951
+      ],
+      "self_loop": false
+    },
+    {
+      "id": 120282,
+      "Origine": 120532,
+      "Condition": 120533,
+      "Destination": 120526,
+      "condition_root_class": "TSequenceCondition_And",
+      "used_by_strategies": [
+        119951
+      ],
+      "self_loop": false
+    },
+    {
+      "id": 120283,
+      "Origine": 120532,
+      "Condition": 120534,
+      "Destination": 120532,
+      "condition_root_class": "TSequenceCondition_Compare",
+      "used_by_strategies": [
+        119951
+      ],
+      "self_loop": true
+    },
+    {
+      "id": 120284,
+      "Origine": 120528,
+      "Condition": 120534,
+      "Destination": 120528,
+      "condition_root_class": "TSequenceCondition_Compare",
+      "used_by_strategies": [
+        119951
+      ],
+      "self_loop": true
+    },
+    {
+      "id": 120285,
+      "Origine": 120526,
+      "Condition": 120494,
+      "Destination": 120526,
+      "condition_root_class": "TSequenceCondition_And",
+      "used_by_strategies": [
+        119951
+      ],
+      "self_loop": true
+    },
+    {
+      "id": 120286,
+      "Origine": 120528,
+      "Condition": 120535,
+      "Destination": 120532,
+      "condition_root_class": "TSequenceCondition_Compare",
+      "used_by_strategies": [
+        119951
+      ],
+      "self_loop": false
+    },
+    {
+      "id": 120287,
+      "Origine": 120532,
+      "Condition": 120536,
+      "Destination": 120528,
+      "condition_root_class": "TSequenceCondition_Compare",
+      "used_by_strategies": [
+        119951
+      ],
+      "self_loop": false
+    },
+    {
+      "id": 120288,
+      "Origine": 120526,
+      "Condition": 120531,
+      "Destination": 120532,
+      "condition_root_class": "TSequenceCondition_And",
+      "used_by_strategies": [
+        119951
+      ],
+      "self_loop": false
+    },
+    {
+      "id": 120289,
+      "Origine": 120526,
+      "Condition": 120529,
+      "Destination": 120528,
+      "condition_root_class": "TSequenceCondition_And",
+      "used_by_strategies": [
+        119951
+      ],
+      "self_loop": false
+    },
+    {
+      "id": 120291,
+      "Origine": 120290,
+      "Condition": 120542,
+      "Destination": 120543,
+      "condition_root_class": "TSequenceCondition_Phase",
+      "used_by_strategies": [
+        119952,
+        119953
+      ],
+      "self_loop": false
+    },
+    {
+      "id": 120292,
+      "Origine": 120543,
+      "Condition": 120544,
+      "Destination": 120543,
+      "condition_root_class": "TSequenceCondition_And",
+      "used_by_strategies": [
+        119952
+      ],
+      "self_loop": true
+    },
+    {
+      "id": 120293,
+      "Origine": 120543,
+      "Condition": 120545,
+      "Destination": 120546,
+      "condition_root_class": "TSequenceCondition_And",
+      "used_by_strategies": [
+        119952
+      ],
+      "self_loop": false
+    },
+    {
+      "id": 120294,
+      "Origine": 120546,
+      "Condition": 120544,
+      "Destination": 120543,
+      "condition_root_class": "TSequenceCondition_And",
+      "used_by_strategies": [
+        119952
+      ],
+      "self_loop": false
+    },
+    {
+      "id": 120295,
+      "Origine": 120546,
+      "Condition": 120545,
+      "Destination": 120546,
+      "condition_root_class": "TSequenceCondition_And",
+      "used_by_strategies": [
+        119952
+      ],
+      "self_loop": true
+    },
+    {
+      "id": 120296,
+      "Origine": 120547,
+      "Condition": 120334,
+      "Destination": 120548,
+      "condition_root_class": "TSequenceCondition_Compare",
+      "used_by_strategies": [
+        119952
+      ],
+      "self_loop": false
+    },
+    {
+      "id": 120297,
+      "Origine": 120546,
+      "Condition": 120334,
+      "Destination": 120548,
+      "condition_root_class": "TSequenceCondition_Compare",
+      "used_by_strategies": [
+        119952
+      ],
+      "self_loop": false
+    },
+    {
+      "id": 120298,
+      "Origine": 120549,
+      "Condition": 120334,
+      "Destination": 120548,
+      "condition_root_class": "TSequenceCondition_Compare",
+      "used_by_strategies": [
+        119952
+      ],
+      "self_loop": false
+    },
+    {
+      "id": 120299,
+      "Origine": 120543,
+      "Condition": 120334,
+      "Destination": 120548,
+      "condition_root_class": "TSequenceCondition_Compare",
+      "used_by_strategies": [
+        119952
+      ],
+      "self_loop": false
+    },
+    {
+      "id": 120300,
+      "Origine": 120548,
+      "Condition": 120550,
+      "Destination": 120548,
+      "condition_root_class": "TSequenceCondition_Compare",
+      "used_by_strategies": [
+        119952
+      ],
+      "self_loop": true
+    },
+    {
+      "id": 120301,
+      "Origine": 120543,
+      "Condition": 120551,
+      "Destination": 120543,
+      "condition_root_class": "TSequenceCondition_Compare",
+      "used_by_strategies": [
+        119953
+      ],
+      "self_loop": true
+    },
+    {
+      "id": 120302,
+      "Origine": 120543,
+      "Condition": 120552,
+      "Destination": 120546,
+      "condition_root_class": "TSequenceCondition_And",
+      "used_by_strategies": [
+        119953
+      ],
+      "self_loop": false
+    },
+    {
+      "id": 120303,
+      "Origine": 120546,
+      "Condition": 120551,
+      "Destination": 120543,
+      "condition_root_class": "TSequenceCondition_Compare",
+      "used_by_strategies": [
+        119953
+      ],
+      "self_loop": false
+    },
+    {
+      "id": 120304,
+      "Origine": 120546,
+      "Condition": 120552,
+      "Destination": 120546,
+      "condition_root_class": "TSequenceCondition_And",
+      "used_by_strategies": [
+        119953
+      ],
+      "self_loop": true
+    },
+    {
+      "id": 120306,
+      "Origine": 120305,
+      "Condition": 120556,
+      "Destination": 120557,
+      "condition_root_class": "TSequenceCondition_Phase",
+      "used_by_strategies": [
+        119954,
+        119955
+      ],
+      "self_loop": false
+    },
+    {
+      "id": 120307,
+      "Origine": 120557,
+      "Condition": 120558,
+      "Destination": 120557,
+      "condition_root_class": "TSequenceCondition_And",
+      "used_by_strategies": [
+        119954,
+        119955
+      ],
+      "self_loop": true
+    },
+    {
+      "id": 120308,
+      "Origine": 120557,
+      "Condition": 120559,
+      "Destination": 120560,
+      "condition_root_class": "TSequenceCondition_And",
+      "used_by_strategies": [
+        119954,
+        119955
+      ],
+      "self_loop": false
+    },
+    {
+      "id": 120309,
+      "Origine": 120560,
+      "Condition": 120558,
+      "Destination": 120557,
+      "condition_root_class": "TSequenceCondition_And",
+      "used_by_strategies": [
+        119954,
+        119955
+      ],
+      "self_loop": false
+    },
+    {
+      "id": 120310,
+      "Origine": 120560,
+      "Condition": 120559,
+      "Destination": 120560,
+      "condition_root_class": "TSequenceCondition_And",
+      "used_by_strategies": [
+        119954,
+        119955
+      ],
+      "self_loop": true
+    },
+    {
+      "id": 120311,
+      "Origine": 120561,
+      "Condition": 120562,
+      "Destination": 120561,
+      "condition_root_class": "TSequenceCondition_Compare",
+      "used_by_strategies": [
+        119954
+      ],
+      "self_loop": true
+    },
+    {
+      "id": 121028,
+      "Origine": 121019,
+      "Condition": 121023,
+      "Destination": 121020,
+      "condition_root_class": "TSequenceCondition_Phase",
+      "used_by_strategies": [
+        121036
+      ],
+      "self_loop": false
+    },
+    {
+      "id": 121029,
+      "Origine": 121020,
+      "Condition": 121024,
+      "Destination": 121022,
+      "condition_root_class": "TSequenceCondition_Compare",
+      "used_by_strategies": [
+        121036
+      ],
+      "self_loop": false
+    },
+    {
+      "id": 121030,
+      "Origine": 121020,
+      "Condition": 121026,
+      "Destination": 121021,
+      "condition_root_class": "TSequenceCondition_Compare",
+      "used_by_strategies": [
+        121036
+      ],
+      "self_loop": false
+    },
+    {
+      "id": 121031,
+      "Origine": 121021,
+      "Condition": 121027,
+      "Destination": 121020,
+      "condition_root_class": "TSequenceCondition_Compare",
+      "used_by_strategies": [
+        121036
+      ],
+      "self_loop": false
+    },
+    {
+      "id": 121032,
+      "Origine": 121022,
+      "Condition": 121025,
+      "Destination": 121020,
+      "condition_root_class": "TSequenceCondition_Compare",
+      "used_by_strategies": [
+        121036
+      ],
+      "self_loop": false
+    },
+    {
+      "id": 121033,
+      "Origine": 121020,
+      "Condition": 120334,
+      "Destination": 120335,
+      "condition_root_class": "TSequenceCondition_Compare",
+      "used_by_strategies": [
+        121036
+      ],
+      "self_loop": false
+    },
+    {
+      "id": 121034,
+      "Origine": 121021,
+      "Condition": 120334,
+      "Destination": 120335,
+      "condition_root_class": "TSequenceCondition_Compare",
+      "used_by_strategies": [
+        121036
+      ],
+      "self_loop": false
+    },
+    {
+      "id": 121035,
+      "Origine": 121022,
+      "Condition": 120334,
+      "Destination": 120335,
+      "condition_root_class": "TSequenceCondition_Compare",
+      "used_by_strategies": [
+        121036
+      ],
+      "self_loop": false
+    },
+    {
+      "id": 121048,
+      "Origine": 121039,
+      "Condition": 121043,
+      "Destination": 121040,
+      "condition_root_class": "TSequenceCondition_Phase",
+      "used_by_strategies": [
+        121053
+      ],
+      "self_loop": false
+    },
+    {
+      "id": 121049,
+      "Origine": 121040,
+      "Condition": 121044,
+      "Destination": 121042,
+      "condition_root_class": "TSequenceCondition_Compare",
+      "used_by_strategies": [
+        121053
+      ],
+      "self_loop": false
+    },
+    {
+      "id": 121050,
+      "Origine": 121040,
+      "Condition": 121046,
+      "Destination": 121041,
+      "condition_root_class": "TSequenceCondition_Compare",
+      "used_by_strategies": [
+        121053
+      ],
+      "self_loop": false
+    },
+    {
+      "id": 121051,
+      "Origine": 121041,
+      "Condition": 121047,
+      "Destination": 121040,
+      "condition_root_class": "TSequenceCondition_Compare",
+      "used_by_strategies": [
+        121053
+      ],
+      "self_loop": false
+    },
+    {
+      "id": 121052,
+      "Origine": 121042,
+      "Condition": 121045,
+      "Destination": 121040,
+      "condition_root_class": "TSequenceCondition_Compare",
+      "used_by_strategies": [
+        121053
+      ],
+      "self_loop": false
+    },
+    {
+      "id": 121065,
+      "Origine": 121054,
+      "Condition": 120324,
+      "Destination": 121055,
+      "condition_root_class": "TSequenceCondition_Phase",
+      "used_by_strategies": [
+        121068
+      ],
+      "self_loop": false
+    },
+    {
+      "id": 121066,
+      "Origine": 121055,
+      "Condition": 121058,
+      "Destination": 121056,
+      "condition_root_class": "TSequenceCondition_Wait",
+      "used_by_strategies": [
+        121068
+      ],
+      "self_loop": false
+    },
+    {
+      "id": 121067,
+      "Origine": 121056,
+      "Condition": 121060,
+      "Destination": 121056,
+      "condition_root_class": "TSequenceCondition_And",
+      "used_by_strategies": [
+        121068
+      ],
+      "self_loop": true
+    },
+    {
+      "id": 121069,
+      "Origine": 120518,
+      "Condition": 120512,
+      "Destination": 120518,
+      "condition_root_class": "TSequenceCondition_And",
+      "used_by_strategies": [],
+      "self_loop": true
+    },
+    {
+      "id": 121074,
+      "Origine": 121071,
+      "Condition": 121075,
+      "Destination": 121072,
+      "condition_root_class": "TSequenceCondition_Phase",
+      "used_by_strategies": [],
+      "self_loop": false
+    },
+    {
+      "id": 121077,
+      "Origine": 121072,
+      "Condition": 121076,
+      "Destination": 121073,
+      "condition_root_class": "TSequenceCondition_Wait",
+      "used_by_strategies": [],
+      "self_loop": false
+    },
+    {
+      "id": 121080,
+      "Origine": 121078,
+      "Condition": 120334,
+      "Destination": 120335,
+      "condition_root_class": "TSequenceCondition_Compare",
+      "used_by_strategies": [],
+      "self_loop": false
+    },
+    {
+      "id": 121081,
+      "Origine": 121079,
+      "Condition": 120334,
+      "Destination": 120335,
+      "condition_root_class": "TSequenceCondition_Compare",
+      "used_by_strategies": [],
+      "self_loop": false
+    },
+    {
+      "id": 121082,
+      "Origine": 120349,
+      "Condition": 120334,
+      "Destination": 120335,
+      "condition_root_class": "TSequenceCondition_Compare",
+      "used_by_strategies": [],
+      "self_loop": false
+    },
+    {
+      "id": 121083,
+      "Origine": 120351,
+      "Condition": 120334,
+      "Destination": 120335,
+      "condition_root_class": "TSequenceCondition_Compare",
+      "used_by_strategies": [],
+      "self_loop": false
+    },
+    {
+      "id": 121084,
+      "Origine": 120353,
+      "Condition": 120334,
+      "Destination": 120335,
+      "condition_root_class": "TSequenceCondition_Compare",
+      "used_by_strategies": [],
+      "self_loop": false
+    },
+    {
+      "id": 121087,
+      "Origine": 121085,
+      "Condition": 120334,
+      "Destination": 120335,
+      "condition_root_class": "TSequenceCondition_Compare",
+      "used_by_strategies": [],
+      "self_loop": false
+    },
+    {
+      "id": 121088,
+      "Origine": 121086,
+      "Condition": 120334,
+      "Destination": 120335,
+      "condition_root_class": "TSequenceCondition_Compare",
+      "used_by_strategies": [],
+      "self_loop": false
+    },
+    {
+      "id": 121089,
+      "Origine": 120391,
+      "Condition": 120334,
+      "Destination": 120335,
+      "condition_root_class": "TSequenceCondition_Compare",
+      "used_by_strategies": [],
+      "self_loop": false
+    },
+    {
+      "id": 121090,
+      "Origine": 120393,
+      "Condition": 120334,
+      "Destination": 120335,
+      "condition_root_class": "TSequenceCondition_Compare",
+      "used_by_strategies": [],
+      "self_loop": false
+    },
+    {
+      "id": 121091,
+      "Origine": 120395,
+      "Condition": 120334,
+      "Destination": 120335,
+      "condition_root_class": "TSequenceCondition_Compare",
+      "used_by_strategies": [],
+      "self_loop": false
+    },
+    {
+      "id": 121094,
+      "Origine": 121092,
+      "Condition": 120334,
+      "Destination": 120335,
+      "condition_root_class": "TSequenceCondition_Compare",
+      "used_by_strategies": [],
+      "self_loop": false
+    },
+    {
+      "id": 121095,
+      "Origine": 121093,
+      "Condition": 120334,
+      "Destination": 120335,
+      "condition_root_class": "TSequenceCondition_Compare",
+      "used_by_strategies": [],
+      "self_loop": false
+    },
+    {
+      "id": 121096,
+      "Origine": 120431,
+      "Condition": 120334,
+      "Destination": 120335,
+      "condition_root_class": "TSequenceCondition_Compare",
+      "used_by_strategies": [],
+      "self_loop": false
+    },
+    {
+      "id": 121097,
+      "Origine": 120433,
+      "Condition": 120334,
+      "Destination": 120335,
+      "condition_root_class": "TSequenceCondition_Compare",
+      "used_by_strategies": [],
+      "self_loop": false
+    },
+    {
+      "id": 121098,
+      "Origine": 120435,
+      "Condition": 120334,
+      "Destination": 120335,
+      "condition_root_class": "TSequenceCondition_Compare",
+      "used_by_strategies": [],
+      "self_loop": false
+    },
+    {
+      "id": 121103,
+      "Origine": 121102,
+      "Condition": 121105,
+      "Destination": 121106,
+      "condition_root_class": "TSequenceCondition_Phase",
+      "used_by_strategies": [
+        121101
+      ],
+      "self_loop": false
+    },
+    {
+      "id": 121117,
+      "Origine": 121108,
+      "Condition": 121114,
+      "Destination": 121110,
+      "condition_root_class": "TSequenceCondition_Phase",
+      "used_by_strategies": [
+        121121
+      ],
+      "self_loop": false
+    },
+    {
+      "id": 121118,
+      "Origine": 121110,
+      "Condition": 121114,
+      "Destination": 121111,
+      "condition_root_class": "TSequenceCondition_Phase",
+      "used_by_strategies": [
+        121121
+      ],
+      "self_loop": false
+    },
+    {
+      "id": 121119,
+      "Origine": 121111,
+      "Condition": 121115,
+      "Destination": 120348,
+      "condition_root_class": "TSequenceCondition_Compare",
+      "used_by_strategies": [
+        121121
+      ],
+      "self_loop": false
+    },
+    {
+      "id": 121120,
+      "Origine": 120348,
+      "Condition": 121116,
+      "Destination": 121111,
+      "condition_root_class": "TSequenceCondition_Compare",
+      "used_by_strategies": [
+        121121
+      ],
+      "self_loop": false
+    },
+    {
+      "id": 121129,
+      "Origine": 121126,
+      "Condition": 121128,
+      "Destination": 121127,
+      "condition_root_class": "TSequenceCondition_Phase",
+      "used_by_strategies": [
+        121130
+      ],
+      "self_loop": false
+    },
+    {
+      "id": 121142,
+      "Origine": 121139,
+      "Condition": 121141,
+      "Destination": 121140,
+      "condition_root_class": "TSequenceCondition_Phase",
+      "used_by_strategies": [
+        121143
+      ],
+      "self_loop": false
+    },
+    {
+      "id": 121154,
+      "Origine": 121151,
+      "Condition": 121153,
+      "Destination": 121152,
+      "condition_root_class": "TSequenceCondition_Phase",
+      "used_by_strategies": [
+        121155
+      ],
+      "self_loop": false
+    },
+    {
+      "id": 121168,
+      "Origine": 121165,
+      "Condition": 121167,
+      "Destination": 121166,
+      "condition_root_class": "TSequenceCondition_Phase",
+      "used_by_strategies": [
+        121169
+      ],
+      "self_loop": false
+    },
+    {
+      "id": 121184,
+      "Origine": 121181,
+      "Condition": 121183,
+      "Destination": 121182,
+      "condition_root_class": "TSequenceCondition_Phase",
+      "used_by_strategies": [
+        121185
+      ],
+      "self_loop": false
+    },
+    {
+      "id": 121289,
+      "Origine": 120557,
+      "Condition": 121286,
+      "Destination": 121281,
+      "condition_root_class": "TSequenceCondition_And",
+      "used_by_strategies": [],
+      "self_loop": false
+    },
+    {
+      "id": 121290,
+      "Origine": 121281,
+      "Condition": 120559,
+      "Destination": 120560,
+      "condition_root_class": "TSequenceCondition_And",
+      "used_by_strategies": [],
+      "self_loop": false
+    },
+    {
+      "id": 121291,
+      "Origine": 121281,
+      "Condition": 121286,
+      "Destination": 121281,
+      "condition_root_class": "TSequenceCondition_And",
+      "used_by_strategies": [],
+      "self_loop": true
+    },
+    {
+      "id": 121292,
+      "Origine": 121281,
+      "Condition": 120558,
+      "Destination": 120557,
+      "condition_root_class": "TSequenceCondition_And",
+      "used_by_strategies": [],
+      "self_loop": false
+    },
+    {
+      "id": 121293,
+      "Origine": 120560,
+      "Condition": 121286,
+      "Destination": 121281,
+      "condition_root_class": "TSequenceCondition_And",
+      "used_by_strategies": [],
+      "self_loop": false
+    },
+    {
+      "id": 121294,
+      "Origine": 120560,
+      "Condition": 121287,
+      "Destination": 121281,
+      "condition_root_class": "TSequenceCondition_Compare",
+      "used_by_strategies": [],
+      "self_loop": false
+    },
+    {
+      "id": 121295,
+      "Origine": 121280,
+      "Condition": 121287,
+      "Destination": 121281,
+      "condition_root_class": "TSequenceCondition_Compare",
+      "used_by_strategies": [],
+      "self_loop": false
+    },
+    {
+      "id": 121296,
+      "Origine": 121281,
+      "Condition": 121288,
+      "Destination": 121280,
+      "condition_root_class": "TSequenceCondition_Compare",
+      "used_by_strategies": [],
+      "self_loop": false
+    },
+    {
+      "id": 121297,
+      "Origine": 121281,
+      "Condition": 120551,
+      "Destination": 121282,
+      "condition_root_class": "TSequenceCondition_Compare",
+      "used_by_strategies": [],
+      "self_loop": false
+    },
+    {
+      "id": 121298,
+      "Origine": 121282,
+      "Condition": 121283,
+      "Destination": 121281,
+      "condition_root_class": "TSequenceCondition_Wait",
+      "used_by_strategies": [],
+      "self_loop": false
+    },
+    {
+      "id": 121299,
+      "Origine": 120557,
+      "Condition": 120551,
+      "Destination": 120557,
+      "condition_root_class": "TSequenceCondition_Compare",
+      "used_by_strategies": [],
+      "self_loop": true
+    },
+    {
+      "id": 121300,
+      "Origine": 121280,
+      "Condition": 120334,
+      "Destination": 120561,
+      "condition_root_class": "TSequenceCondition_Compare",
+      "used_by_strategies": [],
+      "self_loop": false
+    },
+    {
+      "id": 121301,
+      "Origine": 120560,
+      "Condition": 120334,
+      "Destination": 120561,
+      "condition_root_class": "TSequenceCondition_Compare",
+      "used_by_strategies": [],
+      "self_loop": false
+    },
+    {
+      "id": 121302,
+      "Origine": 121281,
+      "Condition": 120334,
+      "Destination": 120561,
+      "condition_root_class": "TSequenceCondition_Compare",
+      "used_by_strategies": [],
+      "self_loop": false
+    },
+    {
+      "id": 121303,
+      "Origine": 120557,
+      "Condition": 120334,
+      "Destination": 120561,
+      "condition_root_class": "TSequenceCondition_Compare",
+      "used_by_strategies": [],
+      "self_loop": false
+    },
+    {
+      "id": 121314,
+      "Origine": 120543,
+      "Condition": 121309,
+      "Destination": 120549,
+      "condition_root_class": "TSequenceCondition_And",
+      "used_by_strategies": [],
+      "self_loop": false
+    },
+    {
+      "id": 121315,
+      "Origine": 120549,
+      "Condition": 120545,
+      "Destination": 120546,
+      "condition_root_class": "TSequenceCondition_And",
+      "used_by_strategies": [],
+      "self_loop": false
+    },
+    {
+      "id": 121316,
+      "Origine": 120549,
+      "Condition": 120552,
+      "Destination": 120546,
+      "condition_root_class": "TSequenceCondition_And",
+      "used_by_strategies": [],
+      "self_loop": false
+    },
+    {
+      "id": 121317,
+      "Origine": 120549,
+      "Condition": 121309,
+      "Destination": 120549,
+      "condition_root_class": "TSequenceCondition_And",
+      "used_by_strategies": [],
+      "self_loop": true
+    },
+    {
+      "id": 121318,
+      "Origine": 120549,
+      "Condition": 120544,
+      "Destination": 120543,
+      "condition_root_class": "TSequenceCondition_And",
+      "used_by_strategies": [],
+      "self_loop": false
+    },
+    {
+      "id": 121319,
+      "Origine": 120546,
+      "Condition": 121309,
+      "Destination": 120549,
+      "condition_root_class": "TSequenceCondition_And",
+      "used_by_strategies": [],
+      "self_loop": false
+    },
+    {
+      "id": 121320,
+      "Origine": 120547,
+      "Condition": 121310,
+      "Destination": 120543,
+      "condition_root_class": "TSequenceCondition_Compare",
+      "used_by_strategies": [],
+      "self_loop": false
+    },
+    {
+      "id": 121321,
+      "Origine": 120547,
+      "Condition": 121306,
+      "Destination": 120546,
+      "condition_root_class": "TSequenceCondition_And",
+      "used_by_strategies": [],
+      "self_loop": false
+    },
+    {
+      "id": 121322,
+      "Origine": 120546,
+      "Condition": 121306,
+      "Destination": 120546,
+      "condition_root_class": "TSequenceCondition_And",
+      "used_by_strategies": [],
+      "self_loop": true
+    },
+    {
+      "id": 121323,
+      "Origine": 120546,
+      "Condition": 121312,
+      "Destination": 120547,
+      "condition_root_class": "TSequenceCondition_Compare",
+      "used_by_strategies": [],
+      "self_loop": false
+    },
+    {
+      "id": 121324,
+      "Origine": 120546,
+      "Condition": 121310,
+      "Destination": 120543,
+      "condition_root_class": "TSequenceCondition_Compare",
+      "used_by_strategies": [],
+      "self_loop": false
+    },
+    {
+      "id": 121325,
+      "Origine": 120547,
+      "Condition": 121312,
+      "Destination": 120549,
+      "condition_root_class": "TSequenceCondition_Compare",
+      "used_by_strategies": [],
+      "self_loop": false
+    },
+    {
+      "id": 121326,
+      "Origine": 120549,
+      "Condition": 121313,
+      "Destination": 120547,
+      "condition_root_class": "TSequenceCondition_Compare",
+      "used_by_strategies": [],
+      "self_loop": false
+    },
+    {
+      "id": 121327,
+      "Origine": 120549,
+      "Condition": 120551,
+      "Destination": 121305,
+      "condition_root_class": "TSequenceCondition_Compare",
+      "used_by_strategies": [],
+      "self_loop": false
+    },
+    {
+      "id": 121328,
+      "Origine": 121305,
+      "Condition": 121283,
+      "Destination": 120549,
+      "condition_root_class": "TSequenceCondition_Wait",
+      "used_by_strategies": [],
+      "self_loop": false
+    },
+    {
+      "id": 121329,
+      "Origine": 120543,
+      "Condition": 121311,
+      "Destination": 120547,
+      "condition_root_class": "TSequenceCondition_Compare",
+      "used_by_strategies": [],
+      "self_loop": false
+    },
+    {
+      "id": 121330,
+      "Origine": 120543,
+      "Condition": 120551,
+      "Destination": 120543,
+      "condition_root_class": "TSequenceCondition_Compare",
+      "used_by_strategies": [],
+      "self_loop": true
+    }
+  ],
+  "data_snapshot": {
+    "db": "data/ndf/everything.ndfbin",
+    "db_size_bytes": 1578004,
+    "db_sha256": "6B829A65C485346A03117F9074B1772198ACC3FC28195ABE923513B8799DC2C8",
+    "objects": 126019,
+    "classes": 375,
+    "declared_props": 1996,
+    "class_index": 331,
+    "prop_ids": {
+      "Origine": 1824,
+      "Condition": 1825,
+      "Destination": 1826
+    },
+    "exe": "data/orig/WarGame3.exe.orig（与 D:\\Program Files\\Epic Games\\WargameRedDragon\\WarGame3.exe 同 hash）",
+    "exe_size_bytes": 30103040,
+    "exe_sha256": "FE70E785B8961A4F579F49111D3F319863ACE0170395471C984591B50482ECDE",
+    "computed": "2026-12-21, read-only reselection with core/ndf.py over everything.ndfbin"
+  },
+  "named_anomalies": {
+    "unused_transition_ids": [
+      121069,
+      121074,
+      121077,
+      121080,
+      121081,
+      121082,
+      121083,
+      121084,
+      121087,
+      121088,
+      121089,
+      121090,
+      121091,
+      121094,
+      121095,
+      121096,
+      121097,
+      121098,
+      121289,
+      121290,
+      121291,
+      121292,
+      121293,
+      121294,
+      121295,
+      121296,
+      121297,
+      121298,
+      121299,
+      121300,
+      121301,
+      121302,
+      121303,
+      121314,
+      121315,
+      121316,
+      121317,
+      121318,
+      121319,
+      121320,
+      121321,
+      121322,
+      121323,
+      121324,
+      121325,
+      121326,
+      121327,
+      121328,
+      121329,
+      121330
+    ],
+    "unused_transition_count": 50,
+    "unused_root_condition_classes": {
+      "Compare": 32,
+      "And": 14,
+      "Wait": 3,
+      "Phase": 1
+    },
+    "unreachable_edges_by_strategy": {
+      "119929": [
+        119981,
+        119982
+      ],
+      "119932": [
+        120008,
+        120009,
+        120010,
+        120012
+      ],
+      "119937": [
+        120050,
+        120051,
+        120052,
+        120054
+      ],
+      "119952": [
+        120296,
+        120298
+      ],
+      "119954": [
+        120311
+      ],
+      "121070": [
+        119957,
+        119958
+      ]
+    },
+    "unreferenced_strategy_ids": [
+      121036,
+      121053,
+      121068,
+      121070,
+      121101,
+      121121,
+      121130,
+      121143,
+      121155,
+      121169,
+      121185
+    ],
+    "unresolved_strategy_name_hashes": {
+      "58918822541199": [
+        119951,
+        121068
+      ],
+      "776944135737": [
+        120254
+      ],
+      "7948190870992734": [
+        121070
+      ],
+      "511567429": [
+        121169
+      ],
+      "511567430": [
+        121185
+      ]
+    },
+    "no_transition_strategy": 120254,
+    "identity_reused_strategy_pair": [
+      119926,
+      121070
+    ],
+    "first_generator_shared_pairs": {
+      "120290": [
+        119952,
+        119953
+      ],
+      "120305": [
+        119954,
+        119955
+      ]
+    },
+    "generator_120335_strategy_count": 11,
+    "generator_120335_strategies": [
+      119927,
+      119930,
+      119931,
+      119932,
+      119935,
+      119936,
+      119937,
+      119940,
+      119942,
+      119949,
+      121036
+    ],
+    "top_shared_condition_120334_strategy_count": 12
+  },
+  "pitfalls": [
+    "50/260 条 transition 没有任何入边（全库 ObjectReference 扫描；不在任何 TIAGeneralStrategy.TransitionList）。它们仍存在于 NDF 且字段齐全，但按「TransitionList 是唯一边表」的推断不会生效；不要把它们当现有策略的一部分，也别漏统计。加上 15 条「在列表里但 Origine 不可达」的边，原版有多少边实际可执行存疑。",
+    "改前先克隆：11 条 transition 被两个策略共用（119957/119958→119926+121070；120105/106/107→119946+119947；120291→119952+119953；120306–120310→119954+119955）；#119926 与 #121070 的 TransitionList 完全相同。条件更热：#120334 被 60 条 transition / 12 个策略共用；#120551×6；#120512×4。一个 set/改会多处走样。",
+    "生成器也共享：120335 被 11 个策略共用、52 条边指向它；120333 在 3 个策略；另有 12 个生成器×2 策略；120290/120305 各被 2 个策略作 FirstGenerator；生成器 GeneratorList 的 TMacroActionDescriptor_* 还被 163/193 个对象共享（单个对象最多 108 次引用）。想换 Destination 目标的内容，要连 generator+其宏动作对象一起克隆。",
+    "结构异常（可能是旧数据/死分支）：15 条列表内 transition 的 Origine 从 FirstGenerator 不可达——119929 2、119932 4、119937 4、119952 2、119954 1、121070 2；121070 的 FirstGenerator=121071 而列表逐字复用 119926（Origine 119956）。别据此断言「原版每个策略都有效」，也别盲目删；先跑 IAGST-T2/T7。",
+    "#120254 是 TIASkirmishDescriptor（IATestAntiRegressionDescriptor）的 GeneralStrategy：0 条 transition，FirstGenerator #120500 的 GeneratorList 是 14 个 TMacroActionDescriptor_Test。它是测试策略而不是普通 AI 策略；不要给它补边或拿它学 Phase(2) 规律。",
+    "自环/重复边不是脏数据：26 条自环（20 条在用；如 #119966、#120008、#120050、#120086、#120102、#120105、#120266、#120274、#120283–120285、#120292、#120295、#120300/#120301/#120304、#121067）；12 对 (O,D) 重复、多 15 条（如 120543↔120546 各 3 条）。没有 priority 字段，TransitionList 的顺序很可能就是优先级——不要排序/去重/删自环。",
+    "Condition 不是「比较数字」这么简单：Value1/Value2 是 List<Int32>，每个元素是 TSequenceConditionValues 枚举下标（103/103 长度 1），不是可以随便填 5、6；RTTI 证实类型是 evector<...TSequenceConditionValues::Type>。Operator 也是 TOperatorType 枚举 1–5，不是裸算子名称。Value2 可缺省（18 个 Compare 对象）、AddToValue1 仅 1 个样本、AddToValue2 16 个——不要假设缺失=0。",
+    "PhaseType 全部 =2（38 个对象），但别把它与 TWargameStrategicGamePhaseDescriptor.GamePhaseType（3/4/5）混为一谈；数值和语义未证。Wait.Time 1–360，单位（秒/帧）未证；改它前先做 IAGST-T5。",
+    "不要把这些条件/生成器当通用单位逻辑：它们属于 IAStrat 的「GeneralStrategy」全局层（TIAStratEngine_Strategic）；T-34 BFS 295 个对象 0 命中。单位级的是 TIAStratModuleDescriptor（78 个，经 selector #21184→#34723），两者没有任何 ObjectReference 边；改错层对单位属性无效。",
+    "不要把 TSequenceGeneratorDescriptor_Wargame 当成 GeneratorList 项类型：它的 GeneratorList 是 TMacroActionDescriptor_*（Capture/Attack/Defense/AirStrike/Supply/Deploy/Wait/Reco/Test）对象的有序列表，不是生成器；本类的 Origine/Destination 才指生成器。含 1–14 项、总计 1,054 项；9 个宏类中 Harass 从未进任何 GeneratorList（1 个对象实例闲置）。",
+    "不是所有 generator 都被用到：152 个中 137 个出现在策略图；15 个从不出现（121072,121073,121078,121079,121085,121086,121092,121093,121109,121112,121113,121280,121281,121282,121305）；3 个全库 0 入边（121109,121112,121113）。47 个带 FrontLineType=1/ForcedFrontlineRatio（0.3–1.0；41 个在策略图）——这些是 Destination 的属性，不属本类。",
+    "选择入口不是本类，也不是 StrategyName：TIASkirmishList #119925 的 IAStrategyListForSoloCampaign(22) 和 IAStrategyConfiguration(3×4 的 18 个引用) + TIASkirmishDescriptor #119948.GeneralStrategy(#120254) 共引用 30 个策略；11 个策略 0 入边。EXE 调试串说脚本按 export 的 TIAGeneralStrategy 对象名找（不是本地化 StrategyName），索引越界回退到列表第一个；改 StrategyName 文本不会换策略。",
+    "6 个策略的 StrategyName hash 在 4,230 个 .dic 中均无条目（58918822541199、776944135737、7948190870992734、511567429、511567430），不能把它们当名字空；用 id 指代。全部 41 个策略都没有 ClassNameForDebug；不要依赖名字唯一（10 个 AI Attack、9 个 AI Defense Progressive）。",
+    "条件计数看口径：root 是 260 个 transition.Condition 的直接类（Compare 159/And 49/Phase 40/Wait 9/Or 2/Not 1）；leaf 是展开后的出现次数（346 含 CmdInDeck 4；若不数 CmdInDeck 是 342）；「condition 对象」是 195 个（10 个无入边、33 个仅内部），不是 260。写测试/报表时别混。",
+    "同一条件对象 #120334 同时指向三个 Destination（120335 52 条、120548 4 条、120561 4 条）且 19 条为孤儿边；#120551×6 却被 1 个策略用 2 条（另 4 条孤儿）。不要假定「一个 condition 只属于一个策略/一套目标」。",
+    "TSequenceCondition_CmdInDeck 没有任何声明属性（#120665），只在 4 个叶出现（transition 120106 与 119951 的 120281/120282/120285）；不要找它的 Condition/Value 字段；语义需测。",
+    "TSequenceCondition_Or 仅 1 个对象 #120516（119950 的 120269/120270），Not 2 个（#120520 在用，#121062 无入边）；绝大多数（159/260）根是 Compare。不要按「只有 And」的假设写解析器：递归支持 Or/Not/And 和 0 字段的 CmdInDeck。",
+    "260 条对象 id 119957–121330 有大量空洞、与策略/条件/生成器对象交错；它们全在 TOPO 顶层、没有 debug 名。用类+id/关系定位，不要假设 id 连续或可凭名字搜索。"
+  ],
+  "evidence": [
+    "数据基准：data/ndf/everything.ndfbin（1,578,004 B，SHA-256 6B829A65C485346A03117F9074B1772198ACC3FC28195ABE923513B8799DC2C8）；core/ndf.py 载入 126,019 对象 / 375 类 / 1,996 属性；本档全部数字为 2026-12-21 只读重算（%TEMP%\\iagst_analyze.py、%TEMP%\\iagst_stats.json）。",
+    "schema_reference.json:27394–27443 › TIAGeneralStrategyTransition：objects=260；3 条 props（Condition、Destination、Origine）全部 ObjectReference、used=260、fill=1.0；与本次重算完全一致。",
+    "类表位置：class index 331；声明属性 id 1824 Origine / 1825 Condition / 1826 Destination；260 个实例 id 119957–121330；三属性各 260 次且类型全为 0xBBBBBBBB（ObjectReference）；无第 4 属性、无 ClassNameForDebug/_ShortDatabaseName；260/260 为 TOPO 顶层对象。",
+    "transition 入边：全库 ObjectReference 递归扫描只有 TIAGeneralStrategy.TransitionList 一个来源——221 个槽位（40 个策略有列表、1 个无），去重后 210 条（199 条×1 + 11 条×2）；50 条 0 入边。其它类/其它路径 0 条。",
+    "Condition 根类（260 条）：Compare 159、And 49、Phase 40、Wait 9、Or 2、Not 1；152 个不同根对象。全部 195 个 TSequenceCondition_* 对象中 185 个被任何 transition 树引用、10 个无入边（121037,121038,121057,121061,121062,121063,121064,121188,121189,121255）、33 个只作内部节点；152 个不同叶对象。",
+    "叶出现（260 条，按共享对象出现次数）：346 = Compare 248 + Wait 54 + Phase 40 + CmdInDeck 4；在用 210 条：271 = Compare 191 + Wait 37 + Phase 39 + CmdInDeck 4；孤儿 50 条：75 = Compare 57 + Wait 17 + Phase 1。",
+    "条件共享：120334 = Compare {Value1=[6], Value2=[8], Operator=3, Multiplicator=1.0, AddToValue1=400.0} 被 60 条 transition 引用（41 条在用 / 19 条孤儿；60 个不同 Origine），跨 12 个策略（119927,119930,119931,119932,119935,119936,119937,119940,119942,119949,119952,121036）；目标分布 120335×52、120548×4、120561×4。其次 120551×6、120512×4、120544/120545/120552/120558/120559/121286/121309 各×3。",
+    "Compare 全量（103 对象）：Operator 1:2, 2:45, 3:47, 4:8, 5:1；Multiplicator 1.0:38, 1.2:21, 0.8:13, 1.1:10, 2.0:6, 1.6:6, 0.5:3, 0.9:3, 1.5:2, 2.2:1；Value1={5:71,2:10,1:8,9:7,6:3,13:1,10:1,14:1,15:1}；Value2={6:71,3:8,5:2,8:1,14:1,13:1,16:1} + 缺省 18；AddToValue1 仅 1 个 400.0；AddToValue2 16 个（2.0×6,280×2,150/200/300/350/500/600/700/900 各1）；Value1/Value2 都是长度 1 的 List<Int32> 枚举值（RTTI：evector<TSequenceConditionValues::Type>）。",
+    "Phase：38 个对象全部 PhaseType=2（40 次叶出现，39 条在用）；Wait：16 个对象、Time 值 240×5, 180×2, 60×2, 1×2, 100/90/30/360/120 各1；全树 Wait 叶值 240×5,180×18,60×18,1×6,360×3,30×2,100×1,90×1。",
+    "结构规律：40 个有 TransitionList 的策略中 38 个首条 = FirstGenerator 的 Phase(2) 转移；例外 #119950（FirstGenerator #120264 两条出边：首条 #120265=And(Wait(1), CMP v1=[2] op=4 add2=200.0)，#120267=Phase(2)）与 #121070（列表同 #119926，但 FirstGenerator=#121071，首条 Origine=#119956）。#120254 无 TransitionList（0 条）。",
+    "可达性异常：15 条已在 TransitionList 的边其 Origine 不在 FirstGenerator 可达集（若按源状态门控）：119929 2 条、119932 4 条、119937 4 条、119952 2 条、119954 1 条、121070 2 条；6 个策略。",
+    "41 个 TIAGeneralStrategy：TransitionList 长度直方图 {\"2\": 5, \"13\": 4, \"5\": 6, \"3\": 5, \"8\": 7, \"4\": 3, \"10\": 2, \"14\": 1, \"6\": 1, \"0\": 1, \"1\": 6}；槽位总数 221；自环与重复边：全库 260 条中 26 条自环（20 条在列表里、6 条孤儿）、12 对 (Origine,Destination) 重复（额外 15 条边）、245 个不同 (O,D) 对。",
+    "策略名称：us 字典解析 35/41；16 个名字（10 AI Attack、9 AI Defense Progressive、3 AI Defense Ultime、3 AI Rush、3 AI alamo、2 AI Defense、Neutral AI/Turtle AI/AI Tuto 1–3 各1、6 个未解析 hash）；未解析 hash：58918822541199（119951、121068）、776944135737（120254）、7948190870992734（121070）、511567429（121169）、511567430（121185）。",
+    "选择入口：TIASkirmishList #119925.IAStrategyListForSoloCampaign=List[22]（119926–119947 按序）；IAStrategyConfiguration=Map[3]{0,1,2} × 内层 key 1–4，共 18 条策略引用（0/1: [119949×3,119927×3,119929]，0/2:[119930]，0/3:[119950]，0/4:[119951]；1/1–3:[119952]，1/4:[119953]；2/1–3:[119954]，2/4:[119955]）；IATestAntiRegressionDescriptor→TIASkirmishDescriptor #119948.GeneralStrategy→#120254（0 transition、FirstGenerator #120500、14×Test）。共 30 个不同策略被 TIASkirmishList/TIASkirmishDescriptor 引用，11 个 0 入边（121036,121053,121068,121070,121101,121121,121130,121143,121155,121169,121185）。",
+    "生成器（Destination/Origine 的目标类，TSequenceGeneratorDescriptor_Wargame）：152 个；GeneratorList 共 1,054 项，长度 1–14（众数 8：31 个），类计数 Capture 266、AirStrike 246、Attack 160、Supply 132、Defense 125、Wait 70、Deploy 33、Test 14、Reco 8；85 种不同类序列；47 个有 FrontLineType=1 与 ForcedFrontlineRatio（0.3:5,0.6:28,0.8:5,0.85:2,0.9:1,1.0:6），其中 41 个在策略图中；152 个里 137 个出现在策略图，12 个只在孤儿边，3 个完全 0 入边（121109,121112,121113）。",
+    "生成器共享/入度：120335 被 11 个策略共享、作为 52 条 transition 的 Destination；120333 被 3 策略；另 12 个生成器各被 2 策略；120290 与 120305 各是 2 个策略的 FirstGenerator；最多出边 120546 9、120543 8、120549 7、121281 6、120557/120560 5。GeneratorList 的宏动作对象也大量共享（163/193 个被引用，单对象最多 108 次引用）。",
+    "T-34 隔离：从 Unit_T34_85M #19914 沿 ObjectReference 递归 BFS 295 个对象，0 个 TSequence*/TIAGeneralStrategy*/TSequenceGenerator*；T-34 的 IAStratModule #21184→#34723 只是 TIAStratModuleDescriptor，与本类无引用边。",
+    "RTTI（archive/shelved/reverse_engineering/re_rtti.txt）：L11932–11939 是 evector<TSequenceConditionValues::Type>、TOperatorType::Type、TFrontLineType::Type 的 traits；L11864–11869 TIAGeneralStrategy ref traits；L12053–12059 TSequenceCondition_CmdInDeck / TSequenceConditionDescriptor / Compare / Phase / TSequenceGeneratorDescriptor(_Wargame)；L12108–12132 是 TSequenceConditionValues 的属性 traits 与 TIAStratEngine_Strategic、TSequenceGeneratorDescriptor/TIAGeneralStrategyTransition/TIAGeneralStrategy 的引用 traits；L12140–12154 ConditionInstance_And/Not/Or/Wait。",
+    "EXE 字符串（data/orig/WarGame3.exe.orig，30,103,040 B，SHA-256 FE70E785B8961A4F579F49111D3F319863ACE0170395471C984591B50482ECDE；与安装目录 exe 同 hash）：0x15f5894 TIAGeneralStrategyTransition；0x15f58b4 Origine；0x15f58bc TIAGeneralStrategy；0x15f58d0 StrategyName；0x15f58e0 FirstGenerator；0x15f58f0 TransitionList；0x15f4880/0x15f4920/0x15f621c TSequenceCondition_Compare/Phase/Wait 字段块；0x15f2ee0/0x15f2f20/0x15f2f38 IAStrategyListForSoloCampaign/IAStrategyConfiguration/IAStrategyOverrideByMap；0x15f5c20 起法国调试串说明按导出对象名（不是 StrategyName）查找 TIAGeneralStrategy、非法索引回退到列表第一个；0x1b6ae60 起 TSequenceConditionValues 的 RTTI。",
+    "社区/文档检索：WGRD-Mod-Toolkit 的 parameters/units.md、index.md 等 grep GeneralStrategy / TSequence / IAGeneralStrategy / Strategic 命中 0；rd_mod-src 的 *.md/*.wsd/*.py/*.json grep GeneralStrategy / TSequenceCondition 命中 0；旧 docs/modules/05-identity-logic.md:181–196 只讲 TIAStratModuleDescriptor，无本类；docs/modules/00-overview.md、UNIT_AUTHORING_GUIDE、NDF_DATA_GRAMMAR、UNIT_SCHEMA 只有 IAStrat 槽行/总数；2026-12-21 web_search 的 \"TIAGeneralStrategy\" / \"TSequenceCondition_Compare\" / \"IAStrategyListForSoloCampaign\" 无本类专页（只返回通用 AI 帖子）。",
+    "旧浅层审计：archive/shelved/docs/COMPONENT_AUDIT.md:179 与 bigmek_data/schema/component_audit.json:1366 等记录 260 实例 / 3 属性（Origine、Condition、Destination 全缺语义翻译）——与本次计数一致但无新语义。",
+    "独立复核脚本：%TEMP%\\iagst_analyze.py（全量 ndf 读取、引用递归、条件树/生成器/策略统计）、%TEMP%\\iagst_build_json.py（本档生成）、%TEMP%\\iagst_build_md.py；数据文件只读 everything.ndfbin 与 WarGame3.exe.orig。"
+  ],
+  "sources": [
+    "docs/modules/DEEP_PLAN.md §2（L29–L47，深度档案格式与验收）",
+    "docs/modules/DEEP_QA.md L8–L10（必填键 / key_fields 必须覆盖全部声明属性）",
+    "data/reports/schema_reference.json:27394–27443（TIAGeneralStrategyTransition：260 对象 / 3 属性 / 全 260 填充）；同文件 27199–27250（TIAGeneralStrategy）、27150–27198（TIASkirmishList）、27251–27342（TIASkirmishDescriptor）、27343–27393（TSequenceGeneratorDescriptor_Wargame）、28184–28274（TSequenceCondition_Compare）等",
+    "data/ndf/everything.ndfbin（1,578,004 B，SHA-256 6B829A65C485346A03117F9074B1772198ACC3FC28195ABE923513B8799DC2C8，只读全量解析 core/ndf.py；126,019 对象/375 类/1,996 属性）",
+    "docs/UNIT_SCHEMA.md:313（TIAGeneralStrategyTransition 260/3 行）、:348（TIAGeneralStrategy 41/3）",
+    "docs/modules/00-overview.md:16（05 文档含 AI 战略）、:46（第 22 槽 IAStratController → TIAStratModuleDescriptor）",
+    "docs/modules/05-identity-logic.md:181–196（旧浅层 TIAStratModuleDescriptor 节；明确无本类）；:246（TModuleSelector filter 链路；本类不经 selector）",
+    "docs/UNIT_AUTHORING_GUIDE.md §1.3–1.4（L75–94，NDF 硬规则与标识）、§3.2（L201–236，T-34 25 条模块表）",
+    "docs/NDF_DATA_GRAMMAR.md §1.2–1.4（L39–86，对象与类型/四条硬规则）",
+    "archive/shelved/reverse_engineering/re_rtti.txt L11864–11869, L11932–11939, L12053–12059, L12108–12154（TIAStratEngine_Strategic、TSequenceConditionValues、TOperatorType、TFrontLineType、TSequenceGeneratorDescriptor_Wargame、TSequenceConditionInstance_*）",
+    "data/orig/WarGame3.exe.orig（30,103,040 B，SHA-256 FE70E785B8961A4F579F49111D3F319863ACE0170395471C984591B50482ECDE）只读字符串：0x15f5894 起 TIAGeneralStrategyTransition 字段块；0x15f2ee0/0x15f2f20/0x15f2f38 策略列表/配置与 IAStrategyOverrideByMap；0x15f5c20 区法国调试串；0x1b6ae60 起 TSequenceConditionValues RTTI",
+    "archive/shelved/docs/COMPONENT_AUDIT.md:179；archive/shelved/bigmek_data/schema/component_audit.json:1366；archive/shelved/bigmek_data/schema/class_schema_all.json（TIAGeneralStrategyTransition 260/3）",
+    "archive/research/WGRD-Mod-Toolkit-src/Mod-SDK-Public/src/content/docs/parameters/units.md、index.md、decks.md 等：grep GeneralStrategy / TSequence / IAGeneralStrategy 0 命中（社区手册无本类）",
+    "archive/research/rd_mod-src/development/docs/*.md 与模型 .wsd：grep GeneralStrategy / TSequenceCondition / TSequenceGenerator 0 命中",
+    "https://steamcommunity.com/app/251060/discussions/0/4379130600473271996/（Modding AI and game speed，仅谈 unit IAStrat；无本类条目）",
+    "https://github-wiki-see.page/m/TK3600/Wargame-Red-Dragon-modding-wiki/wiki/TK3600's-cheat-sheets（只用 unit IAStrat 字段；无本类）",
+    "2026-12-21 web_search：\"TIAGeneralStrategy\"、\"TSequenceCondition_Compare\"、\"TSequenceGeneratorDescriptor_Wargame\"、\"IAStrategyListForSoloCampaign\"、\"Strategie_IA_Attaque\"（无本类/本字段专页；grep.app 取回 429/超时）",
+    "本机只读重算：%TEMP%\\iagst_analyze.py、%TEMP%\\iagst_stats.json、%TEMP%\\iagst_build_json.py；数据源仅 data/ndf/everything.ndfbin、data/orig/WarGame3.exe.orig、core/game_data.py 本地化字典及仓库内文档（未启动游戏）"
+  ],
+  "tests": [
+    {
+      "id": "IAGST-T1-initial-phase-transition",
+      "status": "not_run",
+      "what": "首条 Phase(2) 是否被求值：用 solo campaign / 使用 IAStrategyListForSoloCampaign 的入口把 AI Attack #119926 的克隆放入策略槽（若入口不方便，用相同结构的 119949 及 IAStrategyConfiguration 路线）。A=原版；B=克隆但把首条 #119957.Condition 从 #120316(Phase(2)) 改成 Wait(1) 的克隆（Origine #119956、Destination #120317 不变）；C=改成 PhaseType=1。同地图、同难度、同种子 AI 对 AI 每档≥3 局；记录 #119956 的 GeneratorList（Capture,Attack×4,Deploy,Supply）何时被 #120317（Capture,Attack,AirStrike,Supply）替换、AirStrike/Attack 的出现时点。判读：B 开局即切到 #120317、C 不切/延后 → PhaseType 被消费、首条是初始转移；都无差异 → 条件/入口未生效或 Phase 语义不是此解释。",
+      "result": "not_run（未启动游戏；按 DEEP_PLAN §2 由 lead 的统一测试通道执行）。"
+    },
+    {
+      "id": "IAGST-T2-origine-gating",
+      "status": "not_run",
+      "what": "Origine 是硬门控还是元数据：克隆 #119926（AI Attack）；A=原版；B=把 #119957.Origine 由 #119956 改为链末 #120319；C=改为 #120317；D=删掉 #119957 只留 #119958（其 Origine=#120317 仍在）。另把 #121070 的 FirstGenerator #121071 改回 #119956 或把其首条 Origine 改为 #121071。记录 Phase(2) 后是否仍由 #119956 切到 #120317。判读：B/C 仍按条件切换 → Origine 不参与（121070 与 15 条不可达边是旧数据）；不切换 → 源状态是硬门控（这些是不可达死分支）。",
+      "result": "not_run（未启动游戏）。"
+    },
+    {
+      "id": "IAGST-T3-transitionlist-order",
+      "status": "not_run",
+      "what": "TransitionList 顺序是否优先级：克隆 AI Defense Progressive #119932。状态 #120373 有 #120003（Compare v1=[5] v2=[6] op2 mul0.8→#120375；#120375 含 FrontLineType=1 ratio0.6、Attack 和 AirStrike）与 #120004（op3 mul1.2→#120377；防御型）；原列表 #120003 在 #120004 前。A=原版；B=在克隆表里交换两条；C=把 #120003 mul 改 1.0，#120004 mul 改 0.5 使两者可能同时为真。照 #120375/#120377 的 GeneratorList 差异（前者 3×Attack、FL；后者无 FL 且多 Defense）判断进入哪个状态。判读：B 切到另一状态或 C 下先出现的那条生效 → 顺序即优先级；无变化 → 条件并非同时为真或另有评估规则。",
+      "result": "not_run（未启动游戏）。"
+    },
+    {
+      "id": "IAGST-T4-compare-operator-enum",
+      "status": "not_run",
+      "what": "Operator/Value 枚举语义：克隆 #119932 的 #120003（5/6，op2，mul0.8，原为 120373→120375 攻势变体）。B=op3；C=op4；D=op5；E=op1（其余字段不动）；F=mul 由0.8改1.25/2.0做剂量反应。另把 #120011（6/8 op3 AddToValue1=400→#120335 防守回退）的 op3 改 op2/op4 验证。AI 对 AI 记录 120373→120375 是否发生、何时发生及进入 #120335 的次数。判读：若 op2 在强势时切攻势、op3 在弱势时切防御 → 2=>、3=<（且 mul 乘在 Value1）；op4/5/1 分别给出 ≥/≤/= 的候选映射；全无变化 → 枚举不能按数字直觉解释。",
+      "result": "not_run（未启动游戏）。"
+    },
+    {
+      "id": "IAGST-T5-wait-time-unit",
+      "status": "not_run",
+      "what": "Wait.Time 的单位/起点：克隆 #119926；#120317→#120319 的 #120318 Wait(240) 分别改成 240、60、1、3600。记录从 #120317 开始（首条 Phase(2) 触发后）到切换到 #120319 的墙钟时间/游戏秒数。判读：60 约为 240 的 1/4、1 秒即切 → 秒；1 帧/数帧 → 帧；3600 可能永不触发 → 上限或量纲。",
+      "result": "not_run（未启动游戏）。"
+    },
+    {
+      "id": "IAGST-T6-shared-condition-120334",
+      "status": "not_run",
+      "what": "共享条件 120334 的实际影响面与三目标分支：克隆 #119932，把其树里的 #120334 引用替换成克隆件（原字段相同）；A=原版；B=只换该策略的引用；C=在独立 mod 直接改原件 #120334 的一个字段（如 Operator 3→2 或 AddToValue1 400→0），再跑一个使用它的另一策略（如 #119949）。记录切换至 #120335/#120548/#120561 的频率。判读：B 只影响该策略、C 影响 12 个策略 → 共享半径确认；三目标的分布（52/4/4）可用来判断目标分支是否还取决于别的状态。",
+      "result": "not_run（未启动游戏）。"
+    },
+    {
+      "id": "IAGST-T7-orphans-and-empty-strategy",
+      "status": "not_run",
+      "what": "孤儿边与 0 条策略：#119929（AI Rush）有 2 条不可达边 #119981/#119982；50 条孤儿中 #121082（Origine=120349, Condition=120334, Destination=120335）与它们相接。A=原版 #119929；B=克隆并追加 #121082 到 TransitionList；C=克隆 #121070（列表同 #119926、FirstGenerator #121071）并观察是否永不切 Phase(2)；D=把 #121070 FirstGenerator 改回 #119956。另观察 #120254（TIASkirmishDescriptor 的 anti-regression 测试策略，0 transition、FirstGenerator #120500=14×Test）是否只做 Test 动作。判读：B 增加一条可达分支 → TransitionList 是唯一生效入口；C/D 的差异 → FirstGenerator 的权威。",
+      "result": "not_run（未启动游戏）。"
+    },
+    {
+      "id": "IAGST-T8-cmdindeck",
+      "status": "not_run",
+      "what": "CmdInDeck 语义：#120665 无任何字段，4 个叶出现位于 #119946/#119947（经 #120106，Wait(30)+CMP v1=2 op4 + CMP v1=10 op4）与 #119951（#120281/#120282/#120285，CMP v1=2 op4 + CMP v1=10 op4 + CmdInDeck）。用可编辑 deck 分别加入/去掉命令卡（按名字猜是「某命令/卡在牌组里」）；A=原版 119951；B=把 CmdInDeck 换成已有 Compare(恒真/恒假)；C=只改 #120106 的字段。记录 #120281/#120282 分支是否触发。判读：卡在/不在 deck 改变触发 → 它检查 command/card 是否在 deck；否则可能是遗留占位或需要别的运行期上下文。",
+      "result": "not_run（未启动游戏）。"
+    }
+  ],
+  "open_questions": [
+    "TSequenceConditionValues 的枚举成员名与 1..16 每个数字的含义：数据里只出现 Value1 {1,2,5,6,9,10,13,14,15}、Value2 {3,5,6,8,13,14,16}，EXE/RTTI 只有 evector<...TSequenceConditionValues::Type>，找不到成员名（搜过 ASCII/RTTI/社区）。本档对「5/6 像双方战力、2 像时间」等只作倾向性推测，不写官方名。",
+    "TOperatorType 的 1–5 对应关系：数据分布 2:45、3:47、4:8、1:2、5:1；数据形态（如 5 vs 6：op2 mul0.8 去攻势、op3 mul1.2 去防御）与 2=>、3=< 一致，但 4/5/1 没有证据。Multiplicator 是乘在 Value1 还是 Value2、AddToValue 是加在比较前还是乘后、缺省 Value2 是否等于 0，全部未知。",
+    "Origine 的运行时地位：若它是「当前 generator 必须等于 Origine」的硬门控，则 15 条列表内边（6 个策略）和 #121070 的整个列表（FirstGenerator #121071 不是任何边的 Origine）都是死数据；若它不是门控（只作展示/编辑用），则这些边可能仍会按 Condition 触发。TIAStratEngine_Strategic 实际怎样读 Origine 未验证。",
+    "TransitionList 是否按顺序取第一条满足条件的边、还是每条满足条件的边都会依次应用；没有 priority 字段。119932 的 120003/120004 看起来初值与条件可同时成立；原版把 #120003 放前面是否就是「优先攻势」未测。",
+    "自环的语义：26 条自环（20 条在列表，6 条孤儿），如 #120543→#120543（3 条重复）、#120546→#120546（3 条）在 119952/119953/119954/119955 中；是「重置 GeneratorList 指针」、「保持状态重新计等待」还是「重掷一次」未知。",
+    "Wait.Time 的单位：1–360 的 9 个数值（对象级 16 个对象，240 最多）；看起来像秒，但没实测；1 是 1 秒还是 1 帧、是否受游戏速度/是否从 generator 进入时计时未知。",
+    "PhaseType=2 的语义：38 个对象全为 2；但数据里 TWargameStrategicGamePhaseDescriptor 的 GamePhaseType 只有 3/4/5（#18629→#18630→#18631），两者不是同一个枚举。Phase 可能来自另一个 IAStrat 枚举；2 到底代表哪个阶段未知。",
+    "50 条 0 入边 transition 是否真的永不生效（引擎是否还会按类全集遍历）、它们在 #121289–121330 等号段的出现是不是未打包进策略列表的遗留/未来内容；19 条共享 #120334 的孤儿与 120335 的关系是什么。",
+    "11 个不被 TIASkirmishList/TIASkirmishDescriptor 引用的策略（含 AI Defense、Neutral AI、Turtle AI、AI Tuto 1–3 和 3 个未解析名）从哪里进入：EXE 调试串暗示按 export 的 TIAGeneralStrategy 对象名或 solo campaign 索引；哪些脚本/模式用到这几个，未知。",
+    "6 个策略的 StrategyName 本地化 hash（58918822541199×2、776944135737、7948190870992734、511567429、511567430 各1）在 us/fr 等 4,230 个 .dic 里全无条目；是后来新增/测试名、被移除还是另有动态文本？只能按 id 引用。",
+    "TSequenceCondition_CmdInDeck（#120665，0 个属性）的真语义与求值上下文：是「某 command 卡在 deck」还是「牌堆里有命令」？它只在 4 个叶出现，2 个策略。",
+    "TSequenceGeneratorDescriptor_Wargame.FrontLineType=1 与 ForcedFrontlineRatio（0.3–1.0）的语义：47 个生成器带值（41 个在策略图）；它们是不是「强制战线位置/比例」，以及 1 代表什么，没有文档；也是 Destination 的重要属性，但属于生成器类而非本类。",
+    "GeneratorList 里的 TMacroActionDescriptor_* 只看到顺序和重复（如 Attack×4），不知道 repeats 是权重、次数还是循环序列；因此 transition 切到某 generator 后的具体效果只能通过宏动作清单间接推。",
+    "同名的多个策略（如 10×AI Attack、9×AI Defense Progressive）为何有不同图/长度：是不同地图/年代/难度变体，还是旧副本？IAStrategyListForSoloCampaign 的索引以及 IAStrategyConfiguration 的外层 TMapTypeForSkirmishList/内层 ModernWarfareEndGameVictoryCondition 数字→名称未知。",
+    "原版数据把同一个 condition #120334 指向三个不同 Destination（120335 52 条、120548 4、120561 4）且 19 条孤儿用同一 condition——是刻意做可复用回退条件，还是复制粘贴遗留？需在运行时观察 3 个目标分支的各自触发条件是否完全相同。"
+  ],
+  "dossier_author": "deep-iastrat-trans",
+  "updated": "2026-12-21"
+}

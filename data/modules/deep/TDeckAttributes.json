@@ -1,0 +1,1742 @@
+{
+  "class": "TDeckAttributes",
+  "title_zh": "牌组属性单例（阵营→国家/联盟、特化/年代词表与年代上限）",
+  "status": "needs_user",
+  "confidence": "确定",
+  "confidence_note": "结构与全量取值确定：1 个实例、6 个声明属性、全部值/计数/集合关系均为本轮对 data/ndf/everything.ndfbin 的只读复算（SHA-256 6b829a65…c2c8）。运行语义依据字段形状、邻表值关系、Toolkit/rd_mod 文档与社区资料推断：没有启动游戏做实验；原生代码具体在哪个界面/函数读取哪一列未逐处 RE 定位，因此状态 needs_test。",
+  "summary": "全库唯一的牌组词表/关系单例：把 0=BLUFOR(NATO)、1=REDFOR(PACT) 映射到 23 个国家和 11 个联盟、列出各联盟成员国，并维护 7 个组牌特化、3 个年代及年代→ProductionYear 上限（UnitCategoryList 只列 2 个受限年代）；它没有任何 ObjectReference 入边或出边，下游牌组表都按值复制这些 token。",
+  "what_it_does": "TDeckAttributes 是组牌系统的全局词典/关系表：MapFactionToCountry 给出每方（Alliance/side）可选国家，MapFactionToCoalition 给出每方可用联盟，MapCoalitionToCountry 给出每个联盟的成员国；UnitTypeList、UnitCategoryList、MapUnitCategoryToDate 给出组牌特化与年代词表及年代上限。全库只有 1 个实例 #121331（class index 352，top-level；RTTI 为 TSingleton<TDeckAttributes>），6 个声明属性全部填充；全库 385,812 条 ObjectReference 中 0 条指向它，它自身也 0 条对象出边。它不定义具体一副牌，也不给加成：合法性在 TDeckConstraints + TShowRoomDeckRuleManager.ValidCombinations，规则修正在 TDeckRulesModifier，序列化名单在 TShowRoomDeckSerializer，预置牌组在 TShowRoomNdfDeck；这些表只是按值复用同一套国家/联盟字符串与 LocalisationHash。引擎侧可确认它是 TSingleton，且 WarGame3.exe 的反射注册块在 0xbca5f0 注册了这 6 个字段名；具体消费点（选择菜单/合法性/卡组码）未逐处反汇编定位。",
+  "how_to_use": "定位：Model/ndf_explore 的 by_id[121331] 或 class-objs TDeckAttributes（没有 ClassNameForDebug；不在 /unit 的 unit→module 图里，入边 0）。它是全局词典，不能也不需要克隆：改动 = 整段读-改-写某个字段的内嵌 List/MapList（rd_mod 的 Editor.patch 就是整组 MapList 替换），然后同步所有按值复制 token 的邻表。改阵营→国家名单：改 MapFactionToCountry[faction]；若是迁移现有国家，按 rd_mod 还要改单位 MotherCountry/Nationalite、ModifiersForCountry、TDeckConstraints、TShowRoomDeckSerializer.CountriesNATO/PACT、旗帜/旧卡组编码。改/新建联盟：改 MapCoalitionToCountry[key] 并确认在 MapFactionToCoalition 对应侧；新建联盟的实机成功范例（rd_mod country_probe.py，SAHOL）是：MapFactionToCoalition[0] 追加 SAHOL、MapCoalitionToCountry 追加 SAHOL→[SA,HOL]、克隆 NLGR 的 TDeckRulesModifier 作为 ModifiersForCoalition、复制 NLGR 的 16 行 TDeckConstraints 进 ValidCombinations、TShowRoomDeckSerializer.Coalitions 追加。加特化/年代：新建 LocalisationHash token 后，特化要同步 UnitTypeList + TShowRoomDeckSerializer.UnitTypes + TShowRoomDeckRuleManager.ModifiersForUnitType（新 TDeckRulesModifier）+ 单位 UnitTypeTokens / TTypeUnitModuleDescriptor.Filters[3] + TDeckConstraints；年代要同步 UnitCategoryList / MapUnitCategoryToDate + Serializer.Categories + ModifiersForUnitCategory + 单位 Filters[2]/ProductionYear + TDeckConstraints。要克隆的是 donor 的 TDeckRulesModifier 与 TDeckConstraints 行，不是 TDeckAttributes。改完读回：6 个字段计数应为 23/11/25/7/2/3（MapCoalitionToCountry 成员 25、不同国家 19），并逐表核对集合/顺序与 0 悬空。",
+  "key_fields": [
+    {
+      "name": "MapFactionToCountry",
+      "type": "MapList",
+      "prop_id": 1920,
+      "declared": true,
+      "fill": "1/1",
+      "actual_type": "MapList[2]：key Int32，value List<TableString>",
+      "meaning": "阵营/侧（faction；Toolkit 称 Alliance/side；数据里是 TWargameNationalite 0/1）→ 该方提供的国家码清单。0=BLUFOR/NATO，1=REDFOR/PACT（0 侧有 US/UK/FR，1 侧有 URSS；rd_mod 的 country_probe 也按 k==0 给蓝方、k==1 给红方追加）。值是 TableString 国家码，与单位 MotherCountry、TShowRoomDeckRuleManager.ModifiersForCountry key、TShowRoomDeckSerializer.CountriesNATO/PACT、TDeckConstraints.Country 同一套 23 国词表。",
+      "typical": "2 条：0 → [US, UK, FR, RFA, CAN, DAN, SWE, NOR, ANZ, JAP, ROK, HOL, ISR, SA, ITA]（15）；1 → [RDA, URSS, POL, FIN, YUG, TCH, CHI, NK]（8）。23 个互不重复、两阵营交集为空。= ModifiersForCountry 的 23 key；= TDeckConstraints 的 23 个实名 Country（约束另有 DC_ALL_NB 22 行，不在 map）；serializer 是集合超集、顺序不同：CountriesNATO(17)=本表 0 侧 15 国 ∪ {FIN,YUG}（在 ISR 后插入 FIN、YUG，再到 SA、ITA），CountriesPACT(9)=本表 1 侧 8 国 ∪ {SWE}（顺序也不同）。",
+      "edit_tip": "改阵营名单 = 改对应内嵌 List。新增国家不能只加这里：还要 ModifiersForCountry、TDeckConstraints 行、TShowRoomDeckSerializer.CountriesNATO/PACT、旗帜/词典、单位 MotherCountry 等；rd_mod 的 --with-russia 原型（补了国家/约束/旗帜/词典）实机仍失败，说明原生 23 国索引是硬闭包。修改现有国家归属还需单位 Nationalite、OtanUnitIds/PactUnitIds、运输搭配、旧卡组编码等（rd_mod 文档，未完整实机）。不要写中文名/小写；不要把 DC_ALL_NB 写进国家清单或单位 MotherCountry；0/1 是 Int32 key 不是字符串。",
+      "values": {
+        "0": [
+          "US",
+          "UK",
+          "FR",
+          "RFA",
+          "CAN",
+          "DAN",
+          "SWE",
+          "NOR",
+          "ANZ",
+          "JAP",
+          "ROK",
+          "HOL",
+          "ISR",
+          "SA",
+          "ITA"
+        ],
+        "1": [
+          "RDA",
+          "URSS",
+          "POL",
+          "FIN",
+          "YUG",
+          "TCH",
+          "CHI",
+          "NK"
+        ]
+      }
+    },
+    {
+      "name": "MapFactionToCoalition",
+      "type": "MapList",
+      "prop_id": 1921,
+      "declared": true,
+      "fill": "1/1",
+      "actual_type": "MapList[2]：key Int32，value List<TableString>",
+      "meaning": "阵营/侧 → 该方提供的联盟码清单（按阵营的联盟菜单/资格索引）。0/1 与 MapFactionToCountry 同口径；11 个值恰好是 MapCoalitionToCountry 的 11 个 key，也等于 ModifiersForCoalition 的 11 个 key 与 TDeckConstraints.Coalition 的 11 个值。",
+      "typical": "2 条：0 → [EURO, SCAND, CMW, BLUEDRAG, LAND, NORAD, NLGR]（7）；1 → [NSWP, REDDRAG, FINPOL, YUGVAK]（4）。11/11 与 MapCoalitionToCountry keys 相同；不含 TShowRoomDeckSerializer.Coalitions 里多出的 JUCHE。",
+      "edit_tip": "新联盟必须按所属阵营追加于此，并同步 MapCoalitionToCountry、TShowRoomDeckRuleManager.ModifiersForCoalition + ValidCombinations（复制 donor 行）、TShowRoomDeckSerializer.Coalitions；country_probe.py 的 SAHOL 就在 key 0 追加。只把 JUCHE 加到这儿或 MapCoalitionToCountry 都不够（原版 JUCHE 不在任何 map/规则里）。改队列顺序未必等于 UI 顺序（请看实验结果），不要拿下标当联盟 id。",
+      "values": {
+        "0": [
+          "EURO",
+          "SCAND",
+          "CMW",
+          "BLUEDRAG",
+          "LAND",
+          "NORAD",
+          "NLGR"
+        ],
+        "1": [
+          "NSWP",
+          "REDDRAG",
+          "FINPOL",
+          "YUGVAK"
+        ]
+      }
+    },
+    {
+      "name": "MapCoalitionToCountry",
+      "type": "MapList",
+      "prop_id": 1922,
+      "declared": true,
+      "fill": "1/1",
+      "actual_type": "MapList[11]：key TableString，value List<TableString>",
+      "meaning": "联盟码 → 成员国码列表；联盟牌组的国家成员池（Toolkit: Members）。rd_mod DECK_AND_FACTIONS.md 明说『联盟增减成员的核心是 MapCoalitionToCountry』，SAHOL 的实机单位池/部署证明该数据入口有效。全部 25 条成员都属于同一阵营的 MapFactionToCountry 列表（25/25 已核）。",
+      "typical": "11 条：EURO→[FR,RFA]；NSWP→[RDA,POL,TCH]；CMW→[ANZ,UK,CAN]；SCAND→[DAN,SWE,NOR]；BLUEDRAG→[JAP,ROK]；REDDRAG→[NK,CHI]；LAND→[RFA,DAN]；NORAD→[US,CAN]；NLGR→[HOL,RFA]；FINPOL→[POL,FIN]；YUGVAK→[YUG,TCH]。合计 25 条成员、19 个不同国家；2–3 国/联盟。无联盟归属：ISR、SA、ITA（0 侧）与 URSS（1 侧），共 4 国；多联盟：RFA×3（EURO/LAND/NLGR）、CAN×2、DAN×2、POL×2、TCH×2。约束行数：LAND 18、NLGR 16，其余 9 个各 21；合计 223。",
+      "edit_tip": "改成员 = 直接改该联盟 List（追加/删除国家码）；实机成功的 SAHOL 是新建 key→['SA','HOL']。新增 key 必须同时进 MapFactionToCoalition 所属侧、ModifiersForCoalition（克隆 donor）、ValidCombinations（复制 donor 行）、Serializer.Coalitions。成员必须是该侧 MapFactionToCountry 里的国家（原版 25/25 同侧）；跨阵营写法的后果未测。国家码大小写/拼写必须与 TableString 池一致（URSS 不是 USSR）。",
+      "values": {
+        "EURO": [
+          "FR",
+          "RFA"
+        ],
+        "NSWP": [
+          "RDA",
+          "POL",
+          "TCH"
+        ],
+        "CMW": [
+          "ANZ",
+          "UK",
+          "CAN"
+        ],
+        "SCAND": [
+          "DAN",
+          "SWE",
+          "NOR"
+        ],
+        "BLUEDRAG": [
+          "JAP",
+          "ROK"
+        ],
+        "REDDRAG": [
+          "NK",
+          "CHI"
+        ],
+        "LAND": [
+          "RFA",
+          "DAN"
+        ],
+        "NORAD": [
+          "US",
+          "CAN"
+        ],
+        "NLGR": [
+          "HOL",
+          "RFA"
+        ],
+        "FINPOL": [
+          "POL",
+          "FIN"
+        ],
+        "YUGVAK": [
+          "YUG",
+          "TCH"
+        ]
+      }
+    },
+    {
+      "name": "UnitTypeList",
+      "type": "List",
+      "prop_id": 1923,
+      "declared": true,
+      "fill": "1/1",
+      "actual_type": "List[7] of LocalisationHash (u64)",
+      "meaning": "组牌特化（deck specialization）规范词表：7 个『真特化』token。与 TShowRoomDeckSerializer.UnitTypes（7）逐项同序，也与 TShowRoomDeckRuleManager.ModifiersForUnitType 的 key 顺序一致（三处完全同序，已核）。TDeckConstraints.UnitType 使用这 7 个值外加 All (no bonus) 4000379085411852 哨兵（108 行）；本表不含 All 哨兵，也不含 TShowRoomNdfDeck 的无特化哨兵 None 976658470415。",
+      "typical": "7 项，顺序：976660035166 Motorized、4000399303472732 Armored、976660060122 Support、62506242455587 Marine、4000399501350027 Mechanized、62506242979595 Airborne、62506243794138 Naval。全库按值出现（含本表）：Motorized 3532、Armored 3196、Support 3382、Marine 2058、Mechanized 3392、Airborne 2524、Naval 83；Naval 只见 Filters[3] 77 + 本表 1 + Serializer 1 + Modifiers key 1 + Constraints 1 + NdfDeck 2，单位 UnitTypeTokens 为 0。",
+      "edit_tip": "加特化要成套：UnitTypeList（本表）+ TShowRoomDeckSerializer.UnitTypes + TShowRoomDeckRuleManager.ModifiersForUnitType（新 TDeckRulesModifier）+ 每个相关单位 UnitTypeTokens / TTypeUnitModuleDescriptor.Filters[3] + TDeckConstraints 行。卡组码 specialization 仅 3 bit（社区文档说 3-bit 已被 7 真特化+通用类型占满；rd_mod 的 SPECIAL 实机导出样本解出 specialization=7，而该实验没有向 UnitTypeList 加第 8 项，所以码值域不等于 UnitTypeList 的 7 项）；Toolkit 明说『占用的 deck-code slot 被重新分配会改变已有卡组码』。不要把 All (no bonus) 写进本表；Naval 在表内但单位 UnitTypeTokens 全库 0 Naval（只有 77 个单位 Filters[3] 带 Naval），资格到底读哪边未验（TU-T2）。",
+      "values": [
+        {
+          "order": 0,
+          "hash": 976660035166,
+          "hex": "0xe36579765e",
+          "name": "Motorized"
+        },
+        {
+          "order": 1,
+          "hash": 4000399303472732,
+          "hex": "0xe36578b71765c",
+          "name": "Armored"
+        },
+        {
+          "order": 2,
+          "hash": 976660060122,
+          "hex": "0xe36579d7da",
+          "name": "Support"
+        },
+        {
+          "order": 3,
+          "hash": 62506242455587,
+          "hex": "0x38d95e60b823",
+          "name": "Marine"
+        },
+        {
+          "order": 4,
+          "hash": 4000399501350027,
+          "hex": "0xe3657973cd48b",
+          "name": "Mechanized"
+        },
+        {
+          "order": 5,
+          "hash": 62506242979595,
+          "hex": "0x38d95e68b70b",
+          "name": "Airborne"
+        },
+        {
+          "order": 6,
+          "hash": 62506243794138,
+          "hex": "0x38d95e7524da",
+          "name": "Naval"
+        }
+      ]
+    },
+    {
+      "name": "UnitCategoryList",
+      "type": "List",
+      "prop_id": 1924,
+      "declared": true,
+      "fill": "1/1",
+      "actual_type": "List[2] of LocalisationHash (u64)",
+      "meaning": "受限年代（era category）词表：只列 2 个有年代上限/有加成的年代 token，不含 1986 and later 62505953911425。与 ModifiersForUnitCategory 的 key 集合相同但顺序相反；也等于 TDeckConstraints.Category 的非 All 取值集合（1980− 211 行、1981–85 226 行）。与之对照：MapUnitCategoryToDate 与 TShowRoomDeckSerializer.Categories 都列 3 个年代（含 1986+）。",
+      "typical": "顺序 [62505953911366 '1981 to 1985', 62505953911361 '1980 and less']（逆序！）。不是 [1980−, 1981–85]。1986 and later（62505953911425）不在本表；它仍在 MapUnitCategoryToDate、Serializer.Categories(3)、单位 Filters[2]（586）、2 副 NdfDeck，而 TDeckConstraints 0 行、ModifiersForUnitCategory 0 项。",
+      "edit_tip": "不要把它当年代完整词表，也不要把下标 0 当 1980。若改它（增删年代）必须同步 MapUnitCategoryToDate、ModifiersForUnitCategory、Serializer.Categories、ValidCombinations、单位 Filters[2]/ProductionYear。要启用 1986+ 的规则/约束得按 TDeckConstraints 深档 TDC-03 成套补，不是往这里加一个 hash 就行。Toolkit 的 Deck-code slot / era 年份上限分别见 era.mdx 与 parameters/decks.md；本表顺序是否即 deck-code 槽位没有证据（见 open_questions）。",
+      "values": [
+        {
+          "order": 0,
+          "hash": 62505953911366,
+          "hex": "0x38d94d2de246",
+          "name": "1981 to 1985"
+        },
+        {
+          "order": 1,
+          "hash": 62505953911361,
+          "hex": "0x38d94d2de241",
+          "name": "1980 and less"
+        }
+      ]
+    },
+    {
+      "name": "MapUnitCategoryToDate",
+      "type": "MapList",
+      "prop_id": 1925,
+      "declared": true,
+      "fill": "1/1",
+      "actual_type": "MapList[3]：key LocalisationHash，value UInt32",
+      "meaning": "年代 token → 年代对应的 ProductionYear 上限（Toolkit 的 Production-year limit；单位 ProductionYear 与选中年代的年限比较）。三个年代都列出，含不在 UnitCategoryList 的 1986+。键顺序与 TShowRoomDeckSerializer.Categories 完全一致：[1980−, 1981–85, 1986+]。",
+      "typical": "3 条：62505953911361 '1980 and less' → 1980；62505953911366 '1981 to 1985' → 1985；62505953911425 '1986 and later' → 1990。单位侧 TTypeUnitModuleDescriptor.Filters[2] 实际按 ≤1980 / 1981–85 / ≥1986 三桶（1,298 / 348 / 586，含 FOB）；TUniteAuSolDescriptor.ProductionYear 实测 1943–1996，其中 >1990 的有 242 个。",
+      "edit_tip": "改上限 = 改对应 UInt32；改 `1980 and less` 的 1980 会让 1980 年单位落出该桶（须配合单位 Filters[2] 重算）。1986+→1990 与 ProductionYear 最大 1996 矛盾：1986+ 又没有 Constraint/Modifier（Toolkit 文档说 unrestricted era 忽略年限与加成），所以 1990 是否真的被比较、是否只是一个占位/旧 1990 时代的遗留，未实机验证；不要擅自改成 1996，先走 TDA-06 实验。1980 这个数字在 TAmmunition.SupplyCost 也出现 4 次，纯数值相等不是引用。",
+      "values": [
+        {
+          "key": 62505953911361,
+          "name": "1980 and less",
+          "date": 1980
+        },
+        {
+          "key": 62505953911366,
+          "name": "1981 to 1985",
+          "date": 1985
+        },
+        {
+          "key": 62505953911425,
+          "name": "1986 and later",
+          "date": 1990
+        }
+      ]
+    }
+  ],
+  "relations": {
+    "references": [
+      "无 ObjectReference 出边（0 条）。6 个字段的叶子只有 TableString / LocalisationHash / UInt32，外加内嵌 List / MapList 容器；没有任何指针。"
+    ],
+    "referenced_by": [
+      "无 ObjectReference 入边（0 条指向 #121331）。全库 385,812 条 ObjectReference 递归扫描无命中；不存在任何类/字段引用本实例。"
+    ],
+    "references_detail": "0 条 ObjectReference 出边。6 个属性：MapFactionToCountry / MapFactionToCoalition 的 key 是 Int32，value 是 List<TableString>；MapCoalitionToCountry 的 key/value 都是 TableString；UnitTypeList / UnitCategoryList 是 List<LocalisationHash>；MapUnitCategoryToDate 是 LocalisationHash→UInt32 的 MapList。无 TransTableReference，无资源引用。",
+    "referenced_by_detail": "0 条 ObjectReference 入边。全库 126,019 个对象、385,812 条 ObjectReference 扫描（目标为 #121331）无命中。它是 top-level 对象（top_objects=True），但没有 ClassNameForDebug/_ShortDatabaseName；只能按 id #121331 或类名 TDeckAttributes（class index 352）定位。",
+    "in_t34": "不适用（0 边）。Unit_T34_85M #19914：MotherCountry='RDA'（在 MapFactionToCountry[1]）、ProductionYear=1969（≤1980，落在 1980 and less / 上限 1980 的桶）、UnitTypeTokens=[Motorized, Support, Mechanized, Armored]（4 个都在 UnitTypeList）。它所属的 RDA 在 MapCoalitionToCountry 的 NSWP→[RDA, POL, TCH] 中。T-34 的 unit/company/module 链不引用本表；/unit 页面不会出现本类。",
+    "linked_by_shared_values_only": [
+      "TShowRoomDeckSerializer #122358（11 字段）：UnitTypes(7) 与 UnitTypeList 逐项同序；Categories(3) 与 MapUnitCategoryToDate 同序同 keys（多 1986+ 之外本表 UnitCategoryList 只 2 个）；Coalitions 12 是 11 联盟 + JUCHE；CountriesNATO 17 / CountriesPACT 9 见下。",
+      "TShowRoomDeckRuleManager #121517：ModifiersForCountry 23 key = MapFactionToCountry 的 23 国；ModifiersForCoalition 11 key = 11 联盟；ModifiersForAlliance 2 key=[0,1]（与 faction 同枚举）；ModifiersForUnitType 7 key 与 UnitTypeList 同序；ModifiersForUnitCategory 2 key 是 UnitCategoryList 的集合逆序。",
+      "TDeckConstraints（672 行，全部被 TShowRoomDeckRuleManager.ValidCombinations 引用）：Country 值 = 23 国 + DC_ALL_NB（22 行）；Coalition 值 = 11 联盟 + 空；UnitType 值 = UnitTypeList 7 个 + All（108 行）；Category 值 = 2 个受限年代 + All（235 行）；1986+ 0 行。",
+      "TShowRoomNdfDeck（6 副）：ConstraintUnitType 用了 Naval 2 次、Armored 2 次、None 976658470415 2 次；ConstraintCategory 用了 1980− 2 次、1986+ 2 次；ConstraintCountry 用了 US/URSS 各 1。None 与 1986+ 的不同：None 不在本表任何字段。",
+      "单位：TUniteAuSolDescriptor.UnitTypeTokens（7 个 token 共 8,641 次）、TUniteDescriptor.UnitTypeTokens（每值 23 次，共 161）、TTypeUnitModuleDescriptor.Filters（[2] 三个年代 / [3] 七个特化）；TUniteAuSolDescriptor.MotherCountry、TTypeUnitModuleDescriptor.MotherCountry、TAcknowUnitDescriptor.MotherCountry、TUniteDescriptor.MotherCountry 等共用 23 国字符串。",
+      "TShowRoomDeckSerializer.CountriesNATO 与 MapFactionToCountry[0] 的 15 国是同一集合 + FIN + YUG，但顺序不同（NATO 在 ISR 之后插入 FIN、YUG，再到 SA、ITA；共同前缀 13 项）；CountriesPACT 与 MapFactionToCountry[1] 的 8 国是同一集合 + SWE，顺序也不同。FIN/YUG/SWE 在 serializer 两侧都出现（17+9=26），但本表 MapFactionToCountry 是 15+8=23、互斥。"
+    ],
+    "not_linked": [
+      "TDeckRulesModifier（45 个）：没有任何对象引用边指向本表，也没有本表值被 TDeckRulesModifier 直接保存；它们通过 TShowRoomDeckRuleManager.ModifiersFor* 的 key 与 token 词表对齐（值共享）。",
+      "TWargameNationDeck（936 个战役战斗群）：字段只有 BGTitleToken / DescriptionToken / UnitLimitations（→TLimitationPerUnit），0 条边连本表，也没有出现 23 国串/11 联盟串/7 特化 hash/3 年代 hash。",
+      "TShowRoomNdfDeck / TShowRoomNdfDeckPack：只有 token 值共享；TShowRoomNdfDeckManager #122357.DecksByNation、TShowRoomDeckRuleManager、TDeckConstraints 也不引用本表。",
+      "TUIWargameDeckConstraintManager #122190：4 个 TransTableReference（322–325：ResourcesForCountry/Coalition/UnitType/Category），不是对象指针，也不引用本表。",
+      "TShowRoomDeckSerializer #122358：没有任何本表→serializer 或 serializer→本表的对象引用；只有重复的 7 特化/3 年代/国家/联盟列表值。",
+      "TAllUnits、TTeamDeckModuleDescriptor、TSequenceCondition_CmdInDeck、TWargameDecks：无引用、无值共享。"
+    ],
+    "neighbor_objects": {
+      "TShowRoomDeckSerializer": {
+        "id": 122358,
+        "props": 11,
+        "CountriesNATO": 17,
+        "CountriesPACT": 9,
+        "Coalitions": 12,
+        "UnitTypes": 7,
+        "Categories": 3,
+        "MaxNbSuperTransports": 16,
+        "MaxNbTransports": 32,
+        "MaxExperienceLevel": 5,
+        "OtanUnitIds": 1499,
+        "PactUnitIds": 982,
+        "Nationalities": [
+          0,
+          1
+        ]
+      },
+      "TShowRoomDeckRuleManager": {
+        "id": 121517,
+        "props": 9,
+        "ValidCombinations": 672,
+        "ModifiersForCountry": 23,
+        "ModifiersForCoalition": 11,
+        "ModifiersForAlliance": 2,
+        "ModifiersForUnitType": 7,
+        "ModifiersForUnitCategory": 2,
+        "DefaultActivationPoints": 45,
+        "DefaultCostMatrix_keys": 9,
+        "DefaultSlotMatrix_keys": 9
+      },
+      "TUIWargameDeckConstraintManager": {
+        "id": 122190,
+        "props": 4,
+        "ResourcesForCountry": "TRAN[322]",
+        "ResourcesForCoalition": "TRAN[323]",
+        "ResourcesForUnitType": "TRAN[324]",
+        "ResourcesForCategory": "TRAN[325]"
+      },
+      "TShowRoomNdfDeckManager": {
+        "id": 122357,
+        "props": 1,
+        "DecksByNation": "MapList 2 → 6 TShowRoomNdfDeck"
+      },
+      "TWargameDecks": {
+        "id": 121471,
+        "props": 2,
+        "DefaultDeckByNation": "MapList 2 → TWargameNationDeck",
+        "DecksByMission": 12
+      }
+    },
+    "neighbor_value_relations": [
+      "MapFactionToCountry[0] → MapFactionToCoalition[0] → MapCoalitionToCountry 成员：所有 25 条成员都在自己的 faction 的 MapFactionToCountry 列表里（25/25）。",
+      "MapFactionToCoalition 的 11 个值 = MapCoalitionToCountry 的 11 个 key（集合相等，顺序不同：MapCoalitionToCountry key 序为 EURO,NSWP,CMW,SCAND,BLUEDRAG,REDDRAG,LAND,NORAD,NLGR,FINPOL,YUGVAK）。",
+      "MapFactionToCountry 的 23 国集合 = TDeckConstraints.Country 去掉 DC_ALL_NB 的 23 个 = ModifiersForCountry 23 key。无多、无漏。",
+      "MapCoalitionToCountry 的 11 key = TDeckConstraints.Coalition 的 11 个非空值 = ModifiersForCoalition 的 11 key。无多、无漏。",
+      "UnitTypeList 7 个值 = TDeckConstraints.UnitType 的 7 个非 All 值；7 个都各有 69–107 行约束；All (no bonus) 不在 UnitTypeList。",
+      "UnitCategoryList 2 个值 = TDeckConstraints.Category 的 2 个非 All 值（1980− 211 行、1981–85 226 行）；1986+ 在 TDeckConstraints 为 0 行、ModifiersForUnitCategory 无 key。",
+      "TShowRoomNdfDeck 的 ConstraintUnitType 值：Naval、Armored（都在 UnitTypeList）与 None（不在）；ConstraintCategory 值：1980−、1986+（都在 MapUnitCategoryToDate，1986+ 不在 UnitCategoryList）；ConstraintCountry 值 US、URSS（都在 MapFactionToCountry）。"
+    ],
+    "shared": "对象层无可共享：唯一实例 #121331、0 入边、0 出边；6 个字段值是内嵌值（不是可被别的对象引用的子对象），所以没有『共享对象』问题。值层高度共享：23 国串、11 联盟串、7 特化 hash、3 年代 hash 被 serializer/规则管理器/约束/预置牌/单位大量按值复制；只改本表不会自动传播到这些表。"
+  },
+  "pitfalls": [
+    "TDeckAttributes 不是牌组对象：它是全局词表/关系单例。TWargameNationDeck（936 个战役战斗群）、TShowRoomNdfDeck（6 副预置牌组）、TDeckConstraints（672 行合法性）才是牌组内容；本类不指向任何一副牌。",
+    "无对象引用、无 ClassNameForDebug：唯一实例 #121331 既不是任何对象的 ObjectReference 目标，也不指向任何对象；不能用 debug 名搜。定位只能按 id 或 class TDeckAttributes（class index 352）。",
+    "值共享不等于引用共享：UnitTypeList ↔ Serializer.UnitTypes ↔ ModifiersForUnitType key ↔ 单位 UnitTypeTokens/Filters[3] 是四处独立副本。改 UnitTypeList 不会改其它表；必须逐表同步。",
+    "MapFactionToCountry 与 Serializer.CountriesNATO/PACT 不是同一集合：本表 15+8=23 且两方互斥；Serializer 是 17+9=26，NATO 多 FIN、YUG，PACT 多 SWE（FIN/YUG/SWE 同时在两侧出现）。不要把它当 17/9 的来源，也别指望改一个会自动改另一个。",
+    "JUCHE 幽灵：全库只出现 1 次，仅在 TShowRoomDeckSerializer.Coalitions（12 个联盟的第 8 位）。它不在 MapFactionToCoalition、MapCoalitionToCountry、ModifiersForCoalition、TDeckConstraints 中。不要把它当第 12 个可用联盟，也不要只把它补进本表。",
+    "联盟成员不闭合：25 条成员覆盖 19 个不同国家；ISR、SA、ITA、URSS 不属于任何联盟；RFA 属于 3 个（EURO/LAND/NLGR），CAN、DAN、POL、TCH 各属于 2 个。无联盟的 4 国仍各有 ModifiersForCountry 与 21/17/42/21 行国家约束，可作单国牌组。",
+    "名单顺序别乱用：UnitTypeList == Serializer.UnitTypes == ModifiersForUnitType key 三处同序（逐项已核）；UnitCategoryList 却是 [1981–85, 1980−]，与 MapUnitCategoryToDate / Serializer.Categories 的 [1980−,1981–85,1986+] 不同序；MapCoalitionToCountry 的 key 顺序也与另两处不同。除已验证的 UnitType 三处外不要按下标对齐；卡组码槽位是否按其中某个列表顺序未证。",
+    "1986 and later 不在 UnitCategoryList ≠ 不能用：它在 MapUnitCategoryToDate（→1990）、Serializer.Categories(3)、TTypeUnitModuleDescriptor.Filters[2]（586）和 2 副 NdfDeck 里；但 TDeckConstraints 0 行、ModifiersForUnitCategory 0 项。不要为『补全』就把它加进 UnitCategoryList 或假设它有加成。",
+    "MapUnitCategoryToDate 的 1990 不是硬截断证据：ProductionYear 最大 1996（TUniteAuSolDescriptor 中 242 个单位 >1990）；1986+ 又无 modifier/constraint；Toolkit 文档说 unrestricted era 忽略年限与加成。预设 NdfDeck 的 1986+ Starter 含有 1991–1994 单位。不要为匹配 1990 去删 1991–96 单位，先做 TDA-06。",
+    "All (no bonus) 4000379085411852 全库 343 次，只在 TDeckConstraints（UnitType 108、Category 235），不在 TDeckAttributes 的任何字段。None 976658470415 只在 TShowRoomNdfDeck（2 次）。它们都不是 7 特化/3 年代列表的成员，别硬塞进 UnitTypeList/UnitCategoryList。",
+    "Naval 在 UnitTypeList 里，但单位 UnitTypeTokens 全库 0 次 Naval；只有 77 个 TTypeUnitModuleDescriptor.Filters[3] 带 Naval（舰载机等）。若拿 UnitTypeTokens 反推 Naval 不可组牌会错；牌组资格到底读 UnitTypeTokens 还是 Filters[3] 未验（TU-T2）。",
+    "新增国家不能只靠数据：rd_mod 的 --with-russia 原型补齐了国家列表、国家约束、旗帜、词典、单位/公司克隆等，实机仍失败（国家旗回退 US、克隆单位不出现）——说明原生 23 国索引容量限制。原版可走路线是复用现有国家改显示/归属。",
+    "新增联盟要用现有国家并全套同步：SAHOL（SA+HOL，原 23 国内）实机成功，但 recipe 同时改 MapFactionToCoalition[0]、MapCoalitionToCountry、ModifiersForCoalition、ValidCombinations（复制 16 行）、Serializer.Coalitions。只改本表一个 key 不够。",
+    "字段类型别混：MapFactionToCountry / MapFactionToCoalition 的 key 是 Int32 0/1；MapCoalitionToCountry 的 key 是 TableString（不是 LocalisationHash）；UnitTypeList / UnitCategoryList 与 MapUnitCategoryToDate 的 key 是 LocalisationHash (u64)；MapUnitCategoryToDate 的 value 是 UInt32。国家码是 TableString，拼写如 'URSS'、'RFA'（西德）、'RDA'（东德）、'TCH'、'CHI'、'NK'。",
+    "国家字符串在大量单位字段出现（TAcknowUnitDescriptor.MotherCountry 对许多国约 300 次；TTypeUnitModuleDescriptor.MotherCountry；TUniteAuSolDescriptor.MotherCountry；TUniteDescriptor.MotherCountry；ModifiersForCountry key；TDeckConstraints.Country）。改阵营时只改本表会造成三方不一致；rd_mod 还要求单位 Nationalite、CountriesNATO/PACT、OtanUnitIds/PactUnitIds、运输搭配、旧卡组编码。",
+    "无对象指针 ≠ 可以随便改：本表没有 ObjectReference，但值被原生代码/多个表按集合语义使用；写坏 hash（拼错 LocalisationHash 或大小写）不会在存储层报错，可能表现为找不到特化/年代/国家（未测）。改前备份、改后读回并逐表 diff 数量。",
+    "/unit 对象页面不会遇到本类：它不在 unit→module→... 图里（全库入边 0 已包含 T-34 可达性）。要改它请用对象表编辑器/脚本按 #121331 操作。",
+    "不要把 6 个字段的 List/MapList 视为可被其它对象共享的子对象：它们是内嵌值；rd_mod 是整段替换 MapList。想 append 要先读整个旧 list，再拼新 list 写回。"
+  ],
+  "evidence": [
+    "数据源 data/ndf/everything.ndfbin：1,578,004 B，SHA-256 6b829a65c485346a03117f9074b1772198acc3fc28195abe923513b8799dc2c8；375 类 / 126,019 对象 / 1,996 条属性 / 30,362 字符串 / 16,219 TRAN / 30,258 top-level。",
+    "TDeckAttributes class index 352，仅 1 个对象 #121331；top_objects=True；6 个声明属性全部填充（6/6），顺序 MapFactionToCountry, MapFactionToCoalition, MapCoalitionToCountry, UnitTypeList, UnitCategoryList, MapUnitCategoryToDate；prop id 1920–1925；ClassNameForDebug/_ShortDatabaseName 均无。全库没有其它类声明这 6 个属性名。",
+    "全库递归扫描 385,812 条 ObjectReference：0 条目标为 #121331；#121331 的 6 个字段内 0 条 ObjectReference。（385,812 含 MapList key 位置的 47 条；只算 value 位置为 385,765；两种口径下入边都 0。）",
+    "MapFactionToCountry = {0:[US,UK,FR,RFA,CAN,DAN,SWE,NOR,ANZ,JAP,ROK,HOL,ISR,SA,ITA](15), 1:[RDA,URSS,POL,FIN,YUG,TCH,CHI,NK](8)}；23 个无重复、两方无交集。与 ModifiersForCountry 的 23 key、TDeckConstraints 的 23 实名 Country 完全一致（约束另有 DC_ALL_NB 22 行不在 map）。",
+    "MapFactionToCoalition = {0:[EURO,SCAND,CMW,BLUEDRAG,LAND,NORAD,NLGR](7), 1:[NSWP,REDDRAG,FINPOL,YUGVAK](4)}；11 个值 = MapCoalitionToCountry 的 11 key = TDeckConstraints.Coalition 的 11 值 = ModifiersForCoalition 的 11 key。",
+    "MapCoalitionToCountry = 11 key；成员合计 25（2–3/联盟），不同国家 19；5 个国家属多联盟（RFA×3；CAN/DAN/POL/TCH 各 ×2）；4 国无联盟（ISR、SA、ITA、URSS）。25/25 成员都在同一阵营的 MapFactionToCountry 列表内。",
+    "UnitTypeList = [976660035166, 4000399303472732, 976660060122, 62506242455587, 4000399501350027, 62506242979595, 62506243794138]；TShowRoomDeckSerializer.UnitTypes 与其 7 项逐项同序；TShowRoomDeckRuleManager.ModifiersForUnitType 的 7 个 key 也同序。",
+    "UnitCategoryList = [62505953911366, 62505953911361]；与 ModifiersForUnitCategory key 集合相同（顺序 [361,366]）且等于 TDeckConstraints.Category 的非 All 值（211 / 226 行）。MapUnitCategoryToDate = {62505953911361:1980, 62505953911366:1985, 62505953911425:1990}，键序与 Serializer.Categories 相同。",
+    "TShowRoomDeckSerializer #122358 的 11 个字段：CountriesNATO 17（集合 = f0 15 国 ∪ {FIN,YUG}，但顺序不同：FIN/YUG 插在 ISR 之后而非末尾）、CountriesPACT 9（集合 = f1 8 国 ∪ {SWE}，顺序也不同）、Coalitions 12（11 联盟 + JUCHE）、UnitTypes 7、Categories 3、Nationalities [0,1]、MaxExperienceLevel 5、MaxNbTransports 32、MaxNbSuperTransports 16、OtanUnitIds 1499、PactUnitIds 982。",
+    "TShowRoomDeckRuleManager #121517（9 字段）：ValidCombinations 672→TDeckConstraints（id 121518–122189，升序，每个入度 1）；ModifiersForCountry 23、ModifiersForCoalition 11、ModifiersForAlliance 2（key 0/1）、ModifiersForUnitType 7、ModifiersForUnitCategory 2；共 717 条对象引用 → 672 个 constraint + 45 个 TDeckRulesModifier（45/45 唯一）。",
+    "TDeckConstraints 672 行：Country 449 行 = 23 map 国 + DC_ALL_NB 22（无其它）；Coalition 223 行 = 11 map 联盟 + 空；UnitType = 7 个 list 值 + All；Category = 2 个 list 值 + All；1986+ 0 行；All 的 343 次全在 TDeckConstraints（UT 108 + Cat 235）。",
+    "全库 token 出现次数（含本表）：Motorized 3532 / Armored 3196 / Support 3382 / Marine 2058 / Mechanized 3392 / Airborne 2524 / Naval 83；Naval 构成 = Filters[3] 77 + NdfDeck 2 + 本表 1 + Constraints 1 + Modifier key 1 + Serializer 1，UnitTypeTokens 0。",
+    "年代 token 出现次数：1980− 1515（Filters 1298 / Constraints 211 / NdfDeck 2 / 本表 2〔Map key + UnitCategoryList〕/ Modifier 1 / Serializer 1）；1981–85 578（Filters 348 / Constraints 226 / 本表 2 / Modifier 1 / Serializer 1）；1986+ 590（Filters 586 / NdfDeck 2 / 本表 Map key 1 / Serializer 1；Constraints 0、Modifiers 0）。",
+    "TUniteAuSolDescriptor.ProductionYear 实测 1943–1996；2,204 个对象中 2,171 个有值（33 个无），>1990 有 242 个。有 Filters[2] 的 2,163 个按 ≤1980 / 1981–85 / ≥1986 为 1,275 / 325 / 563，与 Filters[2] 完全一致（TTypeUnit 深档 L296）；全件含 FOB 为 1,298 / 348 / 586。",
+    "T-34 样本：Unit_T34_85M #19914 MotherCountry=RDA，ProductionYear=1969，UnitTypeTokens=[Motorized, Support, Mechanized, Armored]；RDA 属 faction1 / NSWP([RDA,POL,TCH])；本表到它 0 条对象边。",
+    "RTTI：archive/shelved/reverse_engineering/re_rtti.txt L8072 `.?AVTDeckAttributes@IA@Eugen@@`、L8073 `.?AV?$TSingleton@VTDeckAttributes@IA@Eugen@@$0A@@Meta@Eugen@@` → 与数据形态一致的 TSingleton。",
+    "WarGame3.exe 只读检查：文件偏移 0x15ba234/0x15ba248/0x15ba260/0x15ba278/0x15ba288/0x15ba29c 是 6 个属性名字符串（顺序同 CLASS PROP）；0xbca5f0 的反射注册块按 0x44/0x4c/0x54/0x5c/0x6c/0x7c 依次注册 6 个字段（6 条 push name + typed-property 构造 + 注册调用）。只确认注册，未做消费点定位。",
+    "社区证据：rd_mod DECK_AND_FACTIONS.md（SAHOL 联盟实机成功；『联盟增减成员的核心是 MapCoalitionToCountry』；国家蓝红归属入口 MapFactionToCountry + 单位 Nationalite；--with-russia 实机失败）；Toolkit parameters/decks.md（Members/Combinations/Deck-code slot/era year-limit 定义）；TK3600 速查表（7 个 deck category hash + 3 个年代 hash 与 LocalisationHash 解码一致）。",
+    "验证等式（本轮脚本）：set(f0)∪set(f1) == 23 个约束国家；MapFactionToCoalition 值并集 == MapCoalitionToCountry key 集；set(UnitTypeList)==set(Serializer.UnitTypes)==set(ModifiersForUnitType keys);set(UnitCategoryList)==set(ModifiersForUnitCategory keys);set(MapUnitCategoryToDate keys)==set(Serializer.Categories); CountriesNATO 17 项 + PACT 9 项 = 26 条目，去重后 23 国 + {FIN,SWE,YUG} 各重复一次（并集 23 国）。全为 true。"
+  ],
+  "sources": [
+    "docs/modules/DEEP_PLAN.md §2（深度档案字段标准）",
+    "data/reports/schema_reference.json → TDeckAttributes（objects=1；6 props，均 used/total=1、fill=1.0）",
+    "docs/NDF_DATA_GRAMMAR.md §2.1–2.2（L92–112：TShowRoomDeckSerializer + TDeckAttributes #121331 的映射表；L121–134 国家登记）",
+    "docs/UNIT_SCHEMA.md L615（TDeckAttributes 1 对象 / 6 属性）",
+    "docs/modules/05-identity-logic.md L57（MapUnitCategoryToDate 的年代 1980/1985/1990 与 ProductionYear 分桶）",
+    "docs/modules/deep/TDeckConstraints.md 与 .json（邻表；L75–96、L115–155、L260、L288–293、L306–319、L330–372）",
+    "docs/modules/deep/TDeckRulesModifier.md 与 .json（45 个 modifier；7 特化顺序、Country/Coalition 数）",
+    "docs/modules/deep/TShowRoomNdfDeck.md 与 .json（6 个预置牌组；ConstraintUnitType/Category/Country 用法）",
+    "docs/modules/deep/TShowRoomNdfDeckPack.md",
+    "docs/modules/deep/TTypeUnitModuleDescriptor.md（UnitTypeList / Filters[2]/[3] / UnitTypeTokens 0 Naval、77 Filters Naval）",
+    "docs/modules/deep/TWargameNationDeck.md（936 个战役战斗群；仅词表共享、0 对象边）",
+    "docs/modules/deep/TWargameNationDeck.json / TTypeUnitModuleDescriptor.json（数字交叉核对）",
+    "archive/research/rd_mod-src/development/docs/DECK_AND_FACTIONS.md（SAHOL 联盟实机；MapCoalitionToCountry 核心入口；国家归属 0 蓝/1 红；--with-russia 失败）",
+    "archive/research/rd_mod-src/development/tools/runtime/country_probe.py（L45–57 recipe：TDeckAttributes 的 MapFactionToCountry / MapFactionToCoalition / MapCoalitionToCountry 改写与追加）",
+    "archive/research/rd_mod-src/development/docs/SPECIAL_CATEGORY.md（实机导出码 @SN8Ak9p7ye0+Ah3L2w== 与 26-bit 头）",
+    "archive/research/rd_mod-src/development/tools/runtime/special_category/deck_code.py、test_deck_code.py（卡组码 specialization 3 bits / era 2 bits；样本 specialization=7, era=2）",
+    "archive/research/WGRD-Mod-Toolkit-src/Mod-SDK-Public/src/content/docs/parameters/decks.md L6–57（card limits、deck bonuses、members/combinations、deck-code slot、unrestricted era）",
+    "archive/research/WGRD-Mod-Toolkit-src/Mod-SDK-Public/src/content/docs/guides/decks.md L10–30（Alliance=side 的国家清单；Era=production-year limit；Deck-code slot）",
+    "archive/research/WGRD-Mod-Toolkit-src/Mod-SDK-Public/src/content/docs/tutorials/decks/era.mdx、specialization.mdx、units/change-membership.mdx（年限与卡组码槽说法）",
+    "archive/research/WGRD-Mod-Toolkit-src/Mod-SDK-Public/src/content/docs/parameters/units.md L14（ProductionYear 与 era year limit 比较）、L15–16（UnitTypeTokens=deck-type eligibility）",
+    "archive/shelved/reverse_engineering/re_rtti.txt L8072–8073（TDeckAttributes + TSingleton）",
+    "本机 WarGame3.exe（只读）：.rdata 0x15ba234–0x15ba29c 六个字段名、.text 0xbca5f0 反射注册块（偏移 0x44–0x7c）",
+    "社区：TK3600's cheat sheets — https://github-wiki-see.page/m/TK3600/Wargame-Red-Dragon-modding-wiki/wiki/TK3600's-cheat-sheets（deck category hash：7 个特化 + cate A/B/C 年代 hash；与本地解码一致）",
+    "docs/SCHEMA_AUDIT.md（UnitType hash 词表与审核旁证）"
+  ],
+  "tests": [
+    {
+      "id": "TDA-01-faction-country-menu",
+      "status": "not_run",
+      "what": "验证 MapFactionToCountry 是否决定每方可见的国家菜单。A 基线：新建牌组，记录 REDFOR 可选国家（应无 SWE）与 BLUFOR 可选国家（应有 SWE）。B 只把 SWE 追加到 MapFactionToCountry[1]，不改其他表（SWE 的 ModifiersForCountry、TDeckConstraints 国家行、Serializer 两侧列表都已存在）。C 再从 MapFactionToCountry[0] 删除 SWE。每次重启游戏/重开组牌器，记录 SWE 在 REDFOR/BLUFOR 是否出现、能否建 SWE 红方牌组。判据：B 后 SWE 出现在 REDFOR 且 C 后从 BLUFOR 消失 → MapFactionToCountry 就是国家菜单门槛；无变化 → 另有原生/其他表门槛。",
+      "result": "未运行（not_run）；实验规格，交 lead 统一测试通道。"
+    },
+    {
+      "id": "TDA-02-coalition-members-direct-edit",
+      "status": "not_run",
+      "what": "验证 MapCoalitionToCountry 的成员表是否直接决定联盟牌组的国家单位池。A 基线：NLGR=[HOL,RFA]，选 NLGR 牌组记录可用单位里有无意大利单位（如 Unit_AB212_Heligulfo_ITA 等）。B 只在 MapCoalitionToCountry['NLGR'] 追加 'ITA'（ModifiersForCoalition NLGR 与 ValidCombinations 不动；ITA 已有自己的国家 modifier 和约束）。重启后选 NLGR：看意大利单位是否可选/可部署。C 从 NLGR 删除 'RFA' 做反向对照。判据：B 出现 ITA 单位、C 丢失 RFA 单位 → 直接用成员表；无变化 → 还受 OtanUnitIds/原生门控或组合约束限制。",
+      "result": "未运行（not_run）；实验规格，交 lead 统一测试通道。"
+    },
+    {
+      "id": "TDA-03-faction-coalition-menu",
+      "status": "not_run",
+      "what": "验证 MapFactionToCoalition 是否是每方联盟选择菜单/资格。A 基线记录 BLUFOR/REDFOR 可选联盟。B 把 EURO 追加到 MapFactionToCoalition[1]（同时仍留在 [0]）——只改本表；看 REDFOR 是否出现 EURO 选项。C 只从 MapFactionToCoalition[0] 删除 NLGR（MapCoalitionToCountry/Modifier/ValidCombinations/Serializer 仍全在）；看 NLGR 是否从 BLUFOR 消失。判据：菜单跟随增减 → 本表是联盟菜单门槛；不动 → 菜单读 Serializer 或另有门。",
+      "result": "未运行（not_run）；实验规格，交 lead 统一测试通道。"
+    },
+    {
+      "id": "TDA-04-unittypelist-order-and-sentinel",
+      "status": "not_run",
+      "what": "验证 UnitTypeList 的消费方、顺序语义与『缺 All』。A 基线：记录组牌器特化菜单的顺序，并保存/导出一副 Motorized 牌的卡组码，解出 specialization 字段。B 只交换 UnitTypeList 前两项（Armored, Motorized, Support, …；不动 Serializer.UnitTypes、ModifiersForUnitType key 顺序）：看菜单顺序、同一副牌导出的 code 是否变化。C 再把 All (no bonus) 4000379085411852 追加到 UnitTypeList（其余不动）：看是否出现『无加成/通用』选项或错误。D 恢复。判据：B 若菜单/编码变化 → UnitTypeList 顺序参与 UI/槽位；若无变化 → 它只是成员集合/其他系统读 Serializer。C 看 All 是否应该/能够出现在列表。",
+      "result": "未运行（not_run）；实验规格，交 lead 统一测试通道。"
+    },
+    {
+      "id": "TDA-05-unitcategorylist-menu",
+      "status": "not_run",
+      "what": "验证 UnitCategoryList 的用途（是否决定组牌器年代菜单）。A 基线打开新牌组：记录可见年代选项及其顺序（数据里 UnitCategoryList 只有 1980−/1981–85，但 Serializer.Categories 有 3 个）。B 只把 1986+（62505953911425）追加到 UnitCategoryList：看是否多出一个年代选项/原选项改变。C 只从 UnitCategoryList 删除 1981–85：看该选项是否消失、已有 1981–85 牌是否打不开。判据：菜单变化 → UnitCategoryList 驱动年代菜单；无变化 → 它只用于别处（如受限年代标志）或为残留。",
+      "result": "未运行（not_run）；实验规格，交 lead 统一测试通道。"
+    },
+    {
+      "id": "TDA-06-era-year-limit",
+      "status": "not_run",
+      "what": "验证 MapUnitCategoryToDate 是否是实际上限（尤其 1986+→1990 与 ProductionYear 最大 1996 的矛盾）。A 基线：在 1980− 年代牌组看 1980/1981 年单位边界；1981–85 看 1985/1986；1986+ 看 1990/1991（以及 1994/1996）单位是否可选。B 只把 1981–85 的值 1985→1984：看 1985 年单位是否从该年代消失。C 只把 1986+ 的值 1990→1980（或 →1996）：看 1986+ 年代的单位池是否剧变。D 恢复。判据：B/C 选中年代的单位列表随之变化 → 上限被实际比较；C 不变化 → 1986+ 为 unrestricted（1990 仅占位/旧时代遗留）。",
+      "result": "未运行（not_run）；实验规格，交 lead 统一测试通道。"
+    },
+    {
+      "id": "TDA-07-naval-eligibility",
+      "status": "not_run",
+      "what": "验证 UnitTypeList 的 Naval token 在牌组资格上到底读单位 UnitTypeTokens 还是 Filters[3]（TU-T2 联动；本表包含 Naval）。A 新建 Naval 特化牌组，记录可选单位里是否出现 Filters[3] 有 Naval 但 UnitTypeTokens 无 Naval 的 77 个单位（如 Unit_Chamsuri、AV-8B Harrier ITA）；再找一个两边都没有 Naval 的普通单位。B 给一个普通单位的 UnitTypeTokens 追加 Naval（不动 Filters[3]），重建检查它是否出现在 Naval 牌组。C 只在 TTypeUnitModuleDescriptor.Filters[3] 给另一个普通单位加 Naval，看是否出现。判据：B 出现/ C 不出现 → 读 UnitTypeTokens；反之读 Filters；都不影响 → 另有资格来源。",
+      "result": "未运行（not_run）；实验规格，交 lead 统一测试通道。"
+    },
+    {
+      "id": "TDA-08-cross-table-copy-drift",
+      "status": "not_run",
+      "what": "验证『改 TDeckAttributes 不会传播到邻表』并量化最小同步集。A 基线读回全部 6 字段计数与邻居表。B 只把 UnitTypeList 追加一个已有 token（如 Motorized 复本）——Serializer.UnitTypes/Modifier keys/Constraints 不动；读回并开牌组器看是否有第 8 个特化、报错或已有卡组码异常。C 只把 MapCoalitionToCountry['NLGR'] 成员删一个但 Modifier/Constraints/Serializer 不动，开 NLGR 牌组看是否只剩名字不变、成员数变。判据：存储层允许不同步但 UI/规则表现取决于读取面 → 说明同步是硬要求；记录报错/静默回退表现。",
+      "result": "未运行（not_run）；实验规格，交 lead 统一测试通道。"
+    }
+  ],
+  "open_questions": [
+    "原生消费点未逐处定位：已知 TSingleton RTTI 与 EXE 反射注册（0xbca5f0），但未做调用点反汇编；不能证明哪个界面/函数读 UnitTypeList/UnitCategoryList， vs 只读 TShowRoomDeckSerializer 的同名列表。建议 TDA-01/03/04/05。",
+    "UnitTypeList / UnitCategoryList 的顺序是否就是 Toolkit 的『deck-code slot』？卡组码是 specialization 3 bits + era 2 bits；rd_mod 实机导出样本解出 specialization=7, era=2（SPECIAL_CATEGORY 并未向 UnitTypeList 加第 8 项）。era=2 可对应 Serializer.Categories[2]=1986+，但 UnitCategoryList 只有 2 项且为 [1981–85, 1980−]——两者不可能同时是槽位表。映射未证。",
+    "1986 and later→1990 的上限是否实际比较？ProductionYear 1943–1996 中 242 个单位 >1990；1986+ 无 constraints、无 modifier、预设 NdfDeck 1986+ 含 1991–1994 单位，Toolkit 又说 unrestricted era 忽略年限。1990 是占位、旧 1990 时代残留，还是真上限？→ TDA-06。",
+    "UnitCategoryList 为什么只列 2 个年代而 exclude 1986+：它是『仅受限年代』表（所以无 modifier 的 1986+ 不入），还是 UI 的年代可选表，还是旧数据残留？若把 1986+ 加进去会怎样？→ TDA-05。",
+    "All (no bonus) 4000379085411852 在 TDeckConstraints 有 108 行（UnitType 轴）/235 行（Category 轴）但不在 UnitTypeList/UnitCategoryList；『通用』是否应通过列表表达？3-bit specialization 的第 8 个值（=7，见 rd_mod 样本）是否就是这个 All 的编码？→ TDA-04/08。",
+    "MapFactionToCountry 与 Serializer.CountriesNATO/PACT 的 FIN/YUG/SWE 双列关系如何解释？rd_mod 结论说国家蓝红归属入口是 MapFactionToCountry + 单位 Nationalite，但它未做『只改 MapFactionToCountry』的实机；实际用哪张表控制单国选择、哪张控制序列化/保存？→ TDA-01。",
+    "MapFactionToCountry 的列表顺序、MapFactionToCoalition 的列表顺序、MapCoalitionToCountry 的 key 顺序是否影响 UI 菜单顺序或卡组编码？当前三处顺序彼此不一致（除 UnitType 组已验证同序）。",
+    "直接给已有联盟增删一个成员国（只改 MapCoalitionToCountry）能否实机生效？rd_mod 只验证了新建联盟 SAHOL 的全套 recipe（同时改 map、modifier、constraints、serializer）；未验证『只改成员表』的最小改动，也未验证成员国不在同一阵营时会怎样。→ TDA-02。",
+    "新增国家走纯数据路线在原生 23 国索引处失败（--with-russia）；该原生闭包具体只卡在哪些界面/函数、有没有安全的复用/替换路线，超出本类；本表只能证明国家名单是入口之一。",
+    "TUIWargameDeckConstraintManager.ResourcesForCountry/Coalition/UnitType/Category（TRAN 322–325）是否与本表的 token 集合有 UI 一一对应关系（资源名/图标顺序）？本表无对象指向它；资源文件未解析到键级。",
+    "本表 6 字段修改后的生效时机（重开组牌器/重启游戏/存档兼容）未测；除 0 条对象引用外是否还有启动期缓存未证。",
+    "TWargameNationDeck（936）被 TWargameDecks/任务链引用，完全不用本表词表；战役战斗群是否有另一套独立国家/阵营判断（如 Campaign Wargame 自己的数据）？目前只知道 0 值共享、0 对象边。"
+  ],
+  "dossier_author": "deep-deckattributes",
+  "updated": "2026-12-22",
+  "data_profile": {
+    "source": "data/ndf/everything.ndfbin",
+    "sha256": "6b829a65c485346a03117f9074b1772198acc3fc28195abe923513b8799dc2c8",
+    "db_bytes": 1578004,
+    "classes": 375,
+    "objects": 126019,
+    "db_declared_properties": 1996,
+    "strings": 30362,
+    "trans": 16219,
+    "top_level_objects": 30258,
+    "class_index": 352,
+    "instances": 1,
+    "object_ids": [
+      121331
+    ],
+    "declared_properties": {
+      "MapFactionToCountry": 1920,
+      "MapFactionToCoalition": 1921,
+      "MapCoalitionToCountry": 1922,
+      "UnitTypeList": 1923,
+      "UnitCategoryList": 1924,
+      "MapUnitCategoryToDate": 1925
+    },
+    "declared_property_count": 6,
+    "declared_property_ids": [
+      1920,
+      1921,
+      1922,
+      1923,
+      1924,
+      1925
+    ],
+    "declared_properties_ordered": [
+      "MapFactionToCountry",
+      "MapFactionToCoalition",
+      "MapCoalitionToCountry",
+      "UnitTypeList",
+      "UnitCategoryList",
+      "MapUnitCategoryToDate"
+    ],
+    "property_sets": {
+      "six_of_six": 1
+    },
+    "has_ClassNameForDebug": false,
+    "has_ShortDatabaseName": false,
+    "top_level": true,
+    "inbound_object_references": 0,
+    "outbound_object_references": 0,
+    "total_object_reference_edges": 385812,
+    "inbound_unique_sources": 0,
+    "rtti_singleton": true,
+    "object_id_neighbors": {
+      "before": "121330 TIAGeneralStrategyTransition",
+      "after": "121332 TWargameNationDeck"
+    },
+    "counts_by_field": {
+      "MapFactionToCountry": {
+        "map_entries": 2,
+        "leaf_strings": 23,
+        "distinct": 23,
+        "per_key": {
+          "0": 15,
+          "1": 8
+        }
+      },
+      "MapFactionToCoalition": {
+        "map_entries": 2,
+        "leaf_strings": 11,
+        "distinct": 11,
+        "per_key": {
+          "0": 7,
+          "1": 4
+        }
+      },
+      "MapCoalitionToCountry": {
+        "map_entries": 11,
+        "leaf_strings": 25,
+        "distinct": 19
+      },
+      "UnitTypeList": {
+        "items": 7,
+        "distinct": 7
+      },
+      "UnitCategoryList": {
+        "items": 2,
+        "distinct": 2
+      },
+      "MapUnitCategoryToDate": {
+        "map_entries": 3,
+        "distinct": 3
+      }
+    }
+  },
+  "distribution": {
+    "MapFactionToCountry": {
+      "by_faction": [
+        {
+          "faction": 0,
+          "side": "BLUFOR / NATO (OTAN)",
+          "count": 15,
+          "values": [
+            "US",
+            "UK",
+            "FR",
+            "RFA",
+            "CAN",
+            "DAN",
+            "SWE",
+            "NOR",
+            "ANZ",
+            "JAP",
+            "ROK",
+            "HOL",
+            "ISR",
+            "SA",
+            "ITA"
+          ]
+        },
+        {
+          "faction": 1,
+          "side": "REDFOR / PACT",
+          "count": 8,
+          "values": [
+            "RDA",
+            "URSS",
+            "POL",
+            "FIN",
+            "YUG",
+            "TCH",
+            "CHI",
+            "NK"
+          ]
+        }
+      ],
+      "distinct": 23,
+      "overlap_between_factions": 0,
+      "vs_serializer": {
+        "CountriesNATO": 17,
+        "CountriesPACT": 9,
+        "nato_extra": [
+          "FIN",
+          "YUG"
+        ],
+        "pact_extra": [
+          "SWE"
+        ],
+        "nato_set_equals_faction0_plus_FIN_YUG": true,
+        "nato_same_order_as_faction0_plus_FIN_YUG": false,
+        "nato_common_prefix_len": 13,
+        "pact_set_equals_faction1_plus_SWE": true,
+        "pact_same_order_as_faction1_plus_SWE": false
+      },
+      "country_details": [
+        {
+          "code": "US",
+          "faction": 0,
+          "coalitions": [
+            "NORAD"
+          ],
+          "constraint_rows": 20,
+          "all_field_occurrences": 846
+        },
+        {
+          "code": "UK",
+          "faction": 0,
+          "coalitions": [
+            "CMW"
+          ],
+          "constraint_rows": 19,
+          "all_field_occurrences": 610
+        },
+        {
+          "code": "FR",
+          "faction": 0,
+          "coalitions": [
+            "EURO"
+          ],
+          "constraint_rows": 21,
+          "all_field_occurrences": 603
+        },
+        {
+          "code": "RFA",
+          "faction": 0,
+          "coalitions": [
+            "EURO",
+            "LAND",
+            "NLGR"
+          ],
+          "constraint_rows": 18,
+          "all_field_occurrences": 290
+        },
+        {
+          "code": "CAN",
+          "faction": 0,
+          "coalitions": [
+            "CMW",
+            "NORAD"
+          ],
+          "constraint_rows": 17,
+          "all_field_occurrences": 237
+        },
+        {
+          "code": "DAN",
+          "faction": 0,
+          "coalitions": [
+            "SCAND",
+            "LAND"
+          ],
+          "constraint_rows": 9,
+          "all_field_occurrences": 492
+        },
+        {
+          "code": "SWE",
+          "faction": 0,
+          "coalitions": [
+            "SCAND"
+          ],
+          "constraint_rows": 13,
+          "all_field_occurrences": 514
+        },
+        {
+          "code": "NOR",
+          "faction": 0,
+          "coalitions": [
+            "SCAND"
+          ],
+          "constraint_rows": 16,
+          "all_field_occurrences": 495
+        },
+        {
+          "code": "ANZ",
+          "faction": 0,
+          "coalitions": [
+            "CMW"
+          ],
+          "constraint_rows": 13,
+          "all_field_occurrences": 538
+        },
+        {
+          "code": "JAP",
+          "faction": 0,
+          "coalitions": [
+            "BLUEDRAG"
+          ],
+          "constraint_rows": 14,
+          "all_field_occurrences": 514
+        },
+        {
+          "code": "ROK",
+          "faction": 0,
+          "coalitions": [
+            "BLUEDRAG"
+          ],
+          "constraint_rows": 18,
+          "all_field_occurrences": 559
+        },
+        {
+          "code": "HOL",
+          "faction": 0,
+          "coalitions": [
+            "NLGR"
+          ],
+          "constraint_rows": 14,
+          "all_field_occurrences": 615
+        },
+        {
+          "code": "ISR",
+          "faction": 0,
+          "coalitions": [],
+          "constraint_rows": 21,
+          "all_field_occurrences": 677
+        },
+        {
+          "code": "SA",
+          "faction": 0,
+          "coalitions": [],
+          "constraint_rows": 17,
+          "all_field_occurrences": 715
+        },
+        {
+          "code": "ITA",
+          "faction": 0,
+          "coalitions": [],
+          "constraint_rows": 42,
+          "all_field_occurrences": 672
+        },
+        {
+          "code": "RDA",
+          "faction": 1,
+          "coalitions": [
+            "NSWP"
+          ],
+          "constraint_rows": 18,
+          "all_field_occurrences": 642
+        },
+        {
+          "code": "URSS",
+          "faction": 1,
+          "coalitions": [],
+          "constraint_rows": 21,
+          "all_field_occurrences": 945
+        },
+        {
+          "code": "POL",
+          "faction": 1,
+          "coalitions": [
+            "NSWP",
+            "FINPOL"
+          ],
+          "constraint_rows": 21,
+          "all_field_occurrences": 652
+        },
+        {
+          "code": "FIN",
+          "faction": 1,
+          "coalitions": [
+            "FINPOL"
+          ],
+          "constraint_rows": 16,
+          "all_field_occurrences": 611
+        },
+        {
+          "code": "YUG",
+          "faction": 1,
+          "coalitions": [
+            "YUGVAK"
+          ],
+          "constraint_rows": 19,
+          "all_field_occurrences": 674
+        },
+        {
+          "code": "TCH",
+          "faction": 1,
+          "coalitions": [
+            "NSWP",
+            "YUGVAK"
+          ],
+          "constraint_rows": 18,
+          "all_field_occurrences": 619
+        },
+        {
+          "code": "CHI",
+          "faction": 1,
+          "coalitions": [
+            "REDDRAG"
+          ],
+          "constraint_rows": 21,
+          "all_field_occurrences": 616
+        },
+        {
+          "code": "NK",
+          "faction": 1,
+          "coalitions": [
+            "REDDRAG"
+          ],
+          "constraint_rows": 21,
+          "all_field_occurrences": 628
+        }
+      ],
+      "constraint_only_owners": [
+        {
+          "code": "DC_ALL_NB",
+          "constraint_rows": 22,
+          "note": "★ 不是国家：仅出现在 TDeckConstraints.Country（All nations scope；每年代 7 个 UnitType 值（含 All）×3 年代 + Naval×All = 22 行）。不在本表任何字段；不要写进单位 MotherCountry。"
+        }
+      ]
+    },
+    "MapFactionToCoalition": {
+      "by_faction": [
+        {
+          "faction": 0,
+          "count": 7,
+          "values": [
+            "EURO",
+            "SCAND",
+            "CMW",
+            "BLUEDRAG",
+            "LAND",
+            "NORAD",
+            "NLGR"
+          ]
+        },
+        {
+          "faction": 1,
+          "count": 4,
+          "values": [
+            "NSWP",
+            "REDDRAG",
+            "FINPOL",
+            "YUGVAK"
+          ]
+        }
+      ],
+      "union_count": 11,
+      "equals_coalition_keys": true
+    },
+    "MapCoalitionToCountry": {
+      "entries": 11,
+      "memberships_total": 25,
+      "distinct_members": 19,
+      "by_coalition": [
+        {
+          "coalition": "EURO",
+          "faction": 0,
+          "members": [
+            "FR",
+            "RFA"
+          ],
+          "constraint_rows": 21,
+          "all_field_occurrences": 25
+        },
+        {
+          "coalition": "SCAND",
+          "faction": 0,
+          "members": [
+            "DAN",
+            "SWE",
+            "NOR"
+          ],
+          "constraint_rows": 21,
+          "all_field_occurrences": 25
+        },
+        {
+          "coalition": "CMW",
+          "faction": 0,
+          "members": [
+            "ANZ",
+            "UK",
+            "CAN"
+          ],
+          "constraint_rows": 21,
+          "all_field_occurrences": 25
+        },
+        {
+          "coalition": "BLUEDRAG",
+          "faction": 0,
+          "members": [
+            "JAP",
+            "ROK"
+          ],
+          "constraint_rows": 21,
+          "all_field_occurrences": 25
+        },
+        {
+          "coalition": "LAND",
+          "faction": 0,
+          "members": [
+            "RFA",
+            "DAN"
+          ],
+          "constraint_rows": 18,
+          "all_field_occurrences": 22
+        },
+        {
+          "coalition": "NORAD",
+          "faction": 0,
+          "members": [
+            "US",
+            "CAN"
+          ],
+          "constraint_rows": 21,
+          "all_field_occurrences": 25
+        },
+        {
+          "coalition": "NLGR",
+          "faction": 0,
+          "members": [
+            "HOL",
+            "RFA"
+          ],
+          "constraint_rows": 16,
+          "all_field_occurrences": 20
+        },
+        {
+          "coalition": "NSWP",
+          "faction": 1,
+          "members": [
+            "RDA",
+            "POL",
+            "TCH"
+          ],
+          "constraint_rows": 21,
+          "all_field_occurrences": 25
+        },
+        {
+          "coalition": "REDDRAG",
+          "faction": 1,
+          "members": [
+            "NK",
+            "CHI"
+          ],
+          "constraint_rows": 21,
+          "all_field_occurrences": 25
+        },
+        {
+          "coalition": "FINPOL",
+          "faction": 1,
+          "members": [
+            "POL",
+            "FIN"
+          ],
+          "constraint_rows": 21,
+          "all_field_occurrences": 25
+        },
+        {
+          "coalition": "YUGVAK",
+          "faction": 1,
+          "members": [
+            "YUG",
+            "TCH"
+          ],
+          "constraint_rows": 21,
+          "all_field_occurrences": 25
+        }
+      ],
+      "countries_without_coalition": [
+        "ISR",
+        "SA",
+        "ITA",
+        "URSS"
+      ],
+      "multi_coalition_countries": {
+        "RFA": [
+          "EURO",
+          "LAND",
+          "NLGR"
+        ],
+        "CAN": [
+          "CMW",
+          "NORAD"
+        ],
+        "DAN": [
+          "SCAND",
+          "LAND"
+        ],
+        "POL": [
+          "NSWP",
+          "FINPOL"
+        ],
+        "TCH": [
+          "NSWP",
+          "YUGVAK"
+        ]
+      },
+      "membership_same_faction_check": "25/25 pass"
+    },
+    "UnitTypeList": {
+      "ordered": [
+        {
+          "order": 0,
+          "name": "Motorized",
+          "hash": 976660035166,
+          "hex": "0xe36579765e",
+          "cross_use": {
+            "TTypeUnitModuleDescriptor.Filters": 1711,
+            "TUniteAuSolDescriptor.UnitTypeTokens": 1699,
+            "TDeckConstraints.UnitType": 96,
+            "TUniteDescriptor.UnitTypeTokens": 23,
+            "TDeckAttributes.UnitTypeList": 1,
+            "TShowRoomDeckRuleManager.ModifiersForUnitType[key]": 1,
+            "TShowRoomDeckSerializer.UnitTypes": 1
+          },
+          "total": 3532
+        },
+        {
+          "order": 1,
+          "name": "Armored",
+          "hash": 4000399303472732,
+          "hex": "0xe36578b71765c",
+          "cross_use": {
+            "TTypeUnitModuleDescriptor.Filters": 1540,
+            "TUniteAuSolDescriptor.UnitTypeTokens": 1526,
+            "TDeckConstraints.UnitType": 102,
+            "TUniteDescriptor.UnitTypeTokens": 23,
+            "TShowRoomNdfDeck.ConstraintUnitType": 2,
+            "TDeckAttributes.UnitTypeList": 1,
+            "TShowRoomDeckRuleManager.ModifiersForUnitType[key]": 1,
+            "TShowRoomDeckSerializer.UnitTypes": 1
+          },
+          "total": 3196
+        },
+        {
+          "order": 2,
+          "name": "Support",
+          "hash": 976660060122,
+          "hex": "0xe36579d7da",
+          "cross_use": {
+            "TTypeUnitModuleDescriptor.Filters": 1631,
+            "TUniteAuSolDescriptor.UnitTypeTokens": 1618,
+            "TDeckConstraints.UnitType": 107,
+            "TUniteDescriptor.UnitTypeTokens": 23,
+            "TDeckAttributes.UnitTypeList": 1,
+            "TShowRoomDeckRuleManager.ModifiersForUnitType[key]": 1,
+            "TShowRoomDeckSerializer.UnitTypes": 1
+          },
+          "total": 3382
+        },
+        {
+          "order": 3,
+          "name": "Marine",
+          "hash": 62506242455587,
+          "hex": "0x38d95e60b823",
+          "cross_use": {
+            "TTypeUnitModuleDescriptor.Filters": 989,
+            "TUniteAuSolDescriptor.UnitTypeTokens": 974,
+            "TDeckConstraints.UnitType": 69,
+            "TUniteDescriptor.UnitTypeTokens": 23,
+            "TDeckAttributes.UnitTypeList": 1,
+            "TShowRoomDeckRuleManager.ModifiersForUnitType[key]": 1,
+            "TShowRoomDeckSerializer.UnitTypes": 1
+          },
+          "total": 2058
+        },
+        {
+          "order": 4,
+          "name": "Mechanized",
+          "hash": 4000399501350027,
+          "hex": "0xe3657973cd48b",
+          "cross_use": {
+            "TTypeUnitModuleDescriptor.Filters": 1638,
+            "TUniteAuSolDescriptor.UnitTypeTokens": 1625,
+            "TDeckConstraints.UnitType": 103,
+            "TUniteDescriptor.UnitTypeTokens": 23,
+            "TDeckAttributes.UnitTypeList": 1,
+            "TShowRoomDeckRuleManager.ModifiersForUnitType[key]": 1,
+            "TShowRoomDeckSerializer.UnitTypes": 1
+          },
+          "total": 3392
+        },
+        {
+          "order": 5,
+          "name": "Airborne",
+          "hash": 62506242979595,
+          "hex": "0x38d95e68b70b",
+          "cross_use": {
+            "TTypeUnitModuleDescriptor.Filters": 1213,
+            "TUniteAuSolDescriptor.UnitTypeTokens": 1199,
+            "TDeckConstraints.UnitType": 86,
+            "TUniteDescriptor.UnitTypeTokens": 23,
+            "TDeckAttributes.UnitTypeList": 1,
+            "TShowRoomDeckRuleManager.ModifiersForUnitType[key]": 1,
+            "TShowRoomDeckSerializer.UnitTypes": 1
+          },
+          "total": 2524
+        },
+        {
+          "order": 6,
+          "name": "Naval",
+          "hash": 62506243794138,
+          "hex": "0x38d95e7524da",
+          "cross_use": {
+            "TTypeUnitModuleDescriptor.Filters": 77,
+            "TShowRoomNdfDeck.ConstraintUnitType": 2,
+            "TDeckAttributes.UnitTypeList": 1,
+            "TDeckConstraints.UnitType": 1,
+            "TShowRoomDeckRuleManager.ModifiersForUnitType[key]": 1,
+            "TShowRoomDeckSerializer.UnitTypes": 1,
+            "TUniteAuSolDescriptor.UnitTypeTokens": 0
+          },
+          "total": 83
+        }
+      ]
+    },
+    "UnitCategoryList": {
+      "ordered": [
+        {
+          "order": 0,
+          "name": "1981 to 1985",
+          "hash": 62505953911366,
+          "hex": "0x38d94d2de246"
+        },
+        {
+          "order": 1,
+          "name": "1980 and less",
+          "hash": 62505953911361,
+          "hex": "0x38d94d2de241"
+        }
+      ],
+      "comparison_order": {
+        "ModifiersForUnitCategory_keys": [
+          62505953911361,
+          62505953911366
+        ],
+        "MapUnitCategoryToDate_keys": [
+          62505953911361,
+          62505953911366,
+          62505953911425
+        ],
+        "Serializer_Categories": [
+          62505953911361,
+          62505953911366,
+          62505953911425
+        ]
+      }
+    },
+    "MapUnitCategoryToDate": {
+      "ordered": [
+        {
+          "key": 62505953911361,
+          "name": "1980 and less",
+          "date": 1980,
+          "constraint_rows": 211,
+          "typeunit_filter_rows": 1298,
+          "ndfdeck_rows": 2,
+          "cross_use_total": 1515
+        },
+        {
+          "key": 62505953911366,
+          "name": "1981 to 1985",
+          "date": 1985,
+          "constraint_rows": 226,
+          "typeunit_filter_rows": 348,
+          "ndfdeck_rows": 0,
+          "cross_use_total": 578
+        },
+        {
+          "key": 62505953911425,
+          "name": "1986 and later",
+          "date": 1990,
+          "constraint_rows": 0,
+          "typeunit_filter_rows": 586,
+          "ndfdeck_rows": 2,
+          "cross_use_total": 590
+        }
+      ],
+      "note": "ProductionYear 1943–1996；TUniteAuSolDescriptor 中 >1990 的单位 242 个。1986+ 不在 UnitCategoryList、不在 TDeckConstraints、没有 Modifier；在 Map / Serializer.Categories / 单位 Filters[2] / 2 副 NdfDeck 有。"
+    },
+    "constraints_snapshot": {
+      "total_rows": 672,
+      "country_rows": 449,
+      "coalition_rows": 223,
+      "country_owner_labels": 24,
+      "coalition_owner_labels": 11,
+      "extra_country_label_not_in_map": "DC_ALL_NB (22 rows)",
+      "unittype_counts": {
+        "All (no bonus)": 108,
+        "Support": 107,
+        "Mechanized": 103,
+        "Armored": 102,
+        "Motorized": 96,
+        "Airborne": 86,
+        "Marine": 69,
+        "Naval": 1
+      },
+      "category_counts": {
+        "All (no bonus)": 235,
+        "1981 to 1985": 226,
+        "1980 and less": 211
+      },
+      "unittype_category_matrix": {
+        "header": [
+          "1980 and less",
+          "1981 to 1985",
+          "All (no bonus)"
+        ],
+        "rows": {
+          "Motorized": [
+            29,
+            32,
+            35
+          ],
+          "Armored": [
+            31,
+            35,
+            36
+          ],
+          "Support": [
+            35,
+            36,
+            36
+          ],
+          "Marine": [
+            22,
+            23,
+            24
+          ],
+          "Mechanized": [
+            33,
+            35,
+            35
+          ],
+          "Airborne": [
+            25,
+            29,
+            32
+          ],
+          "Naval": [
+            0,
+            0,
+            1
+          ],
+          "All (no bonus)": [
+            36,
+            36,
+            36
+          ]
+        }
+      },
+      "all_sentinel_cross_use": {
+        "total": 343,
+        "TDeckConstraints.UnitType": 108,
+        "TDeckConstraints.Category": 235
+      }
+    },
+    "serializer_snapshot": {
+      "id": 122358,
+      "CountriesNATO": [
+        "US",
+        "UK",
+        "FR",
+        "RFA",
+        "CAN",
+        "DAN",
+        "SWE",
+        "NOR",
+        "ANZ",
+        "JAP",
+        "ROK",
+        "HOL",
+        "ISR",
+        "FIN",
+        "YUG",
+        "SA",
+        "ITA"
+      ],
+      "CountriesPACT": [
+        "RDA",
+        "URSS",
+        "POL",
+        "TCH",
+        "CHI",
+        "NK",
+        "FIN",
+        "YUG",
+        "SWE"
+      ],
+      "Coalitions": [
+        "EURO",
+        "SCAND",
+        "CMW",
+        "BLUEDRAG",
+        "REDDRAG",
+        "NSWP",
+        "LAND",
+        "JUCHE",
+        "NORAD",
+        "NLGR",
+        "FINPOL",
+        "YUGVAK"
+      ],
+      "UnitTypes": [
+        976660035166,
+        4000399303472732,
+        976660060122,
+        62506242455587,
+        4000399501350027,
+        62506242979595,
+        62506243794138
+      ],
+      "Categories": [
+        62505953911361,
+        62505953911366,
+        62505953911425
+      ],
+      "Nationalities": [
+        0,
+        1
+      ],
+      "MaxExperienceLevel": 5,
+      "MaxNbTransports": 32,
+      "MaxNbSuperTransports": 16,
+      "OtanUnitIds": 1499,
+      "PactUnitIds": 982
+    },
+    "rule_manager_snapshot": {
+      "id": 121517,
+      "ValidCombinations": 672,
+      "ModifiersForCountry": 23,
+      "ModifiersForCoalition": 11,
+      "ModifiersForAlliance": 2,
+      "ModifiersForUnitType": 7,
+      "ModifiersForUnitCategory": 2,
+      "DefaultActivationPoints": 45,
+      "modifier_key_orders": {
+        "ModifiersForUnitType": [
+          976660035166,
+          4000399303472732,
+          976660060122,
+          62506242455587,
+          4000399501350027,
+          62506242979595,
+          62506243794138
+        ],
+        "ModifiersForUnitCategory": [
+          62505953911361,
+          62505953911366
+        ],
+        "ModifiersForAlliance": [
+          0,
+          1
+        ],
+        "ModifiersForCoalition": [
+          "EURO",
+          "SCAND",
+          "CMW",
+          "BLUEDRAG",
+          "REDDRAG",
+          "NSWP",
+          "LAND",
+          "NORAD",
+          "NLGR",
+          "FINPOL",
+          "YUGVAK"
+        ]
+      }
+    },
+    "anomalies": {
+      "JUCHE": {
+        "total_occurrences": 1,
+        "only": "TShowRoomDeckSerializer.Coalitions",
+        "in_map_faction_to_coalition": false,
+        "in_map_coalition_to_country": false,
+        "in_modifiers_for_coalition": false,
+        "in_constraints": false
+      },
+      "None_976658470415": {
+        "total_occurrences": 2,
+        "only": "TShowRoomNdfDeck.ConstraintUnitType",
+        "in_this_class": false
+      },
+      "All_4000379085411852": {
+        "total_occurrences": 343,
+        "only": "TDeckConstraints",
+        "in_this_class": false
+      },
+      "1986_and_later_in_TDeckConstraints": 0,
+      "Naval_in_UnitTypeTokens": 0,
+      "Naval_in_Filters3": 77
+    },
+    "derived": {
+      "coalition_members_must_be_in_same_faction": true,
+      "country_counts_sum_23": true,
+      "distinct_units_note": "UnitTypeTokens 全库计数里 TUniteAuSolDescriptor 1699+1526+1618+974+1625+1199 = 8,641，加 TUniteDescriptor 7×23=161 → 8,802 次 token。",
+      "production_year_gt_1990": 242
+    }
+  },
+  "raw_instance": {
+    "id": 121331,
+    "class": "TDeckAttributes",
+    "class_id": 352,
+    "top_level": true,
+    "props": [
+      {
+        "prop_id": 1920,
+        "name": "MapFactionToCountry",
+        "type": "MapList",
+        "value": [
+          [
+            0,
+            [
+              "US",
+              "UK",
+              "FR",
+              "RFA",
+              "CAN",
+              "DAN",
+              "SWE",
+              "NOR",
+              "ANZ",
+              "JAP",
+              "ROK",
+              "HOL",
+              "ISR",
+              "SA",
+              "ITA"
+            ]
+          ],
+          [
+            1,
+            [
+              "RDA",
+              "URSS",
+              "POL",
+              "FIN",
+              "YUG",
+              "TCH",
+              "CHI",
+              "NK"
+            ]
+          ]
+        ]
+      },
+      {
+        "prop_id": 1921,
+        "name": "MapFactionToCoalition",
+        "type": "MapList",
+        "value": [
+          [
+            0,
+            [
+              "EURO",
+              "SCAND",
+              "CMW",
+              "BLUEDRAG",
+              "LAND",
+              "NORAD",
+              "NLGR"
+            ]
+          ],
+          [
+            1,
+            [
+              "NSWP",
+              "REDDRAG",
+              "FINPOL",
+              "YUGVAK"
+            ]
+          ]
+        ]
+      },
+      {
+        "prop_id": 1922,
+        "name": "MapCoalitionToCountry",
+        "type": "MapList",
+        "value": [
+          [
+            "EURO",
+            [
+              "FR",
+              "RFA"
+            ]
+          ],
+          [
+            "NSWP",
+            [
+              "RDA",
+              "POL",
+              "TCH"
+            ]
+          ],
+          [
+            "CMW",
+            [
+              "ANZ",
+              "UK",
+              "CAN"
+            ]
+          ],
+          [
+            "SCAND",
+            [
+              "DAN",
+              "SWE",
+              "NOR"
+            ]
+          ],
+          [
+            "BLUEDRAG",
+            [
+              "JAP",
+              "ROK"
+            ]
+          ],
+          [
+            "REDDRAG",
+            [
+              "NK",
+              "CHI"
+            ]
+          ],
+          [
+            "LAND",
+            [
+              "RFA",
+              "DAN"
+            ]
+          ],
+          [
+            "NORAD",
+            [
+              "US",
+              "CAN"
+            ]
+          ],
+          [
+            "NLGR",
+            [
+              "HOL",
+              "RFA"
+            ]
+          ],
+          [
+            "FINPOL",
+            [
+              "POL",
+              "FIN"
+            ]
+          ],
+          [
+            "YUGVAK",
+            [
+              "YUG",
+              "TCH"
+            ]
+          ]
+        ]
+      },
+      {
+        "prop_id": 1923,
+        "name": "UnitTypeList",
+        "type": "List",
+        "value": [
+          976660035166,
+          4000399303472732,
+          976660060122,
+          62506242455587,
+          4000399501350027,
+          62506242979595,
+          62506243794138
+        ]
+      },
+      {
+        "prop_id": 1924,
+        "name": "UnitCategoryList",
+        "type": "List",
+        "value": [
+          62505953911366,
+          62505953911361
+        ]
+      },
+      {
+        "prop_id": 1925,
+        "name": "MapUnitCategoryToDate",
+        "type": "MapList",
+        "value": [
+          [
+            62505953911361,
+            1980
+          ],
+          [
+            62505953911366,
+            1985
+          ],
+          [
+            62505953911425,
+            1990
+          ]
+        ]
+      }
+    ],
+    "decoded_labels": {
+      "976660035166": "Motorized",
+      "4000399303472732": "Armored",
+      "976660060122": "Support",
+      "62506242455587": "Marine",
+      "4000399501350027": "Mechanized",
+      "62506242979595": "Airborne",
+      "62506243794138": "Naval",
+      "62505953911361": "1980 and less",
+      "62505953911366": "1981 to 1985",
+      "62505953911425": "1986 and later"
+    }
+  },
+  "sample_usage": {
+    "t34_85m": {
+      "unit_id": 19914,
+      "debug_name": "Unit_T34_85M",
+      "MotherCountry": "RDA",
+      "mapped_faction": 1,
+      "mapped_coalitions_for_country": [
+        "NSWP"
+      ],
+      "ProductionYear": 1969,
+      "year_bucket": "1980 and less (62505953911361) / MapUnitCategoryToDate 上限 1980",
+      "UnitTypeTokens": [
+        "Motorized",
+        "Support",
+        "Mechanized",
+        "Armored"
+      ],
+      "unit_type_tokens_hashes": [
+        976660035166,
+        976660060122,
+        4000399501350027,
+        4000399303472732
+      ],
+      "note": "UnitTypeTokens 的顺序是 [Motorized, Support, Mechanized, Armored]，并非 UnitTypeList 顺序；仅说明同一套词表，不说明顺序语义。",
+      "object_edges_to_TDeckAttributes": 0
+    },
+    "t34_85m1": {
+      "unit_id": 19915,
+      "debug_name": "Unit_T34_85M1",
+      "MotherCountry": "POL",
+      "ProductionYear": 1969,
+      "UnitTypeTokens": [
+        "Motorized",
+        "Support",
+        "Mechanized",
+        "Armored"
+      ]
+    },
+    "example_raw": "TDeckAttributes #121331 6 个属性全部有值；无 ClassNameForDebug，无其它实例；这是全类唯一『样本』，其原始值见 raw_instance。"
+  },
+  "verification_checks": [
+    {
+      "id": "V-01",
+      "check": "TDeckAttributes 实例数 = 1，object id = 121331，top-level = true",
+      "result": "pass"
+    },
+    {
+      "id": "V-02",
+      "check": "6 个声明属性（1920–1925）全部在实例中填充；无第 7 个属性；无其它类重名声明",
+      "result": "pass"
+    },
+    {
+      "id": "V-03",
+      "check": "全库 385,812 条 ObjectReference：入边到 121331 = 0，出边 = 0",
+      "result": "pass"
+    },
+    {
+      "id": "V-04",
+      "check": "MapFactionToCountry 23 国 == ModifiersForCountry keys == TDeckConstraints 国家（去 DC_ALL_NB）",
+      "result": "pass"
+    },
+    {
+      "id": "V-05",
+      "check": "MapFactionToCoalition 11 值 == MapCoalitionToCountry 11 key == ModifiersForCoalition 11 key == TDeckConstraints Coalition 11 值",
+      "result": "pass"
+    },
+    {
+      "id": "V-06",
+      "check": "UnitTypeList(7) 与 Serializer.UnitTypes、ModifiersForUnitType keys 逐项同序",
+      "result": "pass"
+    },
+    {
+      "id": "V-07",
+      "check": "UnitCategoryList(2) == ModifiersForUnitCategory key 集（逆序）== TDeckConstraints Category 非 All 集；1986+ 约束 0 行",
+      "result": "pass"
+    },
+    {
+      "id": "V-08",
+      "check": "MapUnitCategoryToDate(3) 键序 == Serializer.Categories；1980/1985/1990 与 3 个年代一一对应",
+      "result": "pass"
+    },
+    {
+      "id": "V-09",
+      "check": "25/25 联盟成员都在本阵营 MapFactionToCountry 列表；4 国无联盟；5 国多联盟",
+      "result": "pass"
+    },
+    {
+      "id": "V-10",
+      "check": "JUCHE 全库 1 次仅在 Serializer.Coalitions；All 全库 343 次仅在 TDeckConstraints；None 全库 2 次仅在 TShowRoomNdfDeck",
+      "result": "pass"
+    },
+    {
+      "id": "V-11",
+      "check": "T-34 #19914 的 MotherCountry/ProductionYear/UnitTypeTokens 落在上述词表内",
+      "result": "pass"
+    },
+    {
+      "id": "V-12",
+      "check": "RTTI 类名与 TSingleton 基类存在（re_rtti.txt L8072–8073）",
+      "result": "pass"
+    }
+  ],
+  "community_checks": {
+    "rd_mod_SAHOL": "DECK_AND_FACTIONS.md §南非—荷兰联盟：追加成功（实机，非本轮）。同步点：TDeckAttributes.MapFactionToCoalition、MapCoalitionToCountry；TShowRoomDeckRuleManager.ModifiersForCoalition 与 ValidCombinations；TShowRoomDeckSerializer.Coalitions；components.ndfbin 旗帜；interface_outgame.dic 名称。",
+    "rd_mod_with_russia": "DECK_AND_FACTIONS.md §真正新增俄罗斯：失败候选已撤回；数据追加国家/选择器/21 行约束/旗帜/名称仍实机失败，原生 23 国索引闭包。",
+    "rd_mod_special_code": "SPECIAL_CATEGORY.md：实机导出 @SN8Ak9p7ye0+Ah3L2w==；deck_code.py 解出 specialization=7, era=2；SPECIAL 是单位类别（Factory 14），不等于新增牌组特化；此处只作 3-bit/2-bit 字段宽度与第 8 个值的旁证。",
+    "toolkit_decks": "parameters/decks.md：Members 选联盟国家；Combinations 允许 owner×spec×era；Deck-code slot 注册 spec/era；unrestricted era 忽略年限与加成。guides/decks.md：Alliance lists the countries offered by a side。",
+    "cheat_sheet": "TK3600：7 个 deck category hash（little-endian）与 cate A 1990 / cate B / cate C，和本地 LocalisationHash 解码完全一致。"
+  }
+}

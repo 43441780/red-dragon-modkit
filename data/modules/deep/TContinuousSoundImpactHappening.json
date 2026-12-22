@@ -1,0 +1,424 @@
+{
+  "class": "TContinuousSoundImpactHappening",
+  "title_zh": "持续命中声动作事件（连发命中声）",
+  "status": "needs_user",
+  "confidence": "确定",
+  "confidence_note": "2 个实例、class_id 263、5 个声明属性（prop 1510–1514）、fill、4 个声道→5 个 TSoundDescriptor→4 个 TSoundStream、全部入边/出边/闭包/共享、TFiringHappening.WorldImpact 104 条（84 Bushmaster + 20 Mitrailleuse）、可达 1,159 个 TDepictionTemplate / 1,159 个 TUniteAuSolDescriptor，均已对 data/ndf/everything.ndfbin 全库只读重算，为『确定』。运行期语义（WaitBetweenShotLimit 和谁比较、高/低节奏如何切换、LR 声道按什么切、何时进入/停止循环、UseSpecialLoop 的具体行为、exe 多出来的 4 个 Water* 字段）没有实测，为『推测』；tests 全部 not_run。",
+  "summary": "TMimeticWorldDescriptor #113619.Happenings 的两个「连续命中声」分支（['Bushmaster']→#113620、['Mitrailleuse']→#113621）：每个对象只有 低节奏/高节奏 × 普通/远程(LR) 四个 TSoundDescriptor 引用 + 一个 0.12 的 WaitBetweenShotLimit，没有音量/延迟/条件/次数字段。它不被任何单位用 ObjectReference 直接引用（全库唯一对象入边来自 #113619 的 MapList）；由 104/161 个 TFiringHappening.WorldImpact 按字符串键间接选中，覆盖 1,159 个模板 / 1,159 个单位，是连发（tir_c）开火链的「连续命中声」音频分支。",
+  "what_it_does": "TContinuousSoundImpactHappening 是 Happening 家族里的『连续命中声』描述符，只存在于全局 TMimeticWorldDescriptor #113619.Happenings 的 4 键表里：['Bushmaster']→#113620、['Mitrailleuse']→#113621（另两键 ['impact']→TCompositeHappening #113622、['impactWithoutSound']→TImpactHappening #113623 是另一条命中矩阵链，不是本类）。每个实例声明恰好 5 个属性：低节奏声 SoundDescLowCadence、低节奏远程声 SoundDescLowCadenceLR、高节奏声 SoundDescHighCadence、高节奏远程声 SoundDescHighCadenceLR（四个 ObjectReference→TSoundDescriptor），以及 Float32 WaitBetweenShotLimit（两例都 = 0.12）。5 个 TSoundDescriptor 都是 Settings_Identifier + TheSoundStream + UseSpecialLoop=True，全部没有 SoundSettingsForLoading：Bushmaster 分支的低节奏普通/远程 = Canon/SFX_Impact_Ground_Autocannon_1.wav / _2.wav，高节奏普通/远程都 = Bushmaster/SFX_Impact_Bushmaster.wav（共用 stream #113650）；Mitrailleuse 分支四个声道全指同一个 #113628 → Bullet/SFX_Impact_Ground_Bullet_1_01.wav。它本身没有触发条件、延迟、重复次数、概率或音量字段；对象图上的唯一入边是 #113619.Happenings 的 2 条。游戏侧的选择线索是 TFiringHappening.WorldImpact：161 个连发 firing 里 104 个带这个 1 元素字符串列表（Bushmaster 84 / Mitrailleuse 20），经 241 个 TCompositeHappening.SubHappenings[0]、1,513 条 tir_c 模板 Actions 落到 1,159 个模板 / 1,159 个 TUniteAuSolDescriptor。RTTI 有 TContinuousSoundImpactHappeningInstance、TPoolAllocation、TSingleton 符号，提示运行期会为触发创建实例（是否真有状态、按什么触发仍未测），不是纯静态数据。",
+  "how_to_use": "1) 先定位：它不是单位模块。要确认某条开火链用没用它，看对应 TFiringHappening.WorldImpact（只出现在 3 段 tir_c 键的 composite[0]）。T-34/85M 只有 12.7mm 连发 MG 用：Unit_T34_85M #19914 → Modules['ApparenceModel'] #28611 → Depiction #41578 → DepictionTemplate #53658 → Actions['weapon_effet_tag3','tir_c','1'] → TCompositeHappening #59002 → [0] TFiringHappening #81184（WorldImpact=['Mitrailleuse']，WaitBetweenShot=0.2）→ #113619.Happenings['Mitrailleuse'] → #113621 → #113628 → TSoundStream #113651 → GameData:/Assets/Sons/SFX_Wargame/Bullet/SFX_Impact_Ground_Bullet_1_01.wav。\n2) 给一条 tir_c 武器链加/换连续命中声：不要改共享 firing（#81184 被 3 个 composite / 249 个模板用）。克隆整条模板级开火链（TDepictionTemplate 或至少它的 Actions 表 → TCompositeHappening → TFiringHappening，必要时连 ActionDescriptor/TActionCall 一起），只改克隆 TFiringHappening 的 WorldImpact = ['Bushmaster'] 或 ['Mitrailleuse']。这会把该 firing 的命中声类别切到 #113620 或 #113621（未实测，CSIH-T1）。\n3) 改音频：不要就地改共享流。#113651 还被 #113750 引用（TImpactHappening #113629 的声音层： #113653→#113683→#113715→#113750），改它的 FileName 会同时改变普通 impact 的子弹声；#113650 同时供 #113626 与 #113627；#113628 被 #113621 的四个字段共用。建议先克隆 #113620/#113621 → 按声道克隆 TSoundDescriptor（#113624–#113628）→ 克隆 TheSoundStream 再改 FileName，然后只接回要改的字段。也可以只让克隆 descriptor 指向另一个现成 TSoundStream（共享音频），但要知道别人也会受影响。\n4) 改『地图级』声音：把 #113619.Happenings['Bushmaster']/['Mitrailleuse'] 的值改指克隆后的 TContinuousSoundImpactHappening；#113619 是 top=True、0 条 ObjectReference 入边的单例（exe 有 TSingleton<TMimeticWorldDescriptor>），改 map 值=改全游戏。想保留原版，可往 map 里加一个新键（1 元素 List<TableString>，例如 ['MyImpact']）→ 克隆的 TContinuousSoundImpactHappening，再把 WorldImpact 改成 ['MyImpact']；新增任意键是否被引擎接受未测（CSIH-T8）。\n5) 改节奏：WaitBetweenShotLimit 两例都是 0.12（Float32，0.11999999731779099）。原版 TFiringHappening.WaitBetweenShot 的 23 个值里没有 0.12；104 条带 WorldImpact 的 firing 中 Bushmaster 42 条 <0.12 / 42 条 >=0.12、Mitrailleuse 12 / 8，不是干净分界。不要把它当 gameplay 射速或直接和 firing.WaitBetweenShot 对应着改；先做 CSIH-T2/T3。\n6) 不要做的：不要把本类塞进 TDepictionTemplate.Actions / TCompositeHappening.SubHappenings / TImpactHappening.Happenings（全库 0 样本）；开火声是兄弟 TSoundHappening，普通命中声/画面在 #113622/#113629。也不要把 #113619.Happenings 的 impact/impactWithoutSound 键动到本类上。\n7) 验证：离线只能看 schema/引用完整性；实际效果用 CSIH-T1…T9 的统一测试通道。unit_editor check 通过不代表引擎真的用 WorldImpact 去查 #113619。",
+  "key_fields": [
+    {
+      "name": "SoundDescLowCadence",
+      "prop_id": 1510,
+      "type": "ObjectReference → TSoundDescriptor",
+      "fill": "2/2（100%）",
+      "meaning": "低节奏（慢命中）普通距离声道的声音描述符。类名 LowCadence 表明它用于较慢的命中节奏（由 WaitBetweenShotLimit 或运行时 parWaitBetweenShot 判定，未实测）。没有列表/随机版本：本类是单值四声道。",
+      "typical": "#113620 → #113624（Settings_Identifier='SFX_Impact_Sol'；TheSoundStream #113648 = GameData:/Assets/Sons/SFX_Wargame/Canon/SFX_Impact_Ground_Autocannon_1.wav；UseSpecialLoop=True）；#113621 → #113628（'SFX_Impact_Mitrailleuse'；#113651 = GameData:/Assets/Sons/SFX_Wargame/Bullet/SFX_Impact_Ground_Bullet_1_01.wav）。2 个描述符都无 SoundSettingsForLoading。",
+      "edit_tip": "只换一个声道：先克隆 owner 对象（不要把共享的 #113620/#113621 原地改）→ 克隆 TSoundDescriptor → 克隆 TSoundStream 再改 FileName。若只改 #113620 的 #113624，不影响 #113621；但 #113628 是 #113621 四声道共用的同一个对象，动它会四个声道一起变。"
+    },
+    {
+      "name": "SoundDescLowCadenceLR",
+      "prop_id": 1511,
+      "type": "ObjectReference → TSoundDescriptor",
+      "fill": "2/2（100%）",
+      "meaning": "低节奏的长距离（Long-range，LR）声道。命名与 TSoundHappening.SoundDescLR 同一惯例；WGRD Mod Toolkit 把 Normal sounds / Long-range sounds 描述为两个独立声道（可同音频或不同音频、各自可带播放设置）。LR 的触发距离/回退规则未实测。",
+      "typical": "#113620 → #113625（'SFX_Impact_Sol_LR'；#113649 = GameData:/Assets/Sons/SFX_Wargame/Canon/SFX_Impact_Ground_Autocannon_2.wav）；#113621 → #113628（与普通 LowCadence 同一个描述符对象，不是另一条录音）。Bushmaster 的低节奏普通声是 AutoCannon_1.wav、LR 是 _2.wav，是不同文件。",
+      "edit_tip": "克隆 #113625 并克隆 #113649 后可单独改 LR 文件；#113621 的 LR 与普通/高节奏四个字段全部共用 #113628，想分声道就要克隆描述符。不要只改 TheSoundStream 指针到别处的共享流（例如 #113651）而不看它的其他引用者。"
+    },
+    {
+      "name": "SoundDescHighCadence",
+      "prop_id": 1512,
+      "type": "ObjectReference → TSoundDescriptor",
+      "fill": "2/2（100%）",
+      "meaning": "高节奏（快命中）普通距离声道。与 LowCadence 成对；若 WaitBetweenShotLimit 是阈值，小间隔/高射速命中应走这一档（推测，未实测）。",
+      "typical": "#113620 → #113626（'SFX_Impact_Sol'；#113650 = GameData:/Assets/Sons/SFX_Wargame/Bushmaster/SFX_Impact_Bushmaster.wav）；#113621 → #113628（与自身 LowCadence 同对象，所以 Mitrailleuse 原版高低节奏没有不同音频）。",
+      "edit_tip": "#113626 与 #113627 共用 #113650；想给高节奏普通/远程不同文件，要克隆 stream（如 #113650→c_stream）分别接。#113621 的四声道全同，改一个等于改全部。"
+    },
+    {
+      "name": "SoundDescHighCadenceLR",
+      "prop_id": 1513,
+      "type": "ObjectReference → TSoundDescriptor",
+      "fill": "2/2（100%）",
+      "meaning": "高节奏的长距离（LR）声道。",
+      "typical": "#113620 → #113627（'SFX_Impact_Sol_LR'；与 #113626 共用同一个 stream #113650 → Bushmaster/SFX_Impact_Bushmaster.wav，不是另一个 LR 录音）；#113621 → #113628（四声道同对象）。",
+      "edit_tip": "改 LR 高频声要同时克隆 #113627 与 #113650（否则 #113626 也变）；若只改指针 #113627.TheSoundStream 到另一条流，则普通高节奏仍为 Bushmaster 文件。高节奏档在 #113621 上完全等于其他三档，不要以为机枪有 4 个独立文件。"
+    },
+    {
+      "name": "WaitBetweenShotLimit",
+      "prop_id": 1514,
+      "type": "Float32",
+      "fill": "2/2（100%）",
+      "meaning": "『两次命中/开火之间等待的极限』（属性名直译；旧中文标签『等待间隔限制』）。两例原版都存 0.12（Float32 0.11999999731779099，bits 0x3DF5C28F，即 0.12f）。最可能：拿它当门限去选 LowCadence 还是 HighCadence（小间隔=高节奏），或用来决定『多久没有再次命中就停止连续声』。证据只是字段名 + exe 里紧邻运行期参数名 parAdditionalWorld、parPosition、parWaitBetweenShot、parTerrain；没有反编译出比较逻辑，比较对象（TFiringHappening.WaitBetweenShot / 运行时 parWaitBetweenShot / 实测命中间隔）与不等号方向都不确定。",
+      "typical": "两例都 0.12，无其它值。全库 TFiringHappening.WaitBetweenShot 的 23 个原版值（0.005–2.0 s）里没有 0.12。104 条带 WorldImpact 的 firing 的 WaitBetweenShot：Bushmaster 42 条 <0.12 / 42 条 >=0.12；Mitrailleuse 12 条 <0.12 / 8 条 >=0.12。若直接拿 firing.WaitBetweenShot 与它比，原数据并不呈明显对应；如果它比较的是运行期实际命中相位，才会更合理（推测）。",
+      "edit_tip": "它是全局连续命中声的共享门限，不是 gameplay 射速，不要照抄 0.12 到别的单位再指望射出速度变化。原版没有第二个取值做对照，也没有显式 False/禁用样本。要实验就在克隆的 #113620/#113621 上改（并让 map 指向克隆），先做 CSIH-T2/T3；改动会同时影响高/低两档的选择。0.12f 显示成 0.1199999973 是正常 Float32 精度。"
+    }
+  ],
+  "schema_clarification": "schema_reference.json 按字母序列出属性（High、HighLR、Low、LowLR、Wait），类声明/对象存储顺序是 prop 1510→1514：SoundDescLowCadence、SoundDescLowCadenceLR、SoundDescHighCadence、SoundDescHighCadenceLR、WaitBetweenShotLimit。注意：exe 的 C++ 类字段名序列还有 4 个 NDF 未声明的 SoundDescWaterLowCadence / SoundDescWaterLowCadenceLR / SoundDescWaterHighCadence / SoundDescWaterHighCadenceLR，当前 NDF 类不能直接写（见 open_questions）。",
+  "distribution": {
+    "count": 2,
+    "class_id": 263,
+    "ids": [
+      113620,
+      113621
+    ],
+    "top_level_count": 0,
+    "with_class_name_for_debug": 0,
+    "declared_props": 5,
+    "declared_prop_ids": [
+      1510,
+      1511,
+      1512,
+      1513,
+      1514
+    ],
+    "declared_prop_order": [
+      "SoundDescLowCadence",
+      "SoundDescLowCadenceLR",
+      "SoundDescHighCadence",
+      "SoundDescHighCadenceLR",
+      "WaitBetweenShotLimit"
+    ],
+    "fill": {
+      "SoundDescLowCadence": 2,
+      "SoundDescLowCadenceLR": 2,
+      "SoundDescHighCadence": 2,
+      "SoundDescHighCadenceLR": 2,
+      "WaitBetweenShotLimit": 2
+    },
+    "all_instances_have_all_5_props": true,
+    "wait_value": 0.11999999731779099,
+    "by_key": {
+      "Bushmaster": {
+        "happening": 113620,
+        "wait": 0.11999999731779099,
+        "SoundDescLowCadence": 113624,
+        "SoundDescLowCadenceLR": 113625,
+        "SoundDescHighCadence": 113626,
+        "SoundDescHighCadenceLR": 113627,
+        "descriptors": [
+          113624,
+          113625,
+          113626,
+          113627
+        ],
+        "streams": [
+          113648,
+          113649,
+          113650
+        ],
+        "closure_objects": 8
+      },
+      "Mitrailleuse": {
+        "happening": 113621,
+        "wait": 0.11999999731779099,
+        "SoundDescLowCadence": 113628,
+        "SoundDescLowCadenceLR": 113628,
+        "SoundDescHighCadence": 113628,
+        "SoundDescHighCadenceLR": 113628,
+        "descriptors": [
+          113628
+        ],
+        "streams": [
+          113651
+        ],
+        "closure_objects": 3
+      }
+    },
+    "descriptor_table": [
+      {
+        "id": 113624,
+        "used_by": "113620.SoundDescLowCadence",
+        "Settings_Identifier": "SFX_Impact_Sol",
+        "stream": 113648,
+        "file": "GameData:/Assets/Sons/SFX_Wargame/Canon/SFX_Impact_Ground_Autocannon_1.wav",
+        "UseSpecialLoop": true,
+        "SoundSettingsForLoading": null
+      },
+      {
+        "id": 113625,
+        "used_by": "113620.SoundDescLowCadenceLR",
+        "Settings_Identifier": "SFX_Impact_Sol_LR",
+        "stream": 113649,
+        "file": "GameData:/Assets/Sons/SFX_Wargame/Canon/SFX_Impact_Ground_Autocannon_2.wav",
+        "UseSpecialLoop": true,
+        "SoundSettingsForLoading": null
+      },
+      {
+        "id": 113626,
+        "used_by": "113620.SoundDescHighCadence",
+        "Settings_Identifier": "SFX_Impact_Sol",
+        "stream": 113650,
+        "file": "GameData:/Assets/Sons/SFX_Wargame/Bushmaster/SFX_Impact_Bushmaster.wav",
+        "UseSpecialLoop": true,
+        "SoundSettingsForLoading": null
+      },
+      {
+        "id": 113627,
+        "used_by": "113620.SoundDescHighCadenceLR",
+        "Settings_Identifier": "SFX_Impact_Sol_LR",
+        "stream": 113650,
+        "file": "GameData:/Assets/Sons/SFX_Wargame/Bushmaster/SFX_Impact_Bushmaster.wav",
+        "UseSpecialLoop": true,
+        "SoundSettingsForLoading": null
+      },
+      {
+        "id": 113628,
+        "used_by": "113621 的 4 个声道(全部)",
+        "Settings_Identifier": "SFX_Impact_Mitrailleuse",
+        "stream": 113651,
+        "file": "GameData:/Assets/Sons/SFX_Wargame/Bullet/SFX_Impact_Ground_Bullet_1_01.wav",
+        "UseSpecialLoop": true,
+        "SoundSettingsForLoading": null
+      }
+    ],
+    "stream_sharing": {
+      "113648": {
+        "file": "Canon/SFX_Impact_Ground_Autocannon_1.wav",
+        "inbound": [
+          "113624"
+        ],
+        "count": 1
+      },
+      "113649": {
+        "file": "Canon/SFX_Impact_Ground_Autocannon_2.wav",
+        "inbound": [
+          "113625"
+        ],
+        "count": 1
+      },
+      "113650": {
+        "file": "Bushmaster/SFX_Impact_Bushmaster.wav",
+        "inbound": [
+          "113626",
+          "113627"
+        ],
+        "count": 2
+      },
+      "113651": {
+        "file": "Bullet/SFX_Impact_Ground_Bullet_1_01.wav",
+        "inbound": [
+          "113628",
+          "113750"
+        ],
+        "count": 2
+      }
+    },
+    "inbound_object_edges": 2,
+    "inbound_object_owners": [
+      113619
+    ],
+    "closure": {
+      "113620": 8,
+      "113621": 3,
+      "113619": 201
+    },
+    "closure_overlap": {
+      "113620_vs_113621": [],
+      "113620_vs_113622": [],
+      "113621_vs_113622": [
+        113651
+      ]
+    },
+    "worldimpact": {
+      "tfiring_total": 161,
+      "with_worldimpact": 104,
+      "without_worldimpact": 57,
+      "values": {
+        "Bushmaster": 84,
+        "Mitrailleuse": 20
+      },
+      "list_length_always": 1,
+      "composites": 241,
+      "action_entries": 1513,
+      "templates": 1159,
+      "units": 1159,
+      "by_value": {
+        "Bushmaster": {
+          "firings": 84,
+          "composites": 190,
+          "action_entries": 725,
+          "templates": 502,
+          "units": 502
+        },
+        "Mitrailleuse": {
+          "firings": 20,
+          "composites": 51,
+          "action_entries": 788,
+          "templates": 693,
+          "units": 693
+        }
+      },
+      "templates_overlap_between_values": 36,
+      "units_overlap_between_values": 36,
+      "all_with_worldimpact_firings_are_subhappenings_index_0": true,
+      "all_action_keys_3_parts_with_tir_c": true,
+      "all_161_firing": {
+        "composites": 298,
+        "action_entries": 1695,
+        "templates": 1167,
+        "units": 1167
+      },
+      "without_worldimpact_subset": {
+        "firings": 57,
+        "composites": 57,
+        "templates": 109,
+        "templates_overlap_with_worldimpact": 101,
+        "templates_only_via_no_worldimpact": 8
+      }
+    },
+    "wait_between_shot_of_104_worldimpact_firings": {
+      "Bushmaster_lt_0_12": 42,
+      "Bushmaster_gte_0_12": 42,
+      "Mitrailleuse_lt_0_12": 12,
+      "Mitrailleuse_gte_0_12": 8,
+      "note": "照 TFiringHappening.WaitBetweenShot 原值统计；没有任何 firing 的 Wait 正好等于 0.12。"
+    }
+  },
+  "relations": {
+    "references": [
+      "→ TSoundDescriptor：8 条边 / 5 个不同对象 #113624→#113628。#113620 的四字段各指 1 个（#113624/#113625/#113626/#113627）；#113621 的四字段全部指同一个 #113628。这 5 个描述符的入边全部只来自本类（入度依次 1/1/1/1/4）；5 个都只有 Settings_Identifier、TheSoundStream、UseSpecialLoop 三个属性，UseSpecialLoop=True，没有 SoundSettingsForLoading。",
+      "→ TSoundStream：4 个不同对象 #113648→#113651：#113648=Canon/SFX_Impact_Ground_Autocannon_1.wav、#113649=Canon/SFX_Impact_Ground_Autocannon_2.wav、#113650=Bushmaster/SFX_Impact_Bushmaster.wav（被 #113626、#113627 共用）、#113651=Bullet/SFX_Impact_Ground_Bullet_1_01.wav（被 #113628 和 #113750 共用）。",
+      "→ TSoundSettings：0 条（5 个 TSoundDescriptor 都没有 SoundSettingsForLoading）；→ TSoundDescriptorList：0 条。",
+      "闭包（含自身）：#113620 = 8 个（1 自己 + 4 TSoundDescriptor + 3 TSoundStream #113648/#113649/#113650）；#113621 = 3 个（自己 + #113628 + #113651）。#113620 闭包与 #113622(TImpactHappening 声音+画面复合体) 闭包交集 ∅；#113621 闭包与 #113622 闭包交集 = {#113651}（#113651 经 #113750→#113715→#113683→#113653 被 TImpactHappening #113629 的声音层复用）。#113620 与 #113621 闭包互不相交。",
+      "上游根 #113619 闭包 201 个：190（#113622 的 impact 子树）+ #113619 自己 + #113620 闭包 8 + #113621 闭包 3 − 共享 #113651 1 = 201。"
+    ],
+    "referenced_by": [
+      "TMimeticWorldDescriptor #113619.Happenings：2 条对象引用 → #113620（键 ['Bushmaster']）、#113621（键 ['Mitrailleuse']）。#113619 是唯一实例、top=True、全库 0 条 ObjectReference 入边（exe 有 TSingleton<TMimeticWorldDescriptor> 符号）；它只有 3 个属性：World=TRAN[0] '$'、Happenings=4 键 MapList、CameraMoverProxyForDebug=TRAN[205] UITextureDrawer_ColorMultiply。另两键：['impact']→TCompositeHappening #113622（SubHappenings=[#113623 TImpactHappening, #113629 TImpactHappening]）、['impactWithoutSound']→TImpactHappening #113623。",
+      "全库递归 ObjectReference 扫描（含 List/MapList 内联）指向 #113620/#113621 的边只有上面 2 条、owner 只有 #113619。0 个 TCompositeHappening / TDepictionTemplate / TSelectHappening / TUniteAuSolDescriptor / TActionCall 直接引用本类。反向祖先闭包 = {#113619, #113620, #113621}（每个实例往上只有 #113619，再往上 0）；0 个单位 / 0 个模板可经对象引用反达。",
+      "间接（字符串软键）：TFiringHappening.WorldImpact = 1 元素 List<TableString>，104/161 个 firing 有：['Bushmaster'] 84 个、['Mitrailleuse'] 20 个（57 个没有）。全部 104 个都在 TCompositeHappening.SubHappenings[0]（共 241 个 composite，索引 0 241/241）；经 1,513 条 TDepictionTemplate.Actions（全部 3 段键 [weapon_effet_tagN,'tir_c',slot]）到 1,159 个模板、1,159 个 TUniteAuSolDescriptor（ApparenceModel→Depiction→carrier→template 直接链）。分解：Bushmaster 84 firing / 190 composite / 725 Actions / 502 模板 / 502 单位；Mitrailleuse 20 firing / 51 composite / 788 Actions / 693 模板 / 693 单位；两值模板/单位交集 36。全部 161 个 firing 是 1,167 模板/单位；另 57 个无 WorldImpact 的 firing 只多出 8 个模板（57 firing/57 composite/109 模板，和 WorldImpact 子集有 101 个模板重叠）。",
+      "字符串 'Bushmaster'/'Mitrailleuse' 在全库除 WorldImpact 外只作 #113619.Happenings 的两个 MapList 键（各 1 次）；无第三个键、无大小写变体。104 个 WorldImpact 列表长度恒 1；空列表/多元素在 NDF 里 0 例——引擎如何解析未知（CSIH-T8）。",
+      "注意：以上间接可达是『字符串键 → map 值』的数据关联，不是 ObjectReference 边。T-34 的 295 对象闭包里 0 个 TContinuousSoundImpactHappening、0 个 #113620…#113628、0 个 #113619。"
+    ],
+    "in_t34": "对象引用闭包中不进 T-34：Unit_T34_85M #19914 的 295 个对象闭包里 TContinuousSoundImpactHappening 0 个、#113620/#113621/#113619/#113628/#113651 全部 0 个。但 T-34 的 12.7mm 连发 MG（tag3）在语义上确实用它：Unit_T34_85M #19914 → Modules['ApparenceModel'] #28611 → Depiction #41578 → DepictionTemplate #53658 → Actions['weapon_effet_tag3','tir_c','1'] → TCompositeHappening #59002 → SubHappenings[0] TFiringHappening #81184（WorldImpact=['Mitrailleuse']，WaitBetweenShot=0.2，TargetPositionTurret2/FlyingTimeAndHit2，ActionDescriptor #94121）→ （字符串查表）#113619.Happenings['Mitrailleuse'] → TContinuousSoundImpactHappening #113621 → 4 个字段都 → TSoundDescriptor #113628 → TSoundStream #113651 = GameData:/Assets/Sons/SFX_Wargame/Bullet/SFX_Impact_Ground_Bullet_1_01.wav。T-34 主炮 tag1/tag2 的 tir 链不是 TFiringHappening、也没有 WorldImpact；其余 8 个键不经过本类。"
+  },
+  "pitfalls": [
+    "只有 2 个实例：全库就 #113620（Bushmaster）与 #113621（Mitrailleuse），且都在全局单例 TMimeticWorldDescriptor #113619 的 Happenings MapList 里。它不是单位模块，不在 T-34 的对象引用闭包里；不要按『给某个单位加一个 TContinuousSoundImpactHappening』来想。",
+    "WorldImpact 是 List<TableString> 软键，不是 ObjectReference：['Bushmaster']/['Mitrailleuse'] 通过 #113619.Happenings 的 1 元素 List 键查表。改声音对象本身不会让新单位用它；要改 WorldImpact 的字符串或 map 键。反过来说，只改 WorldImpact 而不存在匹配 map 键（或大小写/拼错）会查不到，行为未知。",
+    "#113619 是 top=True、0 条对象入边的唯一实例（exe 有 TSingleton<TMimeticWorldDescriptor>）；改它的 map 值就是改全局。克隆 #113619 是否会被引擎当另一个 world 加载未知（没有入边可接）；想保留原版更可行的是克隆被指向的 happening 后改 map 值，或追加新键（后者需实验 CSIH-T8）。",
+    "#113651 不是本类独占：它同时被 TSoundDescriptor #113750 的 TheSoundStream 引用（#113750 在 TSoundDescriptorList #113715.Items[0] ← TSoundHappening #113683.SoundDescList ← TSelectHappening #113653（5×#113683，Criteria='parPower'）← TImpactHappening #113629 的 4 个格 (0,3)/(0,4)/(0,6)/(0,7)）。改 #113651.FileName 会同时改普通 impact 的子弹声和 Mitrailleuse 连续命中声。这是本类闭包与 #113622 闭包唯一的重叠节点。",
+    "#113650 由 #113626（高节奏普通）与 #113627（高节奏 LR）共用，所以 Bushmaster 的高节奏近/远是同一个 Bushmaster.wav；#113628 被 #113621 四个字段全用（Mitrailleuse 原版根本没有高低/远近的不同音频）。不要以为四个字段一定有四个文件。",
+    "5 个 TSoundDescriptor 都没有 SoundSettingsForLoading：没有逐条 VolumeRef、FadeIn/Out、Use_3D、Pitch、Looping 等播放参数可改；它们的 Settings_Identifier 是 'SFX_Impact_Sol' / 'SFX_Impact_Sol_LR' / 'SFX_Impact_Mitrailleuse'，并不对应任何 TSoundSettings.Identifier（25 个 settings 全是 SoundSettings_* 命名），这 3 个字符串也只出现在这 5 个 descriptor 上。别去找名为 SFX_Impact_Sol 的设置对象，也别只改这个标签指望换音量。默认播放参数未知。",
+    "UseSpecialLoop 在这 5 个描述符上全部 True（全库 119 个 True = 114 个 TSoundHappening 直接描述符 + 这 5 个），但它的具体作用、为 False/缺省时连续命中声会怎样未实测。不要把它当成 TSoundHappening.InfiniteLoop/RepetitionPeriod、也不是 TSoundSettings.UseLoopMarker/Looping。",
+    "WaitBetweenShotLimit 只是猜测为高/低节奏阈值：两例都 0.12，没有第二取值做对照；104 条带 WorldImpact 的 firing 的 WaitBetweenShot 与 0.12 的分界不干净（Bushmaster 42/42、Mitrailleuse 12/8；23 个 Wait 值里没有 0.12）。不要把它写成『= 开火间隔』或 gameplay 射速；它也可能只是停止循环的等待时限。",
+    "TFiringHappening.WorldImpact 只在 tir_c 链出现（104/161；全部 3 段 [weapon_effet_tagN,'tir_c',slot]，全部 composite[0]）。主炮 tir、步兵 2 段键、TDepictionTemplate.Actions 直挂本类等全库 0 例；别往单发主炮/烟雾/残骸键上硬套。",
+    "104/161 有 WorldImpact，57/161 没有；原版有『空列表』『多元素』『第三个字符串键』各 0 例，引擎对它们的处理未知。不知道缺省是回到普通 impact 还是静音。别把缺失当错误，也别为了让一条 firing 出声而随手发明字符串。",
+    "『Bushmaster』只是键名，不是武器认亲：原版 84 个 Bushmaster firing 里包括 2K22/2K22M Tunguska 的 30mm 机炮（#81230，Wait 0.012，模板 #47370/#54172/#47374）、M163 VADS、AH-1 等；Mitrailleuse 也覆盖各种 12.7mm 机枪与一些 20mm 级。音效文件名带 Bushmaster 不代表只有 M242 炮用。",
+    "本类的四个字段都必填（2/2）。删字段/设为空没有原版样本；TSoundDescriptor 四声道缺一会怎样（静音/回退）未测。不要用空槽 4294967295 之类（本类 5 个属性全是有效引用/数值）。",
+    "exe 的 TContinuousSoundImpactHappening 类字段名序列有 9 个：本类 4 个 SoundDesc*、4 个未在 NDF schema 里声明的 SoundDescWaterLowCadence / SoundDescWaterLowCadenceLR / SoundDescWaterHighCadence / SoundDescWaterHighCadenceLR、WaitBetweenShotLimit。NDF 的 class 263 只声明 5 个属性，全库也没有 Water* 字段/值。不要试图直接 set 未声明属性；水面行为（是否用 Water 声道、是否静音、是否回退普通声）未知（CSIH-T7）。",
+    "exe 的 xref 显示字段名在 0x9b09a0 一带被注册，依次 push 偏移 0xc…0x2c（9 个槽，步长 4），WaitBetweenShotLimit 是其中唯一的 float trait（另一注册调用）；类名登记处另 push 0x30（未确认是对象大小还是别的标志）。紧接着的四个字符串 parAdditionalWorld / parPosition / parWaitBetweenShot / parTerrain 是被读取的运行时参数名（未在 NDF 里出现 parAdditionalWorld）。只能作线索，不是反编译出的调用语义。",
+    "RTTI 有 TContinuousSoundImpactHappeningInstance + THappeningInstance + TPoolAllocation + TSingleton；不要因为没有 TImpactHappeningInstance 就先入为主说本类无状态/不实例化。同一段 RTTI 的 TImpactHappening（无 Instance 符号）与 TContinuousSoundImpactHappeningInstance 是两回事。",
+    "全库两个实例都没有 ClassNameForDebug / _ShortDatabaseName；top=False（0/2）。按类名/键/id 找：#113620/#113621。#113619 是一个 top=True 的 0 入边对象，注释/日志类调试入口只有 id。",
+    "改前先备份 everything.ndfbin，用克隆对象或复制 map 分支；不要在共享的 #113619.Happenings map 上原地做不可逆实验（它同时喂 impact/impactWithoutSound 的全局命中矩阵）。#113620/#113621 不是 top，不会因 top 加载顺序被单独重新挂载；它们只靠 map 值活着。"
+  ],
+  "evidence": [
+    "schema_reference.json — TContinuousSoundImpactHappening：objects=2；props=5 个，每个 used=2/total=2/fill=1.0、unknown_tokens=[]；SoundDesc*/… 的 samples 指向 TSoundDescriptor；WaitBetweenShotLimit 的 sample 只有 0.11999999731779099。data/schema/unit_schema/class_schema_all.json：objects=2、property_count=5，性质/出现数 2 一致；UNIT_SCHEMA.md L486：TContinuousSoundImpactHappening | 2 | 5 | SoundDescHighCadence, SoundDescHighCadenceLR, SoundDescLowCadence, SoundDescLowCadenceLR, WaitBetweenShotLimit。",
+    "data/ndf/everything.ndfbin（1,578,004 B，SHA-256 6b829a65c485346a03117f9074b1772198acc3fc28195abe923513b8799dc2c8；126,019 对象 / 375 类 / 1,996 属性）2026-12-22 全库只读重算：TContinuousSoundImpactHappening=2，class_id=263，id=[113620,113621]；两者都 top=False、没有 ClassNameForDebug；声明属性按序 prop 1510 SoundDescLowCadence、1511 SoundDescLowCadenceLR、1512 SoundDescHighCadence、1513 SoundDescHighCadenceLR、1514 WaitBetweenShotLimit（每实例只写这 5 个，顺序固定；fill 各 2/2）。",
+    "实例原始值：#113620 = {Low→113624, LowLR→113625, High→113626, HighLR→113627, Wait=0.11999999731779099}；#113621 = {Low/LowLR/High/HighLR 全→113628, Wait=0.11999999731779099}。schema_reference 按字母序，故 High 排前；存储顺序是 Low 先。",
+    "TSoundDescriptor 值：#113624 {Settings_Identifier='SFX_Impact_Sol', TheSoundStream=113648, UseSpecialLoop=True}；#113625 {'SFX_Impact_Sol_LR', 113649, True}；#113626 {'SFX_Impact_Sol', 113650, True}；#113627 {'SFX_Impact_Sol_LR', 113650, True}；#113628 {'SFX_Impact_Mitrailleuse', 113651, True}。5 个都没有 SoundSettingsForLoading。",
+    "TSoundStream 值（各只有 FileName）：#113648 = GameData:/Assets/Sons/SFX_Wargame/Canon/SFX_Impact_Ground_Autocannon_1.wav；#113649 = GameData:/Assets/Sons/SFX_Wargame/Canon/SFX_Impact_Ground_Autocannon_2.wav；#113650 = GameData:/Assets/Sons/SFX_Wargame/Bushmaster/SFX_Impact_Bushmaster.wav；#113651 = GameData:/Assets/Sons/SFX_Wargame/Bullet/SFX_Impact_Ground_Bullet_1_01.wav。4 个 .ess 在 data/reports/vfs_index.json 的 allplatforms\\sound\\assets\\sons\\sfx_wargame\\... 下都存在（.ess 大小 15,649 / 39,238 / 26,740 / 9,118 B）。",
+    "共享/入边逐条回算（递归 ObjectReference，含 List/MapList）：→#113624 入边 1（113620.SoundDescLowCadence）、#113625 1、#113626 1、#113627 1、#113628 4（113621 四个字段）；→#113648 1、#113649 1、#113650 2（113626/113627）、#113651 2（113628/113750）；→#113620 入边 1（113619.Happenings）、#113621 入边 1（113619.Happenings）。没有其它。",
+    "闭包：#113620=8 对象（1 自己 + 4 TSoundDescriptor[113624–113627] + 3 TSoundStream[113648–113650]）；#113621=3（自己 + 113628 + 113651）；#113622=190；#113629=134；#113619=201。闭包交集：#113621∩#113622={#113651}，其余 0。",
+    "TSoundDescriptor 全库对照：6,117 个；UseSpecialLoop=True 119 个（114 个 TSoundHappening 直接引用的 + 这 5 个 #113624–#113628）；SoundSettingsForLoading 369 个，本类 5 个全部没有。3 个 Settings_Identifier 只出现在这 5 个 descriptor 上（分别 2/2/1 次），且与 25 个 TSoundSettings.Identifier（全 SoundSettings_*）无一相等。",
+    "#113619 实读：1 个 TMimeticWorldDescriptor，top=True，3 属性 —— World=TRAN[0] '$'、Happenings=4-key MapList（['Bushmaster']→#113620、['Mitrailleuse']→#113621、['impact']→#113622、['impactWithoutSound']→#113623）、CameraMoverProxyForDebug=TRAN[205] UITextureDrawer_ColorMultiply。全库 ObjectReference 入边 0（TSingleton 符号见 re_rtti）；#113622.SubHappenings=[#113623,#113629]。",
+    "TFiringHappening 全量 161 个；WorldImpact 有 104（['Bushmaster'] 84 / ['Mitrailleuse'] 20；列表长度恒 1），无 57。104 条全部在 TCompositeHappening.SubHappenings[0]（241 个不同复合体，index 0 241/241）；从复合体经 Actions 得到 1,513 条 3 段 [weapon_effet_tagN,'tir_c',slot] 条目 → 1,159 TDepictionTemplate → 1,159 TUniteAuSolDescriptor；其中 Bushmaster 84/190/725/502/502、Mitrailleuse 20/51/788/693/693，两值模板+单位交集 36。全部 161 个 firing 对应 298 composite、1,695 条 Actions、1,167 模板/1,167 单位；57 个无 WorldImpact 的 firing 有 57 composite、109 模板（101 与子集重叠，只 8 个不在子集里）。",
+    "104 条带 WorldImpact 的 firing 的 WaitBetweenShot 分布回算：Bushmaster 84 条中 <0.12 42 条、>=0.12 42 条（值 0.005…2.0）；Mitrailleuse 20 条中 <0.12 12 条、>=0.12 8 条（0.026/0.05/0.1 vs 0.2）。没有一条的 Wait 等于 0.12；全库 161 firing 的 23 个 Wait 值（0.005–2.0）里也没有 0.12。",
+    "样本 1（T-34/85M）：Unit_T34_85M #19914 的闭包 295 对象 —— 0 个本类、0 个 #113620–#113628、0 个 #113619；对象链 Unit #19914 → Modules['ApparenceModel'] #28611 → Depiction #41578 → DepictionTemplate #53658 → Actions['weapon_effet_tag3','tir_c','1'] → TCompositeHappening #59002 → [0] TFiringHappening #81184（WorldImpact ['Mitrailleuse']、Wait 0.2、TargetPositionTurret2/FlyingTimeAndHit2、ActionDescriptor #94121）→ #113619.Happenings['Mitrailleuse'] → #113621 → #113628 → #113651 → Bullet/SFX_Impact_Ground_Bullet_1_01.wav。",
+    "样本 2（Bushmaster 类）：TFiringHappening #81230（WaitBetweenShot 0.012）的 WorldImpact=['Bushmaster']，被 5 个 composite 之一 #59062 等、3 个模板 #47370/#54172/#47374 使用：Unit_2K22M_Tunguska_M、Unit_Tungunska_RDA、Unit_2K22_Tunguska（Action 键均 weapon_effet_tag1/tir_c/1）。说明『Bushmaster』是通用键，不等于只有 Bushmaster 机炮用；低 Wait 很可能是 HighCadence 候选（推测）。",
+    "re_rtti.txt L6157–6162：`TContinuousSoundImpactHappening`、`TImpactHappening`、`TContinuousSoundImpactHappeningInstance`、`THappeningInstance`、`TPoolAllocation<TContinuousSoundImpactHappeningInstance>`、`TSingleton<TPoolAllocation<...>>`；L6145 `TAbstractHappening`；L6171–6175 TFiringHappening/Instance；L6150–51 同一区域。RTTI 有实例+池说明运行时为触发创建 Instance（有状态），无公开实现可读。",
+    "WarGame3.exe（30,103,040 B，SHA-256 FE70E785B8961A4F579F49111D3F319863ACE0170395471C984591B50482ECDE）只读扫描：文件偏移 22,628,776 起字符串依次 TContinuousSoundImpactHappening → SoundDescLowCadence(SoundDescLowCadenceLR) → SoundDescHighCadence(SoundDescHighCadenceLR) → **4 个 NDF 未声明的 SoundDescWaterLowCadence / …LR / …High / …LR** → WaitBetweenShotLimit（22,629,012）→ parAdditionalWorld（22,629,036）→ parPosition（22,629,056）→ parWaitBetweenShot（22,629,068）→ parTerrain（22,629,088）。",
+    "re_xrefs.pkl（只读）交叉：类名字符串 xref 0x9aac33（push 0x19955a8，伴随 push 0x30，未确认含义）；9 个字段名在该登记函数（约 0x9b09a0–0x9b0a89）里依次 push 0x19955c8/0x19955dc/0x19955f4/0x199560c/0x1995624/0x1995640/0x199565c/0x1995678/0x1995694，对应偏移 0xc/0x10/0x14/0x18/0x1c/0x20/0x24/0x28/0x2c（前 8 个用同一个 trait 调用，最后的 float 用 0x544860）。这支持 exe 类有 9 个 4 字节字段（4 个 Water* 未在 NDF schema 声明）。",
+    "archive/builds/pre-restore/everything_live.ndfbin（1,578,005 B，126,019 对象）交叉：同样 2 个 #113620/#113621、同 5 属性/同描述符 id；数据未漂移。",
+    "口径：所有数字均为 2026-12-22 对 data/ndf/everything.ndfbin 只读脚本重算（core/ndf_explore.Model；%TEMP% 只读脚本）；测试未启动游戏、未改 NDF，tests 全部 not_run。"
+  ],
+  "sources": [
+    "docs/modules/DEEP_PLAN.md §2（深度档案字段标准、key_fields 覆盖全部声明属性）、§3（子 Agent 只读范围）",
+    "data/reports/schema_reference.json — TContinuousSoundImpactHappening 条目（objects=2；5 props 均 used/total 2/2 fill 1.0；WaitBetweenShotLimit sample 0.11999999731779099；unknown_tokens=[]）；data/reports/schema_classes.json；data/schema/unit_schema/class_schema_all.json；docs/UNIT_SCHEMA.md L486",
+    "data/ndf/everything.ndfbin（SHA-256 6b829a65c485346a03117f9074b1772198acc3fc28195abe923513b8799dc2c8，1,578,004 B，126,019 对象 / 375 类 / 1,996 属性）— 2026-12-22 用 core/ndf.py + core/ndf_explore.Model + %TEMP% 只读脚本全量重算（属性、入边/出边、闭包、共享、WorldImpact 分布、T-34 闭包）",
+    "archive/builds/pre-restore/everything_live.ndfbin — 同 id / 同值 / 同 2 实例交叉核对",
+    "docs/modules/03-visual.md L172–193（TCompositeHappening/TSequencingActionHappening/TSoundHappening 的浅层关系）、L22–46（T-34 外观链）；docs/modules/00-overview.md §1/§3.10（外观/Actions/EffectTag）；docs/UNIT_AUTHORING_GUIDE.md §3.7 L355–391（开火语句 Actions/tir/tir_c）；docs/NDF_DATA_GRAMMAR.md §1.2–1.4/§3（ObjectReference/MapList/List 语法、声音三层、严格 schema）",
+    "docs/modules/deep/TFiringHappening.json / .md §2.3、§4.1（WorldImpact 84/20、T-34 #81184、1,695 actions/1,167 模板等）；TSoundHappening.json/.md；TSoundDescriptor.json/.md（6,117；UseSpecialLoop 119；Settings_Identifier）；TImpactHappening.json/.md（#113622/#113629、#113629 的 4 个 #113653 格）；TCompositeHappening；TSelectHappening；TSequencingActionHappening 深档",
+    "archive/shelved/reverse_engineering/re_rtti.txt L6145、L6157–6162、L6171–6175（TContinuousSoundImpactHappening / Instance / THappeningInstance / 池 / Singleton；TAbstractHappening；TFiringHappening）",
+    "D:/Program Files/Epic Games/WargameRedDragon/WarGame3.exe（30,103,040 B，SHA-256 FE70E785…ECDE，只读）：字符串偏移 22,628,776 起类字段序列（含 4 个 Water*）、22,629,012 WaitBetweenShotLimit、22,629,036–22,629,088 四个运行期参数名；TSingleton<TMimeticWorldDescriptor> 与 TSingleton<TPoolAllocation<TContinuousSoundImpactHappeningInstance>> 符号",
+    "archive/shelved/reverse_engineering/re_xrefs.pkl — 字段名/类名 xref（0x9aac33、0x9b09ab…0x9b0a78；偏移 0xc…0x2c）；WaitBetweenShotLimit 的字段名在 0x9b0a73 被 push；par* 参数名 xref 0x9b3bbc、0x9b3c48、0x9b41bb 等（只作线索，未做完整反编译）",
+    "data/reports/vfs_index.json — 4 个 .ess 实际存在：allplatforms\\sound\\assets\\sons\\sfx_wargame\\canon\\sfx_impact_ground_autocannon_1.ess / …_2.ess、…\\bushmaster\\sfx_impact_bushmaster.ess、…\\bullet\\sfx_impact_ground_bullet_1_01.ess",
+    "archive/shelved/bigmek_data/schema/component_audit.json（count 2，sample_ids [113620,113621]，旧 zh_label『音效低』『音效高』『等待间隔限制』）；archive/shelved/projects/editor/zh_labels.json L1490（TContinuousSoundImpactHappening『连续音效事件』）",
+    "community docs：archive/research/WGRD-Mod-Toolkit-src/Mod-SDK-Public/src/content/docs/tutorials/weapons/weapon-editor.md L8–9、L28–45、L45–57（Happening Composite 是开火声/效果，Normal sounds 与 Long-range sounds 是独立声道，可同音频或不同音频）；同仓库 parameters/effects.md L53–61（parWaitBetweenShot 等只是 firing-effect override 的粗略释义，未提本类）；parameters/visuals.md 无相关；archive/research/rd_mod-src/development/mod/model_sources/ztz99a_chi/source/units/XJU9_ZTZ_99A_CHI.unit.wsd L546–590（TFiringHappening WorldImpact=['Mitrailleuse']、Wait 0.2 的原生 WSD 实例）；rd_mod docs grep 无本类",
+    "web_search（2026-12-22）：\"TContinuousSoundImpactHappening\"、\"WaitBetweenShotLimit\"、\"SoundDescHighCadence\"、\"SoundDescLowCadence\"、\"WorldImpact\" \"Wargame Red Dragon\"、\"ContinuousSoundImpactHappening\"、site:github.com 搜索、GitHub 代码搜索页等 — 均无相关社区文档（返回无关页面）；grep.app 429 / GitHub API 401。查过无果。"
+  ],
+  "tests": [
+    {
+      "id": "CSIH-T1",
+      "status": "not_run",
+      "what": "验证 WorldImpact 字符串 → #113619.Happenings → 本类 的查表路由。备份 everything.ndfbin；用 T-34/85M 的 tag3 克隆链（#53658/#59002/#81184 或整模板克隆）分别做：A 原版 WorldImpact=['Mitrailleuse']；B 只改克隆 firing.WorldImpact=['Bushmaster']；C 删 WorldImpact；D WorldImpact=[]。对地面开一梭子，录下每次命中的声音。",
+      "result": "未执行（子 Agent 不启动游戏）。预期 B 的连发命中声变为 Bushmaster 类（Bushmaster.wav / Autocannon 文件），A 仍为 Bullet/SFX_Impact_Ground_Bullet_1_01；C/D 无声或回落普通 impact。若 B 不变 → 字符串不是这样查表，或 #113619 的键另有读取路径。"
+    },
+    {
+      "id": "CSIH-T2",
+      "status": "not_run",
+      "what": "验证 WaitBetweenShotLimit 是否按 firing.WaitBetweenShot 切高/低节奏。选 Bushmaster 类 firing 克隆（例 #81230，原 Wait=0.012，对应 Tunguska 模板 #47370/#54172/#47374）；或 T-34 克隆把 WorldImpact 改为 ['Bushmaster'] 后，在每次实验同时改 firing.WaitBetweenShot 与对应 ActionDescriptor.LocalVariables 的 parWaitBetweenShot.InitialValue（原版两处相等；也同时改匹配弹药 TempsEntreDeuxFx 可避免不一致）。A=0.05、B=0.2、C=0.10、D=0.15；同镜头、同地表、同武器。",
+      "result": "未执行。预期小 Wait 走 SoundDescHighCadence（Bushmaster.wav）、大 Wait 走 SoundDescLowCadence（Autocannon_1.wav）；若相反/阈值落点不在 0.12 之间，则记录实际切点。若完全不变 → 字段不是和 firing.WaitBetweenShot 比（可能读运行时 parWaitBetweenShot 或另有用途/未消费）。"
+    },
+    {
+      "id": "CSIH-T3",
+      "status": "not_run",
+      "what": "阈值方向/比较对象/是否被消费：在克隆的 #113620（经临时改 #113619.Happenings['Bushmaster'] 值，或追加新键）上设 WaitBetweenShotLimit = 0.0 / 0.12 / 1.0 / 100.0；用同一 firing（Wait 0.05 和 0.2 两组）对地面开火录音。另做边界：firing Wait 调到 0.12 精确值（同时改 parWaitBetweenShot 与弹药 TempsEntreDeuxFx），与 limit=0.12 对照组。",
+      "result": "未执行。预期若字段是阈值：改 limit 后同一 firing 的高低节奏声翻转；边界判定 < 或 <=。若无影响 → 字段可能没被读、或用于别的（如停止循环时限/仅用于低射速切换）；需进一步反编译/改字段验证。"
+    },
+    {
+      "id": "CSIH-T4",
+      "status": "not_run",
+      "what": "LR 声道是否按距离切换：用 Bushmaster 类（低节奏普通 = Autocannon_1.wav、LR = Autocannon_2.wav，能分辨），把 T-34 克隆的 WorldImpact 改为 ['Bushmaster'] 后在近景/远处（不同相机距离、拉远/自由相机）对地面连发射击；再用克隆 #113620 把四声道换成 4 条可辨识新流重复（排除高节奏普通和 LR 共用 Bushmaster.wav 的干扰）。",
+      "result": "未执行。预期远景切到 LR 声道；若远近始终同一文件 → LR 不是按相机距离切换，或这对 LR 声道在连续命中路径未用。"
+    },
+    {
+      "id": "CSIH-T5",
+      "status": "not_run",
+      "what": "共享流 #113651 的双重用途：备份后只把 TSoundStream #113651.FileName 临时改成另一条可辨识音频。A：T-34 12.7mm MG 连发打地面（走 #113628）；B：用普通 impact 子弹打地面（走 TImpactHappening #113629 的 #113653→#113683→#113715→#113750→#113651）；C：只改 #113628.TheSoundStream 指向别的流（不动 #113651）作对照。",
+      "result": "未执行。预期 A、B 都变 → 确认 #113651 被两条链共用、不能就地改；C 只变连续命中声，普通 impact 不变。若 A/B 只变一处，复核是否该层未走这条流或截图/镜头条件不对。"
+    },
+    {
+      "id": "CSIH-T6",
+      "status": "not_run",
+      "what": "缺 SoundSettingsForLoading 与 UseSpecialLoop 的影响：用 T-34 克隆 tag3 的 Mitrailleuse 分支。A 克隆 #113628 且 Set UseSpecialLoop=False；B 克隆 #113628、Clone TSoundStream 改 FileName 为新文件，并 Clone TSoundSettings #113802 → 给克隆 descriptor 加 SoundSettingsForLoading（Identifier 同步，VolumeRef 0.5、FadeOut 40000–50000、UseLoopMarker=True、Looping=1、Pitch=1、RandomPitch=.25）；C 原版对照。比较音色/音量/衰减/是否随连发持续。",
+      "result": "未执行。预期 A 改变或失去连续循环说明 UseSpecialLoop 是连续命中关键开关（若不变则它不是）；B 的音量/远距淡出/循环与默认不同或证明默认不同于 #113802。若全无变化 → 这些字段在连续命中路径被忽略/接线不对。"
+    },
+    {
+      "id": "CSIH-T7",
+      "status": "not_run",
+      "what": "Water* 字段/水面：用 T-34 12.7mm MG（WorldImpact ['Mitrailleuse']）分别对地面和水面连发，听 #113621→#113628 的 Bullet 文件是否两者都播；Bushmaster 类对水面重复。若实验通道允许，在 NDF 临时给 class 263 增加 exe 里出现但 schema 未声明的 SoundDescWater* 四属性（或问 lead 能否做），接可辨识流，比较水面的高/低+LR 声道。",
+      "result": "未执行。预期 NDF 不能直接 set 未声明字段；若水面仍播同一 ground/bullet 流 → exe 的 Water* 只是残留未用；若水面无声或与地面不同 → 引擎有水面分支但 NDF 未声明，当前无法配置。"
+    },
+    {
+      "id": "CSIH-T8",
+      "status": "not_run",
+      "what": "新增 map 键/未知键：在 #113619.Happenings（备份/临时）追加 ['TestImpact']→克隆 #113620 的 TContinuousSoundImpactHappening（值可指向自己克隆的 4 声道）；把一条克隆 T-34 firing 的 WorldImpact 改成 ['TestImpact']。对照组：WorldImpact=['DoesNotExist']、['bushmaster']（小写）。",
+      "result": "未执行。预期若泛型字符串查表：TestImpact 生效、DoesNotExist 无连续命中声或回落普通 impact；若只认固定键/加载失败 → 不能新增键，必须改现有 Bushmaster/Mitrailleuse 的值或 WorldImpact。小写结果可判断是否区分大小写。"
+    },
+    {
+      "id": "CSIH-T9",
+      "status": "not_run",
+      "what": "无 WorldImpact / 多元素 / 空列表的 fallback：选 57 条无 WorldImpact firing 之一（如 #81232，Wait 0.012），克隆链后分别设 WorldImpact=['Bushmaster']、[]、['Bushmaster','Mitrailleuse']、['Mitrailleuse','Bushmaster']，其余保持一致；用其单位开火，听连续命中声。",
+      "result": "未执行。预期 []/缺省 → 无连续命中声（回到普通 impact）；单值 → 对应类生效；多值 → 取第一个/取最后一个/查不到/报错之一，可记录顺序语义。若缺省本来就有连续命中声 → 说明还有别的兜底路径。"
+    }
+  ],
+  "open_questions": [
+    "WaitBetweenShotLimit 的确切语义未证：它比较的是 TFiringHappening.WaitBetweenShot（作者写的演出间隔）、运行时参数 parWaitBetweenShot、两次实际命中之间的时间，还是弹药 TempsEntreDeuxFx？比较方向（<、<=）与是否真的是高/低节奏切换的门限，或只是『多久没再命中就结束循环』的时限？两例都是 0.12、WaitBetweenShot 值里没有 0.12，不能从数据判。",
+    "TContinuousSoundImpactHappening 在运行期何时进入/持续多久/何时停止？RTTI 有 Instance + Pool（THappeningInstance）但无实现可读；是每次命中建实例？连发开始时建一次？还是每个射手/每个目标一份？循环在停火后是否继续、由什么事件收尾？状态/优先级/并发都未知。",
+    "TFiringHappening.WorldImpact 被引擎怎么读：是直接把 List<TableString> 当 #113619.Happenings 的 MapList 键做等值查找，还是另有表面/类型过滤？空列表、多元素、未知字符串、大小写变化会怎样？57 条缺省时是否走普通 impact（#113622/#113629）或静音？",
+    "WorldImpact 的资源语义为什么只有 Bushmaster/Mitrailleuse 两类？它们如何按武器/口径/目标材料分配？『Bushmaster』键下包括 Tunguska 30mm、M163 VADS 等，是否本来是音频批次名而非枪名？",
+    "exe 类字段名序列里有 4 个 NDF 未声明的 SoundDescWater* 字段（WaterLow/WaterLowLR/WaterHigh/WaterHighLR），且注册函数确实给 9 个字段分配了偏移（4 个 refptr + float）；当前 NDF class 263 只有 5 属性、全库 0 个 Water* 值。它们是未完成/被删的定义、旧版本遗留、还是需要在别的 NDF 层声明？水面命中现在用的是普通声道、LR、还是无声？",
+    "为什么 #113620 的高节奏普通/高节奏 LR 共用 #113650（Bushmaster.wav），而低节奏的普通与 LR 分别是 Autocannon_1.wav/_2.wav？为什么 #113621 四个声道全指 #113628（Mitrailleuse 完全没有高/低或 LR 音色差异）？是素材所限、意图只用同一个循环声，还是未完成的配置？",
+    "5 个 TSoundDescriptor 都没有 SoundSettingsForLoading：默认的 3D、音量、淡入淡出、Pitch、Loop 标志是什么？与共用 #113651 的 #113750（有 #113802：VolumeRef 0.5、FadeOut 40000–50000、UseLoopMarker=True、Looping=1、Pitch 1.0、RandomPitch .25）比，连续命中声是否套用了别的默认值？",
+    "UseSpecialLoop=True 在 5/5 个描述符上到底做什么？它是否是『连续命中声用 special loop 模式』的开关（全库 119 个 True 中 114 个在 TSoundHappening 直接描述符、5 个是本类）？设为 False 或删字段会变成什么？和 TSoundSettings.UseLoopMarker/Looping 什么关系？",
+    "#113651 被连续命中声 #113628 和 TImpactHappening #113629 声音层的 #113750 共用（并共用 .wav）；这是有意的音量/成本复用吗？改它会对普通 impact（#113629 的 4 格）与 MG 连续命中声分别造成什么变化，引擎是否对两处用不同播放设置？",
+    "#113619.Happenings 的两个 TContinuous 键与 TImpactHappening 的 impact/impactWithoutSound 键在同一个 map 里，引擎是否可能拿 WorldImpact 之外的名字（比如 'impact'、'impactWithoutSound'、或默认键）去调 TContinuous 类？或者 WorldImpact 只是给 firing 的 projectile 设置碰撞世界，不是直接调用本类？",
+    "TContinuousSoundImpactHappening 是 TAbstractHappening 的直系子类吗？RTTI 里有 TAbstractHappening、TContinuousSoundImpactHappeningInstance→THappeningInstance，但没有看到继承关系的直接文本证据；如能从 RTTI/类层次确认可补上。",
+    "为什么 #113620 低节奏普通/低节奏 LR 是 Autocannon_1/2.wav 而高节奏是 Bushmaster.wav：高低节奏与 LR 的声道组合有交叉用途（高普通=高LR=Bushmaster）。是刻意保留高节奏不分远近还是漏配 LR？",
+    "引擎消费 #113620/#113621 的具体触发参数：exe 在字段名之后紧接 parAdditionalWorld、parPosition、parWaitBetweenShot、parTerrain；这些参数从哪儿来（TFiringHappening 的 Action descriptor? 运行时？）、除 parWaitBetweenShot 外其余 3 个对音频选择有无影响，未知。",
+    "数据只统计了 data/ndf/everything.ndfbin 与 pre-restore 备份；其它 .ndfbin / 场景脚本 / 未来版本是否还有本类实例、Water 字段、WorldImpact 同名软键，未全包扫描。",
+    "版本差：exe 含 4 个 Water* 属性名而 NDF schema 没有，可能是 exe 比 NDF 数据版本新/旧。是否应该把 Water* 当作可用字段、还是应完全忽略，须对全套 NDF/VFS 与版本做核对。"
+  ],
+  "dossier_author": "deep-contsoundimpact-b",
+  "updated": "2026-12-22"
+}

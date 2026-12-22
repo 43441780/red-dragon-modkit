@@ -1,0 +1,872 @@
+{
+  "class": "TCosmeticLaunchActionDesc",
+  "title_zh": "外观发射动作（chaleur 排气热浪算子）",
+  "status": "needs_user",
+  "confidence": "推测",
+  "confidence_note": "数据层（3 实例、字段、引用、模板/单位覆盖、Actions 键值）与 EXE 的 RTTI、vtable、字段映射、运行时 helper 调用是确定；‘ActionId 是待发射动作名列表、由某个外观 float 条件触发’由类名、软链拓扑、工厂/更新函数静态反汇编共同支撑，触发条件/属性名未实测，故为推测。",
+  "summary": "TCosmeticLaunchActionDesc 是 TDepictionTemplate.Operators 里的 chaleur（排气/排焰热浪）外观发射算子：OperatorId 名为 chaleur1/2/3，ActionId 是同名的单元素字符串 List。模板 Actions 若有同名单键，就软链到 TSequencingActionHappening #73966/#73967 → TActionDescriptorLaunchEffetOnSousMobile #89609/#89610 → 共享 TActionCall #100022（SousMobile FX_Chaleur_01/02，Action=TRAN[121] SFX_Tir_CanonAP_3_Instant_01_LR，无参）。3 个对象被 97 个直升机模板（97 架）共享，入边 97/65/1；chaleur3 只在 Mi-24W 模板 #56300 且没有 Actions 键，是悬空实例。",
+  "what_it_does": "它是外观算子而不是玩法模块：不在单位 Modules 里，入口是 TDepictionTemplate.Operators[i]（163 条全部来自该字段、97 个模板）。全库 3 个对象（#74535 chaleur1、#74561 chaleur2、#75998 chaleur3）都只有 2 个属性：OperatorId（TableString，继承自 TAbstractCosmeticMvtOperatorDesc，EXE desc +0x0C）与 ActionId（List<TableString>，本类自声明，EXE desc +0x10）；没有 ObjectReference 出边，也没有单独的 Property/触发字段。\nActionId 是动作名列表：3/3 都是单元素且与 OperatorId 相同（[chaleur1] 等），引擎拿这个名字去 TDepictionTemplate.Actions 找单元素字符串键 [chaleurN]。命中时值为 TSequencingActionHappening #73966（chaleur1，73 个算子模板/82 个模板）或 #73967（chaleur2，46/54）→ TActionDescriptorLaunchEffetOnSousMobile #89609/#89610（SousMobile FX_Chaleur_01/02）→ 共享 TActionCall #100022（只有 Action=TRAN[121] SFX_Tir_CanonAP_3_Instant_01_LR，无 NamedParams/LocalVariables），即在模型挂点播一段热浪表现。\n覆盖：97 个模板全部是 TWreckageAndLodSelector 的 6 LOD 模板，1:1 属于 97 个 TUniteAuSolDescriptor；它们 UnitMovingType=6、都带 HeliApparence，MouvementHandler=TMouvementHandlerHelicopterDescriptor → 全库 262 架直升机中的 97 架（37.0%）。\nEXE 侧（WarGame3.exe，SHA256 FE70E785…ECDE，只读）有运行时类 TCosmeticLaunchAction（RTTI）；工厂 0xE0F8A0 把 desc+0xC 的 OperatorId 拷到 runtime+4、把 desc+0x10 的 ActionId 容器挂到 runtime+0xC。相对基类 vtable，它只覆写析构与最后一个方法 0xE0EF00：该方法取一个 float 与 0 比较，状态翻转时以 ActionId 容器调用 0x14944F0 / 0x149A170，之后置 [esi+9]=1 永久早退（一次性）。这把“ActionId = 条件翻转时要发射的动作名列表”坐实到字段级；触发条件对应的外观属性名/写入者尚未钉死。\nchaleur 意为“热”：SousMobile 的 FX_Chaleur_01/02 同时出现在 EXE 自带的 FX 锚点名表（还含 FX_Chaleur_03，数据里没用），rd_mod 的 ZTZ99A 卡片把 fx_chaleur_01 标成 role=exhaust。所以它服务的是直升机排气热浪，而不是武器开火主特效；TFiringHappening/TActionCall/TCompositeHappening 与它没有 ObjectReference 边。",
+  "how_to_use": "1) 入口与定位：本类只在 TDepictionTemplate.Operators 里，单位 Modules 里没有。样例 Unit_AH64_Apache #20315 → ApparenceModel #30953 → carrier #43852 → template #55739 → Operators[4]=#74535(chaleur1)、[5]=#74561(chaleur2)；同一模板 Actions['chaleur1']→#73966、['chaleur2']→#73967。data/editor/project.json 目前没有 74535/74561/75998/55739 或本类，/unit 的 T-34 子图看不到它；要编辑先导入对应的直升机链（如 Apache）或直接走 NDF 克隆。\n2) 只改“热浪长什么样”：克隆 TDepictionTemplate #55739（或目标机模板）→ 克隆它的 Actions['chaleur1'] 值 #73966 得 H、clone #89609 得 D、按需 clone #100022 得 C；改 D.SousMobile（FX_Chaleur_01，模型挂点骨名）或 C.Action（当前 TRAN SFX_Tir_CanonAP_3_Instant_01_LR）后把 T.Actions['chaleur1'] 指向 H。不要就地改 #73966/#73967/#100022——分别 82/54/2 条入边，会改成批直升机的效果。\n3) 要改算子名/动作名：先 clone operator 对象（#74535 被 97 个模板共享），把 OperatorId 与 ActionId[0] 一起改，再 clone 模板并把 Actions 的键 ['chaleur1'] 改成新名，并把 TDepictionDescriptor.DisabledOperators 里旧名改成新名（6 LOD 中除 high 的 5 个都含）。三处是纯字符串约定：OperatorId=禁用名/算子名，ActionId[0]=Actions 键。只改一处会断链；字段分工先做 CLA-T3/T4。\n4) 启用 chaleur3：只有 Unit_MI_24W #20441 的模板 #56300 Operators[6]=#75998；模板没有 Actions['chaleur3']，FX_Chaleur_03 也在全库 0 处使用，现在等于死实例。要试：clone #56300，clone action 链（SousMobile 改 FX_Chaleur_03 或另选），给 T.Actions 增加 ['chaleur3']→H。\n5) 给其它单位/新名字加：照抄 Apache 模板的 Operators 项 + 模板 Actions 键。因为 0xE0EF00 并不直接读 OperatorId，OperatorId 是否真是运行时条件名需先做 CLA-T3；若只想改视觉，优先改已有模板的 chaleur 链。新增名字还应补进要控制 LOD 的描述符 DisabledOperators，否则标准名单不含它。\n6) 不要混：FX_Binder_Chaleur = TRAN[133] 由 TActionCall #100804（8 LocalVariables、12 NamedParams）使用，而 #100804 是 TBombHappening #91379 的 ActionDescriptor，属另一条炸弹链。开火特效走 [weapon_effet_tagN, tir|tir_c, 槽] 的 Actions 键，是另一套规则。",
+  "key_fields": [
+    {
+      "name": "OperatorId",
+      "type": "TableString（继承自 TAbstractCosmeticMvtOperatorDesc；EXE desc 偏移 +0x0C）",
+      "meaning": "外观算子的字符串名。TDepictionDescriptor.DisabledOperators 也按这个字符串按 LOD 压制算子；本类没有单独的 Property 字段，名字只有这一个来源。不是 ObjectReference。",
+      "typical": "3/3 唯一值：'chaleur1'(#74535，strings[18567])、'chaleur2'(#74561，18568)、'chaleur3'(#75998，19806)。被 TDepictionTemplate.Operators 引用 97/65/1 次 → 共 163 条。全库 OperatorId 属性 163 次（163 个不同对象、33 个不同名字）；TDepictionTemplate.Operators 引用的 196 个 operator 对象里 162 个带 OperatorId，其余 34 个没有（如 SetToPose）。chaleur1..3 是其中的 3 个名字。每个名字还在 9,139 个 TDepictionDescriptor.DisabledOperators 里出现（通用名单，与有没有对应算子无关）。",
+      "edit_tip": "先克隆本对象（原对象 97/65/1 模板共享）。改名要把三处一起改：OperatorId、ActionId 的元素、模板 Actions 的单元素键；否则字符串对不上。若希望中/低 LOD 仍禁止它，还要同步改 TDepictionDescriptor.DisabledOperators 里的旧名→新名（是否真生效见 CLA-T7）。只改 OperatorId 的后果未知（CLA-T3）；不要当全局唯一键，也别改共享原对象。"
+    },
+    {
+      "name": "ActionId",
+      "type": "List（元素 TableString；运行时是名字注册表索引数组，rd_mod 另一版 exe 的 ABI 记录）",
+      "meaning": "该算子要发射的外观动作名 List：用字符串名去匹配本模板 TDepictionTemplate.Actions 的单元素键（MapList），不是 ObjectReference，不直接指向 TActionCall/Happening。EXE 已证 desc+0x10 的这个容器被工厂 0xE0F8A0 直接挂到运行时 TCosmeticLaunchAction +0x0C，0xE0EF00 条件翻转时把它交给 0x14944F0 / 0x149A170。",
+      "typical": "3/3 有值、长度 1、元素 == OperatorId：[chaleur1] / [chaleur2] / [chaleur3]。模板侧命中：chaleur1 73/97 个算子模板有键（全库 Actions 里 82 个模板）→ #73966；chaleur2 46/65（全库 54）→ #73967；chaleur3 0/1。无长度>1 样本。",
+      "edit_tip": "改效果不要改这个字段本身：克隆模板 → 克隆 Actions 对应键的整条 happening 链并替换值。#73966 被 82 个模板共用、#73967 被 54 个、#100022 被两个描述符共用，直接改会动很多直升机。只在 CLA-T4 里改 ActionId 并同步改 Actions 键来验字段分工。NDF 里写 TableString 即可；二进制补丁必须是名字注册表索引（rd_mod 用 4E8800；用 4E6B00 共享字符串指针会崩 4FDEB0/4FE070）。"
+    }
+  ],
+  "instance_stats": {
+    "objects": 3,
+    "object_ids": [
+      74535,
+      74561,
+      75998
+    ],
+    "declared_properties": 2,
+    "property_counts": {
+      "OperatorId": 3,
+      "ActionId": 3
+    },
+    "top_level": 3,
+    "out_object_refs": 0,
+    "operator_uses": 163,
+    "templates": 97,
+    "units": 97,
+    "unit_class": "TUniteAuSolDescriptor",
+    "unit_moving_type": 6,
+    "helicopters_total": 262,
+    "templates_with_operators": 2606,
+    "templates_total": 5175,
+    "operator_entries_total": 14168,
+    "operator_objects_total": 196,
+    "descriptors_in_the_97_templates": 582,
+    "disabled_operator_name_counts": {
+      "chaleur1": 9139,
+      "chaleur2": 9139,
+      "chaleur3": 9139
+    },
+    "action_key_template_counts": {
+      "chaleur1": 82,
+      "chaleur2": 54,
+      "chaleur3": 0
+    },
+    "operator_combos": {
+      "74535_only": 32,
+      "74535_74561": 64,
+      "74535_74561_75998": 1
+    },
+    "operator_index_histograms": {
+      "74535": {
+        "3": 61,
+        "4": 36
+      },
+      "74561": {
+        "4": 33,
+        "5": 32
+      },
+      "75998": {
+        "6": 1
+      }
+    },
+    "template_operator_lengths": {
+      "4": 28,
+      "5": 37,
+      "6": 31,
+      "7": 1
+    },
+    "operator_templates_missing_key": {
+      "total_templates": 26,
+      "missing_both_1_2": 18,
+      "missing_only_1": 6,
+      "missing_only_2": 1,
+      "missing_only_3": 1
+    },
+    "action_key_templates_without_operator": 9,
+    "chaleur_key_without_operator_units": [
+      "Unit_Hatsuyuki",
+      "Unit_AH1J_ROK",
+      "Unit_AH1T_ROK",
+      "Unit_AH1T_Sea_Cobra_IP",
+      "Unit_Bo105CB_Rkt_NL",
+      "Unit_MI_8P",
+      "Unit_MI_8P_KPI",
+      "Unit_MI_8T_Fin",
+      "Unit_MI_8T_KT"
+    ],
+    "templates_97": [
+      55627,
+      55631,
+      55637,
+      55646,
+      55739,
+      55746,
+      55752,
+      55758,
+      55764,
+      55774,
+      55779,
+      55782,
+      55785,
+      55788,
+      55800,
+      55803,
+      55806,
+      55813,
+      55825,
+      55829,
+      55855,
+      55910,
+      55914,
+      55932,
+      55956,
+      55972,
+      55975,
+      55980,
+      55983,
+      55989,
+      55992,
+      55998,
+      56004,
+      56008,
+      56012,
+      56017,
+      56023,
+      56034,
+      56055,
+      56058,
+      56062,
+      56068,
+      56074,
+      56081,
+      56088,
+      56093,
+      56098,
+      56133,
+      56136,
+      56144,
+      56147,
+      56152,
+      56157,
+      56162,
+      56167,
+      56183,
+      56294,
+      56300,
+      56334,
+      56347,
+      56353,
+      56359,
+      56366,
+      56370,
+      56374,
+      56377,
+      56381,
+      56384,
+      56388,
+      56392,
+      56398,
+      56463,
+      56484,
+      56509,
+      56514,
+      56518,
+      56521,
+      56536,
+      56539,
+      56542,
+      56549,
+      56620,
+      56624,
+      56636,
+      56643,
+      56650,
+      56656,
+      56752,
+      56756,
+      56762,
+      56769,
+      56778,
+      56781,
+      56785,
+      56791,
+      56795,
+      56800
+    ],
+    "units_97": [
+      {
+        "id": 20296,
+        "name": "Unit_A109_EOA_1_ITA"
+      },
+      {
+        "id": 20297,
+        "name": "Unit_A109_EOA_2_ITA"
+      },
+      {
+        "id": 20298,
+        "name": "Unit_A129_Mangusta_CBT_ITA"
+      },
+      {
+        "id": 20299,
+        "name": "Unit_A129_Mangusta_ITA"
+      },
+      {
+        "id": 20316,
+        "name": "Unit_AH64D_Longbow"
+      },
+      {
+        "id": 20315,
+        "name": "Unit_AH64_Apache"
+      },
+      {
+        "id": 20317,
+        "name": "Unit_AH64_Escort_NL"
+      },
+      {
+        "id": 20318,
+        "name": "Unit_AH64_NL"
+      },
+      {
+        "id": 20319,
+        "name": "Unit_AH6C_Little_Bird_US"
+      },
+      {
+        "id": 20322,
+        "name": "Unit_AS332_NOR"
+      },
+      {
+        "id": 20323,
+        "name": "Unit_AS350B_A22_Squirrel_ANZ"
+      },
+      {
+        "id": 20324,
+        "name": "Unit_AS350_NOR"
+      },
+      {
+        "id": 20325,
+        "name": "Unit_AS532_Cougar_NL"
+      },
+      {
+        "id": 20321,
+        "name": "Unit_AS_332F_Super_Puma"
+      },
+      {
+        "id": 20328,
+        "name": "Unit_Alouette_III"
+      },
+      {
+        "id": 20329,
+        "name": "Unit_Alouette_III_CMD_SA"
+      },
+      {
+        "id": 20330,
+        "name": "Unit_Alouette_III_Fin"
+      },
+      {
+        "id": 20332,
+        "name": "Unit_Alouette_III_SA"
+      },
+      {
+        "id": 20335,
+        "name": "Unit_Anafa"
+      },
+      {
+        "id": 20336,
+        "name": "Unit_Atlas_Oryx_SA"
+      },
+      {
+        "id": 20341,
+        "name": "Unit_Bell_205A"
+      },
+      {
+        "id": 20355,
+        "name": "Unit_CH46"
+      },
+      {
+        "id": 20356,
+        "name": "Unit_CH46_Phrog_US"
+      },
+      {
+        "id": 20361,
+        "name": "Unit_CH53"
+      },
+      {
+        "id": 20368,
+        "name": "Unit_Fennec_Tow2"
+      },
+      {
+        "id": 20372,
+        "name": "Unit_H47J_JAP"
+      },
+      {
+        "id": 20373,
+        "name": "Unit_HH10"
+      },
+      {
+        "id": 20374,
+        "name": "Unit_HI42_Hera"
+      },
+      {
+        "id": 20375,
+        "name": "Unit_HI45_Hera_2"
+      },
+      {
+        "id": 20376,
+        "name": "Unit_HK41_Komandni"
+      },
+      {
+        "id": 20377,
+        "name": "Unit_HN42M_Gama"
+      },
+      {
+        "id": 20378,
+        "name": "Unit_HN45M_Gama_2"
+      },
+      {
+        "id": 20379,
+        "name": "Unit_HO42_Gazela"
+      },
+      {
+        "id": 20380,
+        "name": "Unit_HT40"
+      },
+      {
+        "id": 20381,
+        "name": "Unit_HT40_NRZ_128"
+      },
+      {
+        "id": 20382,
+        "name": "Unit_HT40_NRZ_57"
+      },
+      {
+        "id": 20383,
+        "name": "Unit_HT40_Teretni"
+      },
+      {
+        "id": 20386,
+        "name": "Unit_Hkp_4A"
+      },
+      {
+        "id": 20391,
+        "name": "Unit_KV_107IIA_JAP"
+      },
+      {
+        "id": 20392,
+        "name": "Unit_KV_107_JAP"
+      },
+      {
+        "id": 20393,
+        "name": "Unit_Ka_27PLP"
+      },
+      {
+        "id": 20394,
+        "name": "Unit_Ka_29TB"
+      },
+      {
+        "id": 20395,
+        "name": "Unit_Ka_50"
+      },
+      {
+        "id": 20396,
+        "name": "Unit_Ka_52_URSS"
+      },
+      {
+        "id": 20397,
+        "name": "Unit_Lahatut_ITOW"
+      },
+      {
+        "id": 20398,
+        "name": "Unit_Lahatut_TOW"
+      },
+      {
+        "id": 20399,
+        "name": "Unit_Lynx3_UK"
+      },
+      {
+        "id": 20407,
+        "name": "Unit_MD_500M"
+      },
+      {
+        "id": 20408,
+        "name": "Unit_MD_500_I_Tow_ROK"
+      },
+      {
+        "id": 20410,
+        "name": "Unit_MD_500_NK"
+      },
+      {
+        "id": 20411,
+        "name": "Unit_MD_500_Rocket_NK"
+      },
+      {
+        "id": 20412,
+        "name": "Unit_MD_500_Scout"
+      },
+      {
+        "id": 20413,
+        "name": "Unit_MD_500_SusongPo_NK"
+      },
+      {
+        "id": 20414,
+        "name": "Unit_MD_500_Tow"
+      },
+      {
+        "id": 20415,
+        "name": "Unit_MH60_DAP_US"
+      },
+      {
+        "id": 20418,
+        "name": "Unit_MI24V_Hind_E"
+      },
+      {
+        "id": 20440,
+        "name": "Unit_MI_24VP"
+      },
+      {
+        "id": 20441,
+        "name": "Unit_MI_24W"
+      },
+      {
+        "id": 20446,
+        "name": "Unit_MI_35"
+      },
+      {
+        "id": 20448,
+        "name": "Unit_MI_4"
+      },
+      {
+        "id": 20449,
+        "name": "Unit_MI_4A"
+      },
+      {
+        "id": 20450,
+        "name": "Unit_MI_4AV"
+      },
+      {
+        "id": 20451,
+        "name": "Unit_MI_4AVPK"
+      },
+      {
+        "id": 20452,
+        "name": "Unit_MI_4_CZ_HQ"
+      },
+      {
+        "id": 20453,
+        "name": "Unit_MI_4_CZ_LOG"
+      },
+      {
+        "id": 20454,
+        "name": "Unit_MI_4_HQ_CHI"
+      },
+      {
+        "id": 20455,
+        "name": "Unit_MI_4_HQ_NK"
+      },
+      {
+        "id": 20456,
+        "name": "Unit_MI_4_KOPA"
+      },
+      {
+        "id": 20457,
+        "name": "Unit_MI_4_NK"
+      },
+      {
+        "id": 20458,
+        "name": "Unit_MI_4_Rocket_NK"
+      },
+      {
+        "id": 20459,
+        "name": "Unit_MI_4_Transport"
+      },
+      {
+        "id": 20474,
+        "name": "Unit_Mi14PL"
+      },
+      {
+        "id": 20480,
+        "name": "Unit_OH1_Ninja"
+      },
+      {
+        "id": 20486,
+        "name": "Unit_OH6D_JAP"
+      },
+      {
+        "id": 20487,
+        "name": "Unit_OH6D_TOW_JAP"
+      },
+      {
+        "id": 20488,
+        "name": "Unit_OH6_ROK"
+      },
+      {
+        "id": 20489,
+        "name": "Unit_Peten"
+      },
+      {
+        "id": 20492,
+        "name": "Unit_RFA_CH53G"
+      },
+      {
+        "id": 20493,
+        "name": "Unit_RFA_CH53_Trans"
+      },
+      {
+        "id": 20494,
+        "name": "Unit_RFA_Tigre_UHT"
+      },
+      {
+        "id": 20495,
+        "name": "Unit_Rooivalk_SA"
+      },
+      {
+        "id": 20512,
+        "name": "Unit_SuperPuma"
+      },
+      {
+        "id": 20513,
+        "name": "Unit_SuperPuma_Plan"
+      },
+      {
+        "id": 20515,
+        "name": "Unit_Tigre_HAD_FR"
+      },
+      {
+        "id": 20516,
+        "name": "Unit_Tigre_HAP_FR"
+      },
+      {
+        "id": 20517,
+        "name": "Unit_Tzefa_B"
+      },
+      {
+        "id": 20518,
+        "name": "Unit_Tzefa_E"
+      },
+      {
+        "id": 20541,
+        "name": "Unit_W3T_Sokol"
+      },
+      {
+        "id": 20542,
+        "name": "Unit_W3U_Salamandra"
+      },
+      {
+        "id": 20543,
+        "name": "Unit_W3W_Sokol"
+      },
+      {
+        "id": 20544,
+        "name": "Unit_WZ_9_HJ8_CHI"
+      },
+      {
+        "id": 20546,
+        "name": "Unit_Yasur"
+      },
+      {
+        "id": 20547,
+        "name": "Unit_Yasur_Nimrod"
+      },
+      {
+        "id": 20548,
+        "name": "Unit_Z5_Assault_CHI"
+      },
+      {
+        "id": 20549,
+        "name": "Unit_Z5_CHI"
+      },
+      {
+        "id": 20550,
+        "name": "Unit_Z9C_CHI"
+      },
+      {
+        "id": 20551,
+        "name": "Unit_Z9_CHI"
+      }
+    ]
+  },
+  "all_instances": [
+    {
+      "id": 74535,
+      "operator_id": "chaleur1",
+      "action_id": [
+        "chaleur1"
+      ],
+      "templates": 97,
+      "tmpl_indices": {
+        "3": 61,
+        "4": 36
+      },
+      "templates_with_key": 73,
+      "action_chain": "['chaleur1']→#73966→#89609 (FX_Chaleur_01)→#100022"
+    },
+    {
+      "id": 74561,
+      "operator_id": "chaleur2",
+      "action_id": [
+        "chaleur2"
+      ],
+      "templates": 65,
+      "tmpl_indices": {
+        "4": 33,
+        "5": 32
+      },
+      "templates_with_key": 46,
+      "action_chain": "['chaleur2']→#73967→#89610 (FX_Chaleur_02)→#100022"
+    },
+    {
+      "id": 75998,
+      "operator_id": "chaleur3",
+      "action_id": [
+        "chaleur3"
+      ],
+      "templates": 1,
+      "tmpl_indices": {
+        "6": 1
+      },
+      "templates_with_key": 0,
+      "action_chain": "无 Actions['chaleur3'] 键；Mi-24W #56300 独有，死实例"
+    }
+  ],
+  "action_chain": {
+    "chaleur1": {
+      "actions_key": [
+        "chaleur1"
+      ],
+      "key_templates": 82,
+      "key_templates_with_operator": 73,
+      "sequencing": 73966,
+      "sequential_templates": 82,
+      "descriptor": 89609,
+      "sous_mobile": "FX_Chaleur_01",
+      "action_call": 100022
+    },
+    "chaleur2": {
+      "actions_key": [
+        "chaleur2"
+      ],
+      "key_templates": 54,
+      "key_templates_with_operator": 46,
+      "sequencing": 73967,
+      "sequential_templates": 54,
+      "descriptor": 89610,
+      "sous_mobile": "FX_Chaleur_02",
+      "action_call": 100022
+    },
+    "chaleur3": {
+      "actions_key": [
+        "chaleur3"
+      ],
+      "key_templates": 0,
+      "key_templates_with_operator": 0,
+      "sequencing": null,
+      "descriptor": null,
+      "sous_mobile": null,
+      "action_call": null
+    },
+    "action_call_100022": {
+      "action": "TRAN[121] SFX_Tir_CanonAP_3_Instant_01_LR",
+      "named_params": 0,
+      "local_variables": 0,
+      "incoming": 2,
+      "used_by_descriptors": [
+        89609,
+        89610
+      ]
+    },
+    "trans_121": {
+      "name": "SFX_Tir_CanonAP_3_Instant_01_LR",
+      "usage_count_in_everything": 1,
+      "used_by": "TActionCall #100022"
+    },
+    "trans_133_fx_binder_chaleur": {
+      "name": "FX_Binder_Chaleur",
+      "usage_count": 1,
+      "used_by": "TActionCall #100804 -> TBombHappening #91379",
+      "note": "另一条链，不是本类 chaleur1/2 链"
+    }
+  },
+  "runtime_evidence": {
+    "exe": "D:\\Program Files\\Epic Games\\WargameRedDragon\\WarGame3.exe (30,103,040 B; SHA256 FE70E785B8961A4F579F49111D3F319863ACE0170395471C984591B50482ECDE; read-only static)",
+    "descriptor_rtti": "TCosmeticLaunchActionDesc@0x1F14D90; COL 0x1BDE7EC; vtable 0x19D7708 (13 methods); size 0x24; class hierarchy: TCosmeticLaunchActionDesc → TAbstractCosmeticMvtOperatorDesc → TBaseClass@RTTI → TAbstractBaseClass → TWeakAndRefCountableWithVirtualDestructor → TWeakAndRefCountable → TSafeCountable → TClassWithVirtualDestructor (8 entries).",
+    "runtime_rtti": "TCosmeticLaunchAction@0x1F14DC0; COL 0x1BDE850; vtable 0x19D7740 (6 methods); size 0x10; hierarchy: TCosmeticLaunchAction → TAbstractCosmeticMvtOperator.",
+    "field_mapping": "Descriptor class registration (0xE0F4F4 references class name block 0x19D775C; 0xE0F505 call 0x54F140 with size 0x24 and ctor 0xE0FED0); ActionId property name registered at 0xE104B0 (block 0x19D7778, size 0x10). Factory 0xE0F8A0 (11th method entry in descriptor vtable; 0-indexed slot 10): alloc 0x10 → [eax]=vtbl 0x19D7744 → [eax+4]=desc[+0xC] (OperatorId) → word[eax+8]=0 → [eax+0xC]=&desc[+0x10] (ActionId container).",
+    "update": "Base runtime vtable 0x19956EC methods: 0x9A7DD0, 0x4D7EA0, 0x4D7EA0, 0x5C6100, 0x5C6100, 0x59DAB0. TCosmeticLaunchAction overrides only the destructor (0xE0DC60) and last method (0xE0EF00). 0xE0EF00 (ret 0x10): if [esi+9] return; query float via 0x1492C50 (same family as Halo's appearance-property active lookup); compare with 0.0; when state [esi+8]==0 and value<=0 → call 0x14944F0 with ecx=context/[esi+0xC]=ActionId container and set [esi+8]=1; in state 1, value>0 → call 0x149A170(..., [esi+0xC]) and set word [esi+8]=0x100 (=> [esi+9]=1) so it returns early forever. 0x14944F0 appends a 0x20-byte record to a vector; 0x149A170 looks up a keyed table, invokes vtable+0x34 callbacks and erases. Static inference: one-shot conditional launcher driven by ActionId list; exact trigger property/writer not identified.",
+    "anchors": "EXE FX anchor-name table at file offset 0x1536FB4 contains consecutive FX_Chaleur_01 / FX_Chaleur_02 / FX_Chaleur_03 (also FX_Fumee_Chenille_D1 etc.). NDF uses only FX_Chaleur_01 / FX_Chaleur_02 (each one SADL SousMobile); FX_Chaleur_03 0 uses."
+  },
+  "relations": {
+    "references": [
+      "ObjectReference 出边 0 条：3 个对象都没有 ObjectReference；ActionId 是 List<TableString>，不是指针。",
+      "软引用（字符串名）→ TDepictionTemplate.Actions 的单元素键：['chaleur1']→#73966 TSequencingActionHappening（全库 82 模板）、['chaleur2']→#73967（54）；['chaleur3'] 没有键。命中模板里 73 与 46 个是本类的 operator 模板。",
+      "沿 chaleur1/2 键：TSequencingActionHappening #73966/#73967 → TActionDescriptorLaunchEffetOnSousMobile #89609/#89610（SousMobile FX_Chaleur_01/02）→ TActionCall #100022（Action=TRAN[121] SFX_Tir_CanonAP_3_Instant_01_LR，无参数）。全库只有 #100022 用该 TRAN。",
+      "本类没有被 TActionCall / TFiringHappening / TCompositeHappening 等直接引用；它们和本类只是同挂在 Depiction / Actions 体系的两侧，按字符串名碰头。"
+    ],
+    "referenced_by": [
+      "TDepictionTemplate.Operators：163 条 / 97 个模板（#74535 97、#74561 65、#75998 1）。这是全库唯一指向这 3 个对象的 ObjectReference 来源；没有其它类/字段。",
+      "按名（不是 ObjectReference）TDepictionDescriptor.DisabledOperators：chaleur1/2/3 各 9,139 个描述符（mid 1,827、low 1,827、wreckedhigh 1,831、wreckedmid 1,827、wreckedlow 1,827、high 0）。97 个本类模板的 582 个 descriptor 中，high 97 个无禁用，其余 485 个全含 3 名。"
+    ],
+    "upstream_chain": "TUniteAuSolDescriptor.Modules['ApparenceModel'] → TApparenceModelModuleDescriptor.Depiction → TTimelyReceiverFactoryCarrier.DepictionTemplate → TDepictionTemplate.Operators[i] → 本类。97 个本类模板 → 97 个 TUniteAuSolDescriptor（1:1）；都带 Modules['HeliApparence']（THeliApparenceModuleDescriptor #30805 共享）且 MouvementHandler=TMouvementHandlerHelicopterDescriptor。",
+    "shared_objects": "operator 层：#74535 97 模板、#74561 65、#75998 1（合计 163）；下游 action：#73966 82 模板、#73967 54、#89609 1、#89610 1、#100022 2；DisabledOperators 只是名字。",
+    "in_t34": "T-34-85M 全链不用本类：Unit_T34_85M #19914 → ApparenceModel #28611 → carrier #41578 → template #53658 的 8 个 Operators（#58991/#59082/#58993/#59334/#59083/#59042/#58997/#59203）里没有本类，Actions 也没有 chaleur* 键。全库 97 个使用本类的单位都是直升机，没有 T-34。",
+    "coverage": {
+      "ground_units_total": 2204,
+      "helicopters_total": 262,
+      "units_using_class": 97,
+      "templates_total": 5175,
+      "templates_with_operators": 2606,
+      "templates_using_class": 97,
+      "operator_entries_total": 14168,
+      "operator_entries_using_class": 163,
+      "operator_objects_total": 196,
+      "operator_objects_using_class": 3,
+      "templates_with_chaleur_action_keys": {
+        "chaleur1": 82,
+        "chaleur2": 54,
+        "chaleur3": 0
+      },
+      "fraction_of_helicopters": "97/262 = 37.0%"
+    },
+    "similar_classes": "同基类 TAbstractCosmeticMvtOperatorDesc 的其它 operator（对象数）：Turret 106、SkeletalAnimation 27、MovementSound 15、Hinge 10、RotorPorting 5、ChassisPorting 4、StateDBWriter 3、DegatFX 3、MovementFX 2、MvtCarousel 2、SetToPose 1、Wheels 1、CaterpillarTrack 1；另有 Halo 12 等。",
+    "clone_policy": "改字段：clone operator（共享面 97/65/1）。改表现：clone TDepictionTemplate + Actions 的 happening 链（#73966/#73967 → #89609/#89610 → #100022）。只改模板的 Actions 值不会影响 operator 对象，但 Actions 链本身是共享的，必须克隆。"
+  },
+  "pitfalls": [
+    "共享面大：3 个 operator 被 97/65/1 个模板共用（97 个模板→97 架直升机）；要改必须 clone operator，再 clone 模板才改得动。",
+    "ActionId 不是 ObjectReference，也不是数值 ID：是 List<TableString>，靠名字匹配 TDepictionTemplate.Actions 的单元素键。不要试图把它指向 TActionCall/TFiringHappening 对象。",
+    "动作链也共享：#73966 被 82 个模板引用、#73967 被 54 个；#100022 被 #89609/#89610 共用。只改 Actions 值而不 clone 会改到其它直升机。",
+    "名字三件套要一致：OperatorId / Actions 键 / （LOD 禁用）DisabledOperators 名。3/3 的 ActionId 元素也 == OperatorId；只改一处会断链。",
+    "chaleur3 是悬空实例：只有 Mi-24W #56300 的 Operators[6]=#75998，该模板没有 Actions['chaleur3']，全库也没有 FX_Chaleur_03 的 SousMobile 用法；别以为有算子就有效果。",
+    "有 operator 不等于有动作：26 个模板（24 缺 chaleur1、19 缺 chaleur2、1 缺 chaleur3）没有同名 Actions 键；反过来 9 个模板有 chaleur 键却没有算子（都是模板级遗留/其它触发可能）。",
+    "DisabledOperators 的 chaleur1..3 是全局标准名单：每个名字 9,139 个描述符（全库），high 从不禁用；不管该模板有没有这个 operator。不能用它判断算子存在；新增名字要手工补名单。",
+    "大小写/拼写：Actions 键是单元素小写 'chaleur1'/'chaleur2'，SousMobile 是 'FX_Chaleur_01/02'（大写 FX），DisabledOperators 又是小写 'chaleur1'；不要改错大小写。",
+    "别把 FX_Binder_Chaleur（TRAN 133，TActionCall #100804，来自 TBombHappening #91379）当成本类；它只是名字里也有 chaleur。",
+    "TActionCall.Action 名不可按字面猜语义：本链是 SFX_Tir_CanonAP_3_Instant_01_LR（像机炮音效）却挂在热浪挂点；TActionCall 深档也警告 Action 不等于 FX_Tir。",
+    "二进制补丁：ActionId 元素要用引擎名字注册表索引（rd_mod 用 4E8800；不要用共享字符串指针 4E6B00），否则会崩在 render 侧 ActionId 比较 4FDEB0/4FE070（rd_mod pass12）。",
+    "T-34-85M 不用本类；data/editor/project.json 也没导入 74535/74561/75998/55739/本类，/unit 的 T-34 页面看不到它。要编辑先选一架直升机（Apache）导入，或直接做 NDF clone。",
+    "rd_mod 证明往自定义单位加本类很挑环境：它需要外观数值属性（记录称 dead），Constants 里补 dead 也不够；不要把离线回读通过当成游戏内可用。",
+    "docs/modules/deep/TDepictionTemplate.md:237 的 chaleur3 Actions 计数 1 与本轮全量回读（0 键）不一致；引用时以回读为准。"
+  ],
+  "evidence": [
+    "data/ndf/everything.ndfbin 只读全量重算（core/ndf.py；126,019 对象 / 375 类 / 1,996 属性 / 30,362 strings / 16,219 trans）：TCosmeticLaunchActionDesc 3 对象 #74535 #74561 #75998，均 top=True、无 ClassNameForDebug、恰 2 prop：OperatorId='chaleur1'/'chaleur2'/'chaleur3'；ActionId=List[1] 同值（TableString）。",
+    "ObjectReference 全图扫描（含 List/Map/MapList 嵌套）：入边 163 全来自 TDepictionTemplate.Operators —— #74535 97（下标 [3] 61 / [4] 36）、#74561 65（[4] 33 / [5] 32）、#75998 1（[6]）；出边 0；无其它类入边或出边。",
+    "模板：97 个不同模板全为 TWreckageAndLodSelector、6 个 DepictionAlternatives → 582 个 descriptor；Operators 长度 4:28 / 5:37 / 6:31 / 7:1；operator 组合只有 74535 独有 32、74535+74561 64、三件套 1；按类计 SetToPose 97、MovementSound 97、RotorPorting 97、Turret 36、LaunchAction 163。",
+    "上游：97 模板 1:1 解析到 97 个 TUniteAuSolDescriptor（97 个不同单位）；UnitMovingType=6；都带 HeliApparence 且 MouvementHandler=TMouvementHandlerHelicopterDescriptor；带 HeliApparence 的 262 架直升机中 97 架（37.0%）。",
+    "Actions：按单元素键全库统计 chaleur1 82、chaleur2 54、chaleur3 0；值全为 #73966 或 #73967。97 个算子模板中 73/97 有 chaleur1 键、46/65 有 chaleur2 键、0/1 有 chaleur3 键；26 个模板至少缺一个匹配键（18 缺 1+2、6 只缺 1、1 只缺 2、1 只缺 3）；另有 9 个模板有 chaleur 键却完全没有本类算子（Hatsuyuki + 8 架直升机）。",
+    "字符串统计（按属性逐值扫）：chaleur1 = 9,139 个 TDepictionDescriptor.DisabledOperators + 82 个 TDepictionTemplate.Actions 键 + OperatorId 1 + ActionId 1；chaleur2 = 9,139 + 54 + 1 + 1；chaleur3 = 9,139 + 0 + 1 + 1。DisabledOperators 按 SelectorId：mid 1,827、low 1,827、wreckedhigh 1,831、wreckedmid 1,827、wreckedlow 1,827、high 0。97 模板的 582 descriptor 中 high 97 个无禁用，其余 485 个全含 chaleur1..3。",
+    "动作链：#73966 TSequencingActionHappening（ActionDescriptor #89609 TActionDescriptorLaunchEffetOnSousMobile，SousMobile FX_Chaleur_01，EffetToLaunch #100022）← 82 TDepictionTemplate；#73967 → #89610（FX_Chaleur_02）→ #100022 ← 54；#100022 TActionCall 只有 Action=TRAN[121] SFX_Tir_CanonAP_3_Instant_01_LR（全库唯一用该 TRAN 的 TActionCall；无 NamedParams/LocalVariables）；#89609/#89610 各 1 入边；#100022 2 入边。",
+    "EXE 只读静态：RTTI .?AVTCosmeticLaunchActionDesc@Eugen@@ @0x1F14D90、.?AVTCosmeticLaunchAction@Eugen@@ @0x1F14DC0；desc COL 0x1BDE7EC / vtable 0x19D7708 / 13 方法；runtime COL 0x1BDE850 / vtable 0x19D7740 / 6 方法；继承链 desc → TAbstractCosmeticMvtOperatorDesc → TBaseClass@RTTI → …（8 层），runtime → TAbstractCosmeticMvtOperator。",
+    "EXE 字段映射：工厂 0xE0F8A0 把 desc[+0xC](OperatorId)→runtime[+4]、把 &desc[+0x10](ActionId 容器)→runtime[+0xC]，word[runtime+8]=0；ActionId 属性名在 0xE104B0 注册（名字块 0x19D7778，size 0x10）。0xE0F8A0 的指令：mov ecx,[esi+0xc]; mov [eax+4],ecx; lea ecx,[esi+0x10]; mov [eax],0x19d7744; mov word [eax+8],0; mov [eax+0xc],ecx。",
+    "EXE 行为：runtime 相对基类 vtable（0x19956EC）只覆写析构 0xE0DC60 与最后方法 0xE0EF00。0xE0EF00 读 0x1492C50 返回的 float 与 0.0 比较（0x1492C50 是查一个按 key 索引的外观数值表、按时间取值的一族，与 Halo active 同族）；状态机 [esi+8]/[esi+9]：首次值≤0→0x14944F0([esi+0xC]) 后置 1；状态 1 且值>0→0x149A170([esi+0xC]) 后置 word 0x100（[esi+9]=1）→以后直接返回。0x14944F0 追加 0x20-byte 记录；0x149A170 查 key 表、逐项回调 vtable+0x34 后移除。动作条件/属性名与写入者未定。",
+    "rd_mod 运行时记录（另一版 exe/hash，地址属其版本）：pass12 构造私有 TCosmeticLaunchActionDesc 时把 4E6B00 共享字符串指针当 ActionId 元素 → EIP 4FE07C 崩在 4FDEB0/4FE070 的 ActionId 比较；改 4E8800 名字注册表索引后过。native.h:118 记 'No TCosmeticLaunchActionDesc (which requires the absent dead property)'；missile.md:895-928 记补 dead 属性/发布仍崩在 149525F(key10)。说明该算子依赖某个外观数值属性（记录称之为 dead）且难注入。",
+    "模型锚点旁证：exe 文件偏移 0x1536FB4 起的 FX 锚点名区连续含 FX_Chaleur_01/02/03；NDF 只有 FX_Chaleur_01/02 被 SousMobile 使用，FX_Chaleur_03 0 次。rd_mod ztz99a 的 _effect_bindings.card.wsd:45 把 fx_chaleur_01 标 role=exhaust。",
+    "FX_Binder_Chaleur = TRAN[133]，被 TActionCall #100804 使用（8 LocalVariables / 12 NamedParams）；#100804 是 TBombHappening #91379 的 ActionDescriptor；与本类 chaleur1/2 链无对象边。",
+    "data/editor/project.json 无 74535/74561/75998/55739/TCosmeticLaunchActionDesc；/unit 的 T-34 子图不包含本类。",
+    "交叉核对：docs/modules/deep/TDepictionTemplate.md:237 把 chaleur3 Actions 计 1，但本轮回读全量 Actions 键为 chaleur3 0 个（chaleur1 82 / chaleur2 54）；TDepictionTemplate.md:238 的 OperatorId 计数 97/65 与本轮一致。以本轮回读为准。"
+  ],
+  "sources": [
+    "docs/modules/DEEP_PLAN.md §2（深度档案格式；本档案由子 Agent deep-launchaction 据其编写）",
+    "data/reports/schema_reference.json → TCosmeticLaunchActionDesc（objects 3；ActionId List 3/3；OperatorId TableString 3/3）",
+    "data/schema/unit_schema/class_schema_all.json → TCosmeticLaunchActionDesc（objects 3, property_count 2）",
+    "data/ndf/everything.ndfbin（126,019 对象 / 375 类 / 1,996 属性 / 30,362 strings / 16,219 trans；core/ndf.py 全量只读重算）",
+    "docs/UNIT_SCHEMA.md:459（TCosmeticLaunchActionDesc | 3 | 2 | ActionId, OperatorId）",
+    "docs/NDF_DATA_GRAMMAR.md:48-80（TableString / List / ObjectReference / TransTableReference 的类型语义）",
+    "docs/UNIT_AUTHORING_GUIDE.md:355-388（外观链、Operators、Actions 的结构）",
+    "docs/modules/03-visual.md:92-127,186-241（TDepictionTemplate / TDepictionDescriptor / TFiringHappening / TActionCall 旧浅层节）",
+    "docs/modules/00-overview.md:65-110（外观链与共享常态）",
+    "docs/modules/deep/TDepictionTemplate.md:117,167,237-238,324（Operators 词表、chaleur 键计数（chaleur3 1 与回读不符）、Actions 触发时机未知）",
+    "docs/modules/deep/TDepictionDescriptor.md:120-126（DisabledOperators 名单；chaleur1..3 只在 97/65/1 模板是 OperatorId）",
+    "docs/modules/deep/TActionCall.md:122,189（#100022 无 NamedParams；Action SFX_Tir_CanonAP_3_Instant_01_LR）",
+    "docs/modules/deep/TActionDescriptorLaunchEffetOnSousMobile.md:110,152（SFX 计数 2、FX_Chaleur_* 2 项）",
+    "docs/modules/deep/TSequencingActionHappening.md:105（[chaleur1]/[chaleur2] 82/54）",
+    "docs/modules/deep/TBombHappening.md:144,182,383（#100804/FX_Binder_Chaleur 另一链；不要按 Action 字面分类）",
+    "docs/modules/deep/TCosmeticRotorPortingDesc.md:63,75,107-108（同基类；OperatorId 继承 +0x0C；Operator 词表）",
+    "docs/modules/deep/TCosmeticChassisPortingDesc.md:25,72,75,195（同基类继承链与 OperatorId 偏移）",
+    "archive/research/rd_mod-src/development/docs/DATA_MODEL.md:272（TCosmeticLaunchActionDesc（3）：发射动作）",
+    "archive/research/rd_mod-src/missile.md:897-928,1104-1132（dead 属性尝试；ActionId ABI 崩溃与修正）",
+    "archive/research/rd_mod-src/development/tools/runtime/loitering/native.h:114-131（避免 TCosmeticLaunchActionDesc；ActionId 是 registry-index names）",
+    "archive/research/rd_mod-src/development/tools/runtime/loitering/verify_data.py:21-24（ActionId 的 4E8800 字节级断言）",
+    "archive/research/rd_mod-src/development/mod/model_sources/ztz99a_chi/source/units/_effect_bindings.card.wsd:45-48（fx_chaleur_01 role exhaust）",
+    "archive/shelved/reverse_engineering/re_rtti.txt:9776-9777（TCosmeticLaunchActionDesc / TCosmeticLaunchAction RTTI 名）",
+    "archive/research/WGRD-Mod-Toolkit-src/Mod-SDK-Public/src/content/docs/parameters/effects.md 与 visuals.md（查过 LaunchAction/chaleur/OperatorId：无本类字段；只覆盖泛效果参数）",
+    "EXE 只读静态：D:\\Program Files\\Epic Games\\WargameRedDragon\\WarGame3.exe（30,103,040 B；SHA256 FE70E785B8961A4F579F49111D3F319863ACE0170395471C984591B50482ECDE；pefile + capstone；RTTI/COL/vtable/函数 0xE0F8A0,0xE0EF00,0x1492C50,0x14944F0,0x149A170）",
+    "data/editor/project.json（无 74535/74561/75998/55739，当前 /unit 未载入）",
+    "web_search 2026-12-22：'Wargame Red Dragon chaleur1 FX_Chaleur_01 operator' / 'TCosmeticLaunchActionDesc' / 'FX_Chaleur' / 'Eugen Systems NDF cosmeticLaunchAction chaleur' / 'Wargame Red Dragon modding Operators ActionId NDF' → 无公开字段/schema 资料（仅游戏百科、Mod 工具泛页）"
+  ],
+  "sample_chains": [
+    "Unit_AH64_Apache #20315 → Modules['ApparenceModel'] TApparenceModelModuleDescriptor #30953 → Depiction TTimelyReceiverFactoryCarrier #43852 → DepictionTemplate #55739 → Operators[4]=TCosmeticLaunchActionDesc #74535 (chaleur1) / [5]=#74561 (chaleur2)。模板 #55739 有 6 个 Operators（#58991 SetToPose, #74559 Turret, #74517 MovementSound, #74560 RotorPorting, 74535, 74561）、Selector #58999、6 LOD、SubDepictionGenerators [#74768]、23 个 Actions。Actions['chaleur1']=#73966 → #89609 (FX_Chaleur_01) → #100022 (TRAN121)；Actions['chaleur2']=#73967 → #89610 (FX_Chaleur_02) → #100022。",
+    "Unit_MI_24W #20441 → ApparenceModel #31672 → carrier #44569 → template #56300 → Operators[4]=#74535 / [5]=#74561 / [6]=#75998（全库唯一 chaleur3）；模板有 Actions['chaleur1']=#73966、['chaleur2']=#73967，没有 ['chaleur3']；6 LOD 的 high 无禁用、其余 5 档都把 chaleur1..3 列入 DisabledOperators。",
+    "Unit_A109_EOA_1_ITA #20296 → ApparenceModel #30812 → carrier #43711 → template #55627 → Operators[3]=#74535（仅 chaleur1；另外 58991/74517/74534）→ Actions['chaleur1']=#73966；没有 chaleur2 算子/键。",
+    "Unit_Hatsuyuki #20265 → ApparenceModel #30535 → carrier #43437 → template #55350：有 Actions['chaleur1']=#73966 与 ['chaleur2']=#73967，但 Operators 里没有 TCosmeticLaunchActionDesc（11 个算子：SetToPose、6×Turret、MovementSound、MovementFX、PointCloudProvider、DegatFX）。这是 9 个“有键无算子”模板之一。",
+    "Unit_T34_85M #19914 → ApparenceModel #28611 → carrier #41578 → template #53658：8 个 Operators 无本类，Actions 无 chaleur* 键。"
+  ],
+  "tests": [
+    {
+      "id": "CLA-T1",
+      "status": "not_run",
+      "what": "基线观察（不改 NDF）：进遭遇战或观战 Unit_AH64_Apache #20315（模板 #55739，chaleur1+2）、Unit_A109_EOA_1_ITA #20296（模板 #55627，仅 chaleur1）、Unit_AH1_Cobra #20304（模板不含本类，作阴性对照）、Unit_MI_24W #20441（#56300，有 chaleur3 算子但无 Actions 键）；分别悬停怠速、机炮/火箭开火、停火，近距录屏/截图并记时刻。",
+      "result": "未运行（实验规格，未启动游戏）。判读：若 Apache/A109 在开火或怠速时出现排气热浪而 AH-1 Cobra 无，说明 chaleur 可观察并与开火/发动机状态相关；A109 仅有 chaleur1 可帮助区分 1/2 的作用；Mi-24W 若无额外变化，与“chaleur3 缺键”相符。找不到明显热浪时先记录‘不可观察’，并拉近相机/降低画质后再试，不把未观察到当成字段无效。"
+    },
+    {
+      "id": "CLA-T2",
+      "status": "not_run",
+      "what": "算子是否必要：A 组 clone Unit_AH64_Apache #20315 的模板 #55739→T1，clone 其 Operators 列表并删掉 #74535/#74561 两项（保留 Actions['chaleur1']→#73966、['chaleur2']→#73967），把单位克隆的 ApparenceModel/carrier 指向 T1。B 组 clone Unit_AH1_Cobra #20304 的模板→T2；clone #74535→O，clone #73966→H（或直接引用）；T2.Operators 追加 O，T2.Actions 增 ['chaleur1']→H；克隆单位指向 T2。",
+      "result": "未运行。若 A 组热浪消失、B 组出现，则本类是 chaleur 动作的必要触发算子、光有 Actions 键不够；若 A 组仍在，则算子不是必要或另有触发通道。B 组若不出，可能是 Cobra 模型无 FX_Chaleur 骨或 OperatorId 还需匹配，先做 CLA-T1 确认热浪可观察。"
+    },
+    {
+      "id": "CLA-T3",
+      "status": "not_run",
+      "what": "OperatorId 的字段分工：clone #74535→O，只把 O.OperatorId 改为 'chaleur1X'（保持 O.ActionId=['chaleur1']、模板 Actions['chaleur1']→#73966 不变）；clone 模板 #55739→T，T.Operators[4]=O；克隆 Unit_AH64_Apache #20315 的 ApparenceModel/carrier 指向 T。",
+      "result": "未运行。若热浪照常 → OperatorId 不参与运行时触发查询（只是算子名/DisabledOperators 键）；若热浪消失 → OperatorId 就是引擎写读的外观属性名/查找键，改名必须同步写入侧。此实验区分 OperatorId 与 ActionId 的分工。"
+    },
+    {
+      "id": "CLA-T4",
+      "status": "not_run",
+      "what": "ActionId 的字段分工：clone #74535→O，只把 O.ActionId 改为 ['chaleur1X']（OperatorId 保持 'chaleur1'）；clone #55739→T，把 T.Actions 的键 ['chaleur1'] 同步改名为 ['chaleur1X']（值仍 #73966）；T.Operators[4]=O；克隆 Unit_AH64_Apache 的 carrier 指向 T。",
+      "result": "未运行。若热浪照常 → ActionId 是 Actions 键的查找名、与 OperatorId 分离（若 CLA-T3 显示改名 OperatorId 无效，就证实两者分工）；若热浪消失 → ActionId 与 OperatorId 必须一致或有额外校验。"
+    },
+    {
+      "id": "CLA-T5",
+      "status": "not_run",
+      "what": "克隆动作链（共享隔离）+ SousMobile：clone #73966→H、clone #89609→D，D.SousMobile 由 FX_Chaleur_01 改为 FX_Chaleur_02（或该模型实有挂点，如 Fx_tourelle1_tir_01）；#100022 不 clone；clone 模板 #55739→T，T.Actions['chaleur1']=H；克隆 Unit_AH64_Apache 的 carrier 指向 T。回读原 #73966 入度仍 82、#89609 入度 1、#100022 入度 2。",
+      "result": "未运行。若热浪从 01 挂点移到 02/新挂点且其它 #73966 用户不变 → SousMobile 是模型挂点骨名、clone 链隔离成功；若不变/无效果，可能该模型没有该骨或该动作实际由其它字段决定。顺带证 #73966 的 82 模板共享面。"
+    },
+    {
+      "id": "CLA-T6",
+      "status": "not_run",
+      "what": "chaleur3 是否只是缺键：clone Unit_MI_24W #20441 的模板 #56300→T；clone #73966→H、clone #89609→D，D.SousMobile 改为 FX_Chaleur_03（或 FX_Chaleur_01）；T.Actions 新增 ['chaleur3']→H；Operators 已有 #75998 不改；克隆单位指向 T。",
+      "result": "未运行。若 chaleur3 动作能发射/出现热浪 → 该实例只是缺 Actions 键的未完成品，可修；若无效果或崩 → 该机可能无 FX_Chaleur_03 骨/引擎不支持第三路。同时在 97 模板中检索所有模型骨架是否含 FX_Chaleur_03（本数据不含骨架，只能游戏内观察）。"
+    },
+    {
+      "id": "CLA-T7",
+      "status": "not_run",
+      "what": "LOD 禁用名是否生效：clone 模板 #55739→T，并 clone 它的 6 个 TDepictionDescriptor（#74762–#74767 等价物）；把 mid/low/wreckedhigh/wreckedmid/wreckedlow 5 个克隆描述符的 DisabledOperators 中的 'chaleur1'/'chaleur2' 删掉；克隆 Unit_AH64_Apache 的 carrier 指向 T。游戏中拉远/拉近看中低模。",
+      "result": "未运行。若删除后中低模也出现热浪 → DisabledOperators 真按名禁用本类算子（原版只有 high 露出）；若无差异，可能本效果本来只在 high 明显或低模看不到。原版数据事实：非 high 的 5 档都含 chaleur1..3。"
+    }
+  ],
+  "open_questions": [
+    "触发时机/条件：chaleur1/2 在什么时刻被点亮（开火、怠速、发动机启动、受损、死亡/dead？）没有实测。0xE0EF00 并不直接读 OperatorId（只读 [esi+0xC] 的 ActionId 容器）；条件来自一个通过 0x1492C50 查的 float。",
+    "0x1492C50 查的属性名在当前 exe（SHA256 FE70…）未钉死；rd_mod 的另一个 exe 版本记录（missile.md:897-928）称是固定的外观数值属性 'dead'（native.h:118 说 without the absent dead property），跨版本无法复核。",
+    "OperatorId 的运行时作用：是外观数值属性的 key（那改名会断）、还是仅是算子名/DisabledOperators 名？CLA-T3 未跑。",
+    "ActionId 是 List 但 3/3 长度 1、元素==OperatorId：多元素是否同时/顺序发射、是否像路径列表，无样本。",
+    "chaleur3 只有 1 个 operator（#75998，Mi-24W #56300）、0 个 Actions 键、FX_Chaleur_03 在全库对象里 0 使用（只在 EXE 锚点名表出现）：是未完成实例/遗留，还是引擎内置的特殊第三路？CLA-T6。",
+    "26 个含 operator 却缺同名 Actions 键的模板（18 缺 1+2、6 只缺 1、1 只缺 2、1 只缺 3）：是模板复制遗留、热浪因此不生效，还是另有回退匹配？",
+    "9 个有 chaleur Actions 键却无本类算子的模板（Hatsuyuki #55350、AH1J_ROK #55698、AH1T_ROK #55719、AH1T_Sea_Cobra_IP #55725、Bo105CB_Rkt_NL #55866、MI_8P #56402、MI_8P_KPI #56406、MI_8T_Fin #56433、MI_8T_KT #56437）：这些键由谁触发/是不是死键？",
+    "TActionCall #100022.Action = SFX_Tir_CanonAP_3_Instant_01_LR（字面像机炮音效）为什么配到 FX_Chaleur 挂点？我们无法看 gamefx/sound NDF 的内容；它可能只是一个任意存在的视觉/音效绑定名，也可能陈旧错配。换 Action 是否改变热浪外观未测。",
+    "97 架直升机的模型是否都真有 FX_Chaleur_01/02 骨骼？NDF 字符串只给挂点名，骨架/网格不在本数据包里；rd_mod 的 ztz99a 卡片只有 fx_chaleur_01 的 exhaust 标注（那是坦克的模组，并不是这 97 架）。",
+    "DisabledOperators 中的 chaleur1..3 是否真的让非 high LOD 关掉热浪（还是只是性能提示）；CLA-T7。",
+    "除了 everything.ndfbin 以外（如 gamefx/sound 等其他 NDF）是否还有本类对象/更多字段定义；本数据只能覆盖 everything。",
+    "EXE 静态的理解：0x14944F0=追加 0x20-byte 记录、0x149A170=按 key 回调/删除，是基于反汇编的推断；未动态验证。0xE0EF00 每次的调用频率（每帧/每逻辑帧/事件）也未测。",
+    "WSD 导出的 ZTZ99A/ZTZ85IIA 等只有 DisabledOperators 的 chaleur 名，不含本类；本类在 WSD/Toolkit 的往返中是否被保留，未测。"
+  ],
+  "dossier_author": "deep-launchaction",
+  "updated": "2026-12-22",
+  "timeline": {
+    "tree": "tree-e9f89db125b1e7f9",
+    "task": "deep-375"
+  }
+}
