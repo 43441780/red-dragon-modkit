@@ -8,4 +8,6 @@
 - 许可文档修正：`RELEASE_README.md`、`SOURCES_AND_THANKS.md`、`docs/table_editor/GAME_EXPORT.md`、`UNIT_EDITOR_V2.md §12`。
 - 历史清理：由于 raw NDF 曾在 v4.0.0-alpha 提交，重写发布提交（丢弃旧提交引用）并删除旧 tag/release，发布为 v4.0.1-alpha；新提交不再跟踪原始 NDF/本地化导出。
 - 保留：`data/schema/units.*`、`data/reports/schema_reference.json` 等统计；375 deep JSON + 375 deep MD；代码；旧仓库归档（截图、用户模型用户确认归其所有）。
-- 启动新定时任务「红龙 v4 许可与来源审计」，2026-12-22 18:00（Asia/Shanghai）开始，每 30 分钟一轮。审计清单见 `docs/COMPLIANCE_AUDIT.md`。
+- 启动新定时任务「红龙 v4 内容合规与来源审计（18:00 起）」，schedule id `schedule-ae9d2e84-2166-43e0-bc58-971468f946e2`，首次 2026-12-22 18:00（Asia/Shanghai），`RRULE:FREQ=MINUTELY;INTERVAL=30`。审计清单见 `docs/COMPLIANCE_AUDIT.md`。
+- 发布：main `bf65f735ae938cb4dbcecc333c6724f60b315765`；tag/release `v4.0.1-alpha`（旧的 v4.0.0-alpha tag/release 已删除）。远程树确认 0 个 `data/ndf/`、`localisation_tc.json`、`vfs_index.json`；375 MD/375 JSON 保留。
+- **残留**：旧提交 `8fc421c934e3fac54efc679dde25bc27c67beddf` 的 raw URL 仍可访问（旧 `localisation_tc.json` HEAD 返回 200）。GitHub API 没有删除 unreachable commit 的接口；未经用户确认不删库/改私有，已在审计任务里持续检查并提醒。彻底清除需用户授权删除重建仓库或联系 GitHub Support。
