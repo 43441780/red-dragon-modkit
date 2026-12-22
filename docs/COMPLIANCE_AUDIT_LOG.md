@@ -73,3 +73,9 @@
 - 对 `README.md`、`SOURCES_AND_THANKS.md`、`THIRD_PARTY_NOTICES.md`、`RELEASE_README.md` 和 docs 非 deep 文档做许可/归属/强声明扫描：未发现“全仓库 MIT”“全部原创”“完全合规”“无版权”等与现状冲突的表述。README 明确原创代码 MIT、深档/统计/第三方不重新许可为 MIT；`THIRD_PARTY_NOTICES` 明确 core/ndf.py 等与 ModdingSuite 的关系及旧仓库归档许可；公开仓库没有 LICENSE 的本地工作区副本并不影响仓库（仓库根有 LICENSE，MIT）。
 - 由于第 5/6 轮新增 `audit_external_sources.py`、`audit_content_inventory.py`，`CODE_PROVENANCE_AUDIT` 的 `core/*.py` 总数从 59 变旧；本轮重跑 `core/audit_code_provenance.py` 并刷新 `docs/CODE_PROVENANCE_AUDIT.md` + `data/reports/code_provenance.json`：当前 **core 61 个**，高相似仍 18（≥0.90）+ 1（0.89）；新写/低相似 **42** 个。旧 MIT 仓库继承结论不变。
 - 本轮除报告刷新/日志外未改深档内容、未改变归档或统计。下一步：可转入“最终合规报告 + 停止条件检查”的收尾轮次。
+
+## 2026-12-22 21:30 · 第 8 轮：审计汇总报告（草案）
+
+- 生成 `docs/COMPLIANCE_FINAL_REPORT.md`：汇总用户裁定、关键动作（raw NDF/localisation 移除、bootstrap、history rewrite/API 发布）、深档来源统计、代码/第三方许可、外部来源/引文/链接状态、内容清单、未决风险（旧提交残留等）与停止条件状态。
+- 汇总数值复核：深档 375/375；`sources` 7,277（唯一 7,025），唯一 URL 223 / 63 域名 / 224 类带 URL / 151 类只内部来源；空来源 0、缺 data 依据 0、MD 漏 URL 0；核心/外部/内容清单报告值见各自 JSON。
+- 本轮未修改深档、代码、统计或归档；只新增汇总报告和日志。由于第 6/7 轮仍有报告刷新，**尚未满足“连续两轮无新改动”的停止条件**，自动任务继续（下一次 22:00）。**旧提交 8fc421c 残留仍在，未经用户授权未删库/改私有**。
