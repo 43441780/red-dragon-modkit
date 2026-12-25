@@ -500,6 +500,7 @@ function renderPage() {
   if (c.kind === 'unit') {
     h += `<div class="objacts"><input id="cuName" placeholder="新单位 id，如 Unit_MyTank" value="${esc(c.id)}_copy"><button onclick="cloneUnit()">克隆此单位</button>` +
       `<button class="primary" onclick="exportGame(false)">导出游戏补丁</button><button onclick="exportGame(true)">导出并安装到游戏…</button>` +
+      `<button onclick="restoreGame()" title="用原版备份还原 NDF_Win.dat（先自动保存当前文件）">还原游戏原版…</button>` +
       `<span id="patchResult" class="dimtxt"></span></div>`;
     h += `<section class="overview" id="overview">${renderSummary(c.summary || {})}</section>`;
     const vis = (c.props || []).filter(p => p.prop !== 'Modules');
@@ -689,6 +690,20 @@ async function exportGame(install) {
     toast('✓ ' + r.message, false, install ? ('游戏原文件已备份到 ' + r.installed_backup) : '文件在 data/out/editor_patch/；只导出，不改游戏');
   } catch (e) {
     if (msgEl) msgEl.textContent = '导出失败：' + e.message;
+    toast('✗ ' + e.message, true);
+  }
+}
+async function restoreGame() {
+  if (!confirm('将把本机游戏 NDF_Win.dat 还原到原版。\n优先使用 data/orig 原版备份；没有时使用 game_backups 中与本地基线一致的原版备份。\n还原前会先把当前游戏文件备份成 NDF_Win-before-restore-…bak。\n请先退出游戏。继续？')) return;
+  const msgEl = $('patchResult'); if (msgEl) msgEl.textContent = '正在还原游戏 NDF_Win.dat…';
+  try {
+    const r = await api('/api/assemble/restore_game', {
+      method: 'POST', headers: {'Content-Type': 'application/json'}, body: '{}'
+    });
+    if (msgEl) msgEl.textContent = r.message + (r.safety_backup ? ' · 还原前备份 ' + r.safety_backup : '');
+    toast('✓ ' + r.message, false, r.safety_backup || '未修改游戏文件');
+  } catch (e) {
+    if (msgEl) msgEl.textContent = '还原失败：' + e.message;
     toast('✗ ' + e.message, true);
   }
 }

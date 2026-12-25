@@ -545,6 +545,102 @@ def export_game(project_path=PROJECT_PATH, ndf_path=NDF_PATH, base_dat=BASE_DAT,
     return report
 
 
+def _dat_everything_matches(path, baseline_ndf=NDF_PATH):
+    """True when a NDF_Win.dat's everything entry equals the local pristine baseline."""
+    try:
+        import edat
+        c = edat.EdatContainer(path)
+        hits = [f for f in c.files if (f.path or "").lower() == INNER.lower()]
+        if not hits:
+            c.close()
+            return False
+        blob = c.read(hits[0])
+        c.close()
+        return blob == open(baseline_ndf, "rb").read()
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def _restore_source():
+    """Find a pristine NDF_Win.dat: dev original first, then a matching install backup."""
+    orig_dir = os.path.join(ROOT, "data", "orig")
+    for fn in ("NDF_Win_131544.orig", "_ndfL_131544.orig"):
+        p = os.path.join(orig_dir, fn)
+        if os.path.isfile(p):
+            return p, "data/orig 原版备份（%s）" % fn
+    backup_dir = os.path.join(ROOT, "data", "editor", "game_backups")
+    if os.path.isdir(backup_dir) and os.path.exists(NDF_PATH):
+        names = [n for n in os.listdir(backup_dir)
+                 if n.startswith("NDF_Win-") and n.endswith(".bak")]
+        names.sort(key=lambda n: os.path.getmtime(os.path.join(backup_dir, n)), reverse=True)
+        for n in names:
+            p = os.path.join(backup_dir, n)
+            if _dat_everything_matches(p, NDF_PATH):
+                return p, "game_backups 中与本地基线逐字节一致的原版备份（%s）" % n
+    return None, None
+
+
+def restore_game(game_dir=None):
+    """Restore the game's 131544 NDF_Win.dat to pristine, with a pre-restore safety backup.
+
+    Never guesses from the newest backup: it prefers data/orig, otherwise only a
+    game_backups file whose everything.ndfbin equals the local pristine baseline.
+    """
+    t0 = time.time()
+    target = os.path.join(game_dir or DEFAULT_GAME, "Data", "WarGame", "PC", "131544", "NDF_Win.dat")
+    if not os.path.isfile(target):
+        raise ExportError("找不到游戏 NDF_Win.dat: %s" % target)
+    src, kind = _restore_source()
+    if not src:
+        raise ExportError("找不到原版还原来源。请把原版 NDF_Win.dat 放到 data/orig/NDF_Win_131544.orig；"
+                          "或确认 data/editor/game_backups 中有与本地基线 data/ndf/everything.ndfbin 一致的原版备份。")
+    try:
+        want = open(src, "rb").read()
+        cur = open(target, "rb").read()
+    except OSError as exc:
+        raise ExportError("读取还原来源/游戏文件失败: %s" % exc)
+    # Validate the source before touching the game.
+    if not want.startswith(b"edat"):
+        raise ExportError("还原来源不是 edat 容器: %s" % src)
+    want_sha, cur_sha = _sha(want), _sha(cur)
+    report = {
+        "ok": True, "time": time.strftime("%Y-%m-%d %H:%M:%S"),
+        "target": target, "source": _rel(src), "source_kind": kind,
+        "source_bytes": len(want), "source_sha256": want_sha,
+        "before_bytes": len(cur), "before_sha256": cur_sha,
+        "already_original": cur == want, "restored": False,
+        "safety_backup": None, "message": "",
+    }
+    if cur == want:
+        report["message"] = "游戏 NDF_Win.dat 已经是原版（SHA %s），无需还原。" % want_sha[:16]
+        return report
+    backup_dir = os.path.join(ROOT, "data", "editor", "game_backups")
+    os.makedirs(backup_dir, exist_ok=True)
+    safety = os.path.join(backup_dir, "NDF_Win-before-restore-%s.bak" % time.strftime("%Y%m%d-%H%M%S"))
+    shutil.copy2(target, safety)
+    try:
+        # Match core/restore_orig.py's proven write path (keeps existing file ACL/metadata).
+        shutil.copy2(src, target)
+    except OSError as exc:
+        raise ExportError("无法写入游戏 NDF_Win.dat（请先退出游戏或检查权限）: %s；还原前安全备份在 %s（可用它恢复）" % (exc, _rel(safety)))
+    after = open(target, "rb").read()
+    if _sha(after) != want_sha:
+        raise ExportError("还原后校验失败（SHA 不一致），请把安全备份 %s 复制回目标文件。" % _rel(safety))
+    report.update({
+        "restored": True, "safety_backup": _rel(safety),
+        "after_bytes": len(after), "after_sha256": _sha(after),
+        "message": "已还原游戏原版 NDF_Win.dat：%d → %d B，SHA %s。还原前文件已备份到 %s。" %
+                   (len(cur), len(after), _sha(after)[:16], _rel(safety)),
+        "elapsed_s": round(time.time() - t0, 2),
+    })
+    try:
+        with open(os.path.join(backup_dir, "last_restore.json"), "w", encoding="utf-8") as f:
+            json.dump(report, f, ensure_ascii=False, indent=1)
+    except OSError:
+        pass
+    return report
+
+
 def main():
     ap = argparse.ArgumentParser()
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -553,8 +649,14 @@ def main():
         p.add_argument("--out", default=OUT_DIR)
         p.add_argument("--game", default=None)
         p.add_argument("--project", default=PROJECT_PATH)
+    pr = sub.add_parser("restore")
+    pr.add_argument("--game", default=None)
     a = ap.parse_args()
     try:
+        if a.cmd == "restore":
+            r = restore_game(game_dir=a.game)
+            print(r["message"])
+            return 0
         r = export_game(project_path=a.project, out_dir=a.out,
                         install=(a.cmd == "install"), game_dir=a.game)
     except ExportError as exc:

@@ -198,3 +198,10 @@
 - 由于原始 NDF 曾经在 v4.0.0-alpha 的公开提交里，本轮在发布仓库重新写了 v4 提交（丢弃旧提交引用）并删除旧 tag/release，再发布新的 v4.0.1-alpha；旧对象由 GitHub 后续回收。工作区草稿与游戏文件未动。
 - 本地回归：运行 `python core\bootstrap_local_data.py --ndf-dat data\orig\NDF_Win_131544.orig` / `--force` 可生成 1,578,004 B 的 CNDF 与 325 个 dic、11,992 条目；重新启动服务后 `/`、`/unit`、`/nesting`、`/tables` 正常（具体结果见下一轮审计日志）。
 - 新建自动任务：**红龙 v4 许可与来源审计**，自北京时间 2026-12-22 18:00 起每 30 分钟一轮；审计所有内容/第三方许可/来源列表，不合规内容优先合规重构或替换；保留深档。任务设置见 `schedule_list`。
+
+## 13. 2026-12-25：还原按钮 + 实际还原游戏
+
+- `/unit` 单位页操作条（导出游戏补丁 / 导出并安装到游戏…之后）新增 **还原游戏原版…** 按钮；`core/table_server.py` 新增 `POST /api/assemble/restore_game`；`core/export_game.py` 新增 `restore_game(game_dir=None)` 与 CLI `python core\export_game.py restore [--game <path>]`（`GAME_EXPORT.md`、`RELEASE_README.md` 已同步）。
+- 来源选择（避免误取“最新备份”）：优先 `data/orig/NDF_Win_131544.orig`（或 `_ndfL_131544.orig`）；没有时只在 `data/editor/game_backups/NDF_Win-*.bak` 中选 `everything.ndfbin` 与本地基线 `data/ndf/everything.ndfbin` 逐字节一致的备份。覆盖前生成 `NDF_Win-before-restore-YYYYMMDD-HHMMSS.bak`，覆盖后校验 SHA-256；已是原版时不重写。
+- 测试：先在临时假游戏目录验证（原版 24,281,088 B / SHA `172e481d…`，before-restore 备份自动生成；二次调用返回 already_original 不重写）。然后通过新 API 实际还原游戏 `131544\NDF_Win.dat`：**7,395,448 → 24,281,088 B**，SHA 从 `0a8d239c…` 变为 `172e481d80b4e07c057b43b758191e389e5f79b34d0e566357f768a1e2be151b`（与 `data/orig/NDF_Win_131544.orig` 一致）；`core/restore_orig.py` 状态 `need restore: 0`。改动版保存于 `data/editor/game_backups/NDF_Win-before-restore-20261225-135459.bak`。
+- 无头 Edge DOM 实测确认页面上有 `还原游戏原版…` 按钮；再调接口返回“已经是原版（SHA 172e481d80b4e07c），无需还原”。测试时假目录与临时 backup 已清理；真游戏未受假测试影响。

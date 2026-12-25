@@ -214,6 +214,11 @@ class Handler(BaseHTTPRequestHandler):
                     r = EG.export_game(out_dir=d.get("out_dir") or EG.OUT_DIR, install=True,
                                        game_dir=d.get("game_dir") or None)
                     self._json(r)
+            elif path == "/api/assemble/restore_game":
+                d = self._body()
+                with _lock:
+                    r = EG.restore_game(game_dir=d.get("game_dir") or None)
+                    self._json(r)
             elif path == "/api/meaning/set":
                 d = self._body()
                 with _lock:

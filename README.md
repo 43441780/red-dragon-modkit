@@ -30,6 +30,7 @@
 4. **导出到游戏**：`/unit` 对象标题下：
    - **导出游戏补丁**：生成 `data/out/editor_patch/everything.ndfbin` + `NDF_Win.dat` + `apply_report.json`
    - **导出并安装到游戏…**：再写入本机 `Data\WarGame\PC\131544\NDF_Win.dat`，写入前自动备份到 `data/editor/game_backups/`
+   - **还原游戏原版…**：优先用 `data/orig` 原版，否则用 `game_backups/` 中与本地基线一致的原版备份；覆盖前自动保存当前文件为 `NDF_Win-before-restore-*.bak`，并校验 SHA-256。命令行：`python core\export_game.py restore`
    - 第一版只支持**原版已有单位/模块对象的属性改动**（数值/字符串/哈希/引用/列表、可追加字符串）。克隆/新建模块或单位、单位 Modules 结构改动、opaque 值改动会**明确报错不写**；详见 GAME_EXPORT 文档。**未用新导出器启动游戏读图；容器通道沿用 EXP-01/02 的实机验证。请先备份。**
 5. **保留嵌套浏览图**：`/nesting` 仍可看单位→模块的只读调用图，供玩家查阅。
 6. **375 类深档随包**：`docs/modules/deep/*.md`（14.8 MB，375 篇）+ `data/modules/deep/*.json`（21.2 MB，375 份）。

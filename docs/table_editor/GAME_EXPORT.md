@@ -16,12 +16,14 @@
   - `NDF_Win.dat`（用 EdatWriter 包好的可替换容器；找不到原版基准时不生成）
   - `apply_report.json`（改了哪些对象/属性、字节数、SHA-256）
 - **导出并安装到游戏…**：在导出成功后再把 `NDF_Win.dat` 复制到本机游戏 `Data\WarGame\PC\131544\NDF_Win.dat`。写入前自动备份当前文件到 `data/editor/game_backups/NDF_Win-YYYYMMDD-HHMMSS.bak`；游戏中无法覆盖时请先退出游戏。安装过程不会启动游戏。
+- **还原游戏原版…**：将 `131544\NDF_Win.dat` 还原到原版，**不会乱取“最新备份”**：优先使用 `data/orig/NDF_Win_131544.orig`（或 `_ndfL_131544.orig`）；没有时只在 `data/editor/game_backups/NDF_Win-*.bak` 中选 `everything.ndfbin` 与本地基线 `data/ndf/everything.ndfbin` 逐字节一致的那一份。覆盖前会把当前游戏文件另存为 `data/editor/game_backups/NDF_Win-before-restore-YYYYMMDD-HHMMSS.bak`，覆盖后校验 SHA-256；如果已经是原版则不重写。游戏运行中可能无法覆盖，请先退出游戏。命令行等价：`python core\export_game.py restore [--game <path>]`。
 
 同样的命令行入口：
 
 ```powershell
 python core\export_game.py export
 python core\export_game.py install
+python core\export_game.py restore
 ```
 
 ## 2. 怎么把草稿变成可读的 NDF（原理）
